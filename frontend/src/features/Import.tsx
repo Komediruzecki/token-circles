@@ -510,6 +510,7 @@ export default function Import() {
                           skipped_rows?: LoggedSkippedRow[]
                           rows_left_out_mirrored?: number
                           rows_linked?: number
+                          rows_joined?: number
                           transfers_to_check?: number
                           rows_without_category?: number
                           issues?: string[]
@@ -556,6 +557,8 @@ export default function Import() {
                           {/* A count keeps its word on its line: "(6" and "imported)" broke apart. */}
                           ({log.imported}
                           {'\u00a0'}imported
+                          {(details?.rows_joined ?? 0) > 0 &&
+                            `, ${details!.rows_joined}\u00a0joined`}
                           {log.duplicates_skipped > 0 &&
                             `, ${log.duplicates_skipped}\u00a0duplicates skipped`}
                           )
@@ -573,6 +576,11 @@ export default function Import() {
                       }}
                     >
                       <span>Transactions imported: {log.imported}</span>
+                      <Show when={(details?.rows_joined ?? 0) > 0}>
+                        <span data-test-id="import-log-joined">
+                          Joined payments you added: {details!.rows_joined}
+                        </span>
+                      </Show>
                       <span>Duplicates skipped: {log.duplicates_skipped}</span>
                       <span>
                         Accounts created: {log.accounts_created}

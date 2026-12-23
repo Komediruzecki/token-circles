@@ -50,8 +50,11 @@ export interface BankSummaryInput {
   rowsThatWait?: RowsThatWait | null
   /** The account that has most of a statement's rows, when it is not the one picked for it. */
   otherAccount?: { name: string; rows: number; files: readonly File[] } | null
-  /** The rows that look like a transaction already here, with its text, and whether they stay out. */
-  lookAlike?: { rows: readonly number[]; names: readonly string[]; out: boolean } | null
+  /**
+   * The rows that look like a payment the person added (shared/joinedLines.ts): the words of each
+   * payment a row joins, and how many more pairs are set to Two payments.
+   */
+  joins?: { joining: readonly string[]; asking: number } | null
 }
 
 export interface BankSummary {
@@ -59,8 +62,8 @@ export interface BankSummary {
   /** Asks whether the statement belongs to the account that has its rows already. */
   otherAccount: string | null
   notes: string[]
-  /** The rows that look like a transaction already here, which a button leaves out. */
-  lookAlike: string | null
+  /** What the rows that look like a payment the person added do: join it, or may. */
+  joins: string | null
 }
 
 const entries = (n: number) => counted(n, 'entry', 'entries')
@@ -95,22 +98,34 @@ function waitNotes(waits: BankSummaryInput['rowsThatWait']): string[] {
   return notes
 }
 
-function lookAlikeText(found: BankSummaryInput['lookAlike']): string | null {
-  if (!found || found.rows.length === 0) return null
-  const one = found.rows.length === 1
-  const like = one ? 'a transaction you already have' : 'transactions you already have'
-  const named = found.names.length > 0 ? `${like} (${someOf(found.names)})` : like
-  if (found.out) {
-    return `${entries(found.rows.length)} that ${one ? 'looks' : 'look'} like ${named} ${one ? 'stays' : 'stay'} out.`
+/** Up to three names with commas, then how many more. */
+function namesOf(names: readonly string[]): string {
+  const shown = [...new Set(names)]
+  return shown.length <= 3
+    ? shown.join(', ')
+    : `${shown.slice(0, 3).join(', ')} and ${shown.length - 3} more`
+}
+
+/** "2 entries join payments you added (Kino, Ljekarna). 1 more may be one too." */
+export function joinsText(found: BankSummaryInput['joins']): string | null {
+  if (!found) return null
+  const joining = found.joining.length
+  const { asking } = found
+  if (joining === 0 && asking === 0) return null
+  if (joining === 0) {
+    return `${entries(asking)} may be ${asking === 1 ? 'a payment' : 'payments'} you added.`
   }
-  return `${entries(found.rows.length)} ${one ? 'looks' : 'look'} like ${named}. ${one ? 'Leave it out if it is the same payment.' : 'Leave them out if they are the same payments.'}`
+  const said = `${entries(joining)} ${joining === 1 ? 'joins a payment' : 'join payments'} you added (${namesOf(found.joining)}).`
+  if (asking === 0) return said
+  return `${said} ${asking === 1 ? '1 more may be one too.' : `${asking} more may be too.`}`
 }
 
 export function bankSummary(
   input: BankSummaryInput,
   thisYear = new Date().getFullYear()
 ): BankSummary {
-  const lookAlike = lookAlikeText(input.lookAlike)
+  const joins = joinsText(input.joins)
+  const joining = input.joins?.joining.length ?? 0
   const otherAccount = otherAccountText(input)
   const waits = waitNotes(input.rowsThatWait)
   const banks = [...new Set(input.files.map((f) => bankLabel(f.bankId)).filter(Boolean))]
@@ -148,8 +163,12 @@ export function bankSummary(
         line: `${recognised}: ${later ? 'nothing goes in right away' : 'nothing new to import'}.`,
         otherAccount,
         notes: [...waits, ...hereNote],
-        lookAlike,
+        joins,
       }
+    }
+    // Every row joins a payment the person added: nothing new comes in.
+    if (joining > 0 && here.size === 0) {
+      return { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], joins }
     }
     // The dry run found nothing new in rows it could import: they are all here already.
     const allHere =
@@ -163,15 +182,15 @@ export function bankSummary(
               : `${recognised}: every entry in it is here already.`,
           otherAccount,
           notes: [],
-          lookAlike,
+          joins,
         }
-      : input.lookAlike?.out === true && input.lookAlike.rows.length > 0
-        ? { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], lookAlike }
+      : joining > 0
+        ? { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], joins }
         : {
             line: `${recognised}, but none of its rows can be imported as they are.`,
             otherAccount,
             notes: ['Check the columns to see why.'],
-            lookAlike,
+            joins,
           }
   }
 
@@ -192,6 +211,6 @@ export function bankSummary(
     line: `${recognised}: ${entries(count)}${dates}.`,
     otherAccount,
     notes,
-    lookAlike,
+    joins,
   }
 }

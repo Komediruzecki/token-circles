@@ -73,7 +73,7 @@ import { setPeriod, usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, readOnlyReason } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
-import { listTransferReviews, unlinkTransfer } from '../../core/transferReviews'
+import { listTransferReviews, separateLine, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -349,6 +349,7 @@ export default function TransactionsRedesign() {
   )
   const [drawerTx, setDrawerTx] = createSignal<Transaction | null>(null)
   const [unlinking, setUnlinking] = createSignal(false)
+  const [separating, setSeparating] = createSignal(false)
   const [openReviewCount, setOpenReviewCount] = createSignal(0)
   const [drawerReconciled, setDrawerReconciled] = createSignal(false)
   let reconciledAtOpen = false
@@ -2055,6 +2056,45 @@ export default function TransactionsRedesign() {
     dropFromSelection([tx.id])
     closeDrawer()
     toast(`Deleted "${tx.description}".`, 'success')
+  }
+
+  // A bank line joined to a payment the person added gets its own row again (shared/joinedLines.ts).
+  const handleSeparateFromDrawer = async (tx: Transaction, sourceId: number) => {
+    if (separating()) return
+    setSeparating(true)
+    try {
+      const preview = await separateLine(tx.id, sourceId, true)
+      const what = (
+        tx.joined_lines?.find((line) => line.source_id === sourceId)?.label ?? 'Bank line'
+      ).toLowerCase()
+      const account = preview.row.account_id
+        ? accountsById().get(preview.row.account_id)
+        : undefined
+      const category = preview.row.category_id
+        ? categories().find((c) => c.id === preview.row.category_id)?.name
+        : undefined
+      const confirmed = await showConfirm(
+        [
+          `New row: ${preview.row.description || 'Untitled entry'} (${account ?? 'No account'}, ${formatDate(preview.row.date)})${category ? `, ${category}` : ''}`,
+        ],
+        { title: `Separate the ${what}?`, confirmText: 'Separate' }
+      )
+      if (!confirmed) return
+      const before = pager.stats.started
+      await separateLine(tx.id, sourceId, false)
+      toast(`The ${what} has its own row now.`, 'success')
+      closeDrawer()
+      if (pager.stats.started === before) refreshList()
+    } catch (error) {
+      toast(plainMessage(error, "Couldn't separate the line. Try again."), 'error')
+      refreshList()
+      await pager.settled()
+      const updated = transactions().find((t) => t.id === tx.id)
+      if (!updated || (updated.joined_lines?.length ?? 0) === 0) closeDrawer()
+      else setDrawerTx(updated)
+    } finally {
+      setSeparating(false)
+    }
   }
 
   const handleUnlinkFromDrawer = async (tx: Transaction) => {
@@ -3961,6 +4001,8 @@ export default function TransactionsRedesign() {
             onDelete={handleDeleteFromDrawer}
             onUnlink={handleUnlinkFromDrawer}
             unlinking={unlinking()}
+            onSeparate={handleSeparateFromDrawer}
+            separating={separating()}
             onClose={closeDrawer}
           />
         )}

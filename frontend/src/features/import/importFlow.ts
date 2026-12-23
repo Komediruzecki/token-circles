@@ -53,6 +53,7 @@ import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankI
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
 import { moneyAccounts } from '../../core/moneyAccounts'
+import { dayText } from '../../utils/dayText'
 import { saveFile } from '../../utils/saveFile'
 import { createCategoryReview, pickName } from '../categoryReview/review'
 import { factsOf, filingByRow, NO_CATEGORY, NO_FACTS } from './filingRows'
@@ -64,6 +65,7 @@ import {
 import { keptBalances, sentBalances } from './typedBalances'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { FilingReason } from '../../../../shared/filing/decide'
 import type { RowFiling } from '../../../../shared/filing/planFiling'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { ImportChoicesRecord } from '../../../../shared/importChoices'
@@ -253,6 +255,8 @@ export interface BankFileRange {
 
 export interface ImportSummary {
   imported: number
+  /** Rows that joined a payment the person added, with no row of their own (shared/joinedLines.ts). */
+  joined?: number
   /** Rows rejected as invalid (bad date/amount). */
   skipped: number
   /**
@@ -335,6 +339,55 @@ export function excludedToTurnOn(issues: unknown): ImportIssue[] {
       (issue?.kind === 'excluded_counted' || issue?.kind === 'loan_not_marked') &&
       issue.action?.method === 'PUT'
   )
+}
+
+/** A row and the payment the person added that it looks like, as a dry run names them. */
+export interface JoinPairView {
+  /** The row, by index into the rows the dry run was sent. */
+  row: number
+  transaction_id: number
+  /** Nothing speaks against joining them: they start as Same payment. */
+  sure: boolean
+  line: { date: string; description: string; amount: number; currency: string }
+  transaction: {
+    date: string
+    description: string
+    category_id: number | null
+    category: string | null
+    /** The category the payment takes from the line, its own saying nothing (shared/joinedLines.ts). */
+    filled: { category_id: number; category: string; filed_by: string | null } | null
+  }
+  /** Why the import files the line where it does, as a filed row says it in the review. */
+  reason?: FilingReason
+}
+
+/** The pairs of a dry run's answer (shared/joinedLines.ts joinOutcome), read leniently. */
+export function joinPairsOf(data: unknown): JoinPairView[] {
+  const read = data as { join_pairs?: unknown; filing?: { rows?: unknown } } | null
+  const pairs = read?.join_pairs
+  if (!Array.isArray(pairs)) return []
+  const filed = new Map<number, FilingReason>()
+  for (const row of Array.isArray(read?.filing?.rows) ? (read.filing.rows as RowFiling[]) : []) {
+    if (typeof row?.index === 'number' && row.filed?.reason) filed.set(row.index, row.filed.reason)
+  }
+  return pairs
+    .filter(
+      (pair): pair is JoinPairView =>
+        typeof pair?.row === 'number' &&
+        typeof pair?.transaction_id === 'number' &&
+        typeof pair?.line?.description === 'string' &&
+        typeof pair?.transaction?.description === 'string'
+    )
+    .map((pair) => ({
+      ...pair,
+      transaction: { ...pair.transaction, filled: pair.transaction.filled ?? null },
+      ...(filed.has(pair.row) ? { reason: filed.get(pair.row) } : {}),
+    }))
+}
+
+/** What a joining row says in place of a category: "Joins Kino s Anom, 12 Dec". */
+export function joinsText(pair: JoinPairView): string {
+  return `Joins ${pair.transaction.description}, ${dayText(pair.transaction.date)}`
 }
 
 /** What an import's answer says about rows that look like a transaction already here, or ''. */
@@ -820,9 +873,32 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // is what the import of the ticked rows does.
   const [filing, setFiling] = createSignal<ReadonlyMap<number, RowFiling>>(new Map())
   const [filingFacts, setFilingFacts] = createSignal<FilingFacts>(NO_FACTS)
+  // The rows that look like a payment the person added, each with that payment, as the dry run of
+  // every row names them (shared/joinedLines.ts). Each starts as Same payment when nothing speaks
+  // against it, and the person's choice is kept by row and payment while the preview is read again.
+  const [joinPairs, setJoinPairs] = createSignal<JoinPairView[]>([])
+  const [joinChoices, setJoinChoices] = createSignal<ReadonlyMap<string, boolean>>(new Map())
+  const pairKey = (pair: JoinPairView) => `${pair.row}:${pair.transaction_id}`
+  const joinsAsOne = (pair: JoinPairView): boolean => joinChoices().get(pairKey(pair)) ?? pair.sure
+  const joinAsOne = (pair: JoinPairView, same: boolean) => {
+    setJoinChoices(new Map(joinChoices()).set(pairKey(pair), same))
+  }
+  const joinAllAsOne = (same: boolean) => {
+    setJoinChoices(new Map(joinPairs().map((pair) => [pairKey(pair), same])))
+  }
+  // The ticked rows that join, by row. An unticked row stays out, as before: nothing of it is kept.
+  const joiningRows = createMemo(
+    () =>
+      new Map(
+        joinPairs()
+          .filter((pair) => joinsAsOne(pair) && selectedRows().has(pair.row))
+          .map((pair) => [pair.row, pair])
+      )
+  )
   // What the person picks for them on the preview (features/categoryReview), sent with the import.
+  // A row that joins a payment asks for no category: it keeps the payment's.
   const review = createCategoryReview(
-    () => filing().values(),
+    () => [...filing().values()].filter((row) => !joiningRows().has(row.index)),
     () => filingFacts().teach
   )
   // Whether the two records of such a move link into one transfer or both import, as the person
@@ -1246,6 +1322,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       rows === previewedRows
         ? (lookAlike()?.rows ?? []).filter((index) => !selectedRows().has(index))
         : []
+    if (rows !== previewedRows) setJoinChoices(new Map())
     previewedRows = rows
     setResultMessage(null)
     forgetNewRows()
@@ -1307,6 +1384,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setExistingDuplicateIndices([])
     setPreviewIssues([])
     setLinkedRows([])
+    setJoinPairs([])
     setFiling(new Map())
     try {
       // `dry_run` in the body is what the server reads. The same flag in the URL is for the
@@ -1376,6 +1454,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           : []
       )
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
+      setJoinPairs(joinPairsOf(data))
       setPreviewHandling(readImportHandling(data?.handling))
       setFiling(filingByRow(data, (index) => index))
       setFilingFacts(factsOf(data))
@@ -1402,6 +1481,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
   /** What the preview's Category cell of a row says when the import works its category out. */
   const categoryCell = (index: number): string | null => {
+    const joins = joiningRows().get(index)
+    if (joins) return joinsText(joins)
     const row = filing().get(index)
     if (!row) return null
     const pick = review.byRow().get(index)
@@ -1505,6 +1586,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setPreviewValidationIssues([])
     setPreviewIssues([])
     setLinkedRows([])
+    setJoinPairs([])
+    setJoinChoices(new Map())
     setFiling(new Map())
     setFilingFacts(NO_FACTS)
     review.reset()
@@ -2727,16 +2810,6 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const lookAlike = createMemo(
     () => previewIssues().find((issue) => issue.kind === 'look_alike') ?? null
   )
-  const lookAlikesOut = () => !lookAlike()?.rows.some((index) => selectedRows().has(index))
-  const leaveOutLookAlikes = (out: boolean) => {
-    const selected = new Set(selectedRows())
-    for (const index of lookAlike()?.rows ?? []) {
-      if (out || invalidRowSet().has(index)) selected.delete(index)
-      else selected.add(index)
-    }
-    setSelectedRows(selected)
-  }
-
   // A bank statement's repeat of an earlier row is a copy from an overlapping statement, so it
   // starts unticked (goToPreview). Any other source lists real repeats that way (two card fees on
   // one day), so they all import, and stored copies are skipped one for one.
@@ -2810,8 +2883,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * What an import of the rows `sent` posts, by index into the source's rows. The import and the
    * dry run that counts its new rows both send it, so the count is of the import that follows.
    */
-  const importBody = (sent: readonly number[]) => {
+  const importBody = (sent: readonly number[], mode: 'all' | 'selected' = 'selected') => {
     const allRows = currentRows()
+    // The pairs set to Same payment, by the place each row has among the rows sent. A Sync has no
+    // preview: it joins the pairs nothing speaks against (shared/joinedLines.ts).
+    const position = new Map(sent.map((index, at) => [index, at]))
+    const joins =
+      mode === 'all'
+        ? 'sure'
+        : [...joiningRows().values()].flatMap((pair) => {
+            const at = position.get(pair.row)
+            return at === undefined ? [] : [{ row: at, transaction_id: pair.transaction_id }]
+          })
     const identities = rowIdentities()
     const picks = review.byRow()
     return {
@@ -2839,6 +2922,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       defaultCurrency: getLocalCurrency(),
       handling: importHandling(),
       source: importSource(),
+      joins,
       ...(picks.size > 0 ? { categoryChoices: sent.map((i) => picks.get(i) ?? null) } : {}),
       // The words, Move from Other and Ask me, written after the rows (shared/filing/teach.ts).
       ...(review.teachRequest() ? { remember: review.teachRequest() } : {}),
@@ -2866,7 +2950,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     if (activeStep() !== 'preview' || !previewSettled()) return null
     const { sent } = rowsToSend('selected')
     const approved = newCategories().length > 0 ? [...approvedCategories()].sort() : []
-    return JSON.stringify([previewVersion(), sent, approved])
+    return JSON.stringify([previewVersion(), sent, approved, [...joiningRows().keys()]])
   })
 
   /**
@@ -2903,7 +2987,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const waiting = waitingOf(data?.waiting_at_checks)
         const already = typeof data?.already_waiting === 'number' ? data.already_waiting : 0
         if (waiting || already > 0) waits = { checks: waiting?.checks ?? [], already }
-        others = linked + booked + (waiting?.total ?? 0) > 0
+        // A row that joins a payment the person added is a change too: its line is kept.
+        const joined = Array.isArray(data?.joined_indices) ? data.joined_indices.length : 0
+        others = linked + booked + joined + (waiting?.total ?? 0) > 0
       } catch {
         if (asked !== newRowsAsked) return
         unknown = true
@@ -2976,7 +3062,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const response = await apiFetch('/api/import/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...profileHeaders() },
-        body: JSON.stringify({ ...importBody(sent), importId: iid }),
+        body: JSON.stringify({ ...importBody(sent, mode), importId: iid }),
       })
 
       const data = await response.json().catch(() => null)
@@ -3021,8 +3107,24 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const toCheck: number = typeof data.to_check === 'number' ? data.to_check : 0
       const withoutCategory: number =
         typeof data.without_category === 'number' ? data.without_category : 0
+      // Rows that joined a payment the person added: none of them is a row of its own.
+      const joinedCount: number = Array.isArray(data.joined_indices)
+        ? data.joined_indices.length
+        : 0
       let text: string
-      if (
+      if (joinedCount > 0) {
+        const parts = [`${importedCount} added`, `${joinedCount} joined`]
+        if (alreadyExisted > 0) parts.push(`${alreadyExisted} already here`)
+        if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
+        if (linkedCount > 0) {
+          parts.push(`${linkedCount} linked into ${linkedCount === 1 ? 'a transfer' : 'transfers'}`)
+        }
+        if (toCheck > 0) parts.push(`${toCheck} ${toCheck === 1 ? 'pair' : 'pairs'} to check`)
+        if (waitingNow > 0) parts.push(`${waitingNow} waiting at a balance check`)
+        if (alreadyWaiting > 0) parts.push(`${alreadyWaiting} already waiting at a balance check`)
+        if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
+        text = `${parts.join(', ')}.`
+      } else if (
         importedCount === 0 &&
         alreadyExisted > 0 &&
         linkedCount === 0 &&
@@ -3083,6 +3185,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             // which are a subset when rows were unticked or a date range was set.
             skipped_rows: skippedRowsForLog(data.skipped_items, sent),
             rows_linked: linkedCount,
+            rows_joined: joinedCount,
             transfers_to_check: toCheck,
             rows_without_category: withoutCategory,
             issues: issueMessagesForLog(data.issues),
@@ -3145,6 +3248,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         importId: iid,
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
+        joined: joinedCount,
         lookAlike: mode === 'all' ? lookAlikesAfterImport(data.issues) : '',
         toCheck,
         withoutCategory,
@@ -3276,8 +3380,11 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     takeOtherAccount,
     rowsThatWait,
     lookAlike,
-    lookAlikesOut,
-    leaveOutLookAlikes,
+    joinPairs,
+    joinsAsOne,
+    joinAsOne,
+    joinAllAsOne,
+    joiningRows,
     repeatsAreCopies,
     previewRowSets,
     newRowIndices,

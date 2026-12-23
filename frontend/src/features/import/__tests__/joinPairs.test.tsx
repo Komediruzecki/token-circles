@@ -1,8 +1,9 @@
 /**
- * A statement row that looks like a transaction already here (shared/lookAlikes.ts), on the
- * summary a bank file opens on and in the preview's findings: named, still picked, and left out of
- * the import with one press, which another press takes back. The real flow and the local-first
- * router run behind both. Every line, name and amount is invented.
+ * A statement row that looks like a payment the person added (shared/joinedLines.ts), on the
+ * summary a bank file opens on and in the preview's findings: the pair itself, with Same payment
+ * and Two payments, the sentence that says what happens, the import's count without the rows that
+ * join, one button for every pair, and the untick that still leaves a row out with nothing kept.
+ * The real flow and the local-first router run behind both. Every line, name and amount is invented.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -114,37 +115,49 @@ async function openStatement(
 const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-test-id="${id}"]`)]
 const text = (id: string) => all(id).map((el) => el.textContent?.replace(/\u00a0/g, ' ').trim())
 
-describe('a statement row that looks like a transaction already here', () => {
-  it('is named, and one press leaves it out of the import', async () => {
+const pressed = (label: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>('[data-test-id="import-join-pair"] button')]
+    .filter((button) => button.textContent === label)
+    .map((button) => button.getAttribute('aria-pressed'))
+const press = (label: string, at = 0) => {
+  const buttons = [
+    ...host.querySelectorAll<HTMLButtonElement>('[data-test-id="import-join-pair"] button'),
+  ].filter((button) => button.textContent === label)
+  buttons[at].click()
+}
+
+async function sourcesOf(description: string): Promise<number> {
+  const db = await getDB()
+  const row = (await db.getAll('transactions')).find((t) => t.description === description)
+  return (await db.getAll('transaction_sources')).filter((s) => s.transaction_id === row?.id).length
+}
+
+describe('a statement row that looks like a payment the person added', () => {
+  it('is the pair itself, Same payment, and not a new row', async () => {
     const flow = await openStatement([
       line('2026-06-12', 'Quimby Bakery', '-4.85'),
       line('2026-06-12', 'Zorblatt Trams', '-1.50'),
       line('2026-06-12', 'Zorblatt Trams', '-1.50'),
     ])
-    // Both tram tickets are picked, and so is the row in question.
     expect([...flow.selectedRows()]).toEqual([0, 1, 2])
-    expect(text('import-summary-import')).toEqual(['Import 3 new rows'])
-    expect(text('import-summary-look-alike')).toEqual([
-      '1 entry looks like a transaction you already have (Bread). Leave it out if it is the same payment.',
-    ])
-    expect(text('import-issue-notes')).toEqual([expect.stringContaining('1 row looks like')])
-    expect(text('import-look-alike-toggle')).toEqual(['Leave it out', 'Leave it out'])
-
-    all('import-look-alike-toggle')[0].click()
+    expect(text('import-summary-joins')).toEqual(['1 entry joins a payment you added (Bread).'])
+    // On the summary and in the findings, each the same pair.
+    expect(all('import-join-pair')).toHaveLength(2)
+    expect(text('import-join-pair')[0]).toContain('Quimby Bakery')
+    expect(text('import-join-pair')[0]).toContain('Bread')
+    expect(pressed('Same payment')).toEqual(['true', 'true'])
     await vi.waitFor(() => {
       expect(text('import-summary-import')).toEqual(['Import 2 new rows'])
     })
-    expect(text('import-summary-look-alike')).toEqual([
-      '1 entry that looks like a transaction you already have (Bread) stays out.',
-    ])
-    expect(text('import-look-alike-toggle')).toEqual(['Bring it in', 'Bring it in'])
+    // The list says what the row does instead of asking for a category.
+    expect(flow.categoryCell(0)).toBe('Joins Bread, 11\u00a0Jun')
 
-    // And back, from the findings.
-    all('import-look-alike-toggle')[1].click()
+    press('Two payments')
     await vi.waitFor(() => {
       expect(text('import-summary-import')).toEqual(['Import 3 new rows'])
     })
-    all('import-look-alike-toggle')[1].click()
+    expect(text('import-summary-joins')).toEqual(['1 entry may be a payment you added.'])
+    press('Same payment', 1)
     await vi.waitFor(() => {
       expect(text('import-summary-import')).toEqual(['Import 2 new rows'])
     })
@@ -156,78 +169,65 @@ describe('a statement row that looks like a transaction already here', () => {
       'Zorblatt Trams',
       'Zorblatt Trams',
     ])
+    expect(await sourcesOf('Bread')).toBe(1)
   })
 
-  it('stays out when the preview is opened again, by the columns, and another file starts afresh', async () => {
-    const lines = [
+  it('turns every pair with one button, and an unticked row stays out with nothing kept', async () => {
+    const flow = await openStatement([
       line('2026-06-12', 'Quimby Bakery', '-4.85'),
       line('2026-06-12', 'Zorblatt Trams', '-1.50'),
-    ]
-    const flow = await openStatement(lines)
-    all('import-look-alike-toggle')[0].click()
-    // Check the columns, then on to the preview, which reads the same rows again.
-    flow.setActiveStep('mapping')
-    await flow.goToPreview()
-    expect([...flow.selectedRows()]).toEqual([1])
-    expect(text('import-look-alike-toggle')).toEqual(['Bring it in', 'Bring it in'])
+    ])
+    expect(text('import-join-all')).toEqual(['Join none', 'Join none'])
+    all('import-join-all')[0].click()
+    expect(pressed('Two payments')).toEqual(['true', 'true'])
+    expect(text('import-join-all')).toEqual(['Join all', 'Join all'])
+    all('import-join-all')[1].click()
+    expect(pressed('Same payment')).toEqual(['true', 'true'])
 
-    // Brought in again, it stays in.
-    all('import-look-alike-toggle')[0].click()
-    flow.setActiveStep('mapping')
-    await flow.goToPreview()
-    expect([...flow.selectedRows()]).toEqual([0, 1])
-
-    // The same file read again is another import: nothing is carried over.
-    all('import-look-alike-toggle')[0].click()
-    expect([...flow.selectedRows()]).toEqual([1])
-    await flow.processBankFiles()
-    await flow.goToPreview()
-    expect([...flow.selectedRows()]).toEqual([0, 1])
-  })
-
-  it('says there is nothing new when it was the only one, and still brings it in', async () => {
-    const flow = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')])
-    all('import-look-alike-toggle')[0].click()
-    await vi.waitFor(() => {
-      expect(text('import-summary-line')).toEqual(['N26 file recognised: nothing new to import.'])
-    })
-    expect(flow.importAction().disabled).toBe(true)
-    all('import-look-alike-toggle')[0].click()
+    flow.toggleRow(0)
     await vi.waitFor(() => {
       expect(text('import-summary-import')).toEqual(['Import 1 new row'])
     })
+    expect(all('import-summary-joins')).toEqual([])
+    await flow.handleImport('selected')
+    const db = await getDB()
+    expect((await db.getAll('transactions')).map((t) => t.description).sort()).toEqual([
+      'Bread',
+      'Zorblatt Trams',
+    ])
+    expect(await sourcesOf('Bread')).toBe(0)
   })
 
-  it('is said after a Sync, which has no preview, and not again after an import that had one', async () => {
+  it('says there is nothing new when it was the only one, and still joins it', async () => {
     const summaries: ImportSummary[] = []
     const flow = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')], (summary) =>
       summaries.push(summary)
     )
+    await vi.waitFor(() => {
+      expect(text('import-summary-line')).toEqual(['N26 file recognised: nothing new to import.'])
+      expect(text('import-summary-import')).toEqual(['Import (no new rows)'])
+    })
+    await flow.handleImport('selected')
+    expect(summaries.map((s) => [s.text, s.joined])).toEqual([['0 added, 1 joined.', 1]])
+    expect(await sourcesOf('Bread')).toBe(1)
+  })
+
+  it('joins after a Sync, which has no preview, when nothing speaks against it', async () => {
+    const summaries: ImportSummary[] = []
+    const flow = await openStatement(
+      [line('2026-06-12', 'Quimby Bakery', '-4.85'), line('2026-06-12', 'Zorblatt Trams', '-1.50')],
+      (summary) => summaries.push(summary)
+    )
     // Sync sends every row (ConnectedSources), the preview's button the ticked ones.
     await flow.handleImport('all')
-    expect(summaries.map((s) => s.lookAlike)).toEqual([
-      '1 row looks like a transaction you already had (Bread): same account and amount, at most 5 days apart. If it is the same payment, delete one of the two in Transactions, or it counts twice.',
-    ])
-    dispose?.()
-    const db = await getDB()
-    for (const store of ['transactions', 'transaction_sources'] as const) {
-      for (const row of await db.getAll(store)) {
-        if (store === 'transaction_sources' || row.import_id) await db.delete(store, row.id)
-      }
-    }
-    const again = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')], (summary) =>
-      summaries.push(summary)
-    )
-    await again.handleImport('selected')
-    expect(summaries.map((s) => [s.imported, s.lookAlike])).toEqual([
-      [1, expect.any(String)],
-      [1, ''],
+    expect(summaries.map((s) => [s.text, s.joined, s.lookAlike])).toEqual([
+      ['1 added, 1 joined.', 1, ''],
     ])
   })
 
-  it('has no such line without one', async () => {
+  it('has no pairs without one', async () => {
     await openStatement([line('2026-06-12', 'Zorblatt Trams', '-1.50')])
-    expect(all('import-summary-look-alike')).toEqual([])
-    expect(all('import-look-alike-toggle')).toEqual([])
+    expect(all('import-join-pairs')).toEqual([])
+    expect(all('import-summary-joins')).toEqual([])
   })
 })

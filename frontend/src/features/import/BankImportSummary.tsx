@@ -9,7 +9,7 @@ import { For, Show } from 'solid-js'
 import pageStyles from '../Import.module.css'
 import styles from './BankImportSummary.module.css'
 import { bankSummary } from './bankSummary'
-import { LookAlikeToggle } from './LookAlikeToggle'
+import { JoinPairs } from './JoinPairs'
 import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
 import type { ImportFlow } from './importFlow'
@@ -37,7 +37,12 @@ export function BankImportSummary(props: {
       newRows: flow.newRowCount() === null ? null : flow.newRowIndices(),
       rowsThatWait: flow.rowsThatWait(),
       otherAccount: flow.otherAccount(),
-      lookAlike: flow.lookAlike() && { ...flow.lookAlike()!, out: flow.lookAlikesOut() },
+      joins: {
+        joining: [...flow.joiningRows().values()].map((pair) => pair.transaction.description),
+        asking: flow
+          .joinPairs()
+          .filter((pair) => flow.selectedRows().has(pair.row) && !flow.joinsAsOne(pair)).length,
+      },
     })
   /** The file's name, or how many statements were read together. */
   const title = () => {
@@ -86,15 +91,15 @@ export function BankImportSummary(props: {
             </p>
           )}
         </For>
-        <Show when={!props.imported() && summary().lookAlike}>
+        <Show when={!props.imported() && summary().joins}>
           {(text) => (
-            <div class={styles.choice}>
-              <p class={styles.note} data-test-id="import-summary-look-alike">
-                {text()}
-              </p>
-              <LookAlikeToggle flow={flow} class={styles.action} />
-            </div>
+            <p class={styles.note} data-test-id="import-summary-joins">
+              {text()}
+            </p>
           )}
+        </Show>
+        <Show when={!props.imported()}>
+          <JoinPairs flow={flow} />
         </Show>
         <Show when={!props.imported()}>
           <div class={styles.actions}>

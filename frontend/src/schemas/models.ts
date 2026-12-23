@@ -112,6 +112,19 @@ export const TransactionSchema = z.object({
   transfer_group_id: z.string().nullable().optional(),
   transfer_role: z.string().nullable().optional(),
   source_count: z.number().optional(),
+  // The lines joined to a payment the person added (shared/joinedLines.ts).
+  joined_lines: z
+    .array(
+      z.object({
+        source_id: z.number(),
+        date: z.string(),
+        description: z.string(),
+        amount: z.number(),
+        currency: z.string(),
+        label: z.enum(['Bank line', 'Sheet row']),
+      })
+    )
+    .optional(),
   transfer_date: z.string().nullable().optional(),
   import_id: z.string().nullable().optional(),
   person_id: z.number().nullable().optional(),

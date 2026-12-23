@@ -28,6 +28,7 @@ import { handFocusTo } from '../../core/domFocus'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { readAmount } from '../../core/typedNumber'
 import { useSheetViewport } from '../../core/visualViewport'
+import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentAction } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
@@ -101,6 +102,9 @@ export interface TransactionDetailDrawerProps {
   onDelete: (tx: Transaction) => Promise<void>
   onUnlink?: (tx: Transaction) => Promise<void>
   unlinking?: boolean
+  /** Gives a bank line joined to this payment its own row again (shared/joinedLines.ts). */
+  onSeparate?: (tx: Transaction, sourceId: number) => Promise<void>
+  separating?: boolean
   onClose: () => void
 }
 
@@ -332,6 +336,46 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   </Writable>
                 </Show>
               </div>
+            )}
+          </Show>
+
+          {/* A bank line this payment holds, where a linked transfer has Unlink. */}
+          <Show
+            when={
+              props.transaction &&
+              (props.mode === 'edit' || props.mode === 'readonly') &&
+              (props.transaction.joined_lines?.length ?? 0) > 0
+                ? props.transaction
+                : null
+            }
+          >
+            {(joinedTx) => (
+              <For each={joinedTx().joined_lines}>
+                {(line) => (
+                  <div class={styles.linkedCard} data-test-id="tx-joined-card">
+                    <div class={styles.linkedCopy}>
+                      <span class={styles.linkedTitle} data-test-id="tx-joined-line">
+                        {line.label}: {line.description}, {dayText(line.date)}
+                      </span>
+                    </div>
+                    <Show when={!isReadOnly() && props.onSeparate}>
+                      <Writable>
+                        <button
+                          type="button"
+                          class={`${shell.btnSecondary} ${styles.unlinkBtn}`}
+                          disabled={props.separating}
+                          data-test-id="tx-separate-btn"
+                          onClick={() => {
+                            void props.onSeparate?.(joinedTx(), line.source_id)
+                          }}
+                        >
+                          {props.separating ? 'Separating...' : 'Separate'}
+                        </button>
+                      </Writable>
+                    </Show>
+                  </div>
+                )}
+              </For>
             )}
           </Show>
 
