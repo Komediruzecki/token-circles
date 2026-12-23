@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HR_PAY_YEARS } from '../../../../../shared/pay/hr'
 import { HR_TOWNS, townByCode, ZAGREB } from '../../../../../shared/pay/hrTowns'
+import { deviceOwner } from '../../../core/deviceOwner'
 import { forgetProfileLocalKeys } from '../../../core/storage/exampleProfiles'
 import { MAX_AMOUNT } from '../payAdvanced'
 import {
@@ -11,7 +12,6 @@ import {
   olderYearNote,
   parseAmount,
   payAnswer,
-  payOwner,
   payYear,
   readSettings,
   saveSettings,
@@ -119,19 +119,19 @@ describe('whose it is', () => {
   it("keeps a local profile out of an account's with the same id", () => {
     localStorage.setItem('currentProfileId', '2')
     localStorage.setItem('finance_storage_mode', 'self-hosted')
-    const account = payOwner()
+    const account = deviceOwner()
     saveSettings(account, ask({ amount: 350000 }))
     localStorage.setItem('finance_storage_mode', 'serverless')
-    expect(payOwner()).not.toBe(account)
-    expect(readSettings(payOwner())).toEqual(DEFAULT_SETTINGS)
+    expect(deviceOwner()).not.toBe(account)
+    expect(readSettings(deviceOwner())).toEqual(DEFAULT_SETTINGS)
   })
 
   it('goes when the example profiles start over, which are local', () => {
     localStorage.setItem('currentProfileId', '7')
     localStorage.setItem('finance_storage_mode', 'serverless')
-    saveSettings(payOwner(), ask({ amount: 350000 }))
+    saveSettings(deviceOwner(), ask({ amount: 350000 }))
     forgetProfileLocalKeys([7])
-    expect(readSettings(payOwner())).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings(deviceOwner())).toEqual(DEFAULT_SETTINGS)
   })
 })
 

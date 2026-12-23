@@ -25,7 +25,7 @@ const CHANNEL = 'gross-net-plan'
 const UNDO_TOAST_MS = 8000
 
 interface Props {
-  /** Whose pay the page is for (payOwner). */
+  /** Whose pay the page is for (deviceOwner). */
   owner: string
   /** Today on the person's calendar. */
   today: string
