@@ -100,7 +100,7 @@ export interface FindRecurringOptions {
   todayMs: number
   /** The profile's categories: the kind and the type of what the charges are filed under. */
   categories?: readonly KindedCategory[]
-  /** The charges that pay a bill already: a payee with one of them is tracked. */
+  /** The charges that pay a bill or a loan already: a payee with one of them is tracked. */
   linkedTransactionIds?: LinkedTransactions
   /**
    * What the profile's rows say about payee words (shared/payeeWords.ts): the account holder's own
@@ -313,6 +313,7 @@ export function findRecurringPayments(
       ...nameTrackers(tracked, key, nameKey),
       ...(tracking.by ? { trackedBy: tracking.by } : {}),
       ...(tracking.how ? { trackedHow: tracking.how } : {}),
+      ...(tracking.loan === undefined ? {} : { paysLoan: tracking.loan }),
       ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: 'recurring',
       billType: billTypeOf(categoryId, lookup),

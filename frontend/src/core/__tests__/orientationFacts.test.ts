@@ -368,6 +368,11 @@ describe('a subscription whose charges pay a bill of another name', () => {
     expect(orientationFacts(linked).billsSpotted).toBe(0)
   })
 
+  it("is not counted when the charges are a loan's", () => {
+    const linked = source(lettings, { billLinks: new Map([[74, 'Car loan']]) })
+    expect(orientationFacts(linked).billsSpotted).toBe(0)
+  })
+
   it('is not counted while it looks like a bill the person has, which the scan leaves unticked', () => {
     const rent = {
       id: 3,

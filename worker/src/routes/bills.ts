@@ -403,17 +403,30 @@ billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
 // the matcher has let the charges that came in pay their bills, as GET /api/bills does. The
 // subscription scan reads it so a charge already paying a bill is not offered as a new find,
 // whatever the bill is called. A date paid outside the app has no charge and is left out.
+//
+// `loans`: the charges linked to a loan on Loans (loan_payments), each with its loan's name, for the
+// same reason: a loan with no bill of its own had its installments offered as a new regular payment.
 billsRoutes.get('/api/bills/linked-transactions', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   await checkForRequest(c, [pid], localToday(c));
-  const links = await db.all<{ bill_id: number; transaction_id: number }>(
-    c.env.DB,
-    `SELECT bill_id, transaction_id FROM bill_payments
-      WHERE profile_id = ? AND transaction_id IS NOT NULL
-      ORDER BY bill_id, transaction_id`,
-    pid
-  );
-  return c.json({ links });
+  const [links, loans] = await Promise.all([
+    db.all<{ bill_id: number; transaction_id: number }>(
+      c.env.DB,
+      `SELECT bill_id, transaction_id FROM bill_payments
+        WHERE profile_id = ? AND transaction_id IS NOT NULL
+        ORDER BY bill_id, transaction_id`,
+      pid
+    ),
+    db.all<{ loan_id: number; name: string; transaction_id: number }>(
+      c.env.DB,
+      `SELECT DISTINCT p.loan_id, l.name, p.transaction_id
+         FROM loan_payments p JOIN loans l ON l.id = p.loan_id
+        WHERE p.profile_id = ? AND p.transaction_id IS NOT NULL
+        ORDER BY p.loan_id, p.transaction_id`,
+      pid
+    ),
+  ]);
+  return c.json({ links, loans });
 });
 
 // The rules and their words are shared/billSchema.ts, which local-first and the Bills dialog run

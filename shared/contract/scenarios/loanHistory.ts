@@ -320,6 +320,45 @@ export const loanHistory = [
     }
   ),
 
+  // The subscription scan offered a loan's installments as a new regular payment when the loan has no
+  // bill of its own: only the charges that pay a bill were known to it.
+  scenario(
+    "a loan's charges are listed with the ones that pay a bill, once each, by the loan's name",
+    async (api, expect) => {
+      const { fixture, seed } = await charges(api, expect);
+      const loan = await exactLoan(api, expect, fixture);
+      const listed = async (profile: ContractApi) => {
+        const reply = await profile.get('/api/bills/linked-transactions');
+        expectOk(expect, reply, 'GET /api/bills/linked-transactions');
+        return reply.body;
+      };
+      expect(await listed(api)).toEqual({ links: [], loans: [] });
+      await linkLatest(api, expect, loan, fixture, seed);
+      expect(await listed(api)).toEqual({
+        links: [],
+        loans: [{ loan_id: loan, name: 'Car loan', transaction_id: seed }],
+      });
+
+      // One payment for two months is two links and one charge.
+      const proposal = await history(api, expect, loan);
+      const double = proposal.questions.find((q: Json) => q.kind === 'double')!;
+      const both = double.links[0].transaction_id as number;
+      const run = await api.post(`/api/loans/${loan}/payments`, { links: double.links });
+      expectOk(expect, run, 'POST one payment for two months');
+      const { loans } = await listed(api);
+      expect(loans.map((row: Json) => row.transaction_id).sort()).toEqual([seed, both].sort());
+
+      // Taken back, it is nobody's again; and none of it is another profile's.
+      expectOk(
+        expect,
+        await api.delete(`/api/loans/${loan}/payments/runs/${run.body.run_id}`),
+        'DELETE the run'
+      );
+      expect((await listed(api)).loans).toHaveLength(1);
+      expect(await listed(api.other)).toEqual({ links: [], loans: [] });
+    }
+  ),
+
   scenario(
     "one month's links go back together: both parts, both months of one payment for two, all or none",
     async (api, expect) => {

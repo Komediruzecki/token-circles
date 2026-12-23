@@ -276,7 +276,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         apiGet('/api/categories'),
         // Only names the charges under a row: a scan without them still scans.
         apiGet('/api/accounts').catch(() => []),
-        // The charges that pay a bill already. A scan without them still scans, by names and the
+        // The charges that pay a bill or a loan already. A scan without them still scans, by names and the
         // payee words bills keep.
         apiGet('/api/bills/linked-transactions').catch(() => null),
       ])
@@ -817,10 +817,15 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const by = linkedTo()[d.key] ?? d.trackedBy
       return by && normalizeMerchantText(by.name) !== normalizeMerchantText(d.name) ? by : undefined
     }
-    /** "Tracked as Rent" for a bill of another name than the row's, else "Already tracked". */
+    /** The loan its charges are linked to, when it has another name than the row's. */
+    const loan =
+      d.paysLoan && normalizeMerchantText(d.paysLoan) !== normalizeMerchantText(d.name)
+        ? d.paysLoan
+        : undefined
+    /** "Tracked as Rent" for a bill or a loan of another name than the row's, else "Already tracked". */
     const trackedText = () => {
-      const by = trackedAs()
-      return by ? `Tracked as ${by.name}` : 'Already tracked'
+      const name = trackedAs()?.name ?? loan
+      return name === undefined ? 'Already tracked' : `Tracked as ${name}`
     }
     /**
      * The bill "Not <bill>" takes the row off: one of another name that tracked it when the scan

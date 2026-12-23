@@ -748,11 +748,17 @@ export const billMatching = [
 
       const mine = await api.get('/api/bills/linked-transactions');
       expectOk(expect, mine, 'GET /api/bills/linked-transactions');
-      expect(mine.body).toEqual({ links: [{ bill_id: streaming, transaction_id: paid }] });
+      expect(mine.body).toEqual({
+        links: [{ bill_id: streaming, transaction_id: paid }],
+        loans: [],
+      });
 
       const other = await api.other.get('/api/bills/linked-transactions');
       expectOk(expect, other, 'GET /api/bills/linked-transactions, the other profile');
-      expect(other.body).toEqual({ links: [{ bill_id: theirBill, transaction_id: theirs }] });
+      expect(other.body).toEqual({
+        links: [{ bill_id: theirBill, transaction_id: theirs }],
+        loans: [],
+      });
     }
   ),
   // A link from the subscription scan, undone (POST /api/bills/:id/forget-payee): the words go,

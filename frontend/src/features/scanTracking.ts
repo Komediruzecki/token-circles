@@ -3,8 +3,8 @@
  * name bills for what they pay ("Rent", "Phone Plan"), and the bank names the payee ("BRAMBLE
  * LETTINGS LTD"), so a bill's name alone left its own charges offered as a new find.
  *
- * A find is tracked when one of its charges pays a bill (GET /api/bills/linked-transactions), or
- * when one matches the payee words a bill keeps (payee_pattern, matched as the bill payments
+ * A find is tracked when one of its charges pays a bill or is linked to a loan
+ * (GET /api/bills/linked-transactions), or when one matches the payee words a bill keeps (payee_pattern, matched as the bill payments
  * matcher matches them: shared/payeeText.ts matchesPayeePattern). A bill's name words are not
  * read here: the scan's own name check does that, and a word of a name in a charge is not enough
  * to call the charge the bill's.
@@ -21,14 +21,15 @@ import { matchesPayeePattern, normalizeMerchantText } from '../../../shared/paye
 import { besideTheBill, keptPattern } from '../../../shared/payeeWords'
 import type { PayeeTexts } from '../../../shared/payeeText'
 import type { PayeeWordStats } from '../../../shared/payeeWords'
+import type { PaidBy } from './billLinks'
 import type { DetectedFrequency } from './chargePatterns'
 import type { ExistingBillLike } from './subscriptionDetection'
 
 /**
- * The charges that pay a bill: their ids, or each id with the bill it pays, which lets a find say
- * by which bill it is tracked.
+ * The charges that pay a bill or a loan: their ids, or each id with what it pays (the bill's id, the
+ * loan's name), which lets a find say what tracks it.
  */
-export type LinkedTransactions = ReadonlySet<number> | ReadonlyMap<number, number>
+export type LinkedTransactions = ReadonlySet<number> | ReadonlyMap<number, PaidBy>
 
 /** A charge of a find as these rules read it: its id and what it says about who it paid. */
 export interface TrackedCharge {
@@ -54,11 +55,13 @@ export interface TrackedHow {
   words: boolean
 }
 
-/** Whether a find is tracked by a bill, and by which and how, when that is known. */
+/** Whether a find is tracked by a bill, and by which and how, when that is known, or by a loan. */
 export interface Tracking {
   tracked: boolean
   by?: BillRef
   how?: TrackedHow
+  /** The name of the loan it pays. */
+  loan?: string
 }
 
 const refOf = (bill: ExistingBillLike): BillRef | undefined =>
@@ -117,8 +120,9 @@ export function trackingOf(
   if (linked) {
     for (const charge of charges) {
       if (charge.id === undefined || !linked.has(charge.id)) continue
-      const billId = 'get' in linked ? linked.get(charge.id) : undefined
-      const bill = bills.find((b) => b.id === billId)
+      const paid = 'get' in linked ? linked.get(charge.id) : undefined
+      if (typeof paid === 'string') return { tracked: true, loan: paid }
+      const bill = bills.find((b) => b.id === paid)
       return bill === undefined ? { tracked: true } : trackedBy(bill)
     }
   }

@@ -26,6 +26,7 @@ import { monthOf } from './achievements/months'
 import type { FactsAccount } from '../../../shared/guidance/facts'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
 import type { OrientationFacts } from '../../../shared/orientation'
+import type { PaidBy } from '../features/billLinks'
 import type { DetectableTransaction, ExistingBillLike } from '../features/subscriptionDetection'
 import type { Transaction } from '../types/models'
 import type { BudgetRow } from './achievements/budgets'
@@ -51,8 +52,8 @@ export interface OrientationSource {
    */
   categories: Array<{ id: number; name: string; exclude_from_totals?: unknown } & KindedCategory>
   loans: unknown[]
-  /** The charges that pay a bill, with the bill each pays: the scan reads their finds as tracked. */
-  billLinks?: ReadonlyMap<number, number>
+  /** The charges that pay a bill or a loan, with what each pays: the scan reads finds of theirs as tracked. */
+  billLinks?: ReadonlyMap<number, PaidBy>
   /** Null, or left out, when they could not be read. */
   accounts?: readonly FactsAccount[] | null
 }

@@ -149,12 +149,12 @@ export async function billsAutopay(
 /**
  * GET /api/bills/linked-transactions, as the Worker answers it: every payment of the request's
  * profile that has a transaction, once the matcher has let the charges that came in pay their
- * bills. The subscription scan reads it so a charge already paying a bill is not a new find. A
- * profile this browser no longer has pays no bill.
+ * bills, and every charge linked to a loan. The subscription scan reads it so a charge already
+ * paying a bill or a loan is not a new find. A profile this browser no longer has pays neither.
  */
 export async function billsLinkedTransactions(headers?: HeadersInit): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
-  if (pid === null) return json({ links: [] })
+  if (pid === null) return json({ links: [], loans: [] })
   await checkPayments([pid])
   const db = await getDB()
   const rows = (await db.getAllFromIndex(PAYMENTS_STORE, 'by_profile', pid)) as Record<
@@ -168,7 +168,37 @@ export async function billsLinkedTransactions(headers?: HeadersInit): Promise<Re
       transaction_id: row.transaction_id as number,
     }))
     .sort((a, b) => a.bill_id - b.bill_id || a.transaction_id - b.transaction_id)
-  return json({ links })
+  return json({ links, loans: await loanCharges(db, pid) })
+}
+
+/** The charges linked to a loan of the profile's, once each: one can pay two installments. */
+async function loanCharges(
+  db: Awaited<ReturnType<typeof getDB>>,
+  pid: number
+): Promise<Array<{ loan_id: number; name: string; transaction_id: number }>> {
+  const names = new Map(
+    ((await db.getAllFromIndex('loans', 'by_profile', pid)) as Record<string, unknown>[]).map(
+      (loan) => [Number(loan.id), String(loan.name)]
+    )
+  )
+  const rows = (await db.getAllFromIndex(LOAN_PAYMENTS_STORE, 'by_profile', pid)) as Record<
+    string,
+    unknown
+  >[]
+  const charges = new Map<string, { loan_id: number; name: string; transaction_id: number }>()
+  for (const row of rows) {
+    const loanId = Number(row.loan_id)
+    const name = names.get(loanId)
+    if (name === undefined || typeof row.transaction_id !== 'number') continue
+    charges.set(`${String(loanId)}|${String(row.transaction_id)}`, {
+      loan_id: loanId,
+      name,
+      transaction_id: row.transaction_id,
+    })
+  }
+  return [...charges.values()].sort(
+    (a, b) => a.loan_id - b.loan_id || a.transaction_id - b.transaction_id
+  )
 }
 
 /**

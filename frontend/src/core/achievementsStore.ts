@@ -28,6 +28,7 @@ import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
 import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast, hasToastOnChannel, removeToastsByChannel } from './toastStore'
+import type { PaidBy } from '../features/billLinks'
 import type { Account, Bill, TransactionEssential } from '../types/models'
 import type * as BadgeRules from './achievements/badgeRules'
 import type { AchievementId } from './achievements/definitions'
@@ -79,10 +80,10 @@ export interface AchievementsSnapshot {
   categories: Array<{ id: number; name: string; exclude_from_totals?: unknown }>
   bills: Bill[]
   /**
-   * The charges that pay a bill, each with the bill it pays: the scan reads a find with one as
+   * The charges that pay a bill or a loan, each with what it pays: the scan reads a find with one as
    * tracked, and so does Getting started's count. Empty, or left out, when they could not be read.
    */
-  billLinks?: ReadonlyMap<number, number>
+  billLinks?: ReadonlyMap<number, PaidBy>
   /** Null when they could not be read: the badges are worked out all the same. */
   accounts: Account[] | null
   evaluation: Evaluation
@@ -339,14 +340,14 @@ async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
 }
 
 /**
- * The charges that pay a bill (features/billLinksLoad.ts), loaded on demand: this store is in the
+ * The charges that pay a bill or a loan (features/billLinksLoad.ts), loaded on demand: this store is in the
  * entry chunk, which the bill rules behind them are kept out of. A failed load is none: the count
  * goes on. The chunk is in the offline shell (shellChunks.ts), as the first screen loads it.
  */
-function loadBillLinks(): Promise<Map<number, number>> {
+function loadBillLinks(): Promise<Map<number, PaidBy>> {
   return import('../features/billLinksLoad')
     .then((links) => links.loadBillLinks())
-    .catch(() => new Map<number, number>())
+    .catch(() => new Map<number, PaidBy>())
 }
 
 /** The badges' names, once the first evaluation has loaded them (badgeRules). */
