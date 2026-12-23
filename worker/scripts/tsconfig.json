@@ -5,5 +5,6 @@
     // name its file, extension and all.
     "allowImportingTsExtensions": true
   },
-  "include": ["./**/*.ts"]
+  // The Worker's own declarations too: a script reads types of its source.
+  "include": ["./**/*.ts", "../src/*.d.ts"]
 }

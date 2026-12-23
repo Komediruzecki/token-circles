@@ -1,5 +1,10 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { reportFooter } from '../../shared/reportFooter';
+import regularFile from './fonts/Inter-Regular.ttf';
+import boldFile from './fonts/Inter-SemiBold.ttf';
+import { readTrueType } from './trueType';
+
+type Fontkit = Parameters<PDFDocument['registerFontkit']>[0];
 
 // Worker-native PDF generation with pdf-lib (pure JS — no PDFKit/Puppeteer/Node).
 // Enough for clean, structured financial reports: title, period, labeled value rows,
@@ -21,10 +26,40 @@ export interface PdfReport {
 
 const A4: [number, number] = [595.28, 841.89];
 
+const FONTS = { regular: new Uint8Array(regularFile), bold: new Uint8Array(boldFile) };
+
+/** What the font has a letter for. Both weights are cut from the same letters (fonts/README.md). */
+let letters: ReadonlySet<number> | undefined;
+
+/**
+ * A text as the report can print it: on one line, with accents joined to their letters, and "?" for
+ * each run of characters the font has no letter for, an emoji or Chinese.
+ */
+function printable(text: string): string {
+  letters ??= new Set(readTrueType(FONTS.regular).characterSet);
+  let out = '';
+  let missing = false;
+  const line = text.normalize('NFC').replace(/[\t\n\v\f\r]+|\p{Z}/gu, ' ');
+  for (const character of line) {
+    if (letters.has(character.codePointAt(0)!)) {
+      out += character;
+      missing = false;
+    } else if (!missing && !/[\p{M}\p{C}]/u.test(character)) {
+      // Marks and joiners draw nothing of their own, so a family emoji is one "?", not three.
+      out += '?';
+      missing = true;
+    }
+  }
+  return out;
+}
+
 export async function buildReportPdf(report: PdfReport): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Not Helvetica, which needs no file and has no č, ć or đ: a category called "Kuća" ended every
+  // report in an error.
+  doc.registerFontkit({ create: readTrueType } as unknown as Fontkit);
+  const font = await doc.embedFont(FONTS.regular, { customName: 'Inter-Regular' });
+  const bold = await doc.embedFont(FONTS.bold, { customName: 'Inter-SemiBold' });
 
   const margin = 50;
   const ink = rgb(0.1, 0.12, 0.15);
@@ -42,15 +77,17 @@ export async function buildReportPdf(report: PdfReport): Promise<Uint8Array> {
     }
   };
   const left = (s: string, size: number, f = font, color = ink) =>
-    page.drawText(s, { x: margin, y, size, font: f, color });
-  const right = (s: string, size: number, f = bold, color = ink) =>
-    page.drawText(s, {
-      x: pageWidth - margin - f.widthOfTextAtSize(s, size),
+    page.drawText(printable(s), { x: margin, y, size, font: f, color });
+  const right = (s: string, size: number, f = bold, color = ink) => {
+    const text = printable(s);
+    page.drawText(text, {
+      x: pageWidth - margin - f.widthOfTextAtSize(text, size),
       y,
       size,
       font: f,
       color,
     });
+  };
 
   left(report.title, 20, bold);
   y -= 26;
