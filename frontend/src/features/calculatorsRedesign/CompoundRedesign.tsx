@@ -1000,7 +1000,7 @@ export default function CompoundRedesign() {
               />
             </InfoTipRow>
           </div>
-          <div class={`${shell.cardBody} ${styles.tableBodyWrap}`}>
+          <div class={`${shell.cardBody} ${shell.scrollXWrap} ${styles.tableBodyWrap}`}>
             <table class={styles.dataTable} data-test-id="compound-scenarios-table">
               <thead>
                 <tr>

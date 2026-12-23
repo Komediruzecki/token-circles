@@ -245,6 +245,11 @@
   cursor: pointer;
 }
 
+/* The town and its rates go under the label when they don't fit beside it (larger text). */
+.townRow {
+  flex-wrap: wrap;
+}
+
 .townRow > span:first-child {
   flex: none;
 }
@@ -254,6 +259,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin-inline-start: auto;
   text-align: end;
 }
 
@@ -552,6 +558,7 @@
   line-height: 20px;
 }
 
+/* A figure wider than the screen (larger text) breaks onto a second line rather than run off it. */
 .big {
   margin: 0;
   font-family: var(--font-display);
@@ -559,6 +566,7 @@
   font-size: 40px;
   font-weight: 600;
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .kept {

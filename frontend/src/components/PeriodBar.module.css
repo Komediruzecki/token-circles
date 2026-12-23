@@ -286,21 +286,24 @@
   }
   .pills {
     /* Five of the six pills; the trailing one is the sixth, and the gap between the two groups
-       matches the gap inside this one. */
+       matches the gap inside this one. With larger text the pills take a second row rather than
+       cut their words. */
     flex: 5 1 0;
     min-width: 0;
     margin-left: 0;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
   .pillsTrailing {
     flex: 1 1 0;
     min-width: 0;
   }
   .pill {
-    /* Narrower padding buys the text a few more pixels before the ellipsis does. */
+    /* Narrower padding buys the text a few more pixels before the ellipsis does. Never narrower
+       than its words: a pill they don't fit goes to the next row. */
     padding: 6px 4px;
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     text-align: center;
   }
   .pillFull {

@@ -73,8 +73,10 @@
   padding: 0 var(--page-gutter);
 }
 
+/* What stands at the head's end goes under the title when it doesn't fit beside it (larger text). */
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 44px;
 }

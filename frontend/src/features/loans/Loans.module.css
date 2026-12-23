@@ -360,12 +360,18 @@
 }
 
 /* Thirds, until a figure is wider than its third: then it takes what it needs, so an amount
-   never breaks across two lines on a phone. */
+   never breaks across two lines on a phone. When the three don't fit side by side (larger text),
+   the last ones go to a row of their own instead of pushing the card past the screen. */
 .figures {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px 12px;
   margin: 0;
+}
+
+.figures > div {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 .figures dt {
