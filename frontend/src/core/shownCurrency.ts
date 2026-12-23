@@ -8,8 +8,16 @@
  *
  * Read in JSX or an effect, it follows a change: a page that is already open is written again in
  * the new currency.
+ *
+ * Each tab keeps its own, as it keeps its own open profile (core/apiProfileScope.ts). It used to
+ * follow the `storage` event, so a profile in forints opened in another tab turned this tab's euro
+ * amounts into forints, and an account made here was filed in forints. localStorage keeps the last
+ * one shown, for the first screen of the next start. A base currency changed in another tab for
+ * the profile open here still arrives: through the profile list, as any other write does
+ * (core/tabSync.ts, `entityVersion('profiles')`, App.tsx).
  */
 import { createSignal } from 'solid-js'
+import { onTabResetForTests } from './apiProfileScope'
 import { getCurrentProfile, getProfiles, setProfileCurrency } from './appStore'
 import { normalizeCurrencyCode } from './currencies'
 import { getStorageMode } from './storage/storageFactory'
@@ -18,7 +26,11 @@ const KEY = 'localCurrency'
 
 const [changes, setChanges] = createSignal(0)
 
+/** This tab's own, once it has shown one; the last one shown in any tab until then. */
+let shown: string | null = null
+
 function kept(): string {
+  if (shown !== null) return shown
   try {
     return normalizeCurrencyCode(localStorage.getItem(KEY), 'EUR')
   } catch {
@@ -33,15 +45,23 @@ export function getLocalCurrency(): string {
 
 /** Show amounts in `code` from now on. A code that is not one changes nothing. */
 export function showCurrency(code: string): void {
-  const next = normalizeCurrencyCode(code, kept())
-  if (next === kept()) return
+  const before = kept()
+  const next = normalizeCurrencyCode(code, before)
+  // This tab's from now on, the one it showed already included: another tab's is that tab's.
+  shown = next
+  if (next === before) return
   try {
     localStorage.setItem(KEY, next)
   } catch {
-    return
+    // This tab shows it all the same; the next start shows the one kept before.
   }
   setChanges((n) => n + 1)
 }
+
+// A test starts as a new tab does: from what localStorage keeps (src/test-setup.ts).
+onTabResetForTests(() => {
+  shown = null
+})
 
 /**
  * The base currency stored for the open profile: null while none was chosen for it, undefined while
@@ -57,11 +77,4 @@ export function noteBaseCurrency(code: string): void {
   // The browser keeps one for all its profiles, the Worker one per profile.
   setProfileCurrency(code, getStorageMode() === 'serverless')
   showCurrency(code)
-}
-
-// Another tab changed it: the profile it opened is the one this tab's next read is for, too.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === KEY || event.key === null) setChanges((n) => n + 1)
-  })
 }

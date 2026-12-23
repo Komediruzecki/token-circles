@@ -1,10 +1,12 @@
 /**
- * The currency amounts are shown in follows the profile that is open (core/shownCurrency.ts), and
- * a page that is already on screen follows with it.
+ * The currency amounts are shown in follows the profile that is open in this tab
+ * (core/shownCurrency.ts), and a page that is already on screen follows with it. Another tab's
+ * profile is that tab's.
  */
 import { createEffect, createRoot } from 'solid-js'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { formatCurrency, getLocalCurrency } from '../api'
+import { resetTabProfileForTests } from '../apiProfileScope'
 import { showCurrency } from '../shownCurrency'
 
 beforeEach(() => {
@@ -36,16 +38,31 @@ describe('the currency amounts are shown in', () => {
     expect(shown).toEqual(['€1,234.50', '$1,234.50', '£1,234.50'])
   })
 
-  it('follows another tab of this browser', () => {
+  it("stays this tab's when another tab opens a profile in another currency", () => {
+    showCurrency('EUR')
     const shown: string[] = []
     const dispose = createRoot((end) => {
       createEffect(() => shown.push(getLocalCurrency()))
       return end
     })
-    localStorage.setItem('localCurrency', 'CHF')
-    window.dispatchEvent(new StorageEvent('storage', { key: 'localCurrency', newValue: 'CHF' }))
+    // Tab B opens a profile in forints: it keeps the last one shown, and tells the others.
+    localStorage.setItem('localCurrency', 'HUF')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'localCurrency', newValue: 'HUF' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
     dispose()
-    expect(shown).toEqual(['EUR', 'CHF'])
+    expect(shown).toEqual(['EUR'])
+    expect(formatCurrency(12)).toBe('€12.00')
+  })
+
+  it('starts from the last one shown in any tab, as a new tab or a reload does', () => {
+    localStorage.setItem('localCurrency', 'HUF')
+    expect(getLocalCurrency()).toBe('HUF')
+    showCurrency('EUR')
+    localStorage.setItem('localCurrency', 'CHF')
+    expect(getLocalCurrency()).toBe('EUR')
+    // A new tab of this browser.
+    resetTabProfileForTests()
+    expect(getLocalCurrency()).toBe('CHF')
   })
 
   it('takes no code that is not one', () => {
