@@ -1,7 +1,8 @@
 /**
  * What text loses when a phone draws it twice as large (Safari's aA menu scales the text, not the
  * layout): figures cut by an ellipsis or a box, words past the screen's edge outside a box that
- * scrolls, a tab's words out of their pill. Used by larger-text-phone.spec.ts.
+ * scrolls, a tab's words out of their pill (textLost), words with something else drawn over them
+ * (wordsCovered). Used by larger-text-phone.spec.ts.
  */
 import type { Page } from '@playwright/test'
 
@@ -130,4 +131,90 @@ export async function textLost(
     },
     [roots, exempt] as const
   )
+}
+
+/**
+ * Words under `root` that something else is drawn over: a button, a bar, another line of words. One
+ * line each, or an empty list. What floats over the page on purpose (fixed or sticky) is taken away
+ * while it looks, and the same words drawn twice are let off (the Dashboard's lit tab).
+ */
+export async function wordsCovered(page: Page, root: string): Promise<string[]> {
+  return page.evaluate((rootSelector) => {
+    const covered = new Set<string>()
+    const main = document.querySelector(rootSelector)
+    if (!main) return [`no ${rootSelector}`]
+    // Every element answers elementsFromPoint, the ones a press goes through too.
+    const all = document.createElement('style')
+    all.textContent =
+      '*,*::before,*::after{pointer-events:auto !important}[data-over-the-page]{visibility:hidden !important}'
+    document.documentElement.append(all)
+    for (const el of document.querySelectorAll('body *')) {
+      if (['fixed', 'sticky'].includes(window.getComputedStyle(el).position)) {
+        el.setAttribute('data-over-the-page', '')
+      }
+    }
+    const words = (el: Element) => (el.textContent ?? '').trim().replace(/\s+/g, ' ')
+    const holds = (box: DOMRect, x: number, y: number) =>
+      x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    const seen = (alpha: string | undefined) => alpha === undefined || Number(alpha) > 0.15
+    /** Whether `el` draws something of its own at this point. */
+    const draws = (el: Element, x: number, y: number) => {
+      const style = window.getComputedStyle(el)
+      if (Number(style.opacity) < 0.05) return false
+      if (/^(img|canvas|video)$/i.test(el.tagName)) return true
+      if (el.closest('svg')) {
+        return el.tagName !== 'svg' && (style.fill !== 'none' || style.stroke !== 'none')
+      }
+      const color = style.backgroundColor
+      if (color !== 'transparent' && seen(/rgba\(([^)]+)\)/.exec(color)?.[1].split(',')[3])) {
+        return true
+      }
+      if (style.backgroundImage !== 'none') return true
+      return [...el.childNodes].some((node) => {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) return false
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return [...range.getClientRects()].some((rect) => holds(rect, x, y))
+      })
+    }
+    /** Out of view in a box that clips or scrolls: not covered, only elsewhere. */
+    const clipped = (el: Element, x: number, y: number) => {
+      for (let box: Element | null = el; box; box = box.parentElement) {
+        const { overflowX, overflowY } = window.getComputedStyle(box)
+        if (overflowX === 'visible' && overflowY === 'visible') continue
+        if (!holds(box.getBoundingClientRect(), x, y)) return true
+      }
+      return false
+    }
+    const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const el = texts.currentNode.parentElement
+      if (!el || !words(el) || el.closest('svg')) continue
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      const range = document.createRange()
+      range.selectNodeContents(texts.currentNode)
+      const lines = range.getClientRects().length
+      for (let i = 0; i < lines; i++) {
+        window.scrollBy(0, range.getClientRects()[i].top - window.innerHeight / 2)
+        const line = range.getClientRects()[i]
+        if (line.width < 3 || line.height < 3) continue
+        for (const part of [0.08, 0.35, 0.65, 0.92]) {
+          const x = line.left + line.width * part
+          const y = line.top + line.height / 2
+          const above = document.elementsFromPoint(x, y)
+          const own = above.findIndex((t) => t === el || el.contains(t) || t.contains(el))
+          const over = above.slice(0, Math.max(own, 0)).find((t) => draws(t, x, y))
+          if (!over || words(over) === words(el) || clipped(el, x, y)) continue
+          covered.add(`"${words(el).slice(0, 32)}" under "${words(over).slice(0, 32)}"`)
+          break
+        }
+      }
+    }
+    for (const el of document.querySelectorAll('[data-over-the-page]')) {
+      el.removeAttribute('data-over-the-page')
+    }
+    all.remove()
+    window.scrollTo(0, 0)
+    return [...covered]
+  }, root)
 }
