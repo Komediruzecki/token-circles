@@ -580,3 +580,156 @@ describe('a statement step that cannot read its files', () => {
     expect(targets()).toEqual([['revolut.csv', 'Main checking']])
   })
 })
+
+/**
+ * Setup started again from Settings, over a profile that has entries (Settings > About). Its
+ * import asked nothing the Import page asks: a statement whose rows are in another account went in
+ * a second time, and so did the bank's line for a payment the person had added.
+ */
+describe('run again, over entries that are here already', () => {
+  const N26_HEADER = N26.split('\n')[0]!
+  const n26 = (rows: Array<[day: string, partner: string, amount: string]>) =>
+    `${[
+      N26_HEADER,
+      ...rows.map(
+        ([day, partner, amount]) =>
+          `${day},${day},${partner},,Presentment,,Main Account,${amount},,,`
+      ),
+    ].join('\n')}\n`
+  const JUNE: Array<[string, string, string]> = [
+    ['2026-06-03', 'Quimby Bakery', '-4.85'],
+    ['2026-06-05', 'Zorblatt Trams', '-1.50'],
+    ['2026-06-08', 'Fennwick Books', '-21.40'],
+  ]
+
+  async function account(id: number, name: string): Promise<void> {
+    const db = await getDB()
+    await db.add('accounts', {
+      id,
+      name,
+      type: 'giro',
+      balance: 100,
+      starting_balance: 100,
+      starting_date: '2026-01-01',
+      currency: 'EUR',
+      drift_check: 1,
+      drift_tolerance: null,
+      profile_id: 1,
+    } as never)
+  }
+
+  async function entry(id: number, date: string, description: string, amount: number) {
+    const db = await getDB()
+    await db.add('transactions', {
+      profile_id: 1,
+      account_id: id,
+      type: 'expense',
+      description,
+      amount,
+      amount_local: amount,
+      exchange_rate: 1,
+      currency: 'EUR',
+      date,
+      category_id: null,
+      import_id: null,
+    } as never)
+  }
+  const said = (id: string) =>
+    all(id).map((el) =>
+      el.textContent
+        ?.replace(/\s+/g, ' ')
+        .replace(/\u00a0/g, ' ')
+        .trim()
+    )
+
+  it('asks whether a statement belongs to the account that has its rows, and moves it there', async () => {
+    await account(5, 'Everyday')
+    for (const [day, partner, amount] of JUNE) await entry(5, day, partner, -Number(amount))
+    await account(6, 'Holiday pot')
+    await mount('import')
+    choose([['n26.csv', n26(JUNE)]])
+    await untilStates(['ready'])
+    pickTarget(0, 'Holiday pot')
+    await untilStates(['ready'])
+
+    await vi.waitFor(() => {
+      expect(said('onboarding-import-other-account')).toEqual([
+        '3 transactions in it are in Everyday already, with the same dates and amounts. Does it belong there?Switch to Everyday',
+      ])
+    }, waitLong)
+    one('onboarding-import-switch-account')!.click()
+
+    await untilStates(['nothing-new'])
+    expect(all('onboarding-import-other-account')).toEqual([])
+    expect((await bookedByAccount())['Holiday pot']).toBeUndefined()
+    expect((await bookedByAccount()).Everyday).toHaveLength(3)
+  })
+
+  it("shows the bank's line beside a payment the person added, and joins the two", async () => {
+    await account(5, 'Everyday')
+    await entry(5, '2026-06-07', 'Book for Ana, Fennwick', 21.4)
+    await mount('import')
+    choose([['n26.csv', n26(JUNE)]])
+    await untilStates(['ready'])
+
+    await vi.waitFor(() => {
+      expect(all('import-join-pair')).toHaveLength(1)
+    }, waitLong)
+    const pair = one('import-join-pair')!
+    expect(pair.textContent).toContain('Fennwick Books')
+    expect(pair.textContent).toContain('Book for Ana, Fennwick')
+    ;[...pair.querySelectorAll('button')].find((b) => b.textContent === 'Same payment')!.click()
+    // Two are new: the third is the payment already here.
+    await vi.waitFor(() => {
+      expect(said('onboarding-import-meta')).toEqual(['N26 · 2 new transactions'])
+    }, waitLong)
+    await importReady()
+
+    expect((await bookedByAccount()).Everyday).toEqual([
+      'Book for Ana, Fennwick',
+      'Quimby Bakery',
+      'Zorblatt Trams',
+    ])
+  })
+
+  it('says which rows will wait at a balance check, before the import and after it', async () => {
+    await account(5, 'Everyday')
+    const db = await getDB()
+    for (const [as_of_date, source] of [
+      ['2026-01-01', 'migrated'],
+      ['2026-06-05', 'you'],
+    ] as const) {
+      await db.add('account_anchors', {
+        account_id: 5,
+        profile_id: 1,
+        as_of_date,
+        balance: 100,
+        currency: 'EUR',
+        source,
+        holds: null,
+        note: '',
+        drift_at_save: source === 'you' ? 0 : null,
+        accepted_at: null,
+        created_at: '2026-06-05T08:00:00.000Z',
+        updated_at: '2026-06-05T08:00:00.000Z',
+      } as never)
+    }
+    await mount('import')
+    choose([['n26.csv', n26(JUNE)]])
+    await untilStates(['ready'])
+
+    await vi.waitFor(() => {
+      expect(said('onboarding-import-waits')).toEqual([
+        '2 transactions will wait at your 5 Jun 2026 check on Everyday, for you to import or skip.',
+      ])
+    }, waitLong)
+    await importReady()
+    goToOnboardingStep('import')
+    await settle()
+
+    expect(said('onboarding-import-waiting')).toEqual([
+      '2 rows wait at your 5 Jun 2026 check on Everyday.',
+    ])
+    expect((await bookedByAccount()).Everyday).toEqual(['Fennwick Books'])
+  })
+})

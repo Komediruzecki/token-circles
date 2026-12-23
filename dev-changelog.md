@@ -207,6 +207,13 @@ All notable changes to Token Circles are documented here. The format is based on
   here."; Recent Imports counts `rows_joined`. The transaction drawer shows "Bank line: CINESTAR
   ZAGREB, 14 Dec" with Separate where a linked transfer has Unlink.
 
+### Setup's import asks what the Import page asks
+
+- **Why it matters:** setup can be started again from Settings > About, over a profile with entries. It picks each statement's account by its own rule (`statementTargets.ts`), which is a new account when the person has renamed the one that has the bank's rows. The dry run said so (`other_account`, `shared/otherAccount.ts`) and setup did not show it, so a whole statement could go in twice. The bank's line for a payment added by hand went in as its own row without a word, too.
+- **On a statement's card** (`components/onboarding/FirstImport.tsx`): "3 transactions in it are in Everyday already, with the same dates and amounts. Does it belong there?" and Switch to Everyday, which reads the file again into that account.
+- **Under the cards**, the pairs of `JoinPairs`, each with Same payment and Two payments, and a line for the rows that will wait at a balance check. Back on the step after the import, a line says which rows wait.
+- **"2 new transactions" on a card is the import's own count** once it is in, the one the button shows: a row that joins or waits adds none. `newCount` and `alreadyHere`, which nothing had read since the button took the Import page's label, are gone with their test.
+
 ### One reader for typed amounts
 
 - **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16

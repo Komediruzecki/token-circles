@@ -29,10 +29,12 @@ import {
   Show,
   Switch,
 } from 'solid-js'
+import { waitingAtCheckLine, willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { getLocalCurrency } from '../../core/api'
 import { listAdapters } from '../../core/bankImport'
 import { IMPORT_ACCOUNT_TYPES } from '../../features/import/accountTypeChoices'
 import { createImportFlow, namesItsAccounts } from '../../features/import/importFlow'
+import { JoinPairs } from '../../features/import/JoinPairs'
 import { PreviewCategories } from '../../features/import/PreviewCategories'
 import { dayText } from '../../utils/dayText'
 import styles from './Onboarding.module.css'
@@ -236,6 +238,18 @@ export function createFirstImport(options: FirstImportOptions) {
     countsByFile().get(file) ?? { fresh: 0, here: 0, repeats: 0 }
 
   /**
+   * The transactions a statement adds, as its card says it: the import's own count once it is in (a
+   * row that joins a payment here, or waits at a balance check, adds none), else the ones picked.
+   */
+  const newIn = (file: File): number => {
+    const range = rangeOf(file)
+    if (!range || flow.newRowCount() === null) return countsOf(file).fresh
+    return flow
+      .newRowIndices()
+      .filter((index) => index >= range.start && index < range.start + range.count).length
+  }
+
+  /**
    * Why the batch could not be read, when it stopped before counting any file: the category list
    * not read, say. Every card said "We couldn't read any transactions in this file" for it.
    */
@@ -260,18 +274,31 @@ export function createFirstImport(options: FirstImportOptions) {
   const problemOf = (entry: ChosenFile): 'unknown' | 'unread' =>
     entry.bankId === null && !entry.failed ? 'unknown' : 'unread'
 
-  const alreadyHere = () => flow.existingDuplicates() ?? 0
   /**
-   * The transactions an import would add: the ones picked, less those the import would skip as
-   * here already. By index, not by count: a row the statement repeats is both unpicked and
-   * counted as a duplicate, and subtracting the count took it off twice.
+   * The account that has most of a statement's rows already, when another one is picked for it
+   * (shared/otherAccount.ts), and how many. Setup run again picks by its own rule, which can be a
+   * new account for a bank whose account the person has renamed.
    */
-  const newCount = () => {
-    const skipped = new Set(flow.existingDuplicateIndices())
-    let count = 0
-    for (const index of flow.selectedRows()) if (!skipped.has(index)) count++
-    return count
+  const otherAccountOf = (file: File): { name: string; rows: number } | null => {
+    const other = flow.otherAccount()
+    const range = rangeOf(file)
+    if (!other || !range || !other.files.includes(file)) return null
+    const rows = flow
+      .previewIssues()
+      .filter((issue) => issue.kind === 'other_account' && issue.names[0] === other.name)
+      .flatMap((issue) => issue.rows)
+      .filter((index) => index >= range.start && index < range.start + range.count)
+    return { name: other.name, rows: rows.length }
   }
+  /** What waits at a balance check: before the import, and after it. */
+  const waitLines = (): string[] =>
+    (flow.rowsThatWait()?.checks ?? []).map((check) =>
+      willWaitAtCheckLine(check, ['transaction', 'transactions'])
+    )
+  const waitedLines = (): string[] =>
+    (imported()?.waiting?.checks ?? []).map((check) =>
+      waitingAtCheckLine(check.item_ids.length, check.as_of_date, check.account)
+    )
   /** The import itself is running (reading has its own state). */
   const importing = () => flow.loading() && !reading()
 
@@ -593,10 +620,12 @@ export function createFirstImport(options: FirstImportOptions) {
     stateOf,
     problemOf,
     countsOf,
+    newIn,
     statementOf,
     bank,
-    newCount,
-    alreadyHere,
+    otherAccountOf,
+    waitLines,
+    waitedLines,
     importing,
     imported,
     importedInto,
@@ -733,7 +762,9 @@ export function FirstImportPanel(props: {
   const doneLine = () => {
     const summary = importer.imported()
     if (summary && summary.imported === 0) {
-      return 'Nothing new was imported: every transaction in it was here already.'
+      return importer.waitedLines().length > 0
+        ? 'Nothing was imported yet.'
+        : 'Nothing new was imported: every transaction in it was here already.'
     }
     const earlier = importer.earlier()
     const total = earlier?.imported || summary?.imported || 0
@@ -763,7 +794,7 @@ export function FirstImportPanel(props: {
       const parts: string[] = []
       const bank = importer.bank(entry().file)
       if (bank) parts.push(bank)
-      if (state() === 'ready') parts.push(counted(counts().fresh, 'new transaction'))
+      if (state() === 'ready') parts.push(counted(importer.newIn(entry().file), 'new transaction'))
       return parts.join(' · ')
     }
     // The dates the statement covers, on a line of their own: after the count, a phone's card
@@ -884,6 +915,27 @@ export function FirstImportPanel(props: {
                     </For>
                   </select>
                 </label>
+              </Show>
+              <Show when={importer.otherAccountOf(entry().file)}>
+                {(other) => (
+                  <div data-test-id="onboarding-import-other-account">
+                    <p class={styles.hint}>
+                      {counted(other().rows, 'transaction')} in it are in {other().name} already,
+                      with the same dates and amounts. Does it belong there?
+                    </p>
+                    <button
+                      type="button"
+                      class={styles.linkBtn}
+                      data-test-id="onboarding-import-switch-account"
+                      disabled={importer.importing()}
+                      onClick={() => {
+                        void importer.setTarget(entry().file, other().name)
+                      }}
+                    >
+                      Switch to {other().name}
+                    </button>
+                  </div>
+                )}
               </Show>
               <Show when={counts().here > 0}>
                 <p class={styles.hint}>
@@ -1013,6 +1065,13 @@ export function FirstImportPanel(props: {
             <p class={styles.cardLine} data-test-id="onboarding-import-done">
               {doneLine()}
             </p>
+            <For each={importer.waitedLines()}>
+              {(line) => (
+                <p class={styles.hint} data-test-id="onboarding-import-waiting">
+                  {line}
+                </p>
+              )}
+            </For>
             <button
               type="button"
               class={styles.linkBtn}
@@ -1032,6 +1091,15 @@ export function FirstImportPanel(props: {
             <Index each={importer.files()}>{(entry) => fileCard(entry)}</Index>
           </div>
           <Show when={importer.state() === 'ready'}>
+            {/* Rows that look like a payment the person added, each with its choice, as on Import. */}
+            <JoinPairs flow={importer.flow} />
+            <For each={importer.waitLines()}>
+              {(line) => (
+                <p class={styles.hint} data-test-id="onboarding-import-waits">
+                  {line}
+                </p>
+              )}
+            </For>
             <PreviewCategories
               flow={importer.flow}
               onImport={() => {
