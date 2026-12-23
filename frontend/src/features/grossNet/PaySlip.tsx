@@ -27,7 +27,6 @@ interface Props {
 interface Line {
   id: 'pillar1' | 'pillar2' | 'tax'
   name: string
-  term: string
   amount: number
   /** Where its coins lie in the roll, from 0 to 1. */
   from: number
@@ -62,21 +61,18 @@ export default function PaySlip(props: Props) {
       {
         id: 'pillar1' as const,
         name: 'Pension, first pillar',
-        term: 'MIO I',
         amount: part('pillar1')?.amount ?? 0,
         tip: pillarTip(props.answer, part('pillar1')),
       },
       {
         id: 'pillar2' as const,
         name: 'Pension, second pillar',
-        term: 'MIO II',
         amount: part('pillar2')?.amount ?? 0,
         tip: pillarTip(props.answer, part('pillar2')),
       },
       {
         id: 'tax' as const,
         name: isHalved(props.answer) ? 'Income tax, halved' : 'Income tax',
-        term: 'porez na dohodak',
         amount: month?.tax ?? 0,
         tip: taxTip(props.answer),
       },
@@ -92,7 +88,7 @@ export default function PaySlip(props: Props) {
   const line = (id: Line['id']) => lines().find((l) => l.id === id)!
   const share = (amount: number) => {
     const gross = props.answer.month?.gross ?? 0
-    return gross ? `, ${Number(((amount / gross) * 100).toFixed(1))}%` : ''
+    return gross ? `${Number(((amount / gross) * 100).toFixed(1))}% of gross` : ''
   }
   const widest = () =>
     lines()
@@ -215,10 +211,7 @@ export default function PaySlip(props: Props) {
             {(tip) => <InfoTip text={tip()} overhang class={styles.tip} />}
           </Show>
         </span>
-        <small>
-          {line(row.id).term}
-          <span class={styles.share}>{share(line(row.id).amount)}</span>
-        </small>
+        <Show when={share(line(row.id).amount)}>{(part) => <small>{part()}</small>}</Show>
       </dt>
       <dd>
         <canvas

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { HR_PAY_YEARS } from '../../../../shared/pay/hr'
 import { HR_TOWN_ROWS, HR_TOWN_TABLES } from '../../../../shared/pay/hrTownRows'
 import {
+  countyName,
   findTowns,
   HR_TOWN_YEARS,
   HR_TOWNS,
@@ -109,6 +110,37 @@ describe('finding a town', () => {
     // Zagreb is the seat of the county around it too, so that one has none of its own.
     const counties = new Set(HR_TOWNS.map((t) => t.county))
     expect([...counties].filter((c) => !seats.some((t) => t.county === c))).toEqual(['Zagrebačka'])
+  })
+
+  it('names every county in English, by the towns that show which is which', () => {
+    const named = (town: string) => countyName(HR_TOWNS.find((t) => t.name === town)!)
+    const counties = {
+      Bjelovar: 'Bjelovar-Bilogora County',
+      Čakovec: 'Međimurje County',
+      Dubrovnik: 'Dubrovnik-Neretva County',
+      Gospić: 'Lika-Senj County',
+      Karlovac: 'Karlovac County',
+      Koprivnica: 'Koprivnica-Križevci County',
+      Krapina: 'Krapina-Zagorje County',
+      Osijek: 'Osijek-Baranja County',
+      Pazin: 'Istria County',
+      Požega: 'Požega-Slavonia County',
+      Rijeka: 'Primorje-Gorski Kotar County',
+      Samobor: 'Zagreb County',
+      Sisak: 'Sisak-Moslavina County',
+      'Slavonski Brod': 'Brod-Posavina County',
+      Split: 'Split-Dalmatia County',
+      Šibenik: 'Šibenik-Knin County',
+      Varaždin: 'Varaždin County',
+      Virovitica: 'Virovitica-Podravina County',
+      Vukovar: 'Vukovar-Srijem County',
+      Zadar: 'Zadar County',
+      Zagreb: 'City of Zagreb',
+    }
+    expect(Object.fromEntries(Object.keys(counties).map((town) => [town, named(town)]))).toEqual(
+      counties
+    )
+    expect(new Set(HR_TOWNS.map(countyName))).toEqual(new Set(Object.values(counties)))
   })
 
   it('finds every town first by its whole name: Vir is not Virovitica', () => {

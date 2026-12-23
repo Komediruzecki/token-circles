@@ -23,7 +23,7 @@ import type { RememberedAction, RememberedMatch } from './filing/remembered';
 import type { Checked, FieldErrors } from './refusal';
 
 export const REMEMBERED_MESSAGES = {
-  word: 'Type a word from the payee’s name, like “konoba”.',
+  word: 'Type a word from the payee’s name, like “bakery”.',
   payee: 'Name the payee, as its rows write it.',
   match: 'Say whether to remember a word or a payee.',
   category: 'Choose a category from the list.',

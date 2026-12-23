@@ -30,7 +30,7 @@ export function pillarTip(answer: PayAnswer, part: PayPart | undefined): string 
     return sentences(`${percent(part.rate)} into your own pension fund.`, capped(part, gross))
   }
   return sentences(
-    `${percent(part.rate)} for the state pension (HZMO).`,
+    `${percent(part.rate)} for the state pension.`,
     part.relief > 0 &&
       `${answer.person.otherGross > 0 ? 'Two jobs under' : 'Gross under'} ${roundEuro(answer.rules.kinds.salary.withheld.both[0]?.relief?.to ?? 0)}${answer.person.otherGross > 0 ? ' together are' : ' is'} charged on less: ${euro(part.base)} instead of ${euro(gross)}.`,
     capped(part, gross)
@@ -80,6 +80,16 @@ export const RETURNED_TIP =
 export const SETTLED_TIP =
   'The tax administration adds the year up and returns what was paid over. Months without pay, a second job and your age all count.'
 
+/** The untaxed extras, by the id they have in shared/pay/hr.ts. */
+export const EXTRA_NAMES: Record<string, string> = {
+  award: 'Performance award',
+  bonus: 'Christmas and holiday bonus',
+  meals: 'Meals',
+  holiday: 'Holiday services',
+  home: 'Work from home',
+  gift: 'Gifts for children up to 15',
+}
+
 export const SECOND_JOB_TIP =
   'Taxed from the first euro: the untaxed allowance is used at the job above.'
 
@@ -109,15 +119,18 @@ const GAZETTE = 'https://narodne-novine.nn.hr/clanci/sluzbeni/'
 const TAX_OFFICE = 'https://porezna-uprava.gov.hr/hr/'
 const CONTRIBUTIONS = { href: `${TAX_OFFICE}oporezivanje-rada/4747`, link: 'Tax administration' }
 
+/** An issue of the state's own paper, Narodne novine, by its number and year. */
+const gazette = (issue: string): string => `Official Gazette ${issue}`
+
 /** The orders that state a year's own numbers. The rest hold for every year the page has. */
 const YEAR_SOURCES: Record<number, { cap: [string, string]; minimum: [string, string] }> = {
   2026: {
-    cap: [`${GAZETTE}2025_12_150_2237.html`, 'NN 150/25'],
-    minimum: [`${GAZETTE}2025_10_132_1931.html`, 'NN 132/25'],
+    cap: [`${GAZETTE}2025_12_150_2237.html`, gazette('150/25')],
+    minimum: [`${GAZETTE}2025_10_132_1931.html`, gazette('132/25')],
   },
   2027: {
-    cap: [`${GAZETTE}2026_11_136_1684.html`, 'NN 136/26'],
-    minimum: [`${GAZETTE}2026_10_124_1481.html`, 'NN 124/26'],
+    cap: [`${GAZETTE}2026_11_136_1684.html`, gazette('136/26')],
+    minimum: [`${GAZETTE}2026_10_124_1481.html`, gazette('124/26')],
   },
 }
 
@@ -139,8 +152,10 @@ export function paySources(answer: PayAnswer): PaySource[] {
   const [first, second] = withheld.both
   const relief = first?.relief
   const own = YEAR_SOURCES[rules.year]
-  const act = { href: `${GAZETTE}2024_12_152_2505.html`, link: 'NN 152/24' }
+  const act = { href: `${GAZETTE}2024_12_152_2505.html`, link: gazette('152/24') }
   const rates = town.rates[townYear]
+  // The tables write an issue as "NN 157/23".
+  const decision = (rates?.decision ?? '').replace(/^NN /, '')
   return [
     {
       name: 'Pension, first pillar',
@@ -159,7 +174,7 @@ export function paySources(answer: PayAnswer): PaySource[] {
       value: `up to ${roundEuro(relief?.full ?? 0)} less`,
       from: 'Contributions Act, article 21.a',
       href: `${GAZETTE}2023_10_114_1611.html`,
-      link: 'NN 114/23',
+      link: gazette('114/23'),
     },
     {
       name: `Highest monthly pension base, ${rules.year}`,
@@ -185,7 +200,7 @@ export function paySources(answer: PayAnswer): PaySource[] {
     {
       name: `Tax rates, ${townName(town)}, ${townYear}`,
       value: ratePair(rates?.rates ?? []),
-      from: `Town decision, ${rates?.decision ?? ''}`,
+      from: `Town decision, ${gazette(decision)}`,
       href: `${TAX_OFFICE}porezne-stope-godisnjeg-poreza-na-dohodak/4764`,
       link: 'Tax administration',
     },
@@ -210,7 +225,7 @@ export function advancedSources({ rules }: PayAnswer): PaySource[] {
   const { allowance, kinds, settlement } = rules
   const { withheld, onTop } = kinds.contract
   const share = (tenths: number) => roundEuro((allowance.month * tenths) / 10)
-  const incomeTax = { href: `${GAZETTE}2024_12_152_2505.html`, link: 'NN 152/24' }
+  const incomeTax = { href: `${GAZETTE}2024_12_152_2505.html`, link: gazette('152/24') }
   return [
     {
       name: 'Contract for work',
@@ -229,7 +244,7 @@ export function advancedSources({ rules }: PayAnswer): PaySource[] {
       value: 'no health on top',
       from: 'Contributions Act, article 20',
       href: `${GAZETTE}2024_12_152_2506.html`,
-      link: 'NN 152/24',
+      link: gazette('152/24'),
     },
     {
       name: 'Other dependant',
@@ -260,7 +275,7 @@ export function advancedSources({ rules }: PayAnswer): PaySource[] {
       value: 'up to a limit each',
       from: 'Income tax rulebook, article 7',
       href: `${GAZETTE}2025_01_16_148.html`,
-      link: 'NN 16/25',
+      link: gazette('16/25'),
     },
   ]
 }

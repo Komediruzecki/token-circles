@@ -106,7 +106,7 @@ export const FREE_MONEY_QUESTIONS: Readonly<
         title: 'Check your employer pension top-up',
         check: 'Employer pension top-up',
         question:
-          'Does your employer offer a company pension via salary conversion (Entgeltumwandlung)? Where it saves social contributions, employers add a 15% top-up to what you put in.',
+          'Does your employer offer a company pension via salary conversion? Where it saves social contributions, employers add a 15% top-up to what you put in.',
         options: [
           { label: 'I use it', answer: 'taken' },
           { label: 'Offered, not using it', answer: 'not-taken' },
