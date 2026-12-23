@@ -1331,6 +1331,24 @@
   }
 }
 
+/* On a tablet with a finger: a filter takes 44 px tall, and a row's rollover switch its whole row
+   and 44 px across. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .filterPill::after {
+    inset-block: calc(50% - 22px);
+  }
+
+  .allocTr td:has(> .rolloverPill) {
+    position: relative;
+  }
+
+  .allocTr .rolloverPill::after {
+    position: absolute;
+    inset: 0 calc(50% - 22px);
+    content: '';
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .paceFill,
   .slimFill,

@@ -361,6 +361,33 @@
   }
 }
 
+/* On a tablet with a finger a select takes 44 px as drawn 28: the 8 px above and below are a
+   transparent border, given back by the margin, and the fill and the hairline stay on the middle 28
+   (background-clip, an inset shadow). The radii are the drawn ones plus the border. Positioned, so
+   the words under it don't take its lower edge. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .yearSelect,
+  .monthSelect {
+    position: relative;
+    box-sizing: border-box;
+    height: 44px;
+    margin-block: -8px;
+    border-block: 8px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .yearSelect {
+    border-radius: 14px / 22px;
+  }
+
+  .monthSelect {
+    padding-inline: 9px;
+    border-inline: 0;
+    border-radius: 6px / 14px;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+}
+
 /* A short line from an end label that had to move to the point it names (labelLayout.ts). */
 .labelLeader {
   stroke: var(--text-secondary);

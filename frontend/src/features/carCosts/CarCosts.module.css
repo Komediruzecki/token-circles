@@ -184,6 +184,15 @@
   letter-spacing: -0.02em;
 }
 
+/* On a tablet with a finger the i's box reaches over the line under it, which clip-path lifts into a
+   layer of its own: the figure's line stands above it, so a press there is the i's. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .month {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 .others {
   display: flex;
   flex-wrap: wrap;

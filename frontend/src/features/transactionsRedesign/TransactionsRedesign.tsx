@@ -2593,17 +2593,20 @@ export default function TransactionsRedesign() {
             e.stopPropagation()
           }}
         >
-          <input
-            type="checkbox"
-            class={styles.rowCheck}
-            aria-label={`Select ${tx.description || 'transaction'}`}
-            disabled={foreign()}
-            title={foreign() ? lockedHint() : undefined}
-            checked={selected()}
-            onChange={() => {
-              toggleRowSelection(tx.id)
-            }}
-          />
+          {/* The label draws nothing; with a finger on a tablet it takes the whole cell. */}
+          <label class={styles.rowCheckArea}>
+            <input
+              type="checkbox"
+              class={styles.rowCheck}
+              aria-label={`Select ${tx.description || 'transaction'}`}
+              disabled={foreign()}
+              title={foreign() ? lockedHint() : undefined}
+              checked={selected()}
+              onChange={() => {
+                toggleRowSelection(tx.id)
+              }}
+            />
+          </label>
         </td>
         <td class={styles.dateCell} data-test-id="transactions-cell-date">
           <span class={styles.dateCellInner}>
@@ -2633,6 +2636,7 @@ export default function TransactionsRedesign() {
             <button
               type="button"
               class={styles.descBtn}
+              data-test-id="transactions-row-name"
               onClick={(e) => {
                 e.stopPropagation()
                 openInspectOrEditDrawer(tx)
@@ -3815,17 +3819,19 @@ export default function TransactionsRedesign() {
                 <thead>
                   <tr>
                     <th class={styles.centerCol}>
-                      <input
-                        type="checkbox"
-                        class={styles.rowCheck}
-                        aria-label="Select all loaded transactions"
-                        title="Selects the entries loaded so far"
-                        disabled={selectableLoaded().length === 0}
-                        checked={allLoadedSelected()}
-                        onChange={(e) => {
-                          toggleAllLoaded(e.currentTarget.checked)
-                        }}
-                      />
+                      <label class={styles.rowCheckArea}>
+                        <input
+                          type="checkbox"
+                          class={styles.rowCheck}
+                          aria-label="Select all loaded transactions"
+                          title="Selects the entries loaded so far"
+                          disabled={selectableLoaded().length === 0}
+                          checked={allLoadedSelected()}
+                          onChange={(e) => {
+                            toggleAllLoaded(e.currentTarget.checked)
+                          }}
+                        />
+                      </label>
                     </th>
                     <th data-test-id="transactions-sort-date">
                       <button

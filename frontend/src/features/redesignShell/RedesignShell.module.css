@@ -1109,6 +1109,60 @@
   }
 }
 
+/* A tablet draws the computer's layout and is used with a finger: each control keeps its look and
+   takes a 44 px press around it, in an area that draws nothing. calc(50% - 22px) is negative while
+   the side is under 44 px and min() keeps a larger control's area its own size. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .ctrlBtn,
+  .btnPrimary,
+  .btnSecondary,
+  .periodStep,
+  .periodLabelBtn {
+    position: relative;
+  }
+
+  .ctrlBtn::after,
+  .btnPrimary::after,
+  .btnSecondary::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  /* The bar scrolls sideways and clips: 3 px more of it above and below, taken back by the margin,
+     lets a pill's press reach 44 px without moving anything. */
+  .tabPillsWrap {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+
+  .tabPill::after {
+    inset: min(-4px, calc(50% - 22px)) 0;
+  }
+
+  /* The month's arrows and its name: each 44 px tall, and the arrows 44 wide. An arrow stands above
+     the name (z-index), and the name's area starts where the arrow's ends. */
+  .periodStep {
+    z-index: 1;
+  }
+
+  .periodStep::after,
+  .periodLabelBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .periodStep + .periodLabelBtn::after,
+  .periodStep + .periodLabel::after {
+    left: 6px;
+  }
+
+  .periodLabelBtn:has(+ .periodStep)::after {
+    right: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .periodStep,
   .tabPill,

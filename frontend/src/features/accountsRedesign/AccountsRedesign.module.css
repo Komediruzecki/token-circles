@@ -1033,6 +1033,28 @@
   }
 }
 
+/* On a tablet with a finger, a name under the circles takes half the gaps around it, and 22 px up
+   from the first row and down from the last. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .legendItem {
+    position: relative;
+  }
+
+  .legendItem::after {
+    position: absolute;
+    inset: -3px -6px;
+    content: '';
+  }
+
+  .legendItem:nth-child(-n + 2)::after {
+    top: calc(50% - 22px);
+  }
+
+  .legendItem:nth-last-child(-n + 2)::after {
+    bottom: calc(50% - 22px);
+  }
+}
+
 @media (pointer: coarse) {
   .searchInput {
     font-size: 16px;

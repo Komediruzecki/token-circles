@@ -1195,6 +1195,43 @@ shown.
   Not held to it: the marks of a chart, the heatmap's days, links in a sentence, and the name in a
   row that opens on a press anywhere, where the row is measured instead. It fails on the old styles.
 
+### Every control on a tablet takes a fingertip too
+
+- From 769 px the app draws the computer's layout, and on a tablet that layout is used with a
+  finger. Measured at 820x1180 and 1180x820 with touch on the Mid example, where a press lands:
+  16x16 row checkboxes and 37 px column headers on Transactions, 28x28 month and year arrows, 28 px
+  selects on Analytics, 23 px kinds under Counterparties' orbit, 28 px flow names, 26 px "Off" on
+  Budgets, 32 px Import tabs, 34 to 36 px buttons and 38 px tabs and filters nearly everywhere.
+- Only for a coarse pointer from 769 px up (`(min-width: 769px) and (pointer: coarse)`): a mouse
+  and a phone get what they had. Nothing drawn moves. A transparent `::after` takes the press, most
+  of them `inset: min(0px, calc(50% - 22px))`, which is 44 px around a smaller control and the
+  control itself when it is larger. In the shell: `.ctrlBtn`, `.btnPrimary`, `.btnSecondary`, the
+  period arrows and name, and the tab pills. A bar that scrolls sideways clips, so `.tabPillsWrap`
+  (and Import's) has 3 px (2 px) more padding above and below, taken back by a negative margin.
+- Where controls stand closer than 44 px their areas meet between them: the period arrows stand
+  above the period's name (`z-index`) and its area starts where theirs ends; a flow's name on
+  Counterparties takes its 38 px row, which a press anywhere selects too; the kinds under the orbit
+  take half the gap to the next; Accounts' names under the circles half the gaps around them.
+- Tables: a row checkbox on Transactions takes its whole row and 44 px across, through a `<label>`
+  around it that is `display: contents` (it draws nothing and moves nothing); its cell stands above
+  the date's (`z-index`), and no longer clips (it holds nothing else). A column's name takes its
+  whole header. Budgets' rollover switch takes its row and 44 px across. Transactions' row name has
+  a test id (`transactions-row-name`): its whole row opens on a press, so the row is what counts.
+- Analytics' two selects are 44 px boxes drawn 28 px: 8 px of transparent border above and below,
+  given back by the margin, with the fill (`background-clip`) and the month's hairline (an inset
+  shadow) on the middle 28 px.
+- Household's profile boxes take the 44 px row the phone gives them
+  (`(max-width: 768px), (pointer: coarse)`), and Car costs' i stands over the line under it.
+- `tests/tablet-fingertips.spec.ts`, at 820x1180 and 1180x820, every page the phone spec walks plus
+  Car costs, Gross to Net and Household, and Settings signed in. The measuring moved from the phone
+  spec to `tests/fingertips.ts`, which both use. It waits for the page the address names, and for
+  its busy cards and skeleton rows, before it measures: the phone spec measured some pages while
+  the last one still stood. The tablet adds two rules the phone does not take: two controls closer
+  than 44 px may meet between them (24 px at least), and a control in a table row lower than 44 px
+  may take the row's height. A control whose middle is another control's press (an area grown over
+  it) is reported, on the phone too; before it was skipped as another spec's subject. Not held to
+  it, besides the phone's exceptions: Accounts' circles. It fails on the old styles.
+
 ### A focused control is scrolled clear of a message
 
 - On a phone a message stands across the screen above the add button, and the page scrolled to a
