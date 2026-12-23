@@ -59,25 +59,34 @@
 }
 
 [data-look='dusk'] {
+  /* The horizon stands where the Dashboard's month line will be (LookGround's stand-in stage). */
+  --st-y: 239px;
   --ground-base: #0b0d2c;
   --ground-dark:
     radial-gradient(
-      circle calc(2.6 * var(--W)) at 60vw calc(90lvh + 2.6 * var(--W)),
-      #07081a calc(100% - 1px),
+      ellipse 150vw 70vw at 55% calc(var(--st-y) + 70vw),
+      #07081a calc(100% - 1.5px),
       transparent 100%
     ),
-    linear-gradient(#090c29 0%, #0b0d2c 38%, #0e1032 74%, #0f1135 90%);
+    linear-gradient(#090c29 0%, #0c0e30 calc(var(--st-y) * 0.6), #0f1135 var(--st-y));
   --ground-lit:
     radial-gradient(
-      circle calc(2.6 * var(--W)) at 60vw calc(90lvh + 2.6 * var(--W)),
+      ellipse 150vw 70vw at 55% calc(var(--st-y) + 70vw),
       transparent calc(100% - 1px),
       #ffd6a8 100%,
-      #e59880 calc(100% + 0.03 * var(--W)),
-      #76416f calc(100% + 0.16 * var(--W)),
-      #37255d calc(100% + 0.32 * var(--W)),
-      transparent calc(100% + 0.7 * var(--W))
+      transparent calc(100% + 2px)
     ),
-    radial-gradient(70vw 50lvh at 70vw 92lvh, #bd5e7466, transparent 70%);
+    radial-gradient(60vw 18vw at 72% var(--st-y), #e59880cc, #76416f80 45%, transparent 75%);
+}
+@media (max-width: 1024px) {
+  [data-look='dusk'] {
+    --st-y: 275px;
+  }
+}
+@media (max-width: 599px) {
+  [data-look='dusk'] {
+    --st-y: 333px;
+  }
 }
 
 [data-look='patina'] {

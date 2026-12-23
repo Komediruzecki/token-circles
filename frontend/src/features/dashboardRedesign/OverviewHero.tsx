@@ -37,6 +37,8 @@ export interface OverviewHeroProps {
   netWorth: number
   monthlyData: Models.DashboardChartData | null
   loading: boolean
+  /** The month's figures (income, kept) are still coming: the sentence waits for them. */
+  figuresLoading?: boolean
   error: string | null
   onRetry: () => void
   onMonthTrace: (metric: SummaryMetric, label: string, value: number, monthIso?: string) => void
@@ -58,6 +60,8 @@ export default function OverviewHero(props: OverviewHeroProps) {
   }
 
   const sentence = () => {
+    // No figure stands at zero while the month loads: the line keeps its height and waits.
+    if (props.loading || props.figuresLoading) return '\u00a0'
     if (props.metric === 'networth') {
       return `Net worth stands at ${formatAxisAmount(props.netWorth)} across the last 12 months.`
     }

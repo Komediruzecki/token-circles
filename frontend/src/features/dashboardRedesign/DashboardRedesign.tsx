@@ -13,7 +13,6 @@ import {
   For,
   Match,
   onCleanup,
-  onMount,
   Show,
   Switch,
   untrack,
@@ -986,10 +985,20 @@ export default function DashboardRedesign() {
     () => subscriptionsReload(),
     (round) => dashboardBills(round).catch(() => [] as Models.Bill[])
   )
-  // Prototype: the page's entrance, now and on the switcher's replay.
-  onMount(() => {
+  // Prototype: the entrance starts once the page's figures are in, never before, and the lines
+  // below arm only then (dividerMotion listens for tc:settled).
+  const pageReady = createMemo(
+    () => !loadingMetrics() && !loadingCharts() && metrics() !== null && monthlyData() !== null
+  )
+  let entered = false
+  createEffect(() => {
+    if (!pageReady() || entered) return
+    entered = true
     requestAnimationFrame(() => {
-      entranceOnReplay()
+      requestAnimationFrame(() => {
+        entranceOnReplay()
+        window.dispatchEvent(new CustomEvent('tc:settled'))
+      })
     })
   })
   const upcomingBills = createMemo(() => {
@@ -1129,6 +1138,13 @@ export default function DashboardRedesign() {
 
   const renderOverview = () => (
     <>
+      <MonthLine
+        year={shownMonth().year}
+        month={shownMonth().month}
+        today={localToday()}
+        bills={lineBills() ?? []}
+        ready={pageReady()}
+      />
       <Show when={!activeIsTotalsOnly()}>
         <WidgetBoundary id="next-step" title="Your next step">
           <div class={styles.nextStepWrap}>
@@ -1160,13 +1176,6 @@ export default function DashboardRedesign() {
       </Show>
 
       <div class={styles.grid}>
-        <MonthLine
-          year={shownMonth().year}
-          month={shownMonth().month}
-          today={localToday()}
-          bills={lineBills() ?? []}
-          class={`${styles.span12} ${styles.monthFirst}`}
-        />
         <OverviewHero
           metric={summaryMetric()}
           periodLabel={periodText()}
@@ -1177,6 +1186,7 @@ export default function DashboardRedesign() {
           netWorth={metrics()?.balance ?? 0}
           monthlyData={monthlyData()}
           loading={loadingCharts()}
+          figuresLoading={loadingMetrics() || metrics() === null}
           error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}

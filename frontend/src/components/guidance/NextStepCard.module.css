@@ -362,3 +362,70 @@
     linear-gradient(90deg, transparent calc(100% - 8px), var(--lk-edge-glint)),
     linear-gradient(180deg, var(--face-0) 0%, var(--stk-1) 28%, var(--stk-2) 66%, var(--stk-3) 100%);
 }
+
+/* Prototype: under a look the step is a slim card, about 150 px: the meter beside the step, the
+   action and the links on one row, the height it frees given to the ground. */
+:global([data-look]) .compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 40%);
+  align-items: center;
+  column-gap: 32px;
+  row-gap: 4px;
+  padding: 14px 20px 14px;
+}
+:global([data-look]) .card::before {
+  display: none;
+}
+:global([data-look]) .compact > :is(.head, .profile) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+:global([data-look]) .compact > .title {
+  grid-column: 1;
+  margin: 2px 0 0;
+}
+/* The step's body joins the card's grid, so its parts can stand beside each other. */
+:global([data-look]) .compact > div[id] {
+  display: contents;
+}
+:global([data-look]) .compact .why {
+  grid-column: 1;
+  margin: 0;
+}
+:global([data-look]) .compact .meter {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  align-self: center;
+  margin: 0;
+}
+:global([data-look]) .compact .foot {
+  grid-column: 1;
+  margin: 8px 0 0;
+}
+:global([data-look]) .compact .out {
+  grid-column: 2;
+  align-self: end;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+:global([data-look]) .holding {
+  height: 163px;
+}
+@media (max-width: 1023px) {
+  :global([data-look]) .holding {
+    height: 215px;
+  }
+}
+@media (max-width: 640px) {
+  :global([data-look]) .holding {
+    height: 259px;
+  }
+  :global([data-look]) .compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :global([data-look]) .compact :is(.meter, .foot, .out) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

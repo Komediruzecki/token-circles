@@ -20,6 +20,8 @@ export interface GroundInput {
   replay?: boolean
   reduce?: boolean
   visible?: boolean
+  /** The month line, in CSS px, when the page has one: the place is composed on it. */
+  stage?: { on: boolean; x0: number; y0: number; x1: number; today: number; band: number }
 }
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
@@ -76,6 +78,9 @@ export function createGroundLoop(
     scroll: u('uScroll'),
     pointer: u('uPointer'),
     focus: u('uFocus'),
+    line: u('uLine'),
+    band: u('uBand'),
+    stageOn: u('uStageOn'),
   }
 
   let look = -1
@@ -91,6 +96,7 @@ export function createGroundLoop(
   let raf = 0
   let last = 0
   let drawn = false
+  let stage = { on: false, x0: 0, y0: 0, x1: 1, today: 0, band: 0 }
 
   const ease = (s: { v: number; to: number }, dt: number, tau: number) => {
     s.v += (s.to - s.v) * (1 - Math.exp(-dt / tau))
@@ -107,6 +113,9 @@ export function createGroundLoop(
     gl.uniform1f(U.scroll, scroll.v)
     gl.uniform2f(U.pointer, px.v, py.v)
     gl.uniform3f(U.focus, focus.x, focus.y, focus.v)
+    gl.uniform4f(U.line, stage.x0, stage.y0, stage.x1, stage.today)
+    gl.uniform1f(U.band, stage.band)
+    gl.uniform1f(U.stageOn, stage.on ? 1 : 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     if (!drawn) {
       drawn = true
@@ -170,6 +179,11 @@ export function createGroundLoop(
           focus.y = m.focus.y
         }
         focus.to = m.focus.on ? 1 : 0
+      }
+      // The stage moves with the page: it is drawn where it is now, at once.
+      if (m.stage) {
+        stage = m.stage
+        if (visible && drawn) draw()
       }
       if (m.replay) {
         lightStart = clock.now()

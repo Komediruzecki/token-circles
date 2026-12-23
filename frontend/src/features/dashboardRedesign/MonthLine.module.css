@@ -3,7 +3,9 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  margin: 8px 0 22px;
+  /* The stage: open ground above the line, where the look's light stands. */
+  margin: 0 0 22px;
+  padding-top: 64px;
 }
 
 .label {
@@ -49,25 +51,21 @@
   transform: translateY(-0.75px);
 }
 .base {
-  stroke: var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 22%, transparent));
-  stroke-width: 1.25px;
+  stroke: var(--dv-line-b, color-mix(in oklab, var(--text-secondary) 36%, transparent));
+  stroke-width: 1.5px;
 }
 .lit {
   stroke: var(--dv-line-c, var(--primary));
-  stroke-width: 1.75px;
+  stroke-width: 2.25px;
 }
 
 .litWrap {
   position: absolute;
   inset: 0;
   clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
-  transition: clip-path 540ms cubic-bezier(0.23, 1, 0.32, 1) 120ms;
 }
-.month:is([data-state='pre'], [data-state='drawn']) .litWrap {
+.month[data-state='pre'] .litWrap {
   clip-path: inset(-6px 100% -6px 0);
-}
-.month[data-state='drawn'] .litWrap {
-  clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
 }
 
 /* The marks draw with the line: one clip for all of them, no motion of their own. */
@@ -121,28 +119,29 @@
   width: 0;
   height: 0;
   /* It rolls about its own centre, one radius above the line. */
-  transform-origin: 0 -12px;
+  transform-origin: 0 -19px;
 }
 .coin {
   position: absolute;
-  top: -24px;
-  left: -12px;
-  width: 24px;
-  height: 24px;
-  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45));
+  top: -38px;
+  left: -19px;
+  width: 38px;
+  height: 38px;
+  /* A rim of the look's light keeps the coin's edge when its face turns away. */
+  filter: drop-shadow(0 0 0.8px var(--coin-rim, transparent));
   transition: opacity 160ms ease;
 }
 .coinWindow {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 38px;
+  height: 38px;
   overflow: hidden;
   border-radius: 50%;
 }
 .coinStrip {
   display: block;
-  width: calc(37 * 24px);
-  height: 24px;
+  width: calc(37 * 38px);
+  height: 38px;
   background:
     radial-gradient(circle at 8.5px 7px, var(--coin-glint, #fff) 0, transparent 8.5px) no-repeat,
     radial-gradient(
@@ -157,6 +156,21 @@
 }
 :global([data-look]) .coinStrip {
   background: var(--coin-sprite) 0 0 / 100% 100% no-repeat;
+}
+/* Where the coin touches the line: a soft shadow that comes when it settles. */
+.contact {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)) - 4px);
+  width: 34px;
+  height: 8px;
+  margin-left: -17px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--coin-shadow, rgba(0, 0, 0, 0.5)), transparent);
+  transition: opacity 260ms ease;
+}
+.month:is([data-state='pre'], [data-state='drawn']) .contact {
+  opacity: 0;
 }
 .dayNum {
   position: absolute;
@@ -184,14 +198,14 @@
 @media (prefers-reduced-motion: reduce) {
   .arc,
   .marks,
-  .litWrap,
   .coin,
+  .contact,
   .dayNum {
     transition: none;
   }
 }
 
 /* Going back to the undrawn state (a replay) is instant; only drawing animates. */
-.month[data-state='pre'] :is(.arc, .marks, .litWrap, .coin, .dayNum) {
+.month[data-state='pre'] :is(.arc, .marks, .coin, .contact, .dayNum) {
   transition: none;
 }

@@ -42,6 +42,9 @@ uniform float uLight;   // first light, 0 to 1
 uniform float uScroll;  // 0 to 1 down the page
 uniform vec2 uPointer;  // -1 to 1, eased
 uniform vec3 uFocus;    // a dialog's centre (0 to 1, y down) and how much the light narrows to it
+uniform vec4 uLine;     // the month line in CSS px: its start x, its ends' y, its end x, today's x
+uniform float uBand;    // how far above the line the open stage reaches, CSS px
+uniform float uStageOn; // 1 on a page with a month line: the place is composed on it
 
 out vec4 outColor;
 
@@ -98,6 +101,21 @@ float fbm(vec2 p) {
   return s;
 }
 
+// ---- the stage: the month line, where the place meets the page --------------------------------
+float cssH() { return uRes.y / uDpr; }
+// Where a bright line may stand: the open band above the month line, never left of its start.
+// Off the stage (and on pages without one) bright lines are not drawn at all: nothing bright ever
+// passes behind text.
+float stageMask(vec2 p) {
+  if (uStageOn < 0.5) return 0.0;
+  vec2 q = p * cssH();
+  float top = uLine.y - uBand;
+  float bottom = uLine.y + 10.0;
+  float my = smoothstep(top, top + 26.0, q.y) * (1.0 - smoothstep(bottom - 8.0, bottom + 6.0, q.y));
+  float mx = smoothstep(uLine.x - 4.0, uLine.x + 30.0, q.x);
+  return my * mx;
+}
+
 // ---- places ---------------------------------------------------------------------------------
 // Each returns OKLab; p is in view units (the viewport's height is 1, y runs down).
 
@@ -107,12 +125,23 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   float a = 0.52 * big;
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004) + vec2(0.0, -0.05 * uScroll);
   float R = length(vec2(a + 0.56 * big, a));
+  float faceAt = 2.36;
+  if (uStageOn > 0.5) {
+    // The disc stands up and to the right of today; its rim meets the month line there.
+    float H = cssH();
+    float Rp = max(420.0, 0.40 * aspect * H);
+    vec2 dir = normalize(vec2(0.62, -0.78));
+    C = (vec2(uLine.w, uLine.y) + dir * Rp) / H + uPointer * vec2(0.004, 0.003);
+    R = Rp / H;
+    faceAt = atan(-dir.y, -dir.x);
+    big = Rp / H / 0.75;
+  }
   vec2 d = p - C;
   float r = length(d);
   float e = r - R;                                   // distance outside the rim
   float th = atan(d.y, d.x);
   // The rim is brightest where it faces the page: down and to the left.
-  float face = max(cos(th - 2.36 - uPointer.x * 0.06), 0.0);
+  float face = max(cos(th - faceAt - uPointer.x * 0.06), 0.0);
   float bead = pow(face, 18.0);
   float eo = max(e, 0.0);
   // Streamers: the corona is not a smooth halo.
@@ -120,7 +149,7 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   float corona = L * (0.46 * exp(-eo / (0.018 * big)) * (0.45 + 0.55 * face)
                     + 0.26 * exp(-eo / (0.10 * big)) * ray * (0.35 + 0.65 * face)
                     + 0.12 * exp(-eo / (0.48 * big)) * (0.4 + 0.6 * face));
-  float rim = L * exp(-abs(e - 0.4 * px) / (0.55 * px)) * (0.18 + 0.55 * face + 1.2 * bead);
+  float rim = L * exp(-abs(e - 0.4 * px) / (0.55 * px)) * (0.18 + 0.55 * face + 1.2 * bead) * stageMask(p);
   float sky = 0.055 + 0.035 * p.y;
   float t = clamp(sky + corona, 0.0, 1.0);
   vec3 col = ramp5(${lab('#04060f')}, ${lab('#0a1230')}, ${lab('#1a3373')}, ${lab('#6b95e0')}, ${lab('#e8f0ff')}, t);
@@ -142,6 +171,19 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float h = length(d) - R;                           // height above the horizon
   float ang = atan(d.x, -d.y);
   float s = (ang - 0.11 - uPointer.x * 0.01) * R;    // along the horizon from where the sun went
+  float soft = 0.6 * px;
+  if (uStageOn > 0.5) {
+    // The month line is the horizon: a circle through its ends and its crown (9 px above them).
+    float H = cssH();
+    float c = 0.5 * (uLine.z - uLine.x);
+    float Rp = (c * c + 81.0) / 18.0;
+    vec2 Cp = vec2(0.5 * (uLine.x + uLine.z), uLine.y - 9.0 + Rp);
+    d = p - Cp / H;
+    h = length(d) - Rp / H;
+    s = p.x - (uLine.w / H + uPointer.x * 0.006);
+    // The page's own line is the bright edge; the ground's edge stays soft under it.
+    soft = 3.0 * px;
+  }
   float hp = max(h, 0.0);
   float near = 1.0 / (1.0 + pow(s / (0.40 * wide), 2.0));
   float broad = 1.0 / (1.0 + pow(s / (1.30 * wide), 2.0));
@@ -158,14 +200,14 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
     float dd = length(sp - at) * 46.0;               // CSS px from the star
     float size = 0.55 + 0.9 * hash(cell + 5.3);
     float b = exp(-dd * dd / (size * size)) * pow(hash(cell + 1.9), 2.0);
-    float high = smoothstep(0.46, 0.06, p.y);
+    float high = uStageOn > 0.5 ? smoothstep(0.004, 0.05, h) : smoothstep(0.46, 0.06, p.y);
     sky = mix(sky, ${lab('#fff4e8')}, clamp(b * high * (0.25 + 0.75 * L) * (1.0 - 1.4 * t), 0.0, 1.0));
   }
   // The land below the horizon: dark, a little warmth along its edge near the sun.
-  float under = smoothstep(-0.6 * px, 0.6 * px, -h);
+  float under = smoothstep(-soft, soft, -h);
   vec3 land = mix(${lab('#07081a')}, ${lab('#3a2338')}, L * near * exp(min(h, 0.0) / 0.018) * 0.9);
   vec3 col = mix(sky, land, under);
-  float limb = L * exp(-abs(h) / (1.2 * px)) * near * 0.85;
+  float limb = L * exp(-abs(h) / (1.2 * px)) * near * 0.85 * stageMask(p) * (1.0 - uStageOn);
   col = mix(col, ${lab('#ffd6a8')}, clamp(limb, 0.0, 1.0));
   return col;
 }
@@ -178,6 +220,14 @@ Coin coin(vec2 p, float aspect) {
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.004, 0.003) + vec2(0.0, -0.04 * uScroll);
   Coin c;
   c.R = length(vec2(a + 0.70 * big, a));
+  if (uStageOn > 0.5) {
+    // The coin stands up and to the right of today; its rim meets the month line there.
+    float H = cssH();
+    float Rp = max(520.0, 0.50 * aspect * H);
+    vec2 dir = normalize(vec2(0.60, -0.80));
+    C = (vec2(uLine.w, uLine.y + 2.0) + dir * Rp) / H + uPointer * vec2(0.003, 0.002);
+    c.R = Rp / H;
+  }
   vec2 d = p - C;
   c.r = length(d);
   c.rad = d / max(c.r, 1e-4);
@@ -200,9 +250,12 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
   float th = atan(c.rad.y, c.rad.x);
   float cssR = c.r / px;
   float n1 = fbm(p * 2.6);
-  float field = step(c.r, inner);
-  float inRim = step(inner, c.r) * step(c.r, c.R);
-  float outside = step(c.R, c.r);
+  // Feathered regions (1.5 px): no stepped edges along the circles.
+  float aa = 1.5 * px;
+  float field = 1.0 - smoothstep(inner - aa, inner + aa, c.r);
+  float outside = smoothstep(c.R - aa, c.R + aa, c.r);
+  float inRim = max(0.0, 1.0 - field - outside);
+  float sm = stageMask(p);
   float lit = L * c.lit;
   // Turning marks: rings round the centre, their spacing uneven, a function of radius only.
   float g = 0.55 * gnoise(vec2(cssR / 2.3, 0.37)) + 0.30 * gnoise(vec2(cssR / 7.0, 5.1)) + 0.15 * gnoise(vec2(cssR / 31.0, 9.3));
@@ -219,18 +272,20 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
   float diff = max(dot(n, RAKE), 0.0);
   float spec = pow(max(dot(n, H), 0.0), 40.0);
   float tRim = 0.05 + lit * (0.30 * diff + 0.75 * spec) * (0.85 + 0.3 * band);
+  // Off the stage the rim is metal in shade, never a bright line.
+  tRim = mix(0.05 + lit * 0.09, tRim, sm);
   // Outside the coin: the dark struck plate, barely touched by the light.
   float tOut = 0.035 + lit * 0.10 * (0.9 + 0.2 * n1);
   float t = field * tField + inRim * tRim + outside * tOut;
   // The field's foot sits in a little shadow where it meets the rim; a shadow falls beyond the rim.
   t *= mix(1.0, 0.5, field * exp(-(inner - c.r) / (6.0 * px)));
-  t *= mix(1.0, 0.55, outside * exp(-(c.r - c.R) / (14.0 * px)));
+  t *= mix(1.0, 0.62, outside * exp(-max(c.r - c.R, 0.0) / (90.0 * px)));
   vec3 col = ramp5(${lab('#0b0908')}, ${lab('#24160e')}, ${lab('#64351e')}, ${lab('#b86f40')}, ${lab('#fcd2a8')}, t);
   // Verdigris settles in the recesses: the rim's foot and an engraved groove, broken by wear.
   float groove = exp(-pow((c.r - (inner - 58.0 * px)) / (1.6 * px), 2.0));
   float foot = field * exp(-(inner - c.r) / (3.0 * px));
   float worn = smoothstep(-0.2, 0.3, n1 + 0.45 * gnoise(vec2(th * c.R / px / 60.0, 1.7)));
-  float verd = clamp((groove * 0.95 + foot * 0.7) * worn, 0.0, 1.0);
+  float verd = clamp((groove * 0.95 + foot * 0.7) * worn, 0.0, 1.0) * sm;
   vec3 green = mix(${lab('#14342c')}, ${lab('#4a9c83')}, clamp(0.2 + 1.4 * lit, 0.0, 1.0));
   col = mix(col, green, verd * (0.3 + 0.6 * L));
   return col;
@@ -238,6 +293,7 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
 
 vec3 paper(vec2 p, float aspect, float px, float L) {
   Coin c = coin(p, aspect);
+  float sm = stageMask(p);
   vec2 q = p / px;                                   // CSS pixels
   // Paper: long soft fibres and a little tooth.
   float fib = gnoise(vec2(q.x * 0.03, q.y * 0.10)) * 0.6 + gnoise(q * 0.23) * 0.4;
@@ -245,14 +301,14 @@ vec3 paper(vec2 p, float aspect, float px, float L) {
   float t = 0.50 + 0.34 * day + 0.010 * fib;
   vec3 col = ramp5(${lab('#cdbfa8')}, ${lab('#e4d9c7')}, ${lab('#f0e9dd')}, ${lab('#f8f3ea')}, ${lab('#fffaf1')}, t);
   // Inside the plate mark the paper keeps a faint warm plate tone.
-  float inPlate = smoothstep(0.5 * px, -0.5 * px, c.edge);
+  float inPlate = smoothstep(18.0 * px, -18.0 * px, c.edge);
   col = mix(col, ${lab('#e9cfae')}, inPlate * (0.10 + 0.10 * day) * L);
   // The plate's edge pressed into the paper: lit on the side toward the light, shaded beyond.
   float e = c.edge / px;
   float lip = exp(-pow((e + 1.2) / 1.1, 2.0));
   float shade = exp(-pow((e - 1.6) / 1.8, 2.0));
-  col = mix(col, ${lab('#fffdf8')}, lip * 0.85 * L);
-  col = mix(col, ${lab('#a9927a')}, shade * 0.38 * L);
+  col = mix(col, ${lab('#fffdf8')}, lip * 0.85 * L * sm);
+  col = mix(col, ${lab('#a9927a')}, shade * 0.38 * L * sm);
   // A beaded border printed in sepia, like the coin's own: fine dots on a ring inside the edge.
   float ringR = c.R - 30.0 * px;
   float th = atan(c.rad.y, c.rad.x);
@@ -261,9 +317,9 @@ vec3 paper(vec2 p, float aspect, float px, float L) {
   float along = (fract(k) - 0.5) * 7.0;
   float across = (c.r - ringR) / px;
   float bead = smoothstep(1.55, 0.85, length(vec2(along, across)));
-  col = mix(col, ${lab('#9b6c49')}, bead * 0.55 * L);
+  col = mix(col, ${lab('#9b6c49')}, bead * 0.55 * L * sm);
   float line = exp(-pow((c.r - (ringR - 6.0 * px)) / (0.55 * px), 2.0));
-  col = mix(col, ${lab('#9b6c49')}, line * 0.40 * L);
+  col = mix(col, ${lab('#9b6c49')}, line * 0.40 * L * sm);
   return col;
 }
 

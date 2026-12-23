@@ -89,6 +89,19 @@
 :global([data-theme='dark']) .boot {
   background: radial-gradient(1400px 800px at 50% -12%, #14204a 0%, #0e1430 42%, #0a0e1c 100%);
 }
+/* Prototype: under a look the boot screen stands on the look's own ground (look-ground.css), and
+   a note that comes later hangs under the coin instead of moving it. */
+:global([data-look]) .boot {
+  background: transparent;
+}
+:global([data-look]) .boot-inner {
+  position: relative;
+}
+:global([data-look]) .boot-note {
+  position: absolute;
+  top: calc(100% + 18px);
+  width: min(320px, 80vw);
+}
 
 .boot-inner {
   display: flex;

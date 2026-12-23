@@ -13,6 +13,7 @@ import { createSignal, onCleanup, Show } from 'solid-js'
 import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT } from '../core/apiError'
 import { describeFailure } from '../core/loadFailure'
 import { LogoMark } from './Logo'
+import TurningCoin, { inLook } from './LookGround/TurningCoin'
 import styles from './OrbitSpinner.module.css'
 import type { JSX } from 'solid-js'
 import type { FailureKind } from '../core/loadFailure'
@@ -109,7 +110,13 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
   const slow = stillLoading()
   return (
     <BootFrame test="boot-loader">
-      <OrbitSpinner size={172} label={props.label ?? 'Preparing your orbit…'} />
+      {/* Prototype: under a look, the look's ground and one coin of its metal turning. */}
+      <Show
+        when={inLook()}
+        fallback={<OrbitSpinner size={172} label={props.label ?? 'Preparing your orbit…'} />}
+      >
+        <TurningCoin size={64} label={props.label ?? 'Preparing your orbit…'} />
+      </Show>
       {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
       <Show when={props.now || slow()}>
         <p class={styles.bootNote} role="status" data-test-id="boot-still-loading">

@@ -653,3 +653,13 @@
   border-right: 1px solid var(--sidebar-line);
   background: var(--sidebar-bg);
 }
+
+/* Prototype: under a look a loading page shows the look's coin at the middle of the screen, where
+   nothing that comes later can move it. */
+:global([data-look]) .pageLoader {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  pointer-events: none;
+}

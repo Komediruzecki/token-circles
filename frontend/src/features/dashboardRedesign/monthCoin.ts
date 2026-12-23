@@ -9,7 +9,7 @@ import { curveAt } from '../../components/dividerMotion'
 
 export const COIN_FRAMES = 37
 const STEP_DEG = 5
-const SIZE = 24
+const SIZE = 38
 const R = SIZE / 2
 
 export interface CoinParts {
@@ -26,8 +26,19 @@ function pose(c: CoinParts, yaw: number, pitch: number) {
   c.box.style.transform = pitch ? `perspective(90px) rotateX(${pitch.toFixed(2)}deg)` : ''
 }
 
-/** Rolls the coin from the line's start to today. Resolves when it has arrived. */
-export function rollIn(c: CoinParts, line: HTMLElement, today: number, delay: number) {
+/**
+ * Rolls the coin from the line's start to today, and lights the line behind it on the same clock,
+ * so the two move as one. The coin holds its start through the delay. Resolves on arrival.
+ */
+export function rollIn(
+  c: CoinParts,
+  line: HTMLElement,
+  lit: HTMLElement | null,
+  today: number,
+  delay: number
+) {
+  const host = c.box.parentElement!
+  if (typeof host.animate !== 'function') return Promise.resolve()
   const w = line.clientWidth
   const end = curveAt(today, w)
   const frames: Keyframe[] = []
@@ -42,10 +53,20 @@ export function rollIn(c: CoinParts, line: HTMLElement, today: number, delay: nu
       offset: i / n,
     })
   }
-  const host = c.box.parentElement!
-  if (typeof host.animate !== 'function') return Promise.resolve()
-  return host.animate(frames, { duration: 540, delay, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' })
-    .finished
+  const timing: KeyframeAnimationOptions = {
+    duration: 620,
+    delay,
+    easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+    fill: 'backwards',
+  }
+  lit?.animate(
+    [
+      { clipPath: 'inset(-6px 100% -6px 0)' },
+      { clipPath: `inset(-6px ${((1 - today) * 100).toFixed(3)}% -6px 0)` },
+    ],
+    timing
+  )
+  return host.animate(frames, timing).finished
 }
 
 /** The jar's spin-down: a precessing wobble that dies away and quickens. */

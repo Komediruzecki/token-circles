@@ -354,3 +354,11 @@
   text-transform: uppercase;
   color: var(--warning-text, var(--text-secondary));
 }
+
+/* Prototype: between tablet and laptop widths the hero row's figures make it 6 px taller than its
+   loading blocks; it stands at that height from the start, so nothing under it moves. */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .heroCard {
+    min-height: 356px;
+  }
+}

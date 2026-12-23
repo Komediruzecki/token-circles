@@ -24,6 +24,7 @@ import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActi
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
 import layoutStyles from './components/Layout.module.css'
 import LookGround from './components/LookGround/LookGround'
+import TurningCoin, { inLook } from './components/LookGround/TurningCoin'
 import LookSwitch from './components/LookSwitch/LookSwitch'
 import { OnDemand } from './components/OnDemand'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
@@ -191,7 +192,13 @@ function PageLoading() {
   const slow = stillLoading()
   return (
     <div class={layoutStyles.pageLoader} data-page-loader="true" role="status">
-      {slow() ? 'Still loading this page.' : 'Loading...'}
+      {/* Prototype: under a look a coin turns where the words stood, until it is slow. */}
+      <Show
+        when={inLook() && !slow()}
+        fallback={slow() ? 'Still loading this page.' : 'Loading...'}
+      >
+        <TurningCoin size={36} label="Loading" />
+      </Show>
     </div>
   )
 }

@@ -3,7 +3,7 @@
  * stands on each day a bill falls due, and the look's traveller runs to today and stays there as
  * the coin. Past months are lit to their end; a month to come has no coin yet.
  */
-import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, For, onCleanup, onMount, Show } from 'solid-js'
 import { reducedMotion, watchDivider } from '../../components/dividerMotion'
 import { nextDue } from '../billDue'
 import { followPointer, rollIn, spinDown } from './monthCoin'
@@ -71,6 +71,8 @@ interface MonthLineProps {
   /** Today, YYYY-MM-DD. */
   today: string
   bills: Bill[]
+  /** The page's figures are in: the line waits for them before it draws. */
+  ready: boolean
   class?: string
 }
 
@@ -80,6 +82,13 @@ export default function MonthLine(props: MonthLineProps) {
   let boxRef: HTMLSpanElement | undefined
   let windowRef: HTMLSpanElement | undefined
   let stripRef: HTMLSpanElement | undefined
+  let litRef: HTMLDivElement | undefined
+  let reveal: (() => void) | null = null
+  let inView = false
+  // The line draws once it is in view and the page's figures are in, whichever comes last.
+  createEffect(() => {
+    if (props.ready && inView) reveal?.()
+  })
   const days = createMemo(() => new Date(props.year, props.month + 1, 0).getDate())
   const at = (day: number) => (day - 0.5) / days()
   const now = createMemo(() => {
@@ -108,35 +117,38 @@ export default function MonthLine(props: MonthLineProps) {
     let shown = false
     let stopFollow: (() => void) | undefined
     onCleanup(() => stopFollow?.())
+    reveal = () => {
+      if (shown) return
+      shown = true
+      el.dataset.state = 'drawn'
+      const n = now()
+      const parts =
+        boxRef && windowRef && stripRef ? { box: boxRef, window: windowRef, strip: stripRef } : null
+      if (n.t <= 0 || !parts) {
+        el.dataset.state = 'shown'
+        return
+      }
+      stopFollow?.()
+      rollIn(parts, line, litRef ?? null, n.t, 140)
+        .then(() => {
+          el.dataset.state = 'shown'
+          return spinDown(parts)
+        })
+        .then(() => {
+          stopFollow = followPointer(parts)
+        })
+        .catch(() => {
+          el.dataset.state = 'shown'
+        })
+    }
     onCleanup(
       watchDivider(el, {
         line,
         rerun: false,
         onReveal: () => {
-          if (shown) return
-          shown = true
-          el.dataset.state = 'drawn'
-          const n = now()
-          const parts =
-            boxRef && windowRef && stripRef
-              ? { box: boxRef, window: windowRef, strip: stripRef }
-              : null
-          if (n.t <= 0 || !parts) {
-            el.dataset.state = 'shown'
-            return
-          }
-          stopFollow?.()
-          rollIn(parts, line, n.t, 120)
-            .then(() => {
-              el.dataset.state = 'shown'
-              return spinDown(parts)
-            })
-            .then(() => {
-              stopFollow = followPointer(parts)
-            })
-            .catch(() => {
-              el.dataset.state = 'shown'
-            })
+          inView = true
+          if (!props.ready) return
+          reveal?.()
         },
         onReset: () => {
           shown = false
@@ -158,6 +170,8 @@ export default function MonthLine(props: MonthLineProps) {
       <div
         class={styles.line}
         ref={lineRef}
+        data-stage-line=""
+        data-now={String(now().t)}
         role="img"
         aria-label={label()}
         style={{ '--lit': String(now().lit), '--now': String(now().t) }}
@@ -167,7 +181,7 @@ export default function MonthLine(props: MonthLineProps) {
           <path class={styles.base} d="M0,15 Q500,-3 1000,15" />
         </svg>
         {/* The part of the month that has passed, lit as the traveller crosses it. */}
-        <div class={styles.litWrap} aria-hidden="true">
+        <div class={styles.litWrap} ref={litRef} aria-hidden="true">
           <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none">
             <path class={styles.lit} d="M0,15 Q500,-3 1000,15" />
           </svg>
@@ -192,6 +206,7 @@ export default function MonthLine(props: MonthLineProps) {
           </For>
         </div>
         <Show when={now().t > 0}>
+          <span class={styles.contact} style={{ '--t': String(now().t) }} aria-hidden="true" />
           <span class={styles.today} style={{ '--t': String(now().t) }} aria-hidden="true">
             <span class={styles.coin} ref={boxRef}>
               <span class={styles.coinWindow} ref={windowRef}>

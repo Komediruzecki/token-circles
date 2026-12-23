@@ -45,6 +45,36 @@ export default function LookGround() {
         dpr,
       }
     }
+    // Until the Dashboard's month line is mounted on a first visit, the ground stands its place
+    // where the line will be (measured at 390 to 1440 px), so the line arrives on it without a cut.
+    const mountedAt = window.performance.now()
+    const standIn = () => {
+      const route = window.location.hash.slice(1).split('?')[0]
+      const first = window.performance.now() - mountedAt < 8000
+      if (!first || (route !== '' && route !== 'dashboard')) {
+        return { on: false, x0: 0, y0: 0, x1: 1, today: 0, band: 0 }
+      }
+      const W = window.innerWidth
+      const mainL = document.querySelector('main')?.getBoundingClientRect().left ?? 0
+      const x0 = mainL + (W >= 600 ? 125 : 99)
+      const x1 = W - (W >= 600 ? 92 : 10)
+      const y0 = W > 1024 ? 239 : W >= 600 ? 275 : 333
+      const d = new Date()
+      const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+      const today = x0 + ((d.getDate() - 0.5) / days) * (x1 - x0)
+      return { on: true, x0, y0, x1, today, band: 79 }
+    }
+    // The month line, when the page has one: the ground composes its place on it.
+    const readStage = () => {
+      const line = document.querySelector<HTMLElement>('[data-stage-line]')
+      const box = line?.closest<HTMLElement>('[data-month-line]')
+      if (!line || !box) return standIn()
+      const r = line.getBoundingClientRect()
+      const top = box.getBoundingClientRect().top
+      const t = Number(line.dataset.now ?? '0')
+      const y0 = r.top + 15
+      return { on: true, x0: r.left, y0, x1: r.right, today: r.left + t * r.width, band: y0 - top }
+    }
     const readScroll = () => {
       const el = document.scrollingElement || root
       const max = Math.max(1, el.scrollHeight - window.innerHeight)
@@ -61,6 +91,7 @@ export default function LookGround() {
       reduce: reduce.matches,
       visible: !document.hidden,
       replay: true,
+      stage: readStage(),
     }
     if ('transferControlToOffscreen' in canvas && typeof Worker !== 'undefined') {
       const off = canvas.transferControlToOffscreen()
@@ -105,7 +136,7 @@ export default function LookGround() {
       if (scrollRaf) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = 0
-        send({ scroll: readScroll() })
+        send({ scroll: readScroll(), stage: readStage() })
       })
     }
     const onPointer = (e: PointerEvent) => {
@@ -118,7 +149,16 @@ export default function LookGround() {
       })
     }
     const onResize = () => {
-      send({ size: readSize() })
+      send({ size: readSize(), stage: readStage() })
+    }
+    // A page change or a late card can move the month line: look again, once a frame at most.
+    let stageRaf = 0
+    const onLayout = () => {
+      if (stageRaf) return
+      stageRaf = requestAnimationFrame(() => {
+        stageRaf = 0
+        send({ stage: readStage() })
+      })
     }
     const onLook = () => {
       send({ look: readLook(), size: readSize() })
@@ -136,6 +176,9 @@ export default function LookGround() {
       send({ reduce: reduce.matches })
     }
 
+    const pages = new MutationObserver(onLayout)
+    pages.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('tc:settled', onLayout)
     const looks = new MutationObserver(onLook)
     looks.observe(root, { attributes: true, attributeFilter: ['data-look'] })
     const ro = new ResizeObserver(onResize)
@@ -150,6 +193,9 @@ export default function LookGround() {
 
     onCleanup(() => {
       if (scrollRaf) cancelAnimationFrame(scrollRaf)
+      if (stageRaf) cancelAnimationFrame(stageRaf)
+      pages.disconnect()
+      window.removeEventListener('tc:settled', onLayout)
       looks.disconnect()
       ro.disconnect()
       window.removeEventListener('scroll', onScroll)
