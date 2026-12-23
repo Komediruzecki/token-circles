@@ -917,42 +917,60 @@
 }
 
 /* Account config fields */
+/* The type and the start date side by side, then the balance on that day. Below a desktop's width,
+   where the row has the table's whole width, all three stand in one line once their labels fit it
+   (`ch`, so a larger text size counts too). */
 .accountConfig {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
+.accountConfig > :last-child {
+  grid-column: 1 / -1;
+}
+
+@container account-setup (width >= 72ch) {
+  .accountConfig {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 640px;
+  }
+
+  .accountConfig > :last-child {
+    grid-column: auto;
+  }
+}
+
+@container account-setup (width < 28ch) {
+  .accountConfig {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1180px) {
+  .accountConfig {
+    min-width: 326px;
+  }
+}
+
+/* As tall as the boxes beside it, with their border and ground. */
 .accountTypeSelect {
-  padding: 4px 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--input-bg, var(--bg-secondary));
+  border-radius: 8px;
+  background: var(--bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: 16px;
   font-family: inherit;
 }
 
-.accountBalanceInput {
-  width: 110px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--input-bg, var(--bg-secondary));
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-}
-
-.accountDateInput {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--input-bg, var(--bg-secondary));
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
+/* The date every account starts on, and its explanation. */
+.trackingStart {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* Preview section */
@@ -1252,12 +1270,6 @@
   background: var(--bg-secondary);
 }
 
-.filterBarLabel {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin-right: 2px;
-}
-
 /* Pagination */
 .pagination {
   display: flex;
@@ -1323,6 +1335,55 @@
 
 .optionLabel input {
   accent-color: var(--primary);
+}
+
+/* The period an import is held to: two date boxes with their labels inside (FloatingInput). */
+.dateRange {
+  padding: 4px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* As wide as the boxes under it, so Clear stands over the end of them on a wide screen too. */
+.dateRangeHead {
+  display: flex;
+  align-items: center;
+  max-width: 420px;
+  min-height: 44px;
+}
+
+.dateRangeClear {
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+}
+
+.dateRangeClear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.dateRangeBoxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  max-width: 420px;
+}
+
+.dateRangeNote {
+  margin: 10px 0 0;
+  color: var(--warning-text);
+  font-size: 13px;
 }
 
 .importButtons {
@@ -1590,10 +1651,9 @@
   }
 }
 
-/* The values' types on a phone: four types side by side made the table 570px wide on a 360px
-   screen, with Excluded from totals off its edge. Each value is a block of its own: its name, the
-   four types two to a line, then its account setup when it is an account. */
-@media (max-width: 480px) {
+/* The values' types below a desktop's width, where the table has no room for three columns: each
+   value is a block of its own, its name, its types, then its account setup when it is one. */
+@media (max-width: 1179px) {
   .categoryTable,
   .categoryTable tbody,
   .categoryTable tr,
@@ -1624,10 +1684,17 @@
     text-align: left;
   }
 
+  .categoryTableConfig {
+    container: account-setup / inline-size;
+  }
+
   .categoryTableConfig:has(.categoryTableNone) {
     display: none;
   }
+}
 
+/* On a phone the types stand two to a line: side by side they ran off a 360px screen. */
+@media (max-width: 480px) {
   .pillGroup {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

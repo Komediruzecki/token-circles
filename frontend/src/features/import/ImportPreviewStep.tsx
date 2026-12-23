@@ -4,6 +4,7 @@
  * Shared by the Import page and the onboarding wizard.
  */
 import { For, Show } from 'solid-js'
+import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -123,94 +124,50 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             <InfoTip text="Sets each month's budget to what was spent that month, so the budget-vs-spent charts aren't empty for imported history. Overwrites any budgets you already set for those months." />
           </label>
         </div>
-        {/* Date-range filter: only import transactions within the chosen period. */}
-        <div
-          style={{
-            margin: '4px 0 14px',
-            padding: '10px 12px',
-            border: '1px solid var(--border)',
-            'border-radius': '8px',
-          }}
-        >
-          <div style={{ display: 'flex', 'align-items': 'center' }}>
-            <p class={styles.mappingLabel} style={{ margin: '0' }}>
-              Date range <span style={{ 'font-weight': '400', opacity: '0.65' }}>(optional)</span>
-            </p>
+        {/* Only the rows dated inside it are imported. */}
+        <div class={styles.dateRange} role="group" aria-label="Date range">
+          <div class={styles.dateRangeHead}>
+            <span class={styles.mappingLabel}>Date range</span>
             <InfoTip
               label="About the date range"
               testId="import-date-range-info"
               text="Rows outside this period are skipped. Leave a side blank for no bound."
             />
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              'flex-wrap': 'wrap',
-              'align-items': 'center',
-              gap: '8px 14px',
-            }}
-          >
-            <label
-              style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'font-size': '13px' }}
-            >
-              <span style={{ opacity: '0.8' }}>From</span>
-              <input
-                type="date"
-                value={flow.importStartDate()}
-                onInput={(e) => flow.setImportStartDate(e.currentTarget.value)}
-                style={{
-                  padding: '6px 8px',
-                  border: '1px solid var(--border)',
-                  'border-radius': '6px',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  'font-size': '13px',
-                }}
-              />
-            </label>
-            <label
-              style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'font-size': '13px' }}
-            >
-              <span style={{ opacity: '0.8' }}>To</span>
-              <input
-                type="date"
-                value={flow.importEndDate()}
-                onInput={(e) => flow.setImportEndDate(e.currentTarget.value)}
-                style={{
-                  padding: '6px 8px',
-                  border: '1px solid var(--border)',
-                  'border-radius': '6px',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
-                  'font-size': '13px',
-                }}
-              />
-            </label>
             <Show when={flow.importStartDate() || flow.importEndDate()}>
               <button
                 type="button"
+                class={styles.dateRangeClear}
+                data-test-id="import-date-range-clear"
                 onClick={() => {
                   flow.setImportStartDate('')
                   flow.setImportEndDate('')
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--accent, #6366f1)',
-                  cursor: 'pointer',
-                  'font-size': '13px',
-                  padding: '0',
                 }}
               >
                 Clear
               </button>
             </Show>
-            <Show when={flow.dateSkippedCount() > 0}>
-              <span style={{ 'font-size': '13px', color: 'var(--warning-text)' }}>
-                {flow.dateSkippedCount()} of {total()} rows outside this range will be skipped
-              </span>
-            </Show>
           </div>
+          <div class={styles.dateRangeBoxes}>
+            <FloatingInput
+              label="From"
+              type="date"
+              testId="import-date-from"
+              value={flow.importStartDate()}
+              onInput={(value) => flow.setImportStartDate(value)}
+            />
+            <FloatingInput
+              label="To"
+              type="date"
+              testId="import-date-to"
+              value={flow.importEndDate()}
+              onInput={(value) => flow.setImportEndDate(value)}
+            />
+          </div>
+          <Show when={flow.dateSkippedCount() > 0}>
+            <p class={styles.dateRangeNote} data-test-id="import-date-range-skipped">
+              {flow.dateSkippedCount()} of {total()} rows outside this range will be skipped
+            </p>
+          </Show>
         </div>
       </div>
 
@@ -229,8 +186,12 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
       {/* The table's filter: the rows behind one group of "What the import found". View-only:
           which rows are selected and imported does not change. */}
       <Show when={filters().length > 0}>
-        <div class={styles.filterBar} data-test-id="import-preview-filter">
-          <span class={styles.filterBarLabel}>Show:</span>
+        <div
+          class={styles.filterBar}
+          role="group"
+          aria-label="Rows shown"
+          data-test-id="import-preview-filter"
+        >
           {/* The redesign's pills, on a track that wraps: on a phone they go to a second line
               instead of running off the screen. */}
           <div class={styles.filterPills}>

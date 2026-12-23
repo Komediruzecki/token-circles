@@ -4,6 +4,8 @@
  * flagged as accounts). Shared by the Import page and the onboarding wizard.
  */
 import { createUniqueId, For, Show } from 'solid-js'
+import { FloatingInput } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
 import { FIELD_NAMES } from '../../core/importMapping'
 import styles from '../Import.module.css'
@@ -155,7 +157,7 @@ export function ImportMappingStep(props: {
       </div>
 
       {/* Category type review */}
-      <div class={styles.categoryReview}>
+      <div class={styles.categoryReview} data-test-id="import-map-values">
         <div
           style={{
             display: 'flex',
@@ -169,32 +171,22 @@ export function ImportMappingStep(props: {
             Category types
           </h3>
           <Show when={hasValues()}>
-            <label
-              style={{
-                display: 'flex',
-                'align-items': 'center',
-                gap: '6px',
-                'font-size': '13px',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              Tracking start date:
-              <input
+            <div class={styles.trackingStart}>
+              <FloatingInput
+                label="Tracking start date"
                 type="date"
+                testId="import-tracking-start"
                 value={flow.universalStartDate()}
-                onchange={(e) => {
-                  flow.applyUniversalStartDate(e.currentTarget.value)
-                }}
-                style={{
-                  padding: '4px 8px',
-                  border: '1px solid var(--border)',
-                  'border-radius': '4px',
-                  'font-size': '13px',
-                  background: 'var(--bg)',
-                  color: 'var(--text)',
+                onChange={(value) => {
+                  flow.applyUniversalStartDate(value)
                 }}
               />
-            </label>
+              <InfoTip
+                label="About the tracking start date"
+                testId="import-tracking-start-info"
+                text="The day your accounts were opened, or when tracking began. It fills the start date of every account below. An account with none starts the day before its first row in this import."
+              />
+            </div>
           </Show>
         </div>
         {/* With no Category or Means of Payment column, the table was a header over no rows. */}
@@ -280,9 +272,10 @@ export function ImportMappingStep(props: {
                         </td>
                         <td class={styles.categoryTableConfig}>
                           {isAccount() ? (
-                            <div class={styles.accountConfig}>
+                            <div class={styles.accountConfig} role="group" aria-label={category}>
                               <select
                                 class={styles.accountTypeSelect}
+                                aria-label="Account type"
                                 value={flow.accountTypeOf(category)}
                                 onchange={(e) => {
                                   const v = { ...flow.accountTypes() }
@@ -301,29 +294,28 @@ export function ImportMappingStep(props: {
                                   )}
                                 </For>
                               </select>
-                              <input
-                                type="text"
-                                inputmode="decimal"
-                                class={styles.accountBalanceInput}
-                                placeholder={`Starting balance (${getLocalCurrency()})`}
-                                title={`Account starting balance in ${getLocalCurrency()}`}
-                                value={flow.accountBalances()[category] || ''}
-                                oninput={(e) => {
-                                  const v = { ...flow.accountBalances() }
-                                  v[category] = e.currentTarget.value
-                                  flow.setAccountBalances(v)
+                              <FloatingInput
+                                label="Start date"
+                                type="date"
+                                testId="import-account-start"
+                                value={flow.accountBalanceDates()[category] || ''}
+                                onChange={(value) => {
+                                  flow.setAccountBalanceDates({
+                                    ...flow.accountBalanceDates(),
+                                    [category]: value,
+                                  })
                                 }}
                               />
-                              <input
-                                type="date"
-                                class={styles.accountDateInput}
-                                placeholder="Start date"
-                                title="Date the account was opened or when tracking began. Left empty, it starts the day before its first row in this import."
-                                value={flow.accountBalanceDates()[category] || ''}
-                                onchange={(e) => {
-                                  const v = { ...flow.accountBalanceDates() }
-                                  v[category] = e.currentTarget.value
-                                  flow.setAccountBalanceDates(v)
+                              <FloatingInput
+                                label={`Starting balance (${getLocalCurrency()})`}
+                                inputmode="decimal"
+                                testId="import-account-balance"
+                                value={flow.accountBalances()[category] || ''}
+                                onInput={(value) => {
+                                  flow.setAccountBalances({
+                                    ...flow.accountBalances(),
+                                    [category]: value,
+                                  })
                                 }}
                               />
                             </div>

@@ -242,6 +242,28 @@ All notable changes to Token Circles are documented here. The format is based on
   here."; Recent Imports counts `rows_joined`. The transaction drawer shows "Bank line: CINESTAR
   ZAGREB, 14 Dec" with Separate where a linked transfer has Unlink.
 
+### Import's boxes carry their labels the way the sign-in form does
+
+- `components/form/FloatingInput.tsx`: an input of no form in the sign-in form's box. The label
+  stands where the value will go and moves to the top edge once the box has focus or a value; a
+  date's is always at the edge, because browsers draw "mm/dd/yyyy" in an empty one. `.ownBox` in
+  `Form.module.css` gives it the look a page's own input class gives a `Field`, with
+  `appearance: none`, or iOS runs a date past the box's right edge.
+- On the preview, "Show:" is gone from the filter over the table: the pills say what it shows, and
+  the bar is a group named "Rows shown". From and To of the date range are such boxes, and Clear
+  stands in the row of the range's name.
+- In Map columns, so are Tracking start date, an account's Start date and its Starting balance. The
+  start date had only a tooltip for a label, and the balance's label was a placeholder that went
+  away with the first digit. An account's type, date and balance are a group named after the account.
+- Below 1180px each value of Map columns is a block of its own (it was so up to 480px): the table
+  had no room for three columns there. An account's three boxes stand in one line when their labels
+  fit it, by the row's own width and the text size (`@container account-setup`, in `ch`), not by the
+  screen's: at 800px "Starting balance (EUR)" was cut off.
+- The raised label's line is 18px instead of 14px, at the same place: at 14px the tail of a "g" was
+  cut off, on the sign-in form too.
+- `tests/import-box-labels.spec.ts` holds it at six widths from 320 to 1280px: no label cut at its
+  end or its foot, every box 44px tall or more, nothing past the screen's edge.
+
 ### Setup's import asks what the Import page asks
 
 - **Why it matters:** setup can be started again from Settings > About, over a profile with entries. It picks each statement's account by its own rule (`statementTargets.ts`), which is a new account when the person has renamed the one that has the bank's rows. The dry run said so (`other_account`, `shared/otherAccount.ts`) and setup did not show it, so a whole statement could go in twice. The bank's line for a payment added by hand went in as its own row without a word, too.
