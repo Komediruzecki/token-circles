@@ -37,6 +37,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
 - **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
 - **Counterparties uses the whole width of a phone.** Its figures stood in two thirds of it.
+- **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
+- **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
