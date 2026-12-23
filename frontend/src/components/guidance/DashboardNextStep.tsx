@@ -27,6 +27,7 @@ import {
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { GettingStartedCard } from '../GettingStarted'
 import NextStepCard, { AllCircles } from './NextStepCard'
+import styles from './NextStepCard.module.css'
 import type { JSX } from 'solid-js'
 import type { GuidanceView } from '../../core/guidance'
 
@@ -46,9 +47,15 @@ export default function DashboardNextStep(props: {
   const known = () => props.view() !== null && gettingStartedKnown()
   const gettingStarted = () =>
     known() && gettingStartedRecord()?.hidden === false && !props.view()!.facts.firm
+  // Until the step is known the card's place is held at its size, so nothing below it moves
+  // when it arrives (it came about 1.7 s after the page and pushed everything down 275 px).
+  const holding = () => !known() && !props.hidden?.() && !props.collapsed?.()
   return (
     <Show when={!activeIsReadOnly()}>
       <Switch>
+        <Match when={holding()}>
+          <div class={styles.holding} data-test-id="next-step-holding" aria-hidden="true" />
+        </Match>
         <Match when={gettingStarted()}>
           <GettingStartedCard />
         </Match>

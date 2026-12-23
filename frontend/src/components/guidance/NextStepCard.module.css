@@ -150,6 +150,16 @@
   margin-top: 12px;
 }
 
+/* The card's place while its step loads: its frame at the compact card's height (275 px at
+   every width), so the page does not move when the card comes. */
+.holding {
+  box-sizing: border-box;
+  height: 275px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 14px);
+  background: var(--card-bg);
+}
+
 .track {
   position: relative;
   height: 8px;
