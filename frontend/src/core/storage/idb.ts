@@ -5771,8 +5771,11 @@ async function writeExamplePlan(
     groupId,
     paired,
   }
+  const installments: Array<{ row: PlannedTransaction; id: Promise<IDBValidKey> }> = []
   for (const row of plan.transactions) {
-    write(txStore.add(exampleTransactionRecord(row, context)))
+    const id = txStore.add(exampleTransactionRecord(row, context))
+    write(id)
+    if (row.installment) installments.push({ row, id })
   }
   for (const { account, ...anchor } of plan.anchors) {
     write(
@@ -5784,6 +5787,42 @@ async function writeExamplePlan(
         holds: null,
         created_at: seededAt,
         updated_at: seededAt,
+      })
+    )
+  }
+  // An example's loans count in net worth from the start (migration 0075): a visitor on example
+  // data has nothing to decide.
+  const loanId = new Map<string, number>()
+  for (const { property, ...loan } of plan.loans) {
+    loanId.set(
+      loan.name,
+      (await t.objectStore('loans').add({
+        ...loan,
+        in_net_worth: 1,
+        // The home or the flat it paid for: they count together.
+        property_account_id: property ? (accountId.get(property) ?? null) : null,
+        profile_id: profileId,
+        created_at: seededAt,
+      })) as number
+    )
+  }
+  // Each installment is linked to its loan, as Month by month links what it finds. From the first
+  // due date of the loan's bill on, they are the bill's: a charge pays a loan or a bill, never both.
+  const billFrom = new Map(plan.bills.map((bill) => [bill.loan, bill.due_date]))
+  for (const { row, id } of installments) {
+    const { loan, due } = row.installment!
+    if (due >= (billFrom.get(loan) ?? '9999-12-31')) continue
+    write(
+      t.objectStore(LOAN_PAYMENTS_STORE).add({
+        profile_id: profileId,
+        loan_id: loanId.get(loan),
+        transaction_id: await id,
+        due_date: due,
+        role: 'installment',
+        amount: row.amount,
+        found_by: 'matcher',
+        run_id: `example-${String(loanId.get(loan))}`,
+        created_at: seededAt,
       })
     )
   }
@@ -5802,6 +5841,7 @@ async function writeExamplePlan(
         next_due_date: null,
         profile_id: profileId,
         type: bill.type,
+        ...(bill.loan ? { loan_id: loanId.get(bill.loan) } : {}),
         created_at: seededAt,
       })
     )
@@ -5825,20 +5865,6 @@ async function writeExamplePlan(
   }
   for (const goal of plan.goals) {
     write(t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt }))
-  }
-  // An example's loans count in net worth from the start (migration 0075): a visitor on example
-  // data has nothing to decide.
-  for (const { property, ...loan } of plan.loans) {
-    write(
-      t.objectStore('loans').add({
-        ...loan,
-        in_net_worth: 1,
-        // The home or the flat it paid for: they count together.
-        property_account_id: property ? (accountId.get(property) ?? null) : null,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    )
   }
   for (const holding of plan.holdings) {
     write(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))

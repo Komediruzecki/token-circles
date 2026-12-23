@@ -206,7 +206,9 @@ describe('refresh', () => {
     await refreshExampleProfiles()
 
     expect(await ownRows()).toEqual(before)
-    expect(((await db.get('settings', EXAMPLE_SEED_KEY)) as Row).value.version).toBe(3)
+    expect(((await db.get('settings', EXAMPLE_SEED_KEY)) as Row).value.version).toBe(
+      EXAMPLE_SEED_VERSION
+    )
     const mid = (await profiles()).get('Example Mid Income')
     const rows = (await db.getAllFromIndex('transactions', 'by_profile', mid)) as Row[]
     expect(rows.filter((r) => r.beneficiary === 'Tidemark Petrol')).toHaveLength(24)

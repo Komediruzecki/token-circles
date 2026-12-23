@@ -48,8 +48,8 @@ describe('Example Mid Income on 21 December 2026', () => {
       monthsWithData: 12,
       monthsOfCoverage: 4.2,
     })
-    // Six months of cover is 27,636: 8,236 to go.
-    expect(fund.coverage[1].required - fund.totalEmergencyFund).toBe(8236)
+    // Six months of cover is 27,638: 8,238 to go.
+    expect(fund.coverage[1].required - fund.totalEmergencyFund).toBe(8238)
   })
 
   it('Budgets forecasts Subscriptions under its limit, and Housing at it', async () => {

@@ -13,7 +13,9 @@ import { localDay, planExampleProfiles } from '../exampleSeed'
 import type { PlannedTransaction } from '../exampleSeed'
 
 const DAYS = [new Date(2026, 11, 22), new Date(2026, 11, 3), new Date(2026, 2, 31)]
-const around = (rows: PlannedTransaction[]) => rows.filter((r) => r.category === 'Transportation')
+// The car's loan is filed there too, an entry of its own.
+const around = (rows: PlannedTransaction[]) =>
+  rows.filter((r) => r.category === 'Transportation' && !r.installment)
 const cents = (amount: number) => Math.round(amount * 100)
 const byMonth = (rows: PlannedTransaction[]) => Map.groupBy(rows, (r) => r.date.slice(0, 7))
 

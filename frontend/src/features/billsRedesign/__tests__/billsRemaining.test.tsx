@@ -96,16 +96,17 @@ describe('Remaining this month, on the example data', () => {
     await seedOn(new Date(2026, 11, 21, 9))
     await mount()
 
-    expect(kpi('kpi-remaining')).toEqual(['Remaining Dec', '€11.98', '2 left · 8 paid'])
-    expect(cell('bills-calendar-card')).toContain('10 scheduled · 8 paid')
+    expect(kpi('kpi-remaining')).toEqual(['Remaining Dec', '€11.98', '2 left · 9 paid'])
+    expect(cell('bills-calendar-card')).toContain('11 scheduled · 9 paid')
   }, 60_000)
 
   it('counts a yearly bill in full in the month it falls due', async () => {
     // 1 December at 05:00 in Kiritimati, still 30 November in UTC.
     await seedOn(new Date(2026, 11, 1, 5))
     await mount()
-    // Every December date but the rent's, and the 310 car registration due on 12 December.
-    expect(kpi('kpi-remaining')).toEqual(['Remaining Dec', '€682.94', '10 left · 1 paid'])
-    expect(cell('bills-calendar-card')).toContain('11 scheduled · 1 paid')
+    // Every December date but the rent's and the car loan's, and the 310 car registration due on 12
+    // December.
+    expect(kpi('kpi-remaining')).toEqual(['Remaining Dec', '€682.94', '10 left · 2 paid'])
+    expect(cell('bills-calendar-card')).toContain('12 scheduled · 2 paid')
   }, 60_000)
 })

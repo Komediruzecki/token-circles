@@ -12,6 +12,7 @@
  * Rows name their account by key and their category by name; the writer turns both into ids.
  */
 
+import { amortize, roundToCent } from '../../../../shared/loanSchedule'
 import { forgiveDescription } from '../../../../shared/peopleForgive'
 import { isoDate } from '../../utils/period'
 
@@ -66,6 +67,14 @@ export interface PlannedTransaction {
   forgivesPerson?: string
   /** One half of a transfer between two example profiles, as the local router writes one. */
   household?: { group: string; role: 'borrowed' | 'reimbursement' }
+  /** The installment it paid. The seed links it to its loan, unless it is the loan's bill's. */
+  installment?: PlannedInstallment
+}
+
+/** An installment a planned row paid: the loan's name and the due date on its plan. */
+export interface PlannedInstallment {
+  loan: string
+  due: string
 }
 
 /** A person on the People page. */
@@ -94,6 +103,8 @@ export interface PlannedBill {
   type: 'bill' | 'subscription'
   due_date: string
   last_paid_date: string
+  /** The name of the loan it pays. */
+  loan?: string
 }
 
 export interface PlannedBudget {
@@ -263,6 +274,7 @@ const BILL_PAYEES: Record<string, string> = {
   'Contents insurance': 'Kuterra Home Insurance',
   'Home insurance': 'Kuterra Home Insurance',
   'Car registration': 'Vehicle Registration Office',
+  'Car Loan': 'Fernway Car Finance',
 }
 
 function payeeOf(bill: { name: string }): string {
@@ -434,8 +446,8 @@ const PASS = 40
 /** The share of a month's getting around that is fuel. */
 const FUEL_SHARE = 0.26
 
-/** A month that costs this much had the car at the garage. */
-const GARAGE_FROM = 600
+/** A month whose getting around costs this much, beside the car's loan, had the car at the garage. */
+const GARAGE_FROM = 530
 
 /**
  * Mid has a car, so for as far back as the charges go a month's Transportation is told apart: the
@@ -462,6 +474,13 @@ function gettingAround<T extends { category: string; description: string; amount
   ]
 }
 
+/** A loan as a tier lists it: its terms, and how the ledger writes its installments. */
+interface LoanSpec extends PlannedLoan {
+  payee: string
+  description: string
+  category: string
+}
+
 /** A recurring bill as a tier lists it: its day of the month, or its date for a yearly one. */
 interface BillSpec {
   name: string
@@ -472,6 +491,8 @@ interface BillSpec {
   dueDay: number
   /** A yearly bill: how many days from the seed's day it next falls due. */
   yearlyInDays?: number
+  /** The loan it pays, by name: its amount and day are the loan's installment. */
+  loan?: string
 }
 
 interface AccountSpec {
@@ -496,13 +517,15 @@ interface TierSpec {
    * already differ in what they keep, which its prints' bands show.
    */
   shaped: boolean
-  /** The Housing row's description; its amount and day are the housing bill's. */
+  /** What the rent's row says. */
   housingDescription: string
+  /** Who was paid the rent before a loan paid for the home, for a tier whose housing bill is one. */
+  landlord?: string
   insuranceDescription: string
   accounts: AccountSpec[]
   bills: BillSpec[]
   goals: GoalSpec[]
-  loans: PlannedLoan[]
+  loans: LoanSpec[]
   holdings: PlannedHolding[]
   /** Homes and flats the profile owns; none for the tiers that rent. */
   properties?: PropertySpec[]
@@ -641,6 +664,14 @@ const TIERS: TierSpec[] = [
         notes: 'Registration and road tax, yearly',
         category: 'Transportation',
       },
+      {
+        name: 'Car Loan',
+        amount: 338.86,
+        dueDay: 1,
+        notes: 'Until July 2027',
+        category: 'Transportation',
+        loan: 'Car Loan',
+      },
     ],
     goals: [
       {
@@ -659,6 +690,9 @@ const TIERS: TierSpec[] = [
         interest_rate: 4.9,
         start_date: '2022-08-01',
         term_months: 60,
+        payee: 'Fernway Car Finance',
+        description: 'Car loan',
+        category: 'Transportation',
       },
     ],
     retirement: {
@@ -689,7 +723,9 @@ const TIERS: TierSpec[] = [
     income: 12000,
     spendFraction: 0.72,
     shaped: true,
-    housingDescription: 'Mortgage payment',
+    // It rented until it bought its home in March 2021.
+    housingDescription: 'Monthly rent',
+    landlord: 'Fairhollow Lettings',
     insuranceDescription: 'Health and car insurance',
     accounts: [
       { key: 'checking', name: 'Checking Account', type: 'giro', today: 5200, notes: '' },
@@ -706,10 +742,11 @@ const TIERS: TierSpec[] = [
     bills: [
       {
         name: 'Harbourline Bank',
-        amount: 3360,
+        amount: 1449.9,
         dueDay: 1,
         notes: 'Monthly mortgage',
         category: 'Housing',
+        loan: 'Home Mortgage',
       },
       {
         name: 'Electricity Bill',
@@ -807,6 +844,9 @@ const TIERS: TierSpec[] = [
         start_date: '2021-03-01',
         term_months: 240,
         property: 'home',
+        payee: 'Harbourline Bank',
+        description: 'Mortgage payment',
+        category: 'Housing',
       },
       {
         name: 'Investment Property Loan',
@@ -815,6 +855,9 @@ const TIERS: TierSpec[] = [
         start_date: '2023-06-01',
         term_months: 240,
         property: 'rental',
+        payee: 'Westmarsh Savings Bank',
+        description: 'Loan for the rental flat',
+        category: 'Housing',
       },
       {
         name: 'Luxury Car Lease',
@@ -822,6 +865,9 @@ const TIERS: TierSpec[] = [
         interest_rate: 3.9,
         start_date: '2024-01-15',
         term_months: 48,
+        payee: 'Orvanta Leasing',
+        description: 'Car lease',
+        category: 'Transportation',
       },
     ],
     // The home and the flat the High profile's loans paid for.
@@ -888,7 +934,7 @@ const TIERS: TierSpec[] = [
  * browser seeded by an earlier version, or by one from before the version was recorded, is offered
  * "Refresh example data" in the example data strip.
  */
-export const EXAMPLE_SEED_VERSION = 3
+export const EXAMPLE_SEED_VERSION = 4
 
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 
@@ -959,13 +1005,54 @@ function addDays(date: Date, days: number): Date {
 
 const cents = (n: number) => Math.round(n * 100) / 100
 
-/** The month's rows before bills are taken out of them, as the seed has always drawn them. */
+/** A tier's loan as the Loans page stores it. */
+function loanTerms(loan: LoanSpec): PlannedLoan {
+  const { name, principal, interest_rate, start_date, term_months, property } = loan
+  return {
+    name,
+    principal,
+    interest_rate,
+    start_date,
+    term_months,
+    ...(property ? { property } : {}),
+  }
+}
+
+/** One installment of a loan: what the ledger writes on its due date. */
+interface DueInstallment extends PlannedInstallment {
+  amount: number
+  description: string
+  payee: string
+  category: string
+}
+
+/** The installments of a tier's loans due by `today`, by month, as the app's schedule has them. */
+function installmentsByMonth(spec: TierSpec, today: string): Map<string, DueInstallment[]> {
+  const months = new Map<string, DueInstallment[]>()
+  for (const loan of spec.loans) {
+    const { name, payee, description, category } = loan
+    for (const { date, payment } of amortize(loan)) {
+      if (date > today) break
+      const month = date.slice(0, 7)
+      const amount = roundToCent(payment)
+      const row = { loan: name, due: date, amount, description, payee, category }
+      months.set(month, [...(months.get(month) ?? []), row])
+    }
+  }
+  return months
+}
+
+/**
+ * The month's rows before bills are taken out of them, as the seed has always drawn them.
+ * `installments` is what the month pays on loans beside its housing.
+ */
 function monthSpending(
   spec: TierSpec,
   year: number,
   month0: number,
   monthlyIncome: number,
   housingAmount: number,
+  installments: number,
   shape: number[] | null,
   lastDay: number,
   isThisMonth: boolean
@@ -986,13 +1073,13 @@ function monthSpending(
     const amount = Math.round(total * ex.pct * (0.85 + pseudoRand(seed + 1, 0, 30) / 100))
     return { category: ex.name, description: ex.description, amount, day }
   })
-  // Housing is the rent or mortgage bill: the same amount every month, on its due day. The other
-  // categories take up the difference, so the month spends what it always did and its print
-  // keeps its shape.
+  // Housing is the rent or mortgage bill: the same amount every month, on its due day, and a loan
+  // is paid as its plan says. The other categories take up the difference, so the month spends
+  // what it always did and its print keeps its shape.
   const before = rows.reduce((sum, r) => sum + r.amount, 0)
   const housing = rows[0]
   const others = before - housing.amount
-  const othersAfter = before - housingAmount
+  const othersAfter = before - housingAmount - installments
   housing.amount = housingAmount
   housing.day = 1
   housing.description = spec.housingDescription
@@ -1000,7 +1087,7 @@ function monthSpending(
   // held to 98% of the salary. Up to 2025 no month needed it (demoPrintsDiffer); November 2026
   // did, by 25 for Mid.
   const cap = spec.shaped ? Math.floor(monthlyIncome * 0.98) : Infinity
-  const othersTarget = Math.min(othersAfter, cap - housingAmount)
+  const othersTarget = Math.max(0, Math.min(othersAfter, cap - housingAmount - installments))
   if (others > 0) {
     for (const row of rows.slice(1)) row.amount = Math.round((row.amount * othersTarget) / others)
   }
@@ -1022,7 +1109,13 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
     category: 'Subscriptions',
     type: 'subscription',
   }))
-  return [...spec.bills, ...tierSubscriptions].map((bill) => {
+  // A repaid loan's bill is over.
+  const repaid = (loan: string | undefined) =>
+    spec.loans.some(
+      (l) => l.name === loan && amortize(l).at(-1)!.date < dayInMonth(year, month0, 0, 1)
+    )
+  const open = [...spec.bills, ...tierSubscriptions].filter((bill) => !repaid(bill.loan))
+  return open.map((bill) => {
     if (bill.yearlyInDays !== undefined) {
       const due = addDays(today, bill.yearlyInDays)
       const lastPaid = new Date(due.getFullYear() - 1, due.getMonth(), due.getDate())
@@ -1047,6 +1140,7 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
       frequency: 'monthly',
       notes: bill.notes,
       type: bill.type ?? 'bill',
+      ...(bill.loan ? { loan: bill.loan } : {}),
       // Its first due date is its date this month, passed or not, as a bill set up a while ago
       // reads. A paid bill's next date was saved here, which made this month's date one from
       // before the bill began: the calendar drew none of them, the charge that paid it was never
@@ -1091,11 +1185,7 @@ function roundDownTo(n: number, step: number): number {
  * Eating out, which this month has gone a little over, and Groceries, which is close to its
  * limit, so the over-budget advice and the alerts have something to say.
  */
-function planBudgets(
-  rows: PlannedTransaction[],
-  housingAmount: number,
-  today: Date
-): PlannedBudget[] {
+function planBudgets(rows: PlannedTransaction[], today: Date): PlannedBudget[] {
   const year = today.getFullYear()
   const month0 = today.getMonth()
   const months = [-2, -1, 0].map((offset) => dayInMonth(year, month0, offset, 1).slice(0, 7))
@@ -1107,7 +1197,7 @@ function planBudgets(
   const budgets: PlannedBudget[] = []
   for (const category of BUDGETED) {
     let amount: number
-    if (category === 'Housing') amount = housingAmount
+    if (category === 'Housing') amount = cents(spent(category, thisMonth))
     else if (category === 'Eating out') amount = roundDownTo(spent(category, thisMonth) * 0.94, 10)
     else if (category === 'Groceries') amount = roundUpTo(spent(category, thisMonth) / 0.93, 10)
     else amount = roundUpTo(Math.max(...months.map((m) => spent(category, m))) * 1.12, 10)
@@ -1331,6 +1421,7 @@ export function planExampleProfile(
   const opening = openingDay(today)
   const housingBill = spec.bills.find((b) => b.category === 'Housing')!
   const bills = planBills(spec, today)
+  const installments = installmentsByMonth(spec, localDay(today))
   const transactions: PlannedTransaction[] = []
 
   for (let year = EXAMPLE_START_YEAR; year <= endYear; year++) {
@@ -1338,9 +1429,13 @@ export function planExampleProfile(
     const shape = spec.shaped ? demoYearShape(year, pseudoRand) : null
     const growth = Math.pow(SALARY_GROWTH, year - endYear)
     const monthlyIncome = Math.round(spec.income * growth)
-    const housingAmount = Math.round(housingBill.amount * growth)
+    const rent = Math.round(housingBill.amount * growth)
     for (let month0 = 0; month0 <= lastMonth; month0++) {
       const monthStr = `${year}-${pad(month0 + 1)}`
+      const due = installments.get(monthStr) ?? []
+      // The home's loan is the month's housing from its first installment on, and rent before it.
+      const mortgage = due.find((row) => row.loan === housingBill.loan)
+      const loans = due.filter((row) => row !== mortgage)
       const isThisMonth = year === endYear && month0 === endMonth
       // This month's rows go no further than today.
       const lastDay = isThisMonth ? todayDay : daysIn(year, month0) - 1
@@ -1362,27 +1457,40 @@ export function planExampleProfile(
         description: string
         amount: number
         day: number
-        /** A bill's payment: who it is paid to. */
+        /** A bill's or an installment's payment: who it is paid to. */
         payee?: string
+        installment?: PlannedInstallment
       }> = monthSpending(
         spec,
         year,
         month0,
         monthlyIncome,
-        housingAmount,
+        mortgage?.amount ?? rent,
+        loans.reduce((sum, row) => sum + row.amount, 0),
         shape,
         lastDay,
         isThisMonth
       )
       // The rent or mortgage is the housing bill's payment, every month.
       const housingRow = spending.find((r) => r.category === 'Housing')
-      if (housingRow) housingRow.payee = payeeOf(housingBill)
+      if (housingRow) {
+        housingRow.payee = mortgage?.payee ?? spec.landlord ?? payeeOf(housingBill)
+        if (mortgage) {
+          housingRow.description = mortgage.description
+          housingRow.installment = { loan: mortgage.loan, due: mortgage.due }
+        }
+      }
+      for (const { loan, due: dueDate, ...paid } of loans) {
+        const day = Number(dueDate.slice(8, 10))
+        spending.push({ ...paid, day, installment: { loan, due: dueDate } })
+      }
 
       // This month's bills that fell due by today were paid on their day, out of what their
       // category spends this month.
       if (isThisMonth) {
         for (const bill of bills) {
-          if (bill.category === 'Housing' || bill.frequency !== 'monthly') continue
+          // Housing's bill and a loan's are paid above, every month.
+          if (bill.category === 'Housing' || bill.loan || bill.frequency !== 'monthly') continue
           if (BANK_TEXT[bill.name]) continue
           if (!bill.last_paid_date.startsWith(monthStr)) {
             // The bill is still to come, so its category's row is what the category spends on the
@@ -1438,6 +1546,7 @@ export function planExampleProfile(
           beneficiary: row.payee ?? row.category,
           payor: '',
           notes: '',
+          ...(row.installment ? { installment: row.installment } : {}),
         })
       }
 
@@ -1472,7 +1581,7 @@ export function planExampleProfile(
     anchors,
     transactions,
     bills,
-    budgets: planBudgets(transactions, housingBill.amount, today),
+    budgets: planBudgets(transactions, today),
     goals: spec.goals.map((goal) => ({
       name: goal.name,
       target_amount: goal.target_amount,
@@ -1483,7 +1592,7 @@ export function planExampleProfile(
       tracking_start_date: localDay(new Date(endYear, endMonth - goal.trackedMonths, 1)),
     })),
     retirement: spec.retirement,
-    loans: spec.loans,
+    loans: spec.loans.map(loanTerms),
     holdings: spec.holdings,
     people: extras.people,
     monthlyExpenses: Math.round(spec.income * spec.spendFraction),
