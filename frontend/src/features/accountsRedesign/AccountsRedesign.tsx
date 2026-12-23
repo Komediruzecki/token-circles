@@ -73,6 +73,11 @@ import type { NetWorthResponse } from '../../types/models'
 import type { BalanceCheckItem } from '../BalanceCheck'
 import type { AccountTransaction, RedesignedAccount } from './AccountDetailDrawer'
 
+/** The (i) of a balance: a card's is what is owed on it, and a corrected one keeps the ledger. */
+const CARD_BALANCE = 'Money you owe on the card is a balance below zero, like -350.'
+const CORRECTION =
+  'Correcting this adjusts the starting balance so your transaction history stays intact.'
+
 type AccountFilter = 'all' | 'cash' | 'savings' | 'invest' | 'credit'
 
 const ACCOUNT_FILTERS: readonly { id: AccountFilter; label: string }[] = [
@@ -302,6 +307,13 @@ export default function AccountsRedesign() {
       }
     },
   })
+
+  const isCard = () => accountForm.values.type === 'credit'
+  /** What the current balance's (i) says: a card's sign, and what a correction changes. */
+  const balanceInfo = () =>
+    [isCard() ? CARD_BALANCE : '', modalMode() === 'edit' ? CORRECTION : '']
+      .filter(Boolean)
+      .join(' ')
 
   /** `#accounts?add=property`: Add account opens on Property, worth on today. */
   const openFromHash = () => {
@@ -1505,15 +1517,15 @@ export default function AccountsRedesign() {
                 <Field
                   form={accountForm}
                   name="credit_limit"
-                  label={`${accountForm.values.type === 'credit' ? 'Credit Limit' : 'Overdraft Limit'} (${getLocalCurrency()})`}
+                  label={`${isCard() ? 'Credit Limit' : 'Overdraft Limit'} (${getLocalCurrency()})`}
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
-                  hintClass={styles.formHint}
-                  hint={
-                    accountForm.values.type === 'credit'
-                      ? 'The most the card lets you owe.'
+                  info={
+                    isCard()
+                      ? undefined
                       : "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
                   }
+                  infoTestId="account-credit-limit-info"
                 >
                   {(control) => (
                     <input
@@ -1535,12 +1547,12 @@ export default function AccountsRedesign() {
                   label="Interest Rate (%)"
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
-                  hintClass={styles.formHint}
-                  hint={
-                    accountForm.values.type === 'credit'
+                  info={
+                    isCard()
                       ? 'The yearly rate the card charges on money you owe.'
                       : 'The yearly rate the bank charges while the account is below zero.'
                   }
+                  infoTestId="account-credit-rate-info"
                 >
                   {(control) => (
                     <input
@@ -1589,6 +1601,8 @@ export default function AccountsRedesign() {
                   }
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
+                  info={isCard() ? CARD_BALANCE : undefined}
+                  infoTestId="account-starting-balance-info"
                 >
                   {(control) => (
                     <input
@@ -1596,7 +1610,7 @@ export default function AccountsRedesign() {
                       type="text"
                       inputMode="decimal"
                       class={shell.textInput}
-                      placeholder="0.00"
+                      placeholder={isCard() ? '-350.00' : '0.00'}
                       value={accountForm.values.starting_balance}
                       onInput={(e) => accountForm.set('starting_balance', e.currentTarget.value)}
                     />
@@ -1670,19 +1684,8 @@ export default function AccountsRedesign() {
                   label={`Current Balance (${getLocalCurrency()})`}
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
-                  hintClass={styles.formHint}
-                  hint={
-                    [
-                      accountForm.values.type === 'credit'
-                        ? 'Money you owe on the card is a balance below zero, like -350.'
-                        : '',
-                      modalMode() === 'edit'
-                        ? 'Correcting this adjusts the starting balance so your transaction history stays intact.'
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  }
+                  info={balanceInfo()}
+                  infoTestId="account-balance-info"
                 >
                   {(control) => (
                     <input
@@ -1690,7 +1693,7 @@ export default function AccountsRedesign() {
                       type="text"
                       inputMode="decimal"
                       class={shell.textInput}
-                      placeholder="0.00"
+                      placeholder={isCard() ? '-350.00' : '0.00'}
                       value={accountForm.values.balance}
                       onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
                     />
@@ -1698,9 +1701,14 @@ export default function AccountsRedesign() {
                 </Field>
 
                 <div class={styles.formGroup}>
-                  <label class={styles.formLabel} for="account-balance-currency">
-                    Balance Currency
-                  </label>
+                  <div class={styles.formLabel}>
+                    <label for="account-balance-currency">Balance Currency</label>
+                    <InfoTip
+                      text="Account balances use the base currency selected in Settings."
+                      testId="account-balance-currency-info"
+                      onLabel
+                    />
+                  </div>
                   <input
                     id="account-balance-currency"
                     type="text"
@@ -1709,9 +1717,6 @@ export default function AccountsRedesign() {
                     readOnly
                     aria-label="Balance currency"
                   />
-                  <p class={styles.formHint}>
-                    Account balances use the base currency selected in Settings.
-                  </p>
                 </div>
               </Show>
 

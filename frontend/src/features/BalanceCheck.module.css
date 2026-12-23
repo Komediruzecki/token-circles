@@ -180,6 +180,12 @@
   color: var(--danger-text);
 }
 
+/* Accept and its "i". */
+.accept-line {
+  display: flex;
+  align-items: center;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

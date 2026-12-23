@@ -403,7 +403,11 @@ describe('an account that works back from its first check', () => {
     })
     const note = text('balance-check-works-back')
     expect(note).toContain('Until 10 Mar 2026, the app works this balance back from that check')
-    expect(note).toContain('its balance on that day or a later one, up to 10 Mar 2026')
+    expect(
+      host
+        .querySelector('[data-test-id="balance-check-works-back-info"]')
+        ?.getAttribute('aria-label')
+    ).toContain('its balance on that day or a later one, up to 10 Mar 2026')
     expect(note).not.toMatch(/—/)
 
     ;(host.querySelector('[data-test-id="balance-check-add-opening"]') as HTMLButtonElement).click()

@@ -271,30 +271,19 @@ describe('the Categories dialog', () => {
   })
 })
 
-/** The Kind field's help: the hint its select is described by. */
-const kindHelp = () => {
-  const ids = kindField()!.getAttribute('aria-describedby') ?? ''
-  return ids
-    .split(' ')
-    .map((id) => document.getElementById(id)?.textContent?.trim())
-    .join(' ')
-}
-/** What "Needed every month" is described by, as a screen reader reads it with the box. */
-const neededDescription = () =>
-  (neededBox()!.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .map((id) => document.getElementById(id)?.textContent?.trim())
-    .join(' ')
-/** The words that say why "Needed every month" is ticked or not, if they show. */
+/** What an "i" of the dialog says. */
+const explained = (testId: string) =>
+  host.querySelector(`[data-test-id="${testId}"]`)?.getAttribute('aria-label') ?? null
+/** The Kind field's help, behind the "i" beside its label. */
+const kindHelp = () => explained('category-kind-info')
+/** What the "i" beside "Needed every month" says: what the box means, then why it is ticked. */
+const neededDescription = () => explained('category-essential-info')
+const MEANING = "Spending you'd have whatever happens, like rent or groceries."
+/** The words that say why "Needed every month" is ticked or not, if there are any. */
 const guessLine = () => {
-  const line = host.querySelector('[data-test-id="category-essential-guess"]')
-  if (!line) return null
-  // Read out with the box: the last sentences of its one hint.
-  const ids = neededBox()!.getAttribute('aria-describedby')?.split(' ') ?? []
-  expect(ids).toHaveLength(1)
-  expect(document.getElementById(ids[0])!.contains(line)).toBe(true)
-  expect(neededDescription().endsWith(` ${line.textContent!.trim()}`)).toBe(true)
-  return line.textContent?.trim()
+  const said = neededDescription()!
+  expect(said.startsWith(MEANING)).toBe(true)
+  return said.slice(MEANING.length).trim() || null
 }
 
 describe('the Categories dialog says where its guesses come from', () => {
@@ -305,7 +294,6 @@ describe('the Categories dialog says where its guesses come from', () => {
     expect(guessLine()).toBe(
       "Ticked to match its kind, Housing. Untick it if this one isn't needed every month."
     )
-    // One hint: what the box means, then why it is ticked.
     expect(neededDescription()).toBe(
       "Spending you'd have whatever happens, like rent or groceries. Ticked to match its kind, Housing. Untick it if this one isn't needed every month."
     )

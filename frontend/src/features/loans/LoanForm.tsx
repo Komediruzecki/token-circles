@@ -14,6 +14,7 @@
 import { createEffect, createResource, createSignal, For, Index, on, Show } from 'solid-js'
 import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import SupportContact from '../../components/SupportContact'
 import ToggleField from '../../components/ToggleField'
 import { answered } from '../../core/answered'
@@ -170,7 +171,10 @@ export default function LoanForm(props: Props) {
   const takeFocus = (dialog: HTMLElement) => {
     dialogFocus(dialog, {
       first: props.focusRates
-        ? () => ratesRef?.querySelector<HTMLElement>('input, button:not(:disabled)') ?? nameRef
+        ? () =>
+            ratesRef?.querySelector<HTMLElement>(
+              'input, button:not(:disabled):not([data-info-tip])'
+            ) ?? nameRef
         : undefined,
       preventScroll: props.focusRates === true,
       onEscape: () => {
@@ -336,15 +340,14 @@ export default function LoanForm(props: Props) {
           </Field>
 
           <div class={pageStyles.formGroup} ref={ratesRef}>
-            <span class={pageStyles.formLabel}>Rate periods</span>
-            <p class={pageStyles.periodsHint}>
-              A different rate for some of the payments, such as a fixed rate that ends. Leave the
-              last payment empty to keep the rate to the end.
-            </p>
-            <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-rule">
-              A rate from 1 Mar is charged on the interest from that day, so the first installment
-              at the new rate is the one due 1 Apr.
-            </p>
+            <div class={pageStyles.formLabel}>
+              <span>Rate periods</span>
+              <InfoTip
+                text="A different rate for some of the payments, such as a fixed rate that ends. Leave the last payment empty to keep the rate to the end. A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr."
+                testId="loans-form-periods-info"
+                onLabel
+              />
+            </div>
             <Show when={form.periods() !== 'ready'}>
               <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-pending">
                 {form.periods() === 'loading'
@@ -548,17 +551,14 @@ export default function LoanForm(props: Props) {
             </button>
             <Show when={bankOpen()}>
               <div id="loan-form-bank" class={pageStyles.bankBody}>
-                <p class={pageStyles.periodsHint}>
-                  Copy a few numbers from your bank's repayment plan, and every row here follows the
-                  bank's own rounding, cent for cent.
-                </p>
                 <Field
                   form={form}
                   name="repayment_type"
                   label="Loan type"
                   class={pageStyles.formGroup}
                   labelClass={pageStyles.formLabel}
-                  hint="Named at the top of the plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall."
+                  info="Named at the top of your bank's repayment plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall."
+                  infoTestId="loans-form-type-info"
                 >
                   {(control) => (
                     <select
@@ -589,7 +589,8 @@ export default function LoanForm(props: Props) {
                       label="Residual value"
                       class={pageStyles.formGroup}
                       labelClass={pageStyles.formLabel}
-                      hint="What the last installment repays on top. The plan lists it as the residual value."
+                      info="What the last installment repays on top. The plan lists it as the residual value."
+                      infoTestId="loans-form-residual-info"
                     >
                       {(control) => (
                         <input
@@ -611,7 +612,8 @@ export default function LoanForm(props: Props) {
                     label="Payout date (optional)"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest."
+                    info="The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest."
+                    infoTestId="loans-form-payout-info"
                   >
                     {(control) => (
                       <input
@@ -630,7 +632,8 @@ export default function LoanForm(props: Props) {
                     label="Interest-only months (optional)"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="Months at the start when you pay only interest. The plan shows them with no principal."
+                    info="Months at the start when you pay only interest. The plan shows them with no principal."
+                    infoTestId="loans-form-interest-only-info"
                   >
                     {(control) => (
                       <input
@@ -651,7 +654,8 @@ export default function LoanForm(props: Props) {
                     label="Monthly rate"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="The plan names its monthly rate proportional or conformal. Most are proportional."
+                    info="The plan names its monthly rate proportional or conformal. Most are proportional."
+                    infoTestId="loans-form-method-info"
                   >
                     {(control) => (
                       <select
@@ -687,7 +691,8 @@ export default function LoanForm(props: Props) {
                     label="Round to the cent each month, as the bank does"
                     class={pageStyles.check}
                     labelClass={pageStyles.checkLabel}
-                    hint="Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan."
+                    info="Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan."
+                    infoTestId="loans-form-rounding-info"
                   >
                     {(control) => (
                       <input

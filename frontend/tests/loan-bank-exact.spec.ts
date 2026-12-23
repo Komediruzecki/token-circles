@@ -57,6 +57,9 @@ const WIDTHS = [
 const dialog = (page: Page): Locator => page.getByTestId('loans-modal')
 const field = (page: Page, label: string): Locator =>
   dialog(page).getByLabel(label, { exact: true })
+/** The "i" beside a field's label: its name is what it explains. */
+const explained = (page: Page, field: string): Locator =>
+  dialog(page).getByTestId(`loans-form-${field}-info`)
 const submit = (page: Page) => dialog(page).locator('button[type="submit"]').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 
@@ -182,7 +185,7 @@ for (const mode of MODES) {
         await toggle.click()
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
         await expect(field(page, 'Loan type')).toHaveValue('')
-        await expect(field(page, 'Loan type')).toHaveAccessibleDescription(
+        await expect(explained(page, 'type')).toHaveAccessibleName(
           /annuity, annuity with a residual value, or equal principal/
         )
         for (const label of [RESIDUAL, PAYOUT, INTEREST_ONLY, METHOD, ROUNDING]) {
@@ -192,10 +195,10 @@ for (const mode of MODES) {
 
         // Each type asks for what it needs, each detail saying where the plan shows it.
         await field(page, 'Loan type').selectOption('annuity_residual')
-        await expect(field(page, RESIDUAL)).toHaveAccessibleDescription(/residual value/)
-        await expect(field(page, PAYOUT)).toHaveAccessibleDescription(/paid the loan out/)
-        await expect(field(page, INTEREST_ONLY)).toHaveAccessibleDescription(/only interest/)
-        await expect(field(page, METHOD)).toHaveAccessibleDescription(/proportional or conformal/)
+        await expect(explained(page, 'residual')).toHaveAccessibleName(/residual value/)
+        await expect(explained(page, 'payout')).toHaveAccessibleName(/paid the loan out/)
+        await expect(explained(page, 'interest-only')).toHaveAccessibleName(/only interest/)
+        await expect(explained(page, 'method')).toHaveAccessibleName(/proportional or conformal/)
         await expect(field(page, ROUNDING)).toBeChecked()
         await expect(dialog(page).getByTestId('loans-form-bank-how')).toContainText(
           "Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet"
@@ -231,8 +234,8 @@ for (const mode of MODES) {
         await expect(
           period.getByLabel('From payment', { exact: true })
         ).toHaveAccessibleDescription('Due 15 Feb 2042, on interest from 15 Jan 2042.')
-        await expect(dialog(page).getByTestId('loans-form-periods-rule')).toHaveText(
-          'A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr.'
+        await expect(explained(page, 'periods')).toHaveAccessibleName(
+          /A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr\.$/
         )
         await submit(page)
         await expect(dialog(page)).toHaveCount(0)

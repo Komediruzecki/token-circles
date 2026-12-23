@@ -863,7 +863,7 @@
   color: var(--text-secondary);
 }
 
-/* Form helpers inside Add / Edit Account modal (hint keeps exact 18px line pitch) */
+/* Form helpers inside Add / Edit Account modal */
 .formGroup {
   display: flex;
   flex-direction: column;
@@ -874,14 +874,6 @@
   display: block;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.formHint {
-  display: block;
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
   color: var(--text-secondary);
 }
 

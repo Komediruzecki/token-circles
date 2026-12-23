@@ -669,13 +669,6 @@
 
 /* ── Money Basics Tab ───────────────────────────────────────────────────── */
 
-.basicsIntro {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
 .basicsGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

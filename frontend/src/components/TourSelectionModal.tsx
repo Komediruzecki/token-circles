@@ -784,11 +784,6 @@ export default function TourSelectionModal() {
                 when={activeGuideDetail() === 'seven-circles'}
                 fallback={
                   <>
-                    <p class={styles.basicsIntro}>
-                      Visual introductions to the financial ideas behind your numbers. Pick a guide
-                      to open its workspace in the app.
-                    </p>
-
                     <div
                       class={styles.basicsGrid}
                       classList={{ [styles.basicsGridCompact]: isCompact() }}

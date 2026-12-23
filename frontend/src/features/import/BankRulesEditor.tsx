@@ -23,6 +23,7 @@ import {
 import { reconcile } from 'solid-js/store'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { createForm } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import {
   loadCategoryRules,
   RULE_GROUPS,
@@ -519,12 +520,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             )}
           </Show>
           <div>
-            <label
-              for={mappingSelectId}
-              class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}
-            >
-              Mapping
-            </label>
+            <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
+              <label for={mappingSelectId}>Mapping</label>
+              <InfoTip
+                text="Choose the base rules: Croatian merchants, or a general Worldwide (English) set. Switching replaces the editable rules below with that set; refine them afterward."
+                testId="bank-rules-mapping-info"
+                onLabel
+              />
+            </div>
             <select
               id={mappingSelectId}
               class={styles.pageSize}
@@ -558,20 +561,16 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             >
               <For each={RULE_GROUPS}>{(g) => <option value={g.id}>{g.label}</option>}</For>
             </select>
-            <p class={`${styles.dropzoneHint} ${styles.rulesMappingHint}`}>
-              Choose the base rules: Croatian merchants, or a general Worldwide (English) set.
-              Switching replaces the editable rules below with that set; refine them afterward.
-            </p>
           </div>
           <div>
-            <p class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
-              Category keyword rules
-            </p>
-            <p class={`${styles.dropzoneHint} ${styles.rulesSectionHint}`}>
-              A transaction gets the category whose longest matching keyword appears in its
-              description (most specific wins). Pick an existing category or type a new one;
-              comma-separate keywords, and put one in [brackets] to match only the whole word.
-            </p>
+            <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
+              <span>Category keyword rules</span>
+              <InfoTip
+                text="A transaction gets the category whose longest matching keyword appears in its description (most specific wins). Pick an existing category or type a new one; comma-separate keywords, and put one in [brackets] to match only the whole word."
+                testId="bank-rules-category-info"
+                onLabel
+              />
+            </div>
             <div class={styles.rulesStack}>
               <Index each={form.values.categoryRules}>
                 {(rule, i) => (
@@ -643,12 +642,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           </div>
 
           <div>
-            <p class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>Transfer rules</p>
-            <p class={`${styles.dropzoneHint} ${styles.rulesSectionHint}`}>
-              A movement is treated as a transfer when its text contains one of these keywords or
-              one of your account names. Map a counterpart signature (a keyword or a card's last 4
-              digits) to the account it represents so both sides are linked.
-            </p>
+            <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
+              <span>Transfer rules</span>
+              <InfoTip
+                text="A movement is treated as a transfer when its text contains one of these keywords or one of your account names. Map a counterpart signature (a keyword or a card's last 4 digits) to the account it represents so both sides are linked."
+                testId="bank-rules-transfer-info"
+                onLabel
+              />
+            </div>
             <Field
               form={form}
               name="transferKeywords"

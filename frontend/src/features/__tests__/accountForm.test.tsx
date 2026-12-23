@@ -159,6 +159,10 @@ const describedBy = (el: HTMLElement): string =>
     .map((id) => document.getElementById(id)?.textContent ?? '')
     .join(' | ')
 
+/** What the "i" beside a field's label says. */
+const explained = (testId: string) =>
+  dialog()?.querySelector(`[data-test-id="${testId}"]`)?.getAttribute('aria-label') ?? null
+
 const notice = () => dialog()?.querySelector('[role="alert"]')?.textContent ?? ''
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -426,13 +430,20 @@ describe('a credit card and an overdraft', () => {
     await vi.waitFor(() => {
       expect(field('Credit Limit')).toBeTruthy()
     })
-    expect(describedBy(field('Credit Limit'))).toBe('The most the card lets you owe.')
-    expect(describedBy(field('Interest Rate'))).toBe(
+    expect(explained('account-credit-limit-info')).toBeNull()
+    expect(explained('account-credit-rate-info')).toBe(
       'The yearly rate the card charges on money you owe.'
     )
-    expect(describedBy(field('Current Balance'))).toBe(
-      'Money you owe on the card is a balance below zero, like -350.'
-    )
+    // Both balances say how a card's is written, and show it.
+    for (const [testId, name] of [
+      ['account-starting-balance-info', 'Starting Balance'],
+      ['account-balance-info', 'Current Balance'],
+    ]) {
+      expect(explained(testId)).toBe(
+        'Money you owe on the card is a balance below zero, like -350.'
+      )
+      expect(field(name).placeholder).toBe('-350.00')
+    }
 
     type(field('Credit Limit'), '2000')
     type(field('Interest Rate'), '15,9')
@@ -455,9 +466,14 @@ describe('a credit card and an overdraft', () => {
     await openAdd()
     type(field('Account Name'), 'Pot')
     expect(field('Overdraft Limit')).toBeTruthy()
-    expect(describedBy(field('Interest Rate'))).toBe(
+    expect(explained('account-credit-limit-info')).toBe(
+      "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
+    )
+    expect(explained('account-credit-rate-info')).toBe(
       'The yearly rate the bank charges while the account is below zero.'
     )
+    expect(explained('account-balance-info')).toBeNull()
+    expect(field('Current Balance').placeholder).toBe('0.00')
     type(field('Overdraft Limit'), '500')
 
     type(field('Account Type'), 'savings')

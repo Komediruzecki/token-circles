@@ -27,6 +27,7 @@ import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balance
 import { addDays } from '../../../shared/calendarMonths'
 import { dayOfMoment } from '../../../shared/dateFormat'
 import { toCents } from '../../../shared/money'
+import InfoTip, { InfoTipRow } from '../components/InfoTip'
 import { Writable } from '../components/WriteGate'
 import { answered } from '../core/answered'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
@@ -151,28 +152,34 @@ function CheckLine(props: {
               <dd data-test-id="balance-check-difference">{signedAmount(anchor().drift ?? 0)}</dd>
             </div>
             <div>
+              <dt>Allowed</dt>
+              <dd data-test-id="balance-check-allowed">{formatCurrency(props.tolerance)}</dd>
+            </div>
+            <div>
               <dt>Period</dt>
               <dd>{periodLabel(anchor().period)}</dd>
             </div>
           </dl>
-          <p class={styles.sub}>
-            Add the rows the app is missing and the difference shrinks. Accept it, and it stays on
-            record on this check. This account allows {formatCurrency(props.tolerance)}.
-          </p>
           <Writable>
-            <button
-              type="button"
-              class={`${styles.button} ${styles.primary}`}
-              data-test-id="balance-check-accept"
-              aria-label={`Accept the difference on ${day()}`}
-              disabled={accepting()}
-              onClick={() => {
-                setAccepting(true)
-                void props.onAccept(anchor()).finally(() => setAccepting(false))
-              }}
-            >
-              {accepting() ? 'Accepting…' : 'Accept'}
-            </button>
+            <div class={styles.acceptLine}>
+              <button
+                type="button"
+                class={`${styles.button} ${styles.primary}`}
+                data-test-id="balance-check-accept"
+                aria-label={`Accept the difference on ${day()}`}
+                disabled={accepting()}
+                onClick={() => {
+                  setAccepting(true)
+                  void props.onAccept(anchor()).finally(() => setAccepting(false))
+                }}
+              >
+                {accepting() ? 'Accepting…' : 'Accept'}
+              </button>
+              <InfoTip
+                text="Add the rows the app is missing and the difference shrinks. Accept it, and it stays on record on this check."
+                testId="balance-check-accept-info"
+              />
+            </div>
           </Writable>
         </div>
       </Show>
@@ -209,11 +216,8 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
       }}
     >
       <label class={styles.label} for={`${id}-balance`}>
-        Today's balance
+        Your bank's balance now
       </label>
-      <p class={styles.sub} id={`${id}-hint`}>
-        What your bank shows right now.
-      </p>
       <input
         id={`${id}-balance`}
         class={styles.input}
@@ -221,7 +225,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
         inputmode="decimal"
         autocomplete="off"
         placeholder="1250.00"
-        aria-describedby={error() ? `${id}-error` : `${id}-hint`}
+        aria-describedby={error() ? `${id}-error` : undefined}
         aria-invalid={error() ? 'true' : undefined}
         value={text()}
         onInput={(e) => setText(e.currentTarget.value)}
@@ -336,20 +340,20 @@ function OpeningForm(props: {
         onInput={(e) => setText(e.currentTarget.value)}
         data-test-id="balance-check-opening-balance"
       />
-      <label class={styles.label} for={`${id}-on`}>
-        Balance on
-      </label>
-      <p class={styles.sub} id={`${id}-on-hint`}>
-        Leave it empty if the balance is from the opening day. A later day works too, up to{' '}
-        {checkDayLabel(props.firstDay)}.
-      </p>
+      <div class={styles.label}>
+        <label for={`${id}-on`}>Balance on</label>
+        <InfoTip
+          text={`Leave it empty if the balance is from the opening day. A later day works too, up to ${checkDayLabel(props.firstDay)}.`}
+          testId="balance-check-opening-info"
+          onLabel
+        />
+      </div>
       <input
         id={`${id}-on`}
         class={styles.input}
         type="date"
         min={opened() || undefined}
         max={props.firstDay}
-        aria-describedby={`${id}-on-hint`}
         value={balanceDay()}
         onInput={(e) => setBalanceDay(e.currentTarget.value)}
         data-test-id="balance-check-opening-balance-day"
@@ -404,16 +408,18 @@ function WorksBack(props: {
       aria-labelledby={`${id}-title`}
       data-test-id="balance-check-works-back"
     >
-      <h3 id={`${id}-title`} class={styles.listTitle}>
-        Before your first check
-      </h3>
+      <InfoTipRow>
+        <h3 id={`${id}-title`} class={styles.listTitle}>
+          Before your first check
+        </h3>
+        <InfoTip
+          text={`Add the day the account opened and its balance on that day or a later one, up to ${day()}. The app works back from there, and the account adds up from that day on.`}
+          testId="balance-check-works-back-info"
+        />
+      </InfoTipRow>
       <p class={styles.sub}>
         Until {day()}, the app works this balance back from that check: its balance less the rows in
         between.
-      </p>
-      <p class={styles.sub}>
-        Add the day the account opened and its balance on that day or a later one, up to {day()}.
-        The app works back from there, and the account adds up from that day on.
       </p>
       <Writable>
         <Show
@@ -596,13 +602,15 @@ export function BalanceCheckDialog(props: {
                     aria-labelledby={`${id}-waiting`}
                     data-test-id="balance-check-waiting"
                   >
-                    <h3 id={`${id}-waiting`} class={styles.listTitle}>
-                      Waiting at a balance check
-                    </h3>
-                    <p class={styles.sub}>
-                      An import left these rows out: importing them would change the check. Skip
-                      keeps a row out of later imports as well.
-                    </p>
+                    <InfoTipRow>
+                      <h3 id={`${id}-waiting`} class={styles.listTitle}>
+                        Waiting at a balance check
+                      </h3>
+                      <InfoTip
+                        text="An import left these rows out: importing them would change the check. Skip keeps a row out of later imports as well."
+                        testId="balance-check-waiting-info"
+                      />
+                    </InfoTipRow>
                     <For each={list.checks}>
                       {(group) => (
                         <WaitingRows
