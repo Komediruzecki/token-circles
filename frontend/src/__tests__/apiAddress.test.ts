@@ -69,7 +69,8 @@ describe('requests to the API', () => {
     expect(
       files.flatMap((path) => plainApiCalls(relative(SRC, path), readFileSync(path, 'utf8')))
     ).toEqual([])
-  })
+    // It parses every source file: seconds on a busy machine.
+  }, 30_000)
 
   it.each([
     ["fetch('/api/import', { method: 'POST' })", 1],

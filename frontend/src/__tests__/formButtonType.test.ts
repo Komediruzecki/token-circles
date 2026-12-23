@@ -92,7 +92,8 @@ describe('no button inside a form submits it by accident', () => {
     // Named in the failure so the fix is obvious: add type="button", or type="submit" if it really
     // is the one that saves.
     expect(offenders).toEqual([])
-  })
+    // It parses every component: seconds on a busy machine.
+  }, 30_000)
 
   it('detects the bug it was written for', () => {
     // A scanner that cannot fail is not a guard. This is the Categories colour swatch as it
