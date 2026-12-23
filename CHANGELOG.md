@@ -25,6 +25,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
+- **The example households repay their loans.** Every installment is in their entries and linked, so Loans shows what a full history looks like. Refresh example data brings it in.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
 
@@ -38,6 +39,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
 - **Counterparties uses the whole width of a phone.** Its figures stood in two thirds of it.
 - **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
+- **The subscription scan knows your loans.** Payments you had linked to a loan without a bill were offered as a new regular payment.
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
