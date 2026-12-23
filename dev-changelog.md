@@ -1149,6 +1149,7 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 
 - **A failed evaluation is said.** `core/achievementsStore.ts` keeps why the last one failed (`evaluationFailure()`), and `components/guidance/WorkingOut.tsx` stands where the circles, the savings rate and the Dashboard's Progress tab wait for the first one: "Working it out from your numbers.", or the reason and Try again. Before, a read that failed left the first sentence up for good, and the Dashboard's Progress tab showed "0 of 7 reached" and no badges until everything was in: the state now arrives in one `batch`, and nothing is drawn from an evaluation that isn't there (`progressData.ts evaluated`).
 - **It follows what others wrote.** The evaluation ran after this tab's own writes (`DATA_CHANGED_EVENT`), so an entry added on a phone or in another tab reached every page but the circles, the savings rate and the next step. `followReads` watches the versions of what it reads (`READS`, by `entityVersion`) while a page that shows them is on screen, and evaluates once after a burst.
+- **Loans that can't be read are no settled debts.** `loadLoans` answered a failed list, or a failed read of one loan, with no loan at all, so the circle for debts was reached and the savings rate and the plan went on without them. Both now fail the evaluation, which then says so. Only a 404 on one loan, deleted between the list and its own read, is left out.
 
 ### Rent vs. Buy keeps its figures per profile
 

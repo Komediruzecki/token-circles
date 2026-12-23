@@ -17,7 +17,7 @@ import {
   serializeRecords,
   SETTINGS_KEY,
 } from './achievements/records'
-import { api } from './api'
+import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import { getProfileVersion, setPage } from './appStore'
@@ -309,14 +309,19 @@ function evaluateAgain(profileId: number): Promise<UnlockRecord[]> {
  * no extra request at all, and one with a mortgage makes one.
  *
  * A loan deleted between the list and its own read (in another tab, say) answers 404. It is
- * simply not counted, and the 404 is not logged as an error: nothing went wrong.
+ * simply not counted, and the 404 is not logged as an error: nothing went wrong. Any other failure
+ * fails the evaluation, as a failed list does: without its loans a household owes nothing, and the
+ * circles would call the debts it has settled.
  */
 async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
-  const list = ownRows(await api.getLoans().catch(() => []), profileId)
+  const list = ownRows(await api.getLoans(), profileId)
   if (list.length === 0) return []
   const details = await Promise.all(
     list.map((l) =>
-      api.getLoan(l.id, { expectedStatuses: [404] }).catch(() => null as unknown as null)
+      api.getLoan(l.id, { expectedStatuses: [404] }).catch((e: unknown) => {
+        if (errorStatus(e) === 404) return null
+        throw e
+      })
     )
   )
   return details
