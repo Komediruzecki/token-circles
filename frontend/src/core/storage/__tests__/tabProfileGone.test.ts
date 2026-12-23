@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
-import { activeProfileId, openProfile, profileOpenedHere } from '../../apiProfileScope'
+import {
+  activeProfileId,
+  openProfile,
+  profileOpenedHere,
+  resetTabProfileForTests,
+} from '../../apiProfileScope'
+import { writeProfileIdFromHeaders } from '../handlers/helpers.js'
 import { getDB, IndexedDBAdapter, ProfileGoneError } from '../idb.js'
 
 // The profile open in this tab, deleted in another tab (or given a new id by a restore there):
@@ -72,6 +78,26 @@ describe('a tab whose open profile is gone', () => {
     expect(reply.status).toBeLessThan(300)
     const db = await getDB()
     expect((await db.getAll('transactions')).map((row) => row.profile_id)).toEqual([3])
+  })
+
+  it('refuses a request built before the tab moved, which names the profile that went', async () => {
+    const { routeApiRequest } = await import('../localApiRouter.js')
+    openProfile(3, [3])
+    await otherTabDeletes(3, 4)
+    // The tab has moved to 4 since; the request was built for 3.
+    openProfile(4, [4])
+    await expect(writeProfileIdFromHeaders({ 'X-Profile-Id': '3' })).rejects.toBeInstanceOf(
+      ProfileGoneError
+    )
+    const reply = await routeApiRequest('/api/import-rules', {
+      method: 'DELETE',
+      headers: { 'X-Profile-Id': '3' },
+    })
+    expect(reply.status).toBe(403)
+    expect(await reply.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+    // Before the tab has a profile open, a gone id still falls back, as a new tab always did.
+    resetTabProfileForTests()
+    expect(await writeProfileIdFromHeaders({ 'X-Profile-Id': '3' })).toBe(4)
   })
 
   it('before it opened one, takes the first profile, as a new tab always did', async () => {
