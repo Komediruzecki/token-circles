@@ -1,6 +1,100 @@
-/* The page's ground under a look. --ground may hold several gradients, so the longhands are used. */
-[data-theme][data-look] body {
-  background-color: var(--bg);
-  background-image: var(--ground);
+/*
+ * The page's ground under a look: the CSS twin of the rendered ground (components/LookGround).
+ * It is painted on the root, so the canvas (fixed, z-index -1) lies over it. It is the first paint,
+ * matched to the canvas's dark starting state, so nothing jumps when the canvas fades in; and it is
+ * the fallback: without WebGL2 the canvas never shows and data-lit fades this ground's light in.
+ * B and W are the shader's scales: the eclipse and the coin grow with the width up to the height.
+ */
+[data-theme][data-look] {
+  --B: clamp(55lvh, 100vw, 100lvh);
+  --W: max(100vw, 100lvh);
+  background-color: var(--ground-base);
+  background-image: var(--ground-dark);
   background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+[data-theme][data-look] body {
+  background: transparent;
+}
+[data-theme][data-look]::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100lvh;
+  pointer-events: none;
+  background-image: var(--ground-lit);
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.2, 0, 0, 1);
+}
+[data-theme][data-look][data-lit]::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme][data-look]::before {
+    transition-duration: 120ms;
+  }
+}
+
+[data-look='night'] {
+  --ground-base: #050816;
+  --ground-dark:
+    radial-gradient(
+      circle calc(1.1987 * var(--B)) at calc(100vw + 0.52 * var(--B)) calc(-0.52 * var(--B)),
+      #020308 calc(100% - 1px),
+      transparent 100%
+    ),
+    linear-gradient(#050816, #060a1a);
+  --ground-lit: radial-gradient(
+    circle calc(1.1987 * var(--B)) at calc(100vw + 0.52 * var(--B)) calc(-0.52 * var(--B)),
+    transparent calc(100% - 1px),
+    #e8f0ff 100%,
+    #6b95e0 calc(100% + 2px),
+    #1a3373 calc(100% + 0.03 * var(--B)),
+    #0d183d calc(100% + 0.16 * var(--B)),
+    transparent calc(100% + 0.7 * var(--B))
+  );
+}
+
+[data-look='dusk'] {
+  --ground-base: #0b0d2c;
+  --ground-dark:
+    radial-gradient(
+      circle calc(2.6 * var(--W)) at 60vw calc(90lvh + 2.6 * var(--W)),
+      #07081a calc(100% - 1px),
+      transparent 100%
+    ),
+    linear-gradient(#090c29 0%, #0b0d2c 38%, #0e1032 74%, #0f1135 90%);
+  --ground-lit:
+    radial-gradient(
+      circle calc(2.6 * var(--W)) at 60vw calc(90lvh + 2.6 * var(--W)),
+      transparent calc(100% - 1px),
+      #ffd6a8 100%,
+      #e59880 calc(100% + 0.03 * var(--W)),
+      #76416f calc(100% + 0.16 * var(--W)),
+      #37255d calc(100% + 0.32 * var(--W)),
+      transparent calc(100% + 0.7 * var(--W))
+    ),
+    radial-gradient(70vw 50lvh at 70vw 92lvh, #bd5e7466, transparent 70%);
+}
+
+[data-look='patina'] {
+  --ground-base: #0e0b09;
+  --ground-dark: linear-gradient(#0e0b09, #0f0b09);
+  --ground-lit: radial-gradient(
+    circle calc(1.33 * var(--B)) at calc(100vw + 0.6 * var(--B)) calc(-0.6 * var(--B)),
+    #3a2214 70%,
+    #b86f40 calc(100% - 26px),
+    #24160e calc(100% - 1px),
+    #120d0a 100%,
+    transparent calc(100% + 0.4 * var(--B))
+  );
+}
+
+[data-look='patina-light'] {
+  --ground-base: #f0e9dd;
+  --ground-dark: linear-gradient(#f0e9dd, #f0e9dd);
+  --ground-lit: radial-gradient(70vw 70lvh at 100% 0%, #fbf6ed, #f0e9dd00 100%);
 }

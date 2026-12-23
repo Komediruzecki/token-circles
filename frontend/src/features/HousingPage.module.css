@@ -28,8 +28,8 @@
 }
 .housing-page .summary-card {
   background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
   border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
   padding: 16px;
@@ -445,8 +445,8 @@
 /* camel-case module classes */
 .summary-card {
   background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
   border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
   padding: 16px;
@@ -567,8 +567,8 @@
 /* Subscription Tracker Card */
 .subscriptionSection {
   background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
   border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
   padding: 20px;

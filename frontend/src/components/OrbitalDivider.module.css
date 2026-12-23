@@ -190,8 +190,8 @@
   padding: 6px 14px;
   border-radius: 999px;
   background: color-mix(in oklab, var(--card-bg) 65%, transparent);
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border));
   color: var(--text-secondary);
   font-size: 13px;

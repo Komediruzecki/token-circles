@@ -51,8 +51,8 @@
   padding: 10px;
   border-radius: 20px;
   background: color-mix(in oklab, var(--surface) 72%, transparent);
-  backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid color-mix(in oklab, var(--primary) 14%, var(--border));
 }
 
@@ -104,8 +104,8 @@
 /* ── Glass cards ── */
 .card {
   background: color-mix(in oklab, var(--card-bg) 82%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
   border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
   padding: 20px 22px;

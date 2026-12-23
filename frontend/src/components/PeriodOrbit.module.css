@@ -10,8 +10,8 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   background: color-mix(in oklab, #06080f 62%, transparent);
-  backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   animation: fade 0.16s ease;
 }
 
@@ -34,8 +34,8 @@
    * the page behind as colour, never as shapes a line of text has to sit on.
    */
   background: color-mix(in oklab, var(--card-bg) 96%, transparent);
-  backdrop-filter: blur(28px) saturate(150%);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
   border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border-dialog));
   box-shadow: 0 24px 60px -12px rgba(4, 8, 20, 0.6);
   animation: rise 0.2s cubic-bezier(0.16, 1, 0.3, 1);

@@ -1,0 +1,20 @@
+/* The rendered ground sits under everything, over the CSS ground it was matched to. */
+.ground {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100lvh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms linear;
+}
+.shown {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ground {
+    transition-duration: 120ms;
+  }
+}
