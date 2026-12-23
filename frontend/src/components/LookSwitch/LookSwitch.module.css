@@ -18,18 +18,20 @@
 /* On a phone it is one small swatch in the top bar, in the gap before the bar's icons, and the
    four open under it. */
 :global(body:has([data-rail='drawer'])) .switch {
-  top: calc(env(safe-area-inset-top, 0px) + 5px);
-  right: 188px;
+  /* Midway between the Example data pill (it ends 167 px from the left) and the bar's first
+     icon (184 px from the right), with 4 px or more either side from 390 px up. */
+  top: calc(env(safe-area-inset-top, 0px) + 7px);
+  right: auto;
   bottom: auto;
-  left: auto;
+  left: calc(50vw - 23.5px);
 }
 :global(body:has([data-rail='drawer'])) .hub {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
 }
 :global(body:has([data-rail='drawer'])) .hub .disc {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 :global(body:has([data-rail='drawer'])) .bar {
   top: 40px;

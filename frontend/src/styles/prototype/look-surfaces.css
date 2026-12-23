@@ -470,7 +470,8 @@
 
 /* The add button: a struck coin, its plus pressed in the coin's own dark ink (4.5:1 or more on its
    face), 3 px strokes, no stripe and no ring. It is the app's main button. */
-[data-look] [data-test-id='orbit-add-btn'] {
+/* html[...]: the light theme rings the app's disc in 2 px of navy at the same weight, later. */
+html[data-look] [data-test-id='orbit-add-btn'] {
   background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
   color: var(--lk-metal-ink);
   box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.7);
@@ -484,6 +485,10 @@
   border-radius: 50%;
   background: var(--lk-metal);
   pointer-events: none;
+}
+/* Dark's satin is deep blue at its foot: the face takes its lighter half, for the plus's 4.5. */
+[data-look='night'] [data-test-id='orbit-add-btn']::before {
+  background: linear-gradient(180deg, #e2efff 0%, #b8d7ff 40%, #8dbcfd 100%);
 }
 [data-look] [data-test-id='orbit-add-btn'] svg {
   position: relative;
