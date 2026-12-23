@@ -148,6 +148,7 @@ export function AmountForm(props: {
             value={amount()}
             emptyValue={null}
             onChange={setAmount}
+            amount
             step="0.01"
             min="0"
             class={styles.amountInput}

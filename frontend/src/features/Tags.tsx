@@ -24,6 +24,7 @@ import { defaultTagColor } from '../../../shared/tagSchema'
 import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
+import NumberField from '../components/NumberField'
 import OrbitalDivider from '../components/OrbitalDivider'
 import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
@@ -1037,34 +1038,24 @@ export default function Tags() {
                         <label class={styles.field}>
                           <span class={styles.fieldLabel}>Amount between</span>
                           <div class={styles.inlineGroup}>
-                            <input
+                            <NumberField<number | null>
                               class={styles.input}
-                              type="number"
-                              step="0.01"
+                              amount
                               placeholder="min"
-                              value={current().criteria.amountMin ?? ''}
-                              onInput={(e) => {
-                                patchCriteria({
-                                  amountMin:
-                                    e.currentTarget.value === ''
-                                      ? null
-                                      : Number(e.currentTarget.value),
-                                })
+                              value={current().criteria.amountMin ?? null}
+                              emptyValue={null}
+                              onChange={(value) => {
+                                patchCriteria({ amountMin: value })
                               }}
                             />
-                            <input
+                            <NumberField<number | null>
                               class={styles.input}
-                              type="number"
-                              step="0.01"
+                              amount
                               placeholder="max"
-                              value={current().criteria.amountMax ?? ''}
-                              onInput={(e) => {
-                                patchCriteria({
-                                  amountMax:
-                                    e.currentTarget.value === ''
-                                      ? null
-                                      : Number(e.currentTarget.value),
-                                })
+                              value={current().criteria.amountMax ?? null}
+                              emptyValue={null}
+                              onChange={(value) => {
+                                patchCriteria({ amountMax: value })
                               }}
                             />
                           </div>

@@ -26,6 +26,7 @@ import { receiptsLocked } from '../../core/billingStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { handFocusTo } from '../../core/domFocus'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
+import { readAmount } from '../../core/typedNumber'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentAction } from '../loans/LoanPaymentAction'
@@ -150,8 +151,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
   })
 
   const heroAmountLabel = createMemo(() => {
-    const num = Number(props.txForm.values.amount)
-    const val = Number.isFinite(num) ? Math.abs(num) : 0
+    const val = Math.abs(readAmount(props.txForm.values.amount) ?? 0)
     const cur = props.txForm.values.currency || getLocalCurrency()
     const formatted = formatCurrency(val, cur)
     if (currentType() === 'income') return `+${formatted}`
@@ -374,9 +374,9 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 {(control) => (
                   <input
                     {...control}
-                    type="number"
+                    type="text"
                     inputmode="decimal"
-                    step="0.01"
+                    autocomplete="off"
                     class={styles.fieldControl}
                     data-test-id="tx-amount"
                     placeholder="0.00"
@@ -1025,9 +1025,9 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   {(control) => (
                     <input
                       {...control}
-                      type="number"
+                      type="text"
                       inputmode="decimal"
-                      step="0.0001"
+                      autocomplete="off"
                       class={styles.fieldControl}
                       data-test-id="tx-exchange-rate"
                       disabled={isReadOnly()}
@@ -1048,9 +1048,9 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 {(control) => (
                   <input
                     {...control}
-                    type="number"
+                    type="text"
                     inputmode="decimal"
-                    step="0.01"
+                    autocomplete="off"
                     class={styles.fieldControl}
                     data-test-id="tx-amount-local"
                     placeholder="Leave blank if already in base currency"
