@@ -5,9 +5,11 @@
  * as the balance today, with the entries worked back from it (core/balanceToday.ts), in either
  * storage mode.
  */
-import { createSignal, Index, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, Index, on, onMount, Show } from 'solid-js'
 import { formatCurrency, showToast } from '../../core/api'
 import { balanceToday, setBalanceToday, storedAccounts } from '../../core/balanceToday'
+import { entityVersion } from '../../core/dataVersions'
+import { gatedSource } from '../../core/pageVisibility'
 import { readAmount } from '../../core/typedNumber'
 import pageStyles from '../Import.module.css'
 import styles from './ImportBalances.module.css'
@@ -61,6 +63,24 @@ export function ImportBalances(props: {
   onMount(() => {
     void read(props.accounts).then(setRows)
   })
+
+  // Rows that waited at a balance check and came in, or an entry saved elsewhere, move these
+  // balances while the list is up: the same accounts, read again as they are stored now.
+  const version = gatedSource('import', () => entityVersion('accounts'))
+  let turn = 0
+  const readAgain = async () => {
+    const mine = ++turn
+    try {
+      const stored = await storedAccounts()
+      const next = await read(
+        props.accounts.flatMap((account) => stored.find((one) => one.id === account.id) ?? [])
+      )
+      if (mine === turn) setRows(next)
+    } catch {
+      // The list keeps the balances it last read.
+    }
+  }
+  createEffect(on(version, () => void readAgain(), { defer: true }))
 
   const open = (id: number) => {
     setEditing(id)

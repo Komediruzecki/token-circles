@@ -5,6 +5,8 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setPage } from '../../../core/appStore'
+import { invalidateEntity } from '../../../core/dataVersions'
 import { ImportBalances, touchedSince } from '../ImportBalances'
 import type { StoredAccount } from '../../../core/balanceToday'
 
@@ -32,6 +34,7 @@ beforeEach(() => {
   for (const fn of Object.values(calls)) fn.mockReset()
   calls.stored.mockResolvedValue([MAIN, CARD])
   calls.today.mockImplementation(async (account) => account.balance)
+  setPage('import')
   host = document.createElement('div')
   document.body.appendChild(host)
 })
@@ -108,6 +111,31 @@ describe('the balances after an import', () => {
     await vi.waitFor(() => {
       expect(calls.set).toHaveBeenCalledWith(moved, 1240.5)
     })
+  })
+
+  it('follows the accounts while it is up: rows that waited at a check came in', async () => {
+    dispose = render(() => <ImportBalances accounts={[MAIN]} />, host)
+    await settle()
+    calls.stored.mockResolvedValue([{ ...MAIN, balance: 3090.12 }, CARD])
+    invalidateEntity('accounts')
+    await vi.waitFor(() => {
+      expect(byTestId('import-balance-today').map((el) => el.textContent)).toEqual(['€3090.12'])
+    })
+    // Read again on the next show when another page is open meanwhile.
+    setPage('accounts')
+    calls.stored.mockResolvedValue([{ ...MAIN, balance: 3000 }, CARD])
+    invalidateEntity('accounts')
+    await settle()
+    expect(byTestId('import-balance-today')[0].textContent).toBe('€3090.12')
+    setPage('import')
+    await vi.waitFor(() => {
+      expect(byTestId('import-balance-today')[0].textContent).toBe('€3000.00')
+    })
+    // Accounts that can't be read leave the list as it was.
+    calls.stored.mockRejectedValue(new Error('offline'))
+    invalidateEntity('accounts')
+    await settle()
+    expect(byTestId('import-balance-today')[0].textContent).toBe('€3000.00')
   })
 
   it('says what it could not read, and writes nothing', async () => {
