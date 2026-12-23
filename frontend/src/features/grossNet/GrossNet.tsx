@@ -11,6 +11,7 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { useAppState } from '../../core/appStore'
+import { deviceOwner } from '../../core/deviceOwner'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
 import AdvancedRows from './AdvancedRows'
@@ -27,7 +28,6 @@ import {
   olderYearNote,
   parseAmount,
   payAnswer,
-  payOwner,
   payYear,
   readSettings,
   saveSettings,
@@ -69,9 +69,9 @@ export default function GrossNet() {
   const thisYear = createMemo(() => payYear(today()))
   const state = useAppState()
   /** Whose page it is now; `owner` follows it once the last one's pay is put away. */
-  const whose = createMemo(on(() => [state.profileVersion, active()], payOwner))
+  const whose = createMemo(on(() => [state.profileVersion, active()], deviceOwner))
   /** Whose pay is on screen. Saved under this one, also while another profile is being opened. */
-  let owner = payOwner()
+  let owner = deviceOwner()
   const [settings, setSettings] = createSignal<PaySettings>(readSettings(owner))
   const [sheet, setSheet] = createSignal<'towns' | 'sources' | null>(null)
   const [fall, setFall] = createSignal(0)
@@ -157,7 +157,7 @@ export default function GrossNet() {
     on(
       () => [state.profileVersion, active()],
       () => {
-        const now = payOwner()
+        const now = deviceOwner()
         if (now === owner) return
         owner = now
         setOpenAt(null)

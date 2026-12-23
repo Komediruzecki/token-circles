@@ -9,7 +9,7 @@
  * - Fixes legacy "Annual HOA Fees" mislabeling -> "Monthly HOA" (since formula multiplies by 12).
  * - Flat native SVG crossover chart with Net cost | Total cash paid | Equity vs. invested modes.
  */
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -22,7 +22,10 @@ import {
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
+import { useAppState } from '../../core/appStore'
 import { currencySymbol } from '../../core/currencies'
+import { isExampleProfileName } from '../../core/demoMode'
+import { deviceOwner } from '../../core/deviceOwner'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { DOWN_PAYMENT_SCALE, HOME_PRICE_SCALE } from '../../utils/sliderScale'
@@ -41,6 +44,7 @@ import {
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
+import { readRentBuy, saveRentBuy } from './rentBuySaved'
 import SliderNumberField from './SliderNumberField'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
 import type { NumberKind } from '../../core/typedNumber'
@@ -159,32 +163,34 @@ export default function RentBuyRedesign(props: Props) {
   const [advOpen, setAdvOpen] = createSignal(false)
   const [chartView, setChartView] = createSignal<ChartMetric>('net')
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
-  const [hydrated, setHydrated] = createSignal(false)
 
   const mode = (): CalcMode => (advOpen() ? 'advanced' : 'simple')
 
+  const state = useAppState()
+  /** Whose figures are on screen. Kept under this one, also while another profile is being opened. */
+  let owner = ''
   /** The numbers the page opened with: a field still showing one as it opened stands for it. */
-  const opened: Partial<Record<keyof FormStrings, number>> = {}
+  let opened: Partial<Record<keyof FormStrings, number>> = {}
+
+  /** Open the figures kept for the active profile, or the page's own. */
+  const open = () => {
+    owner = deviceOwner()
+    // The example profiles don't take what was typed before each profile had its own.
+    const kept = readRentBuy(owner, !isExampleProfileName(state.currentProfile?.name))
+    const next: FormStrings = { ...DEFAULT_STRINGS }
+    opened = {}
+    for (const key of Object.keys(DEFAULT_STRINGS) as (keyof FormStrings)[]) {
+      const value = kept[key]
+      const text = savedText(key, value)
+      if (text === null) continue
+      next[key] = text
+      if (typeof value === 'number') opened[key] = value
+    }
+    setForm(next)
+  }
+  open()
 
   onMount(() => {
-    try {
-      const saved = localStorage.getItem('rentBuyCalculatorSettings')
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<Record<keyof FormStrings, unknown>>
-        const next: FormStrings = { ...DEFAULT_STRINGS }
-        for (const key of Object.keys(DEFAULT_STRINGS) as (keyof FormStrings)[]) {
-          const text = savedText(key, parsed[key])
-          if (text === null) continue
-          next[key] = text
-          const value = parsed[key]
-          if (typeof value === 'number') opened[key] = value
-        }
-        setForm(next)
-      }
-    } catch {
-      /* ignore malformed saved settings */
-    }
-    setHydrated(true)
     signalPageReady('rentBuy')
   })
 
@@ -215,23 +221,41 @@ export default function RentBuyRedesign(props: Props) {
   })
 
   // Debounce localStorage persistence only; math updates synchronously in createMemo.
-  let saveTimer: number | null = null
-  createEffect(() => {
-    if (!hydrated()) return
-    const snapshot = parsedInput()
-    if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = window.setTimeout(() => {
-      try {
-        localStorage.setItem('rentBuyCalculatorSettings', JSON.stringify(snapshot))
-      } catch {
-        /* ignore storage quota failures */
-      }
-    }, 250)
-  })
+  let saveTimer: number | undefined
+  let unsaved: (() => void) | null = null
+  const saveNow = () => {
+    clearTimeout(saveTimer)
+    unsaved?.()
+    unsaved = null
+  }
+  createEffect(
+    on(
+      parsedInput,
+      (input) => {
+        const whose = owner
+        unsaved = () => {
+          saveRentBuy(whose, input)
+        }
+        clearTimeout(saveTimer)
+        saveTimer = window.setTimeout(saveNow, 250)
+      },
+      { defer: true }
+    )
+  )
+  onCleanup(saveNow)
 
-  onCleanup(() => {
-    if (saveTimer) clearTimeout(saveTimer)
-  })
+  // Another profile opens with its own figures, never with the last one's.
+  createEffect(
+    on(
+      () => [state.profileVersion, state.currentProfile?.id],
+      () => {
+        if (deviceOwner() === owner) return
+        saveNow()
+        open()
+      },
+      { defer: true }
+    )
+  )
 
   const updateField = (field: keyof FormStrings, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))

@@ -6,8 +6,6 @@ import { grossForNet, payMonth } from '../../../../shared/pay/engine'
 import { HR_PAY_YEARS, hrPayRules, pensionCap } from '../../../../shared/pay/hr'
 import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
 import { formatCurrency } from '../../core/api'
-import { activeProfileId } from '../../core/apiProfileScope'
-import { getStorageMode } from '../../core/storage/storageFactory'
 import { readAmount } from '../../core/typedNumber'
 import { DEFAULT_ADVANCED, isCount, MAX_AMOUNT, personOf, readAdvanced } from './payAdvanced'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
@@ -29,12 +27,6 @@ export interface PaySettings extends AdvancedSettings {
 /** One entry per profile: a pay is nobody else's to read (PROFILE_LOCAL_KEY_PREFIXES has it too). */
 export const SETTINGS_PREFIX = 'grossNetCalculatorSettings:'
 
-/**
- * Whose pay it is: a profile on this device or one of an account. Both count their ids from one, so
- * without the word a person with no account would read the pay of the account signed out before.
- */
-export const payOwner = (): string =>
-  `${getStorageMode() === 'serverless' ? 'local' : 'account'}:${activeProfileId()}`
 export const MAX_CHILDREN = 9
 
 export const DEFAULT_SETTINGS: PaySettings = {

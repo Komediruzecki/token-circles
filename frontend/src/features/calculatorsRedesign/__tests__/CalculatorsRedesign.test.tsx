@@ -27,6 +27,8 @@ vi.mock('../../../core/pageVisibility', async (importOriginal) => {
   }
 })
 
+import { forgetProfile, openProfile } from '../../../core/apiProfileScope'
+import { setCurrentProfile } from '../../../core/appStore'
 import { showCurrency } from '../../../core/shownCurrency'
 import CompoundRedesign from '../CompoundRedesign'
 import EmergencyFundRedesign from '../EmergencyFundRedesign'
@@ -235,6 +237,71 @@ describe('Wave-3c Calculators Redesign', () => {
       ).map((t) => t.textContent ?? '')
       expect(ticks).toContain('$0')
       expect(ticks.some((t) => /^-\$/.test(t))).toBe(true)
+    })
+
+    describe('keeps what was typed for each profile', () => {
+      const rent = () =>
+        host.querySelector('[data-test-id="rent-monthly-input"]') as HTMLInputElement
+      const type = (value: string) => {
+        rent().value = value
+        rent().dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      const profile = (id: number, name: string) => {
+        openProfile(id)
+        setCurrentProfile({ id, name } as never)
+      }
+      const kept = (id: number) =>
+        JSON.parse(localStorage.getItem(`rentBuyCalculatorSettings:account:${id}`) ?? 'null') as {
+          rentMonthly: number
+        } | null
+
+      beforeEach(() => {
+        localStorage.setItem('finance_storage_mode', 'self-hosted')
+        profile(1, 'Ana')
+      })
+      afterEach(() => {
+        forgetProfile()
+        setCurrentProfile(null)
+      })
+
+      it('opens another profile with its own figures, and saves the last keys under the first', () => {
+        dispose = render(() => <RentBuyRedesign />, host)
+        const usual = rent().value
+        type('1.150')
+        // Switched before the page had saved it.
+        profile(2, 'Flat')
+        expect(rent().value).toBe(usual)
+        expect(kept(1)?.rentMonthly).toBe(1150)
+        type('800')
+        dispose()
+        expect(kept(2)?.rentMonthly).toBe(800)
+
+        profile(1, 'Ana')
+        dispose = render(() => <RentBuyRedesign />, host)
+        expect(rent().value).toBe('1150')
+      })
+
+      it('saves nothing for a profile that only looked', () => {
+        dispose = render(() => <RentBuyRedesign />, host)
+        dispose()
+        expect(kept(1)).toBeNull()
+      })
+
+      it('hands what one entry kept for the whole browser to a profile of their own', () => {
+        const old = JSON.stringify({ rentMonthly: 975 })
+        localStorage.setItem('rentBuyCalculatorSettings', old)
+        profile(3, 'Example Mid Income')
+        dispose = render(() => <RentBuyRedesign />, host)
+        expect(rent().value).not.toBe('975')
+        expect(localStorage.getItem('rentBuyCalculatorSettings')).toBe(old)
+
+        profile(1, 'Ana')
+        expect(rent().value).toBe('975')
+        expect(localStorage.getItem('rentBuyCalculatorSettings')).toBeNull()
+        // Once: the next profile starts with the page's own figures.
+        profile(2, 'Flat')
+        expect(rent().value).not.toBe('975')
+      })
     })
   })
 
