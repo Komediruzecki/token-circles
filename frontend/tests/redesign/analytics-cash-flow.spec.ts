@@ -484,10 +484,12 @@ test.describe('the cash flow chart', () => {
           const savings = m.left.find((r) => r.name === 'From savings')?.cents ?? 0
           const kept = m.right.find((r) => r.name === 'Kept')?.cents ?? 0
           const whole = (cents: number) => `€${Math.round(cents / 100).toLocaleString('en-GB')}`
-          expect(m.kpi, `${c.name}: Income and Expenses beside it`).toEqual([
-            whole(sum(m.left) - savings),
-            whole(sum(m.right) - kept),
-          ])
+          // They come from a read of their own, which can land after the chart's.
+          await expect
+            .poll(async () => (await measure(page)).kpi, {
+              message: `${c.name}: Income and Expenses beside it`,
+            })
+            .toEqual([whole(sum(m.left) - savings), whole(sum(m.right) - kept)])
           expect(m.forms, `${c.name}: amounts with and without cents in one card`).toBe(1)
           expect(m.minFont, `${c.name}: text under 12 px`).toBeGreaterThanOrEqual(12)
           expect(m.lowContrast, `${c.name}: text under 4.5:1`).toEqual([])
