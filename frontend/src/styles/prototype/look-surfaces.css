@@ -627,7 +627,8 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
   border-left: 2px solid var(--lk-metal-ink);
   transform: rotate(-45deg);
 }
-[data-look] select:not([multiple]) {
+/* Named twice: a page's own arrow, loaded later, would win and be squeezed to this size. */
+[data-look][data-look] select:not([multiple]) {
   appearance: none;
   padding-right: 32px;
   background-image: var(--lk-chevron);
@@ -647,12 +648,15 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 [data-look='patina-light'] {
   --lk-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236a5848' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
+[data-look][data-theme='dark'] input:is([type='date'], [type='month'], [type='time']) {
+  color-scheme: dark;
+}
 [data-look] input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.75;
   cursor: pointer;
 }
 
-/* No slab without a reason: the rail's foot, a phone's day headings, the calendar's empty days. */
+/* No slab without a reason: the rail's foot, the calendar's empty days. */
 [data-look] [data-orbit-rail] [class*='_foot_'] {
   background: none;
   box-shadow: none;
@@ -660,13 +664,11 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 [data-look] [data-orbit-rail] [class*='_foot_']::before {
   display: none;
 }
+/* A phone's day headings stay solid: every day scrolled past sticks at the same place, so the one
+   on top has to cover those under it. The rows fade out under its lower edge. */
 [data-look] [class*='_dayHeader_'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--bg) 72%, transparent) 0%,
-    color-mix(in oklab, var(--bg) 46%, transparent) 70%,
-    color-mix(in oklab, var(--bg) 0%, transparent) 100%
-  );
+  background: var(--bg);
+  box-shadow: 0 5px 6px -3px var(--bg);
 }
 [data-look] [class*='_calCellEmpty_'] {
   background: color-mix(in oklab, var(--card-bg) 50%, var(--bg));

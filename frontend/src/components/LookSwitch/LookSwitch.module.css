@@ -14,11 +14,10 @@
 /* At 834 the captioned rail stands taller: the switch stands higher in it, clear of Settings. */
 :global(body:has([data-rail='captioned'][data-rail])) .switch {
   bottom: calc(300px + env(safe-area-inset-bottom, 0px));
+  left: calc(24.5px + env(safe-area-inset-left, 0px));
 }
-/* On a phone it is one small swatch in the top bar, in the gap before the bar's icons, and the
-   four open under it. */
 /* On a phone: fixed over its slot in the top bar (LookSwitch.tsx places it), the slot being
-   first among the bar's icons. */
+   first among the bar's icons. The four open under it. */
 .switch[data-docked] {
   right: auto;
   bottom: auto;
@@ -42,7 +41,7 @@
 :global(body:has([data-rail='drawer'])) .bar {
   top: 40px;
   bottom: auto;
-  left: -40px;
+  left: -78px;
 }
 /* It steps aside while a dialog or a panel is open. */
 :global([data-dialog-open]) .switch {
@@ -143,16 +142,22 @@
   border-radius: 50%;
   background: var(--light);
 }
-.name {
-  display: none;
+/* Every disc has its name: beside it, and under it on a phone. */
+.look {
+  padding: 0 14px 0 5px;
 }
-@media (min-width: 900px) {
-  .look {
-    padding: 0 14px 0 5px;
-  }
-  .name {
-    display: inline;
-  }
+:global(body:has([data-rail='drawer'])) .look {
+  flex-direction: column;
+  gap: 5px;
+  min-width: 52px;
+  height: auto;
+  padding: 7px 4px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+:global(body:has([data-rail='drawer'])) .bar {
+  align-items: center;
+  border-radius: 18px;
 }
 @media (prefers-reduced-motion: reduce) {
   .bar,
