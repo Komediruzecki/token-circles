@@ -21,6 +21,11 @@ All notable changes to Token Circles are documented here. The format is based on
   the loans tied to a new property, are one write each (`asOneWrite`), so a page reads once.
 - **A new property's loans** are the open profile's only. In a household view the list named another
   profile's too, whose property has to be that profile's own, so tying one was refused.
+- **The entry chunk is 92.3 kB gzip**, from 88.6 in 6.0.2. It had reached 100.9, over its budget:
+  `App.tsx` read the account types, whose module imported the writers' rules (`accountSchema.ts`,
+  `transactionSchema.ts`, `peopleLedger.ts`). The types stand in `shared/accountKinds.ts` now and the
+  comparison of two profile names in `shared/profileName.ts`, which import nothing and are
+  re-exported where they stood; `moneyAccounts` moved to `core/moneyAccounts.ts`.
 - The rail holds 23 pages and the full tour 59 steps.
 
 ### Net worth on Accounts, in Add account and on a loan's form (part 3)

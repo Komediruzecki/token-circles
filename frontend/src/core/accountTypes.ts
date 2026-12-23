@@ -6,9 +6,8 @@
  * checked. The pages show such an account as a plain one: "Other account", with no type's icon
  * or colour. An edit sends the stored type back unchanged, so opening one here changes nothing.
  */
-import { isMoneyAccount } from '../../../shared/accountKinds'
-import { isAccountType, storedAccountType } from '../../../shared/accountSchema'
-import type { AccountType } from '../../../shared/accountSchema'
+import { isAccountType, storedAccountType } from '../../../shared/accountKinds'
+import type { AccountType } from '../../../shared/accountKinds'
 
 /**
  * Each type's name, as the account form lists it and the type badge shows it. The badge showed
@@ -21,19 +20,6 @@ export const ACCOUNT_TYPE_NAMES: Readonly<Record<AccountType, string>> = {
   cash: 'Cash',
   credit: 'Credit Card',
   property: 'Property',
-}
-
-/**
- * The accounts money moves through, for every picker that takes a transaction, a transfer, a
- * recurring entry, an import, a person's payment or a scan: a home or a car (type `property`) is
- * no place for one. `keep` names accounts a row already uses, which stay on the list so an edit of
- * that row does not lose its account.
- */
-export function moneyAccounts<T extends { id: number; type?: unknown }>(
-  accounts: readonly T[],
-  keep: readonly (number | null | undefined)[] = []
-): T[] {
-  return accounts.filter((account) => isMoneyAccount(account.type) || keep.includes(account.id))
 }
 
 /** What the type badge and the form say for an account of a type this build does not have. */

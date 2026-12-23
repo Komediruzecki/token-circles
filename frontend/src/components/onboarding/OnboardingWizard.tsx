@@ -28,7 +28,6 @@
  * new profile and selects it, and asks whether the example profiles stay (localOnly.ts).
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
-import { moneyAccounts } from '../../core/accountTypes'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
@@ -44,6 +43,7 @@ import { showConfirm } from '../../core/confirmStore'
 import { isExampleProfileName } from '../../core/demoMode'
 import { loadAnswers, saveAnswers } from '../../core/guidanceAnswers'
 import { benchmarksShown } from '../../core/guidanceGate'
+import { moneyAccounts } from '../../core/moneyAccounts'
 import { LOCAL_ONBOARDING_OWNER } from '../../core/onboardingFlag'
 import {
   completeOnboarding,

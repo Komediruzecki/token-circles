@@ -33,16 +33,25 @@
  *   clears both. The balance stays signed: money owed on a card is a balance below zero.
  */
 import { isCalendarDate } from './transactionSchema';
+import {
+  ACCOUNT_TYPES,
+  DEFAULT_ACCOUNT_TYPE,
+  isAccountType,
+  LEGACY_ACCOUNT_TYPES,
+  storedAccountType,
+} from './accountKinds';
+import type { AccountType } from './accountKinds';
 import type { Checked, FieldErrors } from './refusal';
 
-/**
- * The account types the app has: the one list every writer checks, in both runtimes (the
- * accounts routes and handlers, the import, the MCP's create_account). The app's readers keep a
- * type that is not on it and show it as a plain account (frontend/src/core/accountTypes.ts), so a
- * type a later build adds does not empty this build's account list.
- */
-export const ACCOUNT_TYPES = ['giro', 'savings', 'ib', 'cash', 'credit', 'property'] as const;
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
+// The types themselves stand in accountKinds.ts, which the app's first screen reads without this.
+export {
+  ACCOUNT_TYPES,
+  DEFAULT_ACCOUNT_TYPE,
+  isAccountType,
+  LEGACY_ACCOUNT_TYPES,
+  storedAccountType,
+} from './accountKinds';
+export type { AccountType } from './accountKinds';
 
 /**
  * The types money moves through: every type but `property` (migration 0075), a home or a car whose
@@ -65,28 +74,6 @@ export function takesCreditLine(type: unknown): boolean {
 }
 
 export const ACCOUNT_NAME_MAX = 100;
-export const DEFAULT_ACCOUNT_TYPE: AccountType = 'giro';
-
-/** The type names v4 replaced, which rows older versions stored still hold. */
-export const LEGACY_ACCOUNT_TYPES: Readonly<Record<string, AccountType>> = {
-  checking: 'giro',
-  investment: 'ib',
-  retirement: 'ib',
-};
-
-/**
- * A stored type as the app reads it back: none is a giro account, a name v4 replaced is the type
- * that replaced it, and any other is kept as it is. A type this build does not have (one a later
- * build adds, or one an API client stored before the writers checked) shows as a plain account,
- * and an edit sends it back unchanged.
- */
-export function storedAccountType(stored: unknown): string {
-  if (isBlank(stored)) return DEFAULT_ACCOUNT_TYPE;
-  const type = String(stored);
-  return Object.prototype.hasOwnProperty.call(LEGACY_ACCOUNT_TYPES, type)
-    ? LEGACY_ACCOUNT_TYPES[type]
-    : type;
-}
 
 /** What each type is, in the words an API client reads (the MCP's create_account describes them). */
 export const ACCOUNT_TYPE_WORDS: Readonly<Record<AccountType, string>> = {
@@ -97,11 +84,6 @@ export const ACCOUNT_TYPE_WORDS: Readonly<Record<AccountType, string>> = {
   credit: 'a credit card',
   property: 'a home, a car or another thing you own, its balance what it is worth today',
 };
-
-/** Whether `value` is one of the types the app has, exactly as it stores them. */
-export function isAccountType(value: unknown): value is AccountType {
-  return typeof value === 'string' && (ACCOUNT_TYPES as readonly string[]).includes(value);
-}
 
 /**
  * The type a body names, read as every writer reads it: none is a giro account, a name v4 replaced

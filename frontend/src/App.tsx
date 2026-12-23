@@ -35,7 +35,6 @@ import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
-import { moneyAccounts } from './core/accountTypes'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import {
   STORAGE_OPENED_EVENT,
@@ -88,6 +87,7 @@ import { resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
 import { describeFailure, withinTime } from './core/loadFailure'
 import { logger } from './core/logger.js'
+import { moneyAccounts } from './core/moneyAccounts'
 import {
   maybeOfferOnboarding,
   onboardingOpen,
