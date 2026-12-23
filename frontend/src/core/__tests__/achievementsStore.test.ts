@@ -34,6 +34,7 @@ vi.mock('../api', () => ({
   // The setup wizard's store keeps its decision through these (onboardingStore.ts).
   apiGet: vi.fn(async () => ({})),
   apiPut: vi.fn(async () => ({})),
+  errorStatus: (e: unknown) => (e as { status?: number }).status,
 }))
 const toasts: string[] = []
 /** The channelled toasts on screen: a toast on a channel replaces the one before it there. */
@@ -87,7 +88,7 @@ import { addToast } from '../toastStore'
 
 /** The mocked client's members as plain mocks, to hold, count and re-stub. */
 const apiMock = api as unknown as Record<
-  'getSettings' | 'updateSettings' | 'getLoan' | 'getAccounts' | 'getBudgets',
+  'getSettings' | 'updateSettings' | 'getLoans' | 'getLoan' | 'getAccounts' | 'getBudgets',
   Mock
 >
 
@@ -739,6 +740,19 @@ describe('an evaluation that fails', () => {
     apiMock.getSettings.mockRejectedValueOnce(new TypeError('x is undefined'))
     await expect(refreshAchievements()).rejects.toThrow()
     expect(evaluationFailure()).toBe("Couldn't load your numbers.")
+  })
+
+  it('counts no household free of debt because its loans could not be read', async () => {
+    profile(46)
+    calls.loans = [{ id: 9, profile_id: 46, name: 'Car' }]
+    apiMock.getLoans.mockRejectedValueOnce(refused())
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(evaluationFailure()).toBe('Something went wrong on our side.')
+    // Listed, and then not read.
+    apiMock.getLoan.mockRejectedValueOnce(refused())
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(snapshot()?.profileId).not.toBe(46)
+    calls.loans = []
   })
 
   it('is not said of another profile', async () => {
