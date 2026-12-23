@@ -54,7 +54,7 @@ async function serveCandidate(page: Page, fetched: string[]): Promise<void> {
  * the gated components, such as the cards' "Where this comes from", are only hidden at run time.
  */
 const HELD_BACK = [
-  'Entgeltumwandlung',
+  'salary conversion',
   'voluntary 3rd pillar pension fund',
   'Are you enrolled in your workplace pension',
   'Does your employer match your 401(k)',

@@ -753,7 +753,7 @@ function AddWord(props: {
             <input
               class={shell.textInput}
               data-test-id="remembered-word"
-              placeholder="konoba"
+              placeholder="bakery"
               autocomplete="off"
               maxLength={120}
               value={text()}

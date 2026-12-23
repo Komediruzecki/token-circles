@@ -80,6 +80,17 @@ describe('the answer', () => {
     expect(at('gross-net-cost').textContent).toBe('€2,330.00')
   })
 
+  it('says beside each part what share of the gross it takes, and nothing without a gross', () => {
+    open('2026-12-22T12:00:00')
+    const shares = () =>
+      ['pillar1', 'pillar2', 'tax'].map(
+        (id) => at(`gross-net-${id}`).querySelector('small')?.textContent
+      )
+    expect(shares()).toEqual(['15% of gross', '5% of gross', '11.5% of gross'])
+    type(field(), '')
+    expect(shares()).toEqual([undefined, undefined, undefined])
+  })
+
   it('follows the field while it is typed in, and never writes to it', () => {
     open('2026-12-22T12:00:00')
     field().focus()
@@ -111,7 +122,7 @@ describe('the answer', () => {
     open('2026-12-22T12:00:00')
     press('gross-net-turn')
     expect(field().value).toBe('1,370')
-    expect(field().labels?.[0]?.textContent).toBe('Net a month (neto)')
+    expect(field().labels?.[0]?.textContent).toBe('Net a month')
     expect(at('gross-net-answer').textContent).toBe('€2,000.00')
     press('gross-net-turn')
     expect(field().value).toBe('2,000')
@@ -277,6 +288,20 @@ describe('the town', () => {
     expect(at('gross-net-town-name').textContent).toBe('Zagreb')
   })
 
+  it("names a town's county in English, and says where the tax is halved", () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-town')
+    const places = (text: string) => {
+      type(search(), text)
+      return [...at('gross-net-towns').querySelectorAll('[role="option"] small')].map(
+        (el) => el.textContent
+      )
+    }
+    expect(places('sveta nedelja')).toEqual(['Istria County', 'Zagreb County'])
+    expect(places('vukovar')).toEqual(['Vukovar-Srijem County, half the monthly tax'])
+    expect(places('zagreb')).toEqual(['City of Zagreb'])
+  })
+
   it('says when there is no such town, and Enter does nothing', () => {
     open('2026-12-22T12:00:00')
     press('gross-net-town')
@@ -397,6 +422,9 @@ describe('Simple and Advanced', () => {
     press('gross-net-scheme-first')
     press('gross-net-first-job')
     press('gross-net-share-5000')
+    expect(document.querySelector('#gross-net-award-limit')?.textContent).toBe(
+      'Up to €1,200 a year'
+    )
     amount('gross-net-award', '1500')
     press('gross-net-age-to30')
     press('gross-net-months-less')
@@ -447,7 +475,7 @@ describe('Simple and Advanced', () => {
     const share = () => at('gross-net-tax').querySelector('small')?.textContent
     const before = share()
     press('gross-net-per-year')
-    expect(document.querySelector('h2')?.textContent).toBe('Net a year (neto)')
+    expect(document.querySelector('h2')?.textContent).toBe('Net a year')
     expect(text('gross-net-answer')).toBe('€13,700.00')
     expect(text('gross-net-pillar1-amount')).toBe('€3,000.00')
     expect(text('gross-net-cost')).toBe('€23,300.00')
@@ -456,7 +484,7 @@ describe('Simple and Advanced', () => {
     expect(text('gross-net-said')).toBe('Net a year €13,700.00.')
     // The field still asks for a month.
     expect(field().value).toBe('2,000')
-    expect(document.querySelector('label')?.textContent).toBe('Gross a month (bruto)')
+    expect(document.querySelector('label')?.textContent).toBe('Gross a month')
     tab('simple').click()
     expect(text('gross-net-answer')).toBe('€1,370.00')
   })

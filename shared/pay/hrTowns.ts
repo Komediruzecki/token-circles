@@ -6,6 +6,7 @@ export interface PayTown {
   /** The tax administration's code: names repeat (there are two Otok), codes don't. */
   code: number;
   name: string;
+  /** As the tables write it: "Zagrebačka". `countyName` has it in English. */
   county: string;
   /** The county's seat: a search puts it before the smaller places that start the same. */
   seat: boolean;
@@ -37,6 +38,36 @@ const COUNTY_SEATS = new Set([
   'Zadar',
   'Zagreb',
 ]);
+
+/** The counties as English names them, by the word the tables have. */
+const COUNTY_NAMES: Record<string, string> = {
+  'Bjelovarsko-bilogorska': 'Bjelovar-Bilogora County',
+  'Brodsko-posavska': 'Brod-Posavina County',
+  'Dubrovačko-neretvanska': 'Dubrovnik-Neretva County',
+  'Grad Zagreb': 'City of Zagreb',
+  Istarska: 'Istria County',
+  Karlovačka: 'Karlovac County',
+  'Koprivničko-križevačka': 'Koprivnica-Križevci County',
+  'Krapinsko-zagorska': 'Krapina-Zagorje County',
+  'Ličko-senjska': 'Lika-Senj County',
+  Međimurska: 'Međimurje County',
+  'Osječko-baranjska': 'Osijek-Baranja County',
+  'Požeško-slavonska': 'Požega-Slavonia County',
+  'Primorsko-goranska': 'Primorje-Gorski Kotar County',
+  'Šibensko-kninska': 'Šibenik-Knin County',
+  'Sisačko-moslavačka': 'Sisak-Moslavina County',
+  'Splitsko-dalmatinska': 'Split-Dalmatia County',
+  Varaždinska: 'Varaždin County',
+  'Virovitičko-podravska': 'Virovitica-Podravina County',
+  'Vukovarsko-srijemska': 'Vukovar-Srijem County',
+  Zadarska: 'Zadar County',
+  Zagrebačka: 'Zagreb County',
+};
+
+/** The county a town is in, in English. Zagreb is one of its own. */
+export function countyName(town: PayTown): string {
+  return COUNTY_NAMES[town.county] ?? town.county;
+}
 
 function parse(text: string): { years: number[]; towns: PayTown[] } {
   const [head, ...lines] = text.trim().split('\n');

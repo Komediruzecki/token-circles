@@ -359,7 +359,7 @@ describe('once a year is on file', () => {
       action: { kind: 'question', question: 'free-money' },
       fine: null,
     })
-    expect(step(de).why).toContain('Entgeltumwandlung')
+    expect(step(de).why).toContain('salary conversion')
     expect(step(de, { freeMoney: false }).id).toBe('solid-cushion')
     expect(step(facts({ region: 'US' })).title).toBe('Check your employer retirement match')
     expect(step(facts({ region: 'HR' })).title).toBe('Check the 3rd pillar pension bonus')

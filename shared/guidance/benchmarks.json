@@ -805,7 +805,7 @@
       "min": 0,
       "max": 1,
       "unit": "multiple of the regional amount",
-      "sourceUrl": "https://podaci.dzs.hr/media/tsgdvqvh/zudp-2026-1-1-pokazatelji-siroma%C5%A1tva-i-socijalne-isklju%C4%8Denosti-u-2025.pdf",
+      "sourceUrl": "https://podaci.dzs.hr/media/sopnhx4v/zudp-2026-1-1-indicators-of-poverty-and-social-exclusion-2025.pdf",
       "year": 2025,
       "sourceIds": ["dzs-poverty-2025"],
       "strength": "strong"
@@ -817,7 +817,7 @@
       "min": 1,
       "max": null,
       "unit": "multiple of the regional amount",
-      "sourceUrl": "https://podaci.dzs.hr/media/tsgdvqvh/zudp-2026-1-1-pokazatelji-siroma%C5%A1tva-i-socijalne-isklju%C4%8Denosti-u-2025.pdf",
+      "sourceUrl": "https://podaci.dzs.hr/media/sopnhx4v/zudp-2026-1-1-indicators-of-poverty-and-social-exclusion-2025.pdf",
       "year": 2025,
       "sourceIds": ["dzs-poverty-2025"],
       "strength": "strong"
@@ -2477,7 +2477,7 @@
       "region": "HR",
       "strength": "moderate",
       "sourceIds": ["eurostat-hbs_str_t223", "dzs-hbs-2022"],
-      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Quintile shares without imputed rent; DZS 2022 average 27.0% sits inside.",
+      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Quintile shares without imputed rent; the Croatian Bureau of Statistics' 2022 average, 27.0%, sits inside.",
       "borrowedFrom": null
     },
     {
@@ -2517,7 +2517,7 @@
       "region": "HR",
       "strength": "weak",
       "sourceIds": ["eurostat-hbs_str_t223"],
-      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Food and beverage serving services by quintile, without imputed rent. Pandemic wave; DZS 2022 puts catering near 3.8% overall.",
+      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Food and beverage serving services by quintile, without imputed rent. Pandemic wave; the Croatian Bureau of Statistics puts catering near 3.8% overall in 2022.",
       "borrowedFrom": null
     },
     {
@@ -2557,7 +2557,7 @@
       "region": "HR",
       "strength": "moderate",
       "sourceIds": ["eurostat-hbs_str_t223", "dzs-hbs-2022"],
-      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Quintile shares without imputed rent; DZS 2022 average 15.5%.",
+      "text": "Typical runs from 0.75 x the lowest to 1.25 x the highest income-quintile average share of spending. Quintile shares without imputed rent; the Croatian Bureau of Statistics' 2022 average is 15.5%.",
       "borrowedFrom": null
     },
     {
@@ -2797,7 +2797,7 @@
       "value": 494,
       "unit": "EUR",
       "label": "EUR 494 test; 31.2% could not cover it from own money (2025)",
-      "sourceUrl": "https://podaci.dzs.hr/media/tsgdvqvh/zudp-2026-1-1-pokazatelji-siroma%C5%A1tva-i-socijalne-isklju%C4%8Denosti-u-2025.pdf",
+      "sourceUrl": "https://podaci.dzs.hr/media/sopnhx4v/zudp-2026-1-1-indicators-of-poverty-and-social-exclusion-2025.pdf",
       "year": 2025,
       "sourceId": "dzs-poverty-2025",
       "shareUnable": 31.2
@@ -3155,7 +3155,7 @@
       "value": 14.0,
       "unit": "percent of consumption",
       "label": "14.0% of household spending goes on food, drink and tobacco (2024)",
-      "sourceUrl": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Konsumausgaben-Lebenshaltungskosten/Tabellen/privater-konsum-d-lwr.html",
+      "sourceUrl": "https://www.destatis.de/EN/Themes/Society-Environment/Income-Consumption-Living-Conditions/Consumption-Expenditure/Tables/private-consumption-d-lwr.html",
       "year": 2024,
       "sourceId": "destatis-lwr-2024"
     },
@@ -3165,7 +3165,7 @@
       "value": 27.0,
       "unit": "percent of consumption",
       "label": "27.0% of household spending goes on food and soft drinks (2022)",
-      "sourceUrl": "https://podaci.dzs.hr/media/fc1gtjzj/zudp-2023-1-2-osnovne-karakteristike-potro%C5%A1nje-ku%C4%87anstava-u-2022.pdf",
+      "sourceUrl": "https://podaci.dzs.hr/media/bqbntndl/zudp-2023-1-2-basic-characteristics-of-household-consumption-2022.pdf",
       "year": 2022,
       "sourceId": "dzs-hbs-2022"
     },
@@ -3195,7 +3195,7 @@
       "value": 6.6,
       "unit": "percent of consumption",
       "label": "6.6% on restaurants and accommodation (2024)",
-      "sourceUrl": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Konsumausgaben-Lebenshaltungskosten/Tabellen/privater-konsum-d-lwr.html",
+      "sourceUrl": "https://www.destatis.de/EN/Themes/Society-Environment/Income-Consumption-Living-Conditions/Consumption-Expenditure/Tables/private-consumption-d-lwr.html",
       "year": 2024,
       "sourceId": "destatis-lwr-2024"
     },
@@ -3225,7 +3225,7 @@
       "value": 13.8,
       "unit": "percent of consumption",
       "label": "13.8% of household spending (2024)",
-      "sourceUrl": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Konsumausgaben-Lebenshaltungskosten/Tabellen/privater-konsum-d-lwr.html",
+      "sourceUrl": "https://www.destatis.de/EN/Themes/Society-Environment/Income-Consumption-Living-Conditions/Consumption-Expenditure/Tables/private-consumption-d-lwr.html",
       "year": 2024,
       "sourceId": "destatis-lwr-2024"
     },
@@ -3235,7 +3235,7 @@
       "value": 15.5,
       "unit": "percent of consumption",
       "label": "15.5% of household spending (2022)",
-      "sourceUrl": "https://podaci.dzs.hr/media/fc1gtjzj/zudp-2023-1-2-osnovne-karakteristike-potro%C5%A1nje-ku%C4%87anstava-u-2022.pdf",
+      "sourceUrl": "https://podaci.dzs.hr/media/bqbntndl/zudp-2023-1-2-basic-characteristics-of-household-consumption-2022.pdf",
       "year": 2022,
       "sourceId": "dzs-hbs-2022"
     },
@@ -3468,7 +3468,7 @@
     },
     {
       "id": "destatis-unexpected-2025",
-      "title": "Kein Geld fuer unerwartete Ausgaben (EU comparison)",
+      "title": "No money for unexpected expenses, EU comparison (in German)",
       "publisher": "Destatis",
       "url": "https://www.destatis.de/Europa/DE/Thema/Bevoelkerung-Arbeit-Soziales/Soziales-Lebensbedingungen/Kein_Geld.html",
       "published": "2026-05-11",
@@ -3480,33 +3480,33 @@
     },
     {
       "id": "destatis-lwr-2024",
-      "title": "Konsumausgaben privater Haushalte (LWR 2024)",
+      "title": "Private consumption expenditure of households (LWR 2024)",
       "publisher": "Destatis",
-      "url": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Einkommen-Konsum-Lebensbedingungen/Konsumausgaben-Lebenshaltungskosten/Tabellen/privater-konsum-d-lwr.html",
+      "url": "https://www.destatis.de/EN/Themes/Society-Environment/Income-Consumption-Living-Conditions/Consumption-Expenditure/Tables/private-consumption-d-lwr.html",
       "published": "2026-08-17",
       "dataYear": 2024,
       "measure": "Average consumption spending per household per month by purpose",
-      "sample": "Laufende Wirtschaftsrechnungen",
+      "sample": "Continuous household budget surveys",
       "official": true,
       "notes": ""
     },
     {
       "id": "destatis-mietbelastung-2022",
-      "title": "Mietbelastung nach Einzugsjahr (Mikrozensus 2022)",
+      "title": "Rent burden by year of moving in, 2022 microcensus (in German)",
       "publisher": "Destatis",
       "url": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Wohnen/Tabellen/tabelle-wo7-mieten-einzugsjahr.html",
       "published": null,
       "dataYear": 2022,
       "measure": "Gross cold rent as a share of household net income, main-tenant households",
-      "sample": "Mikrozensus (final results)",
+      "sample": "Microcensus (final results)",
       "official": true,
       "notes": "Time-series break against earlier years."
     },
     {
       "id": "dzs-poverty-2025",
-      "title": "Pokazatelji siromastva i socijalne iskljucenosti u 2025. (ZUDP-2026-1-1)",
-      "publisher": "DZS (Croatian Bureau of Statistics)",
-      "url": "https://podaci.dzs.hr/media/tsgdvqvh/zudp-2026-1-1-pokazatelji-siroma%C5%A1tva-i-socijalne-isklju%C4%8Denosti-u-2025.pdf",
+      "title": "Indicators of Poverty and Social Exclusion, 2025 (ZUDP-2026-1-1)",
+      "publisher": "Croatian Bureau of Statistics",
+      "url": "https://podaci.dzs.hr/media/sopnhx4v/zudp-2026-1-1-indicators-of-poverty-and-social-exclusion-2025.pdf",
       "published": "2026-03-20",
       "dataYear": 2025,
       "measure": "Share unable to meet an unexpected expense of EUR 494 from own resources",
@@ -3516,9 +3516,9 @@
     },
     {
       "id": "dzs-hbs-2022",
-      "title": "Osnovne karakteristike potrosnje kucanstava u 2022. (ZUDP-2023-1-2)",
-      "publisher": "DZS (Croatian Bureau of Statistics)",
-      "url": "https://podaci.dzs.hr/media/fc1gtjzj/zudp-2023-1-2-osnovne-karakteristike-potro%C5%A1nje-ku%C4%87anstava-u-2022.pdf",
+      "title": "Basic Characteristics of Household Consumption, 2022 (ZUDP-2023-1-2)",
+      "publisher": "Croatian Bureau of Statistics",
+      "url": "https://podaci.dzs.hr/media/bqbntndl/zudp-2023-1-2-basic-characteristics-of-household-consumption-2022.pdf",
       "published": "2024-04-25",
       "dataYear": 2022,
       "measure": "Structure of household consumption, without imputed rent",

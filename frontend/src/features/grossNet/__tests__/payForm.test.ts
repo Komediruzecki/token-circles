@@ -237,7 +237,7 @@ describe('the words behind each i', () => {
 
   it('says what a low pay is charged on', () => {
     expect(pillar(ask({ amount: 100000 }), 'pillar1')).toBe(
-      '15% for the state pension (HZMO). Gross under €1,300 is charged on less: €850.00 instead of €1,000.00.'
+      '15% for the state pension. Gross under €1,300 is charged on less: €850.00 instead of €1,000.00.'
     )
     expect(pillar(ask({ amount: 100000 }), 'pillar2')).toBe('5% into your own pension fund.')
   })
@@ -292,14 +292,14 @@ describe('names and sources', () => {
         /^https:\/\/(narodne-novine\.nn|porezna-uprava\.gov)\.hr\//
       )
       expect(source.value, source.name).toMatch(/\d/)
-      expect(source.link, source.name).not.toBe('')
+      expect(source.link, source.name).toMatch(/^(Official Gazette \d+\/\d\d|Tax administration)$/)
     }
   })
 
   it('says which decision a town’s rates come from', () => {
     for (const town of HR_TOWNS) {
       const from = paySources(payAnswer(ask({ town: town.code }), 2027))[6]!.from
-      expect(from, town.name).toMatch(/^Town decision, NN \d/)
+      expect(from, town.name).toMatch(/^Town decision, Official Gazette \d/)
     }
   })
 })

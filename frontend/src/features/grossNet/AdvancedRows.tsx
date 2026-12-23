@@ -11,8 +11,7 @@ import { AmountField, Chevron, Pick, Stepper } from './controls'
 import styles from './GrossNet.module.css'
 import { extraLimit, extrasCounted, MAX_DEPENDANTS } from './payAdvanced'
 import { euro, roundEuro } from './payForm'
-import { EXTRA_NAMES, TERMS } from './payTerms'
-import { AGE_TIP, dependantTip, FIRST_JOB_TIP, RETURNED_TIP } from './payWords'
+import { AGE_TIP, dependantTip, EXTRA_NAMES, FIRST_JOB_TIP, RETURNED_TIP } from './payWords'
 import type { JSX } from 'solid-js'
 import type { AdvancedSettings } from './payAdvanced'
 import type { PayAnswer, PaySettings } from './payForm'
@@ -79,10 +78,7 @@ export default function AdvancedRows(props: Props) {
       data-test-id={`gross-net-${group.id}`}
     >
       <summary class={`${styles.row} ${styles.opens}`}>
-        <span class={styles.what}>
-          <span class={styles.name}>{group.name}</span>
-          <small>{TERMS[group.id]}</small>
-        </span>
+        <span class={styles.what}>{group.name}</span>
         <span class={styles.value}>
           <b data-test-id={`gross-net-${group.id}-value`}>{group.value}</b>
           <Chevron />
@@ -230,7 +226,7 @@ export default function AdvancedRows(props: Props) {
         <Group id="extras" name="Untaxed extras" value={extrasValue()}>
           <For each={HR_UNTAXED_EXTRAS}>
             {(extra) => {
-              const words = EXTRA_NAMES[extra.id]!
+              const name = EXTRA_NAMES[extra.id]!
               const amount = () => props.settings.extras[extra.id] ?? 0
               const limit = () => extraLimit(extra, props.settings)
               const over = () => amount() - limit()
@@ -238,18 +234,18 @@ export default function AdvancedRows(props: Props) {
                 <Show when={extra.per !== 'child' || props.settings.children > 0}>
                   <div class={styles.row}>
                     <span class={styles.what}>
-                      <Name>{words.name}</Name>
+                      <Name>{name}</Name>
                       <small
                         id={`gross-net-${extra.id}-limit`}
                         classList={{ [styles.bad!]: over() > 0 }}
                       >
                         {over() > 0
                           ? `${euro(over())} over: taxed as pay, not counted`
-                          : `${words.term}, to ${roundEuro(limit())} a year`}
+                          : `Up to ${roundEuro(limit())} a year`}
                       </small>
                     </span>
                     <AmountField
-                      label={`${words.name}, a year`}
+                      label={`${name}, a year`}
                       value={amount()}
                       describedBy={`gross-net-${extra.id}-limit`}
                       bad={over() > 0}

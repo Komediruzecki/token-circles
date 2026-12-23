@@ -228,7 +228,7 @@ it('asks where you live and who the space covers in every other build', async ()
   expect(host.querySelector('[data-test-id="settings-space-household"]')).not.toBeNull()
   // The free-money answer, with its question for the region it was asked for.
   await vi.waitFor(() => {
-    expect(answer('free-money')?.textContent).toContain('Entgeltumwandlung')
+    expect(answer('free-money')?.textContent).toContain('salary conversion')
   })
 })
 

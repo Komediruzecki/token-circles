@@ -4,12 +4,11 @@
  * arrows walk the list from there.
  */
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js'
-import { findTowns, townRates } from '../../../../shared/pay/hrTowns'
+import { countyName, findTowns, townRates } from '../../../../shared/pay/hrTowns'
 import styles from './GrossNet.module.css'
 import { olderYearNote } from './payForm'
 import PaySheet from './PaySheet'
 import { ratePair } from './payWords'
-import type { PayTown } from '../../../../shared/pay/hrTowns'
 
 interface Props {
   year: number
@@ -17,10 +16,6 @@ interface Props {
   onPick: (code: number) => void
   onClose: () => void
 }
-
-/** "Zagrebačka county", and the city that is a county of its own by its name. */
-const countyOf = (town: PayTown) =>
-  town.county.startsWith('Grad ') ? 'City of Zagreb' : `${town.county} county`
 
 export default function TownPicker(props: Props) {
   let list!: HTMLDivElement
@@ -127,7 +122,7 @@ export default function TownPicker(props: Props) {
               <span class={styles.townName}>
                 {town.name}
                 <small>
-                  {countyOf(town)}
+                  {countyName(town)}
                   {town.half ? ', half the monthly tax' : ''}
                 </small>
               </span>
