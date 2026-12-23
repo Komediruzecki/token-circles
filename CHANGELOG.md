@@ -46,6 +46,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
 - **Counterparties uses the whole width of a phone.** Its figures stood in two thirds of it.
 - **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
+- **Pages no longer say €0 before they've read anything.** Accounts, Transactions, Portfolio, Housing and the Dashboard said €0, "0 entries" or "No saved sheets yet" until their data came in, for a second or more on a slow phone. A bar now stands where each figure will be, and a figure that couldn't be read is a dash.
 - **The subscription scan knows your loans.** Payments you had linked to a loan without a bill were offered as a new regular payment.
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Setting up again never adds a statement twice.** When its rows are in another account already, setup asks. A bank's line for a payment you added can join it there, as it does on Import.
