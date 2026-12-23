@@ -3,6 +3,8 @@ import { z } from 'zod/v4'
 import { BILL_MESSAGES } from '../../../../shared/billSchema'
 import { BUDGET_MESSAGES } from '../../../../shared/budgetSchema'
 import { GOAL_MESSAGES } from '../../../../shared/goalSchema'
+import { withLanguage } from '../../../../shared/i18n/testing'
+import { testText } from '../../../../shared/i18n/testLanguage'
 import { LOAN_MESSAGES } from '../../../../shared/loanSchema'
 import { TRANSACTION_MESSAGES } from '../../../../shared/transactionSchema'
 import { validateBody, zodCheck } from '../validation'
@@ -219,6 +221,14 @@ describe('validation - validateBody', () => {
       purchase_date: '2024-01-15',
     })
     expect(result).toBeNull()
+  })
+
+  it('refuses in the language of the page', async () => {
+    const refusal = () => validateBody('PUT', '/api/settings', { theme: 'blue' })!.json()
+    expect((await refusal()).fields).toEqual({ theme: 'Choose light or dark.' })
+    expect((await withLanguage('en-XA', refusal)).fields).toEqual({
+      theme: testText('Choose light or dark.'),
+    })
   })
 
   it('validates settings update body with passthrough', () => {

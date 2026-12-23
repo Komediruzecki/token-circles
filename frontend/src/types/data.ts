@@ -117,7 +117,6 @@ export interface BalanceEntryData {
 
 export interface SettingsData {
   theme: 'light' | 'dark'
-  language: string
   currency: string
   primary_currency: string
 }

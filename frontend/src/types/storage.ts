@@ -199,7 +199,6 @@ export interface BalanceEntry {
 
 export interface Settings {
   theme: 'light' | 'dark'
-  language: string
   currency: string
   primary_currency: string
   local_currency?: string

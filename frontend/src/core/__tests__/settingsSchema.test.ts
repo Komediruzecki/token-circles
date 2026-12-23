@@ -136,11 +136,6 @@ describe('the other named settings', () => {
     expect(refused({ theme: 'blue' })).toEqual({ theme: M.theme })
   })
 
-  it('takes a language the app has', () => {
-    expect(checkSettingsUpdate({ language: 'fr' }).ok).toBe(true)
-    expect(refused({ language: 'xx' })).toEqual({ language: M.language })
-  })
-
   it('takes completed or skipped for the onboarding state', () => {
     expect(checkSettingsUpdate({ onboarding: 'skipped' }).ok).toBe(true)
     expect(refused({ onboarding: 'maybe later' })).toEqual({ onboarding: M.onboarding })

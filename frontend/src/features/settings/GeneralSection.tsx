@@ -19,6 +19,7 @@ import { theme } from '../../core/theme'
 import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
 import styles from '../SettingsPage.module.css'
 import WeekOneMails from '../WeekOneMails'
+import { APPEARANCE } from './appearance.messages'
 import {
   CardHead,
   IconBell,
@@ -67,11 +68,11 @@ export function GeneralSection(props: { state: SettingsState }) {
         </div>
       </Show>
       <div class={styles.card} data-tour="settings-theme">
-        <CardHead icon={<IconSun />} title="Appearance" />
+        <CardHead icon={<IconSun />} title={APPEARANCE.title} />
         <div class={styles.row}>
-          <span class={styles.rowLabel}>Theme</span>
+          <span class={styles.rowLabel}>{APPEARANCE.theme}</span>
           <span class={styles.segmented}>
-            <span>Light</span>
+            <span>{APPEARANCE.light}</span>
             {/* The celestial brand switch — sun rides the orbit into a starry night. */}
             <OrbitalToggle
               id="setting-dark-mode"
@@ -80,17 +81,17 @@ export function GeneralSection(props: { state: SettingsState }) {
                 setDarkMode(v)
                 theme.setTheme(v ? 'dark' : 'light')
               }}
-              aria-label="Dark mode"
+              aria-label={APPEARANCE.darkMode}
             />
-            <span>Dark</span>
+            <span>{APPEARANCE.dark}</span>
           </span>
         </div>
         <div class={styles.row}>
           <span class={styles.rowLabelInfo}>
-            <span class={styles.rowLabel}>Keep the period bar in view</span>
+            <span class={styles.rowLabel}>{APPEARANCE.periodBar}</span>
             <InfoTip
-              text="Pins the month control to the top while a page scrolls, so you can change period without scrolling back up."
-              label="About Keep the period bar in view"
+              text={APPEARANCE.periodBarInfo}
+              label={APPEARANCE.aboutPeriodBar}
               testId="settings-sticky-period-info"
               overhang
             />
@@ -99,15 +100,15 @@ export function GeneralSection(props: { state: SettingsState }) {
             id="setting-sticky-period"
             checked={stickyPeriodBar}
             onChange={setStickyPeriodBar}
-            aria-label="Keep the period bar in view"
+            aria-label={APPEARANCE.periodBar}
           />
         </div>
         <div class={styles.row}>
           <span class={styles.rowLabelInfo}>
-            <span class={styles.rowLabel}>Single-key shortcuts</span>
+            <span class={styles.rowLabel}>{APPEARANCE.singleKeys}</span>
             <InfoTip
-              text="N presses the add button, T adds a transaction and ? lists the shortcuts. Turn them off if you use speech input or keys get pressed by accident."
-              label="About Single-key shortcuts"
+              text={APPEARANCE.singleKeysInfo}
+              label={APPEARANCE.aboutSingleKeys}
               testId="settings-single-keys-info"
               overhang
             />
@@ -116,7 +117,7 @@ export function GeneralSection(props: { state: SettingsState }) {
             id="setting-single-keys"
             checked={singleKeyShortcuts}
             onChange={setSingleKeyShortcuts}
-            aria-label="Single-key shortcuts"
+            aria-label={APPEARANCE.singleKeys}
           />
         </div>
       </div>

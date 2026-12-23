@@ -20,8 +20,7 @@
  *   (`__backup_v3_extensions__`, `__cache__*`).
  * - The base currency, and the older `local_currency` and `primary_currency`, are three-letter
  *   currency codes, stored in capitals.
- * - `locale` is a language tag, `theme` light or dark, `language` one the app has, and
- *   `onboarding` completed or skipped.
+ * - `locale` is a language tag, `theme` light or dark, and `onboarding` completed or skipped.
  * - The guidance answers (`guidance`, and local-first's `guidance:<profile id>`) are the JSON text
  *   of one record, checked by shared/guidance/answers.ts: at most 4 KB, each field it knows well
  *   formed, and the fields it does not know kept as sent.
@@ -33,31 +32,16 @@
 import { checkAnswers } from './guidance/answers';
 import { splitLocalProfileSettingKey } from './profileSettings';
 import type { Checked, FieldErrors } from './refusal';
+import { SETTINGS_MESSAGES } from './settingsSchema.messages';
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const SETTINGS_MESSAGES = {
-  settings: 'Send the settings as names and values, like {"currency": "EUR"}.',
-  currency: 'Use a three-letter currency code, like EUR.',
-  locale: 'Use a language tag, like en-US.',
-  theme: 'Choose light or dark.',
-  language: 'Choose en, de, fr or es.',
-  onboarding: 'Use completed or skipped.',
-  value: 'Send this setting as text, a number, or true or false.',
-  retirementPlan: 'Save a retirement plan through PUT /api/retirement/settings, which checks it.',
-  carCosts: 'Save cars through PUT /api/calculator/car-costs, which checks them.',
-  emailSettings: 'Save email settings through PUT /api/notifications/settings.',
-  appOwned: 'The app keeps this setting itself. Leave it out.',
-  mode: "Choose 'serverless' (this browser) or 'self-hosted' (the cloud).",
-} as const;
+export { SETTINGS_MESSAGES };
 
 /**
  * The refusal of a new base currency once the profile has accounts or transactions. Their amounts
  * are kept in the base currency, and changing it would relabel them without converting them.
  */
 export function baseCurrencyLocked(configured: string): FieldErrors {
-  return {
-    currency: `The base currency stays ${configured} once you have accounts or transactions.`,
-  };
+  return { currency: SETTINGS_MESSAGES.currencyLocked({ currency: configured }) };
 }
 
 /** The words for a key another route owns, or null when this route stores it. */
@@ -76,7 +60,6 @@ export function ownedSettingMessage(key: string): string | null {
 const CURRENCY_KEYS = new Set(['currency', 'local_currency', 'primary_currency']);
 const LOCALE_TAG = /^[a-z]{2,3}(?:-[A-Z]{2,3}(?:-[A-Z0-9]+)*)?$/i;
 const THEMES: readonly string[] = ['light', 'dark'];
-const LANGUAGES: readonly string[] = ['en', 'de', 'fr', 'es'];
 const ONBOARDING: readonly string[] = ['completed', 'skipped'];
 
 /** A currency code as stored: three letters in capitals, or null when it is not one. */
@@ -113,9 +96,6 @@ function readSetting(key: string, raw: unknown): { value: SettingValue } | { err
   }
   if (key === 'theme')
     return isOneOf(raw, THEMES) ? { value: raw } : { error: SETTINGS_MESSAGES.theme };
-  if (key === 'language') {
-    return isOneOf(raw, LANGUAGES) ? { value: raw } : { error: SETTINGS_MESSAGES.language };
-  }
   if (key === 'onboarding') {
     return isOneOf(raw, ONBOARDING) ? { value: raw } : { error: SETTINGS_MESSAGES.onboarding };
   }
