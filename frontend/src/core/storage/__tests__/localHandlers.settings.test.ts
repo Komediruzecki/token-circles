@@ -26,7 +26,6 @@ describe('localHandlers - settings', () => {
     expect(res.status).toBe(200)
     const data = await res.json()
     expect(data.theme).toBe('dark')
-    expect(data.language).toBe('en')
     expect(data.currency).toBe('EUR')
     expect(data.primary_currency).toBe('EUR')
   })

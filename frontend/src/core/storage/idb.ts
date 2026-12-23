@@ -3945,7 +3945,6 @@ export class IndexedDBAdapter implements StorageAdapter {
     const all = await db.getAll('settings')
     const result: Record<string, unknown> = {
       theme: 'dark',
-      language: 'en',
       currency: 'EUR',
       primary_currency: 'EUR',
     }
