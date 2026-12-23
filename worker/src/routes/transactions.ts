@@ -467,9 +467,8 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     const sourceCountRows = await db.all<{ transaction_id: number; n: number }>(
       c.env.DB,
       `SELECT transaction_id, COUNT(*) AS n
-         FROM transaction_sources s
+         FROM transaction_sources
          WHERE profile_id ${inClause.sql} AND status = 'active' AND transaction_id IS NOT NULL
-           AND ${NOT_JOINED_SOURCE}
          GROUP BY transaction_id`,
       inClause.param
     );
@@ -477,15 +476,16 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     for (const sr of sourceCountRows) {
       sourcesByTx.set(sr.transaction_id, Number(sr.n) || 0);
     }
-    // The lines joined to a row the person added (shared/joinedLines.ts), which its details show.
+    // The lines joined to a row the person added (shared/joinedLines.ts), which its details show
+    // and its source count leaves out. Read from the few records rather than from every source.
     const joinedRows = await db.all<ReviewSource & { transaction_id: number }>(
       c.env.DB,
       `SELECT s.id, s.transaction_id, s.side, s.posted_date, s.raw_description, s.raw_amount,
               s.raw_currency
-         FROM transaction_sources s
-         JOIN transfer_reviews jr ON jr.profile_id = s.profile_id
-          AND jr.pair_key = 'join:' || s.id AND jr.kind = 'join' AND jr.status = 'joined'
-        WHERE s.profile_id ${inClause.sql} AND s.status = 'active'
+         FROM transfer_reviews jr
+        CROSS JOIN transaction_sources s ON s.id = jr.second_source_id
+        WHERE jr.profile_id ${inClause.sql} AND jr.status = 'joined' AND jr.kind = 'join'
+          AND s.status = 'active' AND s.transaction_id IS NOT NULL
         ORDER BY s.id`,
       inClause.param
     );
@@ -497,8 +497,10 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     }
     for (const row of rows) {
       (row as Record<string, unknown>).tags = byTx.get(row.id) ?? [];
-      (row as Record<string, unknown>).source_count = sourcesByTx.get(row.id) ?? 0;
-      (row as Record<string, unknown>).joined_lines = joinedByTx.get(row.id) ?? [];
+      const joined = joinedByTx.get(row.id) ?? [];
+      (row as Record<string, unknown>).source_count =
+        (sourcesByTx.get(row.id) ?? 0) - joined.length;
+      (row as Record<string, unknown>).joined_lines = joined;
     }
   }
 

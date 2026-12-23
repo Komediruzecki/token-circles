@@ -15,13 +15,25 @@ All notable changes to Token Circles are documented here. The format is based on
   currency and cents, at most 5 days apart, one for one, never two rows of one kind of source) are
   now `lookAlikeCandidates` and `pairLookAlikes`. Pairing takes the pairs the request names first,
   while each still holds, then prefers a candidate that shares a payee word (`shared/filing/words.ts`
-  `readName`) with the line, or has the category the import would file it under, before a nearer
-  date. The planner (`shared/importPlan.ts` step 4d) runs it after filing (4c) and before linking
-  (5), so a statement line joins a typed transfer's own side and is never linked with the other
-  account's line. A pair is `sure` unless the import would file the line, by a remembered word or
-  payee, history, the sheet's own category or the person's pick (not a keyword alone), under
-  another category than the stored row has; the catch-all, no category, and the app's own keyword
-  filing on the stored row speak against nothing.
+  `readName`; "bill", "monthly" and the like name nobody: `namesSomeone`) with the line, or has the
+  category the import would file it under, before a nearer date, and takes a move between accounts
+  with a payment, or with a move between other accounts, last. The planner (`shared/importPlan.ts`
+  step 4d) runs it after filing (4c) and before linking (5), so a statement line joins a typed
+  transfer's own side and is never linked with the other account's line.
+- **What is sure.** A pair is `sure`, and so joins without being asked for, unless something speaks
+  against it (`sureOf`):
+  - both are moves between accounts, and not the same accounts (`otherMoves`): it always asks;
+  - the line is a move between accounts and the stored row a payment (`moveOnPayment`): cash from a
+    machine is no grocery bill of the same amount;
+  - the import would file the line, by a remembered word or payee, history, the sheet's own category
+    or the person's pick (not a keyword alone), under another category than the stored row has, or
+    as a payment when that row is a move. The catch-all, no category, and the app's own keyword
+    filing on the stored row speak against nothing.
+
+  A payee word both texts have settles the last two ("BANKOMAT ILICA 10" and a typed "Bankomat",
+  "CINESTAR 0042" and "Cinestar, first aid"). When the person said both categories, the pair asks
+  all the same.
+
 - **Who decides.** `joins` on `POST /api/import/execute`: a list of `{ row, transaction_id }`
   joins those pairs while each still holds (a pair the request did not name never joins; one that
   no longer holds comes in as its own row, in `join_lost` and an issue of kind `join_lost`);
@@ -40,10 +52,11 @@ All notable changes to Token Circles are documented here. The format is based on
   catch-all or the app's own keyword guess (`filed_by` keyword, still its category), and the line's
   says more (the sheet's own category, a pick on the preview, a remembered word or payee, history;
   not a keyword, and only a category the profile has), the joined row takes it with the mark the
-  import would give it (`PlannedJoin.fill`, written last in the join's guarded group). The
-  record's `detail.fill` keeps the row's category before and the one given; Separate, undoing the
-  line's import and the undo after a restore give the first back while the row still has the
-  second, so a change by hand wins. A category the person gave is never touched; a transfer has
+  import would give it (`PlannedJoin.fill`, written last in the join's guarded group). So does a
+  stored row the app filed by anything else, when the person's own file or pick says another
+  category. The record's `detail.fill` keeps the row's category before and the one given;
+  Separate, undoing the line's import and the undo after a restore give the first back while the
+  row still has the second, so a change by hand wins. A category the person gave is never touched; a transfer has
   none. The preview's pair shows the category the row will have, with the reason a filed row shows
   in the review (`join_pairs[].transaction.filled`). The Worker's restore maps both ids.
 - **Pairing cost.** `lookAlikeCandidates` builds the candidates in one pass and `pairLookAlikes`
@@ -52,7 +65,9 @@ All notable changes to Token Circles are documented here. The format is based on
   node, 15.2 and 13.3 s in workerd; the same with 5,000 pairs named, 1.4 s.
 - **Readers that must not see a linked leg.** `source_count` (list and details, both runtimes)
   leaves joined lines out, and `joined_lines` lists them (`joinedLineView`: source id, date, text,
-  amount, `Bank line` or `Sheet row`). Unlink reads the row's sources without them, so a sheet row
+  amount, `Bank line` or `Sheet row`). The Worker's list reads them from the few joined records
+  (`idx_transfer_reviews_status`, then each source by its id) and takes them off the count, rather
+  than ask of every source whether it is one. Unlink reads the row's sources without them, so a sheet row
   joined by a statement line answers 409 as no linked transfer. Linking at import and the stored
   scan skip rows that hold a joined line (`joinedRowIds`). A joined line no longer makes a typed
   row "sourced", so the row is still matched as it reads now.
@@ -69,8 +84,17 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Undo.** Deleting the line's import removes the line and its record and leaves the row as it
   was. Deleting the import that brought the row first gives every line of another import its own
   row (`separateJoinsOfImport`, both runtimes), as `undoLinksOfImport` treats linked transfers.
+- **An undo asks D1 a few times, not a few times a row.** Taking a line or a linked transfer apart
+  reads its source again with the profile's accounts, categories and rules, and the Worker loaded
+  those for each one: six calls a joined line and seven a linked transfer (1,505 for 250 lines, 425
+  for 60 links). D1 answers a thousand a request, so past about 140 linked transfers an undo would
+  have failed. `worker/src/source-reader.ts` loads them once a request, the rows and their sources
+  come in one query each, and the joined lines go in batches of at most a hundred statements
+  (`db.batchInGroups`, moved out of routes/imports.ts). `worker/test/join-guards.test.ts` and
+  `link-guards.test.ts` count the calls: under 30 for 250 lines, one a link for the links.
 - **Migration 0078** adds a trigger: a deleted row takes its joined records with it (the 0045
-  trigger keeps the line as a tombstone, so later imports leave it out). Local-first does the same
+  trigger keeps the line as a tombstone, so later imports leave it out). It runs before the delete,
+  while the records still name the row, and finds them by `idx_transfer_reviews_first`. Local-first does the same
   in `settleReviewsOfDeleted`. IndexedDB stays at version 26: no store or index is new.
 - **Backup and restore** carry the record; the Worker's restore keys it by the line's new source
   id, local-first by its own. The time machine already moves `transfer_reviews` and sources.
@@ -82,6 +106,7 @@ All notable changes to Token Circles are documented here. The format is based on
   An unticked row is still out, with nothing kept. The result reads "31 added, 2 joined, 118 already
   here."; Recent Imports counts `rows_joined`. The transaction drawer shows "Bank line: CINESTAR
   ZAGREB, 14 Dec" with Separate where a linked transfer has Unlink.
+
 ### One reader for typed amounts
 
 - **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16

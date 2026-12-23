@@ -437,31 +437,6 @@ const IMPORT_ROW_FIELDS = [
   'loan_role',
 ] as const;
 
-/** How many rows go in one D1 batch: each is two statements, the transaction and its source. */
-const ROWS_PER_BATCH = 50;
-
-/**
- * Statement groups in D1 batches of at most `limit` statements, never splitting a group. The results
- * come back in the order of the statements, so a caller can read the id each insert made.
- */
-async function batchInGroups(
-  DB: D1Database,
-  groups: D1PreparedStatement[][],
-  limit = 2 * ROWS_PER_BATCH
-): Promise<D1Result[]> {
-  const results: D1Result[] = [];
-  let batch: D1PreparedStatement[] = [];
-  for (const group of groups) {
-    if (batch.length > 0 && batch.length + group.length > limit) {
-      results.push(...(await DB.batch(batch)));
-      batch = [];
-    }
-    batch.push(...group);
-  }
-  if (batch.length > 0) results.push(...(await DB.batch(batch)));
-  return results;
-}
-
 export async function executeImport(
   DB: D1Database,
   pid: number,
@@ -1180,7 +1155,7 @@ export async function executeImport(
     ]);
   }
   if (storedGroups.length > 0) {
-    const results = await batchInGroups(DB, storedGroups);
+    const results = await db.batchInGroups(DB, storedGroups);
     let at = -1;
     const lost = storedGroups.some((group) => !landed(results, (at += group.length)));
     if (lost) {
@@ -1191,7 +1166,7 @@ export async function executeImport(
 
   // A pending row that booked updates its source and its transaction together; a reverted one
   // updates its source and leaves the transaction to the person.
-  await batchInGroups(
+  await db.batchInGroups(
     DB,
     plan.sourceUpdates.map((u) => [
       DB.prepare(
@@ -1236,9 +1211,9 @@ export async function executeImport(
   );
 
   // Each transaction and its source go in one batch, the source naming the row just inserted
-  // (last_insert_rowid), so neither lands without the other. Batches of ROWS_PER_BATCH rows: one
-  // D1 round-trip per batch instead of one per row (the old per-row loop was the hang for large
-  // imports). Nothing of an earlier attempt under this importId is deleted: the planner found
+  // (last_insert_rowid), so neither lands without the other. One D1
+  // round-trip per batch of rows instead of one per row (the old per-row loop was the hang for
+  // large imports). Nothing of an earlier attempt under this importId is deleted: the planner found
   // those rows, through their sources or as stored rows, and left them out.
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
         currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id,
@@ -1300,7 +1275,7 @@ export async function executeImport(
       r.source.rowNumber
     ),
   ]);
-  const inserted = await batchInGroups(DB, rowStatements);
+  const inserted = await db.batchInGroups(DB, rowStatements);
   const imported = rowStatements.length;
   // The transaction and source each planned row became, by the row's index.
   const insertedByIndex = new Map<number, { transactionId: number; sourceId: number }>();
@@ -1314,7 +1289,7 @@ export async function executeImport(
   const idsOf = (ref: LinkRowRef): { transactionId: number; sourceId: number } | null =>
     'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref;
   // The links into this import's own rows: no guard, as those rows landed in this request.
-  await batchInGroups(
+  await db.batchInGroups(
     DB,
     plan.links.flatMap((link) => {
       if (link.update) return [];
@@ -1386,7 +1361,7 @@ export async function executeImport(
       ),
     ]);
   }
-  await batchInGroups(DB, reviewStatements);
+  await db.batchInGroups(DB, reviewStatements);
 
   // Recompute balances for ALL the profile's accounts (preserves the original's self-healing pass),
   // via the shared recompute routine (also used by POST /api/accounts/recompute-balances) so the
@@ -1414,7 +1389,7 @@ export async function executeImport(
       ? (input.statementBanks as unknown[])
       : null,
   };
-  const heldResults = await batchInGroups(
+  const heldResults = await db.batchInGroups(
     DB,
     plan.checkedPeriod.map((held) => {
       const item = checkedPeriodItemFields(held, readingOf(held, readingInput), accountNameOf);

@@ -861,68 +861,84 @@ export const joinAdded = [
     expect(await listTransactions(back, expect)).toHaveLength(2);
   }),
 
-  scenario('300 lines join 300 rows in one import', async (api, expect) => {
-    const checking = await account(api, expect, 'Checking', 10000);
-    const day = (i: number) => addDays('2026-01-01', i % 300);
-    const amount = (i: number) => (i + 1).toFixed(2);
-    const sheetRows = Array.from({ length: 300 }, (_, i) => [
-      day(i),
-      `Typed ${i}`,
-      `-${amount(i)}`,
-      '',
-      'Checking',
-      'Expense',
-      '',
-    ]);
-    await run(api, expect, sheetRows, {
-      source: { kind: 'sheet', ref: 'big' },
-      importId: 'big-sheet',
-    });
-    const typed = await listTransactions(api, expect);
-    expect(typed).toHaveLength(300);
-    // Every line has a payee the person taught: each row, with none of its own, takes its category.
-    const tickets = await addCategory(api, expect, 'Tickets');
-    await added(api, expect, '/api/remembered', {
-      match: 'word',
-      text: 'bank',
-      category_id: tickets,
-    });
-    const lines = sheetRows.map((row) => [
-      addDays(row[0]!, 1),
-      `BANK ${row[1]}`,
-      row[2]!,
-      '',
-      'Checking',
-      'Expense',
-      '',
-    ]);
-    const statement = statementOf(
-      'big.csv',
-      lines.map(() => 'Checking')
-    );
-    const preview = await run(api, expect, lines, { ...statement, dry_run: true });
-    expect(preview.join_pairs).toHaveLength(300);
-    const done = await run(api, expect, lines, {
-      ...statement,
-      importId: 'big-bank',
-      joins: (preview.join_pairs as Json[]).map((pair) => ({
-        row: pair.row,
-        transaction_id: pair.transaction_id,
-      })),
-    });
-    expect(done).toMatchObject({ imported: 0, joined: 300 });
-    const filled = await listTransactions(api, expect);
-    expect(filled).toHaveLength(300);
-    expect(filled.filter((row) => row.category_id === tickets)).toHaveLength(300);
-    expect((await api.stored(api.profile))['transaction sources']).toBe(600);
-    await undo(api, expect, 'big-bank');
-    expect((await api.stored(api.profile))['transaction sources']).toBe(300);
-    expect((await api.stored(api.profile))['transfer reviews']).toBe(0);
-    // Undone, every row has no category again.
-    const undone = await listTransactions(api, expect);
-    expect(undone.filter((row) => (row.category_id ?? null) === null)).toHaveLength(300);
-    void checking;
-  }),
+  scenario(
+    '300 lines join 300 rows in one import, and come apart in one undo',
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Checking', 10000);
+      const day = (i: number) => addDays('2026-01-01', i % 300);
+      const amount = (i: number) => (i + 1).toFixed(2);
+      const sheetRows = Array.from({ length: 300 }, (_, i) => [
+        day(i),
+        `Typed ${i}`,
+        `-${amount(i)}`,
+        '',
+        'Checking',
+        'Expense',
+        '',
+      ]);
+      await run(api, expect, sheetRows, {
+        source: { kind: 'sheet', ref: 'big' },
+        importId: 'big-sheet',
+      });
+      const typed = await listTransactions(api, expect);
+      expect(typed).toHaveLength(300);
+      // Every line has a payee the person taught: each row, with none of its own, takes its category.
+      const tickets = await addCategory(api, expect, 'Tickets');
+      await added(api, expect, '/api/remembered', {
+        match: 'word',
+        text: 'bank',
+        category_id: tickets,
+      });
+      const lines = sheetRows.map((row) => [
+        addDays(row[0]!, 1),
+        `BANK ${row[1]}`,
+        row[2]!,
+        '',
+        'Checking',
+        'Expense',
+        '',
+      ]);
+      const statement = statementOf(
+        'big.csv',
+        lines.map(() => 'Checking')
+      );
+      const preview = await run(api, expect, lines, { ...statement, dry_run: true });
+      expect(preview.join_pairs).toHaveLength(300);
+      const done = await run(api, expect, lines, {
+        ...statement,
+        importId: 'big-bank',
+        joins: (preview.join_pairs as Json[]).map((pair) => ({
+          row: pair.row,
+          transaction_id: pair.transaction_id,
+        })),
+      });
+      expect(done).toMatchObject({ imported: 0, joined: 300 });
+      const filled = await listTransactions(api, expect);
+      expect(filled).toHaveLength(300);
+      expect(filled.filter((row) => row.category_id === tickets)).toHaveLength(300);
+      expect((await api.stored(api.profile))['transaction sources']).toBe(600);
+      await undo(api, expect, 'big-bank');
+      expect((await api.stored(api.profile))['transaction sources']).toBe(300);
+      expect((await api.stored(api.profile))['transfer reviews']).toBe(0);
+      // Undone, every row has no category again.
+      const undone = await listTransactions(api, expect);
+      expect(undone.filter((row) => (row.category_id ?? null) === null)).toHaveLength(300);
+      // Joined again, and the import that brought the rows undone: each line gets a row of its own.
+      expect(
+        await run(api, expect, lines, { ...statement, importId: 'big-bank-2', joins: 'sure' })
+      ).toMatchObject({ imported: 0, joined: 300 });
+      await undo(api, expect, 'big-sheet');
+      const own = await listTransactions(api, expect);
+      expect(own).toHaveLength(300);
+      expect(own.filter((row) => String(row.description).startsWith('BANK Typed'))).toHaveLength(
+        300
+      );
+      expect(own.filter((row) => row.category_id === tickets)).toHaveLength(300);
+      expect((await api.stored(api.profile))['transaction sources']).toBe(300);
+      expect((await api.stored(api.profile))['transfer reviews']).toBe(0);
+      expectMoney(expect, await balanceOf(api, expect, checking), 10000 - 45150, 'Checking');
+    }
+  ),
 
   scenario(
     'clearing, deleting a profile or an account leaves no joined line behind',
@@ -1091,7 +1107,12 @@ export const joinAdded = [
       ).id;
       expect(restored.category_id).toBe(ticketsBack);
       const [line] = (await transaction(back, expect, restored.id)).joined_lines as Json[];
-      await separate(back, expect, restored.id, { source_id: line.source_id });
+      const apart = await separate(back, expect, restored.id, { source_id: line.source_id });
+      // The row it names is the line's own, under the category the line had.
+      expect(await transaction(back, expect, apart.separated_transaction_id)).toMatchObject({
+        description: 'CINESTAR 0042 ZAGREB',
+        category_id: ticketsBack,
+      });
       const separated = await transaction(back, expect, restored.id);
       expect([separated.category_id ?? null, separated.filed_by ?? null]).toEqual([null, null]);
       // Undoing a line's import after the restore gives its row's category back as well.

@@ -115,6 +115,31 @@ export function inListOrOne(values: readonly unknown[]): { sql: string; param: u
   return values.length === 1 ? { sql: '= ?', param: values[0] } : inList(values);
 }
 
+/** At most this many statements go in one D1 batch. */
+const STATEMENTS_PER_BATCH = 100;
+
+/**
+ * Statement groups in D1 batches, never splitting a group: a batch lands whole or not at all, so
+ * a group does too. The results come back in the order of the statements, so a caller can read
+ * the id each insert made, and whether a group landed.
+ */
+export async function batchInGroups(
+  DB: D1Database,
+  groups: ReadonlyArray<readonly D1PreparedStatement[]>
+): Promise<D1Result[]> {
+  const results: D1Result[] = [];
+  let batch: D1PreparedStatement[] = [];
+  for (const group of groups) {
+    if (batch.length > 0 && batch.length + group.length > STATEMENTS_PER_BATCH) {
+      results.push(...(await DB.batch(batch)));
+      batch = [];
+    }
+    batch.push(...group);
+  }
+  if (batch.length > 0) results.push(...(await DB.batch(batch)));
+  return results;
+}
+
 /**
  * True when the given account id exists and belongs to `profileId`. Used to
  * reject client-supplied account_id / transfer_account_id values that reference
