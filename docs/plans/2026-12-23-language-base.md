@@ -10,7 +10,8 @@ asks one function which language to use. The page answers with a signal, the Wor
 of the request it is answering (`AsyncLocalStorage`), so shared code reads its words the same way in
 both.
 
-**Spec:** [languages.md](languages.md), step 1. The layer comes from MercuryPitch's `src/lib/i18n`.
+**Spec:** [languages.md](languages.md), step 1. The layer comes from MercuryPitch's `src/lib/i18n`. How
+to use it: [docs/languages.md](../languages.md).
 
 ## Rules for every task
 
@@ -24,12 +25,24 @@ both.
 
 ## Changed from the spec, and why
 
-- **No key on a category.** A default category is recognised by its name in any language
-  (`shared/defaultCategories.ts` will list them), as an import rule already recognises the names it
-  gave before (`formerly`). That needs no change to anyone's data. It lands with the Croatian names.
+- **No key on a category.** A default category is recognised by its name in any language, as an import
+  rule already recognises the names it gave before (`formerly`). That needs no change to anyone's data.
+  It lands with the Croatian names.
 - **No `.in('hr')`.** The Worker runs the work inside a language (`inLanguage('hr', () => ...)`), which
   reaches shared code too.
 - **About 30 of the 110 sorts** compare names. The rest compare dates and codes, and stay.
+- **Dates were not in one place.** About fifteen more tables of month and weekday names were spread over
+  the pages. They are in `shared/dateFormat.ts` now.
+- **Nothing is chosen, or kept on the device, yet.** An address can ask for a language
+  (`?language=hr`, `?language=en-XA`) in every build but production's, until the page loads again. The
+  choice comes with its row in Settings, once Croatian is whole.
+- **`toFixed` stays where it is** until the text around it moves, and becomes `formatFixed` then.
+- **Every mail is in English** until the mails are translated, also a preview asked for by a page in
+  another language.
+
+English changed in three places, all only on a device that is not in American English: the sign before a
+price in the subscription catalog and in the two card makers ("US$" on a British one), and the numbers up
+the axis of the Tags chart. They followed the device, and match the amounts beside them now.
 
 ## Review focus
 
@@ -38,7 +51,7 @@ both.
    error, and nothing unknown is stored.
 3. Two requests in two languages at the same moment: each is answered in its own.
 4. A language's file that does not load, offline or after a deploy: the app opens, in English.
-5. A device that kept a language this build does not offer: English, and the choice is kept.
+5. A language in the address that this build does not offer: English.
 
 ## Tasks
 
@@ -51,77 +64,82 @@ Cyrillic), `worker/src/fonts/README.md` (how they were cut), `worker/src/trueTyp
 **Produces:** `readTrueType(bytes)`, the few members pdf-lib asks of a font, and
 `printable(text, font)`, the text with "?" for each run of characters the font lacks.
 
-- [ ] A report for "Kuća", "Čišćenje", "Đaci", "Ελλάδα", "☕ Kava" answers 200, and the PDF's text
-      layer reads them back ("? Kava"). Today: 500, "WinAnsi cannot encode".
+- [x] A report for "Kuća", "Čišćenje", "Đaci", "Ελλάδα", "☕ Kava" answers 200, and the PDF's text
+      layer reads them back ("? Kava"). Before: 500, "WinAnsi cannot encode".
 
 ### 2. The layer
 
-**Files:** create `shared/i18n/{languages,copy,testLanguage}.ts`; tests
+**Files:** create `shared/i18n/{languages,copy,testLanguage,testing}.ts`; tests
 `frontend/src/core/__tests__/i18n{Copy,Languages,TestLanguage}.test.ts`.
 
 **Produces:**
 
 - `languages.ts`: `LANGUAGES = ['en', 'hr']`, `TEST_LANGUAGE = 'en-XA'`, `Language`, `Translated`,
-  `AnyLanguage`, `LANGUAGE_NAMES`, `language()`, `readLanguageFrom(source): () => void` (returns the
-  undo), `languageOf(tags, offered)`, `intlTag(language)`.
-- `copy.ts`: `defineCopy`, `registerCatalog`, `plural`, `ordinal`, `select`, `Translation<T>`,
-  `loadLanguage(language)`, `whenCatalogsChange(run)`.
-- `testLanguage.ts`: `offerTestLanguage()`; until it is called `en-XA` reads as English.
+  `AnyLanguage`, `language()`, `readLanguageFrom(source): () => void` (returns the undo),
+  `languageOf(tags, offered)`, `intlTag(language)`.
+- `copy.ts`: `defineCopy`, `registerCatalog`, `plural`, `ordinal`, `select`, `Translation<T>`.
+- `testLanguage.ts`: `startTestLanguage()`; until it is called `en-XA` reads as English.
 
-- [ ] MercuryPitch's own tests of the layer, moved with it, pass without Solid.
-- [ ] A missing key, an extra key, a text where a plural belongs: typecheck fails.
+- [x] MercuryPitch's own tests of the layer, moved with it, pass without Solid.
+- [x] A missing key, an extra key, a text where a plural belongs: typecheck fails.
 
 ### 3. One place for formats
 
 **Files:** create `shared/i18n/format.ts`; change `shared/dateFormat.ts` and every file that spells
-`'en-US'` or `'en-GB'`; tests `i18nFormat.test.ts`, `dateFormat.test.ts`, the guard in
-`englishOnlyCopy.test.ts`.
+`'en-US'` or `'en-GB'`; tests `i18nFormat.test.ts`, `dateFormat.test.ts`, the guard
+`formatsInOnePlace.test.ts`.
 
-**Produces:** `formatNumber(value, options?)`, `formatMoney(amount, currency, options?)`,
-`currencyDigits(currency)`, `currencySymbol(currency)`, `formatList(items)`, `compareText(a, b)`.
+**Produces:** `formatNumber`, `formatInField`, `formatFixed`, `formatMoney`, `formatAmount`,
+`formatPercent`, `decimalMark`, `currencyDigits`, `currencySymbol`, `formatList`, `compareText`; in
+`dateFormat.ts` also `monthName`, `monthNames`, `weekdayName`.
 
-- [ ] In Croatian: `1.234,56 €`, `4. stu 2026.`, `4. studenoga 2026.`, `studeni 2026.`, "a, b i c",
+- [x] In Croatian: `1.234,56 €`, `4. stu 2026.`, `4. studenoga 2026.`, `studeni 2026.`, "a, b i c",
       and Č after C.
-- [ ] In English each is what the site wrote: money and numbers as en-US, lists as en-GB, and names
+- [x] In English each is what the site wrote: money and numbers as en-US, lists as en-GB, and names
       sorted as the device sorts them.
-- [ ] The guard fails on a language spelled out anywhere else.
+- [x] The guard fails on a language spelled out anywhere else.
 
 ### 4. The page's language
 
-**Files:** create `frontend/src/core/language.ts`; change `frontend/src/index.tsx`, `vite.config.ts`
-(`__LANGUAGES__`); test `language.test.ts`.
+**Files:** create `frontend/src/core/{language,translations}.ts`; change `frontend/src/index.tsx`; test
+`language.test.tsx`.
 
-**Produces:** `appLanguage()`, `chooseLanguage(language | 'device')`, `languageChoice()`,
-`startLanguage(): Promise<void>`, `offeredLanguages`. `<html lang>` follows. A dev, preview or test
-build also offers `en-XA`, opened with `?language=en-XA`; production has none of it.
+**Produces:** `startLanguage(): Promise<void> | undefined`, before the first screen, and
+`openLanguage(language)`. `<html lang>` follows. Every build but production's opens in the language its
+address asks for.
 
-- [ ] A production build holds no byte of the test language.
+- [x] A production build holds no text of the test language, only its name.
 
 ### 5. The API's language
 
-**Files:** create `worker/src/request-language.ts`, `worker/migrations/00NN_users_language.sql`; change
+**Files:** create `worker/src/request-language.ts`, `worker/migrations/0079_users_language.sql`; change
 `worker/src/index.ts`, `local-date.ts`, `frontend/src/core/apiFetch.ts`, `shared/settingsSchema.ts`;
 tests `worker/test/request-language.test.ts`, `apiFetch.test.ts`.
 
 **Produces:** `inLanguage(language, run)`, the `X-Language` header, `users.language`. The `language`
 setting nothing reads goes.
 
+- [x] Two requests at once are each answered in their own language, and production answers in English.
+- [x] Every mail is the same in every language.
+
 ### 6. The first texts
 
 `shared/settingsSchema.ts` (answered by both runtimes) and Settings, Appearance (drawn by the page).
 They show the way for every other part.
 
-- [ ] A refused setting asked for in the test language comes back in it, from the Worker and from
+- [x] A refused setting asked for in the test language comes back in it, from the Worker and from
       local-first.
-- [ ] Appearance in the test language has no word left outside the brackets.
+- [x] Appearance in the test language has no word left outside the brackets.
 
 ### 7. The checks
 
-**Files:** create `shared/i18n/{catalogRules,bannedWords,testing}.ts`, `scripts/english-diff.mjs`;
-tests `i18nCatalogs.test.ts`, `englishDiff.test.ts`.
+**Files:** create `shared/i18n/catalogRules.ts`, `frontend/scripts/i18n-english-diff.mjs` with its tests;
+tests `i18nCatalogRules.test.ts`, `i18nCatalogs.test.ts`, `textsReadLate.test.ts`,
+`i18nEnglishDiff.test.ts`.
 
-- [ ] Every messages file is held to its English: keys, placeholders, plural forms, _tvoj_ and _ti si_.
-- [ ] `node scripts/english-diff.mjs origin/main` says what a move changed in the English.
+- [x] Every messages file is held to its English: keys, placeholders, plural forms, _tvoj_ and _ti si_.
+- [x] No text is read while its file loads.
+- [x] `node frontend/scripts/i18n-english-diff.mjs origin/main` says what a move changed in the English.
 
 ### 8. Written down
 
@@ -130,6 +148,6 @@ the spec brought up to date, both changelogs.
 
 ### Then
 
-- [ ] Every page's text, on main and here, compared letter by letter with the example data.
-- [ ] Both unit suites, the typechecks, lint, the entry size, the browser tests CI runs.
-- [ ] One fresh reviewer over the whole branch.
+- [x] Every page's text, on main and here, compared letter by letter with the example data.
+- [x] Both unit suites, the typechecks, lint, the entry size, the browser tests CI runs.
+- [x] One fresh reviewer over the whole branch.

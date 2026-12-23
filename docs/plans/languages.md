@@ -1,35 +1,37 @@
 # Languages: English and Croatian first, more later
 
-Proposed on 23 December 2026. The rule in the first section is in the code; nothing else here is
-built yet.
+Proposed on 23 December 2026. Step 1, the base, is built: [how to write a text, a number or a date](../languages.md).
+No other language is offered yet.
 
 ## In short
 
 - **English everywhere until another language is complete.** `englishOnlyCopy.test.ts` holds it: it
   reads the app, the shared rules, the Worker, the data files and the changelog, and fails on a
-  Croatian or German word. A second test in it fails when a number follows the device's language.
+  Croatian or German word. `formatsInOnePlace.test.ts` fails on a number or a date that follows the
+  device's language.
 - **Croatian is the first language, and it is offered whole.** The switch appears in Settings on the
   day every screen has its Croatian and a native speaker has read it. A page half in each language is
   what we are getting rid of.
-- **The language layer exists.** MercuryPitch built one in December 2026
-  ([src/lib/i18n](https://github.com/mercurypitch/mercurypitch/tree/main/src/lib/i18n)), and 225 of
-  its 226 text files have their Spanish. It needs only Solid, so it can move here.
+- **The language layer comes from MercuryPitch,** which built it in December 2026
+  ([src/lib/i18n](https://github.com/mercurypitch/mercurypitch/tree/main/src/lib/i18n)) and has 225 of
+  its 226 text files in Spanish. Here it is `shared/i18n/`, for the page and the Worker.
 - **One set of texts serves the browser and the native app.** The native app is this frontend in a
   shell, so its languages come with it. Its own share is small: see [The native app](#the-native-app).
 
 ## Decisions for the owner
 
 **Decided:** in Croatian the app says _vi_, not _ti_. maff, 23 Dec 2026: "it can be Vi, for croatian
-yes, its fine!" What it means for a text is under [Croatian](#croatian).
+yes, its fine!" What it means for a text is under [Croatian](#croatian). And the base is built now,
+before the native shell, so that its texts start in the right place.
 
 Still open:
 
-| #   | Question                                                            | Proposal                                                                                                                                                                                                |
-| --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2   | Once Croatian is ready, does a Croatian phone open in it by itself? | Yes: "Same as this device" is the setting everybody starts with, and English is one press away.                                                                                                         |
-| 3   | When, beside the native app?                                        | Step 1 before the native shell is built, so its texts start in the right place. Croatian at the pace of normal work, and paused from the native app's feature freeze until the stores have approved it. |
-| 4   | What are Bills and Accounts called? Both are _računi_ in Croatian.  | Accounts: _Računi_. Bills: _Redovna plaćanja_. The other words to settle are [below](#words-to-settle-first).                                                                                           |
-| 5   | Are the legal pages and the about site's lessons translated too?    | After the app, as a step of their own. The legal pages need a lawyer's read.                                                                                                                            |
+| #   | Question                                                            | Proposal                                                                                                       |
+| --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 2   | Once Croatian is ready, does a Croatian phone open in it by itself? | Yes: "Same as this device" is the setting everybody starts with, and English is one press away.                |
+| 3   | When does the Croatian come, beside the native app?                 | At the pace of normal work, and paused from the native app's feature freeze until the stores have approved it. |
+| 4   | What are Bills and Accounts called? Both are _računi_ in Croatian.  | Accounts: _Računi_. Bills: _Redovna plaćanja_. The other words to settle are [below](#words-to-settle-first).  |
+| 5   | Are the legal pages and the about site's lessons translated too?    | After the app, as a step of their own. The legal pages need a lawyer's read.                                   |
 
 ## How much text there is
 
@@ -62,28 +64,25 @@ Reading 43,000 words takes a native speaker three to four hours, at 200 to 250 w
 
 Ready:
 
-- Dates are written in one place, `shared/dateFormat.ts`.
+- Every number, amount, date and list is written in one place, in the language of the moment
+  (`shared/i18n/format.ts`, `shared/dateFormat.ts`), and names are sorted there.
+- The Worker answers each request in the language it names, two at the same moment too.
 - Amounts can be typed either way: `core/typedNumber.ts` reads `1.234,56` and `1,234.56`.
-- The fonts of the app and of its own PDF reports have č, ć, đ, š and ž.
+- The fonts of the app, of its own PDF reports and of the API's have č, ć, đ, š and ž.
 - An expense category has a kind that does not depend on its name (`shared/guidance/kinds.ts`).
-- The device's time zone already goes with each request and is kept on the account
-  (`X-Time-Zone`, `users.time_zone`). The language can go the same way.
+- The language goes with each request and is kept on the account, as the time zone is (`X-Language`,
+  `users.language`).
 
 In the way:
 
-1. **52 places format a number, a date or a list with `'en-US'` or `'en-GB'` spelled out,** and 117
-   sorts name no language. In Croatian every Č comes after every C, not among them.
+1. **The texts themselves.** Moved so far: Settings, Appearance, and what the settings check says. The
+   numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
-3. **The checks' messages are answered by the Worker.** It serves people of several languages at the
-   same moment, so it cannot hold "the" language the way a page can.
-4. **The Worker's PDF report fails on č, ć and đ, today already.** It draws with Helvetica, which
-   lacks them, so a category called "Kuća" ends `GET /api/reports/monthly-pdf` in an error. The app's
-   own download is made in the browser and is not affected. Worth fixing before any of this.
-5. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
+3. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
    "fill in this field" bubble follow the browser's language, not the app's.
-6. **Quick entry knows English words only:** "yesterday", "salary".
-7. **`PUT /api/settings` takes a `language`** (en, de, fr or es) that nothing reads.
+4. **Quick entry knows English words only:** "yesterday", "salary".
+5. **Lists the API sorts by name** come in the order of the letters' codes, Č after Z.
 
 ## How it works
 
@@ -111,31 +110,31 @@ registerCatalog('i18n:entries.hr', {
   text at a time.
 - A language's files load when it is chosen, before the first screen is drawn. Someone who reads
   English downloads none of them, and the entry chunk keeps its 100 kB limit.
-- **One change to the layer:** its core moves to `shared/i18n/` without Solid, and asks a function
-  which language to use. The page gives it its signal. The Worker names the language of the request:
-  `ENTRIES.in('hr').title`.
+- **The layer asks a function which language to use.** The page gives it its signal. The Worker runs each
+  request inside its own language, so a check both of them use reads its words the same way in both.
 
 ### Choosing a language
+
+For step 5. Until then an address can ask for one (`?language=hr`), on the dev site and locally.
 
 - Settings, General, Appearance, a row under Theme: _Same as this device_, _English_, _Hrvatski_. It
   is not there while English is the only one.
 - It is kept on the device, like the theme, so sign-in and the first screen are right before any
-  request. Each request carries it (`X-Language`), and the account keeps it for the mails
-  (`users.language`).
-- It belongs to the person, not to the profile. The unused `language` setting goes.
+  request.
+- It belongs to the person, not to the profile.
 - `<html lang>` follows it, or a screen reader reads Croatian with an English voice.
 
 ### Numbers, dates and sorting
 
-One `format.ts` for all of them. In Croatian: `1.234,56 €`, `11,5 %`, `4. stu 2026.`, and a month
+In Croatian: `1.234,56 €`, `11,5 %`, `4. stu 2026.`, and a month
 that changes its form inside a date (`studeni 2026.`, but `4. studenoga 2026.`).
 
 ### What a person wrote is never translated
 
 - Names of accounts, categories and payees, and notes, stay as they are, also after a switch.
-- A new profile gets its default categories in the language it is made in. Each keeps a key beside
-  its name, and import rules and Auto-categorize go by the key. This and `users.language` are the
-  only changes to the database.
+- A new profile gets its default categories in the language it is made in. Import rules and
+  Auto-categorize know a default category by its name in any language, as they know the names it had
+  before. So `users.language` is the only change to the database.
 - Exports keep their English column names: Import reads them back.
 
 ### Stays English
@@ -197,29 +196,29 @@ works offline. What is left is outside the page:
 
 ## Order of work
 
-| Step | What                                                                                                                                            | Done when                                      |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 0    | English everywhere, and the test that keeps it                                                                                                  | This change                                    |
-| 1    | **The base.** The layer, `format.ts`, the test language, the checks. The PDF fix, category keys, `users.language`                               | Every page reads as before, letter for letter  |
-| 2    | **New work uses it.** A new screen, and every text of the native shell, starts in a messages file                                               | From step 1 on                                 |
-| 3    | **The English moves,** a part of the app at a time, in the order of the table above                                                             | The English diff of each pull request is empty |
-| 4    | **The words are settled,** then the Croatian follows, in the same order. It is on the dev site only                                             | No text of a part is missing                   |
-| 5    | **A native speaker reads it** on a phone, part by part. The switch appears                                                                      | Every part is read and corrected               |
-| 6    | Mails, then the about site and the legal pages                                                                                                  | Until then they stay in English                |
-| 7    | **More languages,** one at a time: words, texts, a reader. German is the likely next, as the guidance and the bank formats already know Germany |                                                |
+| Step | What                                                                                                                                                 | Done when                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 0    | English everywhere, and the test that keeps it                                                                                                       | This change                                    |
+| 1    | **The base,** built ([its steps](2026-12-23-language-base.md)). The layer, the formats, the test language, the checks, the PDF fix, `users.language` | Every page reads as before, letter for letter  |
+| 2    | **New work uses it.** A new screen, and every text of the native shell, starts in a messages file                                                    | From step 1 on                                 |
+| 3    | **The English moves,** a part of the app at a time, in the order of the table above                                                                  | The English diff of each pull request is empty |
+| 4    | **The words are settled,** then the Croatian follows, in the same order, the default categories with it. It is on the dev site only                  | No text of a part is missing                   |
+| 5    | **A native speaker reads it** on a phone, part by part. The switch appears                                                                           | Every part is read and corrected               |
+| 6    | Mails, then the about site and the legal pages                                                                                                       | Until then they stay in English                |
+| 7    | **More languages,** one at a time: words, texts, a reader. German is the likely next, as the guidance and the bank formats already know Germany      |                                                |
 
 Steps 3 and 4 are small pull requests, one part each. They touch every screen, so a long branch would
 collide with all other work.
 
 ## How we know it is right
 
-- **English diff.** A script compares the English before and after a move and lists what changed. It
-  comes with the layer.
+- **English diff.** `frontend/scripts/i18n-english-diff.mjs` compares the English before and after a move
+  and lists what changed.
 - **Catalog check.** Every language against the English: keys, placeholders, plural forms, banned
   words (in Croatian also _tvoj_ and _ti si_). A text whose English changed since is marked, and
   shows English until it is translated again.
 - **Test language.** Each moved screen is drawn in `en-XA`; a word without brackets has not moved.
 - **Entry size.** The build's own limit. English readers must not pay for a language.
-- **English-only test.** It stays, and leaves out the `.hr.ts` files.
+- **English-only test.** It stays, and leaves the `.hr.ts` files out.
 - **The tests there are.** They run in English and read English, so a move that changes a word fails
   them.
