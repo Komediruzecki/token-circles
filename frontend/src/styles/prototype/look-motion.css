@@ -213,6 +213,14 @@
     transform: translateX(calc(-36 * var(--s)));
   }
 }
+.tc-spin[data-late] {
+  animation: tc-late 160ms ease-out 600ms backwards;
+}
+@keyframes tc-late {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .tc-spin-strip {
     animation: none;

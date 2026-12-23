@@ -201,7 +201,7 @@ function PageLoading() {
         when={inLook() && !slow()}
         fallback={slow() ? 'Still loading this page.' : 'Loading...'}
       >
-        <TurningCoin size={36} label="Loading" />
+        <TurningCoin size={36} label="Loading" late />
       </Show>
     </div>
   )

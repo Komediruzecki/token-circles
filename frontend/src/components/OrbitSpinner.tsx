@@ -97,7 +97,16 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
     copy.setAttribute('aria-hidden', 'true')
     copy.removeAttribute('data-test-id')
     copy.style.pointerEvents = 'none'
+    // Another boot screen follows: it stands at the same place already, nothing to fade over.
+    const frames = document.querySelectorAll('[data-boot-frame]').length
+    if (frames > 1) return
+    // The copy carries on where the frame was. Its own fade-in would start again from nothing and
+    // bring the coin and the name back as a ghost, and the coin would turn from the start.
+    const turning = frame.querySelector('.tc-spin-strip')?.getAnimations()[0]
+    copy.querySelector<HTMLElement>('[data-boot-inner]')?.style.setProperty('animation', 'none')
     document.body.appendChild(copy)
+    const turned = copy.querySelector('.tc-spin-strip')?.getAnimations()[0]
+    if (turning && turned) turned.currentTime = turning.currentTime
     const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 200,
       easing: 'ease-out',
@@ -109,8 +118,8 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
     fade.finished.then(gone, gone)
   })
   return (
-    <div class={styles.boot} data-test-id={props.test} ref={frame}>
-      <div class={styles.bootInner}>
+    <div class={styles.boot} data-test-id={props.test} data-boot-frame="" ref={frame}>
+      <div class={styles.bootInner} data-boot-inner="">
         <span class={styles.bootBrand}>
           <LogoMark size={34} />
           <span class={styles.bootName}>Token Circles</span>
