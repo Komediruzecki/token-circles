@@ -28,7 +28,12 @@ import { rawOccurrencesOf } from '../../../../shared/transactionSources'
 import { apiPut, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
-import { profileRequestHeaders } from '../../core/apiProfileScope'
+import {
+  activeProfileId,
+  profileRequestHeaders,
+  rowProfileHeaders,
+} from '../../core/apiProfileScope'
+import { getProfiles } from '../../core/appStore'
 import {
   buildPersonalRulesSpec,
   checkBankImportRulesSpec,
@@ -711,7 +716,39 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     opts.initialTab ?? 'google-sheets'
   )
 
-  const profileHeaders = () => profileRequestHeaders('active')
+  // The profile work in progress is for: an import, a saved sheet's Sync, a sheet being added.
+  let workingFor: number | null = null
+  const profileHeaders = () =>
+    workingFor === null ? profileRequestHeaders('active') : rowProfileHeaders(workingFor)
+  /**
+   * Runs `work` for the profile it was started on, from its first request to its last, also when
+   * another profile opens before it is done. An import sends its line in History, the choices kept
+   * for its sheet and the budgets made from it after its rows, and a Sync reads its sheet before
+   * them: each named the profile open at that moment, so a switch filed them under the other one.
+   */
+  const forThisProfile = async <T>(work: (profileId: number) => Promise<T>): Promise<T> => {
+    const outer = workingFor
+    workingFor ??= activeProfileId()
+    try {
+      return await work(workingFor)
+    } finally {
+      workingFor = outer
+    }
+  }
+  /**
+   * The profile the running work is for, by name, once another one is open. The page it was started
+   * on went with it (core/openPages.ts), so a message says how it ended.
+   */
+  const leftBehind = (): string | null => {
+    if (workingFor === null || workingFor === activeProfileId()) return null
+    const id = workingFor
+    return getProfiles().find((profile) => profile.id === id)?.name ?? 'Another profile'
+  }
+  /** A message about the running work, headed with its profile once another one is open. */
+  const headed = (message: string): string => {
+    const name = leftBehind()
+    return name === null ? message : `${name}: ${message}`
+  }
 
   // Step state
   const [activeStep, setActiveStep] = createSignal<ImportStep>('upload')
@@ -3151,7 +3188,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   )
 
   // Import execution
-  const handleImport = async (mode: 'all' | 'selected') => {
+  const handleImport = (mode: 'all' | 'selected') => forThisProfile(() => runImport(mode))
+  const runImport = async (mode: 'all' | 'selected') => {
     setLoading(true)
     setError(null)
     setResultMessage(null)
@@ -3178,9 +3216,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         body: JSON.stringify({ ...importBody(sent, mode), importId: iid }),
       })
 
-      const data = await response.json().catch(() => null)
+      if (!response.ok) throw await apiErrorFrom(response)
 
-      if (!response.ok) throw new Error(data?.error || 'Import failed')
+      const data = await response.json().catch(() => null)
 
       // What this import of a sheet chose, for the next import of it (shared/importChoices.ts).
       if (activeImportTab() === 'google-sheets') await rememberChoices()
@@ -3189,7 +3227,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // row as imported before. The summary, and what History needs to undo it, were in that answer:
       // said to be missing (core/apiError.ts, isAnswerLost).
       if (data === null) {
-        toast(IMPORT_SUMMARY_LOST, 'warning')
+        toast(headed(IMPORT_SUMMARY_LOST), 'warning')
         if (opts.autoResetAfterImport !== false) resetForm()
         return
       }
@@ -3335,7 +3373,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           const bfData = await bf.json()
           if (bfData?.ok) {
             toast(
-              `Set budgets for ${bfData.months} month${bfData.months === 1 ? '' : 's'} from spending`,
+              headed(
+                `Set budgets for ${bfData.months} month${bfData.months === 1 ? '' : 's'} from spending`
+              ),
               'success'
             )
           }
@@ -3356,6 +3396,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         await loadBankAccounts()
       }
       const idOf = (name: string) => bankAccounts().find((a) => a.name === name)?.id ?? null
+
+      if (leftBehind() !== null) toast(headed(text), 'success')
 
       const unnamedLoans = unnamedLoansOf(data.issues, data.unnamed_loan_rows)
       opts.onImported?.({
@@ -3393,6 +3435,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // the preview under that card with Import selected and Import all live, for the same rows.
       if (opts.autoResetAfterImport !== false) resetForm()
     } catch (err) {
+      if (leftBehind() !== null) {
+        toast(headed(plainMessage(err, 'The import failed. Try again.')), 'error')
+      }
       setError(err instanceof Error ? err.message : 'Import failed')
     } finally {
       setLoading(false)
@@ -3574,6 +3619,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     resetBankRules,
     recalculateBankPreview,
     fetchGoogleSheet,
+    forThisProfile,
+    leftBehind,
+    headed,
 
     handleColumnMappingChange,
     handleCategoryTypeToggle,

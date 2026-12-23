@@ -105,6 +105,7 @@ async function heldSources(
 
 /** One replay group sent to the import executor, as the Import page would send its rows. */
 async function runGroup(
+  profileId: number,
   group: readonly ReplayItem[],
   dryRun: boolean,
   confirm: boolean,
@@ -138,7 +139,8 @@ async function runGroup(
       account_id: reading.defaultAccountId,
       dry_run: dryRun,
     },
-    { sourceIds: group.map((item) => item.source.id), confirm, check }
+    undefined,
+    { profileId, sourceIds: group.map((item) => item.source.id), confirm, check }
   )
   return { status: res.status, body: (await res.json()) as Row }
 }
@@ -170,7 +172,7 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
   // written, when a check that would move is not the person's own.
   if (request.check === 'move') {
     for (const group of groups) {
-      const preview = await runGroup(group, true, false, 'move')
+      const preview = await runGroup(pid, group, true, false, 'move')
       if (preview.status === 409 && preview.body.code === CHECK_NOT_YOURS) {
         return json(preview.body, 409)
       }
@@ -183,7 +185,7 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
     const changes: AnchorChange[] = []
     const asks: AnchorChange[] = []
     for (const group of groups) {
-      const preview = await runGroup(group, true, false, 'keep')
+      const preview = await runGroup(pid, group, true, false, 'keep')
       if (preview.status !== 200) continue
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []))
       asks.push(...((preview.body.check_asks as AnchorChange[] | undefined) ?? []))
@@ -199,7 +201,7 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
   const changes: AnchorChange[] = []
   const moves: AnchorMove[] = []
   for (const group of groups) {
-    const ran = await runGroup(group, request.dryRun, confirmed, request.check)
+    const ran = await runGroup(pid, group, request.dryRun, confirmed, request.check)
     if (ran.status === 409 && ran.body.code === NOT_WAITING) {
       // Another request ended their wait first: nothing of this group was written.
       for (const item of group) {

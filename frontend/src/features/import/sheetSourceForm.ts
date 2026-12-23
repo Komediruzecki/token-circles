@@ -58,55 +58,59 @@ export function createSheetSourceForm(options: {
   return createForm<SheetSourceValues, ImportSource | null>({
     initial: { url: '', label: '' },
     check: (values) => asFormFields(fieldErrorsOf(checkImportSourceCreate(sourceBody(values)))),
-    send: async (values) => {
-      // Read the sheet once, to remember its columns by header name: they survive the sheet's
-      // owner reordering them.
-      flow.resetForm()
-      flow.setActiveImportTab('google-sheets')
-      flow.setSheetUrl(values.url)
-      flow.setSelectedSheet('')
-      await flow.fetchGoogleSheet({ navigate: false, rethrow: true })
-      const headers = flow.currentHeaders()
-      const sheetName = flow.selectedSheet()
-      // The columns and types the last import of this sheet chose, read with it, or what a fresh
-      // import finds: the types it gives its values, as the card's Save sheet keeps the import's.
-      // With saved types the daily sync types the rows as Sync does, where a sheet saved with none
-      // keeps its amounts' signs (worker/src/import-sync.ts).
-      const remembered = flow.rememberedChoices()
-      const start = remembered
-        ? rememberedImport(remembered, headers, flow.currentRows(), flow.typeHints())
-        : null
-      const mapping = start?.mapping ?? autoDetectMapping(headers)
-      const categoryTypes = start
-        ? start.categoryTypes
-        : freshImportTypes(flow.currentRows(), mapping, flow.typeHints())
-      try {
-        const created = await createImportSource(
-          sourceBody(
-            { url: values.url.trim(), label: values.label.trim() || sheetName || 'Google Sheet' },
-            {
-              config: sheetName
-                ? { url: values.url.trim(), sheetName }
-                : { url: values.url.trim() },
-              mapping: mappingToHeaderNames(mapping, headers),
-              category_types: categoryTypes,
-            }
+    // Read and saved for the profile it was added on, also when another one opens in between.
+    send: (values) =>
+      flow.forThisProfile(async (profileId) => {
+        // Read the sheet once, to remember its columns by header name: they survive the sheet's
+        // owner reordering them.
+        flow.resetForm()
+        flow.setActiveImportTab('google-sheets')
+        flow.setSheetUrl(values.url)
+        flow.setSelectedSheet('')
+        await flow.fetchGoogleSheet({ navigate: false, rethrow: true })
+        const headers = flow.currentHeaders()
+        const sheetName = flow.selectedSheet()
+        // The columns and types the last import of this sheet chose, read with it, or what a fresh
+        // import finds: the types it gives its values, as the card's Save sheet keeps the import's.
+        // With saved types the daily sync types the rows as Sync does, where a sheet saved with
+        // none keeps its amounts' signs (worker/src/import-sync.ts).
+        const remembered = flow.rememberedChoices()
+        const start = remembered
+          ? rememberedImport(remembered, headers, flow.currentRows(), flow.typeHints())
+          : null
+        const mapping = start?.mapping ?? autoDetectMapping(headers)
+        const categoryTypes = start
+          ? start.categoryTypes
+          : freshImportTypes(flow.currentRows(), mapping, flow.typeHints())
+        try {
+          const created = await createImportSource(
+            sourceBody(
+              { url: values.url.trim(), label: values.label.trim() || sheetName || 'Google Sheet' },
+              {
+                config: sheetName
+                  ? { url: values.url.trim(), sheetName }
+                  : { url: values.url.trim() },
+                mapping: mappingToHeaderNames(mapping, headers),
+                category_types: categoryTypes,
+              }
+            ),
+            profileId
           )
-        )
-        // Saved with its answer lost and not found again (core/importSources.ts): said, not shown.
-        if (created === null) {
-          addToast(savedButNotShown('The sheet'), 'warning')
-          return null
+          // Saved with its answer lost and not found again (core/importSources.ts): said, not shown.
+          if (created === null) {
+            addToast(flow.headed(savedButNotShown('The sheet')), 'warning')
+            return null
+          }
+          const syncIt = flow.leftBehind() === null ? ' Sync it from here whenever you like.' : ''
+          addToast(flow.headed(`Saved "${created.label}".${syncIt}`), 'success')
+          return created
+        } catch (error) {
+          if (error instanceof ApiError) {
+            throw new ApiError(error.status, error.message, asFormFields(error.fields))
+          }
+          throw error
         }
-        addToast(`Saved "${created.label}". Sync it from here whenever you like.`, 'success')
-        return created
-      } catch (error) {
-        if (error instanceof ApiError) {
-          throw new ApiError(error.status, error.message, asFormFields(error.fields))
-        }
-        throw error
-      }
-    },
+      }),
     saved: (created) => {
       if (created !== null) options.onSaved(created)
     },

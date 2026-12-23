@@ -22,7 +22,7 @@ vi.mock('../../core/apiFetch', async (importOriginal) => {
     ...real,
     apiFetch: (url: string, init?: RequestInit) =>
       executeFails.on && url === '/api/import/execute'
-        ? Promise.resolve(new Response('{"error":"Example import failure"}', { status: 500 }))
+        ? Promise.resolve(Response.json({ error: 'Example import failure' }, { status: 500 }))
         : real.apiFetch(url, init),
   }
 })

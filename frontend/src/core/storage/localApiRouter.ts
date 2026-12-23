@@ -420,7 +420,9 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/budgets\/backfill-from-spending$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.budgetsBackfillFromSpending(ctx.body) }),
+    handler: dispatch({
+      POST: (ctx) => h.budgetsBackfillFromSpending(ctx.body, ctx.headers),
+    }),
   },
   {
     pattern: /^\/budgets\/(\d+)\/rollover$/,
@@ -895,21 +897,21 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/import\/execute$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.importExecute(ctx.body) }),
+    handler: dispatch({ POST: (ctx) => h.importExecute(ctx.body, ctx.headers) }),
   },
   {
     pattern: /^\/import-logs$/,
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: () => h.importLogsList(),
-      POST: (ctx) => h.importLogsCreate(ctx.body),
+      POST: (ctx) => h.importLogsCreate(ctx.body, ctx.headers),
     }),
   },
   {
     pattern: /^\/import-logs\/(\d+)$/,
     methods: ['DELETE'],
     handler: dispatch({
-      DELETE: (ctx) => h.importLogsDelete(ctx.params),
+      DELETE: (ctx) => h.importLogsDelete(ctx.params, ctx.headers),
     }),
   },
   {
