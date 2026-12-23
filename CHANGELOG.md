@@ -30,6 +30,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
+- **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%.
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.
 - **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
 - **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
