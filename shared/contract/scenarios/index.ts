@@ -37,6 +37,8 @@ import { loanCostScenarios, loanScenarios } from './loans';
 import { people } from './people';
 import { portfolio } from './portfolio';
 import { profiles } from './profiles';
+import { randomChecks } from './randomChecks';
+import { randomStatements } from './randomStatements';
 import { receipts } from './receipts';
 import { recurring } from './recurring';
 import { remembered } from './remembered';
@@ -72,6 +74,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   categories,
   checkedPeriod,
   waitingQuestion,
+  randomChecks,
   counterparties,
   dashboard,
   filedBy,
@@ -82,6 +85,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   housing,
   importChoices,
   joinAdded,
+  randomStatements,
   editedRows: editedRowsScenarios,
   imports,
   importReadings,

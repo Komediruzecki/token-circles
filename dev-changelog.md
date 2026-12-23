@@ -1986,6 +1986,23 @@ at a time, and the next import filing by Always.
 - Checked with every shared scenario on each of 800 days from 23 December 2026 (local-first, noon in
   UTC), and on 200 days at three minutes past and five to midnight.
 
+### Random lives of payments, statements and balance checks
+
+- `shared/contract/scenarios/randomChecks.ts` and `randomStatements.ts` run in both runtimes with the
+  other scenarios. Each life is a seed: steps in random order, compared after each one with a count
+  the test keeps itself, in cents (`shared/contract/dice.ts` is the seeded chance).
+- Checks: two accounts, typed and statement checks, some off by a little; rows wait and are imported
+  with the check moved or kept, or skipped; today's balance is typed in between. Balances, every
+  check with its difference, the rows in the app and the rows that wait must equal the count.
+- Statements: payments typed by hand before or after three overlapping statements, imported with the
+  sure pairs, the chosen ones or none; lines separated, rows deleted, imports undone. Every bank line
+  is in the app once, a typed row holds one line at most and reads as typed, a deleted line stays
+  away.
+- 12 and 10 lives run in CI (13 s on the Worker, 1 s in local-first). To look further, raise `LIVES`
+  in either file: 1,500 lives of the first and 700 of the second passed in local-first. Letting one
+  typed row take two lines, forgetting deleted or joined lines, or moving only the first check each
+  fails at least one of the 22.
+
 ### CI: the browser tests in ten shards, without Ubuntu's fonts
 
 - **Ten shards, not six** (`.github/workflows/e2e.yml`). Shard 2 of 6 took 22 to 25 minutes on four
