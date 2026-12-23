@@ -44,15 +44,10 @@ describe('storage-mode migration uses the complete backup contract', () => {
       { id: 11, name: 'Home', created_at: '2026-01-01', updated_at: '2026-01-01' },
       { id: 22, name: 'Joint', created_at: '2026-01-02', updated_at: '2026-01-02' },
     ]
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // The Worker's backup holds every profile the account owns, whichever is open.
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (path === '/api/profiles') return Response.json(profiles)
-      if (path === '/api/export') {
-        const headers = new Headers(init?.headers)
-        expect(headers.get('X-Profile-Id')).toBe('11')
-        expect(headers.get('X-Profile-Ids')).toBe('[11,22]')
-        return Response.json(emptyBackup(profiles))
-      }
+      if (path === '/api/export') return Response.json(emptyBackup(profiles))
       throw new Error(`Unexpected request: ${path}`)
     })
     globalThis.fetch = fetchMock as typeof fetch

@@ -91,10 +91,7 @@ describe('after moving between this browser and the cloud', () => {
   it('opens the profile that was open, on the way in and on the way out', async () => {
     setStorageMode('self-hosted')
     localStorage.setItem('currentProfileId', '42')
-    workerAnswering(
-      { profile_ids: [71, 72] },
-      { '/api/profiles': file.profiles, '/api/export': file }
-    )
+    workerAnswering({ profile_ids: [71, 72] }, { '/api/export': file })
     await expect(migrateData('serverless')).resolves.toEqual({ success: true })
     const stored = (await (await getDB()).getAll('profiles')) as { id: number; name: string }[]
     expect(opened().open).toBe(stored.find((p) => p.name === 'Lake house')!.id)

@@ -72,6 +72,9 @@ export interface StorageAdapter {
   clearAllData(): Promise<void>
 }
 
+/** What a backup is taken from and restored to: this browser, or the signed-in account. */
+export type BackupAdapter = Pick<StorageAdapter, 'exportData' | 'importData'>
+
 export interface TransactionFilters {
   date_from?: string
   date_to?: string
