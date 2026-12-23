@@ -131,6 +131,17 @@ export function evaluationFailure(): string | null {
 }
 
 /**
+ * Whether the streak and the badges on screen were worked out: `waiting` until the first
+ * evaluation lands, `failed` when every one so far failed. Badges from before (another profile,
+ * while the switch's evaluation runs) count as worked out: they stay until the new ones are in.
+ * A profile shared as totals only has none to work out.
+ */
+export function badgesRead(): 'waiting' | 'failed' | 'ready' {
+  if (state.snapshot() !== null || activeIsTotalsOnly()) return 'ready'
+  return evaluationFailure() === null ? 'waiting' : 'failed'
+}
+
+/**
  * Where a profile's badge record is stored.
  *
  * The Worker's settings table is keyed by (key, profile_id), so there the plain key is already per

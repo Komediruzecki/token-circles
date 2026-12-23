@@ -12,6 +12,7 @@
  * preview, dedup and the execute path are the same code the Import page uses.
  */
 import { createSignal, For, Show } from 'solid-js'
+import { FigureBar } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { useAppState } from '../../core/appStore'
@@ -27,6 +28,7 @@ import { createImportFlow } from './importFlow'
 import { ImportPreviewModal } from './ImportPreviewModal'
 import { createSheetSourceForm } from './sheetSourceForm'
 import type { ImportCheckReason } from '../../../../shared/importChoices'
+import type { ReadState } from '../../components/Figure'
 import type { ImportSource } from '../../core/importSources'
 import type { ImportSummary } from './importFlow'
 
@@ -56,6 +58,8 @@ export function ConnectedSources(props: {
   onRead?: (count: number) => void
 }) {
   const [sources, setSources] = createSignal<ImportSource[]>([])
+  /** The saved sheets' read: "No saved sheets yet" waits for an answer that says so. */
+  const [sourcesRead, setSourcesRead] = createSignal<ReadState>('waiting')
   const [showAdd, setShowAdd] = createSignal(false)
   const [busy, setBusy] = createSignal<{ id: number; action: 'sync' | 'preview' } | null>(null)
   const [previewOpen, setPreviewOpen] = createSignal(false)
@@ -104,8 +108,16 @@ export function ConnectedSources(props: {
   )
 
   async function refresh() {
-    const list = await listImportSources()
+    let list: ImportSource[]
+    try {
+      list = await listImportSources()
+    } catch {
+      // The list from before stays; without one, neither rows nor "No saved sheets yet".
+      if (sourcesRead() !== 'ready') setSourcesRead('failed')
+      return
+    }
     setSources(list)
+    setSourcesRead('ready')
     props.onRead?.(list.length)
   }
 
@@ -362,10 +374,12 @@ export function ConnectedSources(props: {
       <Show
         when={sources().length > 0}
         fallback={
-          <Show when={!showAdd()}>
+          <Show when={!showAdd() && sourcesRead() !== 'failed'}>
             <div class={styles.list}>
               <div class={styles.empty}>
-                No saved sheets yet. Add a Google Sheets link to sync it with one click.
+                <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
+                  No saved sheets yet. Add a Google Sheets link to sync it with one click.
+                </Show>
               </div>
             </div>
           </Show>

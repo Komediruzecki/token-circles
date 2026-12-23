@@ -18,6 +18,7 @@ vi.mock('../../../core/achievementsStore', async (importOriginal) => {
     ...actual,
     // Worked out: the cards show what it earned.
     snapshot: () => ({}),
+    badgesRead: () => 'ready' as const,
     unlocks: () => mockUnlocks(),
     streak: () => mockStreak(),
   }

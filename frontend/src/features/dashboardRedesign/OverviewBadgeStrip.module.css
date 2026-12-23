@@ -148,6 +148,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A badge's place while the badges are worked out: the shape of .badgeBtn, a 48 px disc over its
+   name and month (Figure.tsx). */
+.badgeSlot {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 96px;
+  padding: 6px 4px;
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
 .emptyText {
   flex: 1 1 auto;
   font-size: 13px;
@@ -229,6 +243,10 @@
   .shelf,
   .emptyText {
     grid-area: shelf;
+  }
+
+  .badgeSlot:nth-child(n + 3) {
+    display: none;
   }
 
   .badgeLabel,

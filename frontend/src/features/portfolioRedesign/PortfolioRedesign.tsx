@@ -13,6 +13,7 @@
  */
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
+import { Figure, FigureLine, readState } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
@@ -64,6 +65,9 @@ export default function PortfolioRedesign() {
   const [summary, setSummary] = createSignal<PortfolioSummary | null>(null)
   const [initialLoad, setInitialLoad] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** Whether the holdings were read once: the strip waits for that, a failure is a dash. */
+  const [holdingsRead, setHoldingsRead] = createSignal(false)
+  const figures = () => readState({ answered: holdingsRead(), failed: loadError() !== null })
   const [priceLoading, setPriceLoading] = createSignal(false)
   const [prices, setPrices] = createSignal<Record<string, LiveQuote>>({})
   const [lastQuoteTime, setLastQuoteTime] = createSignal<string | null>(null)
@@ -87,6 +91,7 @@ export default function PortfolioRedesign() {
       if (seq !== loadSeq) return
       setHoldings(Array.isArray(holdingsRes) ? holdingsRes : [])
       setSummary(summaryRes)
+      setHoldingsRead(true)
     } catch (err) {
       if (seq !== loadSeq) return
       setLoadError(plainMessage(err, "Couldn't load your portfolio. Try again."))
@@ -385,6 +390,7 @@ export default function PortfolioRedesign() {
         <section
           class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.portfolioKpiStrip}`}
           aria-label="Portfolio summary"
+          aria-busy={figures() === 'waiting' ? 'true' : undefined}
           data-test-id="portfolio-summary"
         >
           <div
@@ -393,21 +399,23 @@ export default function PortfolioRedesign() {
           >
             <span class={shell.kpiLabel}>Portfolio value</span>
             <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
-              {wholePortfolioMoney(totals().totalValue)}
+              <Figure state={figures()}>{wholePortfolioMoney(totals().totalValue)}</Figure>
             </span>
             <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-              {holdings().length} {holdings().length === 1 ? 'holding' : 'holdings'}
-              <Show when={distinctClassCount() > 0}>
-                {' · '}
-                {distinctClassCount()} {distinctClassCount() === 1 ? 'class' : 'classes'}
-              </Show>
+              <FigureLine state={figures()}>
+                {holdings().length} {holdings().length === 1 ? 'holding' : 'holdings'}
+                <Show when={distinctClassCount() > 0}>
+                  {' · '}
+                  {distinctClassCount()} {distinctClassCount() === 1 ? 'class' : 'classes'}
+                </Show>
+              </FigureLine>
             </span>
           </div>
 
           <div class={`${shell.kpiCell} ${styles.portfolioKpiCell}`} data-test-id="kpi-cost-basis">
             <span class={shell.kpiLabel}>Cost basis</span>
             <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
-              {wholePortfolioMoney(totals().totalCostBasis)}
+              <Figure state={figures()}>{wholePortfolioMoney(totals().totalCostBasis)}</Figure>
             </span>
             <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>Invested capital</span>
           </div>
@@ -424,7 +432,7 @@ export default function PortfolioRedesign() {
                 [shell.kpiExpense]: totals().totalGain < 0,
               }}
             >
-              {signedWholeMoney(totals().totalGain)}
+              <Figure state={figures()}>{signedWholeMoney(totals().totalGain)}</Figure>
             </span>
             <span
               class={`${shell.kpiSub} ${styles.kpiSubHide}`}
@@ -433,7 +441,9 @@ export default function PortfolioRedesign() {
                 [styles.toneExpense]: totals().totalGain < 0,
               }}
             >
-              {formatSignedPct(totals().totalGainPercent)} unrealized
+              <FigureLine state={figures()}>
+                {formatSignedPct(totals().totalGainPercent)} unrealized
+              </FigureLine>
             </span>
           </div>
 
@@ -444,7 +454,9 @@ export default function PortfolioRedesign() {
               fallback={
                 <>
                   <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
-                    {holdings().length} {holdings().length === 1 ? 'position' : 'positions'}
+                    <Figure state={figures()} chars={6}>
+                      {holdings().length} {holdings().length === 1 ? 'position' : 'positions'}
+                    </Figure>
                   </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
                     Refresh for live quotes
@@ -481,29 +493,31 @@ export default function PortfolioRedesign() {
           <Show
             when={holdings().length > 0}
             fallback={
-              <section
-                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
-                data-test-id="portfolio-empty"
-                data-tour="portfolio-holdings"
-                data-tour-empty="true"
-              >
-                <h2 class={shell.emptyTitle}>No holdings yet</h2>
-                <p class={shell.emptyCopy}>
-                  Add your first stock, ETF, bond, or commodity holding to track cost basis, live
-                  prices, and allocation.
-                </p>
-                <Writable>
-                  <button
-                    type="button"
-                    class={shell.btnPrimary}
-                    onClick={() => {
-                      holdingForm.openNew()
-                    }}
-                  >
-                    Add holding
-                  </button>
-                </Writable>
-              </section>
+              <Show when={holdingsRead()}>
+                <section
+                  class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                  data-test-id="portfolio-empty"
+                  data-tour="portfolio-holdings"
+                  data-tour-empty="true"
+                >
+                  <h2 class={shell.emptyTitle}>No holdings yet</h2>
+                  <p class={shell.emptyCopy}>
+                    Add your first stock, ETF, bond, or commodity holding to track cost basis, live
+                    prices, and allocation.
+                  </p>
+                  <Writable>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      onClick={() => {
+                        holdingForm.openNew()
+                      }}
+                    >
+                      Add holding
+                    </button>
+                  </Writable>
+                </section>
+              </Show>
             }
           >
             {/* Left: Holdings Table (Desktop) / Compact Cards (Mobile) */}

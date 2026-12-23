@@ -43,6 +43,7 @@ import {
 } from '../../../../shared/transactionPage'
 import AutoCategorizeModal from '../../components/AutoCategorizeModal'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import { Figure, FigureLine, readState } from '../../components/Figure'
 import { createForm } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import MultiSelectDropdown from '../../components/MultiSelectDropdown'
@@ -1465,6 +1466,12 @@ export default function TransactionsRedesign() {
   // summary object for every page would rebuild them and drop the focus from the pill just chosen.
   const uncategorizedInPeriodCount = createMemo(() => summary()?.uncategorised ?? 0)
   const metrics = createMemo(() => summaryMetrics(summary()))
+  /** The strip's figures: bars until the first page answers, a dash when it failed. */
+  const figures = () =>
+    readState({
+      answered: summary() !== null || listPhase() === 'ready',
+      failed: listPhase() === 'failed',
+    })
 
   // ---- The list as the virtual window places it (virtualWindow.ts) ----
   const [listEl, setListEl] = createSignal<HTMLElement>()
@@ -3363,26 +3370,35 @@ export default function TransactionsRedesign() {
       <section
         class={styles.kpiWrap}
         aria-label="Period summary"
+        aria-busy={figures() === 'waiting' ? 'true' : undefined}
         data-test-id="transactions-summary"
       >
         <div class={`${styles.kpiGrid} ${shell.kpiFlow}`}>
           <div class={styles.kpiCell} data-test-id="tx-kpi-income">
             <span class={styles.kpiLabel}>Income</span>
             <span class={`${styles.kpiValue} ${styles.toneIncome}`}>
-              +{formatCurrency(metrics().income, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                +{formatCurrency(metrics().income, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().incomeCount} {metrics().incomeCount === 1 ? 'entry' : 'entries'}
+              <FigureLine state={figures()}>
+                {metrics().incomeCount} {metrics().incomeCount === 1 ? 'entry' : 'entries'}
+              </FigureLine>
             </span>
           </div>
 
           <div class={styles.kpiCell} data-test-id="tx-kpi-expenses">
             <span class={styles.kpiLabel}>Expenses</span>
             <span class={`${styles.kpiValue} ${styles.toneExpense}`}>
-              -{formatCurrency(metrics().expenses, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                -{formatCurrency(metrics().expenses, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().expenseCount} {metrics().expenseCount === 1 ? 'entry' : 'entries'}
+              <FigureLine state={figures()}>
+                {metrics().expenseCount} {metrics().expenseCount === 1 ? 'entry' : 'entries'}
+              </FigureLine>
             </span>
           </div>
 
@@ -3395,24 +3411,34 @@ export default function TransactionsRedesign() {
                 [styles.toneExpense]: metrics().net < 0,
               }}
             >
-              {formatSignedMoney(metrics().net, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                {formatSignedMoney(metrics().net, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().savingsRatePct !== null
-                ? metrics().net >= 0
-                  ? `${metrics().savingsRatePct}% saved`
-                  : 'Net outflow'
-                : periodLabel()}
+              <FigureLine state={figures()}>
+                {metrics().savingsRatePct !== null
+                  ? metrics().net >= 0
+                    ? `${metrics().savingsRatePct}% saved`
+                    : 'Net outflow'
+                  : periodLabel()}
+              </FigureLine>
             </span>
           </div>
 
           <div class={styles.kpiCell} data-test-id="tx-kpi-entries">
             <span class={styles.kpiLabel}>Entries</span>
-            <span class={styles.kpiValue}>{metrics().count}</span>
+            <span class={styles.kpiValue}>
+              <Figure state={figures()} chars={4}>
+                {metrics().count}
+              </Figure>
+            </span>
             <Show
               when={uncategorizedInPeriodCount() > 0}
               fallback={
-                <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>{periodLabel()}</span>
+                <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
+                  <FigureLine state={figures()}>{periodLabel()}</FigureLine>
+                </span>
               }
             >
               <button

@@ -3,6 +3,7 @@
  */
 import { Show } from 'solid-js'
 import BillingPlans from '../../components/BillingPlans'
+import { Figure } from '../../components/Figure'
 import { ResendVerification } from '../../components/ResendVerification'
 import TokenOrbitLink from '../../components/TokenOrbitLink'
 import styles from '../SettingsPage.module.css'
@@ -13,6 +14,8 @@ export function BillingView(props: { state: SettingsState }) {
   const {
     billing,
     billingStatusLine,
+    billingConfirming,
+    billingRead,
     canManageBilling,
     billingBusyKey,
     choosePlan,
@@ -26,8 +29,12 @@ export function BillingView(props: { state: SettingsState }) {
         <CardHead icon={<IconBilling />} title="Your plan" />
         <p
           style={`margin: 0 0 ${canManageBilling() ? '10px' : '16px'}; font-size: 13px; color: ${billingStatusLine().color};`}
+          data-test-id="settings-billing-status"
         >
-          {billingStatusLine().text}
+          {/* Waiting on a checkout says so; anything else waits for the status read. */}
+          <Figure state={billingConfirming() ? 'ready' : billingRead()} chars={24}>
+            {billingStatusLine().text}
+          </Figure>
         </p>
         {/* The portal is where cancelling, switching plan and replacing a card all live,
             and until now the only way to it was a button on one card in the grid below —
@@ -73,6 +80,7 @@ export function BillingView(props: { state: SettingsState }) {
           configured={() => billing()?.configured ?? false}
           availablePlans={() => billing()?.availablePlans ?? []}
           comped={() => billing()?.status === 'comped'}
+          status={billingRead}
           currentInterval={() => billing()?.interval}
           upgradeBlockedReason={() =>
             billing()?.email_verification_required === true

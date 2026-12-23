@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { FigureBar } from '../../components/Figure'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
 import styles from './DashboardCard.module.css'
@@ -14,6 +15,8 @@ export interface DashboardCardProps {
    * budget". Not an explanation or an instruction: an explanation goes in `info`.
    */
   sentence?: string
+  /** The sentence's figures are not read yet: a bar stands in its line until they are. */
+  sentenceWaiting?: boolean
   /** How the card's figure is worked out, in an info popover beside the title. */
   info?: string
   /** The popover trigger's name, such as "About Streak". Defaults to "About" plus the title. */
@@ -113,7 +116,7 @@ function CardFrame(props: DashboardCardProps) {
                   testId={props.infoTestId}
                   // The card's padding is free above the title, and the header's 12 px gap below
                   // it unless a sentence sits 4 px under it.
-                  overhang={!(props.sentence && !props.error)}
+                  overhang={!((props.sentence || props.sentenceWaiting) && !props.error)}
                 />
               )}
             </Show>
@@ -123,6 +126,11 @@ function CardFrame(props: DashboardCardProps) {
               not so ("No recurring charges due"). */}
           <Show when={props.sentence && !props.error}>
             <p class={styles.sentence}>{props.sentence}</p>
+          </Show>
+          <Show when={!props.sentence && props.sentenceWaiting && !props.error}>
+            <p class={styles.sentence}>
+              <FigureBar chars={30} />
+            </p>
           </Show>
         </div>
         <Show when={props.headerAction}>

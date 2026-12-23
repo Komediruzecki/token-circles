@@ -18,6 +18,7 @@ import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
 import { isHousingLoanName } from '../../../../shared/netWorth'
+import { Figure, FigureLine, readState } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
@@ -140,6 +141,9 @@ export default function AccountsRedesign() {
   const [waiting, setWaiting] = createSignal<CheckedPeriodList | null>(null)
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** Whether the accounts were read once: the strip's figures wait for that, a failure is a dash. */
+  const [accountsRead, setAccountsRead] = createSignal(false)
+  const figures = () => readState({ answered: accountsRead(), failed: loadError() !== null })
 
   const [filter, setFilter] = createSignal<AccountFilter>('all')
   const [searchQuery, setSearchQuery] = createSignal('')
@@ -195,6 +199,7 @@ export default function AccountsRedesign() {
       if (seq !== loadSeq) return
       const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions ?? txRes?.rows ?? [])
       setAccounts(Array.isArray(accountsRes) ? accountsRes : [])
+      setAccountsRead(true)
       setTransactions(Array.isArray(txList) ? txList : [])
       setProfiles(Array.isArray(profilesRes) ? profilesRes : [])
       setBalanceChecks(Array.isArray(checksRes?.checks) ? checksRes.checks : [])
@@ -904,6 +909,7 @@ export default function AccountsRedesign() {
                 <section
                   class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.accountsKpiStrip}`}
                   aria-label="Account summary"
+                  aria-busy={figures() === 'waiting' ? 'true' : undefined}
                   data-test-id="accounts-summary"
                   data-tour="accounts-summary"
                 >
@@ -916,11 +922,13 @@ export default function AccountsRedesign() {
                       class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
                       data-test-id="summary-balance-value"
                     >
-                      {wholeMoney(totalBalance())}
+                      <Figure state={figures()}>{wholeMoney(totalBalance())}</Figure>
                     </span>
                     <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                      {moneyList().length}{' '}
-                      {moneyList().length === 1 ? 'active account' : 'active accounts'}
+                      <FigureLine state={figures()}>
+                        {moneyList().length}{' '}
+                        {moneyList().length === 1 ? 'active account' : 'active accounts'}
+                      </FigureLine>
                     </span>
                   </div>
 
@@ -930,11 +938,13 @@ export default function AccountsRedesign() {
                   >
                     <span class={shell.kpiLabel}>Cash & checking</span>
                     <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                      {wholeMoney(cashTotal())}
+                      <Figure state={figures()}>{wholeMoney(cashTotal())}</Figure>
                     </span>
                     <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                      {cashAccounts().length}{' '}
-                      {cashAccounts().length === 1 ? 'liquid account' : 'liquid accounts'}
+                      <FigureLine state={figures()}>
+                        {cashAccounts().length}{' '}
+                        {cashAccounts().length === 1 ? 'liquid account' : 'liquid accounts'}
+                      </FigureLine>
                     </span>
                   </div>
 
@@ -944,13 +954,15 @@ export default function AccountsRedesign() {
                   >
                     <span class={shell.kpiLabel}>Savings & invest</span>
                     <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                      {wholeMoney(savingsInvestTotal())}
+                      <Figure state={figures()}>{wholeMoney(savingsInvestTotal())}</Figure>
                     </span>
                     <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                      {savingsInvestAccounts().length}{' '}
-                      {savingsInvestAccounts().length === 1
-                        ? 'long-term account'
-                        : 'long-term accounts'}
+                      <FigureLine state={figures()}>
+                        {savingsInvestAccounts().length}{' '}
+                        {savingsInvestAccounts().length === 1
+                          ? 'long-term account'
+                          : 'long-term accounts'}
+                      </FigureLine>
                     </span>
                   </div>
 
@@ -963,10 +975,10 @@ export default function AccountsRedesign() {
                       class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
                       classList={{ [shell.kpiExpense]: debtTotal() < 0 }}
                     >
-                      {wholeMoney(debtTotal())}
+                      <Figure state={figures()}>{wholeMoney(debtTotal())}</Figure>
                     </span>
                     <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                      {creditUtilizationSub()}
+                      <FigureLine state={figures()}>{creditUtilizationSub()}</FigureLine>
                     </span>
                   </div>
                 </section>
@@ -977,6 +989,7 @@ export default function AccountsRedesign() {
             <section
               class={`${shell.kpiStrip} ${shell.c12} ${styles.accountsKpiStrip} ${styles.worthStrip}`}
               aria-label="Account summary"
+              aria-busy={figures() === 'waiting' ? 'true' : undefined}
               data-test-id="accounts-summary"
               data-tour="accounts-summary"
             >
@@ -986,7 +999,9 @@ export default function AccountsRedesign() {
               >
                 <span class={shell.kpiLabel}>Net worth</span>
                 <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                  {wholeMoney(worth()?.totalNetWorth ?? totalBalance())}
+                  <Figure state={figures()}>
+                    {wholeMoney(worth()?.totalNetWorth ?? totalBalance())}
+                  </Figure>
                 </span>
               </div>
               <div
@@ -995,7 +1010,7 @@ export default function AccountsRedesign() {
               >
                 <span class={shell.kpiLabel}>Cash & checking</span>
                 <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                  {wholeMoney(cashTotal() + otherMoney())}
+                  <Figure state={figures()}>{wholeMoney(cashTotal() + otherMoney())}</Figure>
                 </span>
               </div>
               <div
@@ -1004,7 +1019,7 @@ export default function AccountsRedesign() {
               >
                 <span class={shell.kpiLabel}>Savings & invest</span>
                 <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                  {wholeMoney(savingsInvestTotal())}
+                  <Figure state={figures()}>{wholeMoney(savingsInvestTotal())}</Figure>
                 </span>
               </div>
               <div
@@ -1013,7 +1028,7 @@ export default function AccountsRedesign() {
               >
                 <span class={shell.kpiLabel}>Property</span>
                 <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                  {wholeMoney(worth()?.property ?? 0)}
+                  <Figure state={figures()}>{wholeMoney(worth()?.property ?? 0)}</Figure>
                 </span>
               </div>
               <div
@@ -1025,7 +1040,9 @@ export default function AccountsRedesign() {
                   class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
                   classList={{ [shell.kpiExpense]: owedTotal() < 0 }}
                 >
-                  {owedTotal() < 0 ? owedWhole(-owedTotal()) : wholeMoney(owedTotal())}
+                  <Figure state={figures()}>
+                    {owedTotal() < 0 ? owedWhole(-owedTotal()) : wholeMoney(owedTotal())}
+                  </Figure>
                 </span>
               </div>
             </section>
@@ -1046,29 +1063,31 @@ export default function AccountsRedesign() {
             <Show
               when={accounts().length > 0}
               fallback={
-                <section
-                  class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
-                  data-test-id="accounts-empty"
-                  data-tour="accounts-list"
-                  data-tour-empty="true"
-                >
-                  <h2 class={shell.emptyTitle}>No accounts yet</h2>
-                  <p class={shell.emptyCopy}>
-                    Add your first checking, savings, investment, cash, or credit account to map
-                    your balances and track history.
-                  </p>
-                  <Writable>
-                    <button
-                      type="button"
-                      class={shell.btnPrimary}
-                      onClick={() => {
-                        openAccountModal(null)
-                      }}
-                    >
-                      Add account
-                    </button>
-                  </Writable>
-                </section>
+                <Show when={accountsRead()}>
+                  <section
+                    class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                    data-test-id="accounts-empty"
+                    data-tour="accounts-list"
+                    data-tour-empty="true"
+                  >
+                    <h2 class={shell.emptyTitle}>No accounts yet</h2>
+                    <p class={shell.emptyCopy}>
+                      Add your first checking, savings, investment, cash, or credit account to map
+                      your balances and track history.
+                    </p>
+                    <Writable>
+                      <button
+                        type="button"
+                        class={shell.btnPrimary}
+                        onClick={() => {
+                          openAccountModal(null)
+                        }}
+                      >
+                        Add account
+                      </button>
+                    </Writable>
+                  </section>
+                </Show>
               }
             >
               {/* Flat Whole-Unit Account Circles (c5) */}

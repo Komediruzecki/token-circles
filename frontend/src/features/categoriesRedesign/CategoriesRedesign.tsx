@@ -197,6 +197,8 @@ export default function CategoriesRedesign() {
   >({})
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** Whether the categories were read once: a tab's count is left out until it is known. */
+  const [categoriesRead, setCategoriesRead] = createSignal(false)
   const [filterType, setFilterType] = createSignal<CategoryFilter>('expense')
   const [searchQuery, setSearchQuery] = createSignal('')
 
@@ -220,6 +222,7 @@ export default function CategoriesRedesign() {
       ])
       if (seq !== loadSeq) return
       setCategories(Array.isArray(allRes) ? allRes : [])
+      setCategoriesRead(true)
 
       const rawList = (budgetsRes?.allocations || budgetsRes?.categories || []) as Array<
         ZeroBasedAllocation & { allocated?: number; amount?: number; spent?: number }
@@ -497,7 +500,8 @@ export default function CategoriesRedesign() {
                         handleTabKeyDown(e, index())
                       }}
                     >
-                      {item.label} ({tabCount(item.id)})
+                      {item.label}
+                      {categoriesRead() ? ` (${tabCount(item.id)})` : ''}
                     </button>
                   )
                 }}

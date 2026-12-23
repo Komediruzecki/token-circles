@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on, Show } from 'solid-js'
 import { BarChart, formatAxisAmount, LineChart } from '../../components/charts'
 import DashboardCard from './DashboardCard'
 import styles from './OverviewHero.module.css'
+import type { ReadState } from '../../components/Figure'
 import type * as Models from '../../types/models'
 import type { SummaryMetric } from './SummaryCard'
 
@@ -40,6 +41,13 @@ export interface OverviewHeroProps {
   onRetry: () => void
   onMonthTrace: (metric: SummaryMetric, label: string, value: number, monthIso?: string) => void
   animateDraw?: boolean
+  /**
+   * The summary's read (income, expenses, net worth) the sentence is worked out from: a bar
+   * while it is out, no sentence when it failed. Ready when not given.
+   */
+  figures?: ReadState
+  /** What the cards say when that read failed: the sentence says it too, never "€0 of €0". */
+  figuresError?: string | null
   /** A month that has not started: what to say in place of what was earned, spent or kept. */
   notStarted?: string
   class?: string
@@ -56,7 +64,11 @@ export default function OverviewHero(props: OverviewHeroProps) {
     return 'Kept each month'
   }
 
-  const sentence = () => {
+  const figuresKnown = () => (props.figures ?? 'ready') === 'ready'
+  const sentence = (): string | undefined => {
+    if (!figuresKnown() && !props.notStarted) {
+      return props.figures === 'failed' ? (props.figuresError ?? undefined) : undefined
+    }
     if (props.metric === 'networth') {
       return `Net worth stands at ${formatAxisAmount(props.netWorth)} across the last 12 months.`
     }
@@ -152,6 +164,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
     <DashboardCard
       title={title()}
       sentence={sentence()}
+      sentenceWaiting={props.figures === 'waiting'}
       loading={props.loading}
       loadingVariant="plot"
       minBodyHeight={260}
@@ -172,7 +185,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
           when={props.metric === 'networth'}
           fallback={
             <BarChart
-              sentence={sentence()}
+              sentence={sentence() ?? title()}
               seriesLabel={
                 props.metric === 'income'
                   ? 'Income'
@@ -204,7 +217,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
           }
         >
           <LineChart
-            sentence={sentence()}
+            sentence={sentence() ?? title()}
             seriesLabel="Net worth"
             points={netWorthPoints()}
             includeZero={false}
