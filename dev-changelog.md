@@ -9,6 +9,79 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A bank line joins the payment the person added (`shared/joinedLines.ts`)
+
+- **What joins.** The look-alikes (`shared/lookAlikes.ts`, unchanged rule: same account, direction,
+  currency and cents, at most 5 days apart, one for one, never two rows of one kind of source) are
+  now `lookAlikeCandidates` and `pairLookAlikes`. Pairing takes the pairs the request names first,
+  while each still holds, then prefers a candidate that shares a payee word (`shared/filing/words.ts`
+  `readName`) with the line, or has the category the import would file it under, before a nearer
+  date. The planner (`shared/importPlan.ts` step 4d) runs it after filing (4c) and before linking
+  (5), so a statement line joins a typed transfer's own side and is never linked with the other
+  account's line. A pair is `sure` unless the import would file the line, by a remembered word or
+  payee, history, the sheet's own category or the person's pick (not a keyword alone), under
+  another category than the stored row has; the catch-all, no category, and the app's own keyword
+  filing on the stored row speak against nothing.
+- **Who decides.** `joins` on `POST /api/import/execute`: a list of `{ row, transaction_id }`
+  joins those pairs while each still holds (a pair the request did not name never joins; one that
+  no longer holds comes in as its own row, in `join_lost` and an issue of kind `join_lost`);
+  `"sure"` joins every sure pair (the daily sheet sync, the Import page's Sync, `joins=sure` on the
+  upload link, `joins: "sure"` on the MCP's `create_transactions`); absent, nothing joins and the
+  look-alikes are named as before. Every answer, dry run or not, carries `joined`,
+  `joined_indices`, `join_pairs` (each with `sure`, `joined`, the line and the stored row) and
+  `join_lost`; a joined row adds an issue of kind `joined`.
+- **What a join writes.** The line's source (`transaction_sources`) with `transaction_id` the
+  person's row and the import's `import_id`, and a `transfer_reviews` record of kind `join`, status
+  `joined`, `first_transaction_id` and `second_transaction_id` the row, `second_source_id` the line,
+  `pair_key` `join:<source id>`, and in `detail.second` the category the line would have had. Both
+  land first, guarded on the row as the plan read it (`shared/rowGuard.ts`): changed or deleted in
+  between, the import answers 409 and writes none of its rows. Nothing of the person's row changes.
+- **A category that says nothing takes the line's.** When the stored row's category is none, the
+  catch-all or the app's own keyword guess (`filed_by` keyword, still its category), and the line's
+  says more (the sheet's own category, a pick on the preview, a remembered word or payee, history;
+  not a keyword, and only a category the profile has), the joined row takes it with the mark the
+  import would give it (`PlannedJoin.fill`, written last in the join's guarded group). The
+  record's `detail.fill` keeps the row's category before and the one given; Separate, undoing the
+  line's import and the undo after a restore give the first back while the row still has the
+  second, so a change by hand wins. A category the person gave is never touched; a transfer has
+  none. The preview's pair shows the category the row will have, with the reason a filed row shows
+  in the review (`join_pairs[].transaction.filled`). The Worker's restore maps both ids.
+- **Pairing cost.** `lookAlikeCandidates` builds the candidates in one pass and `pairLookAlikes`
+  ranks them by place and finds a named pair by row, with words and filing read once per row. A
+  preview of 5,000 lines against 20,000 stored rows of one amount: 15.5 s before, 12.3 s after in
+  node, 15.2 and 13.3 s in workerd; the same with 5,000 pairs named, 1.4 s.
+- **Readers that must not see a linked leg.** `source_count` (list and details, both runtimes)
+  leaves joined lines out, and `joined_lines` lists them (`joinedLineView`: source id, date, text,
+  amount, `Bank line` or `Sheet row`). Unlink reads the row's sources without them, so a sheet row
+  joined by a statement line answers 409 as no linked transfer. Linking at import and the stored
+  scan skip rows that hold a joined line (`joinedRowIds`). A joined line no longer makes a typed
+  row "sourced", so the row is still matched as it reads now.
+- **Pending, then booked.** A booked row matching a joined pending line updates the line and gives
+  the row the booked amount, as `pending_booked` does, and the row keeps its own date and words.
+- **Checked periods.** A row that may join is held at a balance check only once it did not join:
+  joining changes no balance, so a line dated inside a checked period joins and does not wait, and
+  the check's figures read as before.
+- **Separate.** `POST /api/transactions/:id/separate` (`source_id`, `dry_run`) reads the line again
+  from its source with the rules of today, files it under `detail.second` while the profile has that
+  category, inserts it in the line's import, moves the source onto it and turns the record to
+  `kept_apart`. Each statement holds only while the line is on the row and the record says joined,
+  so a second Separate, or one after the row went, answers 409 and writes nothing.
+- **Undo.** Deleting the line's import removes the line and its record and leaves the row as it
+  was. Deleting the import that brought the row first gives every line of another import its own
+  row (`separateJoinsOfImport`, both runtimes), as `undoLinksOfImport` treats linked transfers.
+- **Migration 0078** adds a trigger: a deleted row takes its joined records with it (the 0045
+  trigger keeps the line as a tombstone, so later imports leave it out). Local-first does the same
+  in `settleReviewsOfDeleted`. IndexedDB stays at version 26: no store or index is new.
+- **Backup and restore** carry the record; the Worker's restore keys it by the line's new source
+  id, local-first by its own. The time machine already moves `transfer_reviews` and sources.
+- **The Import page.** The look-alike note and its Leave out button are now the pairs (`JoinPairs`),
+  each with Same payment and Two payments (a sure pair starts as Same payment), the first five and
+  Show all, and Join all / Join none in the old button's place. The summary says "2 entries join
+  payments you added (Kino, Ljekarna). 1 more may be one too."; a joining row is not counted in the
+  button, its Category cell says "Joins Kino s Anom, 12 Dec", and the category review leaves it out.
+  An unticked row is still out, with nothing kept. The result reads "31 added, 2 joined, 118 already
+  here."; Recent Imports counts `rows_joined`. The transaction drawer shows "Bank line: CINESTAR
+  ZAGREB, 14 Dec" with Separate where a linked transfer has Unlink.
 ### One reader for typed amounts
 
 - **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16

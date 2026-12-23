@@ -6,6 +6,7 @@
  * neither `dataVersions` nor `dataChangedEvent` invalidates active pages before the user confirms.
  */
 import { apiGet, apiPost } from './api'
+import type { SeparateResult } from '../../../shared/joinedLines'
 import type {
   TransferDecisionResult,
   TransferReviewItem,
@@ -77,6 +78,18 @@ export function scanTransferReviews(body: ScanReviewsBody = {}): Promise<Transfe
 export function unlinkTransfer(txId: number, dryRun = false): Promise<UnlinkResult> {
   return apiPost<UnlinkResult>(`/api/transactions/${txId}/unlink${drySuffix(dryRun)}`, {
     dryRun,
+  })
+}
+
+/** Give a line joined to a payment the person added its own row again (shared/joinedLines.ts). */
+export function separateLine(
+  txId: number,
+  sourceId: number,
+  dryRun = false
+): Promise<SeparateResult> {
+  return apiPost<SeparateResult>(`/api/transactions/${txId}/separate${drySuffix(dryRun)}`, {
+    source_id: sourceId,
+    dry_run: dryRun,
   })
 }
 

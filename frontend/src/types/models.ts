@@ -128,6 +128,15 @@ export interface Transaction {
   import_id?: string | null
   /** Number of active imported source rows merged into this transaction (2+ = linked transfer). */
   source_count?: number
+  /** The bank lines (or sheet rows) joined to it, a payment the person added (shared/joinedLines.ts). */
+  joined_lines?: Array<{
+    source_id: number
+    date: string
+    description: string
+    amount: number
+    currency: string
+    label: 'Bank line' | 'Sheet row'
+  }>
   /** Arrival date on the destination account when it differs from `date`. */
   transfer_date?: string | null
   /** What the app filed it by, while the category is still the one it chose (shared/filedBy.ts). */

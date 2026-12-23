@@ -1,0 +1,132 @@
+/* A statement's lines beside the payments the person added (JoinPairs.tsx). */
+.joins {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pairs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.sides {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.source {
+  flex: 0 0 72px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.when {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.filled {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.filled svg {
+  align-self: center;
+  color: var(--text-secondary);
+}
+
+.category {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Same payment or Two payments: one pressed, each a finger's worth. */
+.choice {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.option {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option + .option {
+  border-left: 1px solid var(--border);
+}
+
+.option[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action {
+  min-height: 44px;
+  justify-content: center;
+}
