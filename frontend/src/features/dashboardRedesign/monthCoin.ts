@@ -24,12 +24,6 @@ function pose(c: CoinParts, yaw: number, pitch: number) {
   c.strip.style.transform = `translateX(${-frame * SIZE}px)`
   c.window.style.transform = yaw < 0 ? 'scaleX(-1)' : ''
   c.box.style.transform = pitch ? `perspective(90px) rotateX(${pitch.toFixed(2)}deg)` : ''
-  // A turned face catches less of the light, and only past about 18 degrees: from there it is
-  // lifted as it turns (by --coin-lift-k, per look, in MonthLine.module.css), so the coin keeps
-  // its face-on brightness through the swing, neither darker nor brighter. Measured on the baked
-  // frames: Dusk's face holds 41% of its light at 35 degrees and needs 1.54 to get it back.
-  const turn = Math.max(0, Math.min(1, (Math.abs(yaw) - 18) / 17)) ** 1.5
-  c.box.style.setProperty('--coin-turn', turn.toFixed(3))
 }
 
 /**

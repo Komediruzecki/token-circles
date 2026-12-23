@@ -472,7 +472,7 @@
    face), 3 px strokes, no stripe and no ring. It is the app's main button. */
 /* html[...]: the light theme rings the app's disc in 2 px of navy at the same weight, later. */
 html[data-look] [data-test-id='orbit-add-btn'] {
-  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  background: var(--coin-still) 50% 50% / 100% 100% no-repeat;
   color: var(--lk-metal-ink);
   box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.7);
 }
@@ -502,7 +502,7 @@ html[data-look] [data-test-id='orbit-add-btn'] {
   filter: none;
 }
 
-/* Badges: struck coins of the look's metal, the badge's mark pressed into the face. */
+/* Badges: struck coins of the look's metal, the badge's mark on the face as the app draws it. */
 [data-look] [class*='_medal_'] {
   border-radius: 50%;
   background: var(--coin-still) 50% 50% / 100% 100% no-repeat;
@@ -513,9 +513,6 @@ html[data-look] [data-test-id='orbit-add-btn'] {
   [class*='_medal_']
   :is([class*='_base_'], [class*='_art_'], [class*='_orbs_'], [class*='_shine_']) {
   display: none;
-}
-[data-look] [class*='_medal_'] [class*='_glyph_'] {
-  filter: brightness(0.28) sepia(0.5) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
 }
 
 /* A category's dot in Add transaction: its colour as enamel in a small coin. */
@@ -749,7 +746,7 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 }
 
 /* Progress's badges are the same struck coins as the Dashboard's: the glass orb gives way to the
-   look's coin, its mark pressed into the face. */
+   look's coin, its mark white on the face, as its numbers are. */
 [data-look] [class*='_badge_']:has(> img[class*='_glass_']) {
   border-radius: 50%;
   background: var(--coin-still) 50% 50% / 100% 100% no-repeat;
@@ -761,9 +758,6 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 }
 [data-look] [class*='_badge_']:has(> img[class*='_glass_']) [class*='_ring_'] {
   stroke: transparent;
-}
-[data-look] [class*='_badge_']:has(> img[class*='_glass_']) [class*='_glyph_'] {
-  filter: brightness(0.28) sepia(0.5) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
 }
 
 /* Add transaction: its Date and Note are the same wells as the dialog's other fields, its main

@@ -118,7 +118,11 @@
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 
-/* A phone's screen has three pixels to a CSS pixel: the strip's frames are 192 px there (a coin of
+/* The strip's frames carry their light: a rim of the look's light round the outline, and a turned
+   face lifted from 18 degrees on, so a coin keeps its brightness as it swings (Dusk's holds 41% of
+   it at 35 degrees by itself).
+
+   A phone's screen has three pixels to a CSS pixel: the strip's frames are 192 px there (a coin of
    64 px), 128 px elsewhere. A coin drawn larger than that is the still face, 768 px, which only the
    badges load. */
 @media (min-resolution: 2.01dppx) {
@@ -173,7 +177,7 @@
   border-radius: 50%;
   /* The baked coin's face (assets/coins), its first frame. */
   background: var(--coin-sprite) 0 0 / calc(37 * 10px) 10px no-repeat;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+  box-shadow: 0 1px 1.5px -0.5px rgba(0, 0, 0, 0.45);
 }
 .tc-traveller-mark,
 .tc-traveller-shine {
@@ -221,7 +225,6 @@
   height: var(--s);
   overflow: hidden;
   border-radius: 50%;
-  filter: drop-shadow(0 0 0.8px var(--coin-rim, transparent));
 }
 .tc-spin-strip {
   display: block;
