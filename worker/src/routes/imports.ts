@@ -56,6 +56,7 @@ import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { waitingLedger } from '../waiting-ledger';
 import {
+  changesToAskAbout,
   checkChangeRefusal,
   defaultDriftCheck,
   planCheckMove,
@@ -391,8 +392,8 @@ export interface ExecuteImportInput {
    * checked period (the soft lock), unless `confirm`. A dry run answers the change it would make.
    * With `check: 'move'` the checks move with the rows instead (shared/balanceAnchors.ts
    * planCheckMove), so nothing asks. The rows, the moves and the end of the wait land in one
-   * batch that each statement guards on the held sources still being held, so two requests at
-   * once import the rows once.
+   * batch, only while every held source is still held, so two requests at once import the rows
+   * once (releaseWrite).
    */
   release?: { sourceIds: number[]; confirm: boolean; check?: 'keep' | 'move' };
   approvedCategories?: any;
@@ -747,7 +748,7 @@ export async function executeImport(
     const moved = planCheckMove(ledgers, before, after);
     if (!moved.ok) return { status: 409, body: { error: moved.error, code: moved.code } };
     checkMoves = moved.moves;
-    releaseChanges = { check_changes: [], check_message: null, check_moves: moved.moves };
+    releaseChanges = { check_changes: [], check_asks: [], check_moves: moved.moves };
   } else if (release) {
     const storedRows = new Map(stored.map((row) => [row.id, row]));
     const { before, after } = planEffects(plan, storedRows);
@@ -759,7 +760,7 @@ export async function executeImport(
     if (refusal && !dryRun && !release.confirm) return { status: 409, body: { ...refusal } };
     releaseChanges = {
       check_changes: refusal?.changes ?? [],
-      check_message: refusal?.error ?? null,
+      check_asks: refusal ? changesToAskAbout(ledgers, refusal.changes) : [],
     };
   }
 
@@ -1098,8 +1099,8 @@ export async function executeImport(
   // last statement changed nothing, another device changed that row in between: the import stops
   // with 409 and nothing of its own rows is written. A retry under the same importId plans again.
   const storedById = new Map(stored.map((row) => [row.id, row]));
-  // Import anyway (`release`): the rows the plan settles, whose held sources must all still be
-  // held when the write lands (releaseGuard below).
+  // Import anyway (`release`): the held sources of the rows the plan settles, which must all still
+  // be held when the write lands (releaseWrite below).
   const settledHere = new Set([
     ...plan.rows.map((r) => r.index),
     ...plan.linked,
@@ -1377,12 +1378,13 @@ export async function executeImport(
       ),
     ]);
   /**
-   * Import anyway's one batch. Every statement carries the guard that the held sources are all
-   * still held and the stored rows its links change are as the plan read them. The statement that
-   * marks the held sources goes after every one of them and breaks the guard; the stored rows'
-   * updates, which break theirs, follow it and check the mark instead, and the mark's sources and
-   * their items go last. Two requests at the same moment: the second finds the sources gone, and
-   * nothing of it lands. Null when this one's guard failed.
+   * Import anyway's one batch, all of it or nothing. The first statement claims the held sources,
+   * every one or none. Then each stored row the links change must still be as the plan read it, or
+   * the claim is given back: one statement a row, as D1 binds at most 100 values in one. All that
+   * follows lands only under the claim: the bank's own ids go from the held sources to the rows'
+   * new ones, the links, the rows, the checks' moves, and last the end of the wait. Two requests at
+   * the same moment: the second finds nothing to claim, and nothing of it lands. Null when the
+   * claim did not hold.
    */
   const releaseWrite = async (): Promise<D1Result[] | null> => {
     if (releasing.length === 0) {
@@ -1390,38 +1392,42 @@ export async function executeImport(
         ? []
         : null;
     }
+    // A stored row the links change and the plan did not read cannot be as read.
     if (storedReads.some(({ read }) => read === undefined)) return null;
     const ids = JSON.stringify(releasing);
-    const mark = `released:${crypto.randomUUID()}`;
-    const storedGuard = rowsStillAsRead(
-      storedReads.map(({ read }) => rowAsRead(read!)),
-      pid
-    );
+    const claim = `released:${crypto.randomUUID()}`;
     const guard: Guard = {
-      sql: `(SELECT COUNT(*) FROM transaction_sources
-              WHERE profile_id = ? AND status = 'held' AND id IN (SELECT value FROM json_each(?))) = ?
-            AND ${storedGuard.sql}`,
-      binds: [pid, ids, releasing.length, ...storedGuard.binds],
+      sql: 'EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND status = ?)',
+      binds: [releasing[0], claim],
     };
-    const marked = (own: Guard): Guard => ({
-      sql: `(SELECT COUNT(*) FROM transaction_sources
-              WHERE profile_id = ? AND status = ? AND id IN (SELECT value FROM json_each(?))) = ?
-            AND ${own.sql}`,
-      binds: [pid, mark, ids, releasing.length, ...own.binds],
-    });
-    const statements: D1PreparedStatement[] = [];
-    const lastOfLinks: D1PreparedStatement[] = [];
-    for (const { link, kept, read } of storedReads) {
-      statements.push(...linkGroup(link, kept, guard).slice(0, -1));
-      lastOfLinks.push(
-        ...linkGroup(link, kept, marked(rowsStillAsRead([rowAsRead(read!)], pid))).slice(-1)
-      );
-    }
-    for (const group of sourceUpdateGroups(guard)) statements.push(...group);
+    const statements: D1PreparedStatement[] = [
+      DB.prepare(
+        `UPDATE transaction_sources SET status = ?
+          WHERE profile_id = ? AND status = 'held' AND id IN (SELECT value FROM json_each(?))
+            AND (SELECT COUNT(*) FROM transaction_sources
+                  WHERE profile_id = ? AND status = 'held'
+                    AND id IN (SELECT value FROM json_each(?))) = ?`
+      ).bind(claim, pid, ids, pid, ids, releasing.length),
+      ...storedReads.map(({ read }) => {
+        const asRead = rowsStillAsRead([rowAsRead(read!)], pid);
+        return DB.prepare(
+          `UPDATE transaction_sources SET status = 'held'
+            WHERE profile_id = ? AND status = ? AND id IN (SELECT value FROM json_each(?))
+              AND NOT (${asRead.sql})`
+        ).bind(pid, claim, ids, ...asRead.binds);
+      }),
+      // One source holds a bank's id (idx_transaction_sources_external).
+      DB.prepare(
+        `UPDATE transaction_sources SET external_id = NULL
+          WHERE profile_id = ? AND status = ? AND id IN (SELECT value FROM json_each(?))`
+      ).bind(pid, claim, ids),
+      ...storedReads.flatMap(({ link, kept }) => linkGroup(link, kept, guard)),
+      ...sourceUpdateGroups(guard).flat(),
+    ];
     const rowsAt = statements.length;
-    for (const group of rowStatementsOf(guard)) statements.push(...group);
-    for (const move of checkMoves) {
-      statements.push(
+    statements.push(
+      ...rowStatementsOf(guard).flat(),
+      ...checkMoves.map((move) =>
         DB.prepare(
           `UPDATE account_anchors
               SET balance = ROUND(balance + ?, 2),
@@ -1430,29 +1436,19 @@ export async function executeImport(
                   updated_at = datetime('now')
             WHERE id = ? AND profile_id = ? AND source = 'you' AND ${guard.sql}`
         ).bind(move.change, move.rows, move.anchor_id, pid, ...guard.binds)
-      );
-    }
-    const markAt = statements.length;
-    statements.push(
-      DB.prepare(
-        `UPDATE transaction_sources SET status = ?
-          WHERE profile_id = ? AND status = 'held' AND id IN (SELECT value FROM json_each(?))
-            AND ${guard.sql}`
-      ).bind(mark, pid, ids, ...guard.binds),
-      ...lastOfLinks,
+      ),
       DB.prepare(
         `DELETE FROM transfer_reviews
           WHERE profile_id = ? AND kind = 'checked_period'
-            AND first_source_id IN (SELECT value FROM json_each(?))
-            AND ${marked(rowsStillAsRead([], pid)).sql}`
-      ).bind(pid, ids, ...marked(rowsStillAsRead([], pid)).binds),
+            AND first_source_id IN (SELECT value FROM json_each(?)) AND ${guard.sql}`
+      ).bind(pid, ids, ...guard.binds),
       DB.prepare(
         `DELETE FROM transaction_sources
           WHERE profile_id = ? AND status = ? AND id IN (SELECT value FROM json_each(?))`
-      ).bind(pid, mark, ids)
+      ).bind(pid, claim, ids)
     );
     const results = await DB.batch(statements);
-    if ((results[markAt]?.meta?.changes ?? 0) !== releasing.length) return null;
+    if (!landed(results, statements.length - 1)) return null;
     return results.slice(rowsAt, rowsAt + 2 * plan.rows.length);
   };
   let inserted: D1Result[];

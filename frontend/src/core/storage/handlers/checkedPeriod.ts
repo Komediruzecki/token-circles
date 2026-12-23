@@ -1,6 +1,12 @@
 // Rows waiting at a balance check (L4a, shared/checkedPeriod.ts), in local-first: the list, Import
 // anyway and Skip, as the Worker serves them (worker/src/checked-period.ts).
-import { ANCHOR_CHECK_CHANGES, CHECK_NOT_YOURS } from '../../../../../shared/balanceAnchors'
+import {
+  ANCHOR_CHECK_CHANGES,
+  CHECK_NOT_YOURS,
+  checkChangeMessage,
+  sumChanges,
+  sumMoves,
+} from '../../../../../shared/balanceAnchors'
 import {
   CHECKED_PERIOD_KIND,
   CHECKED_PERIOD_MESSAGES,
@@ -170,26 +176,30 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
       }
     }
   }
-  // The soft lock over the whole request first, as on the Worker: a dry run of every group.
+  // The soft lock over the whole request first, as on the Worker: a dry run of every group, and
+  // one question about what they change together.
+  let confirmed = request.confirm
   if (request.check !== 'move' && !request.dryRun && !request.confirm) {
     const changes: AnchorChange[] = []
-    let message: string | null = null
+    const asks: AnchorChange[] = []
     for (const group of groups) {
       const preview = await runGroup(group, true, false, 'keep')
       if (preview.status !== 200) continue
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []))
-      if (message === null && typeof preview.body.check_message === 'string') {
-        message = preview.body.check_message
-      }
+      asks.push(...((preview.body.check_asks as AnchorChange[] | undefined) ?? []))
     }
-    if (message !== null) {
-      return json({ error: message, code: ANCHOR_CHECK_CHANGES, changes }, 409)
+    const asked = sumChanges(asks)
+    if (asked.length > 0) {
+      const error = checkChangeMessage(asked)
+      return json({ error, code: ANCHOR_CHECK_CHANGES, changes: sumChanges(changes) }, 409)
     }
+    // Groups that cancel each other out change no check, so none of them asks alone below.
+    confirmed = asks.length > 0
   }
   const changes: AnchorChange[] = []
   const moves: AnchorMove[] = []
   for (const group of groups) {
-    const ran = await runGroup(group, request.dryRun, request.confirm, request.check)
+    const ran = await runGroup(group, request.dryRun, confirmed, request.check)
     if (ran.status === 409 && ran.body.code === NOT_WAITING) {
       // Another request ended their wait first: nothing of this group was written.
       for (const item of group) {
@@ -242,8 +252,8 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
     })
   }
   const answer: CheckedPeriodResult & { check_changes?: AnchorChange[] } = countOutcomes(result)
-  if (request.dryRun) answer.check_changes = changes
-  if (request.check === 'move') answer.check_moves = moves
+  if (request.dryRun) answer.check_changes = sumChanges(changes)
+  if (request.check === 'move') answer.check_moves = sumMoves(moves)
   answer.balances = await balancesOf(pid, items)
   return json(answer)
 }

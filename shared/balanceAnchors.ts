@@ -710,9 +710,25 @@ export function anchorChanges(
       change,
     });
   }
-  return changes.sort((a, b) =>
-    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id
-  );
+  return changes.sort(byAnchorDay);
+}
+
+type OfAnchor = { as_of_date: string; anchor_id: number };
+
+const byAnchorDay = (a: OfAnchor, b: OfAnchor): number =>
+  a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id;
+
+/** The changes of several writes as one: each anchor once, by all that moves its drift. */
+export function sumChanges(changes: readonly AnchorChange[]): AnchorChange[] {
+  const sums = new Map<number, AnchorChange>();
+  for (const change of changes) {
+    const sum = sums.get(change.anchor_id);
+    sums.set(
+      change.anchor_id,
+      sum ? { ...sum, change: toCents(sum.change + change.change) } : change
+    );
+  }
+  return [...sums.values()].filter((sum) => Math.abs(sum.change) >= 0.005).sort(byAnchorDay);
 }
 
 /** The latest anchor of an account that counts as a check (countsAsCheck), or null. */
@@ -1461,9 +1477,17 @@ export function checkChangeRefusal(
 ): CheckChangeRefusal | null {
   if (confirmed) return null;
   const changes = anchorChanges(ledgers, before, after);
-  const checked = changes.filter((change) => reachesCheck(ledgers, change));
+  const checked = changesToAskAbout(ledgers, changes);
   if (checked.length === 0) return null;
   return { error: checkChangeMessage(checked), code: ANCHOR_CHECK_CHANGES, changes };
+}
+
+/** The changes among `changes` that the soft lock asks about: those inside a checked period. */
+export function changesToAskAbout(
+  ledgers: CheckLedgers,
+  changes: readonly AnchorChange[]
+): AnchorChange[] {
+  return changes.filter((change) => reachesCheck(ledgers, change));
 }
 
 // ---- Moving a check with the rows it was missing (6.1.0) ---------------------------------------
@@ -1492,8 +1516,15 @@ export type AnchorMovePlan =
   | { ok: true; moves: AnchorMove[] }
   | { ok: false; error: string; code: typeof CHECK_NOT_YOURS; anchor: AnchorLike };
 
-/** "Your 21 Dec 2026 check came from a statement, so it can't move with the rows." */
+/**
+ * "Your 21 Dec 2026 check came from a statement, so it can't move with the rows.", and what an
+ * opening balance after the rows means: the count starts again there, so the rows change nothing
+ * from it on.
+ */
 export function checkNotYoursMessage(anchor: Pick<AnchorLike, 'as_of_date' | 'source'>): string {
+  if (anchor.source === 'migrated') {
+    return `This account's count starts again at its opening balance on ${checkDayLabel(anchor.as_of_date)}, so its checks can't move with rows from before. Import them with the checks kept as they are.`;
+  }
   const from = anchor.source === 'bank_api' ? 'your bank' : 'a statement';
   return `Your ${checkDayLabel(anchor.as_of_date)} check came from ${from}, so it can't move with the rows. Import them with the check kept as it is.`;
 }
@@ -1504,9 +1535,9 @@ export function checkNotYoursMessage(anchor: Pick<AnchorLike, 'as_of_date' | 'so
  * (the period of an anchor on or before its account's last check), every anchor of that account
  * on or after the effect's day moves by it, so no difference changes: `drift_at_save` and
  * `accepted_at` stay as they are. The anchor whose own recorded period the effect lands in counts
- * it in `rows_at_save`. The opening comes before every period, so it never moves. An anchor that would move and is not the
- * person's own (source `you`) refuses the whole plan: a statement's or the bank's figure had the
- * rows already.
+ * it in `rows_at_save`. An anchor that would move and is not the person's own (source `you`)
+ * refuses the whole plan: a statement's or the bank's figure had the rows already, and an opening
+ * (one with checks before it) is the account's starting balance, which rows never move.
  */
 export function planCheckMove(
   ledgers: CheckLedgers,
@@ -1558,10 +1589,27 @@ export function planCheckMove(
       rows,
     });
   }
-  moves.sort((a, b) =>
-    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id
-  );
-  return { ok: true, moves };
+  return { ok: true, moves: moves.sort(byAnchorDay) };
+}
+
+/** The moves of several writes as one: each check once, from its first balance by all of them. */
+export function sumMoves(moves: readonly AnchorMove[]): AnchorMove[] {
+  const sums = new Map<number, AnchorMove>();
+  for (const move of moves) {
+    const sum = sums.get(move.anchor_id);
+    if (!sum) {
+      sums.set(move.anchor_id, move);
+      continue;
+    }
+    const change = toCents(sum.change + move.change);
+    sums.set(move.anchor_id, {
+      ...sum,
+      change,
+      to: toCents(sum.from + change),
+      rows: sum.rows + move.rows,
+    });
+  }
+  return [...sums.values()].sort(byAnchorDay);
 }
 
 /** An anchor after its move: the balance and the rows it counted, nothing else. */

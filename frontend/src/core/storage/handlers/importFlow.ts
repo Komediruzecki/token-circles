@@ -3,6 +3,7 @@
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
 import {
+  changesToAskAbout,
   checkChangeRefusal,
   defaultDriftCheck,
   movedAnchor,
@@ -644,7 +645,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       const moved = planCheckMove(ledgers, before, after)
       if (!moved.ok) return json({ error: moved.error, code: moved.code }, 409)
       checkMoves = moved.moves
-      releaseChanges = { check_changes: [], check_message: null, check_moves: moved.moves }
+      releaseChanges = { check_changes: [], check_asks: [], check_moves: moved.moves }
     } else if (release) {
       const storedRows = new Map(
         existingTxns
@@ -664,7 +665,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       if (refusal && !dryRun && !release.confirm) return json(refusal, 409)
       releaseChanges = {
         check_changes: refusal?.changes ?? [],
-        check_message: refusal?.error ?? null,
+        check_asks: refusal ? changesToAskAbout(ledgers, refusal.changes) : [],
       }
     }
 

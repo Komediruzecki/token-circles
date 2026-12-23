@@ -1369,9 +1369,7 @@ export default function AccountsRedesign() {
               setDrawerAccountId(null)
               setChecking({ id: target.id, name: target.name, opening: options?.opening === true })
             }}
-            onWaitingActed={() => {
-              void loadAccounts()
-            }}
+            onWaitingActed={() => loadAccounts()}
           />
         )}
       </Show>

@@ -20,6 +20,7 @@
 import { anchorsInOrder, checkDayLabel, rowEffects } from './balanceAnchors';
 import { addDays } from './calendarMonths';
 import { readCategoryChoice } from './filing/planFiling';
+import { LOOK_ALIKE_DAYS } from './lookAlikes';
 import { isCalendarDate } from './transactionSchema';
 import type { AnchorLike, AnchorMove, LedgerRow, RowEffect } from './balanceAnchors';
 import type {
@@ -32,7 +33,7 @@ import type {
 import type { CategoryChoice } from './filing/planFiling';
 import type { Checked, FieldErrors } from './refusal';
 import type { TransferReviewRow } from './transferReviews';
-import { fallbackTwins, twinStillThere } from './waitingQuestion';
+import { asksAbout, fallbackTwins, twinStillThere } from './waitingQuestion';
 import type { WaitingAccountView, WaitingStoredRow } from './waitingQuestion';
 
 /** The review kind of a row waiting at a balance check. */
@@ -45,7 +46,10 @@ export const HELD_SOURCE_STATUS = 'held';
 export const NOT_WAITING = 'not_waiting';
 
 /** How many items one request may name. */
-export const MAX_CHECKED_PERIOD_IDS = 500;
+export const MAX_CHECKED_PERIOD_IDS = 5000;
+
+/** How many rows one write of Import anyway takes. A longer list goes in parts, each whole. */
+export const RELEASED_AT_ONCE = 500;
 
 /** The pair key of a waiting row's item: its source id, which no other kind's key can equal. */
 export function checkedPeriodPairKey(sourceId: number): string {
@@ -386,7 +390,13 @@ export function replayGroups(items: readonly ReplayItem[]): ReplayItem[][] {
     if (group) group.push(item);
     else groups.set(key, [item]);
   }
-  return [...groups.values()];
+  return [...groups.values()].flatMap((group) => {
+    const parts: ReplayItem[][] = [];
+    for (let at = 0; at < group.length; at += RELEASED_AT_ONCE) {
+      parts.push(group.slice(at, at + RELEASED_AT_ONCE));
+    }
+    return parts;
+  });
 }
 
 /** A replay group's rows, as the executor's request carries them. */
@@ -672,8 +682,6 @@ export interface WaitingReads {
   near: { from: string; to: string; accountIds: number[] } | null;
 }
 
-const NEAR_DAYS = 5;
-
 export function waitingReads(reviews: readonly TransferReviewRow[]): WaitingReads {
   const twinIds = new Set<number>();
   const accountIds = new Set<number>();
@@ -691,8 +699,8 @@ export function waitingReads(reviews: readonly TransferReviewRow[]): WaitingRead
     for (const id of [review.proposed_from_account_id, review.proposed_to_account_id]) {
       if (typeof id === 'number') nearAccounts.add(id);
     }
-    const low = addDays(day, -NEAR_DAYS);
-    const high = addDays(day, NEAR_DAYS);
+    const low = addDays(day, -LOOK_ALIKE_DAYS);
+    const high = addDays(day, LOOK_ALIKE_DAYS);
     if (from === null || low < from) from = low;
     if (to === null || high > to) to = high;
   }
@@ -852,7 +860,7 @@ function twinView(
 
 /**
  * Each account the rows wait at, with its balance now and its checks on or after its earliest
- * waiting row's day. It asks only while every one of those checks is the person's own typed one.
+ * waiting row's day, and whether the question is asked for them all (asksAbout).
  */
 function waitingAccounts(
   items: readonly CheckedPeriodItemView[],
@@ -875,20 +883,21 @@ function waitingAccounts(
   const out: WaitingAccountView[] = [];
   for (const [accountId, day] of earliest) {
     const account = ledger.accounts.find((a) => a.id === accountId);
-    const checks = anchorsInOrder(anchorsOf.get(accountId) ?? [])
-      .filter((anchor) => anchor.source !== 'migrated' && anchor.as_of_date >= day)
-      .map((anchor) => ({
-        as_of_date: anchor.as_of_date,
-        balance: Math.round((Number(anchor.balance) || 0) * 100) / 100,
-        source: anchor.source,
-      }));
+    const onOrAfter = anchorsInOrder(anchorsOf.get(accountId) ?? []).filter(
+      (anchor) => anchor.as_of_date >= day
+    );
+    const checks = onOrAfter.map((anchor) => ({
+      as_of_date: anchor.as_of_date,
+      balance: Math.round((Number(anchor.balance) || 0) * 100) / 100,
+      source: anchor.source,
+    }));
     out.push({
       account_id: accountId,
       account: account?.name ?? null,
       type: typeof account?.type === 'string' ? account.type : null,
       balance: Math.round((Number(account?.balance) || 0) * 100) / 100,
       checks,
-      asks: checks.length > 0 && checks.every((check) => check.source === 'you'),
+      asks: asksAbout(checks),
     });
   }
   return out.sort((a, b) => a.account_id - b.account_id);

@@ -12,7 +12,18 @@ import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../../../core/storage/idb'
 import { ImportAfter, WAITING_AFTER_IMPORT } from '../ImportAfter'
 import { waitingOf } from '../importFlow'
 import type { CheckedPeriodList } from '../../../../../shared/checkedPeriod'
+import type { listWaiting as ListWaiting } from '../../../core/checkedPeriod'
 import type { showConfirm as ShowConfirm } from '../../../core/confirmStore'
+
+const listFails = { now: false }
+vi.mock('../../../core/checkedPeriod', async (importOriginal) => {
+  const real = await importOriginal<{ listWaiting: typeof ListWaiting }>()
+  return {
+    ...real,
+    listWaiting: (...args: Parameters<typeof ListWaiting>) =>
+      listFails.now ? Promise.reject(new Error('offline')) : real.listWaiting(...args),
+  }
+})
 
 const confirmSpy = vi.fn<typeof ShowConfirm>(() => Promise.resolve(true))
 vi.mock('../../../core/confirmStore', async (importOriginal) => ({
@@ -35,6 +46,7 @@ beforeEach(async () => {
   localStorage.setItem('selectedProfileIds', '[1]')
   __resetDataVersionsForTest()
   checkSource = 'statement'
+  listFails.now = false
   confirmSpy.mockClear()
   confirmSpy.mockImplementation(() => Promise.resolve(true))
   const db = await getDB()
@@ -203,6 +215,71 @@ describe('rows an import left waiting at a balance check', () => {
     const db = await getDB()
     const rowsIn = (await db.getAll('transactions')) as Array<{ description: string }>
     expect(rowsIn.map((t) => t.description).sort()).toEqual(['Bakery', 'Cafe', 'Market'])
+  })
+
+  /** The 30 Nov check the person's own, with a market of 10.25 typed by hand counted in it. */
+  async function ownCheckWithTypedMarket() {
+    const db = await getDB()
+    const [account] = (await db.getAll('accounts')) as Array<Record<string, unknown>>
+    await db.add('transactions', {
+      profile_id: 1,
+      type: 'expense',
+      description: 'Market',
+      amount: 10.25,
+      amount_local: 10.25,
+      currency: 'EUR',
+      date: '2026-11-09',
+      account_id: account!.id,
+      transfer_account_id: null,
+    })
+    const anchors = (await db.getAll('account_anchors')) as Array<Record<string, unknown>>
+    const check = anchors.find((a) => a.as_of_date === '2026-11-30')!
+    await db.put('account_anchors', { ...check, source: 'you', balance: 989.75 })
+    await db.put('accounts', { ...account, balance: 989.75 })
+  }
+
+  const figuresOf = (card: HTMLElement) =>
+    ['keep', 'move'].map(
+      (key) => card.querySelector(`[data-test-id="waiting-figure-${key}"]`)?.textContent
+    )
+
+  it('starts the next figures from the balance after the rows that went in', async () => {
+    await ownCheckWithTypedMarket()
+    const card = show(await importFile())
+    // The market may be the typed one, so only the bakery is asked about: 989.75 less the cafe.
+    expect(card.textContent).toContain('Already in: Market')
+    expect(figuresOf(card)).toEqual(['€985.00', '€982.50'])
+    click(card, '[data-test-id="waiting-figure-move"]')
+    click(card, '[data-test-id="waiting-import-answer"]')
+    await vi.waitFor(() => {
+      expect(rowsOf(card)).toEqual(['Market'])
+      expect(
+        (card.querySelector('[data-test-id="waiting-twin-another"]') as HTMLButtonElement).disabled
+      ).toBe(false)
+    })
+    click(card, '[data-test-id="waiting-twin-another"]')
+    expect(figuresOf(card)).toEqual(['€982.50', '€972.25'])
+    click(card, '[data-test-id="waiting-figure-move"]')
+    expect(card.querySelector('[data-test-id="waiting-check-lines"]')?.textContent).toMatch(
+      /€987\.25 → €977\.00$/
+    )
+  })
+
+  it('shows no figure from before the rows went in when the list cannot be read again', async () => {
+    await ownCheckWithTypedMarket()
+    const card = show(await importFile())
+    listFails.now = true
+    click(card, '[data-test-id="waiting-figure-move"]')
+    click(card, '[data-test-id="waiting-import-answer"]')
+    await vi.waitFor(() => {
+      expect(rowsOf(card)).toEqual(['Market'])
+      expect(
+        (card.querySelector('[data-test-id="waiting-twin-another"]') as HTMLButtonElement).disabled
+      ).toBe(false)
+    })
+    click(card, '[data-test-id="waiting-twin-another"]')
+    expect(card.querySelector('[data-test-id="waiting-question"]')).toBeNull()
+    expect(card.querySelector('[data-test-id="waiting-row-import"]')).not.toBeNull()
   })
 
   it('asks what the bank shows at the person’s own check, and imports with the answer', async () => {

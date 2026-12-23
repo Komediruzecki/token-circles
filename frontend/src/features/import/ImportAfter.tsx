@@ -16,7 +16,7 @@ import InfoTip from '../../components/InfoTip'
 import { answered } from '../../core/answered'
 import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
-import { waitingBlocks } from '../../core/checkedPeriod'
+import { listWaiting, onlyRows, waitingBlocks } from '../../core/checkedPeriod'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
 import { unnamedHref } from '../people/peopleRoute'
@@ -281,12 +281,20 @@ export const WAITING_AFTER_IMPORT =
 /**
  * Rows this import left out because each is dated inside a checked period (L4a): one block per
  * account (WaitingRows.tsx), with its lines, its rows and its question. A row decided here leaves
- * its block; the lines count what still waits.
+ * its block at once, and the list is read again for the balances and checks the next figures
+ * start from. When it can't be read, the rows keep their own buttons and show no figure.
  */
 function WaitingRow(props: { waiting: CheckedPeriodList }) {
+  const own = new Set(props.waiting.items.map((item) => item.id))
+  const [list, setList] = createSignal(props.waiting)
   const [decided, setDecided] = createSignal<ReadonlySet<number>>(new Set())
-  const items = () => props.waiting.items.filter((item) => !decided().has(item.id))
-  const blocks = createMemo(() => waitingBlocks(props.waiting, decided()))
+  const items = () => list().items.filter((item) => !decided().has(item.id))
+  const blocks = createMemo(() => waitingBlocks(list(), decided()))
+  const acted = async (ids: number[]) => {
+    setDecided(new Set([...decided(), ...ids]))
+    const now = await listWaiting().catch(() => null)
+    setList(now ? onlyRows(now, own) : { ...list(), accounts: [] })
+  }
   // By account id, so a block keeps what was picked in it while its rows change.
   const accountIds = createMemo(() => blocks().map((block) => block.account_id))
   return (
@@ -317,7 +325,7 @@ function WaitingRow(props: { waiting: CheckedPeriodList }) {
                     items={block().items}
                     account={block().account}
                     all={{ ids: block().items.map((item) => item.id) }}
-                    onActed={(ids) => setDecided(new Set([...decided(), ...ids]))}
+                    onActed={acted}
                     testId="import-after-waiting-rows"
                   />
                 )}

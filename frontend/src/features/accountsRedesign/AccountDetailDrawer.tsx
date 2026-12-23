@@ -82,7 +82,8 @@ export interface AccountDetailDrawerProps {
   onDelete: (account: RedesignedAccount) => Promise<void>
   /** Opens the Balance check; with `opening`, on the form for the account's opening day. */
   onOpenBalanceCheck: (account: RedesignedAccount, options?: { opening?: boolean }) => void
-  onWaitingActed: () => void
+  /** Reads the page again after a waiting row was decided; its buttons wait for it. */
+  onWaitingActed: () => unknown
 }
 
 const MAX_RECENT_TX = 15
@@ -323,9 +324,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                 items={block().items}
                 account={block().account}
                 all={{ account_id: props.account.id }}
-                onActed={() => {
-                  props.onWaitingActed()
-                }}
+                onActed={() => props.onWaitingActed()}
                 testId="drawer-waiting-rows"
               />
             </div>

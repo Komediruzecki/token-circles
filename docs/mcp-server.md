@@ -405,16 +405,18 @@ account's balance now, and that plus the rows' effects.
   and their differences change, so the call asks first, with the same 409 and question, unless
   `confirmCheckChange: true`.
 - `check: "move"`: the typed balance didn't have them yet. Every check on or after a row's day
-  moves by it, no difference changes and nothing asks. A check from a statement or the bank
-  refuses it with 409 and `code: "check_not_yours"`, and nothing is written. A dry run lists the
-  moves in `check_moves`.
+  moves by it, no difference changes and nothing asks. A check from a statement or the bank, or an
+  opening balance after the rows, refuses it with 409 and `code: "check_not_yours"`, and nothing
+  is written. A dry run lists the moves in `check_moves`.
 
 A row with a `twin` may be a payment already in the app: ask before importing it, and skip it if
-it is. The answer gives each account's `balances` after it. `skip_rows_waiting_at_checks` keeps rows out for good: they become
-deleted rows, which `restore_deleted_sources` lets back in with the next import. Both act on
-`ids`, or on every row of one account (`accountId`, with `asOfDate` for one check), run as a dry
-run unless `dryRun: false`, and count the rows acted on. Undoing the import, deleting all
-transactions and clearing or deleting the profile remove waiting rows; backups keep them.
+it is. The answer gives each account's `balances` after it.
+
+`skip_rows_waiting_at_checks` keeps rows out for good: they become deleted rows, which
+`restore_deleted_sources` lets back in with the next import. Both act on `ids`, or on every row of
+one account (`accountId`, with `asOfDate` for one check), run as a dry run unless `dryRun: false`,
+and count the rows acted on. Undoing the import, deleting all transactions and clearing or
+deleting the profile remove waiting rows; backups keep them.
 
 The routes are `GET`, `POST /api/accounts/:id/anchors` (one check as the body, or `{ anchors:
 [...] }`, with `dryRun`), `PUT` and `DELETE /api/accounts/:id/anchors/:anchorId`, `POST

@@ -95,6 +95,8 @@ If the check still counts then, it waits there again. **Skip all** skips every r
 The question isn't asked where its answer couldn't be true:
 
 - at a check from a statement or from your bank: their figure had the rows;
+- for rows from before the account's opening balance, when it has checks from before it too: the
+  count starts again at the opening;
 - for a move between two accounts that both wait at a check, and for an amount in another
   currency whose value in the account's isn't known: those rows keep their own buttons and stay
   out of the figures;

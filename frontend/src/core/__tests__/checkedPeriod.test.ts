@@ -10,9 +10,11 @@ import {
   chosenItems,
   countOutcomes,
   emptyCheckedPeriodResult,
+  MAX_CHECKED_PERIOD_IDS,
   namesOneRow,
   readCheckedPeriodDetail,
   readCheckedPeriodRequest,
+  RELEASED_AT_ONCE,
   remapCheckedPeriodDetail,
   replayGroups,
   waitingAtCheckLine,
@@ -98,9 +100,12 @@ describe('a request for rows waiting at a check', () => {
       fields: { ids: CHECKED_PERIOD_MESSAGES.ids },
     })
     expect(readCheckedPeriodRequest({ ids: [1.5] })).toMatchObject({ ok: false })
-    expect(readCheckedPeriodRequest({ ids: Array.from({ length: 501 }, (_, i) => i + 1) })).toEqual(
-      { ok: false, fields: { ids: CHECKED_PERIOD_MESSAGES.ids } }
-    )
+    const ids = Array.from({ length: MAX_CHECKED_PERIOD_IDS }, (_, i) => i + 1)
+    expect(readCheckedPeriodRequest({ ids })).toMatchObject({ ok: true })
+    expect(readCheckedPeriodRequest({ ids: [...ids, ids.length + 1] })).toEqual({
+      ok: false,
+      fields: { ids: CHECKED_PERIOD_MESSAGES.ids },
+    })
     expect(readCheckedPeriodRequest({ account_id: 'abc' })).toEqual({
       ok: false,
       fields: { account_id: CHECKED_PERIOD_MESSAGES.account },
@@ -246,5 +251,10 @@ describe('a waiting row in a backup and a replay', () => {
       replay(4, 'a', 'USD'),
     ])
     expect(groups.map((group) => group.map((one) => one.review.id))).toEqual([[1, 3], [2], [4]])
+    // A long list goes in parts, in order.
+    const many = Array.from({ length: RELEASED_AT_ONCE * 2 + 1 }, (_, i) => replay(i, 'a', 'EUR'))
+    const parts = replayGroups(many)
+    expect(parts.map((part) => part.length)).toEqual([RELEASED_AT_ONCE, RELEASED_AT_ONCE, 1])
+    expect(parts.flat()).toEqual(many)
   })
 })
