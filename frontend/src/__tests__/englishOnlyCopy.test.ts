@@ -47,6 +47,11 @@ const READS_STATEMENTS = [
 /** Proper names: every Croatian town and its county, for the gross to net calculator. */
 const NAMES_PLACES = [/shared\/pay\/hrTown(Row)?s\.ts$/]
 
+/** The app's other languages: their texts, and the test language's letters (docs/languages.md). */
+const OTHER_LANGUAGES = [/\.messages\.hr\.ts$/, /shared\/i18n\/testLanguage\.ts$/]
+
+const NOT_ENGLISH = [...READS_STATEMENTS, ...NAMES_PLACES, ...OTHER_LANGUAGES]
+
 /** What a data file holds that nobody reads: ids, addresses, and names to match. */
 const NOT_WORDS = new Set([
   'id',
@@ -161,7 +166,7 @@ describe('the words the app shows', () => {
     const found: string[] = []
     for (const file of DIRS.flatMap((dir) => files(dir))) {
       const rel = relative(ROOT, file)
-      if ([...READS_STATEMENTS, ...NAMES_PLACES].some((pattern) => pattern.test(rel))) continue
+      if (NOT_ENGLISH.some((pattern) => pattern.test(rel))) continue
       const source = readFileSync(file, 'utf8')
       for (const text of rel.endsWith('.json')
         ? textIn(JSON.parse(source))
