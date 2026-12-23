@@ -120,7 +120,8 @@ export async function ownsProfile(
 }
 
 /** The user's first profile, lazily creating a default one if they have none. Accounts created
- *  before profile-seeding (and any edge case) get a profile here instead of 403-ing every route. */
+ *  before profile-seeding (and any edge case) get a profile here instead of 403-ing every route.
+ *  An account deleted while its request was running gets the 401 its next request will. */
 export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
   const userId = c.get('userId');
   let p = await c.env.DB.prepare('SELECT id FROM profiles WHERE user_id = ? ORDER BY id LIMIT 1')
@@ -132,7 +133,7 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
   // each one is skipped when the profile has it already, so the losing request of a race adds none.
   await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT OR IGNORE INTO profiles (name, user_id) VALUES ('Personal Profile', ?)"
+      "INSERT OR IGNORE INTO profiles (name, user_id) SELECT 'Personal Profile', u.id FROM users u WHERE u.id = ?"
     ).bind(userId),
     ...defaultCategoryInserts(
       c.env.DB,
@@ -143,7 +144,7 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
   p = await c.env.DB.prepare('SELECT id FROM profiles WHERE user_id = ? ORDER BY id LIMIT 1')
     .bind(userId)
     .first<{ id: number }>();
-  if (!p) throw new HttpError(500, 'Failed to create a default profile');
+  if (!p) throw new HttpError(401, 'Unauthorized');
   return p.id;
 }
 
