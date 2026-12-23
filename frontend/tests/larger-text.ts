@@ -21,15 +21,17 @@ export async function setTextSize(page: Page, percent: number): Promise<void> {
 
 /**
  * Everything lost under the elements `roots` matches, one line each, or an empty list.
- * `exempt` holds selectors whose elements are let off, each with its reason beside the call.
+ * `exempt` holds selectors whose elements are let off, each with its reason beside the call. With
+ * `figuresOnly` only a figure counts: names and sentences may end in an ellipsis or at their box.
  */
 export async function textLost(
   page: Page,
   roots: string,
-  exempt: string[] = []
+  exempt: string[] = [],
+  figuresOnly = false
 ): Promise<string[]> {
   return page.evaluate(
-    ([rootSelector, waived]) => {
+    ([rootSelector, waived, onlyFigures]) => {
       const vw = document.documentElement.clientWidth
       const problems: string[] = []
       const shown = (el: Element) => {
@@ -93,6 +95,7 @@ export async function textLost(
             if (edge.left <= 1 && edge.right >= vw - 1) continue
             if (
               box !== el &&
+              (figure || !onlyFigures) &&
               style.textOverflow !== 'ellipsis' &&
               (right > edge.right + 1 || left < edge.left - 1)
             ) {
@@ -103,13 +106,18 @@ export async function textLost(
             left = Math.max(left, edge.left)
             right = Math.min(right, edge.right)
           }
-          if (!scrolls && right > left && (right > vw + 1 || left < -1)) {
+          if (
+            (figure || !onlyFigures) &&
+            !scrolls &&
+            right > left &&
+            (right > vw + 1 || left < -1)
+          ) {
             problems.push(
               `off the screen: ${name(el)} at ${Math.round(left)}..${Math.round(right)} of ${vw}`
             )
           }
         }
-        for (const tab of root.querySelectorAll('[role="tab"]')) {
+        for (const tab of onlyFigures ? [] : root.querySelectorAll('[role="tab"]')) {
           if (!shown(tab)) continue
           const pill = tab.getBoundingClientRect()
           const words = [tab, ...tab.querySelectorAll('*')].flatMap(textRects)
@@ -129,7 +137,7 @@ export async function textLost(
       }
       return [...new Set(problems)]
     },
-    [roots, exempt] as const
+    [roots, exempt, figuresOnly] as const
   )
 }
 

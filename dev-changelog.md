@@ -1232,6 +1232,35 @@ shown.
   it) is reported, on the phone too; before it was skipped as another spec's subject. Not held to
   it, besides the phone's exceptions: Accounts' circles. It fails on the old styles.
 
+### Figures hold with the text at 200% on a tablet
+
+- With `-webkit-text-size-adjust: 200%` at 820 and 1024 px, the Mid example as a guest, figures
+  ended in an ellipsis or at their box: Accounts' net worth row (four at 820 px, three at 1024),
+  Transactions' four figures and eleven amounts in its table, sixteen of Budgets' table and the
+  class and share under four of Portfolio's holdings. At 1180 px the four- and five-across strips
+  cut theirs too (Compound, Budgets, Accounts, Transactions, Portfolio, Rent or buy).
+- **Strips flow from 769 to 1279 px** as they do on a phone (`RedesignShell.module.css`): a
+  wrapping flex row, each cell `flex: 0 1 calc(100% / var(--strip-across))` with
+  `min-width: min-content`, so a cell whose figure doesn't fit beside its neighbours takes a row of
+  its own. It does not grow, so a strip with fewer cells than columns keeps the grid's empty room.
+  The first cell of a row has no margin on its left and the last none on its right, the others
+  `-1px` and `+1px`: a cell that starts a row at 200% sits under the strip's edge, where overflow
+  hides its hairline. The cell that ends a row is `flex: 1 1 min-content`: its share while the
+  others fit, a few pixels less when a figure beside it needs them (a seven-digit total at the usual
+  size, which used to end in an ellipsis), and its whole row when it wraps. Each cell's top
+  border with `margin-top: -1px` draws the line between rows on the row above's old bottom border. `.cols3` is three across, `.cols4` two up to 1024 px and four
+  above, `.cols5` three and five. Budgets (three then five), Accounts' net worth row (net worth
+  alone, then four) and Transactions' figures (four, `.kpiFlow`) set their own count.
+- **Tables:** the amount column on Transactions is `max(132px, 11ch)` (`max(112px, 11ch)` up to
+  960 px) and Budgets' spent and remaining `max(96px, 10.5ch)` and `max(100px, 10.5ch)`, with the
+  table at least `max(590px, 52ch)`: they grow with the text, by characters, and the name column
+  gives way. On Portfolio a holding's name goes under its ticker when they don't fit side by side,
+  and its class wraps before its share. At 100% every column is the width it was.
+- `tests/larger-text-phone.spec.ts` walks its pages at 820 and 1024 px too, figures only
+  (`textLost(..., figuresOnly)`): a name may end in an ellipsis there, a figure may not. Those
+  walks fail on the old styles. And at the usual size, Transactions for all time on the Mid example
+  at 900 px (a seven-digit income) keeps its four figures in one row, every one whole.
+
 ### A focused control is scrolled clear of a message
 
 - On a phone a message stands across the screen above the add button, and the page scrolled to a
