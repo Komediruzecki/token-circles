@@ -1,0 +1,48 @@
+import { apiErrorFrom } from '../apiError'
+import { apiFetch } from '../apiFetch'
+import type { BackupAdapter, ExportData, RestoreOutcome } from '../../types/storage'
+
+/**
+ * The signed-in account as the place a backup is taken from and restored to.
+ *
+ * Its requests go through apiFetch like the rest of the app's. They were plain `fetch('/api/…')`
+ * until 6.0.3, which asks the page's own address. On a deployed site the API has an address of its
+ * own (VITE_API_URL) and the page's answers 404 there, so a restore while signed in, and moving
+ * data between this browser and the account, failed on every deployed build, while every test
+ * passed: they run with both on one address. src/__tests__/apiAddress.test.ts keeps it so.
+ */
+export class AccountBackup implements BackupAdapter {
+  /** Every profile the account owns, whatever is open: the Worker picks them (routes/exports.ts). */
+  async exportData(): Promise<ExportData> {
+    const response = await apiFetch('/api/export', { method: 'GET' })
+    if (!response.ok) throw await apiErrorFrom(response)
+    return (await response.json()) as ExportData
+  }
+
+  async importData(data: ExportData): Promise<RestoreOutcome> {
+    const response = await apiFetch('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+
+    // The Worker's refusal, in its own words (worker/src/backup.ts says what is wrong with a file).
+    if (!response.ok) throw await apiErrorFrom(response)
+    const result = (await response.json()) as {
+      first_profile_id?: number
+      profiles_made_private?: unknown
+      receipts_without_file?: unknown
+    }
+    if (result.first_profile_id) {
+      localStorage.setItem('currentProfileId', String(result.first_profile_id))
+      localStorage.setItem('selectedProfileIds', JSON.stringify([result.first_profile_id]))
+    }
+    // A Worker from before the answer named them answers none.
+    const names = (value: unknown) =>
+      Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
+    return {
+      profiles_made_private: names(result.profiles_made_private),
+      receipts_without_file: names(result.receipts_without_file),
+    }
+  }
+}
