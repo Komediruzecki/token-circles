@@ -1,0 +1,60 @@
+/* A figure's place while its read is out (Figure.tsx): the skeletons' colours (Loans' .skeleton,
+   the pages' .loadingBlock) on a bar as high as the digits and --figure-chars characters wide. It
+   sits in the figure's own line, so the line keeps its height and nothing moves when the figure
+   lands. A disc stands in for something round (a badge). Reduced motion: they stand still. */
+
+.bar,
+.disc {
+  display: inline-block;
+  vertical-align: middle;
+  background: var(--skeleton-base);
+}
+
+.bar {
+  width: calc(var(--figure-chars, 5) * 1ch);
+  max-width: 100%;
+  height: 0.75em;
+  border-radius: 4px;
+}
+
+.disc {
+  width: var(--figure-size);
+  height: var(--figure-size);
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar,
+  .disc {
+    background: linear-gradient(
+      90deg,
+      var(--skeleton-base) 0%,
+      var(--skeleton-shine) 50%,
+      var(--skeleton-base) 100%
+    );
+    background-size: 200% 100%;
+    animation: figure-shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes figure-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

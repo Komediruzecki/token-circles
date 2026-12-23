@@ -48,7 +48,8 @@ function profileHeaders(): Record<string, string> {
 
 export async function listImportSources(): Promise<ImportSource[]> {
   const res = await apiFetch('/api/import-sources', { headers: profileHeaders() })
-  if (!res.ok) return []
+  // A refusal is no answer: read as an empty list, it said "No saved sheets yet" of saved ones.
+  if (!res.ok) throw await apiErrorFrom(res)
   const rows: unknown = await res.json().catch(() => [])
   return Array.isArray(rows) ? (rows as ImportSource[]) : []
 }

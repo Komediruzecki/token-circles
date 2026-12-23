@@ -1,8 +1,9 @@
-import { createMemo, For, onCleanup, Show } from 'solid-js'
+import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { streakLabel } from '../../components/BadgeRail'
+import { FigureBar, FigureDash, FigureDisc } from '../../components/Figure'
 import { achievementById, ACHIEVEMENTS } from '../../core/achievements/definitions'
-import { streak, unlocks } from '../../core/achievementsStore'
+import { badgesRead, evaluationFailure, streak, unlocks } from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { scrollHorizontallyOnWheel } from '../../utils/horizontalWheel'
@@ -31,6 +32,8 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
   const recentBadges = createMemo(() => earnedSorted().slice(0, MAX_RECENT_BADGES))
   const currentStreak = () => streak()
   const unitLabel = () => (currentStreak() === 1 ? 'month' : 'months')
+  /** The streak and the badges wait for their evaluation; a count is left out until then. */
+  const known = () => badgesRead() === 'ready'
 
   return (
     <section
@@ -42,21 +45,35 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
         type="button"
         class={styles.streakCircle}
         data-test-id="badge-streak-circle"
-        aria-label={`${streakLabel(currentStreak(), activeIsReadOnly())}. Open Progress`}
-        title={streakLabel(currentStreak(), activeIsReadOnly())}
+        aria-label={
+          known()
+            ? `${streakLabel(currentStreak(), activeIsReadOnly())}. Open Progress`
+            : 'Open Progress'
+        }
+        title={known() ? streakLabel(currentStreak(), activeIsReadOnly()) : undefined}
         onClick={() => {
           props.onOpenProgress()
         }}
       >
-        <span
-          class={styles.streakCount}
-          classList={{ [styles.streakCountWide]: currentStreak() >= 100 }}
-        >
-          {currentStreak()}
-        </span>
-        <span class={styles.streakUnit} aria-hidden="true">
-          {unitLabel()}
-        </span>
+        {/* Until the streak is worked out the circle is a skeleton of itself: no "0 months". */}
+        <Switch fallback={<FigureDisc size={58} />}>
+          <Match when={known()}>
+            <span
+              class={styles.streakCount}
+              classList={{ [styles.streakCountWide]: currentStreak() >= 100 }}
+            >
+              {currentStreak()}
+            </span>
+            <span class={styles.streakUnit} aria-hidden="true">
+              {unitLabel()}
+            </span>
+          </Match>
+          <Match when={badgesRead() === 'failed'}>
+            <span class={styles.streakCount}>
+              <FigureDash />
+            </span>
+          </Match>
+        </Switch>
       </button>
 
       <span class={styles.divider} aria-hidden="true" />
@@ -64,11 +81,35 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
       <Show
         when={recentBadges().length > 0}
         fallback={
-          <span class={styles.emptyText} data-test-id="badge-rail-empty">
-            {activeIsReadOnly()
-              ? 'No badges earned yet.'
-              : 'Your first badge lands after three entries in a month.'}
-          </span>
+          <Switch
+            fallback={
+              <div class={styles.shelf} data-test-id="badge-rail-waiting" aria-hidden="true">
+                <For each={[0, 1, 2, 3]}>
+                  {() => (
+                    <span class={styles.badgeSlot}>
+                      <FigureDisc size={48} />
+                      <FigureBar chars={8} />
+                      <FigureBar chars={6} />
+                    </span>
+                  )}
+                </For>
+              </div>
+            }
+          >
+            {/* The empty sentence only once an evaluation says there are none. */}
+            <Match when={known()}>
+              <span class={styles.emptyText} data-test-id="badge-rail-empty">
+                {activeIsReadOnly()
+                  ? 'No badges earned yet.'
+                  : 'Your first badge lands after three entries in a month.'}
+              </span>
+            </Match>
+            <Match when={badgesRead() === 'failed'}>
+              <span class={styles.emptyText} data-test-id="badge-rail-failed">
+                {evaluationFailure()}
+              </span>
+            </Match>
+          </Switch>
         }
       >
         <div
@@ -112,13 +153,18 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
         type="button"
         class={styles.seeAllBtn}
         data-test-id="badges-see-all"
-        aria-label={`See all badges (${earnedSorted().length} of ${ACHIEVEMENTS.length})`}
+        aria-label={
+          known()
+            ? `See all badges (${earnedSorted().length} of ${ACHIEVEMENTS.length})`
+            : 'See all badges'
+        }
         onClick={() => {
           props.onOpenProgress()
         }}
       >
         <span>
-          See all ({earnedSorted().length}/{ACHIEVEMENTS.length})
+          See all
+          {known() ? ` (${earnedSorted().length}/${ACHIEVEMENTS.length})` : ''}
         </span>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
           <path

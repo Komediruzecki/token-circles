@@ -71,6 +71,7 @@ import {
   TEST_EMAIL_FAILED,
 } from './settingsUi'
 import type { JSX } from 'solid-js'
+import type { ReadState } from '../../components/Figure'
 import type { SettingsTab, SettingsView } from '../../core/settingsStore'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
@@ -277,6 +278,11 @@ export function createSettingsState() {
   // rather than a boolean because the two things it waits for want different words: a checkout
   // return is waiting on Stripe, a tier switch is waiting on our own webhook.
   const [billingConfirming, setBillingConfirming] = createSignal<string | null>(null)
+  /**
+   * The status read: "You're on the Free plan" and the plan cards wait for its answer. A read that
+   * fails keeps the answer from before; without one the line is a dash.
+   */
+  const [billingRead, setBillingRead] = createSignal<ReadState>('waiting')
   // Real tier name (the per-tier webhook stores 'basic'/'advanced'/'ultimate'; 'premium' is legacy).
   const planLabel = (p: string | undefined): string => {
     if (p === 'basic') return 'Basic'
@@ -339,11 +345,16 @@ export function createSettingsState() {
     try {
       const res = await apiFetch('/api/billing/status', { credentials: 'include' })
       const data = res.ok ? await res.json() : null
+      if (data === null) {
+        if (billingRead() !== 'ready') setBillingRead('failed')
+        return null
+      }
       setBilling(data)
       setCurrentPlan(data?.plan ?? null)
+      setBillingRead('ready')
       return data
     } catch {
-      setBilling(null)
+      if (billingRead() !== 'ready') setBillingRead('failed')
       return null
     }
   }
@@ -1121,6 +1132,7 @@ export function createSettingsState() {
     setBilling,
     billingConfirming,
     setBillingConfirming,
+    billingRead,
     planLabel,
     fmtBillingDate,
     billingStatusLine,
