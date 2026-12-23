@@ -61,6 +61,10 @@ async function addBills(request: APIRequestContext, profileId: number): Promise<
 }
 
 test.describe('subscriptions line labels never cover each other', () => {
+  // One after another: each puts the same bills in the one profile, and starts by taking out the
+  // ones it finds.
+  test.describe.configure({ mode: 'default' })
+
   for (const size of SIZES) {
     test(`${size.width}x${size.height}: a crowded week keeps every callout clear`, async ({
       page,

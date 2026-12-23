@@ -136,8 +136,9 @@ test.describe('Wave-3a Transactions desktop ledger, filtering, round-trip CRUD, 
       await page.getByTestId('tx-filter-all').click()
       await expect(page.getByTestId('tx-filter-all')).toHaveAttribute('aria-selected', 'true')
 
-      // Search filters rows live
-      await page.getByTestId('transactions-search-input').fill('Streamflix')
+      // Search filters rows live. The list shows the running month, and Rent is the one row the
+      // test account has in it on every day of the month (e2e-seed.ts).
+      await page.getByTestId('transactions-search-input').fill('Rent')
       await expect(page.getByTestId('transactions-row')).toHaveCount(1)
       await page.getByTestId('transactions-search-input').fill('')
       await expect(page.getByTestId('transactions-row').first()).toBeVisible()
