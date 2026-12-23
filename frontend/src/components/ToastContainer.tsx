@@ -7,7 +7,7 @@
  * information. A `title` renders as a coloured prefix on the message (not a heading above it),
  * an `action` is one bordered button, and every toast can be dismissed by hand.
  */
-import { For, Match, Show, Switch } from 'solid-js'
+import { For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
 import { removeToast, toasts } from '../core/toastStore'
 import styles from './Toast.module.css'
@@ -76,9 +76,32 @@ const ToastIcon: Component<{ type: ToastItem['type'] }> = (props) => (
   </Switch>
 )
 
+/** Between a focused control and the toasts over it. */
+const GAP_PX = 8
+
+/**
+ * Tells the page how tall the toasts stand (--message-room), so a control that takes the focus is
+ * scrolled clear of them (scroll-padding, Layout.module.css). Nothing while none is open.
+ */
+function keepRoom(el: HTMLDivElement): void {
+  if (typeof ResizeObserver !== 'function') return
+  const root = document.documentElement
+  const observer = new ResizeObserver(() => {
+    const height = el.offsetHeight
+    if (height > 0) root.style.setProperty('--message-room', `${String(height + GAP_PX)}px`)
+    else root.style.removeProperty('--message-room')
+  })
+  observer.observe(el)
+  onCleanup(() => {
+    observer.disconnect()
+    root.style.removeProperty('--message-room')
+  })
+}
+
 export default function ToastContainer() {
   return (
     <div
+      ref={keepRoom}
       data-toast-container=""
       class={styles.toastContainer}
       classList={{ [styles.underDrawer]: !getSidebarCollapsed() }}

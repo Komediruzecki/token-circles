@@ -11,12 +11,18 @@
    header's own buttons (Search, Tours, a page's filters) on 19 to 23 of 23 pages at 1024 to
    1440 px, or over the example banner's Create account. Here it lies over a control on 2 to 5 of
    them before the page is scrolled, and on none at a page's end: the page keeps this strip free for
-   the button (--fab-clearance), and scrolls a focused control clear of it (scroll-padding).
+   the button (--fab-clearance), and scrolls a focused control clear of it and of the toasts
+   (scroll-padding, Layout.module.css, with their height in --message-room).
    Over the Transactions bulk bar too while it floats there (--bulk-bar-room, set by the page). */
+html {
+  /* How far over the foot of the screen the toasts stand, the bulk bar aside. */
+  --message-foot: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+
 .toastContainer {
   position: fixed;
   right: 92px;
-  bottom: calc(22px + env(safe-area-inset-bottom, 0px) + var(--bulk-bar-room, 0px));
+  bottom: calc(var(--message-foot) + var(--bulk-bar-room, 0px));
   z-index: 10000;
   display: flex;
   flex-direction: column;
@@ -32,8 +38,8 @@
 /* Transactions' Back to top stands in the middle of the foot (20 px up, 44 px tall on a tablet).
    Under 1,100 px a toast beside the add button would reach over it: it stands above it there. */
 @media (min-width: 769px) and (max-width: 1099px) {
-  html:has([data-back-to-top]) .toastContainer {
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px) + var(--bulk-bar-room, 0px));
+  html:has([data-back-to-top]) {
+    --message-foot: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -212,8 +218,11 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
      the period bar once it pins), for the 9 s a badge toast stays. The bottom of a phone's screen
      holds only the quick add button, and --fab-clearance (Layout.module.css) clears it and its
      ring, on a phone with a home indicator too. */
+  html {
+    --message-foot: var(--fab-clearance);
+  }
+
   .toastContainer {
-    bottom: calc(var(--fab-clearance) + var(--bulk-bar-room, 0px));
     right: calc(env(safe-area-inset-right, 0px) + 0.5rem);
     left: calc(env(safe-area-inset-left, 0px) + 0.5rem);
     width: auto;

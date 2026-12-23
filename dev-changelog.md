@@ -1159,6 +1159,19 @@ shown.
   Not held to it: the marks of a chart, the heatmap's days, links in a sentence, and the name in a
   row that opens on a press anywhere, where the row is measured instead. It fails on the old styles.
 
+### A focused control is scrolled clear of a message
+
+- On a phone a message stands across the screen above the add button, and the page scrolled to a
+  focused control only as far as that button's strip. Tabbing through the Mid example at 390 px with a
+  message open, 8 to 12 of the first 90 stops on Accounts, Bills and Categories lay under it. On a
+  computer it stands beside the button, and one never covered a stop; two at once could.
+- `ToastContainer` measures itself into `--message-room` while a message is open, and `html`'s
+  `scroll-padding-bottom` reaches up to its top (`Layout.module.css`). How far over the foot the
+  messages stand is one variable now, `--message-foot`, for the three layouts of `Toast.module.css`.
+- A page's last row can still stand under a message: there is nothing left to scroll. Room for it
+  would lengthen the page while a message is open and make it jump when the message goes.
+- `toastRoom.test.tsx`, and `tests/focus-clear-of-messages.spec.ts`, which fails on the old styles.
+
 ### Pages hold with the text at 200% on a phone
 
 WCAG 1.4.4, measured as a guest in the example household at 390 and 360 px with
