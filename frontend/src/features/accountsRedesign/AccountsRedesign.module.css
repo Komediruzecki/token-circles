@@ -1140,6 +1140,21 @@
   .worthStrip > .worthCell.worthCell:nth-last-child(-n + 2) {
     border-bottom: 0;
   }
+
+  /* Net worth takes its own row of the flowing strip (RedesignShell.module.css, .kpiStrip); the
+     pairs under it start on an even cell, so the 1 px margins swap sides. */
+  .worthStrip > .worthCell.worthFirst {
+    flex-basis: 100%;
+    margin-inline: 0;
+  }
+
+  .worthStrip > .worthCell:nth-child(even) {
+    margin-inline: 0 1px;
+  }
+
+  .worthStrip > .worthCell:nth-child(odd):not(.worthFirst) {
+    margin-inline: -1px 0;
+  }
 }
 
 /* A loan's next payment wraps on a narrow screen rather than cutting its date. */

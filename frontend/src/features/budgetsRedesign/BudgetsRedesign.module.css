@@ -727,8 +727,11 @@
   height: 5px;
 }
 
+/* The amounts and what is left share a line; with larger text what is left goes under them,
+   at the end, rather than cut the amounts. */
 .mobileMetaLine {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -738,11 +741,15 @@
   min-width: 0;
 }
 
+/* "€1,255 / €1,350" takes a second line at the slash when its own line is too narrow. */
 .mobileMetaAmounts {
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+.mobileMetaLine > :last-child {
+  margin-inline-start: auto;
 }
 
 .mobileMetaSpent {
@@ -1107,10 +1114,14 @@
     width: 100%;
   }
 
+  /* Halves, until a tab's words are wider than its half (larger text): then the bar scrolls
+     sideways, like every pill bar, rather than letting the words out of their pill. */
   .headerInner .headerTabList {
-    width: 100%;
+    flex-shrink: 0;
+    width: max-content;
+    min-width: 100%;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
   }
 
   .headerInner .headerTabPill {
@@ -1189,6 +1200,34 @@
   .budgetKpiStrip .kpiCellCompact.kpiRemaining::before,
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated::before {
     display: block;
+  }
+
+  /* The shell's strip flows on a phone (RedesignShell.module.css, .kpiStrip): the same rows here,
+     three then two, with the margins that keep each hairline on its pixel. */
+  .budgetKpiStrip .kpiCellCompact.kpiAllocated,
+  .budgetKpiStrip .kpiCellCompact.kpiSpent,
+  .budgetKpiStrip .kpiCellCompact.kpiRemaining {
+    flex-basis: calc(100% / 3 - 1px);
+    order: 0;
+  }
+
+  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell,
+  .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
+    order: 1;
+  }
+
+  .budgetKpiStrip .kpiCellCompact.kpiAllocated,
+  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
+    margin-inline: 0 1px;
+  }
+
+  .budgetKpiStrip .kpiCellCompact.kpiSpent {
+    margin-inline: -1px 1px;
+  }
+
+  .budgetKpiStrip .kpiCellCompact.kpiRemaining,
+  .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
+    margin-inline: -1px 0;
   }
 
   .filterToolbar {

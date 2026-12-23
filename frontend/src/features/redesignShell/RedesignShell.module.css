@@ -35,9 +35,10 @@
   );
 }
 
+/* A title wider than the screen (larger text) shrinks to it and wraps between its words. */
 .titleWrap {
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 .titleWrap h1 {
@@ -150,9 +151,12 @@
   border: 1px solid var(--border);
 }
 
+/* At least 30 px, and never narrower than its words: with larger text the pill grows round them
+   instead of letting them fall out, and the bar scrolls sideways. */
 .tabPill {
   position: relative;
-  height: 30px;
+  flex-shrink: 0;
+  min-height: 30px;
   padding: 0 13px;
   border: 0;
   border-radius: 999px;
@@ -206,11 +210,11 @@
   flex-wrap: wrap;
 }
 
+/* Wraps between its words when it is wider than the screen (larger text). */
 .headerMeta {
   font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .ctrlBtn {
@@ -962,6 +966,55 @@
 
   .kpiValue {
     font-size: clamp(16px, 4.6vw, 20px);
+  }
+
+  /* With larger text (Safari's aA menu) a figure is never cut: the cells flow in rows that wrap,
+     and a cell whose words don't fit beside its neighbour takes a row of its own. At 100% every
+     cell lands where the grid had it. The 1 px margins keep each hairline on its old pixel and
+     slide a cell that starts a row 1 px under the strip's edge, where overflow hides its hairline;
+     each cell's top border does the same for the line between rows (it lies on the old bottom
+     border of the row above). A strip of a page's own takes it with .kpiFlow, doubled here so it
+     wins over that page's grid. */
+  .kpiStrip,
+  .kpiFlow.kpiFlow {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .kpiStrip > *,
+  .kpiFlow.kpiFlow > * {
+    flex: 1 1 calc(50% - 1px);
+    min-width: min-content;
+    margin-top: -1px;
+    border-top: 1px solid var(--border);
+  }
+
+  .kpiStrip > :nth-child(odd),
+  .kpiFlow.kpiFlow > :nth-child(odd) {
+    margin-inline: 0 1px;
+  }
+
+  .kpiStrip > :nth-child(even),
+  .kpiFlow.kpiFlow > :nth-child(even) {
+    margin-inline: -1px 0;
+  }
+
+  /* Three across: each column as wide as its words, the rest shared out. */
+  .cols3 > * {
+    flex: 1 1 auto;
+  }
+
+  .cols3 > :nth-child(2) {
+    margin-inline: -1px 1px;
+  }
+
+  .cols3 > :nth-child(3) {
+    margin-inline: -1px 0;
+  }
+
+  .cols5 > :last-child {
+    flex-basis: 100%;
+    margin-inline: 0;
   }
 
   .threeColGrid,
