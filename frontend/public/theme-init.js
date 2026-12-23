@@ -22,6 +22,20 @@
 // dawn-light.css (light). src/__tests__/statusBarColor.test.ts fails the build
 // if they ever drift apart.
 var BG = { dark: '#0a0e1c', light: '#f7f9ff' }
+// Prototype looks: the base theme each sits on, and its ground. ?look=<id> picks one.
+var LOOK = {
+  night: ['dark', '#060b1d'],
+  dusk: ['dark', '#141837'],
+  patina: ['dark', '#100f0d'],
+  'patina-light': ['light', '#f1eee7'],
+}
+
+function stampLook(id) {
+  document.documentElement.setAttribute('data-look', id)
+  stampTheme(LOOK[id][0])
+  var meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', LOOK[id][1])
+}
 
 function stampTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme)
@@ -36,6 +50,9 @@ function stampTheme(theme) {
 // A browser that has no record yet (its first visit since the record began) is signed in when
 // it holds a current profile, which App keeps while signed in and drops at sign-out.
 try {
+  var asked = /[?&]look=([a-z-]+)/.exec(location.search)
+  if (asked && LOOK[asked[1]]) localStorage.setItem('finance-theme', asked[1])
+  if (!localStorage.getItem('finance-theme')) localStorage.setItem('finance-theme', 'dusk')
   var saved = localStorage.getItem('finance-theme')
   var resetRoute = location.hash.slice(1).split('?')[0] === 'reset-password'
   // Not `screen`: a top-level var in a classic script lands on window, and window.screen is the
@@ -46,7 +63,9 @@ try {
     (localStorage.getItem('finance_storage_mode') === 'serverless' ||
       lastScreen === 'app' ||
       (lastScreen === null && localStorage.getItem('currentProfileId') !== null))
-  if (saved === 'light' || saved === 'dark') {
+  if (LOOK[saved]) {
+    stampLook(saved)
+  } else if (saved === 'light' || saved === 'dark') {
     stampTheme(saved)
   } else if (
     showsApp &&

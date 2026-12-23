@@ -1,0 +1,6 @@
+/* The page's ground under a look. --ground may hold several gradients, so the longhands are used. */
+[data-theme][data-look] body {
+  background-color: var(--bg);
+  background-image: var(--ground);
+  background-attachment: fixed;
+}

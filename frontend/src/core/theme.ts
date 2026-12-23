@@ -8,6 +8,7 @@
  * up from the registry.
  */
 
+import { lookById, LOOKS } from './looks'
 import { recordedScreen, themeFor } from './screenTheme'
 
 const THEME_STORAGE_KEY = 'finance-theme'
@@ -20,6 +21,7 @@ export interface ThemeDefinition {
 }
 
 export const THEMES: ThemeDefinition[] = [
+  ...LOOKS.map(({ id, label, scheme }) => ({ id, label, scheme })),
   { id: 'dark', label: 'Orbit (dark)', scheme: 'dark' },
   { id: 'light', label: 'Dawn (light)', scheme: 'light' },
 ]
@@ -129,7 +131,10 @@ export class ThemeStore {
   private applyTheme(theme: Theme): void {
     const resolved = THEMES.some((t) => t.id === theme) ? theme : DEFAULT_THEME
     this.currentTheme = resolved
-    document.documentElement.setAttribute('data-theme', resolved)
+    const look = lookById(resolved)
+    document.documentElement.setAttribute('data-theme', look?.scheme ?? resolved)
+    if (look) document.documentElement.setAttribute('data-look', look.id)
+    else document.documentElement.removeAttribute('data-look')
     syncStatusBarColor()
     this.refreshCharts()
   }

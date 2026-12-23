@@ -19,6 +19,8 @@
  * themeFirstPaint.test.ts runs theme-init.js against `themeFor` for every case.
  */
 
+import { lookById } from './looks'
+
 export const THEME_KEY = 'finance-theme'
 export const SCREEN_KEY = 'finance-screen'
 
@@ -27,6 +29,8 @@ export type ThemeName = 'light' | 'dark'
 
 export function themeFor(stored: string | null, screen: Screen, systemLight: boolean): ThemeName {
   if (stored === 'light' || stored === 'dark') return stored
+  const look = lookById(stored)
+  if (look) return look.scheme
   if (screen === 'signed-out') return 'dark'
   return systemLight ? 'light' : 'dark'
 }

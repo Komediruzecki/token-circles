@@ -23,6 +23,7 @@ import { CaughtBoundary } from './components/ErrorBoundary'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
 import layoutStyles from './components/Layout.module.css'
+import LookSwitch from './components/LookSwitch/LookSwitch'
 import { OnDemand } from './components/OnDemand'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
@@ -1789,6 +1790,7 @@ export function App() {
             </Show>
 
             <ConfirmDialog />
+            <LookSwitch />
 
             {/* After the confirm dialog, so it is over one that is still open while its work runs. */}
             <Show when={reauthQuestion()}>
