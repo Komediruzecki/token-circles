@@ -9,6 +9,123 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### One reader for typed amounts
+
+- **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16
+  forms) refused grouping and read "1.150" as 1.15; `PropertyValue.tsx` `readWorth` stripped the
+  comma from "1.234,50" and read 1.23; `BalanceCheck.tsx` `readAmount` did the same;
+  `calcHelpers.ts` `parseLocaleNumber` was `parseFloat` after the first comma became a point;
+  `grossNet/payForm.ts` `parseAmount` and `core/entry/parseEntry.ts` `normalizeAmount` grouped on
+  three digits by their own rules; Car Costs' `readTyped` had the right rule but let malformed groups
+  through ("12.34.56" was 123456, "1,2,3.50" was 123.5); and `<input type="number">` for money handed
+  over 1.15 for "1.150" and nothing for "1.150,50".
+- **`frontend/src/core/typedNumber.ts`**, the one reader. `readNumber(text, kind)` with
+  `readAmount` and `readQuantity` on top, both `number | null`. Spaces of every kind (`\s`, so the
+  no-break and narrow no-break spaces too) and apostrophes (`'`, `’`, `ʼ`) are dropped. A currency
+  sign (`\p{Sc}`) or a three-letter code in front, and a currency, `%`, `‰` or a unit the app's
+  fields write (`km`, `kWh`, `kW`, `l`, `cc`, `g`, `kn`) behind, are dropped; other words are not
+  ("about 900" and "12abc" are refused). A minus is `-` or `−`, a plus changes nothing. With both
+  marks the last is the decimal mark and must be there once; one kind several times groups; one mark
+  once with exactly three digits after it and one to three before that don't start with 0 groups in
+  an amount and is the decimal mark in a quantity; every other single mark is the decimal mark. Groups
+  must be one to three digits that don't start with 0, then threes: "12.34.56", "1,2,3.50",
+  "1.23.456" and "0.250.000" are refused, never guessed. `-0` reads as 0.
+- **Rule 5, three-decimal currencies, is left out.** No list the app offers has one
+  (`CURRENCY_OPTIONS`, onboarding's five, `AccountSelect`'s five, the transaction form's
+  `CURRENCY_CODES`), and both runtimes refuse an amount with more than two decimals
+  (`hasCents`, `shared/fieldReaders.ts`). Only an imported transaction can carry such a currency.
+- **What a form's check is handed**: `typedAmount` and `typedQuantity` give null for a blank field,
+  the number, or the trimmed text for the shared schema to refuse in the field's words. A text the
+  runtimes' `Number()` would still read ("1e5", "0x10") goes as `'NaN'`, so the check refuses it.
+  Car Costs keeps `readTyped(text, kind)`, which hands back the text itself.
+- **The writers.** `writeAmount` writes a stored amount to the cent (`toCents`), with `.` as the
+  mark, no grouping and no exponent; `writeQuantity` writes every decimal a number has, no exponent
+  (`1e-7` is `0.0000001`). `writeNumber` (Car Costs' display writer) moved with them.
+- **Amounts and quantities, field by field.** Amounts: a transaction's amount and its amount in the
+  base currency; an account's current and starting balance, a property's worth and a credit limit;
+  the first account in setup; Add account in the account picker; a balance check (today's and the
+  opening one); a home's value (Update value); imported balances (`ImportBalances`) and an import's
+  typed starting balances; a budget (dialog, inline limit, the limit sheet and its +/-50); a bill; a
+  subscription's price (scan and catalogue); housing's monthly amount; a goal's target, its monthly
+  contribution and Add funds; a recurring rule's amount; a retirement goal's target, saved so far and
+  monthly contribution; Retirement's monthly contribution, savings and investments, income,
+  expenses and a lifestyle's monthly spending; a guidance amount question; a loan's principal and
+  residual, an extra payment, an insurance policy's yearly amount and a fee; Loan compare's amounts;
+  People's record amount; Household's settle amount; Tags' amount between; Gross to Net's amount
+  and its advanced amounts; Rent or Buy's rent, home price, down payment, property tax, insurance
+  and HOA; Compound's initial investment and monthly contribution; Emergency fund's spending, cash
+  and top-up; the quick entry and the keypad; Car Costs' money fields and kilometres (unchanged).
+  Quantities: a holding's shares and price per share; an account's credit rate; a loan's rate and
+  its rate periods' rates; a retirement goal's return; the exchange rate; Rent or Buy's rent
+  increase, investment return, appreciation, interest rate and maintenance; Compound's return and
+  inflation; Car Costs' prices per litre and kWh (as before) and, new, its yearly rates (a loan's,
+  the other car's loan, the term deposit) and its use for 100 km. Counts (a day of the month, a term
+  in months, years, ages, a payment number) read as quantities; no count has a mark.
+- **The trap: a form that opens a stored value.** Every opener writes through the writers:
+  `transactionValues` (amount, exchange rate), `accountForm` `open`, `billForm`, `budgetForm`,
+  `goalForm`, `recurringForm` `openEdit`, `retirementGoalForm`, `loanForm` (principal, rate,
+  residual, `periodValues`), `extraPaymentForm`, `costForms`, the loan review's prefill of an extra
+  payment and a fee, `PropertyValue`'s edit, People's repayment prefill, the Budgets inputs and
+  sheet, the subscription catalogue's commits, Emergency fund's baseline, the calculators' sliders,
+  Car Costs' focus and NumberField at rest.
+  `holdingForm` already wrote shares and prices with fifteen significant digits, no grouping, which
+  reads back as a quantity.
+- **An edit changes what the person changed, and nothing else.** `sentAmount(text, stored)` gives
+  the stored amount back while the field still holds exactly what `writeAmount` opened it with, and
+  reads anything else as typed. Each form that opens a stored amount passes it its row: the
+  transaction's amount (`transactionBody(values, opened)`, the edited row; a duplicate is a new
+  entry and sends the cents it shows), an account's limit and its balance (an
+  untouched balance is no correction, whatever its decimals), a property's worth, a bill, a goal, a
+  recurring rule, a retirement goal, a loan's principal and residual, an extra payment, insurance
+  and a fee. The Budgets dialog neither checks nor writes a budget left as it opened, so one stored
+  as 0.6000000000000001 is not refused by the cents rule; the inline limit and the sheet already
+  compared to the cent. NumberField (`amount`) and Car Costs' fields give back the value they took
+  focus with while their text is the one they showed, and Rent or Buy computes with a saved number
+  while its field still shows it as it opened. So renaming an imported transaction of 12.345 keeps
+  12.345, and a loan of 15000.555 keeps its principal. `typedAmountFields.test.ts` opens each form
+  on 1234.567, 0.125, 1000, 1234567.891, 1e-7, 123.456 and 0.30000000000000004 (and a negative
+  where one is allowed), submits it untouched (the stored value, or nothing for it) and with a
+  digit typed after the shown text (read as typed). The property test runs 3,000 stored values with
+  0 to 6 decimals both ways; with `sentAmount` turned off, 72 of these and the edit tests fail.
+  `budgetDialogs` and `recurringRuleForm` tests that expected an untouched float error saved as
+  0.6 and 0.3 now expect it kept.
+- **Saved texts.** Rent or Buy is the one page that keeps numbers in localStorage and opens them
+  as text (`rentBuyCalculatorSettings`): it saves numbers, which open through the writer for each
+  field's kind, and a string an older version kept is read as that version read it (its first
+  comma a point, then `parseFloat`), so "250.000" stays 250. Compound, Emergency fund and
+  Retirement keep no text; Gross to Net saves cents; the quick entry's draft lives in memory and the
+  keypad writes at most two decimals; waiting quick entries keep their bodies, numbers. The
+  import's starting balances are text kept with an import's choices on the server and in
+  IndexedDB, and read by the import's own reader (`shared/importNumber.ts`, which reads "1.150" as
+  1.15 and is not changed): `features/import/typedBalances.ts` sends a balance whose two readings
+  differ as the amount field reads it ("1.150" goes as "1150", "250.00" and "1.150,50" as typed), and
+  opens a kept one whose readings differ as the amount the import read ("1.150" opens as "1.15").
+- **Number fields for money are text fields.** `tx-amount`, `tx-amount-local` and
+  `tx-exchange-rate` (TransactionDetailDrawer), `record-amount-input` (People),
+  `cross-transfer-amount` (Household) and Tags' two: `type="text" inputmode="decimal"
+autocomplete="off"`, read by the reader. `required` stays; the minimum above zero was already said
+  by each form's own check ("Enter an amount greater than 0.") and is still. `NumberField` gets
+  `amount`: a text field read by `readAmount`, shown through `writeAmount`, reporting `emptyValue`
+  for text that is no amount yet; without it, it stays `type="number"` (years, ages, percentages:
+  inflation, the withdrawal rate, plan until age, the savings goal). Tags' fields wrote the value
+  back under the caret on every keystroke; through NumberField they no longer do.
+- **The guard** `src/__tests__/typedNumbersThroughOneReader.test.ts` fails on an
+  `<input type="number">` outside `NumberField.tsx`, on a decimal or number `<input>` whose `on*`
+  handlers call `Number(`, `parseFloat(`, `parseInt(` or `.replace(`, and on `parseFloat(`,
+  `Number(text.trim())` or a comma replaced by a point outside the files that read stored values
+  (held at their counts). Run against the sources before this change it finds 7 number fields, 3
+  handlers that read their own text and 11 files with loose readings.
+- **Tests.** The reader's table (`core/__tests__/typedNumber.test.ts`) with a property test: 4,000
+  seeded amounts to the cent, written the English, German, French (narrow no-break and plain
+  spaces), Swiss (`’` and `'`) ways, with and without cents and by `writeAmount`, read back as
+  themselves. Every form with "1.150", "1,150", "1 150", "1.150,50", "1,150.50", "9,5", "0.500",
+  "abc" and "12.34.56". `tests/typed-amounts.spec.ts`: a transaction typed "1.150,50" is saved as
+  1150.5 and listed as 1,150.50, and a home's value typed "230.000" is 230000, in the Worker's mode
+  and local-first; before the change the first could not be typed and the second saved 230. Three
+  specs typed "12.345" or "10.555" for "too many decimals", which now reads as twelve thousand and
+  ten thousand: they type "1234.567" and "1000.555" (`transaction-form-errors`, `budget-form-errors`,
+  `loan-form-errors`).
+
 ### Where the parts of 6.1.0 meet
 
 - **Car Costs and a loan's linked payments.** `carEntries` (`shared/carCosts/entries.ts`) takes
