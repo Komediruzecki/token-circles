@@ -188,7 +188,6 @@
 
 .actionIcon {
   display: inline-flex;
-  color: var(--primary);
 }
 .actionIcon svg {
   width: 14px;

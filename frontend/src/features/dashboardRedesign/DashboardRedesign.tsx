@@ -1191,7 +1191,7 @@ export default function DashboardRedesign() {
         year={shownMonth().year}
         month={shownMonth().month}
         today={localToday()}
-        bills={lineBills() ?? []}
+        bills={answered(lineBills) ?? []}
         ready={pageReady()}
       />
       <Show when={!activeIsTotalsOnly()}>

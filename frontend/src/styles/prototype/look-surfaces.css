@@ -715,6 +715,7 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
    list is cut. */
 [data-look] [class*='_sheet_'] :is([class*='_key_'], [class*='_sumK_'], [class*='_ringStep_']) {
   font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
   font-variant-numeric: tabular-nums;
 }
 [data-look]
@@ -771,6 +772,7 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
   [class*='_sheet_']:has([class*='_ringStep_'])
   :is([class*='_key_'], [class*='_sumK_'], [class*='_ringStep_']) {
   font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
 }
 [data-look]
   [class*='_sheet_']:has([class*='_ringStep_'])

@@ -142,7 +142,7 @@ export default function LookSwitch() {
   }
   createEffect(() => {
     const phone = railMode() === 'drawer'
-    const sizes = new ResizeObserver(place)
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     const dock = () => {
       if (!root || slot?.isConnected) return
       const host = document.querySelector(
@@ -154,10 +154,10 @@ export default function LookSwitch() {
       slot.setAttribute('aria-hidden', 'true')
       host.prepend(slot)
       root.setAttribute('data-docked', '')
-      sizes.disconnect()
-      sizes.observe(host)
+      sizes?.disconnect()
+      sizes?.observe(host)
       const rail = host.closest('[data-orbit-rail]')
-      if (rail) sizes.observe(rail)
+      if (rail) sizes?.observe(rail)
       place()
     }
     // The rail and the bar arrive with their own chunk and may be drawn again: the slot follows.
@@ -167,7 +167,7 @@ export default function LookSwitch() {
     dock()
     onCleanup(() => {
       watch.disconnect()
-      sizes.disconnect()
+      sizes?.disconnect()
       window.removeEventListener('resize', place)
       slot?.remove()
       slot = null
@@ -214,7 +214,7 @@ export default function LookSwitch() {
               }}
             >
               <span class={styles.disc} style={{ background: l.disc, '--light': l.light }} />
-              <span class={styles.name}>{l.label}</span>
+              <span>{l.label}</span>
             </button>
           )}
         </For>

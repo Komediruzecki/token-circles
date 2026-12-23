@@ -4,6 +4,7 @@
  * the coin. Past months are lit to their end; a month to come has no coin yet.
  */
 import { createEffect, createMemo, For, onCleanup, onMount, Show } from 'solid-js'
+import { daysBetween } from '../../../../shared/calendarMonths'
 import { reducedMotion, watchDivider } from '../../components/dividerMotion'
 import { nextDue } from '../billDue'
 import { followPointer, rollIn, spinDown } from './monthCoin'
@@ -47,10 +48,8 @@ export function dueDaysInMonth(bills: Bill[], year: number, month: number): Map<
     const monthsApart = (year - d.y) * 12 + (month - d.m)
     if (freq === 'weekly' || freq === 'biweekly' || freq === 'daily') {
       const step = freq === 'daily' ? 1 : freq === 'weekly' ? 7 : 14
-      const first = new Date(year, month, 1).getTime()
-      const at = new Date(d.y, d.m, d.d).getTime()
-      const dayMs = 86400000
-      const offset = Math.round((first - at) / dayMs)
+      const first = `${year}-${String(month + 1).padStart(2, '0')}-01`
+      const offset = daysBetween(due, first)
       let k = ((-offset % step) + step) % step
       for (; k < days; k += step) add(k + 1, b)
     } else if (freq === 'yearly' || freq === 'annual' || freq === 'annually') {
