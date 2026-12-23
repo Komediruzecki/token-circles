@@ -252,8 +252,8 @@ describe('About this space', () => {
     await open()
 
     await vi.waitFor(() => {
-      expect(byTestId('about-this-space-problem')?.textContent).toBe(
-        "Couldn't load your answers. Reload the page to try again."
+      expect(byTestId('about-this-space-failed')?.textContent).toBe(
+        "Your answers didn't load.Try again"
       )
     })
     expect(byTestId('settings-space-region')).toBeNull()
@@ -262,20 +262,33 @@ describe('About this space', () => {
     expect(host.textContent).not.toContain('Nothing yet.')
   })
 
-  it('clears the error, and shows the answers, once a load succeeds', async () => {
+  it.each([
+    [
+      'Try again',
+      () => {
+        byTestId('about-this-space-retry')!.click()
+      },
+    ],
+    [
+      'another profile notice',
+      () => {
+        bumpProfileVersion()
+      },
+    ],
+  ])('clears the error, and shows the answers, once a load succeeds: %s', async (_, readAgain) => {
     await seed({ region: 'HR' })
     vi.spyOn(api, 'getSettings').mockRejectedValueOnce(new Error('offline'))
     await open()
     await vi.waitFor(() => {
-      expect(byTestId('about-this-space-problem')).not.toBeNull()
+      expect(byTestId('about-this-space-failed')).not.toBeNull()
     })
 
-    bumpProfileVersion()
+    readAgain()
 
     await vi.waitFor(() => {
       expect(radio('region-HR').checked).toBe(true)
     })
-    expect(byTestId('about-this-space-problem')).toBeNull()
+    expect(byTestId('about-this-space-failed')).toBeNull()
     expect(byTestId('settings-circle-answers')).not.toBeNull()
   })
 
@@ -299,7 +312,7 @@ describe('About this space', () => {
     fail(new Error('offline'))
     await new Promise((resolve) => setTimeout(resolve, 50))
 
-    expect(byTestId('about-this-space-problem')).toBeNull()
+    expect(byTestId('about-this-space-failed')).toBeNull()
     expect(radio('region-elsewhere').checked).toBe(true)
   })
 

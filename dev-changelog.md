@@ -413,6 +413,14 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Per page:** Transactions' strip from the pager (`summary !== null || phase === 'ready'`, failed on `phase === 'failed'`), Recurring's count and its empty line from their own read (`RecurringStrip.tsx`, failed when a first read fails). Accounts and Portfolio count an answer once their accounts or holdings are read; their "No accounts yet" and "No holdings yet" wait for it, and after a failed first read only the page's error and Retry stand there. Housing's three figures and its empty state likewise. Categories leaves a tab's count out until the categories are read. Emergency Fund's "From profile ·" waits for the baseline, and its strip is a dash after a failed baseline read while the values are the baseline (typed values show as before). Connected sources waits for its list; `listImportSources` throws on a refusal now instead of answering an empty list (its callers already caught a throw). Plan & billing: `billingRead` in `settingsState.tsx`; the status line waits, `BillingPlans` takes `status` (no card is "Your plan", none offers a button and "isn't configured" is not said until the status is read; after a failed read the buttons are left out), and a failed re-read keeps the plan it had instead of clearing it to Free. Household's Who owes whom line waits for `/api/transfers/balances` and a listed profile. Dashboard: the hero's sentence reads the summary (`/api/dashboard`) through `heroFigures`, not the chart's read: a bar in the sentence's line until it answers (`DashboardCard` `sentenceWaiting`), the cards' own failure words after a failed read, and during a read for another view the sentence it showed, month included. Wealth's net worth the same. The badge strip waits for the first evaluation (`badgesRead()` in `achievementsStore.ts`: ready once `snapshot()` is set, failed when `evaluationFailure()` names why, and ready at once on a profile shared as totals only, whose badges are never worked out, so it shows what it showed before): the streak circle holds a 58 px disc inside its ring (`FigureDisc`), the shelf four 48 px discs in the badges' own boxes (two on a phone), See all has no count, and the empty sentence comes only once an evaluation found no badges. After a failure the circle is a dash and the shelf says the evaluation's own words.
 - **Tests:** `tests/figures-wait.spec.ts` holds every read but the session, the profiles and the settings and checks each page at 390 and 1280 px: no amount, no "0 something", no "(0)", no "No … yet", no plan, strips busy; then lets them go and finds the figures. It also holds `/api/dashboard` alone and `/api/dashboard/charts` alone, and fails the first. It fails on main on every case. Unit: `components/__tests__/Figure.test.tsx`, `features/__tests__/accountsFailedRead.test.tsx`, `transactionsRedesign/__tests__/transactionsFailedRead.test.tsx` (both fail without the change).
 
+### Selects of the form kit open on what is stored
+
+- `<select {...control} value={...}>` gets its value before a `<For>` or a `<Show>` has put its options in, and
+  opens on the first one. In the entry form every entry's Currency said USD, and a lent entry's Loan role
+  "Not set"; what was saved was right. Those options carry `selected={...}` now, and
+  `selectOptionsFollowModel.test.ts` asks it of every option a loop or a condition puts into a select that
+  spreads its props.
+
 ### A budget is offered only where Budgets has a row
 
 - Categories and Search offered "Set budget" on every expense category. Budgets lists none that is
@@ -1631,6 +1639,14 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 - **Bulk Category and Type** open with nothing picked, and Apply waits for a pick ("No category" is one).
   Category opened on "No category": Apply alone cleared the category of every selected row, and with the
   categories unread that was all it could do.
+- **The entry form's categories:** with them unread every entry read Uncategorized, and saving any change
+  to a lent one asked "Move out of loans?", where a yes cleared its person and its role. The form offers
+  the entry's own category (its name comes with the row) and says "Your categories didn't load." with Try
+  again, or "Loading categories..." while they are on their way. `inLoanCategory` (`transactionForm.ts`)
+  tells the row's own category from the row, for the drawer and for the save.
+- **Why a list failed:** Transactions and Transfers to check asked for the connection whatever had gone
+  wrong; they give `failureFollowUp`'s reason. Settings' About this space asked for a reload and has Try
+  again now, outside the fieldset that is disabled on a View-only profile.
 - A Dashboard card said "Could not load this." over "Couldn't load this. Try again."; it says it once.
 - Tests: `tests/lists-that-failed.spec.ts` (each list at 390 and 1280 px: said, never shown as empty,
   read again), `rulesNobodyHereHasSeen`, `retirementPlanner`, `CounterpartiesRedesign`,

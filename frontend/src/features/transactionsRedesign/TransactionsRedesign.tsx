@@ -66,6 +66,7 @@ import { handFocusTo } from '../../core/domFocus'
 import { newEntryKey } from '../../core/entryQueue'
 import { forgetWaitingEntry } from '../../core/entryQueueWrites'
 import { takeHashFlag } from '../../core/hashRoute'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { moneyAccounts } from '../../core/moneyAccounts'
 import { headerAddsShown, openQuickEntry } from '../../core/orbitAdd'
 import { signalPageReady } from '../../core/pageTransition'
@@ -87,6 +88,7 @@ import {
   blankTransaction,
   checkTransactionForm,
   draftValues,
+  inLoanCategory,
   savedMessage,
   TRANSACTION_FORM_MESSAGES,
   transactionBody,
@@ -198,6 +200,8 @@ function useIsMobile(): () => boolean {
 }
 
 function TransactionsDidNotLoad(props: {
+  /** What the first read failed with. */
+  failure: unknown
   onRetry: () => void
   focusTarget: () => HTMLElement | undefined
 }) {
@@ -208,7 +212,7 @@ function TransactionsDidNotLoad(props: {
   return (
     <div class={styles.emptyCard} role="alert" data-test-id="transactions-load-failed">
       <p class={styles.emptyTitle}>Transactions did not load.</p>
-      <p class={styles.emptyCopy}>Check your connection and try again.</p>
+      <p class={styles.emptyCopy}>{failureFollowUp(describeFailure(props.failure))}</p>
       <div class={styles.emptyActions}>
         <button
           ref={retry}
@@ -449,6 +453,8 @@ export default function TransactionsRedesign() {
     })
 
   let openedRow: Transaction | null = null
+  /** The row a duplicate was made from, while its form is open: none when it is another profile's. */
+  const [copiedRow, setCopiedRow] = createSignal<Transaction | null>(null)
 
   const revokePreviewUrl = () => {
     const url = receiptPreviewUrl()
@@ -486,6 +492,7 @@ export default function TransactionsRedesign() {
     createKey = null
     setDrawerMode(null)
     setDrawerTx(null)
+    setCopiedRow(null)
     setSelectedFile(null)
     setExistingReceipt(null)
     revokePreviewUrl()
@@ -501,11 +508,7 @@ export default function TransactionsRedesign() {
     const hadReconciled = reconciledAtOpen
     const file = selectedFile()
     const body = transactionBody(values, editingRow)
-    const chosenCat =
-      values.type !== 'transfer' && values.category_id !== null
-        ? formCategories().find((c) => c.id === values.category_id)
-        : undefined
-    const targetIsLoan = Boolean(chosenCat?.holds_loans)
+    const targetIsLoan = inLoanCategory(values, formCategories(), drawerTx() ?? copiedRow())
 
     // Confirm when moving an existing loan row to an ordinary category (clears person + loan_role).
     if (editingRow) {
@@ -856,6 +859,7 @@ export default function TransactionsRedesign() {
     setFormProfileId(activeId())
     accountToPreselect = false
     setDrawerTx(null)
+    setCopiedRow((tx.profile_id ?? activeId()) === activeId() ? tx : null)
     openedRow = null
     txForm.reset({ ...transactionValues(tx), exchange_rate: '1' })
     setFormTags(tx.tags ?? [])
@@ -3688,7 +3692,11 @@ export default function TransactionsRedesign() {
           </Match>
 
           <Match when={listPhase() === 'failed'}>
-            <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={headingForFocus} />
+            <TransactionsDidNotLoad
+              failure={pager.failure}
+              onRetry={retryFirstRead}
+              focusTarget={headingForFocus}
+            />
           </Match>
 
           <Match
@@ -4043,9 +4051,14 @@ export default function TransactionsRedesign() {
             returnFocusTo={heldTarget}
             mode={mode()}
             transaction={drawerTx()}
+            copiedFrom={copiedRow()}
             readOnlyReason={lockedHint()}
             txForm={txForm}
             filteredCategories={filteredFormCategories()}
+            categoriesRead={categoriesRead()}
+            onRetryCategories={() => {
+              void loadCategories()
+            }}
             people={people()}
             formAccounts={formAccounts()}
             accountsAreIn={accountsAreIn()}

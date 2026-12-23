@@ -63,6 +63,8 @@ function mountDrawer(mode: TransactionDetailDrawerProps['mode'], tx: Transaction
           readOnlyReason={null}
           txForm={txForm}
           filteredCategories={[{ id: 30, name: 'Gifts', type: 'expense' } as never]}
+          categoriesRead="ready"
+          onRetryCategories={vi.fn()}
           people={[]}
           formAccounts={[{ id: 10, name: 'Checking', type: 'giro' }]}
           accountsAreIn={true}

@@ -26,6 +26,8 @@ import { takeAnswers } from '../../core/guidance'
 import { answersIn, saveAnswers } from '../../core/guidanceAnswers'
 import { benchmarksShown } from '../../core/guidanceGate'
 import { refetchOnActive } from '../../core/pageVisibility'
+import { DidNotLoad } from '../../features/redesignShell/DidNotLoad'
+import { WriteFieldset } from '../WriteGate'
 import { CircleAnswers } from './CircleAnswers'
 import { ExploreLevelsToggle } from './ExploreLevelsToggle'
 import { householdText, regionReasonText } from './regionWords'
@@ -33,8 +35,6 @@ import { SpaceQuestions } from './SpaceQuestions'
 import styles from './SpaceQuestions.module.css'
 import type { AnswerChanges, Answers } from '../../../../shared/guidance/answers'
 import type { RegionImport } from '../../../../shared/guidance/region'
-
-const LOAD_FAILED = "Couldn't load your answers. Reload the page to try again."
 
 export function AboutThisSpace() {
   const [answers, setAnswers] = createSignal<Answers>({})
@@ -91,6 +91,14 @@ export function AboutThisSpace() {
     setLoadFailed(false)
   }
 
+  const read = () => {
+    const profileId = activeProfileId()
+    load().catch(() => {
+      // A load for a profile no longer open says nothing about the one that is.
+      if (activeProfileId() === profileId) setLoadFailed(true)
+    })
+  }
+
   refetchOnActive(
     'settings',
     () => [
@@ -99,13 +107,7 @@ export function AboutThisSpace() {
       entityVersion('import-logs'),
       entityVersion('categories'),
     ],
-    () => {
-      const profileId = activeProfileId()
-      load().catch(() => {
-        // A load for a profile no longer open says nothing about the one that is.
-        if (activeProfileId() === profileId) setLoadFailed(true)
-      })
-    }
+    read
   )
 
   const region = () =>
@@ -153,39 +155,44 @@ export function AboutThisSpace() {
       <Show
         when={!loadFailed()}
         fallback={
-          <p class={styles.problem} role="alert" data-test-id="about-this-space-problem">
-            {LOAD_FAILED}
-          </p>
+          <DidNotLoad testId="about-this-space" onRetry={read}>
+            Your answers didn't load.
+          </DidNotLoad>
         }
       >
-        <Show when={benchmarksShown()}>
-          <SpaceQuestions
-            idPrefix="settings-space"
+        {/* Around the answers alone: a failed read can be tried again as View only too. */}
+        <WriteFieldset>
+          <Show when={benchmarksShown()}>
+            <SpaceQuestions
+              idPrefix="settings-space"
+              answers={answers()}
+              disabled={saving()}
+              onChoose={(changes) => void save(changes)}
+              regionNote={regionNote()}
+              householdNote={householdNote()}
+              onAskAgain={(question) =>
+                void save(
+                  question === 'region' ? { region: null } : { adults: null, children: null }
+                )
+              }
+            />
+          </Show>
+          <CircleAnswers
             answers={answers()}
+            currency={currency()}
+            categoryNames={categoryNames()}
+            gate={benchmarksShown()}
+            region={region().region}
             disabled={saving()}
-            onChoose={(changes) => void save(changes)}
-            regionNote={regionNote()}
-            householdNote={householdNote()}
-            onAskAgain={(question) =>
-              void save(question === 'region' ? { region: null } : { adults: null, children: null })
-            }
+            onSave={save}
           />
-        </Show>
-        <CircleAnswers
-          answers={answers()}
-          currency={currency()}
-          categoryNames={categoryNames()}
-          gate={benchmarksShown()}
-          region={region().region}
-          disabled={saving()}
-          onSave={save}
-        />
-        {import.meta.env.MODE !== 'production' ? <ExploreLevelsToggle /> : null}
-        <Show when={problem()}>
-          <p class={styles.problem} role="alert" data-test-id="about-this-space-problem">
-            {problem()}
-          </p>
-        </Show>
+          {import.meta.env.MODE !== 'production' ? <ExploreLevelsToggle /> : null}
+          <Show when={problem()}>
+            <p class={styles.problem} role="alert" data-test-id="about-this-space-problem">
+              {problem()}
+            </p>
+          </Show>
+        </WriteFieldset>
       </Show>
     </div>
   )

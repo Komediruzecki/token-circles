@@ -15,6 +15,7 @@ import { useAppState } from '../core/appStore'
 import { listWaiting, waitingBlocks } from '../core/checkedPeriod'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { describeFailure, failureFollowUp } from '../core/loadFailure'
 import { signalPageReady } from '../core/pageTransition'
 import { refetchOnActive } from '../core/pageVisibility'
 import {
@@ -336,7 +337,8 @@ export default function TransferReviews() {
   const [reviews, setReviews] = createSignal<TransferReviewListResponse>(EMPTY_REVIEWS)
   const [waiting, setWaiting] = createSignal<CheckedPeriodList>(EMPTY_WAITING)
   const [initialLoad, setInitialLoad] = createSignal(true)
-  const [loadFailed, setLoadFailed] = createSignal(false)
+  /** The sentence under "did not load", while neither list could be read. */
+  const [loadFailed, setLoadFailed] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal<string | null>(null)
 
   let loadAsked = 0
@@ -353,13 +355,13 @@ export default function TransferReviews() {
         shownForProfile = profileVer
         setReviews(reviewData ?? EMPTY_REVIEWS)
         setWaiting(waitingData ?? EMPTY_WAITING)
-        setLoadFailed(false)
-      } catch {
+        setLoadFailed(null)
+      } catch (err) {
         if (asked !== loadAsked) return
         if (shownForProfile !== profileVer) {
           setReviews(EMPTY_REVIEWS)
           setWaiting(EMPTY_WAITING)
-          setLoadFailed(true)
+          setLoadFailed(failureFollowUp(describeFailure(err)))
         }
       } finally {
         if (asked === loadAsked) {
@@ -662,20 +664,20 @@ export default function TransferReviews() {
           </div>
         </Match>
 
-        <Match when={loadFailed()}>
+        <Match when={loadFailed() !== null}>
           <div
             class={`${shell.card} ${shell.emptyCard}`}
             role="alert"
             data-test-id="transfer-reviews-error"
           >
             <h2 class={shell.emptyTitle}>Transfers to check did not load.</h2>
-            <p class={shell.emptyCopy}>Check your connection and try again.</p>
+            <p class={shell.emptyCopy}>{loadFailed()}</p>
             <div class={styles.emptyActions}>
               <button
                 type="button"
                 class={`${shell.btnPrimary} ${styles.headerActionBtn}`}
                 onClick={() => {
-                  setLoadFailed(false)
+                  setLoadFailed(null)
                   setInitialLoad(true)
                   void loadAll()
                 }}
