@@ -445,8 +445,17 @@ async function refusalCode(response: Response): Promise<unknown> {
  * whose open profile went opens one that exists (App.tsx loadProfiles): that is how a tab hears of
  * a change no message of its own owner told it of.
  */
-async function noteProfileGone(response: Response): Promise<void> {
+async function noteProfileGone(
+  response: Response,
+  apiPath: string,
+  init: RequestInit | undefined
+): Promise<void> {
   if (response.status !== 403) return
+  // Writes only. A read answers it too in local-first (idb.ts ProfileGoneError), and a reader of
+  // `profiles` (Accounts) reads again on the bump: a read that bumped it could start again forever.
+  // Nothing re-sends a write on the bump, so no loop runs through here.
+  const verb = (init?.method ?? 'GET').toUpperCase()
+  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS' || isReadSentAsPost(apiPath)) return
   try {
     const body = (await response.clone().json()) as { error?: unknown } | null
     if (body?.error === PROFILE_GONE_REFUSAL) invalidateEntity('profiles')
@@ -626,7 +635,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
       )
       noteAnswer()
       announceWrite(apiPath, init, response.ok)
-      await noteProfileGone(response)
+      await noteProfileGone(response, apiPath, init)
       // Only the Worker answers this; local-first has no account to confirm.
       if ((await refusalCode(response)) === 'EMAIL_UNCONFIRMED') {
         window.dispatchEvent(new Event(EMAIL_UNCONFIRMED_EVENT))
@@ -642,7 +651,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
     const router = await withinTime(getLocalRouter(), deadlineFor('/api') ?? READ_DEADLINE_MS)
     const response = await router(apiPath, init)
     announceWrite(apiPath, init, response.ok)
-    await noteProfileGone(response)
+    await noteProfileGone(response, apiPath, init)
     return response
   }
 
