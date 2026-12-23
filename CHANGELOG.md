@@ -63,6 +63,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rows with the bank's own transaction number come in from a balance check.** Import anyway used to end in an error for them.
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
+- **A list that didn't load says so.** An account's entries, your tags, your rules and others said there was nothing there. Each now names what's missing, with Try again.
+- **What didn't load can't be saved over.** When Retirement, the counterparties' groups or your bank rules hadn't come in, a change there could replace everything you had stored.
+- **Change category waits for your pick.** On several entries it opened on "No category", so Apply alone took the category off all of them.
 - **Bills asks only about charges that could be the bill's.** A transport pass was offered as your Xbox Game Pass payment, because both say "pass".
 - **Larger text on a phone loses nothing.** With the text twice as large (Safari's aA menu), the figures at the top of a page keep every digit, tabs keep their words in the pill, and names, amounts and the seven circles make room for each other. A message with a button puts the button under its words.
 
