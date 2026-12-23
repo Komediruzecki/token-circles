@@ -13,6 +13,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { shownText } from './shownText'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const DIRS = [
@@ -57,8 +58,8 @@ const NOT_WORDS = new Set([
   'names',
   'exactNames',
 ])
-/** An address or a path, also one that starts with a constant: `${TAX_OFFICE}…/4764`. */
-const ADDRESS = /^(?:https?:|\/|\$\{[A-Z_]+\})\S*$/
+/** An address, or the end of one: `${TAX_OFFICE}` and then `oporezivanje-rada/4747`. */
+const ADDRESS = /^(?:https?:\S*|[\w-]+\/\d+)$/
 
 /** Letters English has no use for here: Croatian's own, and German's. */
 const FOREIGN_LETTERS = /[čćšžđČĆŠŽĐäöüßÄÖÜ]/
@@ -148,13 +149,6 @@ function files(dir: string, out: string[] = []): string[] {
   return out
 }
 
-/** The text of every string literal and JSX text on a line, comments taken out. */
-function shownText(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
-  const strings = [...code.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`|>([^<>{}]+)</g)]
-  return strings.map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? '')
-}
-
 /** Every text in a data file, but its addresses and the names it matches by. */
 function textIn(value: unknown): string[] {
   if (typeof value === 'string') return [value]
@@ -169,12 +163,21 @@ describe('the words the app shows', () => {
       const rel = relative(ROOT, file)
       if ([...READS_STATEMENTS, ...NAMES_PLACES].some((pattern) => pattern.test(rel))) continue
       const source = readFileSync(file, 'utf8')
-      for (const text of rel.endsWith('.json') ? textIn(JSON.parse(source)) : shownText(source)) {
+      for (const text of rel.endsWith('.json')
+        ? textIn(JSON.parse(source))
+        : shownText(file, source)) {
         const hit = foreignIn(text)
         if (hit !== null) found.push(`${rel}: "${hit}" in "${text.trim().slice(0, 80)}"`)
       }
     }
     expect(found).toEqual([])
+  }, 30_000)
+
+  it('are read beside a value too, and never in a comment', () => {
+    const page = '/* bruto */ export const Head = () => <h2>{name()} (neto)</h2> // porez'
+    expect(shownText('Head.tsx', page).map((text) => text.trim())).toEqual(['(neto)'])
+    const sum = 'const first = <T>(list: T[]) => list[0]\nexport const said = `${first([1])} neto`'
+    expect(shownText('sum.ts', sum)).toEqual([' neto'])
   })
 
   it('are English in the changelog, which the app shows as it is', () => {
@@ -191,6 +194,8 @@ describe('the words the app shows', () => {
     ['Pokazatelji siromastva', 'pokazatelji'],
     ['Kein Geld fuer unerwartete Ausgaben', 'kein'],
     ['https://narodne-novine.nn.hr/clanci/sluzbeni/2024_12_152_2505.html', null],
+    ['oporezivanje-rada/4747', null],
+    ['neto/bruto', 'neto'],
     ['Primitive placards, a novel and a darn good net', null],
   ])('reads "%s" as it should', (text, hit) => {
     expect(foreignIn(text)).toBe(hit)
