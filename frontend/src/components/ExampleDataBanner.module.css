@@ -286,6 +286,21 @@
   }
 }
 
+/* On a tablet with a finger, each button takes a 44 px press over the bar's padding and edge. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .actions .cta,
+  .actions .secondary {
+    position: relative;
+  }
+
+  .actions .cta::after,
+  .actions .secondary::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px)) 0;
+    content: '';
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cta,
   .secondary {

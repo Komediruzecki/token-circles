@@ -21,7 +21,10 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TAG_MESSAGES } from '../../../../shared/tagSchema'
 import { TRANSACTION_MESSAGES as M } from '../../../../shared/transactionSchema'
+import { api } from '../../core/api'
+import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import * as confirmStore from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
@@ -225,6 +228,16 @@ describe('an edit', () => {
     })
   })
 
+  it.each([
+    ['Weekly groceries', 'EUR'],
+    ['Hotel', 'USD'],
+  ])("shows the entry's own currency: %s in %s", async (description, currency) => {
+    await mountPage()
+    await editRow(description)
+    if (!host.querySelector('[data-test-id="tx-currency"]')) byTestId('tx-advanced-toggle').click()
+    expect(byTestId('tx-currency').value).toBe(currency)
+  })
+
   it('saves a note, a beneficiary and a payor the person cleared', async () => {
     await mountPage()
     await editRow('Weekly groceries')
@@ -300,6 +313,140 @@ function fillExpense(description = 'Market run', amount = '23.50'): void {
   choose(byTestId('tx-category'), String(GROCERIES), 'change')
   choose(byTestId('tx-account'), String(EVERYDAY))
 }
+
+/**
+ * With the categories unread, the form called every entry Uncategorized, and a lent one moved out
+ * of its loan category: any save asked "Move out of loans?", and a yes cleared the person.
+ */
+describe('an edit whose categories did not load', () => {
+  const LENDING = 13
+  const LENT = 44
+  const ANA = 71
+
+  beforeEach(async () => {
+    const db = await getDB()
+    await db.add('categories', {
+      id: LENDING,
+      profile_id: 1,
+      name: 'Lending',
+      type: 'expense',
+      color: '#0ea5e9',
+      icon: 'tag',
+      parent_id: null,
+      tax_deductible: false,
+      exclude_from_totals: true,
+      holds_loans: true,
+      created_at: '2026-01-01T00:00:00.000Z',
+    } as never)
+    await db.add('people', { id: ANA, profile_id: 1, name: 'Ana' } as never)
+    const groceries = (await db.get('transactions', PLAIN)) as Row
+    await db.add('transactions', {
+      ...groceries,
+      id: LENT,
+      description: 'Concert ticket',
+      category_id: LENDING,
+      person_id: ANA,
+      loan_role: 'lent',
+    } as never)
+  })
+
+  const refusal = () =>
+    new ApiError(500, 'Something went wrong on our side. Try again in a moment.')
+  const chosen = () => {
+    const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-category"]')!
+    return select.selectedOptions[0]?.textContent
+  }
+
+  it("shows the entry's own category, and reads them on Try again", async () => {
+    const read = vi.spyOn(api, 'getCategories').mockRejectedValue(refusal())
+    await mountPage()
+    await editRow('Weekly groceries')
+
+    expect(chosen()).toBe('Groceries')
+    expect(byTestId('tx-categories-failed').textContent).toContain("Your categories didn't load.")
+
+    read.mockRestore()
+    byTestId('tx-categories-retry').click()
+    await vi.waitFor(() => {
+      expect(byTestId('tx-category').textContent).toContain('Lending')
+    })
+    expect(chosen()).toBe('Groceries')
+    expect(host.querySelector('[data-test-id="tx-categories-failed"]')).toBeNull()
+  })
+
+  it('saves a lent entry where it is, with its person, and asks nothing', async () => {
+    vi.spyOn(api, 'getCategories').mockRejectedValue(refusal())
+    const asked = vi.spyOn(confirmStore, 'showConfirm').mockResolvedValue(true)
+    await mountPage()
+    await editRow('Concert ticket')
+
+    expect(chosen()).toBe('Lending')
+    expect(byTestId('tx-loan-role').value).toBe('lent')
+    type(byTestId('tx-notes'), 'Two seats')
+    save()
+
+    await vi.waitFor(async () => {
+      expect((await stored(LENT)).notes).toBe('Two seats')
+    })
+    expect(asked).not.toHaveBeenCalled()
+    expect(await stored(LENT)).toMatchObject({
+      category_id: LENDING,
+      person_id: ANA,
+      loan_role: 'lent',
+    })
+  })
+
+  it('duplicates a lent entry with its category and its person', async () => {
+    vi.spyOn(api, 'getCategories').mockRejectedValue(refusal())
+    await mountPage()
+    await editRow('Concert ticket')
+    byTestId('tx-duplicate-btn').click()
+    await vi.waitFor(() => {
+      expect(byTestId('tx-modal').textContent).toContain('Duplicate transaction')
+    })
+
+    expect(chosen()).toBe('Lending')
+    type(byTestId('tx-description'), 'Concert ticket, second')
+    save()
+
+    await vi.waitFor(async () => {
+      expect(await storedBy('Concert ticket, second')).toMatchObject({
+        category_id: LENDING,
+        person_id: ANA,
+        loan_role: 'lent',
+      })
+    })
+  })
+
+  it('still asks when the entry moves to an ordinary category', async () => {
+    const asked = vi.spyOn(confirmStore, 'showConfirm').mockResolvedValue(true)
+    await mountPage()
+    await editRow('Concert ticket')
+    const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-category"]')!
+    await vi.waitFor(() => {
+      expect(select.textContent).toContain('Groceries')
+    })
+    select.value = String(GROCERIES)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    save()
+
+    await vi.waitFor(async () => {
+      expect(await stored(LENT)).toMatchObject({
+        category_id: GROCERIES,
+        person_id: null,
+        loan_role: null,
+      })
+    })
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the categories are loading while they are', async () => {
+    vi.spyOn(api, 'getCategories').mockReturnValue(new Promise(() => {}))
+    await mountPage()
+    await openAddForm()
+    expect(chosen()).toBe('Loading categories...')
+  })
+})
 
 describe('a new entry the form refuses', () => {
   it('marks every field that is wrong, focuses the first, and sends nothing', async () => {

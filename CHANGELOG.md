@@ -14,24 +14,25 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Put a row right in your sheet and its entry follows.** Change a date, an amount, the words or the account there, and the next import updates the entry you have. It used to come in a second time.
 - **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
 - **Dashboard and Accounts show what net worth is made of.** Money, property and loans, each with its sum and what's behind it.
-- **Gross to Net, for Croatia.** It turns a bruto into a neto, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.
+- **Gross to Net, for Croatia.** It turns a gross pay into a net one, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.
 - **Car Costs: what your car really costs you.** By the month, the kilometre and the year, with the value it loses counted too. It finds the fuel, bills and loan among your own entries, and What if compares it with selling it, a cheaper car or an electric one.
 - **Free alternatives to a subscription.** Open one in Bills to see what's free instead, what you'd give up and how long the move takes. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
 - **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"). The schedule then shows which months are paid, and when.
-- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them.
-- **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.
+- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them. File a payee in the import's preview and it offers the same for every payee with that word.
 - **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
 - **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
 - **All four articles are in the app.** Progress ends with them, from What Token Circles is to Your first cushion. Three open as lessons: eight cards, with something to try.
+- **Where It Went: shareable 100-coin spending card (`/where-it-went`).** Build a monthly, yearly or combined spending card where 100 struck metal coins stand on a circular groove floor, spent groups fall in domino order, and what you kept remains standing with verdigris patina. Export a crisp landscape or 4:5 portrait PNG, an 8-second looping GIF or video, or copy a source comment. On phones, edit any group straight from the ring or key and share from a dedicated mobile layout. Sign in or open it with local entries to fill any month or year straight from your own transactions, with a Shares only switch that hides every amount.
+- **In the Jar: shareable savings and investment core sample (`/in-the-jar`).** Stack your savings or investments by year or custom layer inside a glass core cylinder filled with poured struck copper and patinated coins, crinkled paper notes, and engraved brass year rings, set beside a real everyday scale comparison such as loaves of bread, cookies, coffee, or a custom copper medallion with your own item and price. Export a landscape or 4:5 portrait PNG, an 8-second pour loop GIF or video, or copy a comment, with a Hide amounts switch that strips every figure and price.
 
 ### Changed
 
 - **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **The example households repay their loans.** Every installment is in their entries and linked, so Loans shows what a full history looks like. Refresh example data brings it in.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
-- **Import's boxes keep their labels.** A start date, a starting balance and the period to import still say what they are once they're filled in.
 - **Shorter forms.** What a field means now sits behind the (i) beside its name, in accounts, categories, loans, bills and import rules.
 - **An entry added offline is in Transactions at once.** It stands at the top of the list, marked as waiting for a connection, and takes its own place in the list once it's sent.
+- **Bills, Budgets, Analytics and Tags open right away.** They showed only "Loading..." until all their data was in, a second or two on a slower phone.
 - **Rows waiting at a balance check ask what your bank shows now.** Pick the balance and the check keeps its figure or moves with the rows, and a row that's in the app already says so.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
 - **Every mail says who sent it.** The footer now carries the legal name and postal address of the business that runs Token Circles, under the contact address.
@@ -39,28 +40,27 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Each tab keeps the profile it shows.** Switching profiles in one tab used to make your other open tabs save to the new profile, while they still named the old one.
+- **Another profile never opens with the last one's figures.** After a switch the old rows and totals stood under the new name until its own were read, and for good when that failed.
+- **An import stays with the profile you started it for.** Switch while it runs, or while Sync reads a sheet, and its rows, its History entry and its budgets still go where they belong.
+- **Adding an entry leaves the page as it was.** The + used to put back amounts you had typed on Emergency Fund, and to close the person you had open on Who owes whom.
 - **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
-- **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%.
-- **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.
-- **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
-- **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
-- **Counterparties uses the whole width of a phone.** Its figures stood in two thirds of it.
+- **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%. Every window writes them the same way back.
+- **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on, and an entry's form said USD for every entry.
 - **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
-- **The subscription scan knows your loans.** Payments you had linked to a loan without a bill were offered as a new regular payment.
+- **Nothing reads €0 or empty before it has loaded.** Pages said €0, "0 entries" or "No saved sheets yet" until their data came in. A bar now stands where each figure will be, and a page, a list or your circles say what didn't load, with Try again.
+- **Bills asks fewer wrong questions.** It no longer offers a loan's payments as a new regular payment, or a transport pass as your Xbox Game Pass payment.
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Setting up again never adds a statement twice.** When its rows are in another account already, setup asks. A bank's line for a payment you added can join it there, as it does on Import.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
-- **Small buttons on a phone take your whole fingertip.** The year arrows in the month picker and the × on a message were the easiest to miss.
+- **Small buttons take your whole fingertip, on a phone and a tablet.** And with the text twice as large (Safari's aA menu), nothing on a phone is cut off.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
-- **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
-- **Rows with the bank's own transaction number come in from a balance check.** Import anyway used to end in an error for them.
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
-- **Bills asks only about charges that could be the bill's.** A transport pass was offered as your Xbox Game Pass payment, because both say "pass".
-- **Larger text on a phone loses nothing.** With the text twice as large (Safari's aA menu), the figures at the top of a page keep every digit, tabs keep their words in the pill, and names, amounts and the seven circles make room for each other. A message with a button puts the button under its words.
+- **What didn't load can't be saved over.** When Retirement, the counterparties' groups or your bank rules hadn't come in, a change there could replace everything you had stored. An entry you lent could lose its person the same way.
+- **Change category waits for your pick.** On several entries it opened on "No category", so Apply alone took the category off all of them.
 
 ## [6.0.2] — 2026-12-23
 

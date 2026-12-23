@@ -29,7 +29,7 @@ import type { LoanRole } from '../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { TransactionDefaults } from '../../../shared/transactionSchema'
 import type { TransactionDraft } from '../core/transactionDraft'
-import type { Transaction, TransactionType } from '../types/models'
+import type { Category, Transaction, TransactionType } from '../types/models'
 
 /** What the form holds, under the names the body and a refusal's `fields` use. */
 export interface TransactionFormValues {
@@ -187,6 +187,22 @@ export function transactionBody(
     loan_role: transfer ? null : values.loan_role,
     means_of_payment: values.means_of_payment || undefined,
   }
+}
+
+/**
+ * Whether these values go to a loan category, where an entry keeps its person and its loan role.
+ * The row's own category is told from the row (`opened`, the one edited or copied): the categories
+ * may not be read, and a row that stays in its category moves out of nothing.
+ */
+export function inLoanCategory(
+  values: Pick<TransactionFormValues, 'type' | 'category_id'>,
+  categories: readonly Pick<Category, 'id' | 'holds_loans'>[],
+  opened: Transaction | null
+): boolean {
+  if (values.type === 'transfer' || values.category_id === null) return false
+  const chosen = categories.find((category) => category.id === values.category_id)
+  if (chosen) return Boolean(chosen.holds_loans)
+  return values.category_id === opened?.category_id && Boolean(opened.category_holds_loans)
 }
 
 /**

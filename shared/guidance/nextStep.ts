@@ -18,6 +18,7 @@ import {
   FULL_CUSHION_MONTHS,
   SOLID_CUSHION_MONTHS,
   SORTED_SHARE,
+  unreadOf,
 } from './circles';
 import { debtName, gapOf, monthsText, rateText, shareOf } from './ledger';
 import { ENOUGH_QUESTION, freeMoneyQuestion, YEARLY_BILLS_QUESTION } from './questions';
@@ -161,14 +162,18 @@ function moneyMeter(check: Check, words: LedgerWords): StepMeter | null {
   };
 }
 
-const reloadStep = (what: string): StepWords => ({
-  title: 'Reload your accounts',
-  thenText: 'reload your accounts',
-  why: `They didn't load, so ${what} is waiting.`,
-  action: RELOAD,
-  meter: null,
-  fine: null,
-});
+/** The step while `what` waits on the accounts or the portfolio to be read. */
+function reloadStep(what: string, facts: GuidanceFacts): StepWords {
+  const unread = unreadOf(facts);
+  return {
+    title: `Reload your ${unread}`,
+    thenText: `reload your ${unread}`,
+    why: `${unread === 'accounts' ? 'They' : 'It'} didn't load, so ${what} is waiting.`,
+    action: RELOAD,
+    meter: null,
+    fine: null,
+  };
+}
 
 const NO_ACCOUNT_STEP: StepWords = {
   title: 'Add your cash or savings accounts',
@@ -201,7 +206,7 @@ function yearlyWhy(facts: GuidanceFacts, words: LedgerWords): string {
 }
 
 function debtStep(facts: GuidanceFacts, check: Check, words: NextStepWords): StepWords | null {
-  if (check.unknown === 'unread') return reloadStep('the debt check');
+  if (check.unknown === 'unread') return reloadStep('the debt check', facts);
   // Nothing is asked about a debt: the card question was dropped on 16 Nov 2026, and debtsOf counts
   // a card too new to say as carried, so the check is never left waiting on an answer.
   const debt: Debt | undefined = facts.debts.find((one) => one.expensive === true);
@@ -291,8 +296,8 @@ function stepFor(
       };
     }
     case 'own-income': {
-      // Short on own income, with the accounts that might cover it unread: read them first.
-      if (check.unknown === 'unread') return reloadStep('the income check');
+      // Short on own income, with what might be invested to cover it unread: read that first.
+      if (check.unknown === 'unread') return reloadStep('the income check', facts);
       if (check.value === null || check.target === null) return null;
       const gap = words.money(gapOf(check.target, check.value));
       const support = facts.income !== null && facts.income - check.value >= 0.5;
@@ -318,7 +323,7 @@ function stepFor(
       };
     }
     case 'first-cushion': {
-      if (check.unknown === 'unread') return reloadStep('the cushion check');
+      if (check.unknown === 'unread') return reloadStep('the cushion check', facts);
       if (check.unknown === 'not-on-file') return NO_ACCOUNT_STEP;
       const days = Math.floor((facts.cushionMonths ?? 0) * DAYS_IN_A_MONTH);
       const what = facts.unsure.all ? 'what you spend' : 'what you need';
@@ -379,7 +384,7 @@ function stepFor(
     }
     case 'solid-cushion':
     case 'full-cushion': {
-      if (check.unknown === 'unread') return reloadStep('the cushion check');
+      if (check.unknown === 'unread') return reloadStep('the cushion check', facts);
       if (check.unknown === 'not-on-file') return NO_ACCOUNT_STEP;
       if (facts.liquid === null || facts.essentials === null) return null;
       const target = check.id === 'solid-cushion' ? SOLID_CUSHION_MONTHS : FULL_CUSHION_MONTHS;
@@ -404,7 +409,7 @@ function stepFor(
           };
     }
     case 'two-years': {
-      if (check.unknown === 'unread') return reloadStep('this check');
+      if (check.unknown === 'unread') return reloadStep('this check', facts);
       if (check.value === null || check.target === null) return null;
       const gap = words.money(gapOf(check.target, check.value));
       const onePoint = facts.income !== null && facts.income > 0 ? facts.income / 100 : null;
@@ -423,7 +428,7 @@ function stepFor(
       };
     }
     case 'work-optional': {
-      if (check.unknown === 'unread') return reloadStep('this check');
+      if (check.unknown === 'unread') return reloadStep('this check', facts);
       if (check.value === null || check.target === null) return null;
       return {
         title: 'Check the withdrawal rate you plan with',
@@ -449,7 +454,7 @@ function stepFor(
           fine: null,
         };
       }
-      if (check.unknown === 'unread') return reloadStep('this check');
+      if (check.unknown === 'unread') return reloadStep('this check', facts);
       if (check.value === null || check.target === null) return null;
       const target = words.money(Math.round(check.target));
       return {

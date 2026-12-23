@@ -289,9 +289,7 @@ export default function GrossNet() {
           }}
         >
           <div class={styles.amountHead}>
-            <label for="gross-net-amount">
-              {fromGross() ? 'Gross a month (bruto)' : 'Net a month (neto)'}
-            </label>
+            <label for="gross-net-amount">{fromGross() ? 'Gross a month' : 'Net a month'}</label>
             <button
               type="button"
               class={styles.turn}
@@ -409,9 +407,7 @@ export default function GrossNet() {
 
         <section class={styles.result} aria-label="Answer">
           <div class={styles.answer}>
-            <h2>
-              {answerName()} ({fromGross() ? 'neto' : 'bruto'})
-            </h2>
+            <h2>{answerName()}</h2>
             <p
               ref={shown}
               class={styles.big}
@@ -456,7 +452,6 @@ export default function GrossNet() {
                   {(tip) => <InfoTip text={tip()} overhang class={styles.tip} />}
                 </Show>
               </span>
-              <small>bruto 2</small>
             </span>
             <b data-test-id="gross-net-cost">{euro((month()?.cost ?? 0) * times())}</b>
           </div>

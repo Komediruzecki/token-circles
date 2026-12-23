@@ -68,6 +68,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.listKeys:focus-visible',
     "the phone list's keyboard stop, over the list's top while it has focus",
   ],
+  [
+    'features/whereItWent/WhereItWent.module.css',
+    '.findMenu',
+    'the cross-group category finder menu on Where It Went',
+  ],
 ]
 
 /**
@@ -231,6 +236,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
     'features/transactionsRedesign/TransactionsRedesign.module.css',
     /^\.(?:backToTop|bulk(?!Dot)|listKeys)/,
   ],
+  ['features/whereItWent/WhereItWent.module.css', /^\.(?:findMenu|findOption|findAddOption)/],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */

@@ -5,14 +5,16 @@
  * --card-bg surface with 1px --border-dialog, circular close button, useSheetViewport, and
  * touch-safe dialogFocus.
  */
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { ReadState } from '../../components/Figure'
 import type { Category, Tag } from '../../types/models'
 
 const SHORT_ACCOUNT_TYPES: Record<string, string> = {
@@ -33,6 +35,13 @@ export interface TransactionFilterSheetProps {
   categories: Category[]
   accounts: Array<{ id: number; name: string; type?: string }>
   tags: Tag[]
+  /** Each list's read: with nothing in, only an answer says there is none. */
+  categoriesRead: ReadState
+  accountsRead: ReadState
+  tagsRead: ReadState
+  onRetryCategories: () => void
+  onRetryAccounts: () => void
+  onRetryTags: () => void
   selectedCategories: number[]
   selectedAccountIds: number[]
   selectedTags: number[]
@@ -75,6 +84,9 @@ function CheckGlyph() {
 
 export default function TransactionFilterSheet(props: TransactionFilterSheetProps) {
   useSheetViewport(() => true)
+  let tagsGroup: HTMLDivElement | undefined
+  let categoriesGroup: HTMLDivElement | undefined
+  let accountsGroup: HTMLDivElement | undefined
 
   const selectedCatSet = createMemo(() => new Set(props.selectedCategories))
   const selectedAccSet = createMemo(() => new Set(props.selectedAccountIds))
@@ -143,7 +155,12 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
 
         <div class={styles.drawerBody}>
           {/* Categories multi-select picker */}
-          <div class={styles.fieldGroup} data-test-id="filter-sheet-category">
+          <div
+            ref={categoriesGroup}
+            class={styles.fieldGroup}
+            tabindex="-1"
+            data-test-id="filter-sheet-category"
+          >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
                 Categories
@@ -214,10 +231,24 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 }}
               </For>
             </div>
+            <Show when={props.categories.length === 0 && props.categoriesRead === 'failed'}>
+              <DidNotLoad
+                testId="filter-sheet-categories"
+                onRetry={props.onRetryCategories}
+                focusTarget={() => categoriesGroup}
+              >
+                Your categories didn't load.
+              </DidNotLoad>
+            </Show>
           </div>
 
           {/* Accounts multi-select picker */}
-          <div class={styles.fieldGroup} data-test-id="filter-sheet-account">
+          <div
+            ref={accountsGroup}
+            class={styles.fieldGroup}
+            tabindex="-1"
+            data-test-id="filter-sheet-account"
+          >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
                 Accounts
@@ -284,10 +315,24 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 }}
               </For>
             </div>
+            <Show when={props.accounts.length === 0 && props.accountsRead === 'failed'}>
+              <DidNotLoad
+                testId="filter-sheet-accounts"
+                onRetry={props.onRetryAccounts}
+                focusTarget={() => accountsGroup}
+              >
+                Your accounts didn't load.
+              </DidNotLoad>
+            </Show>
           </div>
 
           {/* Tags multi-select picker */}
-          <div class={styles.fieldGroup} data-test-id="filter-sheet-tag">
+          <div
+            ref={tagsGroup}
+            class={styles.fieldGroup}
+            tabindex="-1"
+            data-test-id="filter-sheet-tag"
+          >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
                 Tags
@@ -309,7 +354,22 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
             </div>
             <Show
               when={props.tags.length > 0}
-              fallback={<p class={styles.pickerEmpty}>No tags created yet.</p>}
+              fallback={
+                <Switch fallback={<p class={styles.pickerEmpty}>No tags created yet.</p>}>
+                  <Match when={props.tagsRead === 'waiting'}>
+                    <p class={styles.pickerEmpty}>Loading tags...</p>
+                  </Match>
+                  <Match when={props.tagsRead === 'failed'}>
+                    <DidNotLoad
+                      testId="filter-sheet-tags"
+                      onRetry={props.onRetryTags}
+                      focusTarget={() => tagsGroup}
+                    >
+                      Your tags didn't load.
+                    </DidNotLoad>
+                  </Match>
+                </Switch>
+              }
             >
               <div
                 class={styles.pickerChipList}

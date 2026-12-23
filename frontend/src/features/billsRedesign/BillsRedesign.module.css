@@ -1727,3 +1727,30 @@
   height: auto;
   max-height: none;
 }
+
+/* On a tablet with a finger: a drawer's close button takes 44 px across, and in a calendar day a
+   bill's name its whole row, which is the bill. The name clips its words, so its area hangs from
+   the row; Pay, and anything else to press in the row, stands above it. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .drawerClose,
+  .dayDrawerRow {
+    position: relative;
+  }
+
+  .drawerClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .dayDrawerRow .rowOpenBtn::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  .dayDrawerRow :is(button, a[href], input, select):not(.rowOpenBtn) {
+    position: relative;
+    z-index: 1;
+  }
+}

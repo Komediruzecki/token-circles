@@ -4,6 +4,7 @@
  * without prop drilling.
  */
 import { createStore } from 'solid-js/store'
+import { profileReadScope } from './apiProfileScope'
 import type { PageName, Profile } from '../types/models'
 
 export interface AppState {
@@ -155,6 +156,25 @@ export function getProfileVersion() {
 
 export function bumpProfileVersion() {
   setState('profileVersion', (v) => v + 1)
+}
+
+/**
+ * Follow which profile is open, in a memo or an effect. The profile itself is core/apiProfileScope's,
+ * which is no signal: this moves with every profile notice, and when a profile just created is shown
+ * without one.
+ */
+export function followOpenProfile(): void {
+  getProfileVersion()
+  getCurrentProfile()
+}
+
+/**
+ * The profiles read for now (core/apiProfileScope.ts), as something to follow and compare. A quick
+ * entry and a changed setting move profileVersion as well: they leave this the same.
+ */
+export function openScope(): string {
+  followOpenProfile()
+  return profileReadScope()
 }
 
 // ── Tag version ───────────────────────────────────────────────────────────────

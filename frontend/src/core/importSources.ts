@@ -9,7 +9,7 @@
  */
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
-import { profileRequestHeaders } from './apiProfileScope'
+import { rowProfileHeaders } from './apiProfileScope'
 import type { ImportValueType } from '../../../shared/importCategoryTypes'
 import type { ImportCheckReason } from '../../../shared/importChoices'
 
@@ -42,25 +42,26 @@ export type ImportSourceInput = Partial<
   Omit<ImportSource, 'id' | 'profile_id' | 'created_at' | 'updated_at' | 'check_reason'>
 >
 
-function profileHeaders(): Record<string, string> {
-  return profileRequestHeaders('active')
-}
-
-export async function listImportSources(): Promise<ImportSource[]> {
-  const res = await apiFetch('/api/import-sources', { headers: profileHeaders() })
-  if (!res.ok) return []
+/** The saved sheets of `profileId`, or of the open profile. */
+export async function listImportSources(profileId?: number): Promise<ImportSource[]> {
+  const res = await apiFetch('/api/import-sources', { headers: rowProfileHeaders(profileId) })
+  // A refusal is no answer: read as an empty list, it said "No saved sheets yet" of saved ones.
+  if (!res.ok) throw await apiErrorFrom(res)
   const rows: unknown = await res.json().catch(() => [])
   return Array.isArray(rows) ? (rows as ImportSource[]) : []
 }
 
 /**
- * Saves a new source. Throws an ApiError when it is not saved: a refusal names the fields
- * (shared/importSourceSchema.ts), for the form to mark them.
+ * Saves a new source, for `profileId` or the open profile. Throws an ApiError when it is not saved:
+ * a refusal names the fields (shared/importSourceSchema.ts), for the form to mark them.
  */
-export async function createImportSource(input: ImportSourceInput): Promise<ImportSource | null> {
+export async function createImportSource(
+  input: ImportSourceInput,
+  profileId?: number
+): Promise<ImportSource | null> {
   const res = await apiFetch('/api/import-sources', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+    headers: { 'Content-Type': 'application/json', ...rowProfileHeaders(profileId) },
     body: JSON.stringify(input),
   })
   if (!res.ok) throw await apiErrorFrom(res)
@@ -69,7 +70,7 @@ export async function createImportSource(input: ImportSourceInput): Promise<Impo
   // null when the list can't say either, for the form to say it was saved but can't be shown.
   const created = (await res.json().catch(() => null)) as ImportSource | null
   if (created !== null && Number.isInteger(created.id)) return created
-  const rows = await listImportSources().catch(() => [])
+  const rows = await listImportSources(profileId).catch(() => [])
   let newest: ImportSource | null = null
   for (const row of rows) {
     if (row.label !== input.label || row.config.url !== input.config?.url) continue
@@ -78,13 +79,15 @@ export async function createImportSource(input: ImportSourceInput): Promise<Impo
   return newest
 }
 
+/** Changes a source. `profileId` is the source's own profile: the open one, when left out. */
 export async function updateImportSource(
   id: number,
-  patch: ImportSourceInput
+  patch: ImportSourceInput,
+  profileId?: number
 ): Promise<ImportSource | null> {
   const res = await apiFetch(`/api/import-sources/${id}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+    headers: { 'Content-Type': 'application/json', ...rowProfileHeaders(profileId) },
     body: JSON.stringify(patch),
   })
   if (!res.ok) return null
@@ -96,7 +99,7 @@ export async function updateImportSource(
 export async function deleteImportSource(id: number): Promise<boolean> {
   const res = await apiFetch(`/api/import-sources/${id}`, {
     method: 'DELETE',
-    headers: profileHeaders(),
+    headers: rowProfileHeaders(null),
   })
   return res.ok
 }

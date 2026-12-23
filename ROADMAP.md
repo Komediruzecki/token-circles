@@ -110,7 +110,7 @@ Contributions toward any of these are welcome — please open an issue to discus
 - [ ] **User guide** — Screenshots, feature walkthroughs, getting started tutorial
 - [ ] **Self-hosting guide** — Docker, reverse proxy, env vars, backup strategy
 - [ ] **OpenAPI/Swagger spec** — Full API documentation served at `/api/docs`
-- [ ] **i18n framework** — Infrastructure for community-contributed translations
+- [ ] **Languages** — English and Croatian first, then more: [the plan](docs/plans/languages.md)
 
 ## Quick Wins
 

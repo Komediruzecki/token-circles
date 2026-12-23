@@ -1,6 +1,8 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
 import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
+import { FigureBar } from './Figure'
+import type { ReadState } from './Figure'
 
 // Renders the plan catalogue from the worker's GET /api/plans (single source of truth = plans.ts)
 // so the comparison can never drift from what the worker enforces. Server-mode only.
@@ -115,7 +117,14 @@ export default function BillingPlans(props: {
    * exist — the route answers 400. Show what they have instead of a button that cannot work.
    */
   comped?: () => boolean
+  /**
+   * Where the billing status read is. Until it answers no card is "Your plan", none offers a
+   * button and nothing says billing isn't configured: each card's button is a bar, and after a
+   * failed read it is left out. Ready when not given.
+   */
+  status?: () => ReadState
 }) {
+  const statusOf = (): ReadState => props.status?.() ?? 'ready'
   const upgradeBlocked = (): string | null => props.upgradeBlockedReason?.() ?? null
   const comped = (): boolean => props.comped?.() ?? false
   const [plans, setPlans] = createSignal<PlanDef[]>([])
@@ -177,7 +186,7 @@ export default function BillingPlans(props: {
     const p = props.currentPlan()
     return p === 'premium' ? 'advanced' : p || 'free'
   }
-  const isCurrent = (id: string) => currentId() === id
+  const isCurrent = (id: string) => statusOf() === 'ready' && currentId() === id
   /**
    * Does choosing another tier leave the page?
    *
@@ -493,127 +502,136 @@ export default function BillingPlans(props: {
 
                 {/* CTA */}
                 <div style={{ 'margin-top': '14px' }}>
-                  <Show when={mine()}>
-                    <Show
-                      when={p.id !== 'free' && !comped()}
-                      fallback={
-                        <div
-                          style={{
-                            'text-align': 'center',
-                            'font-size': '13px',
-                            color: 'var(--text-secondary)',
-                            padding: '8px',
-                          }}
-                        >
-                          {p.id === 'free' ? 'Free forever' : 'Granted, nothing to manage'}
-                        </div>
-                      }
-                    >
-                      {/* Monthly -> annual, on the tier they already hold. The worker moves the
-                          existing subscription onto the annual price; no second subscription, no
-                          redirect. It leads the card because it is the action being looked at —
-                          somebody on monthly who flipped this toggle to Annual is asking for
-                          exactly this, and until now the card answered with "Manage
-                          subscription". */}
-                      <Show when={canSwitchToAnnual(p.id)}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            props.onUpgrade(p.id, 'annual')
-                          }}
-                          disabled={props.busyKey() !== null || !props.configured()}
-                          style={ctaStyle(true)}
-                          data-testid="switch-to-annual"
-                        >
-                          {props.busyKey() === p.id ? 'Switching…' : 'Switch to annual billing'}
-                        </button>
-                        <div
-                          style={{
-                            'text-align': 'center',
-                            'font-size': '11.5px',
-                            color: 'var(--text-secondary)',
-                            margin: '6px 0 10px',
-                          }}
-                        >
-                          The difference is added to your next invoice
-                        </div>
+                  <Show
+                    when={statusOf() === 'ready'}
+                    fallback={
+                      <Show when={statusOf() === 'waiting'}>
+                        <FigureBar chars={14} />
                       </Show>
-                      <Show when={!props.manageElsewhere}>
-                        <button
-                          type="button"
-                          onClick={props.onManage}
-                          disabled={props.busyKey() !== null}
-                          style={ctaStyle(false)}
-                          data-testid="manage-subscription"
-                        >
-                          {props.busyKey() === 'manage' ? 'Redirecting…' : 'Manage subscription'}
-                        </button>
-                        {/* Said out loud, because "manage" is where cancelling lives and nobody
-                            guesses that from the word. */}
-                        <div
-                          style={{
-                            'text-align': 'center',
-                            'font-size': '11.5px',
-                            color: 'var(--text-secondary)',
-                            'margin-top': '6px',
-                          }}
-                        >
-                          Change plan, update your card, or cancel
-                        </div>
-                      </Show>
-                      {/* Annual, looking at monthly. Deliberately not a button: dropping to a
-                          cheaper interval mid-period leaves a credit rather than a refund, and
-                          that is a conversation, not a click. */}
-                      <Show when={wantsMonthlyFromAnnual(p.id)}>
-                        <div
-                          style={{
-                            'text-align': 'center',
-                            'font-size': '11.5px',
-                            color: 'var(--text-secondary)',
-                            'margin-top': '6px',
-                          }}
-                          data-testid="annual-to-monthly-note"
-                        >
-                          You're billed annually. Get in touch to move to monthly.
-                        </div>
+                    }
+                  >
+                    <Show when={mine()}>
+                      <Show
+                        when={p.id !== 'free' && !comped()}
+                        fallback={
+                          <div
+                            style={{
+                              'text-align': 'center',
+                              'font-size': '13px',
+                              color: 'var(--text-secondary)',
+                              padding: '8px',
+                            }}
+                          >
+                            {p.id === 'free' ? 'Free forever' : 'Granted, nothing to manage'}
+                          </div>
+                        }
+                      >
+                        {/* Monthly -> annual, on the tier they already hold. The worker moves the
+                            existing subscription onto the annual price; no second subscription, no
+                            redirect. It leads the card because it is the action being looked at —
+                            somebody on monthly who flipped this toggle to Annual is asking for
+                            exactly this, and until now the card answered with "Manage
+                            subscription". */}
+                        <Show when={canSwitchToAnnual(p.id)}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              props.onUpgrade(p.id, 'annual')
+                            }}
+                            disabled={props.busyKey() !== null || !props.configured()}
+                            style={ctaStyle(true)}
+                            data-testid="switch-to-annual"
+                          >
+                            {props.busyKey() === p.id ? 'Switching…' : 'Switch to annual billing'}
+                          </button>
+                          <div
+                            style={{
+                              'text-align': 'center',
+                              'font-size': '11.5px',
+                              color: 'var(--text-secondary)',
+                              margin: '6px 0 10px',
+                            }}
+                          >
+                            The difference is added to your next invoice
+                          </div>
+                        </Show>
+                        <Show when={!props.manageElsewhere}>
+                          <button
+                            type="button"
+                            onClick={props.onManage}
+                            disabled={props.busyKey() !== null}
+                            style={ctaStyle(false)}
+                            data-testid="manage-subscription"
+                          >
+                            {props.busyKey() === 'manage' ? 'Redirecting…' : 'Manage subscription'}
+                          </button>
+                          {/* Said out loud, because "manage" is where cancelling lives and nobody
+                              guesses that from the word. */}
+                          <div
+                            style={{
+                              'text-align': 'center',
+                              'font-size': '11.5px',
+                              color: 'var(--text-secondary)',
+                              'margin-top': '6px',
+                            }}
+                          >
+                            Change plan, update your card, or cancel
+                          </div>
+                        </Show>
+                        {/* Annual, looking at monthly. Deliberately not a button: dropping to a
+                            cheaper interval mid-period leaves a credit rather than a refund, and
+                            that is a conversation, not a click. */}
+                        <Show when={wantsMonthlyFromAnnual(p.id)}>
+                          <div
+                            style={{
+                              'text-align': 'center',
+                              'font-size': '11.5px',
+                              color: 'var(--text-secondary)',
+                              'margin-top': '6px',
+                            }}
+                            data-testid="annual-to-monthly-note"
+                          >
+                            You're billed annually. Get in touch to move to monthly.
+                          </div>
+                        </Show>
                       </Show>
                     </Show>
-                  </Show>
-                  {/* A tier with no price wired yet says so as words, not as a primary button
-                      that cannot be pressed. */}
-                  <Show when={!mine() && p.id !== 'free' && !upgradeOffered(p.id)}>
-                    <div
-                      style={{
-                        'text-align': 'center',
-                        'font-size': '13px',
-                        color: 'var(--text-secondary)',
-                        padding: '8px',
-                      }}
-                      data-testid="plan-coming-soon"
-                    >
-                      Coming soon
-                    </div>
-                  </Show>
-                  <Show when={!mine() && p.id !== 'free' && upgradeOffered(p.id)}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        props.onUpgrade(p.id, interval())
-                      }}
-                      disabled={
-                        props.busyKey() !== null ||
-                        !props.configured() ||
-                        upgradeBlocked() !== null ||
-                        !props.availablePlans().includes(p.id)
-                      }
-                      style={ctaStyle(recommended)}
-                    >
-                      {props.busyKey() === p.id
-                        ? switchesInPlace()
-                          ? 'Switching…'
-                          : 'Redirecting…'
-                        : ctaLabel(p.id)}
-                    </button>
+                    {/* A tier with no price wired yet says so as words, not as a primary button
+                        that cannot be pressed. */}
+                    <Show when={!mine() && p.id !== 'free' && !upgradeOffered(p.id)}>
+                      <div
+                        style={{
+                          'text-align': 'center',
+                          'font-size': '13px',
+                          color: 'var(--text-secondary)',
+                          padding: '8px',
+                        }}
+                        data-testid="plan-coming-soon"
+                      >
+                        Coming soon
+                      </div>
+                    </Show>
+                    <Show when={!mine() && p.id !== 'free' && upgradeOffered(p.id)}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          props.onUpgrade(p.id, interval())
+                        }}
+                        disabled={
+                          props.busyKey() !== null ||
+                          !props.configured() ||
+                          upgradeBlocked() !== null ||
+                          !props.availablePlans().includes(p.id)
+                        }
+                        style={ctaStyle(recommended)}
+                      >
+                        {props.busyKey() === p.id
+                          ? switchesInPlace()
+                            ? 'Switching…'
+                            : 'Redirecting…'
+                          : ctaLabel(p.id)}
+                      </button>
+                    </Show>
                   </Show>
                 </div>
               </div>
@@ -622,12 +640,12 @@ export default function BillingPlans(props: {
         </For>
       </div>
 
-      <Show when={!props.configured()}>
+      <Show when={statusOf() === 'ready' && !props.configured()}>
         <p style={{ 'font-size': '12px', color: 'var(--text-secondary)', margin: '14px 0 0' }}>
           Billing isn't configured on the server yet, so upgrading is off.
         </p>
       </Show>
-      <Show when={props.configured() && upgradeBlocked() !== null}>
+      <Show when={statusOf() === 'ready' && props.configured() && upgradeBlocked() !== null}>
         <p
           style={{ 'font-size': '12px', color: 'var(--text-secondary)', margin: '14px 0 0' }}
           data-testid="upgrade-blocked-reason"

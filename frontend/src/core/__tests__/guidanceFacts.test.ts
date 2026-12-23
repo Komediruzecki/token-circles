@@ -727,6 +727,12 @@ describe('the money a person can reach', () => {
     expect(guidanceFacts(input({ accounts: [] })).accountsKnown).toBe(true)
   })
 
+  it('knows a portfolio that could not be read from an empty one', () => {
+    expect(guidanceFacts(input({ holdings: null })).holdingsKnown).toBe(false)
+    expect(guidanceFacts(input({ holdings: 0 })).holdingsKnown).toBe(true)
+    expect(guidanceFacts(input({})).holdingsKnown).toBe(true)
+  })
+
   it('moves balances as local-first books them', () => {
     const table: FactsEntry[] = [
       entry('2026-10-01', { type: 'income', amount: 100, account_id: 5 }),

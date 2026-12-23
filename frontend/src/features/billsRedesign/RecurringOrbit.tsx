@@ -15,7 +15,7 @@
  *   onto the soonest satellite disc when expanded.
  * - On <= 768px phones, tapping a cluster also displays a 44px-target breakdown tray below the SVG.
  */
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { localToday } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -534,21 +534,26 @@ interface SatelliteSlot {
 }
 
 export default function RecurringOrbit(props: RecurringOrbitProps) {
-  // The width the orbit is drawn at: a phone's crops to the ring (ORBIT_NARROW_BELOW).
+  // The width the orbit is drawn at: a phone's crops to the ring (ORBIT_NARROW_BELOW). Read once
+  // it is in the page and before it is painted. Read as it was made, it had no width yet: a phone
+  // painted the wide one first, and the chips under the ring jumped down when the observer answered.
   const [narrow, setNarrow] = createSignal(false)
-  let widthObserver: ResizeObserver | undefined
-  const watchWidth = (el: HTMLElement) => {
-    widthObserver?.disconnect()
+  let canvasEl: HTMLDivElement | undefined
+  onMount(() => {
+    const el = canvasEl
+    if (!el) return
     const read = () => {
       const w = el.getBoundingClientRect().width
       if (w > 0) setNarrow(w < ORBIT_NARROW_BELOW)
     }
     read()
     if (typeof ResizeObserver === 'undefined') return
-    widthObserver = new ResizeObserver(read)
+    const widthObserver = new ResizeObserver(read)
     widthObserver.observe(el)
-  }
-  onCleanup(() => widthObserver?.disconnect())
+    onCleanup(() => {
+      widthObserver.disconnect()
+    })
+  })
   const [hoveredClusterId, setHoveredClusterId] = createSignal<string | null>(null)
   const [hoveredSatelliteKey, setHoveredSatelliteKey] = createSignal<string | null>(null)
   let leaveTimer: ReturnType<typeof setTimeout> | undefined
@@ -850,7 +855,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
         }
       }}
     >
-      <div class={styles.orbitCanvas} ref={watchWidth}>
+      <div class={styles.orbitCanvas} ref={canvasEl}>
         <svg
           ref={orbitSvg}
           class={styles.orbitSvg}

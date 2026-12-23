@@ -79,7 +79,7 @@ describe('the copy it holds back', () => {
     for (const shown of [true, undefined]) {
       const { questions, words } = await load(shown)
       expect(questions.freeMoneyQuestion('DE')?.question, String(shown)).toContain(
-        'Entgeltumwandlung'
+        'salary conversion'
       )
       expect(questions.TENURE_QUESTION).toBe('How do you live?')
       expect(questions.tenureOptions('UK')).toHaveLength(5)

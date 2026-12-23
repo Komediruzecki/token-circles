@@ -28,7 +28,12 @@ import { rawOccurrencesOf } from '../../../../shared/transactionSources'
 import { apiPut, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
-import { profileRequestHeaders } from '../../core/apiProfileScope'
+import {
+  activeProfileId,
+  profileRequestHeaders,
+  rowProfileHeaders,
+} from '../../core/apiProfileScope'
+import { getProfiles } from '../../core/appStore'
 import {
   buildPersonalRulesSpec,
   checkBankImportRulesSpec,
@@ -704,12 +709,46 @@ const nextPaint = () =>
 /** How long the New count waits after a tick or a date change before it asks the dry run. */
 export const NEW_ROWS_DEBOUNCE_MS = 250
 
+const RULES_KEPT_HERE = 'Rules were saved locally, but syncing failed. Try again.'
+
 export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [activeImportTab, setActiveImportTab] = createSignal<ImportTab>(
     opts.initialTab ?? 'google-sheets'
   )
 
-  const profileHeaders = () => profileRequestHeaders('active')
+  // The profile work in progress is for: an import, a saved sheet's Sync, a sheet being added.
+  let workingFor: number | null = null
+  const profileHeaders = () =>
+    workingFor === null ? profileRequestHeaders('active') : rowProfileHeaders(workingFor)
+  /**
+   * Runs `work` for the profile it was started on, from its first request to its last, also when
+   * another profile opens before it is done. An import sends its line in History, the choices kept
+   * for its sheet and the budgets made from it after its rows, and a Sync reads its sheet before
+   * them: each named the profile open at that moment, so a switch filed them under the other one.
+   */
+  const forThisProfile = async <T>(work: (profileId: number) => Promise<T>): Promise<T> => {
+    const outer = workingFor
+    workingFor ??= activeProfileId()
+    try {
+      return await work(workingFor)
+    } finally {
+      workingFor = outer
+    }
+  }
+  /**
+   * The profile the running work is for, by name, once another one is open. The page it was started
+   * on went with it (core/openPages.ts), so a message says how it ended.
+   */
+  const leftBehind = (): string | null => {
+    if (workingFor === null || workingFor === activeProfileId()) return null
+    const id = workingFor
+    return getProfiles().find((profile) => profile.id === id)?.name ?? 'Another profile'
+  }
+  /** A message about the running work, headed with its profile once another one is open. */
+  const headed = (message: string): string => {
+    const name = leftBehind()
+    return name === null ? message : `${name}: ${message}`
+  }
 
   // Step state
   const [activeStep, setActiveStep] = createSignal<ImportStep>('upload')
@@ -817,6 +856,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // switch, and drafts loaded under the previous profile are that profile's rules: shown, they are
   // the wrong ones, and saved, they land under the new profile's key.
   let rulesLoadedFor: string | null = null
+  /** The profile whose stored rules this flow has read (syncedRulesMeta says which version). */
+  let storedRulesSeenFor: string | null = null
   let localRulesDirty = false
   const [syncedRulesMeta, setSyncedRulesMeta] = createSignal<SyncedBankRulesMeta | null>(null)
   const [hasLegacyLocalRules, setHasLegacyLocalRules] = createSignal(false)
@@ -2131,6 +2172,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   const applySyncedRulesPayload = (data: ApiBankImportRulesResponse, forceAccept = false) => {
+    storedRulesSeenFor = rulesScope()
     // The sheet parts never conflict with this device's keyword rules: they live only in the
     // synced rules, so they take effect whatever the keyword rules below decide.
     setRuleParts(plannerRulesOf(data))
@@ -2181,25 +2223,25 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  const syncBankRulesFromApi = async () => {
+  /** The open profile's rules as stored now, or null: not reached, or another profile since. */
+  const readStoredRules = async (): Promise<ApiBankImportRulesResponse | null> => {
     const scopeBefore = rulesScope()
     try {
       const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
-      if (!res.ok) return
+      if (!res.ok) return null
       const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
-      if (
-        !data ||
-        typeof data !== 'object' ||
-        Array.isArray(data) ||
-        typeof data.baseGroup !== 'string'
-      ) {
-        return
-      }
-      if (rulesScope() !== scopeBefore) return
-      applySyncedRulesPayload(data)
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+      if (typeof data.baseGroup !== 'string' || rulesScope() !== scopeBefore) return null
+      return data
     } catch {
-      // Offline / unreachable: localStorage cache remains active.
+      return null
     }
+  }
+
+  /** Offline or out of reach, this device's copy stays in use. */
+  const syncBankRulesFromApi = async () => {
+    const data = await readStoredRules()
+    if (data) applySyncedRulesPayload(data)
   }
 
   /**
@@ -2209,17 +2251,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * sheet read it here, so their types match Map columns' and the daily sync's.
    */
   const loadRuleParts = async () => {
-    const scopeBefore = rulesScope()
-    try {
-      const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
-      if (!res.ok) return
-      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return
-      if (typeof data.baseGroup !== 'string' || rulesScope() !== scopeBefore) return
-      setRuleParts(plannerRulesOf(data))
-    } catch {
-      // Offline or unreachable: the types are read without the rule set's roles.
-    }
+    const data = await readStoredRules()
+    // Offline or out of reach, the types are read without the rule set's roles.
+    if (data) setRuleParts(plannerRulesOf(data))
   }
 
   // Reload the drafts if the active profile is not the one they were loaded for, and only then:
@@ -2337,6 +2371,31 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setRulesSyncError(firstErr)
       return { ok: false, error: firstErr }
     }
+    // What is sent replaces the stored rules whole, so they are read right before. Rules nobody
+    // here has seen would go: a phone whose read of them failed would send the built-in ones over
+    // a year of the person's own, and a tab left open would undo what another device saved since.
+    // Those ask which to keep, as any other difference does.
+    const scope = rulesScope()
+    const stored = await readStoredRules()
+    if (rulesScope() !== scope) return { ok: false, error: RULES_KEPT_HERE }
+    const seen =
+      stored !== null &&
+      storedRulesSeenFor === scope &&
+      stored.updatedAt === syncedRulesMeta()?.updatedAt
+    if (stored === null || !seen) {
+      localRulesDirty = true
+      if (stored !== null) applySyncedRulesPayload(stored)
+      const refused =
+        stored === null
+          ? RULES_KEPT_HERE
+          : rulesConflict() !== null
+            ? 'Other rules are stored for this profile. Choose above which to keep.'
+            : null
+      if (refused !== null) {
+        setRulesSyncError(refused)
+        return { ok: false, error: refused }
+      }
+    }
     try {
       const res = await apiFetch('/api/import-rules', {
         method: 'PUT',
@@ -2351,7 +2410,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const errMsg =
           fieldErr ||
           (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-          'Rules were saved locally, but syncing failed. Try again.'
+          RULES_KEPT_HERE
         localRulesDirty = true
         setRulesSyncError(errMsg)
         return { ok: false, error: errMsg }
@@ -2384,10 +2443,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setHasLegacyLocalRules(false)
       return { ok: true }
     } catch (err) {
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : 'Rules were saved locally, but syncing failed. Try again.'
+      const errMsg = err instanceof Error ? err.message : RULES_KEPT_HERE
       localRulesDirty = true
       setRulesSyncError(errMsg)
       return { ok: false, error: errMsg }
@@ -3132,7 +3188,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   )
 
   // Import execution
-  const handleImport = async (mode: 'all' | 'selected') => {
+  const handleImport = (mode: 'all' | 'selected') => forThisProfile(() => runImport(mode))
+  const runImport = async (mode: 'all' | 'selected') => {
     setLoading(true)
     setError(null)
     setResultMessage(null)
@@ -3159,9 +3216,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         body: JSON.stringify({ ...importBody(sent, mode), importId: iid }),
       })
 
-      const data = await response.json().catch(() => null)
+      if (!response.ok) throw await apiErrorFrom(response)
 
-      if (!response.ok) throw new Error(data?.error || 'Import failed')
+      const data = await response.json().catch(() => null)
 
       // What this import of a sheet chose, for the next import of it (shared/importChoices.ts).
       if (activeImportTab() === 'google-sheets') await rememberChoices()
@@ -3170,7 +3227,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // row as imported before. The summary, and what History needs to undo it, were in that answer:
       // said to be missing (core/apiError.ts, isAnswerLost).
       if (data === null) {
-        toast(IMPORT_SUMMARY_LOST, 'warning')
+        toast(headed(IMPORT_SUMMARY_LOST), 'warning')
         if (opts.autoResetAfterImport !== false) resetForm()
         return
       }
@@ -3316,7 +3373,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           const bfData = await bf.json()
           if (bfData?.ok) {
             toast(
-              `Set budgets for ${bfData.months} month${bfData.months === 1 ? '' : 's'} from spending`,
+              headed(
+                `Set budgets for ${bfData.months} month${bfData.months === 1 ? '' : 's'} from spending`
+              ),
               'success'
             )
           }
@@ -3337,6 +3396,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         await loadBankAccounts()
       }
       const idOf = (name: string) => bankAccounts().find((a) => a.name === name)?.id ?? null
+
+      if (leftBehind() !== null) toast(headed(text), 'success')
 
       const unnamedLoans = unnamedLoansOf(data.issues, data.unnamed_loan_rows)
       opts.onImported?.({
@@ -3374,6 +3435,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // the preview under that card with Import selected and Import all live, for the same rows.
       if (opts.autoResetAfterImport !== false) resetForm()
     } catch (err) {
+      if (leftBehind() !== null) {
+        toast(headed(plainMessage(err, 'The import failed. Try again.')), 'error')
+      }
       setError(err instanceof Error ? err.message : 'Import failed')
     } finally {
       setLoading(false)
@@ -3555,6 +3619,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     resetBankRules,
     recalculateBankPreview,
     fetchGoogleSheet,
+    forThisProfile,
+    leftBehind,
+    headed,
 
     handleColumnMappingChange,
     handleCategoryTypeToggle,

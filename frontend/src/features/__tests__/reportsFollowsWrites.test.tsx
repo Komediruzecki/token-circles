@@ -10,6 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openProfile } from '../../core/apiProfileScope'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
 import {
   __resetDataVersionsForTest,
@@ -24,6 +25,8 @@ const THIS_YEAR = new Date().getFullYear()
 /** What the server has, and how often the picker asked. */
 let serverYears: number[] = []
 let yearReads = 0
+/** Holds the answer back until it settles. */
+let yearsHeld: Promise<void> | null = null
 
 vi.mock('../../core/apiFetch', () => ({
   apiFetch: vi.fn(async (url: string) => {
@@ -31,6 +34,7 @@ vi.mock('../../core/apiFetch', () => ({
     if (url.startsWith('/api/analytics/distinct-years')) {
       yearReads += 1
       body = { years: [...serverYears] }
+      await yearsHeld
     } else if (url.startsWith('/api/profiles')) {
       body = []
     }
@@ -60,6 +64,7 @@ beforeEach(() => {
   __resetDataVersionsForTest()
   serverYears = [THIS_YEAR, THIS_YEAR - 1]
   yearReads = 0
+  yearsHeld = null
   localStorage.clear()
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -133,6 +138,34 @@ describe('the PDF report year picker', () => {
     bumpProfileVersion()
     await settle()
     expect(yearReads).toBe(2)
+  })
+
+  // Settings stays open over a switch (core/openPages.ts): the last profile's years stood in the
+  // picker until the new one's were in, and a report could be asked for one the profile has not.
+  it("drops the last profile's years at a switch, and an answer of that profile that comes late", async () => {
+    await openReports()
+    let answer!: () => void
+    yearsHeld = new Promise((resolve) => (answer = resolve))
+    invalidateForRequest('/api/transactions', 'POST', true)
+    await settle()
+    expect(offeredYears()).toEqual([THIS_YEAR, THIS_YEAR - 1])
+
+    const lastProfiles = answer
+    yearsHeld = new Promise((resolve) => (answer = resolve))
+    openProfile(2, [2])
+    bumpProfileVersion()
+    await settle()
+    expect(offeredYears()).toEqual([THIS_YEAR])
+    lastProfiles()
+    await settle()
+    expect(offeredYears()).toEqual([THIS_YEAR])
+
+    serverYears = [THIS_YEAR, THIS_YEAR - 3]
+    yearsHeld = null
+    answer()
+    invalidateForRequest('/api/transactions', 'POST', true)
+    await settle()
+    expect(offeredYears()).toEqual([THIS_YEAR, THIS_YEAR - 3])
   })
 
   it('refetches once when the app resumes', async () => {

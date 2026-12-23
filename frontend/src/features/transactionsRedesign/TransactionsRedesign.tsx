@@ -43,6 +43,7 @@ import {
 } from '../../../../shared/transactionPage'
 import AutoCategorizeModal from '../../components/AutoCategorizeModal'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import { Figure, FigureLine, readState } from '../../components/Figure'
 import { createForm } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import MultiSelectDropdown from '../../components/MultiSelectDropdown'
@@ -65,6 +66,7 @@ import { handFocusTo } from '../../core/domFocus'
 import { newEntryKey } from '../../core/entryQueue'
 import { forgetWaitingEntry } from '../../core/entryQueueWrites'
 import { takeHashFlag } from '../../core/hashRoute'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { moneyAccounts } from '../../core/moneyAccounts'
 import { headerAddsShown, openQuickEntry } from '../../core/orbitAdd'
 import { signalPageReady } from '../../core/pageTransition'
@@ -75,6 +77,7 @@ import { rowsOfProfile } from '../../core/quickEntryLists'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
 import { listTransferReviews, separateLine, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
@@ -85,6 +88,7 @@ import {
   blankTransaction,
   checkTransactionForm,
   draftValues,
+  inLoanCategory,
   savedMessage,
   TRANSACTION_FORM_MESSAGES,
   transactionBody,
@@ -113,6 +117,7 @@ import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { PageSort } from '../../../../shared/transactionPage'
+import type { ReadState } from '../../components/Figure'
 import type { MultiSelectOption } from '../../components/MultiSelectDropdown'
 import type { Category, Receipt, Tag, Transaction } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
@@ -195,6 +200,8 @@ function useIsMobile(): () => boolean {
 }
 
 function TransactionsDidNotLoad(props: {
+  /** What the first read failed with. */
+  failure: unknown
   onRetry: () => void
   focusTarget: () => HTMLElement | undefined
 }) {
@@ -205,7 +212,7 @@ function TransactionsDidNotLoad(props: {
   return (
     <div class={styles.emptyCard} role="alert" data-test-id="transactions-load-failed">
       <p class={styles.emptyTitle}>Transactions did not load.</p>
-      <p class={styles.emptyCopy}>Check your connection and try again.</p>
+      <p class={styles.emptyCopy}>{failureFollowUp(describeFailure(props.failure))}</p>
       <div class={styles.emptyActions}>
         <button
           ref={retry}
@@ -373,13 +380,15 @@ export default function TransactionsRedesign() {
   const [tags, setTags] = createSignal<
     Array<{ id: number; name: string; color: string; profile_id?: number }>
   >([])
+  /** The open profile's tags: with none in, the filter and the bulk bar say why. */
+  const [tagsRead, setTagsRead] = createSignal<ReadState>('waiting')
   const [people, setPeople] = createSignal<Array<{ id: number; name: string }>>([])
 
   const [selectedCategories, setSelectedCategories] = createSignal<number[]>([])
   const [selectedTags, setSelectedTags] = createSignal<number[]>([])
   const [selectedAccountIds, setSelectedAccountIds] = createSignal<number[]>([])
-  const [sortField, setSortField] = createSignal<SortField>('date')
-  const [sortOrder, setSortOrder] = createSignal<SortOrder>('desc')
+  const [sortField, setSortField] = createViewChoice<SortField>('transactions.sort', 'date')
+  const [sortOrder, setSortOrder] = createViewChoice<SortOrder>('transactions.order', 'desc')
   const [filterType, setFilterType] = createSignal<TypeFilter>('all')
   const [searchTerm, setSearchTerm] = createSignal('')
   const [showReconciled, setShowReconciled] = createSignal(true)
@@ -434,8 +443,18 @@ export default function TransactionsRedesign() {
   const [accountsFailedFor, setAccountsFailedFor] = createSignal<string | null>(null)
   const accountsAreIn = () => accountsAnsweredFor() === scopeNow()
   const accountsFailed = () => !accountsAreIn() && accountsFailedFor() === scopeNow()
+  /** Said by the filters while nothing is in: a read still out, or one that failed. */
+  const accountsRead = () => readState({ answered: accountsAreIn(), failed: accountsFailed() })
+  const [categoriesFailedFor, setCategoriesFailedFor] = createSignal<string | null>(null)
+  const categoriesRead = () =>
+    readState({
+      answered: categoriesAnsweredFor() === scopeNow(),
+      failed: categoriesFailedFor() === scopeNow(),
+    })
 
   let openedRow: Transaction | null = null
+  /** The row a duplicate was made from, while its form is open: none when it is another profile's. */
+  const [copiedRow, setCopiedRow] = createSignal<Transaction | null>(null)
 
   const revokePreviewUrl = () => {
     const url = receiptPreviewUrl()
@@ -473,6 +492,7 @@ export default function TransactionsRedesign() {
     createKey = null
     setDrawerMode(null)
     setDrawerTx(null)
+    setCopiedRow(null)
     setSelectedFile(null)
     setExistingReceipt(null)
     revokePreviewUrl()
@@ -488,11 +508,7 @@ export default function TransactionsRedesign() {
     const hadReconciled = reconciledAtOpen
     const file = selectedFile()
     const body = transactionBody(values, editingRow)
-    const chosenCat =
-      values.type !== 'transfer' && values.category_id !== null
-        ? formCategories().find((c) => c.id === values.category_id)
-        : undefined
-    const targetIsLoan = Boolean(chosenCat?.holds_loans)
+    const targetIsLoan = inLoanCategory(values, formCategories(), drawerTx() ?? copiedRow())
 
     // Confirm when moving an existing loan row to an ordinary category (clears person + loan_role).
     if (editingRow) {
@@ -843,6 +859,7 @@ export default function TransactionsRedesign() {
     setFormProfileId(activeId())
     accountToPreselect = false
     setDrawerTx(null)
+    setCopiedRow((tx.profile_id ?? activeId()) === activeId() ? tx : null)
     openedRow = null
     txForm.reset({ ...transactionValues(tx), exchange_rate: '1' })
     setFormTags(tx.tags ?? [])
@@ -1120,6 +1137,7 @@ export default function TransactionsRedesign() {
   const loadCategories = async () => {
     const asked = ++categoriesAsked
     const scope = profileReadScope()
+    setCategoriesFailedFor(null)
     try {
       const cats = await api.getCategories()
       if (!Array.isArray(cats)) throw new TypeError('The category list is not a list')
@@ -1133,6 +1151,7 @@ export default function TransactionsRedesign() {
         applyCategoryFromHash(cats as Category[])
       }
     } catch {
+      if (asked === categoriesAsked) setCategoriesFailedFor(scope)
       if (asked < categoriesShown || categoriesShownFor === scope) return
       categoriesShown = asked
       categoriesShownFor = scope
@@ -1169,6 +1188,7 @@ export default function TransactionsRedesign() {
   const loadTags = async (): Promise<Array<{ id: number; name: string; color: string }>> => {
     const asked = ++tagsAsked
     const askedAs = activeProfileId()
+    if (tagsShownFor !== askedAs || tagsRead() === 'failed') setTagsRead('waiting')
     try {
       const tagData = await api.getTags()
       if (!Array.isArray(tagData)) throw new TypeError('The tag list is not a list')
@@ -1179,14 +1199,25 @@ export default function TransactionsRedesign() {
         tagData as Array<{ id: number; name: string; color: string; profile_id?: number }>
       ).map((tag) => (tag.profile_id === undefined ? { ...tag, profile_id: askedAs } : tag))
       setTags(list)
+      setTagsRead('ready')
       return list
     } catch {
+      // A list already in stays: only one that never came did not load. A later ask decides.
+      if (asked === tagsAsked && tagsRead() === 'waiting') setTagsRead('failed')
       if (asked < tagsShown || tagsShownFor === askedAs) return tags()
       tagsShown = asked
       tagsShownFor = askedAs
       setTags([])
       return []
     }
+  }
+
+  /** The tags, then the address's tag filter once: a list that didn't load can't name its tag. */
+  const readTags = async () => {
+    const list = await loadTags()
+    if (tagHashApplied || tagsRead() !== 'ready') return
+    tagHashApplied = true
+    applyTagFromHash(list)
   }
 
   let openReviewsAsked = 0
@@ -1248,13 +1279,7 @@ export default function TransactionsRedesign() {
     'transactions',
     () => [state.profileVersion, state.tagsVersion, entityVersion('tags')],
     () => {
-      void (async () => {
-        const list = await loadTags()
-        if (!tagHashApplied) {
-          tagHashApplied = true
-          applyTagFromHash(list)
-        }
-      })()
+      void readTags()
     }
   )
 
@@ -1465,6 +1490,12 @@ export default function TransactionsRedesign() {
   // summary object for every page would rebuild them and drop the focus from the pill just chosen.
   const uncategorizedInPeriodCount = createMemo(() => summary()?.uncategorised ?? 0)
   const metrics = createMemo(() => summaryMetrics(summary()))
+  /** The strip's figures: bars until the first page answers, a dash when it failed. */
+  const figures = () =>
+    readState({
+      answered: summary() !== null || listPhase() === 'ready',
+      failed: listPhase() === 'failed',
+    })
 
   // ---- The list as the virtual window places it (virtualWindow.ts) ----
   const [listEl, setListEl] = createSignal<HTMLElement>()
@@ -2593,17 +2624,20 @@ export default function TransactionsRedesign() {
             e.stopPropagation()
           }}
         >
-          <input
-            type="checkbox"
-            class={styles.rowCheck}
-            aria-label={`Select ${tx.description || 'transaction'}`}
-            disabled={foreign()}
-            title={foreign() ? lockedHint() : undefined}
-            checked={selected()}
-            onChange={() => {
-              toggleRowSelection(tx.id)
-            }}
-          />
+          {/* The label draws nothing; with a finger on a tablet it takes the whole cell. */}
+          <label class={styles.rowCheckArea}>
+            <input
+              type="checkbox"
+              class={styles.rowCheck}
+              aria-label={`Select ${tx.description || 'transaction'}`}
+              disabled={foreign()}
+              title={foreign() ? lockedHint() : undefined}
+              checked={selected()}
+              onChange={() => {
+                toggleRowSelection(tx.id)
+              }}
+            />
+          </label>
         </td>
         <td class={styles.dateCell} data-test-id="transactions-cell-date">
           <span class={styles.dateCellInner}>
@@ -2633,6 +2667,7 @@ export default function TransactionsRedesign() {
             <button
               type="button"
               class={styles.descBtn}
+              data-test-id="transactions-row-name"
               onClick={(e) => {
                 e.stopPropagation()
                 openInspectOrEditDrawer(tx)
@@ -2740,7 +2775,7 @@ export default function TransactionsRedesign() {
 
   const entriesLabel = () => {
     const n = summary()?.count ?? transactions().length
-    return `${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}`
+    return `${n.toLocaleString('en-US')} ${n === 1 ? 'entry' : 'entries'}`
   }
 
   const renderListEnd = () => (
@@ -3361,26 +3396,35 @@ export default function TransactionsRedesign() {
       <section
         class={styles.kpiWrap}
         aria-label="Period summary"
+        aria-busy={figures() === 'waiting' ? 'true' : undefined}
         data-test-id="transactions-summary"
       >
         <div class={`${styles.kpiGrid} ${shell.kpiFlow}`}>
           <div class={styles.kpiCell} data-test-id="tx-kpi-income">
             <span class={styles.kpiLabel}>Income</span>
             <span class={`${styles.kpiValue} ${styles.toneIncome}`}>
-              +{formatCurrency(metrics().income, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                +{formatCurrency(metrics().income, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().incomeCount} {metrics().incomeCount === 1 ? 'entry' : 'entries'}
+              <FigureLine state={figures()}>
+                {metrics().incomeCount} {metrics().incomeCount === 1 ? 'entry' : 'entries'}
+              </FigureLine>
             </span>
           </div>
 
           <div class={styles.kpiCell} data-test-id="tx-kpi-expenses">
             <span class={styles.kpiLabel}>Expenses</span>
             <span class={`${styles.kpiValue} ${styles.toneExpense}`}>
-              -{formatCurrency(metrics().expenses, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                -{formatCurrency(metrics().expenses, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().expenseCount} {metrics().expenseCount === 1 ? 'entry' : 'entries'}
+              <FigureLine state={figures()}>
+                {metrics().expenseCount} {metrics().expenseCount === 1 ? 'entry' : 'entries'}
+              </FigureLine>
             </span>
           </div>
 
@@ -3393,24 +3437,34 @@ export default function TransactionsRedesign() {
                 [styles.toneExpense]: metrics().net < 0,
               }}
             >
-              {formatSignedMoney(metrics().net, localCurrency())}
+              <Figure state={figures()} chars={6}>
+                {formatSignedMoney(metrics().net, localCurrency())}
+              </Figure>
             </span>
             <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-              {metrics().savingsRatePct !== null
-                ? metrics().net >= 0
-                  ? `${metrics().savingsRatePct}% saved`
-                  : 'Net outflow'
-                : periodLabel()}
+              <FigureLine state={figures()}>
+                {metrics().savingsRatePct !== null
+                  ? metrics().net >= 0
+                    ? `${metrics().savingsRatePct}% saved`
+                    : 'Net outflow'
+                  : periodLabel()}
+              </FigureLine>
             </span>
           </div>
 
           <div class={styles.kpiCell} data-test-id="tx-kpi-entries">
             <span class={styles.kpiLabel}>Entries</span>
-            <span class={styles.kpiValue}>{metrics().count}</span>
+            <span class={styles.kpiValue}>
+              <Figure state={figures()} chars={4}>
+                {metrics().count}
+              </Figure>
+            </span>
             <Show
               when={uncategorizedInPeriodCount() > 0}
               fallback={
-                <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>{periodLabel()}</span>
+                <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
+                  <FigureLine state={figures()}>{periodLabel()}</FigureLine>
+                </span>
               }
             >
               <button
@@ -3440,6 +3494,9 @@ export default function TransactionsRedesign() {
           allLabel="All categories"
           selectedCountLabel={(n) => (n === 1 ? '1 category' : `${n} categories`)}
           options={categoryFilterOptions()}
+          read={categoriesRead()}
+          readFailed="Your categories didn't load."
+          onRetry={() => void loadCategories()}
           selectedIds={selectedCategories()}
           renderIcon={(opt) => getCategorySvg(opt.label, 14, opt.icon ?? null)}
           onChange={(next) => {
@@ -3453,6 +3510,9 @@ export default function TransactionsRedesign() {
           allLabel="All accounts"
           selectedCountLabel={(n) => (n === 1 ? '1 account' : `${n} accounts`)}
           options={accountFilterOptions()}
+          read={accountsRead()}
+          readFailed="Your accounts didn't load."
+          onRetry={() => void loadAccounts()}
           selectedIds={selectedAccountIds()}
           onChange={(next) => {
             setSelectedAccountIds(next)
@@ -3465,6 +3525,9 @@ export default function TransactionsRedesign() {
           allLabel="All tags"
           selectedCountLabel={(n) => (n === 1 ? '1 tag' : `${n} tags`)}
           options={tagFilterOptions()}
+          read={tagsRead()}
+          readFailed="Your tags didn't load."
+          onRetry={() => void readTags()}
           selectedIds={selectedTags()}
           onChange={(next) => {
             setSelectedTags(next)
@@ -3567,6 +3630,10 @@ export default function TransactionsRedesign() {
         mobileSelectMode={mobileSelectMode()}
         categories={activeCategories()}
         tags={ownTags()}
+        categoriesRead={categoriesRead()}
+        tagsRead={tagsRead()}
+        onRetryCategories={() => void loadCategories()}
+        onRetryTags={() => void readTags()}
         people={people()}
         onClearSelection={() => setSelectedTransactions([])}
         onExitMobileSelectMode={() => setMobileSelectMode(false)}
@@ -3627,7 +3694,11 @@ export default function TransactionsRedesign() {
           </Match>
 
           <Match when={listPhase() === 'failed'}>
-            <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={headingForFocus} />
+            <TransactionsDidNotLoad
+              failure={pager.failure}
+              onRetry={retryFirstRead}
+              focusTarget={headingForFocus}
+            />
           </Match>
 
           <Match
@@ -3817,17 +3888,19 @@ export default function TransactionsRedesign() {
                 <thead>
                   <tr>
                     <th class={styles.centerCol}>
-                      <input
-                        type="checkbox"
-                        class={styles.rowCheck}
-                        aria-label="Select all loaded transactions"
-                        title="Selects the entries loaded so far"
-                        disabled={selectableLoaded().length === 0}
-                        checked={allLoadedSelected()}
-                        onChange={(e) => {
-                          toggleAllLoaded(e.currentTarget.checked)
-                        }}
-                      />
+                      <label class={styles.rowCheckArea}>
+                        <input
+                          type="checkbox"
+                          class={styles.rowCheck}
+                          aria-label="Select all loaded transactions"
+                          title="Selects the entries loaded so far"
+                          disabled={selectableLoaded().length === 0}
+                          checked={allLoadedSelected()}
+                          onChange={(e) => {
+                            toggleAllLoaded(e.currentTarget.checked)
+                          }}
+                        />
+                      </label>
                     </th>
                     <th data-test-id="transactions-sort-date">
                       <button
@@ -3980,9 +4053,14 @@ export default function TransactionsRedesign() {
             returnFocusTo={heldTarget}
             mode={mode()}
             transaction={drawerTx()}
+            copiedFrom={copiedRow()}
             readOnlyReason={lockedHint()}
             txForm={txForm}
             filteredCategories={filteredFormCategories()}
+            categoriesRead={categoriesRead()}
+            onRetryCategories={() => {
+              void loadCategories()
+            }}
             people={people()}
             formAccounts={formAccounts()}
             accountsAreIn={accountsAreIn()}
@@ -4034,6 +4112,12 @@ export default function TransactionsRedesign() {
           categories={categories()}
           accounts={accounts()}
           tags={ownTags()}
+          categoriesRead={categoriesRead()}
+          accountsRead={accountsRead()}
+          tagsRead={tagsRead()}
+          onRetryCategories={() => void loadCategories()}
+          onRetryAccounts={() => void loadAccounts()}
+          onRetryTags={() => void readTags()}
           selectedCategories={selectedCategories()}
           selectedAccountIds={selectedAccountIds()}
           selectedTags={selectedTags()}

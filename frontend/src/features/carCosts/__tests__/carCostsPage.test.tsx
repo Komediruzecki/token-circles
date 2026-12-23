@@ -279,6 +279,25 @@ describe('typing', () => {
     })
   })
 
+  it('stays, not finished yet, through an entry saved from the +', async () => {
+    await put([HATCHBACK])
+    await open()
+    type(field('car-km'), '9 0x')
+    field('car-km').blur()
+    expect(field('car-km').getAttribute('aria-invalid')).toBe('true')
+    const asked = calls.filter((one) => one.startsWith('apiGet')).length
+
+    // The signal of a profile switch, for the same profile (App.tsx quickEntrySaved).
+    bumpProfileVersion()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(at('car-fields')).not.toBeNull()
+    expect(field('car-km').value).toBe('9 0x')
+    expect(field('car-km').getAttribute('aria-invalid')).toBe('true')
+    // Nothing is read over it.
+    expect(calls.filter((one) => one.startsWith('apiGet'))).toHaveLength(asked)
+  })
+
   it('goes back to the typical figure when a field is emptied', async () => {
     await put([HATCHBACK])
     await open()

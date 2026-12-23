@@ -24,6 +24,7 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { toRange, toYYYYMM } from '../../utils/period'
 import BrandGlyph from '../BrandGlyph'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
@@ -270,6 +271,8 @@ export default function SearchPanel(props: SearchPanelProps) {
   const [activeIndex, setActiveIndex] = createSignal(0)
   const [recentQueries, setRecentQueries] = createSignal<string[]>(loadRecentQueries())
   const [loading, setLoading] = createSignal(false)
+  /** A read failed: with nothing found, the records may be there and not here. */
+  const [unread, setUnread] = createSignal(false)
 
   // Live index datasets: start from achievementsStore snapshot if available, then hydrate fresh.
   const snap = snapshot()
@@ -301,16 +304,14 @@ export default function SearchPanel(props: SearchPanelProps) {
     new Map()
   )
 
-  onMount(() => {
-    inputRef?.focus()
-    if (activeIsTotalsOnly()) return
-
+  const readRecords = () => {
     const hasSeed =
       transactions().length > 0 ||
       bills().length > 0 ||
       accounts().length > 0 ||
       categories().length > 0
-    if (!hasSeed) setLoading(true)
+    if (!hasSeed || unread()) setLoading(true)
+    setUnread(false)
 
     const budgetMonth = toYYYYMM(period())
 
@@ -325,7 +326,8 @@ export default function SearchPanel(props: SearchPanelProps) {
       apiGet<Models.ZeroBasedResponse>(
         `/api/budgets/zero-based?month=${encodeURIComponent(budgetMonth)}`
       ),
-    ]).then(([txRes, billRes, recRes, loanRes, accRes, goalRes, catRes, budgetRes]) => {
+    ]).then((answers) => {
+      const [txRes, billRes, recRes, loanRes, accRes, goalRes, catRes, budgetRes] = answers
       if (txRes.status === 'fulfilled') {
         const raw = txRes.value as unknown
         const rows = Array.isArray(raw)
@@ -381,8 +383,14 @@ export default function SearchPanel(props: SearchPanelProps) {
         setCategories(catRes.value)
       }
 
+      setUnread(answers.some((answer) => answer.status === 'rejected'))
       setLoading(false)
     })
+  }
+
+  onMount(() => {
+    inputRef?.focus()
+    if (!activeIsTotalsOnly()) readRecords()
   })
 
   const categoryNameMap = createMemo(() => {
@@ -1184,16 +1192,29 @@ export default function SearchPanel(props: SearchPanelProps) {
             when={rankedResults().length > 0}
             fallback={
               <div class={styles.emptyWrap} data-test-id="dashboard-search-empty">
-                <p class={styles.emptyTitle}>
-                  {query().trim().length > 0
-                    ? `No matches for "${query().trim()}".`
-                    : 'No items in this section yet.'}
-                </p>
-                <p class={styles.hintText}>
-                  {query().trim().length > 0
-                    ? 'Try another keyword, switch scope to All, or search the full ledger.'
-                    : 'Switch scope to All or type a keyword to search across your workspace.'}
-                </p>
+                <Show
+                  when={!unread()}
+                  fallback={
+                    <DidNotLoad
+                      testId="dashboard-search"
+                      onRetry={readRecords}
+                      focusTarget={() => inputRef}
+                    >
+                      Some of your records didn't load.
+                    </DidNotLoad>
+                  }
+                >
+                  <p class={styles.emptyTitle}>
+                    {query().trim().length > 0
+                      ? `No matches for "${query().trim()}".`
+                      : 'No items in this section yet.'}
+                  </p>
+                  <p class={styles.hintText}>
+                    {query().trim().length > 0
+                      ? 'Try another keyword, switch scope to All, or search the full ledger.'
+                      : 'Switch scope to All or type a keyword to search across your workspace.'}
+                  </p>
+                </Show>
                 <Show when={!activeIsTotalsOnly() && query().trim().length > 0}>
                   <button
                     type="button"

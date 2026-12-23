@@ -47,3 +47,153 @@ export function versionJsonPlugin(identity: BuildIdentity): Plugin {
     },
   }
 }
+
+export interface CardDocumentMeta {
+  title: string
+  description: string
+  url: string
+  image: string
+  imageAlt: string
+}
+
+export const WHERE_IT_WENT_META: CardDocumentMeta = {
+  title: 'Where It Went | Token Circles',
+  description:
+    'Turn your monthly or yearly spending into a 100-token card you can share, made in your browser with Token Circles.',
+  url: 'https://tokencircles.com/where-it-went',
+  image: 'https://tokencircles.com/og-where-it-went.jpg',
+  imageAlt: 'Where It Went 100-token spending card by Token Circles',
+}
+
+export const IN_THE_JAR_META: CardDocumentMeta = {
+  title: 'In the Jar | Token Circles',
+  description:
+    'Stack what you kept, year by year, in a glass column and see how many loaves it buys. Made in your browser with Token Circles.',
+  url: 'https://tokencircles.com/in-the-jar',
+  image: 'https://tokencircles.com/og-in-the-jar.jpg',
+  imageAlt: 'In the Jar Core Sample savings card by Token Circles',
+}
+
+function cardMetaReplacements(
+  meta: CardDocumentMeta
+): ReadonlyArray<readonly [string, RegExp, string]> {
+  return [
+    ['title', /<title>[^<]*<\/title>/, `<title>${meta.title}</title>`],
+    [
+      'description',
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+      `<meta name="description" content="${meta.description}" />`,
+    ],
+    [
+      'canonical',
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+      `<link rel="canonical" href="${meta.url}" />`,
+    ],
+    [
+      'og:title',
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:title" content="${meta.title}" />`,
+    ],
+    [
+      'og:description',
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:description" content="${meta.description}" />`,
+    ],
+    [
+      'og:url',
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:url" content="${meta.url}" />`,
+    ],
+    [
+      'og:image',
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:image" content="${meta.image}" />`,
+    ],
+    [
+      'og:image:alt',
+      /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:image:alt" content="${meta.imageAlt}" />`,
+    ],
+    [
+      'twitter:title',
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:title" content="${meta.title}" />`,
+    ],
+    [
+      'twitter:description',
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:description" content="${meta.description}" />`,
+    ],
+    [
+      'twitter:image',
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/,
+      `<meta name="twitter:image" content="${meta.image}" />`,
+    ],
+  ]
+}
+
+/** Rewrite the built `index.html` metadata for a standalone public card document. */
+export function cardDocument(html: string, meta: CardDocumentMeta = WHERE_IT_WENT_META): string {
+  let out = html
+  for (const [label, pattern, replacement] of cardMetaReplacements(meta)) {
+    if (!pattern.test(out)) {
+      throw new Error(`cardDocument: missing ${label} tag in built index.html`)
+    }
+    out = out.replace(pattern, replacement)
+  }
+  return out
+}
+
+function injectModulePreloads(html: string, hrefs: readonly string[]): string {
+  if (hrefs.length === 0) return html
+  const links = hrefs
+    .map((href) => `    <link rel="modulepreload" crossorigin href="${href}" />`)
+    .join('\n')
+  return html.replace('</head>', `${links}\n  </head>`)
+}
+
+function findAssetHrefs(outDir: string, patterns: readonly RegExp[]): string[] {
+  const assetsDir = path.join(outDir, 'assets')
+  if (!fs.existsSync(assetsDir)) return []
+  const files = fs.readdirSync(assetsDir)
+  const hrefs: string[] = []
+  for (const pat of patterns) {
+    const hit = files.find((f) => pat.test(f))
+    if (hit) hrefs.push(`/assets/${hit}`)
+  }
+  return hrefs
+}
+
+/**
+ * Emit `where-it-went.html` and `in-the-jar.html` beside `index.html` from the built shell so
+ * direct visits get their own Open Graph preview and preload their card view chunks immediately
+ * while keeping a single Rollup entry.
+ */
+export function cardDocumentPlugin(): Plugin {
+  let outDir = ''
+  return {
+    name: 'emit-public-card-html',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    writeBundle() {
+      const indexPath = path.join(outDir, 'index.html')
+      if (!fs.existsSync(indexPath)) return
+      const html = fs.readFileSync(indexPath, 'utf8')
+      const wiwPreloads = findAssetHrefs(outDir, [
+        /^PublicCards-[^.]+\.js$/,
+        /^WhereItWentPage-[^.]+\.js$/,
+      ])
+      const jarPreloads = findAssetHrefs(outDir, [/^PublicCards-[^.]+\.js$/, /^view-[^.]+\.js$/])
+      fs.writeFileSync(
+        path.join(outDir, 'where-it-went.html'),
+        injectModulePreloads(cardDocument(html, WHERE_IT_WENT_META), wiwPreloads)
+      )
+      fs.writeFileSync(
+        path.join(outDir, 'in-the-jar.html'),
+        injectModulePreloads(cardDocument(html, IN_THE_JAR_META), jarPreloads)
+      )
+    },
+  }
+}

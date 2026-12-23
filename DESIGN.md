@@ -141,7 +141,7 @@ Rules:
 - At most one moving orbit on screen at a time.
 - Every orbit has a text equivalent for screen readers, or is `aria-hidden` beside text that says
   the same.
-- A share is drawn as bars, not as a ring.
+- A share is drawn as bars, not as a ring. On the public Where It Went card (`/where-it-went`), a share may be counted in 100 tokens.
 
 The orbit components that exist today, and what each one means:
 
@@ -395,7 +395,8 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
-animation library enters the app bundle.
+animation library enters the app bundle. WebGL runs only on `/where-it-went`, in its own lazy chunk;
+Play runs once on the page and only exported GIF/video files repeat.
 
 ### Tokens (Today)
 
@@ -619,3 +620,5 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-22 | Satellites 18 degrees apart, not 20                                                                          | Calculators grows to five pages beside Planning's four. The gap between the two has to be 1.6 times the step inside them: 20 leaves 1.19, 19 leaves 1.39, 18 gives 1.63 |
 | 2026-12-22 | Progress, Car Costs and Gross to Net keep their new layout and type, in the app's own blue                   | maff's decision, on pictures of both looks. In colours of their own the three read as another app. The copper look comes later, as a theme for the whole app            |
 | 2026-12-22 | On Progress a badge is its band's glass with a white number or glyph; one still to earn is a ring            | The app's own badges in the new layout. The glass is one picture per band, so an album of 34 loads four                                                                 |
+| 2026-12-22 | `/where-it-went` and `/in-the-jar` render with a shared lazy Three.js PBR mint engine                        | Keeps the main entry bundle under budget while delivering studio-lit 3D coins and glass core samples                                                                    |
+| 2026-12-22 | `/where-it-went` uses nine fixed Patina metal alloys, first-coin icons, and a phone-native `MobileView`      | Fixed alloys keep groups recognisable across months and exports without a colour solver; on phones, a coin-only tray and hairline key replace shrunk desktop boxes      |

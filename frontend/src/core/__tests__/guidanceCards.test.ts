@@ -325,7 +325,9 @@ describe('the unexpected bill', () => {
     expect(covered.body).toEqual(["31.9% of people in Germany couldn't (Destatis, 2025)."])
     expect(covered.step).toEqual({ label: 'Next: one month of essentials', hash: '#goals' })
     expect(shockCard(facts(), words, at('DE'))!.step).toBeNull()
-    expect(shockCard(facts(), words, at('HR'))!.body[0]).toContain('(DZS, 2025)')
+    expect(shockCard(facts(), words, at('HR'))!.body[0]).toContain(
+      '(Croatian Bureau of Statistics, 2025)'
+    )
   })
 
   it('is left out for the EU, which has no single test, and in another currency', () => {

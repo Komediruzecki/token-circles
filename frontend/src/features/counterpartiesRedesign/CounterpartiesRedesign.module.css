@@ -1472,6 +1472,50 @@
   }
 }
 
+/* On a tablet with a finger. A flow's name takes its whole row, which a press anywhere selects
+   too: 38 px that meet the next row's, and 22 px up from the first row's middle and down from the
+   last's. The name clips its words, so its area hangs from the row. A kind under the orbit takes
+   half the gap to the next and 22 px past the first and the last; the button under the shops 44. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .meridianRow,
+  .groupMixBtn,
+  .inlineLinkBtn {
+    position: relative;
+  }
+
+  .meridianNameBtn::after,
+  .groupMixBtn::after,
+  .inlineLinkBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px)) 0;
+    content: '';
+  }
+
+  .meridianNameBtn::after {
+    inset: 0;
+  }
+
+  .meridianRow:first-child .meridianNameBtn::after {
+    top: calc(50% - 22px);
+  }
+
+  .meridianRow:last-child .meridianNameBtn::after {
+    bottom: calc(50% - 22px);
+  }
+
+  .groupMixBtn::after {
+    inset-block: -3px;
+  }
+
+  .groupMixRow:first-child .groupMixBtn::after {
+    top: calc(50% - 22px);
+  }
+
+  .groupMixRow:last-child .groupMixBtn::after {
+    bottom: calc(50% - 22px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .searchField,
   .meridianRow,
@@ -1479,5 +1523,23 @@
   .cpRow,
   .drawerClose {
     transition: none;
+  }
+}
+
+/* On a tablet with a finger: the drawer's close button takes 44 px, and a kind 44 px tall, over
+   the bar's edge. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .drawerClose {
+    position: relative;
+  }
+
+  .drawerClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .groupPickBtn::after {
+    inset: min(-4px, calc(50% - 22px)) 0;
   }
 }

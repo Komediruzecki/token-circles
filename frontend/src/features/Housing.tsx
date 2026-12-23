@@ -30,6 +30,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate, MONTHS_LONG } from '../../../shared/dateFormat'
 import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
+import { Figure } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalAccent from '../components/OrbitalAccent'
 import OrbitalDivider from '../components/OrbitalDivider'
@@ -51,6 +52,8 @@ import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
 import styles from './HousingPage.module.css'
+import { DidNotLoad } from './redesignShell/DidNotLoad'
+import type { ReadState } from '../components/Figure'
 
 interface Housing {
   id: number
@@ -78,6 +81,8 @@ export default function HousingForm() {
   const state = useAppState()
   const [housings, setHousings] = createSignal<Housing[]>([])
   const [initialLoad, setInitialLoad] = createSignal(true)
+  /** The housing list's read: the summary waits for it, and a failure is a dash, not a zero. */
+  const [housingsRead, setHousingsRead] = createSignal<ReadState>('waiting')
   const [showAddModal, setShowAddModal] = createSignal(false)
   useSheetViewport(showAddModal)
   const housingForm = createHousingForm({ onSaved: () => setShowAddModal(false) })
@@ -120,7 +125,10 @@ export default function HousingForm() {
     try {
       const result = await apiGet<{ housings: Housing[] }>('/api/housing')
       setHousings(result.housings || [])
+      setHousingsRead('ready')
     } catch (err) {
+      // An answer from before stays: only a first read that failed is a dash.
+      if (housingsRead() !== 'ready') setHousingsRead('failed')
       console.error('Failed to load housing expenses:', err)
       showToast(plainMessage(err, "Couldn't load your housing costs. Try again."), 'error')
     } finally {
@@ -242,24 +250,36 @@ export default function HousingForm() {
       </div>
 
       {/* Summary Cards */}
-      <div class={styles.housingSummary} data-test-id="housing-summary">
+      <div
+        class={styles.housingSummary}
+        aria-busy={housingsRead() === 'waiting' ? 'true' : undefined}
+        data-test-id="housing-summary"
+      >
         <div
           class={`${styles.summaryCard} ${styles.highlighted}`}
           data-test-id="housing-summary-total"
         >
           <div class={styles.summaryLabel}>Monthly Total</div>
           <div class={styles.summaryValue} data-test-id="housing-summary-total-value">
-            {formatAmount(totalMonthlyCost())}
+            <Figure state={housingsRead()} chars={6}>
+              {formatAmount(totalMonthlyCost())}
+            </Figure>
           </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-active">
           <div class={styles.summaryLabel}>Active Expenses</div>
-          <div class={styles.summaryValue}>{housings().length}</div>
+          <div class={styles.summaryValue}>
+            <Figure state={housingsRead()} chars={4}>
+              {housings().length}
+            </Figure>
+          </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-autopay">
           <div class={styles.summaryLabel}>Autopay Enabled</div>
           <div class={styles.summaryValue}>
-            {housings().filter((h) => h.autopay === true || h.autopay === 1).length}
+            <Figure state={housingsRead()} chars={4}>
+              {housings().filter((h) => h.autopay === true || h.autopay === 1).length}
+            </Figure>
           </div>
         </div>
       </div>
@@ -312,6 +332,10 @@ export default function HousingForm() {
 
       {initialLoad() && housings().length === 0 ? (
         <div class={styles.emptyState}>Loading housing expenses...</div>
+      ) : housings().length === 0 && housingsRead() === 'failed' ? (
+        <DidNotLoad testId="housing" onRetry={() => void loadHousings()}>
+          Your housing expenses didn't load.
+        </DidNotLoad>
       ) : housings().length === 0 ? (
         <div class={styles.emptyState} data-test-id="housing-empty">
           <p>No housing expenses yet</p>

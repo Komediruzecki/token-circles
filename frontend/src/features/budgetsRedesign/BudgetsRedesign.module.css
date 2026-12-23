@@ -1331,6 +1331,71 @@
   }
 }
 
+/* From 769 to 1279 px the strip flows (RedesignShell.module.css, .kpiStrip): three, then two, up to
+   1024 px, five across above it. And the figures' columns grow with larger text, by characters,
+   where the category's gives way: at 100% they are the widths they were. */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .budgetKpiStrip {
+    --strip-across: 3;
+  }
+
+  .budgetKpiStrip > :nth-child(3n + 1) {
+    margin-left: 0;
+  }
+
+  .budgetKpiStrip > :nth-child(3n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .budgetKpiStrip {
+    --strip-across: 5;
+  }
+
+  .budgetKpiStrip > :nth-child(5n + 1) {
+    margin-left: 0;
+  }
+
+  .budgetKpiStrip > :nth-child(5n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1279px) {
+  .allocTable {
+    min-width: max(590px, 52ch);
+  }
+
+  .colSpent {
+    width: max(96px, 10.5ch);
+  }
+
+  .colRemaining {
+    width: max(100px, 10.5ch);
+  }
+}
+
+/* On a tablet with a finger: a filter takes 44 px tall, and a row's rollover switch its whole row
+   and 44 px across. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .filterPill::after {
+    inset-block: calc(50% - 22px);
+  }
+
+  .allocTr td:has(> .rolloverPill) {
+    position: relative;
+  }
+
+  .allocTr .rolloverPill::after {
+    position: absolute;
+    inset: 0 calc(50% - 22px);
+    content: '';
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .paceFill,
   .slimFill,

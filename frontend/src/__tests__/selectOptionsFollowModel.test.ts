@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- walks this repo's own sources */
 /**
  * A `<select>` whose options are fetched objects must mark the selected option itself.
  *
@@ -15,6 +16,11 @@
  * NOT flagged: options over a module constant (`CURRENCIES`, `MONTH_NAMES`) — the same objects
  * every render, so `<For>` never rebuilds them — and options over primitives (`value={year}`),
  * which `<For>` keys by value.
+ *
+ * Except in a select that spreads its props (`<select {...control} value={...}>`, every select of
+ * the form kit). There the value is applied before a `<For>` or a `<Show>` has put its options in,
+ * so the select opens on its first one whatever the model holds: every entry's Currency said USD,
+ * and a lent entry's Loan role "Not set". Each such option marks itself, constant or not.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -68,6 +74,24 @@ export function unmarkedOptions(source: string): number[] {
   return lines
 }
 
+/** Options a `<For>` or a `<Show>` puts into a select that spreads its props, left unmarked. */
+export function unmarkedUnderSpread(source: string): number[] {
+  const lines: number[] = []
+  for (const select of source.matchAll(/<select\b[\s\S]*?<\/select>/g)) {
+    const open = openingTag(select[0], 0)
+    if (!open.includes('{...') || !/\bvalue=\{/.test(open)) continue
+    for (const option of select[0].matchAll(/<option\b/g)) {
+      const before = select[0].slice(0, option.index)
+      const opened = before.match(/<(For|Index|Show)\b/g)?.length ?? 0
+      const closed = before.match(/<\/(For|Index|Show)>/g)?.length ?? 0
+      if (opened === closed) continue
+      if (/\bselected\b/.test(openingTag(select[0], option.index))) continue
+      lines.push(source.slice(0, select.index + option.index).split('\n').length)
+    }
+  }
+  return lines
+}
+
 describe('selects over fetched objects follow the model', () => {
   it('every option rendered from fetched objects carries selected={...}', () => {
     const offenders = sourceFiles(SRC).flatMap((file) =>
@@ -101,5 +125,41 @@ describe('selects over fetched objects follow the model', () => {
     expect(unmarkedOptions(good)).toEqual([])
     expect(unmarkedOptions(constant)).toEqual([])
     expect(unmarkedOptions(primitive)).toEqual([])
+  })
+})
+
+describe('selects that spread their props open on what is stored', () => {
+  it('every option put in by a For or a Show carries selected={...}', () => {
+    const offenders = sourceFiles(SRC).flatMap((file) =>
+      unmarkedUnderSpread(readFileSync(file, 'utf8')).map(
+        (line) => `${file.slice(SRC.length + 1)}:${line}`
+      )
+    )
+
+    expect(offenders).toEqual([])
+  })
+
+  it('the guard can actually detect the shape', () => {
+    const loop = `<select {...control} value={cur()}>
+      <For each={CODES}>{(c) => <option value={c}>{c}</option>}</For>
+    </select>`
+    const shown = `<select {...control} value={role()}>
+      <option value="">Not set</option>
+      <Show when={expense()}>
+        <option value="lent">Lent</option>
+      </Show>
+    </select>`
+    const marked = `<select {...control} value={cur()}>
+      <For each={CODES}>{(c) => <option value={c} selected={c === cur()}>{c}</option>}</For>
+    </select>`
+    const still = `<select {...control} value={role()}>
+      <option value="">Not set</option>
+      <option value="repaid">Repaid</option>
+    </select>`
+
+    expect(unmarkedUnderSpread(loop)).toEqual([2])
+    expect(unmarkedUnderSpread(shown)).toEqual([4])
+    expect(unmarkedUnderSpread(marked)).toEqual([])
+    expect(unmarkedUnderSpread(still)).toEqual([])
   })
 })

@@ -2,6 +2,7 @@ import { createMemo, createResource, For, Show } from 'solid-js'
 import { isMoneyAccount } from '../../../../shared/accountKinds'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
+import { Figure } from '../../components/Figure'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { answered } from '../../core/answered'
 import { api, formatCurrency, getLocalCurrency } from '../../core/api'
@@ -16,6 +17,7 @@ import { holdsMoreThanMoney, netWorthLine } from './netWorthParts'
 import { shortMonthTick } from './OverviewHero'
 import styles from './WealthView.module.css'
 import type { RankedBarItem } from '../../components/charts'
+import type { ReadState } from '../../components/Figure'
 import type { GuidanceView } from '../../core/guidance'
 import type * as Models from '../../types/models'
 import type { MonthChange } from '../dashboardMonth'
@@ -34,6 +36,8 @@ export interface WealthViewProps {
   /** Net worth's parts: the accounts card says what property and loans add to its money. */
   netWorthParts?: Models.DashboardMetrics['netWorth']
   peopleLoans?: Models.DashboardMetrics['peopleLoans']
+  /** The summary's read `netWorth` comes from: a bar while it is out, a dash when it failed. */
+  figures?: ReadState
   monthlyData: Models.DashboardChartData | null
   loadingCharts: boolean
   chartsError: string | null
@@ -113,9 +117,11 @@ export default function WealthView(props: WealthViewProps) {
     return parts.length > 0 ? parts.join(' · ') : null
   })
 
-  const netWorthSentence = createMemo(() => {
+  const figures = (): ReadState => props.figures ?? 'ready'
+  const netWorthSentence = createMemo((): string | undefined => {
     const pts = netWorthPoints()
     if (pts.length < 2) {
+      if (figures() !== 'ready') return undefined
       return `Current net worth stands at ${money(props.netWorth)}.`
     }
     const first = pts[0]!.value
@@ -170,9 +176,14 @@ export default function WealthView(props: WealthViewProps) {
       <DashboardCard
         title="Net worth"
         sentence={netWorthSentence()}
+        sentenceWaiting={figures() === 'waiting'}
         headerAction={
           <div class={styles.nwHeaderStat}>
-            <span class={styles.nwHeaderValue}>{money(props.netWorth)}</span>
+            <span class={styles.nwHeaderValue}>
+              <Figure state={figures()} chars={6}>
+                {money(props.netWorth)}
+              </Figure>
+            </span>
             <Show when={props.netWorthDelta}>
               {(delta) => (
                 <span
@@ -200,7 +211,7 @@ export default function WealthView(props: WealthViewProps) {
         class={styles.nwCol}
       >
         <LineChart
-          sentence={netWorthSentence()}
+          sentence={netWorthSentence() ?? 'Net worth'}
           seriesLabel="Net worth"
           points={netWorthPoints()}
           includeZero={false}

@@ -3,6 +3,7 @@ import { BarChart, fitChartHeight, formatAxisAmount, LineChart } from '../../com
 import { lookId } from '../../core/lookSignal'
 import DashboardCard from './DashboardCard'
 import styles from './OverviewHero.module.css'
+import type { ReadState } from '../../components/Figure'
 import type * as Models from '../../types/models'
 import type { SummaryMetric } from './SummaryCard'
 
@@ -42,12 +43,17 @@ export interface OverviewHeroProps {
   netWorth: number
   monthlyData: Models.DashboardChartData | null
   loading: boolean
-  /** The month's figures (income, kept) are still coming: the sentence waits for them. */
-  figuresLoading?: boolean
   error: string | null
   onRetry: () => void
   onMonthTrace: (metric: SummaryMetric, label: string, value: number, monthIso?: string) => void
   animateDraw?: boolean
+  /**
+   * The summary's read (income, expenses, net worth) the sentence is worked out from: a bar
+   * while it is out, no sentence when it failed. Ready when not given.
+   */
+  figures?: ReadState
+  /** What the cards say when that read failed: the sentence says it too, never "€0 of €0". */
+  figuresError?: string | null
   /** A month that has not started: what to say in place of what was earned, spent or kept. */
   notStarted?: string
   class?: string
@@ -79,9 +85,11 @@ export default function OverviewHero(props: OverviewHeroProps) {
     return 'Kept each month'
   }
 
-  const sentence = () => {
-    // No figure stands at zero while the month loads: the line keeps its height and waits.
-    if (props.loading || props.figuresLoading) return '\u00a0'
+  const figuresKnown = () => (props.figures ?? 'ready') === 'ready'
+  const sentence = (): string | undefined => {
+    if (!figuresKnown() && !props.notStarted) {
+      return props.figures === 'failed' ? (props.figuresError ?? undefined) : undefined
+    }
     if (props.metric === 'networth') {
       return `Net worth stands at ${formatAxisAmount(props.netWorth)} across the last 12 months.`
     }
@@ -177,6 +185,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
     <DashboardCard
       title={title()}
       sentence={sentence()}
+      sentenceWaiting={props.figures === 'waiting'}
       loading={props.loading}
       loadingVariant="plot"
       minBodyHeight={260}

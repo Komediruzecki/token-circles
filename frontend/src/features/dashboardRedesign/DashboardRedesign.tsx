@@ -23,6 +23,7 @@ import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
+import { readState } from '../../components/Figure'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import { entranceOnReplay } from '../../components/LookGround/entrance'
 import OrbitalDivider from '../../components/OrbitalDivider'
@@ -39,7 +40,7 @@ import {
   getLocalCurrency,
 } from '../../core/api'
 import { activeProfileId, householdProfileIds } from '../../core/apiProfileScope'
-import { getProfileVersion, useAppState } from '../../core/appStore'
+import { getProfileVersion, openScope, useAppState } from '../../core/appStore'
 import { circlesProfileName } from '../../core/circlesProfile'
 import {
   DEFAULT_VISIBLE,
@@ -68,6 +69,7 @@ import {
 } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import { createViewChoice } from '../../core/viewChoice'
 import {
   chartWindow,
   localToday,
@@ -174,6 +176,15 @@ function writeClosedAsks(keys: ReadonlySet<string>): void {
   }
 }
 
+/** The figures the hero's sentence was worked out from, with the month they are for. */
+interface HeroFigures {
+  income: number
+  expenses: number
+  kept: number
+  netWorth: number
+  periodLabel: string
+}
+
 export default function DashboardRedesign() {
   const state = useAppState()
   const { period, setPeriod, helpers } = usePeriod()
@@ -193,7 +204,10 @@ export default function DashboardRedesign() {
   const [summaryMetric, setSummaryMetricSignal] =
     createSignal<SummaryMetric>(loadSavedSummaryMetric())
   const [selectedTagId, setSelectedTagIdSignal] = createSignal<number | null>(readHashTagId())
-  const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const [includeExcluded, setIncludeExcluded] = createViewChoice<boolean>(
+    'dashboard.includeExcluded',
+    false
+  )
 
   const initialPrefs = loadWidgetPrefs()
   const [visibleWidgets, setVisibleWidgets] = createSignal<string[]>(initialPrefs.visible)
@@ -216,12 +230,11 @@ export default function DashboardRedesign() {
     for: string
     read: Models.NetWorthResponse
   } | null>(null)
-  const worthScopeNow = () => JSON.stringify([state.profileVersion, householdProfileIds()])
   const worth = () => {
     const held = worthRead()
-    return held && held.for === worthScopeNow() ? held.read : null
+    return held && held.for === openScope() ? held.read : null
   }
-  const setWorth = (read: Models.NetWorthResponse, scope = worthScopeNow()) => {
+  const setWorth = (read: Models.NetWorthResponse, scope = openScope()) => {
     setWorthRead({ for: scope, read })
   }
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
@@ -242,6 +255,9 @@ export default function DashboardRedesign() {
   // another view's.
   const [metricsFor, setMetricsFor] = createSignal<string | null>(null)
   const [chartsFor, setChartsFor] = createSignal<string | null>(null)
+  /** The view the figures are read for: the period, profile, Include excluded and tag. */
+  const viewScope = () =>
+    JSON.stringify([period(), openScope(), includeExcluded(), selectedTagId()])
   const [staleReads, setStaleReads] = createSignal<ReadonlySet<string>>(new Set())
   const markStale = (read: string, stale: boolean) => {
     setStaleReads((now) => {
@@ -408,7 +424,7 @@ export default function DashboardRedesign() {
   // What the heatmap's figures are for, as the figures above (`metricsFor`): a failed refresh of
   // the same year, profile, tag and Include excluded keeps the days on screen.
   const heatmapScope = () =>
-    JSON.stringify([shownMonth().year, state.profileVersion, includeExcluded(), selectedTagId()])
+    JSON.stringify([shownMonth().year, openScope(), includeExcluded(), selectedTagId()])
   type HeatmapAnswer = NonNullable<ReturnType<typeof heatmapResource>>
   const heatmapKept = createMemo<{ scope: string; data: HeatmapAnswer } | null>(
     (kept) =>
@@ -454,7 +470,7 @@ export default function DashboardRedesign() {
     setLoadingCharts(monthlyData() === null)
     // The view this refresh reads, to tell a refresh of the figures on screen from a read for
     // another view (metricsFor above).
-    const scope = JSON.stringify([p, state.profileVersion, includeExcluded(), selectedTagId()])
+    const scope = viewScope()
 
     const metricsPromise = withinTime(
       api.getDashboard(month, year, dateFrom, dateTo, isAll, includeExcluded(), selectedTagId())
@@ -491,7 +507,7 @@ export default function DashboardRedesign() {
     // The bars show the period picked: a year's twelve months, a range, or the twelve months up to
     // the month picked. They used to be the last twelve months whatever the period.
     const window = chartWindow(p)
-    const worthScope = worthScopeNow()
+    const worthScope = openScope()
     const chartsPromise = Promise.allSettled([
       withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId(), window)),
       withinTime(api.getNetWorth()),
@@ -558,6 +574,30 @@ export default function DashboardRedesign() {
 
   const keptAmount = () => (metrics()?.totalIncome ?? 0) - (metrics()?.totalExpenses ?? 0)
   const periodText = () => helpers.label(period())
+
+  /**
+   * What the hero's sentence says, from the summary read (/api/dashboard), not the chart's: the
+   * two are separate reads and the chart can land first. Until the first answer there is nothing
+   * to say (a bar stands in its line); a read for another month keeps the sentence as it was, its
+   * month included, until the new figures are in; a failed read says what the cards say.
+   */
+  const heroFigures = createMemo<HeroFigures | null>((shown) => {
+    const m = metrics()
+    if (m === null) return null
+    if (metricsFor() !== viewScope() && shown) return shown
+    return {
+      income: m.totalIncome ?? 0,
+      expenses: m.totalExpenses ?? 0,
+      kept: (m.totalIncome ?? 0) - (m.totalExpenses ?? 0),
+      netWorth: m.balance ?? 0,
+      periodLabel: periodText(),
+    }
+  }, null)
+  const heroRead = () =>
+    readState({
+      answered: heroFigures() !== null && metricsError() === null,
+      failed: metricsError() !== null,
+    })
 
   const [emptyMonth, setEmptyMonth] = createSignal<{ note: string; shown: Period } | null>(null)
   createEffect(() => {
@@ -771,11 +811,11 @@ export default function DashboardRedesign() {
       const seq = ++netWorthLoads
       // Only what was read for these profiles: after a switch the last read is another view's.
       const shown = worth()
-      const scope = worthScopeNow()
+      const scope = openScope()
       setTrace(shown ? netWorthPanel(m.balance, shown) : netWorthTrace(m.balance, null))
       void withinTime(api.getNetWorth())
         .then((read) => {
-          if (scope !== worthScopeNow()) return
+          if (scope !== openScope()) return
           setWorth(read, scope)
           if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
           setTrace(netWorthPanel(m.balance, read))
@@ -1186,15 +1226,16 @@ export default function DashboardRedesign() {
       <div class={styles.grid}>
         <OverviewHero
           metric={summaryMetric()}
-          periodLabel={periodText()}
+          periodLabel={heroFigures()?.periodLabel ?? periodText()}
           selectedMonthIso={period().mode === 'month' ? toYYYYMM(period()) : undefined}
-          income={metrics()?.totalIncome ?? 0}
-          expenses={metrics()?.totalExpenses ?? 0}
-          kept={keptAmount()}
-          netWorth={metrics()?.balance ?? 0}
+          income={heroFigures()?.income ?? 0}
+          expenses={heroFigures()?.expenses ?? 0}
+          kept={heroFigures()?.kept ?? 0}
+          netWorth={heroFigures()?.netWorth ?? 0}
           monthlyData={monthlyData()}
           loading={loadingCharts()}
-          figuresLoading={loadingMetrics() || metrics() === null}
+          figures={heroRead()}
+          figuresError={metricsError()}
           error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}
@@ -1522,6 +1563,7 @@ export default function DashboardRedesign() {
       netWorthDelta={netWorthDelta()}
       netWorthParts={metrics()?.netWorth}
       peopleLoans={metrics()?.peopleLoans}
+      figures={readState({ answered: metrics() !== null, failed: metricsError() !== null })}
       monthlyData={monthlyData()}
       loadingCharts={loadingCharts()}
       chartsError={netWorthError()}

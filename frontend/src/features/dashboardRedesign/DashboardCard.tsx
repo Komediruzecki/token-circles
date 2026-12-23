@@ -1,6 +1,8 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { FigureBar } from '../../components/Figure'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
+import { CARD_FAILURE } from '../../core/loadFailure'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
 
@@ -14,6 +16,8 @@ export interface DashboardCardProps {
    * budget". Not an explanation or an instruction: an explanation goes in `info`.
    */
   sentence?: string
+  /** The sentence's figures are not read yet: a bar stands in its line until they are. */
+  sentenceWaiting?: boolean
   /** How the card's figure is worked out, in an info popover beside the title. */
   info?: string
   /** The popover trigger's name, such as "About Streak". Defaults to "About" plus the title. */
@@ -113,7 +117,7 @@ function CardFrame(props: DashboardCardProps) {
                   testId={props.infoTestId}
                   // The card's padding is free above the title, and the header's 12 px gap below
                   // it unless a sentence sits 4 px under it.
-                  overhang={!(props.sentence && !props.error)}
+                  overhang={!((props.sentence || props.sentenceWaiting) && !props.error)}
                 />
               )}
             </Show>
@@ -123,6 +127,11 @@ function CardFrame(props: DashboardCardProps) {
               not so ("No recurring charges due"). */}
           <Show when={props.sentence && !props.error}>
             <p class={styles.sentence}>{props.sentence}</p>
+          </Show>
+          <Show when={!props.sentence && props.sentenceWaiting && !props.error}>
+            <p class={styles.sentence}>
+              <FigureBar chars={30} />
+            </p>
           </Show>
         </div>
         <Show when={props.headerAction}>
@@ -135,8 +144,12 @@ function CardFrame(props: DashboardCardProps) {
           when={!props.error}
           fallback={
             <div class={styles.stateBox} role="alert">
-              <p class={styles.stateTitle}>Could not load this.</p>
-              <p class={styles.stateText}>{props.error}</p>
+              <p class={styles.stateTitle}>Couldn't load this.</p>
+              {/* A reason of its own. The plain "Couldn't load this. Try again." is the line above
+                  and the button below. */}
+              <Show when={props.error !== CARD_FAILURE}>
+                <p class={styles.stateText}>{props.error}</p>
+              </Show>
               <Show when={props.onRetry}>
                 <button
                   type="button"

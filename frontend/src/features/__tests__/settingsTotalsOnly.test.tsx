@@ -106,7 +106,7 @@ describe('Settings on a profile shared as totals only', () => {
       'The owner shares totals only for this profile, so its answers stay with them.'
     )
     expect(byTestId('about-space-totals-only-switch')!.textContent).toBe('Switch to Sam Sample')
-    expect(host.textContent).not.toContain("Couldn't load your answers")
+    expect(host.textContent).not.toContain("Your answers didn't load")
     expect(host.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)
     // Nothing asks for the answers' records, which the Worker refuses on this profile.
     expect(requested).not.toContain('/api/import-logs')

@@ -325,7 +325,7 @@ describe.each(SCENARIOS)('local-first: when the handler for $name throws', (scen
     for (const id of scenario.failed) {
       const failure = failureIn(id)
       expect(failure, `${id} says it could not load`).not.toBeNull()
-      expect(failure!.textContent, id).toContain('Could not load this.')
+      expect(failure!.textContent, id).toContain("Couldn't load this.")
       const retry = [...failure!.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === 'Try again'
       )

@@ -97,6 +97,8 @@ export class TransactionPager<R extends PagerRow> {
   segments: Segment<R>[] = []
   tail: Tail = 'more'
   phase: Phase = 'idle'
+  /** Why the first page failed, while the phase is 'failed' (core/loadFailure.ts words it). */
+  failure: unknown = null
   /** The previous filter's rows stay readable, marked stale, until the new first page is in. */
   stale = false
   summary: PageSummary | null = null
@@ -335,10 +337,12 @@ export class TransactionPager<R extends PagerRow> {
 
     let answer: TransactionPageAnswer<R> | null = null
     let failed = false
+    let why: unknown = null
     try {
       answer = await this.fetchPage(query, controller.signal)
-    } catch {
+    } catch (error) {
       failed = true
+      why = error
     } finally {
       settle()
     }
@@ -346,15 +350,16 @@ export class TransactionPager<R extends PagerRow> {
     if (gen !== this.gen) return
     this.running = null
     this.controller = null
-    if (failed || !answer) this.fail(kind, target)
+    if (failed || !answer) this.fail(kind, why, target)
     else this.apply(kind, answer, query, run, end, target)
     this.changed()
     this.pump()
   }
 
-  private fail(kind: JobKind, target?: Segment<R>) {
+  private fail(kind: JobKind, why: unknown, target?: Segment<R>) {
     if (kind === 'first') {
       this.phase = 'failed'
+      this.failure = why
       this.segments = []
       this.stale = false
       // No list to refresh: a retry starts over from the first page, which reads what is there.

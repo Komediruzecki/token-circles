@@ -207,8 +207,8 @@ describe('TourSelectionModal Guided Path & Money Basics', () => {
     expect(detail?.textContent).toContain('More than enough')
     expect(detail?.textContent).toContain('Emergency cushions (1, 3, and 6 months)')
     // Prod-gate guard: country-specific held-back terms must never appear in the guide modal.
-    expect(detail?.textContent).not.toContain('Entgeltumwandlung')
-    expect(detail?.textContent).not.toContain('treći stup')
+    expect(detail?.textContent).not.toContain('salary conversion')
+    expect(detail?.textContent).not.toContain('voluntary 3rd pillar')
     expect(detail?.textContent).not.toContain('401(k)')
 
     // Back to Money Basics returns to the 6-card grid and restores focus to Read guide.

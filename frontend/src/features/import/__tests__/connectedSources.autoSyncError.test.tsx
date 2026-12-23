@@ -71,9 +71,7 @@ const apiFetch = vi.fn(async (url: string, init?: RequestInit) => {
   }
   if (url === '/api/import/execute' && method === 'POST') {
     if (executeShouldFail) {
-      return new Response(JSON.stringify({ error: 'Rows were rejected by the server' }), {
-        status: 422,
-      })
+      return Response.json({ error: 'Rows were rejected by the server' }, { status: 422 })
     }
     return new Response(JSON.stringify({ imported: 1, duplicates: 0, skipped: 0 }), {
       status: 200,

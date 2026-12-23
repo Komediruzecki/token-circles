@@ -18,9 +18,11 @@ import { getStorageMode } from '../core/storage/storageFactory'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
+import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
 import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
+import { FigureBar } from './Figure'
 import styles from './HouseholdManager.module.css'
 import InfoTip from './InfoTip'
 import type {
@@ -30,6 +32,7 @@ import type {
 } from '../../../shared/crossProfileTransfer'
 import type { ProfileVisibility } from '../../../shared/householdSchema'
 import type { IncomingHouseholdInvite } from '../features/dashboardRedesign/activityStore'
+import type { ReadState } from './Figure'
 
 interface HouseholdMember {
   user_id: number
@@ -178,6 +181,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   // ── Cross-profile transfers & "Who owes whom" (cloud + local-first) ──
   const [balances, setBalances] = createSignal<InterProfileDebt[]>([])
+  /** Whether the balances were read: "All settled" and the second profile line wait for it. */
+  const [balancesRead, setBalancesRead] = createSignal<ReadState>('waiting')
   const [groups, setGroups] = createSignal<CrossProfileTransferGroupSummary[]>([])
   const transferRows = keyedRows(
     () => groups().slice(0, 8),
@@ -239,10 +244,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         if (!mayShow()) return
         setBalances(Array.isArray(data.balances) ? data.balances : [])
         setGroups(Array.isArray(data.groups) ? data.groups : [])
+        setBalancesRead('ready')
+        return
       }
     } catch {
       /* non-critical */
     }
+    if (mayShow() && balancesRead() !== 'ready') setBalancesRead('failed')
   }
 
   // One request per profile. The Worker's GET /api/accounts answers for X-Profile-Id alone and
@@ -694,11 +702,26 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         <Show
           when={balances().length > 0}
           fallback={
-            <p class={styles.muted} data-test-id="who-owes-whom-settled">
-              {props.profiles.length < 2
-                ? 'Add or join a second profile to track cross-profile transfers and balances.'
-                : 'All settled between profiles.'}
-            </p>
+            // A signed-in person has a profile: none listed is a list not read yet.
+            <Show
+              when={balancesRead() !== 'failed'}
+              fallback={
+                <DidNotLoad testId="who-owes-whom" onRetry={() => void loadBalances()}>
+                  Who owes whom didn't load.
+                </DidNotLoad>
+              }
+            >
+              <p class={styles.muted} data-test-id="who-owes-whom-settled">
+                <Show
+                  when={balancesRead() === 'ready' && props.profiles.length > 0}
+                  fallback={<FigureBar chars={28} />}
+                >
+                  {props.profiles.length < 2
+                    ? 'Add or join a second profile to track cross-profile transfers and balances.'
+                    : 'All settled between profiles.'}
+                </Show>
+              </p>
+            </Show>
           }
         >
           <div class={styles.list}>

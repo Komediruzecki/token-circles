@@ -23,6 +23,7 @@
  */
 import { createEffect, createResource, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { answered as answerOf } from '../../core/answered'
 import {
   apiHouseholdGet,
   apiPost,
@@ -120,7 +121,10 @@ interface Questions {
   asks: AutopayToAsk[]
 }
 
-export default function PaymentsToCheck() {
+export default function PaymentsToCheck(props: {
+  /** Told once the first read is in, also after a failed one: the list below waits for it. */
+  onRead?: () => void
+}) {
   const state = useAppState()
   // A failed read shows nothing: the bills list says when the page could not load.
   const [checks] = createResource(
@@ -140,19 +144,17 @@ export default function PaymentsToCheck() {
       }
     }
   )
+  const questions = () => answerOf(checks)
   /** Items answered here, hidden until the list reads again without them. */
   const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set())
   // A fresh read holds only what is still to check.
-  createEffect(
-    on(
-      () => checks.latest,
-      () => setAnswered(new Set<string>()),
-      { defer: true }
-    )
-  )
-  const shown = () => (checks.latest?.checks ?? []).filter((check) => !answered().has(keyOf(check)))
-  const asked = () => (checks.latest?.asks ?? []).filter((ask) => !answered().has(askKey(ask)))
+  createEffect(on(questions, () => setAnswered(new Set<string>()), { defer: true }))
+  createEffect(() => {
+    if (questions()) props.onRead?.()
+  })
+  const shown = () => (questions()?.checks ?? []).filter((check) => !answered().has(keyOf(check)))
+  const asked = () => (questions()?.asks ?? []).filter((ask) => !answered().has(askKey(ask)))
   const count = () => shown().length + asked().length
   /**
    * Whether `ask` is its bill's oldest open question. Autopay takes the answers oldest first: an

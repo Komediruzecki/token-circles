@@ -46,6 +46,7 @@ import { getPage, getProfileVersion } from './appStore'
 import { __forgetSharedReadForTest, entityVersion } from './dataVersions'
 import { answersIn } from './guidanceAnswers'
 import { benchmarksShown } from './guidanceGate'
+import { holdingsOf } from './holdingsOf'
 import { orientationFactsOnce } from './orientationOnce'
 import { refetchOnActive } from './pageVisibility'
 import { HOLDINGS_PATH, householdHoldings } from './portfolioHoldings'
@@ -123,23 +124,7 @@ export function withdrawalRateIn(settings: Record<string, unknown>, profileId: n
   return normalizeSettings(plan ?? {}).safeWithdrawalRatePct
 }
 
-interface HoldingRow {
-  profile_id?: unknown
-  marketValue?: unknown
-}
-
-/** The profile's holdings at what was paid for them, added up. The list covers the household. */
-export function holdingsOf(rows: unknown, profileId: number): number | null {
-  if (!Array.isArray(rows)) return null
-  let sum = 0
-  for (const row of rows as HoldingRow[]) {
-    const owner = row.profile_id
-    if (owner !== undefined && owner !== null && Number(owner) !== profileId) continue
-    const value = Number(row.marketValue)
-    if (Number.isFinite(value)) sum += value
-  }
-  return sum
-}
+export { holdingsOf } from './holdingsOf'
 
 /** Bumped per load, so a slower earlier read never lands over a later one. */
 let loads = 0
@@ -156,22 +141,27 @@ async function loadInputs(profileId: number): Promise<void> {
   ])
   if (load !== loads || activeProfileId() !== profileId) return
   const before = state.inputs()
-  // Settings that did not load keep what was read for this profile before, and with nothing
-  // before, read as no answers and the default withdrawal rate.
+  // What did not load keeps what was read for this profile before. With nothing before, settings
+  // read as no answers and the default withdrawal rate, and the holdings stay not known.
   const kept = before?.profileId === profileId ? before : null
+  const currency = getLocalCurrency()
   const next: GuidanceInputs = {
     profileId,
     answers: settings ? answersIn(settings, profileId) : (kept?.answers ?? {}),
     withdrawalRatePct: settings
       ? withdrawalRateIn(settings, profileId)
       : (kept?.withdrawalRatePct ?? normalizeSettings({}).safeWithdrawalRatePct),
-    currency: getLocalCurrency(),
-    holdings,
+    currency,
+    // An amount kept from before is in the currency it was read in.
+    holdings: holdings ?? (kept?.currency === currency ? kept.holdings : null),
   }
   // Most settings writes are not the circles' (a badge, a tour): the same inputs work nothing out.
   if (kept !== null && JSON.stringify(kept) === JSON.stringify(next)) return
   state.setInputs(next)
 }
+
+/** Read the settings and the holdings again, for a step that waits on a read that failed. */
+export const readInputsAgain = (): Promise<void> => loadInputs(activeProfileId())
 
 export interface TakeAnswersOptions {
   /**

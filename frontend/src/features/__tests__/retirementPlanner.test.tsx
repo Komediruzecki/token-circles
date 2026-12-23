@@ -17,6 +17,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectRetirement } from '../../../../shared/retirement'
 import { DEFAULT_SETTINGS, settingsToInput } from '../../../../shared/retirementSettings'
+import { openProfile } from '../../core/apiProfileScope'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
 import {
   __resetDataVersionsForTest,
@@ -67,6 +68,8 @@ let dispose: (() => void) | undefined
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
+  // The last profile opened is kept there for a new tab.
+  localStorage.clear()
   __resetDataVersionsForTest()
   serverSettings = {}
   serverGoals = []
@@ -483,21 +486,74 @@ describe('saving', () => {
 })
 
 describe('a read that fails', () => {
-  it('keeps working when the settings cannot be loaded at all, and offers a retry', async () => {
-    apiGet.mockRejectedValueOnce(new Error('offline'))
+  /** Whether the plan and its projection are on screen, with their Save and Reset. */
+  const planShown = (root: HTMLElement) =>
+    ['retirement-assumptions', 'retirement-results'].map(
+      (id) => byTestId(root, id)!.style.display !== 'none'
+    )
+
+  /** The plan's next read fails; the goals' reads go on. */
+  const failNextPlan = () => {
+    let failed = false
+    apiGet.mockImplementation(async (path: string) => {
+      if (path === SETTINGS && !failed) {
+        failed = true
+        throw new Error('offline')
+      }
+      return serverGet(path)
+    })
+  }
+
+  // The page used to keep the starting figures under the message, with a Save that worked: one
+  // change and a press put them over the plan the read had not brought.
+  it('shows no plan to save when the stored one could not be read, and offers a retry', async () => {
+    failNextPlan()
     const root = await mountPlanner()
 
     const banner = byTestId(root, 'retirement-settings-error')!
     expect(banner.getAttribute('role')).toBe('alert')
     expect(banner.textContent).toContain("Your retirement assumptions didn't load.")
-    expect(byTestId(root, 'retirement-assumptions')).not.toBeNull()
-    expect(yearColumns(root).length).toBeGreaterThan(0)
+    expect(planShown(root)).toEqual([false, false])
+    expect(buttonByTestId(root, 'retirement-reset-defaults')!.disabled).toBe(true)
+    // The goals are a read of their own.
+    expect(byTestId(root, 'retirement-goals')).not.toBeNull()
 
     serverSettings = { netWorth: 4000 }
     ;[...banner.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!.click()
     await flush()
     await flush()
     expect(byTestId(root, 'retirement-settings-error')).toBeNull()
+    expect(planShown(root)).toEqual([true, true])
+    expect(buttonByTestId(root, 'retirement-reset-defaults')!.disabled).toBe(false)
+    expect(netWorthSeries(root)[0]).toBe(4000)
+  })
+
+  it('shows none of the last profile’s plan when the opened one’s could not be read', async () => {
+    serverSettings = { netWorth: 4000 }
+    const root = await mountPlanner()
+    expect(planShown(root)).toEqual([true, true])
+
+    failNextPlan()
+    openProfile(2, [2])
+    bumpProfileVersion()
+    await flush()
+    await flush()
+
+    expect(byTestId(root, 'retirement-settings-error')).not.toBeNull()
+    expect(planShown(root)).toEqual([false, false])
+  })
+
+  it('keeps the plan it has when reading it again fails', async () => {
+    serverSettings = { netWorth: 4000 }
+    const root = await mountPlanner()
+
+    failNextPlan()
+    invalidateEntity('retirement')
+    await flush()
+    await flush()
+
+    expect(byTestId(root, 'retirement-settings-error')).not.toBeNull()
+    expect(planShown(root)).toEqual([true, true])
     expect(netWorthSeries(root)[0]).toBe(4000)
   })
 
@@ -930,12 +986,47 @@ describe('the plan follows the data it is derived from', () => {
 
     // The other profile's plan. The typed figure was for the profile that was left.
     serverSettings = { mode: 'advanced', netWorth: 250000 }
+    openProfile(2, [2])
     bumpProfileVersion()
     await flush()
     await flush()
 
     expect(settingsReads()).toBe(2)
     expect(inputByTestId(root, 'retirement-input-networth')!.value).toBe('250000')
+  })
+
+  it('keeps unsaved edits through a quick entry, which moves the profile version too', async () => {
+    const root = await mountPlanner()
+    await editNetWorth(root, '4242')
+
+    bumpProfileVersion()
+    await flush()
+    await flush()
+
+    expect(inputByTestId(root, 'retirement-input-networth')!.value).toBe('4242')
+  })
+
+  it('drops a late answer about the profile that was left', async () => {
+    let answerLeft!: (value: unknown) => void
+    apiGet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerLeft = resolve
+        })
+    )
+    const root = await mountPlanner()
+
+    serverSettings = { netWorth: 250000 }
+    openProfile(2, [2])
+    bumpProfileVersion()
+    await flush()
+    await flush()
+    expect(netWorthSeries(root)[0]).toBe(250000)
+
+    answerLeft({ settings: { ...DEFAULT_SETTINGS, netWorth: 4000 }, filled: [], missing: [] })
+    await flush()
+    await flush()
+    expect(netWorthSeries(root)[0]).toBe(250000)
   })
 
   it('follows the data again once the edits are saved, without re-asking for its own save', async () => {

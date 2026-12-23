@@ -40,7 +40,7 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
   }
 })
 
-import { api } from '../../../core/api'
+import { api, showToast } from '../../../core/api'
 import { ImportDataEntry } from '../../import/ImportDataEntry'
 import { createImportFlow } from '../../import/importFlow'
 import CounterpartiesRedesign from '../CounterpartiesRedesign'
@@ -421,6 +421,48 @@ describe('CounterpartiesRedesign', () => {
       )
       expect(host.querySelector('[data-test-id="cp-drawer-reset-auto"]')).toBeNull()
     }, LOADED)
+  })
+
+  /** Open one counterparty's drawer and put it under Companies and groups. */
+  async function groupHelena() {
+    dispose = render(() => <CounterpartiesRedesign />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="cp-row-name"]')).not.toBeNull()
+    }, LOADED)
+    Array.from(host.querySelectorAll<HTMLButtonElement>('[data-test-id="cp-row-name"]'))
+      .find((b) => b.textContent?.includes('Helena Kovac'))!
+      .click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="cp-group-opt-orgs"]')).not.toBeNull()
+    }, LOADED)
+    host.querySelector<HTMLButtonElement>('[data-test-id="cp-group-opt-orgs"]')!.click()
+  }
+
+  // The groups are one record, saved whole. The page saved the copy it had on screen: empty after a
+  // read that failed, and without what another tab had saved since.
+  it('adds a group to the ones stored now, not to the ones it read before', async () => {
+    mockGetSettings.mockRejectedValueOnce(new Error('network down')).mockResolvedValue({
+      counterparty_overrides_1: JSON.stringify({ 'Corner Bakery': 'shops' }),
+    })
+    await groupHelena()
+
+    await vi.waitFor(() => {
+      expect(mockUpdateSetting).toHaveBeenCalledWith(
+        'counterparty_overrides_1',
+        JSON.stringify({ 'Corner Bakery': 'shops', 'Helena Kovac': 'orgs' })
+      )
+    }, LOADED)
+  })
+
+  it('writes nothing when the stored groups cannot be read, and says so', async () => {
+    mockGetSettings.mockRejectedValue(new Error('network down'))
+    await groupHelena()
+
+    await vi.waitFor(() => {
+      expect(showToast).toHaveBeenCalledWith("Couldn't save counterparty group.", 'error')
+    }, LOADED)
+    expect(mockUpdateSetting).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-test-id="cp-drawer-reset-auto"]')).toBeNull()
   })
 
   it('auto-falls back to All time when 90 days has no named counterparties', async () => {

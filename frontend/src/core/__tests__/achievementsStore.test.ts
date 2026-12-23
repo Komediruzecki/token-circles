@@ -1,3 +1,4 @@
+import { createMemo, createRoot } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type * as AppStoreModule from '../appStore'
@@ -63,6 +64,7 @@ vi.mock('../appStore', async (importOriginal) => {
 
 import { parseRecords } from '../achievements/records'
 import {
+  badgesRead,
   dismissAdvice,
   dismissedAdvice,
   evaluationFailure,
@@ -76,7 +78,7 @@ import {
 } from '../achievementsStore'
 import { api } from '../api'
 import { ApiError } from '../apiError'
-import { setCurrentProfile } from '../appStore'
+import { bumpProfileVersion, setCurrentProfile } from '../appStore'
 import { invalidateAllEntities, invalidateEntity } from '../dataVersions'
 import {
   completeOnboarding,
@@ -603,6 +605,62 @@ describe('a profile switch while an evaluation is running', () => {
 
     expect(parseRecords(settingsStore['achievements:2']).map((r) => r.id)).toContain('first-budget')
     expect(toasts).toEqual([])
+  })
+})
+
+/**
+ * The badges, the streak and the waved-off advice on screen after a switch stayed the last
+ * profile's until the new one's evaluation was in, and for good when that failed.
+ */
+describe('after a profile switch', () => {
+  const open = (id: string) => {
+    localStorage.setItem('currentProfileId', id)
+    bumpProfileVersion()
+  }
+  const shown = () => ({
+    badges: unlocks().length,
+    streak: streak(),
+    snapshot: snapshot() !== null,
+    advice: dismissedAdvice(),
+    read: badgesRead(),
+  })
+
+  it("shows nothing until the new profile's evaluation is in, and says so when it fails", async () => {
+    localStorage.setItem('currentProfileId', '2')
+    calls.transactions = [...month(monthsAgo(2)), ...month(monthsAgo(1)), ...month(thisMonth)]
+    await refreshAchievements()
+    await dismissAdvice('some-card')
+    const first = shown()
+    expect(first).toMatchObject({ snapshot: true, advice: ['some-card'], read: 'ready' })
+    expect(first.badges).toBeGreaterThan(0)
+    expect(first.streak).toBeGreaterThan(0)
+
+    open('3')
+    const nothing = { badges: 0, streak: 0, snapshot: false, advice: [] }
+    expect(shown()).toEqual({ ...nothing, read: 'waiting' })
+
+    apiMock.getSettings.mockRejectedValueOnce(
+      new ApiError(500, 'Something went wrong on our side.')
+    )
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(shown()).toEqual({ ...nothing, read: 'failed' })
+
+    // Back again: what was worked out for the first profile is still its own.
+    open('2')
+    expect(shown()).toEqual(first)
+  })
+
+  it('follows a switch in a memo', () => {
+    localStorage.setItem('currentProfileId', '2')
+    return createRoot(async (dispose) => {
+      const count = createMemo(() => unlocks().length)
+      calls.transactions = month(thisMonth)
+      await refreshAchievements()
+      expect(count()).toBeGreaterThan(0)
+      open('3')
+      expect(count()).toBe(0)
+      dispose()
+    })
   })
 })
 

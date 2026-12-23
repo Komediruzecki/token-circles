@@ -334,7 +334,7 @@ describe.each(SCENARIOS)('when $name fails', (scenario) => {
     for (const id of scenario.failed) {
       const failure = failureIn(id)
       expect(failure, `${id} says it could not load`).not.toBeNull()
-      expect(failure!.textContent, id).toContain('Could not load this.')
+      expect(failure!.textContent, id).toContain("Couldn't load this.")
       // No answer at all is the connection, and the card says so rather than that it broke.
       if (mode === 'network down') {
         expect(failure!.textContent, id).toContain("Couldn't reach Token Circles.")

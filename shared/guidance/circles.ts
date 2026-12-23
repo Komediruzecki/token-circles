@@ -88,10 +88,15 @@ export type CheckId =
   | 'enough';
 
 /**
- * Why a check is not known: what it reads could not be read (`'unread'`, the accounts), or nothing
+ * Why a check is not known: what it reads could not be read (`'unread'`, `unreadOf`), or nothing
  * on file says yet (`'not-on-file'`).
  */
 export type Unknown = 'unread' | 'not-on-file';
+
+/** What a check left `'unread'` waits on: the accounts, or with those read, the portfolio. */
+export function unreadOf(facts: Pick<GuidanceFacts, 'accountsKnown'>): 'accounts' | 'portfolio' {
+  return facts.accountsKnown ? 'portfolio' : 'accounts';
+}
 
 export interface Check {
   id: CheckId;
@@ -143,8 +148,8 @@ export interface Placement {
 
 /**
  * A check from a value and a target, met when the value reaches it. `unread` says the value needs
- * the accounts and they could not be read: what was read without them can only grow once they
- * are, so a value that reaches the target is met, and one below it is not known.
+ * the accounts or the portfolio and that could not be read: what was read without it can only grow
+ * once it is, so a value that reaches the target is met, and one below it is not known.
  */
 function reaching(
   id: CheckId,
@@ -191,13 +196,17 @@ function noExpensiveDebt(facts: GuidanceFacts): Check {
   };
 }
 
+/** Whether part of the invested money could not be read: the accounts' or the portfolio's. */
+const investedUnread = (facts: GuidanceFacts): boolean =>
+  !facts.accountsKnown || !facts.holdingsKnown;
+
 /** Work optional: invested money could pay for today's spending at the withdrawal rate. */
 function workOptional(facts: GuidanceFacts): Check {
   return reaching(
     'work-optional',
     facts.invested,
     facts.spending === null ? null : targetFromSpend(facts.spending, facts.withdrawalRatePct),
-    { provisional: !facts.firm, unread: !facts.accountsKnown }
+    { provisional: !facts.firm, unread: investedUnread(facts) }
   );
 }
 
@@ -325,7 +334,7 @@ export const CIRCLES: ReadonlyArray<{
       return [
         reaching('two-years', facts.invested + beyond, target, {
           provisional: !facts.firm,
-          unread: !facts.accountsKnown,
+          unread: investedUnread(facts),
         }),
       ];
     },
@@ -342,7 +351,7 @@ export const CIRCLES: ReadonlyArray<{
       const perYear = facts.enoughPerYear ?? MORE_THAN_ENOUGH_DEFAULT;
       const target =
         perYear === null ? null : targetFromSpend(perYear / 12, facts.withdrawalRatePct);
-      return [reaching('enough', facts.invested, target, { unread: !facts.accountsKnown })];
+      return [reaching('enough', facts.invested, target, { unread: investedUnread(facts) })];
     },
   },
 ];

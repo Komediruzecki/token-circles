@@ -21,6 +21,7 @@ const toast = vi.fn()
 
 vi.mock('../../core/api', async (importOriginal) => ({
   // Read for real: the currency tests set the base currency through localStorage.
+  formatCurrency: (await importOriginal<Record<string, unknown>>()).formatCurrency,
   getLocalCurrency: (await importOriginal<Record<string, unknown>>()).getLocalCurrency,
   toast: (...args: unknown[]) => toast(...args),
   api: {

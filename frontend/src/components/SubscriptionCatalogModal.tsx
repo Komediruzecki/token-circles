@@ -19,7 +19,7 @@
  */
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
 import { checkBillCreate } from '../../../shared/billSchema'
-import { apiPost, getLocalCurrency, showToast } from '../core/api'
+import { apiPost, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { paletteColor } from '../core/brandPalette'
 import { currencySymbol } from '../core/currencies'
@@ -224,12 +224,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
   const total = createMemo(() => chosen().reduce((sum, name) => sum + priceOf(selected()[name]), 0))
 
   // Catalog prices are in the user's currency, and a bill added from here is saved in it.
-  const money = (n: number) =>
-    new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: getLocalCurrency(),
-      maximumFractionDigits: 2,
-    }).format(n)
+  const money = (n: number) => formatCurrency(n)
 
   const resolveCategoryId = (item: CatalogItem): number | undefined => {
     const cats = props.categories().filter((c) => c.type === 'expense')

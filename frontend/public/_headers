@@ -40,6 +40,10 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/where-it-went
+  Cache-Control: no-cache
+/in-the-jar
+  Cache-Control: no-cache
 
 # Service worker registration must revalidate so SW updates are detected promptly.
 /sw.js

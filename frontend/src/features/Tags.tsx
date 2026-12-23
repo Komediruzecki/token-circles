@@ -23,6 +23,7 @@ import {
 import { defaultTagColor } from '../../../shared/tagSchema'
 import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
+import { Figure, readState } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import NumberField from '../components/NumberField'
 import OrbitalDivider from '../components/OrbitalDivider'
@@ -108,7 +109,8 @@ export default function Tags() {
   // The fetcher never rejects. Its callers are fire-and-forget (`refreshOverview()` after a
   // save/delete), and a rejecting refetch there surfaces as an "Uncaught (in promise)" with no
   // user-visible explanation at all. Instead the tag list — the one call the page cannot work
-  // without — records its failure, and the page renders a retry banner.
+  // without — records its failure, and the page renders a retry banner. The rules record theirs
+  // too: "No rules yet for this tag." is only for an answer that says so.
   const [overview, { refetch: refetchOverview }] = createResource(
     // Categories and accounts ride along in this resource, so their counters belong in the
     // source too — otherwise a category created elsewhere never reaches the tag-rule editor.
@@ -122,37 +124,48 @@ export default function Tags() {
         api
           .getTagsSummary({ startDate: range().from, endDate: range().to })
           .catch(() => null as Models.TagSummary[] | null),
-        api.getTagRules().catch(() => [] as Models.TagRule[]),
+        api.getTagRules().catch(() => null as Models.TagRule[] | null),
         api.getCategories().catch(() => [] as Models.Category[]),
         api.getAccounts().catch(() => [] as Models.Account[]),
       ])
-      return { summary: summary ?? [], failed: summary === null, rules, categories, accounts }
+      return {
+        summary: summary ?? [],
+        failed: summary === null,
+        rules: rules ?? [],
+        rulesFailed: rules === null,
+        categories,
+        accounts,
+      }
     }
   )
 
   /** True when the tag list itself could not be loaded (network, auth, or a server error). */
-  const loadFailed = () => overview.latest?.failed === true
+  const loadFailed = () => answered(overview)?.failed === true
+  /** The summary's figures: none after a list that failed. */
+  const figures = () => readState({ answered: !loading() && !loadFailed(), failed: loadFailed() })
+  /** True when the rules could not be loaded, the tags or not. */
+  const rulesFailed = () => answered(overview)?.rulesFailed === true
 
   /** Refetch without letting a rejection escape as an unhandled promise rejection. */
   const refreshOverview = () => void Promise.resolve(refetchOverview()).catch(() => {})
 
-  const tags = () => overview.latest?.summary ?? []
-  const rules = () => overview.latest?.rules ?? []
+  const tags = () => answered(overview)?.summary ?? []
+  const rules = () => answered(overview)?.rules ?? []
   // Rule criteria apply against the ACTIVE profile only, so the editor's category/account chips
   // must show just that profile's rows — getCategories/getAccounts fetch at household scope, and
   // offering another profile's (often same-named) category would build a condition that silently
   // matches nothing.
   const categories = () => {
     const pid = state.currentProfile?.id
-    const all = overview.latest?.categories ?? []
+    const all = answered(overview)?.categories ?? []
     return pid === undefined ? all : all.filter((c) => c.profile_id === pid)
   }
   const accounts = () => {
     const pid = state.currentProfile?.id
-    const all = overview.latest?.accounts ?? []
+    const all = answered(overview)?.accounts ?? []
     return pid === undefined ? all : all.filter((a) => a.profile_id === pid)
   }
-  const loading = () => overview.loading && !overview.latest
+  const loading = () => answered(overview) === undefined
 
   // With a single tag there is nothing to choose between, and leaving it unselected hides the
   // rules behind a click nobody knows to make. So select it for the user — but only when the LIST
@@ -189,20 +202,30 @@ export default function Tags() {
     },
     (key) =>
       api.getTagSummary(key.id, { startDate: key.from, endDate: key.to }).then(
-        (summary) => ({ summary, failed: false }),
-        (err: unknown): { summary: Models.TagDetailSummary | null; failed: boolean } => {
-          if (errorStatus(err) !== 404) return { summary: null, failed: true }
+        (summary) => ({ id: key.id, summary, failed: false }),
+        (
+          err: unknown
+        ): { id: number; summary: Models.TagDetailSummary | null; failed: boolean } => {
+          if (errorStatus(err) !== 404) return { id: key.id, summary: null, failed: true }
           if (selectedTagId() === key.id) setSelectedTagId(null)
           refreshOverview()
-          return { summary: null, failed: false }
+          return { id: key.id, summary: null, failed: false }
         }
       )
   )
 
+  /**
+   * What is known of the selected tag's details: nothing until its own read answers. The resource
+   * holds the last tag's until then, and those are not this one's.
+   */
+  const ownDetail = () => {
+    const known = answered(detail)
+    return known?.id === selectedTagId() ? known : undefined
+  }
   /** The selected tag's details, once read. */
-  const tagDetail = () => answered(detail)?.summary ?? null
+  const tagDetail = () => ownDetail()?.summary ?? null
   /** True when the details could not be read for a reason other than the tag being gone. */
-  const detailFailed = () => answered(detail)?.failed === true
+  const detailFailed = () => ownDetail()?.failed === true
 
   /** As refreshOverview, for the selected tag's detail panel. Declared after its resource so it
    *  can't be called from setup code before `refetchDetail` is initialised. */
@@ -669,30 +692,46 @@ export default function Tags() {
           here too, detached from the tag it was changing and above every other card. */}
       <Show when={tagForm.isOpen() && !tagForm.editing()}>{tagFormView()}</Show>
 
-      <div class={styles.summaryRow}>
+      <div
+        class={styles.summaryRow}
+        data-test-id="tags-summary"
+        aria-busy={figures() === 'waiting' ? 'true' : undefined}
+      >
         <div class={styles.summaryCard}>
           <div class={styles.summaryLabel}>Tags</div>
-          <div class={styles.summaryValue}>{tags().length}</div>
+          <div class={styles.summaryValue}>
+            <Figure state={figures()}>{tags().length}</Figure>
+          </div>
         </div>
         <div class={styles.summaryCard}>
           <div class={styles.summaryLabel}>Tagged income</div>
           <div class={`${styles.summaryValue} ${styles.positive}`}>
-            {formatCurrency(totals().income)}
+            <Figure state={figures()}>{formatCurrency(totals().income)}</Figure>
           </div>
         </div>
         <div class={styles.summaryCard}>
           <div class={styles.summaryLabel}>Tagged expenses</div>
           <div class={`${styles.summaryValue} ${styles.negative}`}>
-            {formatCurrency(totals().expense)}
+            <Figure state={figures()}>{formatCurrency(totals().expense)}</Figure>
           </div>
         </div>
         <div class={styles.summaryCard}>
           <div class={styles.summaryLabel}>Tagged transactions</div>
-          <div class={styles.summaryValue}>{totals().count}</div>
+          <div class={styles.summaryValue}>
+            <Figure state={figures()}>{totals().count}</Figure>
+          </div>
         </div>
       </div>
 
-      <OrbitalDivider id="tags-sec-list" label="Your tags" meta={`${tags().length} tags`} />
+      <OrbitalDivider
+        id="tags-sec-list"
+        label="Your tags"
+        meta={
+          figures() === 'ready'
+            ? `${tags().length} ${tags().length === 1 ? 'tag' : 'tags'}`
+            : undefined
+        }
+      />
 
       {/* A failed load used to be indistinguishable from having no tags. Say which it is, and
           offer the retry, instead of rendering a confident "No tags yet". */}
@@ -705,17 +744,19 @@ export default function Tags() {
         </div>
       </Show>
 
-      <Show when={!loading()} fallback={<div class={styles.loadingState}>Loading tags…</div>}>
+      <Show when={!loading()} fallback={<div class={styles.loadingState}>Loading tags...</div>}>
         <Show
           when={tags().length > 0}
           fallback={
-            <div class={styles.emptyState}>
-              <p>No tags yet</p>
-              <p>
-                Create a tag, give it a rule (for example “account is Business” or “description
-                contains AWS”), then apply it to every transaction you already have.
-              </p>
-            </div>
+            <Show when={!loadFailed()}>
+              <div class={styles.emptyState}>
+                <p>No tags yet</p>
+                <p>
+                  Create a tag, give it a rule (for example “account is Business” or “description
+                  contains AWS”), then apply it to every transaction you already have.
+                </p>
+              </div>
+            </Show>
           }
         >
           <div class={styles.tagGrid}>
@@ -755,10 +796,15 @@ export default function Tags() {
                   <Show
                     when={hasChartData()}
                     fallback={
-                      <div class={styles.emptyState}>
-                        <p>Nothing tagged in this period yet</p>
-                        <p>Add a rule below and apply it to your existing transactions.</p>
-                      </div>
+                      <Show
+                        when={ownDetail()}
+                        fallback={<div class={styles.chartBox} aria-busy="true" />}
+                      >
+                        <div class={styles.emptyState}>
+                          <p>Nothing tagged in this period yet</p>
+                          <p>Add a rule below and apply it to your existing transactions.</p>
+                        </div>
+                      </Show>
                     }
                   >
                     <div class={styles.chartBox}>
@@ -786,7 +832,11 @@ export default function Tags() {
                   <h3 class={styles.cardTitle}>By category</h3>
                   <Show
                     when={(tagDetail()?.categories.length ?? 0) > 0}
-                    fallback={<p class={styles.muted}>No tagged transactions in this period.</p>}
+                    fallback={
+                      <Show when={ownDetail()}>
+                        <p class={styles.muted}>No tagged transactions in this period.</p>
+                      </Show>
+                    }
                   >
                     <ul class={styles.breakdownList}>
                       <For each={tagDetail()?.categories ?? []}>
@@ -813,7 +863,11 @@ export default function Tags() {
             <OrbitalDivider
               id="tags-sec-rules"
               label="Rules"
-              meta={`${selectedRules().length} rule${selectedRules().length === 1 ? '' : 's'}`}
+              meta={
+                rulesFailed()
+                  ? undefined
+                  : `${selectedRules().length} rule${selectedRules().length === 1 ? '' : 's'}`
+              }
               // Rules are OR'd (transactionMatchesAnyTagRule). Nothing said so, which made "match
               // this AND either of those" look impossible rather than like two rules.
               info="A rule is a saved filter. Apply it to tag every matching transaction you already have, and leave auto-apply on to tag matching ones you add later. A transaction gets the tag if it matches any of its rules, so a condition that must always hold goes in every rule."
@@ -827,7 +881,25 @@ export default function Tags() {
 
               <Show
                 when={selectedRules().length > 0}
-                fallback={<p class={styles.muted}>No rules yet for this tag.</p>}
+                fallback={
+                  <Show
+                    when={!rulesFailed()}
+                    fallback={
+                      <div class={styles.loadError} data-test-id="tag-rules-error">
+                        <span>Couldn't load the rules.</span>
+                        <button
+                          class={styles.secondaryButton}
+                          type="button"
+                          onClick={refreshOverview}
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    }
+                  >
+                    <p class={styles.muted}>No rules yet for this tag.</p>
+                  </Show>
+                }
               >
                 <ul class={styles.ruleList}>
                   <For each={selectedRules()}>
@@ -1171,8 +1243,8 @@ export default function Tags() {
                           </strong>
                           <Show when={result().truncated}>
                             <span class={styles.warning}>
-                              Only the most recent {result().scanned.toLocaleString()} transactions
-                              were scanned.
+                              Only the most recent {result().scanned.toLocaleString('en-US')}{' '}
+                              transactions were scanned.
                             </span>
                           </Show>
 

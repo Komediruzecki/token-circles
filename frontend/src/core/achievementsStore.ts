@@ -20,7 +20,7 @@ import {
 import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { getProfileVersion, setPage } from './appStore'
+import { followOpenProfile, getProfileVersion, setPage } from './appStore'
 import { entityVersion } from './dataVersions'
 import { onboardingOpen } from './onboardingStore'
 import { shelfOf } from './prints/windows'
@@ -114,10 +114,26 @@ const state = createRoot(() => {
   }
 })
 
-export const unlocks = state.unlocks
-export const streak = state.streak
-export const snapshot = state.snapshot
-export const dismissedAdvice = state.dismissedAdvice
+/**
+ * Whether what was last worked out is the open profile's. After a switch it is the last one's until
+ * the new one's evaluation is in, and for good when that fails: nobody's here, so whoever shows the
+ * badges waits, as on a first visit.
+ */
+function isOpenProfiles(): boolean {
+  followOpenProfile()
+  return state.snapshot()?.profileId === activeProfileId()
+}
+
+const NO_UNLOCKS: UnlockRecord[] = []
+const NO_ADVICE: string[] = []
+
+/** The open profile's badges, streak, evaluation and waved-off advice: none until worked out. */
+export const unlocks = (): UnlockRecord[] => (isOpenProfiles() ? state.unlocks() : NO_UNLOCKS)
+export const streak = (): number => (isOpenProfiles() ? state.streak() : 0)
+export const snapshot = (): AchievementsSnapshot | null =>
+  isOpenProfiles() ? state.snapshot() : null
+export const dismissedAdvice = (): string[] =>
+  isOpenProfiles() ? state.dismissedAdvice() : NO_ADVICE
 
 /**
  * Why nothing is worked out for the active profile, or null: every evaluation so far failed. One
@@ -128,6 +144,16 @@ export function evaluationFailure(): string | null {
   const failed = state.failure()
   if (failed === null || failed.profileId !== activeProfileId()) return null
   return state.snapshot()?.profileId === failed.profileId ? null : failed.said
+}
+
+/**
+ * Whether the open profile's streak and badges were worked out: `waiting` until its first
+ * evaluation lands, `failed` when every one so far failed. A profile shared as totals only has none
+ * to work out.
+ */
+export function badgesRead(): 'waiting' | 'failed' | 'ready' {
+  if (isOpenProfiles() || activeIsTotalsOnly()) return 'ready'
+  return evaluationFailure() === null ? 'waiting' : 'failed'
 }
 
 /**

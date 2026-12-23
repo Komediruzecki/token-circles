@@ -690,10 +690,6 @@
   margin-right: -24px;
 }
 
-.share {
-  display: none;
-}
-
 /* No room beside the coins: every line keeps its words above them, however tall the words are. */
 .stack .part {
   align-items: flex-start;
@@ -1023,7 +1019,7 @@
     font-size: 16px;
   }
 
-  /* Room for the payslip's word beside the name; the questions keep it below. */
+  /* Room for the share beside the name; the questions keep their small line below. */
   .result .what {
     display: flex;
     align-items: baseline;
@@ -1034,10 +1030,6 @@
     font-size: 14px;
     line-height: 24px;
     white-space: nowrap;
-  }
-
-  .share {
-    display: inline;
   }
 }
 

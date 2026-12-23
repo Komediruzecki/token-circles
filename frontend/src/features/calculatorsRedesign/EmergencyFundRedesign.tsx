@@ -19,6 +19,7 @@ import {
   layoutLabels,
   textWidth,
 } from '../../components/charts'
+import { Figure, FigureLine } from '../../components/Figure'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
@@ -26,7 +27,7 @@ import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { currencySymbol } from '../../core/currencies'
 import { entityVersion } from '../../core/dataVersions'
-import { describeFailure } from '../../core/loadFailure'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { stickyPeriodBar } from '../../core/uiPrefs'
@@ -50,6 +51,7 @@ import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
+import type { ReadState } from '../../components/Figure'
 
 interface EmergencyApiResponse {
   avgMonthlyExpenses?: number
@@ -76,6 +78,8 @@ export default function EmergencyFundRedesign() {
 
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** The profile's baseline read: what it says waits for it, and a failure is a dash. */
+  const [baselineRead, setBaselineRead] = createSignal<ReadState>('waiting')
 
   const [baselineSpend, setBaselineSpend] = createSignal(0)
   const [baselineCash, setBaselineCash] = createSignal(0)
@@ -91,8 +95,6 @@ export default function EmergencyFundRedesign() {
   const [simulated, setSimulated] = createSignal(false)
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
 
-  let loadedForProfile = -1
-
   const applyBaseline = (nextSpend: number, nextCash: number) => {
     setSpend(nextSpend)
     setSpendRaw(writeField(nextSpend, 'amount'))
@@ -102,7 +104,6 @@ export default function EmergencyFundRedesign() {
   }
 
   const loadEmergencyFund = async () => {
-    const pv = state.profileVersion
     setLoadError(null)
     try {
       const data = await apiGet<EmergencyApiResponse>('/api/calculator/emergency-fund')
@@ -113,12 +114,14 @@ export default function EmergencyFundRedesign() {
       setBaselineSpend(nextSpend)
       setBaselineCash(nextCash)
       setMonthsWithData(nextMonths)
-      if (!simulated() || loadedForProfile !== pv) {
-        applyBaseline(nextSpend, nextCash)
-      }
-      loadedForProfile = pv
+      // Typed amounts stay over a write, a quick entry's included.
+      if (!simulated()) applyBaseline(nextSpend, nextCash)
+      setBaselineRead('ready')
     } catch (err) {
-      setLoadError(describeFailure(err).message)
+      setLoadError(
+        `Your spending and savings didn't load. ${failureFollowUp(describeFailure(err))}`
+      )
+      if (baselineRead() !== 'ready') setBaselineRead('failed')
     } finally {
       setLoading(false)
       signalPageReady('emergency')
@@ -144,6 +147,8 @@ export default function EmergencyFundRedesign() {
   const isBaseline = createMemo(
     () => spend() === baselineSpend() && cash() === baselineCash() && !simulated()
   )
+  /** The strip's figures: the baseline's read while they are the baseline, else typed values. */
+  const figures = (): ReadState => (isBaseline() ? baselineRead() : 'ready')
 
   const plan = createMemo(() =>
     computeEmergencyPlan({
@@ -417,11 +422,18 @@ export default function EmergencyFundRedesign() {
 
         <div class={shell.headerRight}>
           <span class={shell.headerMeta} data-test-id="emergency-source-badge">
-            {isBaseline()
-              ? monthsWithData() > 0
-                ? `From profile · ${monthsWithData()} mo expense avg`
-                : 'From profile · No full month yet'
-              : 'Simulated · Custom values'}
+            {isBaseline() ? (
+              <>
+                From profile ·{' '}
+                <Figure state={baselineRead()} chars={14}>
+                  {monthsWithData() > 0
+                    ? `${monthsWithData()} mo expense avg`
+                    : 'No full month yet'}
+                </Figure>
+              </>
+            ) : (
+              'Simulated · Custom values'
+            )}
           </span>
           <button
             type="button"
@@ -439,10 +451,10 @@ export default function EmergencyFundRedesign() {
       <MobileVerdictBar
         target={() => kpiRef}
         leftLabel="Current runway"
-        leftValue={runwayDisplay()}
+        leftValue={figures() === 'ready' ? runwayDisplay() : '–'}
         leftPositive={isFunded()}
         rightLabel="Gap to target"
-        rightValue={gapText()}
+        rightValue={figures() === 'ready' ? gapText() : '–'}
         rightPositive={isFunded()}
         testId="emergency-mobile-verdict"
       />
@@ -465,7 +477,7 @@ export default function EmergencyFundRedesign() {
                 role="alert"
                 data-test-id="emergency-load-error"
               >
-                <span>Could not load your emergency fund baseline: {msg()}</span>
+                <span>{msg()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
@@ -493,7 +505,7 @@ export default function EmergencyFundRedesign() {
                 classList={{ [shell.kpiPos]: isFunded() }}
                 data-test-id="emergency-kpi-runway"
               >
-                {runwayDisplay()}
+                <Figure state={figures()}>{runwayDisplay()}</Figure>
               </span>
               <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>Target {targetMonths()} mo</span>
             </div>
@@ -503,14 +515,16 @@ export default function EmergencyFundRedesign() {
                 class={`${shell.kpiValue} ${styles.cols3Value}`}
                 data-test-id="emergency-kpi-spend"
               >
-                {wholeMoney(spend(), currency())}
+                <Figure state={figures()}>{wholeMoney(spend(), currency())}</Figure>
               </span>
               <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>
-                {isBaseline()
-                  ? monthsWithData() > 0
-                    ? `${monthsWithData()} mo avg`
-                    : 'No full month yet'
-                  : 'Simulated'}
+                <FigureLine state={figures()}>
+                  {isBaseline()
+                    ? monthsWithData() > 0
+                      ? `${monthsWithData()} mo avg`
+                      : 'No full month yet'
+                    : 'Simulated'}
+                </FigureLine>
               </span>
             </div>
             <div class={shell.kpiCell}>
@@ -519,23 +533,25 @@ export default function EmergencyFundRedesign() {
                 class={`${shell.kpiValue} ${styles.cols3Value}`}
                 data-test-id="emergency-kpi-cash"
               >
-                {wholeMoney(cash(), currency())}
+                <Figure state={figures()}>{wholeMoney(cash(), currency())}</Figure>
               </span>
               <span
                 class={`${shell.kpiSub} ${styles.kpiSubInline} ${styles.cols3Meta}`}
                 data-test-id="emergency-kpi-gap"
               >
-                <Show
-                  when={isFunded()}
-                  fallback={
-                    <Show when={spend() > 0} fallback={<span>Set monthly spend</span>}>
-                      <span class={styles.warmDot} aria-hidden="true" />
-                      <span class={styles.warmText}>{gapText()}</span>
-                    </Show>
-                  }
-                >
-                  <span class={styles.posText}>Target met</span>
-                </Show>
+                <FigureLine state={figures()}>
+                  <Show
+                    when={isFunded()}
+                    fallback={
+                      <Show when={spend() > 0} fallback={<span>Set monthly spend</span>}>
+                        <span class={styles.warmDot} aria-hidden="true" />
+                        <span class={styles.warmText}>{gapText()}</span>
+                      </Show>
+                    }
+                  >
+                    <span class={styles.posText}>Target met</span>
+                  </Show>
+                </FigureLine>
               </span>
             </div>
           </div>

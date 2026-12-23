@@ -7,6 +7,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BulkBar from '../BulkBar'
+import type { ReadState } from '../../../components/Figure'
 
 let host: HTMLDivElement
 let dispose: () => void
@@ -28,6 +29,8 @@ function mount() {
   document.body.appendChild(host)
   const [count, setCount] = createSignal(0)
   const [tagList, setTagList] = createSignal(TAGS)
+  const [tagsRead, setTagsRead] = createSignal<ReadState>('ready')
+  const onRetryTags = vi.fn()
   const onApplyTags = vi.fn()
   const onCreateTag = vi.fn(async (name: string) => ({ id: 99, name, color: '#123456' }))
   dispose = render(
@@ -37,6 +40,10 @@ function mount() {
         mobileSelectMode={false}
         categories={[]}
         tags={tagList()}
+        categoriesRead="ready"
+        tagsRead={tagsRead()}
+        onRetryCategories={() => {}}
+        onRetryTags={onRetryTags}
         onClearSelection={() => {}}
         onExitMobileSelectMode={() => {}}
         onDeleteSelected={() => {}}
@@ -49,7 +56,7 @@ function mount() {
     ),
     host
   )
-  return { setCount, setTagList, onApplyTags, onCreateTag }
+  return { setCount, setTagList, setTagsRead, onRetryTags, onApplyTags, onCreateTag }
 }
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
@@ -142,6 +149,32 @@ describe('bulk tagging', () => {
     setTagList([{ id: 5, name: 'Company', color: '#6e9bff' }])
     expect(chips()).toHaveLength(1)
     expect(chips()[0]!.textContent).toContain('Company')
+  })
+
+  it('says there are no tags only once a read says so, and a failed read offers Try again', () => {
+    const { setCount, setTagList, setTagsRead, onRetryTags } = mount()
+    setTagList([])
+    setTagsRead('waiting')
+    setCount(1)
+    byTestId('bulk-tag-btn')!.click()
+    const said = () => byTestId('bulk-tag-modal')!.textContent
+    expect(said()).toContain('Loading tags...')
+    expect(said()).not.toContain('No tags yet')
+
+    setTagsRead('failed')
+    expect(byTestId('bulk-tags-failed')!.textContent).toContain("Your tags didn't load.")
+    expect(said()).not.toContain('No tags yet')
+    buttonById('bulk-tags-retry')!.click()
+    expect(onRetryTags).toHaveBeenCalledOnce()
+
+    // The retry takes the button away: a keyboard's focus stays on the list, not on the page.
+    buttonById('bulk-tags-retry')!.focus()
+    setTagsRead('waiting')
+    expect(document.activeElement).not.toBe(document.body)
+    expect(byTestId('bulk-tag-modal')!.contains(document.activeElement)).toBe(true)
+
+    setTagsRead('ready')
+    expect(said()).toContain('No tags yet')
   })
 
   it('creates a tag inline and pre-selects it', async () => {

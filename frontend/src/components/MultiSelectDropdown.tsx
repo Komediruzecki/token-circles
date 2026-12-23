@@ -13,12 +13,16 @@ import {
   createSignal,
   createUniqueId,
   For,
+  Match,
   onCleanup,
   Show,
+  Switch,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
 import styles from './MultiSelectDropdown.module.css'
 import type { JSX } from 'solid-js'
+import type { ReadState } from './Figure'
 
 export interface MultiSelectOption {
   id: number
@@ -37,6 +41,11 @@ export interface MultiSelectDropdownProps {
   options: ReadonlyArray<MultiSelectOption>
   selectedIds: readonly number[]
   onChange: (nextIds: number[]) => void
+  /** The options' read: with none in, only an answer says there are none. Defaults to one. */
+  read?: ReadState
+  /** Said when the read failed: "Your tags didn't load." */
+  readFailed?: string
+  onRetry?: () => void
   /** Shows a filter input inside the popover. Defaults to true when options.length >= 8. */
   searchable?: boolean
   /** Shows the "All ..." reset row at the top when not searching. Defaults to true. */
@@ -575,9 +584,28 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
               <Show
                 when={filteredOptions().length > 0}
                 fallback={
-                  <div class={styles.emptyState}>
-                    {query().trim().length > 0 ? 'No matches' : 'No options available'}
-                  </div>
+                  <Switch
+                    fallback={
+                      <div class={styles.emptyState}>
+                        {query().trim().length > 0 ? 'No matches' : 'No options available'}
+                      </div>
+                    }
+                  >
+                    <Match when={props.read === 'waiting'}>
+                      <div class={styles.emptyState}>Loading...</div>
+                    </Match>
+                    <Match when={props.read === 'failed'}>
+                      <div class={styles.failedState}>
+                        <DidNotLoad
+                          testId={props.testId}
+                          onRetry={() => props.onRetry?.()}
+                          focusTarget={() => triggerEl}
+                        >
+                          {props.readFailed}
+                        </DidNotLoad>
+                      </div>
+                    </Match>
+                  </Switch>
                 }
               >
                 <For each={filteredOptions()}>

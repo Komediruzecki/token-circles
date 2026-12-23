@@ -2791,6 +2791,76 @@ select.fieldControl {
   }
 }
 
+/* From 769 to 1279 px the four figures flow (RedesignShell.module.css, .kpiFlow): with larger text
+   one that doesn't fit beside the others takes a row of its own. And the amounts' column grows with
+   larger text, by characters; at 100% it is 132 px (112 up to 960 px) as it was. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .kpiGrid {
+    --strip-across: 4;
+  }
+
+  .kpiGrid.kpiGrid > :nth-child(4n + 1) {
+    margin-left: 0;
+  }
+
+  .kpiGrid.kpiGrid > :nth-child(4n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .colAmt {
+    width: max(132px, 11ch);
+  }
+}
+
+@media (min-width: 769px) and (max-width: 960px) {
+  .colAmt {
+    width: max(112px, 11ch);
+  }
+}
+
+/* A row's box draws nothing of its own: the checkbox's label, which takes the cell on a tablet. */
+.rowCheckArea {
+  display: contents;
+}
+
+/* On a tablet with a finger: the toolbar's buttons take 44 px over the gaps between them; a
+   checkbox its whole row and 44 px across, from the card's edge (the card clips what lies outside
+   it) into the date's cell, which it stands above; a column's name its whole header. A checkbox's
+   cell holds nothing else, so it need not clip. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .filterBtn,
+  .autoCatBtn,
+  .ledgerTable th:has(> .sortThBtn) {
+    position: relative;
+  }
+
+  .ledgerTable .centerCol {
+    position: relative;
+    z-index: 1;
+    overflow: visible;
+  }
+
+  .filterBtn::after,
+  .autoCatBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .rowCheckArea::after {
+    position: absolute;
+    inset: 0 min(0px, calc(100% - 44px)) 0 0;
+    content: '';
+  }
+
+  .sortThBtn::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .searchField,
   .filterBtn,

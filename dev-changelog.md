@@ -9,6 +9,29 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### English everywhere, until another language is whole
+
+- **Why.** Gross to Net put a payslip's Croatian word beside each of its own ("bruto", "MIO I",
+  "porez na dohodak"), and a few places elsewhere had one: a placeholder and a message in Categories,
+  the gazette behind Car Costs, a German term in a guidance question, the titles behind How you
+  compare. The app has no other language yet, so all of them are English now. The plan for Croatian
+  and more, on the web and in the native app, is [docs/plans/languages.md](docs/plans/languages.md).
+- **Gross to Net.** `payTerms.ts` is gone. A part of the gross says its share instead ("15% of
+  gross"), on a phone too; an untaxed extra says its limit; a source names the Official Gazette.
+  `countyName` (`shared/pay/hrTowns.ts`) has the 21 counties in English; the rows keep the tables' own.
+- **How you compare.** Three sources link to the English release or page of their statistics office
+  (Croatia's of 2025 and 2022, Germany's table for 2024), with the figures checked to be the same. Two
+  German pages have no English one, and their titles say so. A card cites "Croatian Bureau of
+  Statistics", which "DZS" stood for.
+- **Numbers.** Quick entry, the guided add, the subscription catalog and scan, Auto-categorize, the
+  tag rule's count and the count of entries took their format from the device. They use
+  `formatCurrency`, or name `en-US`, like the rest.
+- **The test that let it through.** `englishOnlyCopy.test.ts` left `payTerms.ts` out, knew ten words
+  and read no data file. It reads the Worker, every JSON file and the changelog too, knows pay words,
+  office initials and German, and fails on a number that follows the device. `shownText.ts` reads the
+  source for it and for `productVoiceCopy.test.ts`, through the TypeScript parser: the regular
+  expression before it missed words beside a `{value}`.
+
 ### Every article is on Progress
 
 - **Why.** The app linked three articles, each only where it answered something: a Getting started
@@ -155,6 +178,52 @@ All notable changes to Token Circles are documented here. The format is based on
   name. The list with the new ids can come in before the page reloads, and `App.tsx loadProfiles`,
   which knew only the id on screen, took the first of the list: it takes the one the restore opened
   (`src/__tests__/restoredProfileStaysOpen.test.tsx`).
+
+### Another profile's pages are made anew at a switch (`core/openPages.ts`)
+
+- **Why it matters:** pages stay mounted once visited, and each kept the last profile's rows and
+  figures under the new profile's name until its own reads were in, and for good when one failed.
+  Measured signed in at 1280 px, switching to an empty second profile: 70 of the Dashboard's 76
+  lines stayed while the reads were held and 20 when they failed, on Portfolio all 35 both ways,
+  and every page kept some.
+- **The rule:** `createOpenPages()` gives App the pages it holds and a key for each, what the page is
+  open for. When the key changes the page goes, and the one on screen is made anew at once. Most
+  pages are open for the whole read scope (`profileReadScope()`: the open profile and the household
+  around it). Import, Retirement, Emergency Fund, Rent vs. Buy and Gross to Net are open for the
+  open profile alone, so a household tick leaves a plan or a statement being checked. Settings and
+  Compound growth show nobody's rows and stay. App applies a switch in one `batch`, so a page is
+  made once. The profile list does the same when the open profile is gone, or a ticked one is
+  (`takeProfiles`): that did not reload the pages before.
+- **What outlives a switch, `core/viewChoice.ts`:** the tab, the sort, the period and a chart's
+  toggle, so who looks at one profile's calendar of bills sees the next one's. Import stays on its tab
+  with its bank rules open, now the other profile's. Filters, searches and open drawers name rows and
+  go. `dropRowsFromAddress()` (`core/hashRoute.ts`) takes a loan's id, a tag, an
+  account and a traced figure off the address; the page, the period and the Dashboard's view stay.
+- **An entry saved from the + is no switch.** App says both with `profileVersion`, and pages reset on
+  it: Emergency Fund's typed amounts, the person open on Who owes whom, Counterparties' 90 days, Car
+  Costs' form, the Dashboard's and Accounts' net worth. They follow `openScope()`
+  (`core/appStore.ts`) now, which a quick entry leaves the same.
+- **Outside the pages:** Activity lists the bills, alerts and imports of the scope they were read for
+  (`feedsShown()`), says "Loading your activity...", and when it could not be read says so with Try
+  again in place of "All clear here."; invites are the account's and stay. The badges, the streak
+  and the snapshot are the open profile's or none (`achievementsStore.ts` `isOpenProfiles`).
+  Settings' report years start from this year at a switch, and a late answer of the last profile is
+  dropped.
+- **An import stays with its profile, `importFlow.ts` `forThisProfile`:** what a press started named
+  whichever profile was open when each request went out. A switch while an import ran put its
+  History row, the sheet's remembered choices and the budgets from its spending on the other
+  profile, and a switch while Sync read the sheet put the rows there too. Every request of the work
+  names the profile it was started for. When another one is open by the time it ends, its message
+  says whose it is ("Personal: Imported 12 transactions"), a failure or a sheet to check included.
+  Local-first's import, its log, its undo and the budgets from spending read the profile from the
+  request now (`writeProfileIdFromHeaders`), as the Worker does; they used the tab's open one.
+- **Tests:** `tests/profile-switch.spec.ts` fills two profiles with rows of the same kinds under
+  different names and switches every page twice, with the reads held and failing: no line that only
+  the last profile's page has may stay (133 did on the Dashboard to Categories alone). It also
+  covers a loan's address, a page's tab, a pasted statement under a household tick and an entry from
+  the +. Unit: `openPages`, `viewChoice`, `hashRoute`, `activityFollowsProfile`,
+  `quickEntryLeavesPages`, `importStaysWithItsProfile`, `achievementsStore`,
+  `reportsFollowsWrites` and `carCostsPage`.
 
 ### A row changed in the sheet changes its transaction (`shared/editedRows.ts`)
 
@@ -337,6 +406,46 @@ All notable changes to Token Circles are documented here. The format is based on
 ### Bank Imports is second on Import
 
 - The method tabs run Google Sheets, Bank Imports, File Upload, Paste CSV (`ImportDataEntry.tsx`): the two sources people come back to every month first. At 390 px Bank Imports was the one cut off by the strip's edge; it is in full view now. Ids, addresses and the tab the page opens on are as they were.
+
+### Figures wait for their data
+
+- **Why it matters:** until a page's first answer arrived it stated zeros and absences as facts. Held every read (signed in, 390 px): Transactions said Income +€0.00, "0 entries" and Recurring "0 active"; Accounts €0 four times, "0 active accounts" and "No credit debt"; Portfolio €0 three times and "0 positions"; Housing €0.00, 0, 0; Categories "Expenses (0)"; Emergency Fund "From profile · No full month yet"; Import "No saved sheets yet"; Plan & billing "You're on the Free plan" and "Billing isn't configured"; Household "All settled between profiles" or "Add or join a second profile"; the Dashboard "You kept €0 of €0", a 0 months streak and "See all (0/34)", and Wealth "Current net worth stands at €0.00". On a slow phone that stood for a second or more, and after a failed read it stayed.
+- **One piece, `components/Figure.tsx`:** `readState({ answered, failed })` gives `waiting`, `failed` or `ready` (an answer from before outranks a later failure, so figures on screen stay through another month or a write, as before; at a profile switch the page is made anew). `<Figure state chars>` draws its children when ready, a bar while waiting and a dash when failed; the children are not read before that. The bar (`Figure.module.css`) is `--skeleton-base`, with the `--skeleton-shine` sweep of Loans' skeleton under `prefers-reduced-motion: no-preference` only, 0.75em high, `chars` ch wide (4 to 6 for a figure), inline-block in the figure's own line, so the line keeps its height and nothing moves when the figure lands. The dash is `–` with a visually hidden "Not loaded" (`NOT_LOADED`). `<FigureLine>` holds the line under a figure with a no-break space until ready; `FigureBar`, `FigureDisc` (a round place, for a badge) and `FigureDash` stand alone. Bars are `aria-hidden`; each strip has `aria-busy="true"` while it waits.
+- **Per page:** Transactions' strip from the pager (`summary !== null || phase === 'ready'`, failed on `phase === 'failed'`), Recurring's count and its empty line from their own read (`RecurringStrip.tsx`, failed when a first read fails). Accounts and Portfolio count an answer once their accounts or holdings are read; their "No accounts yet" and "No holdings yet" wait for it, and after a failed first read only the page's error and Retry stand there. Housing's three figures and its empty state likewise. Categories leaves a tab's count out until the categories are read. Emergency Fund's "From profile ·" waits for the baseline, and its strip is a dash after a failed baseline read while the values are the baseline (typed values show as before). Connected sources waits for its list; `listImportSources` throws on a refusal now instead of answering an empty list (its callers already caught a throw). Plan & billing: `billingRead` in `settingsState.tsx`; the status line waits, `BillingPlans` takes `status` (no card is "Your plan", none offers a button and "isn't configured" is not said until the status is read; after a failed read the buttons are left out), and a failed re-read keeps the plan it had instead of clearing it to Free. Household's Who owes whom line waits for `/api/transfers/balances` and a listed profile. Dashboard: the hero's sentence reads the summary (`/api/dashboard`) through `heroFigures`, not the chart's read: a bar in the sentence's line until it answers (`DashboardCard` `sentenceWaiting`), the cards' own failure words after a failed read, and during a read for another view the sentence it showed, month included. Wealth's net worth the same. The badge strip waits for the first evaluation (`badgesRead()` in `achievementsStore.ts`: ready once `snapshot()` is set, failed when `evaluationFailure()` names why, and ready at once on a profile shared as totals only, whose badges are never worked out, so it shows what it showed before): the streak circle holds a 58 px disc inside its ring (`FigureDisc`), the shelf four 48 px discs in the badges' own boxes (two on a phone), See all has no count, and the empty sentence comes only once an evaluation found no badges. After a failure the circle is a dash and the shelf says the evaluation's own words.
+- **Tests:** `tests/figures-wait.spec.ts` holds every read but the session, the profiles and the settings and checks each page at 390 and 1280 px: no amount, no "0 something", no "(0)", no "No … yet", no plan, strips busy; then lets them go and finds the figures. It also holds `/api/dashboard` alone and `/api/dashboard/charts` alone, and fails the first. It fails on main on every case. Unit: `components/__tests__/Figure.test.tsx`, `features/__tests__/accountsFailedRead.test.tsx`, `transactionsRedesign/__tests__/transactionsFailedRead.test.tsx` (both fail without the change).
+
+### Bills, Budgets, Analytics and Tags open at once
+
+- **Why it matters:** each read its first answers with `resource.latest`, which hands the wait to the page
+  host's Suspense. The page was "Loading..." and nothing else until the last of them was in: 0.8 to 2.1 s
+  from the tap with the CPU slowed four times (example household, 390 px). The header is up after 0.3 to
+  0.4 s now. Three of the four had a skeleton of their own that nobody had ever seen.
+- **Bills:** the strip's figures and the counts on the tabs are `Figure`s from the first read of
+  `/api/bills` and `/api/categories`. The list also waits for Payments to check over it (`onRead`), so no
+  row moves once it can be pressed, and 1.5 s at most: that card's first read after an update weighs every
+  charge against every bill. A failed first read put the whole page behind the page's failure screen. Now
+  the strip has dashes and a banner says what didn't load, and a later read that fails leaves the bills on
+  screen.
+- **Analytics** keeps its skeleton until the monthly sums, the period before, the categories and the
+  heatmap have answered (`firstReadOut`, `core/answered.ts`): no card says there is nothing while its own
+  read is out. The tags and the years with entries come in by themselves.
+- **Budgets** shows its skeleton during a retry too, not the figures of the month before. **Tags** counts
+  "1 tag", and no "0 tags" stands beside its heading while the list is out.
+- **The recurring orbit** read its width as it was made, before it was in the page. A phone painted the
+  wide drawing first, and the chips under it jumped down 109 px a frame later. It reads it on mount.
+- `readsNeverHoldThePage.test.ts` has no exception left for the reads a page opens with.
+- **Tests:** `billsRedesign/__tests__/billsOpensAtOnce.test.tsx` (inside a Suspense, with reads that never
+  answer, fail first and fail later), `recurringOrbitWidth.test.tsx`, the four pages in
+  `tests/figures-wait.spec.ts` and the bills in `tests/lists-that-failed.spec.ts`, which read the words on
+  screen (`wordsOnScreen`): the subscription catalog stays on the page while it is shut.
+
+### Selects of the form kit open on what is stored
+
+- `<select {...control} value={...}>` gets its value before a `<For>` or a `<Show>` has put its options in, and
+  opens on the first one. In the entry form every entry's Currency said USD, and a lent entry's Loan role
+  "Not set"; what was saved was right. Those options carry `selected={...}` now, and
+  `selectOptionsFollowModel.test.ts` asks it of every option a loop or a condition puts into a select that
+  spreads its props.
 
 ### A budget is offered only where Budgets has a row
 
@@ -814,7 +923,6 @@ shown.
   dark theme's track is near white too. Unset, nothing changes.
 - The tax line says "halved" only where the kind of pay is (a contract for work is not), and the line
   under the field no longer measures a contract against the minimum wage.
-- `englishOnlyCopy.test.ts` leaves out `payTerms.ts`, the payslip's own terms.
 - Tests: `payAdvanced.test.ts` holds Advanced untouched to Simple over the 44 cases, reaches the 44
   through Advanced's own fields with the official settlements, and walks 4,000 people to see that
   Simple never differs from its own answer without naming why.
@@ -1195,6 +1303,90 @@ shown.
   Not held to it: the marks of a chart, the heatmap's days, links in a sentence, and the name in a
   row that opens on a press anywhere, where the row is measured instead. It fails on the old styles.
 
+### Every control on a tablet takes a fingertip too
+
+- From 769 px the app draws the computer's layout, and on a tablet that layout is used with a
+  finger. Measured at 820x1180 and 1180x820 with touch on the Mid example, where a press lands:
+  16x16 row checkboxes and 37 px column headers on Transactions, 28x28 month and year arrows, 28 px
+  selects on Analytics, 23 px kinds under Counterparties' orbit, 28 px flow names, 26 px "Off" on
+  Budgets, 32 px Import tabs, 34 to 36 px buttons and 38 px tabs and filters nearly everywhere.
+- Only for a coarse pointer from 769 px up (`(min-width: 769px) and (pointer: coarse)`): a mouse
+  and a phone get what they had. Nothing drawn moves. A transparent `::after` takes the press, most
+  of them `inset: min(0px, calc(50% - 22px))`, which is 44 px around a smaller control and the
+  control itself when it is larger. In the shell: `.ctrlBtn`, `.btnPrimary`, `.btnSecondary`, the
+  period arrows and name, and the tab pills. A bar that scrolls sideways clips, so `.tabPillsWrap`
+  (and Import's) has 3 px (2 px) more padding above and below, taken back by a negative margin.
+- Where controls stand closer than 44 px their areas meet between them: the period arrows stand
+  above the period's name (`z-index`) and its area starts where theirs ends; a flow's name on
+  Counterparties takes its 38 px row, which a press anywhere selects too; the kinds under the orbit
+  take half the gap to the next; Accounts' names under the circles half the gaps around them.
+- Tables: a row checkbox on Transactions takes its whole row and 44 px across, through a `<label>`
+  around it that is `display: contents` (it draws nothing and moves nothing); its cell stands above
+  the date's (`z-index`), and no longer clips (it holds nothing else). A column's name takes its
+  whole header. Budgets' rollover switch takes its row and 44 px across. Transactions' row name has
+  a test id (`transactions-row-name`): its whole row opens on a press, so the row is what counts.
+- Analytics' two selects are 44 px boxes drawn 28 px: 8 px of transparent border above and below,
+  given back by the margin, with the fill (`background-clip`) and the month's hairline (an inset
+  shadow) on the middle 28 px.
+- Household's profile boxes take the 44 px row the phone gives them
+  (`(max-width: 768px), (pointer: coarse)`), and Car costs' i stands over the line under it.
+- `tests/tablet-fingertips.spec.ts`, at 820x1180 and 1180x820, every page the phone spec walks plus
+  Car costs, Gross to Net and Household, and Settings signed in. The measuring moved from the phone
+  spec to `tests/fingertips.ts`, which both use. It waits for the page the address names, and for
+  its busy cards and skeleton rows, before it measures: the phone spec measured some pages while
+  the last one still stood. The tablet adds two rules the phone does not take: two controls closer
+  than 44 px may meet between them (24 px at least), and a control in a table row lower than 44 px
+  may take the row's height. A control whose middle is another control's press (an area grown over
+  it) is reported, on the phone too; before it was skipped as another spec's subject. Not held to
+  it, besides the phone's exceptions: Accounts' circles. It fails on the old styles.
+
+### Dialogs on a tablet take a fingertip too
+
+- The same rules in the dialogs, sheets and drawers: with a coarse pointer from 769 px each control
+  takes a 44 px area that draws nothing, or meets its neighbour's. Measured at 820x1180 and
+  1180x820 with touch before: 34 px close buttons in seven of them (30 px in the period picker, 34
+  px wide in the holding and calendar-day drawers), the tour menu's 30 px tabs and 32 to 36 px
+  buttons, Record loan's directions and the counterparty drawer's kinds 40 px tall, and a calendar
+  day's bill names 19 px.
+- The dialogs' shared close button (`.modalClose`) is in the shell's tablet rule; the tour menu,
+  the period picker and the drawers of Bills, Portfolio and Counterparties have their own. A bill's
+  name in a calendar day takes its whole row, which is the bill; the name clips its words, so its
+  area hangs from the row, and Pay stands above it (`z-index`). The day the spec opens has a bill
+  to pay, so a Pay under the name's area fails it.
+- `tests/tablet-dialogs.spec.ts` opens eleven of them at 820x1180 and 1180x820 and measures the
+  controls inside the open one alone (`small(page, { within })`, which keeps the messages out of
+  the dialog's way). It fails on the old styles. `tests/waiting-question.spec.ts` asks its question
+  at 820 px by touch too: the block's buttons and figures were 44 px there already.
+
+### Figures hold with the text at 200% on a tablet
+
+- With `-webkit-text-size-adjust: 200%` at 820 and 1024 px, the Mid example as a guest, figures
+  ended in an ellipsis or at their box: Accounts' net worth row (four at 820 px, three at 1024),
+  Transactions' four figures and eleven amounts in its table, sixteen of Budgets' table and the
+  class and share under four of Portfolio's holdings. At 1180 px the four- and five-across strips
+  cut theirs too (Compound, Budgets, Accounts, Transactions, Portfolio, Rent or buy).
+- **Strips flow from 769 to 1279 px** as they do on a phone (`RedesignShell.module.css`): a
+  wrapping flex row, each cell `flex: 0 1 calc(100% / var(--strip-across))` with
+  `min-width: min-content`, so a cell whose figure doesn't fit beside its neighbours takes a row of
+  its own. It does not grow, so a strip with fewer cells than columns keeps the grid's empty room.
+  The first cell of a row has no margin on its left and the last none on its right, the others
+  `-1px` and `+1px`: a cell that starts a row at 200% sits under the strip's edge, where overflow
+  hides its hairline. The cell that ends a row is `flex: 1 1 min-content`: its share while the
+  others fit, a few pixels less when a figure beside it needs them (a seven-digit total at the usual
+  size, which used to end in an ellipsis), and its whole row when it wraps. Each cell's top
+  border with `margin-top: -1px` draws the line between rows on the row above's old bottom border. `.cols3` is three across, `.cols4` two up to 1024 px and four
+  above, `.cols5` three and five. Budgets (three then five), Accounts' net worth row (net worth
+  alone, then four) and Transactions' figures (four, `.kpiFlow`) set their own count.
+- **Tables:** the amount column on Transactions is `max(132px, 11ch)` (`max(112px, 11ch)` up to
+  960 px) and Budgets' spent and remaining `max(96px, 10.5ch)` and `max(100px, 10.5ch)`, with the
+  table at least `max(590px, 52ch)`: they grow with the text, by characters, and the name column
+  gives way. On Portfolio a holding's name goes under its ticker when they don't fit side by side,
+  and its class wraps before its share. At 100% every column is the width it was.
+- `tests/larger-text-phone.spec.ts` walks its pages at 820 and 1024 px too, figures only
+  (`textLost(..., figuresOnly)`): a name may end in an ellipsis there, a figure may not. Those
+  walks fail on the old styles. And at the usual size, Transactions for all time on the Mid example
+  at 900 px (a seven-digit income) keeps its four figures in one row, every one whole.
+
 ### A focused control is scrolled clear of a message
 
 - On a phone a message stands across the screen above the add button, and the page scrolled to a
@@ -1421,6 +1613,72 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 - **A failed evaluation is said.** `core/achievementsStore.ts` keeps why the last one failed (`evaluationFailure()`), and `components/guidance/WorkingOut.tsx` stands where the circles, the savings rate and the Dashboard's Progress tab wait for the first one: "Working it out from your numbers.", or the reason and Try again. Before, a read that failed left the first sentence up for good, and the Dashboard's Progress tab showed "0 of 7 reached" and no badges until everything was in: the state now arrives in one `batch`, and nothing is drawn from an evaluation that isn't there (`progressData.ts evaluated`).
 - **It follows what others wrote.** The evaluation ran after this tab's own writes (`DATA_CHANGED_EVENT`), so an entry added on a phone or in another tab reached every page but the circles, the savings rate and the next step. `followReads` watches the versions of what it reads (`READS`, by `entityVersion`) while a page that shows them is on screen, and evaluates once after a burst.
 - **Loans that can't be read are no settled debts.** `loadLoans` answered a failed list, or a failed read of one loan, with no loan at all, so the circle for debts was reached and the savings rate and the plan went on without them. Both now fail the evaluation, which then says so. Only a 404 on one loan, deleted between the list and its own read, is left out.
+
+### A portfolio that could not be read is not €0
+
+- `core/guidance.ts` `loadInputs` turned a failed `GET /api/portfolio/holdings` into `holdings: null`,
+  and `investedOf` counted null as nothing: circles 5 to 7 fell short, circle 2 could too (investments
+  that cover spending meet it), and Your next step said "You're at €0." It stayed so until a
+  portfolio write, a settings write or a switch of profile read it again. In every version since the
+  circles came; found by holding one read at a time on each page.
+- `GuidanceFacts.holdingsKnown` is the portfolio's `accountsKnown`: a check that counts investments and
+  falls short without the portfolio is `'unread'`, one that is met without it stays met
+  (`investedUnread` in `circles.ts`). `unreadOf` names what an unread check waits on, and the step, the
+  rows, the status line and "Invested" under Your numbers say "portfolio" where they said "accounts".
+- A later read that fails keeps the figure read before, as the settings do, unless the base currency
+  has changed since.
+- Reload on the step reads the settings and the holdings again too (`readInputsAgain`): it asked only
+  for the badges' evaluation, which brings the accounts.
+- Tests: `guidanceFacts`, `guidanceCircles`, `guidanceNextStep`, `guidanceLedger`,
+  `guidanceCircleView`, `guidanceStore`, `progressCircles`.
+
+### A list that could not be read says so, and nothing is saved over it
+
+- **Found by failing one read at a time** on every page (signed in, 1280 px) and reading what the page
+  then claims. A failed read that left a list empty read as "nothing there", and three of them were one
+  press from replacing what was stored.
+- **`features/redesignShell/DidNotLoad.tsx`**: "Your tags didn't load." with Try again, in the list's
+  place, `role="alert"`, focus handed on when the press takes the line away. It stands in the account
+  drawer ("No transactions recorded on this account yet."), Transactions' filters, on a wide screen
+  (`MultiSelectDropdown` props `read`, `readFailed`, `onRetry`) and in the sheet, the bulk bar's
+  Category and Tag dialogs, the transaction form's accounts (was `AccountsDidNotLoad`), Recurring, the
+  Dashboard's search ("No matches"), Housing, Connected sources, Who owes whom and Plan & billing (the
+  last five said nothing at all since the figures wait). Counterparties and People show their empty card
+  only once the entries, or the people, were read. Tags' summary, count and rules likewise, and a tag's
+  details stay out until its own read answers. Analytics' "Top N categories account for 0% of your €0"
+  goes with the months it divides by.
+- **Retirement:** a plan that could not be read left the starting figures in the fields with Save and
+  Reset beside them, and the record is saved whole. The two plan cards stay hidden until the open
+  profile's plan is in (`planOf`), and mode and Reset wait for it. The page also compared
+  `state.profileVersion`, which a quick entry moves too: an entry from the + dropped unsaved changes. It
+  compares the profile itself now.
+- **Counterparties:** the groups are one record. With the settings unread the page had none, and giving
+  one counterparty a group wrote a record of that one. `persistOverrides` takes a change, reads the
+  record right before it writes and applies the change to that; when it cannot be read nothing is
+  written. Two tabs no longer undo each other either.
+- **Bank rules:** `PUT /api/import-rules` replaces the set. A device that had never read the stored one
+  (its read failed) sent its built-in rules over it, and a tab left open undid what another device had
+  saved. `persistSyncedBankRules` reads the stored set first; one nobody here has seen
+  (`storedRulesSeenFor`, `updatedAt`) opens the banner that asks which to keep, and is not written over.
+- **Categories:** with the month's limits unread every row offered "Set budget", one with a limit
+  included. The slot stays empty until they are read, and a failed refresh keeps them.
+- **Bulk Category and Type** open with nothing picked, and Apply waits for a pick ("No category" is one).
+  Category opened on "No category": Apply alone cleared the category of every selected row, and with the
+  categories unread that was all it could do.
+- **The entry form's categories:** with them unread every entry read Uncategorized, and saving any change
+  to a lent one asked "Move out of loans?", where a yes cleared its person and its role. The form offers
+  the entry's own category (its name comes with the row) and says "Your categories didn't load." with Try
+  again, or "Loading categories..." while they are on their way. `inLoanCategory` (`transactionForm.ts`)
+  tells the row's own category from the row, for the drawer and for the save.
+- **Why a list failed:** Transactions and Transfers to check asked for the connection whatever had gone
+  wrong; they give `failureFollowUp`'s reason. Settings' About this space asked for a reload and has Try
+  again now, outside the fieldset that is disabled on a View-only profile.
+- A Dashboard card said "Could not load this." over "Couldn't load this. Try again."; it says it once.
+- Tests: `tests/lists-that-failed.spec.ts` (each list at 390 and 1280 px: said, never shown as empty,
+  read again), `rulesNobodyHereHasSeen`, `retirementPlanner`, `CounterpartiesRedesign`,
+  `categoriesLimitsNotRead`, `bulkCategoryAndType`, `filterSheetTags`, `accountDrawerList`,
+  `transactionsBulkTags`, `PeoplePage`.
+- `larger-text-phone.spec.ts` pressed the page's add button before the page it had asked for was shown.
 
 ### Rent vs. Buy keeps its figures per profile
 
@@ -2268,6 +2526,22 @@ runtimes run (`transferLinks.ts`).
   window for every selected profile.
 - Tests: `analyticsRunningPeriod.test.tsx` (the real local-first router, rows dated later this
   month in one profile and in two), and `countedWindow` in `analyticsMath.test.ts`.
+
+### Where It Went (`/where-it-went`) and In the Jar (`/in-the-jar`): standalone 3D shareable cards
+
+- **Standalone public routes & zero-bloat isolation (`Root.tsx`, `index.tsx`, `core/hashRoute.ts`, `core/cardReturn.ts`, `buildOutputFiles.ts`, `sw.ts`, `vite.config.ts`, `features/publicCards/*`):**
+  - Renders `WhereItWentPage` and `InTheJarPage` inside a shared `PublicCards` shell ahead of `App` on `/where-it-went` and `/in-the-jar` without loading private app shell chunks (`OrbitRail`, `OrbitAdd`, `GlobalUtility`), keeping the main entry bundle under the 100 kB gzip budget and deferring Three.js completely past first paint via lazy dynamic imports.
+  - Emits `dist/where-it-went.html` and `dist/in-the-jar.html` with dedicated titles, canonical URLs, Open Graph and Twitter card metadata (`og-where-it-went.jpg`, `og-in-the-jar.jpg`), plus service worker standalone path registration and `sitemap.xml` / `_headers` / `llms.txt` updates.
+- **Shared Patina Mint PBR Engine (`features/publicCards/mint/*`):**
+  - Shared Khronos PBR Neutral tone-mapped studio environment (`studio.ts`), physically calibrated conductor F0 table (`alloys.ts`), precision struck lathe coin geometry (`coinGeometry.ts`), Cycles-baked 512px WebP normal/ORM/patina maps (`coinMaterial.ts`) with bare-copper raised rims and 72-flute milled reeding troughs, plus pure-JS `boxBlur2D` (avoiding Safari `ctx.filter` bugs) and `webglcontextrestored` recovery on both stages.
+- **Where It Went: Still Standing 3D domino ring (`features/whereItWent/run/*`, `card/*`, `mobile/*`, `builder/*`):**
+  - Hamilton largest-remainder 100-coin allocation with nine fixed metal alloys, bare-copper-rimmed verdigris kept coins, cuprite past-100 overflow arc, honed basalt/limestone circular lathe-groove floor with inlaid center figure, and copper satellite ball.
+  - Cyclic multi-pass contact solver (`resolveDynamicRingPoses`) guarantees zero coin interpenetration, zero hovering, and smooth per-frame motion across Balanced, Tight, Blank, Overspent, Month/Year morph, and live edit transitions.
+  - Dedicated below-1024px `MobileView` computes edited-group bounds via pure-math `projectWorldPoint` so edited coins stay visible above the scrim-less edit sheet.
+- **In the Jar: Core Sample 3D glass cylinder (`features/inTheJar/column/*`, `scale/*`, `card/*`, `mobile/*`, `scripts/in-the-jar/bake-pour.mjs`):**
+  - Two-pass PBR optical borosilicate glass renderer (`webglColumn.ts`, `glassShader.ts`): Pass 1 renders Rapier3D-baked tumbled struck coins (`piles.bin`, 25 height classes, 75 kB raw / 70 kB gzip, distinct per-layer rigid isometries), crinkled 5-plate emerald-inked legal-safe cotton Circle notes (`circleNoteArt.ts`), and turned engraved brass year rings (`engraving.ts`) into an MSAA HalfFloat + depth target; Pass 2 applies Snell cylindrical refraction, 12-tap depth contact AO, and Khronos PBR Neutral tone mapping.
+  - Photographic dark/light WebP scale plates (`bread`, `cookies`, `milk`, `coffee`, `groceries`, `rent`) aligned on measured `footRow`, plus a lazy-loaded 96-segment custom 3D copper coin on a turned brass cradle (`customCoin.ts`, `640x512` unclipped shadow and cradle).
+  - Blocks export with an inline error if `piles.bin` fails to load, awaits full 3D/font/plate readiness before PNG/GIF/MP4 export, and strips all currency amounts, prices, and unit counts across canvas, alt text, and comments in Hide amounts mode.
 
 ### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 

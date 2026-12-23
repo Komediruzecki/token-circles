@@ -17,7 +17,7 @@
  * - Solid 420px slide-over / mobile bottom-sheet CounterpartyDetailDrawer with per-profile
  *   `/api/settings` group override persistence gated by `activeIsReadOnly()`.
  */
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -31,6 +31,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
@@ -136,14 +137,16 @@ export default function CounterpartiesRedesign() {
   const [overrides, setOverrides] = createSignal<CounterpartyOverridesMap>({})
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** Whether the entries were read: only then can a period be without counterparties. */
+  const [entriesRead, setEntriesRead] = createSignal(false)
   const [savingGroup, setSavingGroup] = createSignal(false)
 
-  const [view, setView] = createSignal<CounterpartyView>('overview')
-  const [period, setPeriod] = createSignal<CounterpartyPeriod>('90d')
+  const [view, setView] = createViewChoice<CounterpartyView>('counterparties.view', 'overview')
+  const [period, setPeriod] = createViewChoice<CounterpartyPeriod>('counterparties.period', '90d')
   const [userChosePeriod, setUserChosePeriod] = createSignal(false)
   const [searchQuery, setSearchQuery] = createSignal('')
   const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)
-  const [sort, setSort] = createSignal<CounterpartySort>('net')
+  const [sort, setSort] = createViewChoice<CounterpartySort>('counterparties.sort', 'net')
   const [hideSmallShops, setHideSmallShops] = createSignal(true)
   const [showHiddenRows, setShowHiddenRows] = createSignal(false)
   const [drawerEntityName, setDrawerEntityName] = createSignal<string | null>(null)
@@ -160,7 +163,7 @@ export default function CounterpartiesRedesign() {
         api.getTransactions(txParams),
         api.getCategories(),
         api.getAccounts().catch((): Account[] => []),
-        api.getSettings().catch((): Record<string, unknown> => ({})),
+        api.getSettings().catch((): Record<string, unknown> | null => null),
         api.getPeople().catch(() => null),
       ])
       if (seq !== loadSeq) return
@@ -175,9 +178,11 @@ export default function CounterpartiesRedesign() {
       const safeAccts = Array.isArray(acctList) ? acctList : []
       const safeTxs = Array.isArray(txList) ? txList : []
       const settingsKey = counterpartyOverridesKey(activeProfileId())
-      const parsedOverrides = parseCounterpartyOverrides(
-        (settingsObj as Record<string, unknown>)[settingsKey]
-      )
+      // The groups people were given, as they were when the settings could not be read.
+      const parsedOverrides =
+        settingsObj === null
+          ? overrides()
+          : parseCounterpartyOverrides((settingsObj as Record<string, unknown>)[settingsKey])
 
       // If the default 90-day window has no named counterparties, automatically check All time
       // so sparse or historical profiles never appear empty on first open.
@@ -192,6 +197,7 @@ export default function CounterpartiesRedesign() {
             setAccounts(safeAccts)
             setOverrides(parsedOverrides)
             setTransactions(allTxs)
+            setEntriesRead(true)
             setPeriod('all')
             return
           }
@@ -202,6 +208,7 @@ export default function CounterpartiesRedesign() {
       setAccounts(safeAccts)
       setOverrides(parsedOverrides)
       setTransactions(safeTxs)
+      setEntriesRead(true)
     } catch (err) {
       if (seq !== loadSeq) return
       setLoadError(plainMessage(err, "Couldn't load counterparties. Try again."))
@@ -227,19 +234,6 @@ export default function CounterpartiesRedesign() {
     () => {
       void loadData(period(), !userChosePeriod())
     }
-  )
-
-  // Reset user period selection when switching profiles so auto-fallback works on the new profile.
-  createEffect(
-    on(
-      () => state.profileVersion,
-      () => {
-        setUserChosePeriod(false)
-        setPeriod('90d')
-        setDrawerEntityName(null)
-      },
-      { defer: true }
-    )
   )
 
   const handlePeriodChange = (next: CounterpartyPeriod) => {
@@ -334,16 +328,30 @@ export default function CounterpartiesRedesign() {
     return allEntities().find((e) => e.name === name) ?? null
   })
 
-  const persistOverrides = async (next: CounterpartyOverridesMap) => {
+  /**
+   * The groups are one record, saved whole. The change is made to the record as it is stored now,
+   * not to the copy on screen: that one is empty after a read that failed, and does not know what
+   * another tab has saved since. When the record cannot be read, nothing is written.
+   */
+  const persistOverrides = async (
+    change: (stored: CounterpartyOverridesMap) => CounterpartyOverridesMap
+  ) => {
     if (activeIsReadOnly()) return
+    const profileId = activeProfileId()
+    const show = (groups: CounterpartyOverridesMap) => {
+      if (activeProfileId() === profileId) setOverrides(groups)
+    }
     const prev = overrides()
-    setOverrides(next)
+    show(change(prev))
     setSavingGroup(true)
     try {
-      const key = counterpartyOverridesKey(activeProfileId())
+      const key = counterpartyOverridesKey(profileId)
+      const settings = (await api.getSettings()) as Record<string, unknown>
+      const next = change(parseCounterpartyOverrides(settings[key]))
       await api.updateSetting(key, JSON.stringify(next))
+      show(next)
     } catch {
-      setOverrides(prev)
+      show(prev)
       showToast("Couldn't save counterparty group.", 'error')
     } finally {
       setSavingGroup(false)
@@ -353,19 +361,18 @@ export default function CounterpartiesRedesign() {
   const handleAssignGroup = (group: CounterpartyOverride) => {
     const entity = selectedEntity()
     if (!entity || activeIsReadOnly()) return
-    const next = { ...overrides(), [entity.name]: group }
-    void persistOverrides(next)
+    void persistOverrides((stored) => ({ ...stored, [entity.name]: group }))
   }
 
   const handleResetGroup = () => {
     const entity = selectedEntity()
     if (!entity || activeIsReadOnly()) return
-    const next: CounterpartyOverridesMap = {}
     const targetLower = entity.name.toLowerCase()
-    for (const [key, val] of Object.entries(overrides())) {
-      if (key.toLowerCase() !== targetLower) next[key] = val
-    }
-    void persistOverrides(next)
+    void persistOverrides((stored) =>
+      Object.fromEntries(
+        Object.entries(stored).filter(([name]) => name.toLowerCase() !== targetLower)
+      )
+    )
   }
 
   const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
@@ -756,7 +763,7 @@ export default function CounterpartiesRedesign() {
         role="tabpanel"
         aria-labelledby={`cp-tab-${view()}`}
         data-tour="counterparties-content"
-        data-tour-empty={!loading() && allEntities().length === 0 ? 'true' : undefined}
+        data-tour-empty={entriesRead() && allEntities().length === 0 ? 'true' : undefined}
       >
         <Show
           when={!loading() || allEntities().length > 0}
@@ -771,31 +778,33 @@ export default function CounterpartiesRedesign() {
           <Show
             when={allEntities().length > 0}
             fallback={
-              <section class={`${shell.card} ${shell.emptyCard}`} data-test-id="cp-empty-state">
-                <h2 class={shell.emptyTitle}>No counterparty activity in this period</h2>
-                <p class={shell.emptyCopy}>
-                  Transactions with a beneficiary or payor field appear here, grouped into people,
-                  organizations, and shops.
-                </p>
-                <div class={styles.emptyActions}>
-                  <Show when={period() !== 'all'}>
-                    <button
-                      type="button"
-                      class={shell.btnSecondary}
-                      data-test-id="cp-switch-all-time"
-                      data-read-only-ok=""
-                      onClick={() => {
-                        handlePeriodChange('all')
-                      }}
-                    >
-                      Show all time
-                    </button>
-                  </Show>
-                  <a href="#transactions" class={shell.btnSecondary}>
-                    Open transactions
-                  </a>
-                </div>
-              </section>
+              <Show when={entriesRead()}>
+                <section class={`${shell.card} ${shell.emptyCard}`} data-test-id="cp-empty-state">
+                  <h2 class={shell.emptyTitle}>No counterparty activity in this period</h2>
+                  <p class={shell.emptyCopy}>
+                    Transactions with a beneficiary or payor field appear here, grouped into people,
+                    organizations, and shops.
+                  </p>
+                  <div class={styles.emptyActions}>
+                    <Show when={period() !== 'all'}>
+                      <button
+                        type="button"
+                        class={shell.btnSecondary}
+                        data-test-id="cp-switch-all-time"
+                        data-read-only-ok=""
+                        onClick={() => {
+                          handlePeriodChange('all')
+                        }}
+                      >
+                        Show all time
+                      </button>
+                    </Show>
+                    <a href="#transactions" class={shell.btnSecondary}>
+                      Open transactions
+                    </a>
+                  </div>
+                </section>
+              </Show>
             }
           >
             <div class={shell.pageGrid}>

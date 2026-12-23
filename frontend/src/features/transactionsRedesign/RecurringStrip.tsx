@@ -7,6 +7,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { RECURRING_FREQUENCIES, RECURRING_TYPES } from '../../../../shared/recurringSchema'
+import { Figure, FigureBar } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { Writable } from '../../components/WriteGate'
 import { api, errorStatus, formatCurrency, getLocalCurrency, toast } from '../../core/api'
@@ -20,8 +21,10 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createRecurringForm, ruleName } from '../recurringForm'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { ReadState } from '../../components/Figure'
 import type { Category, RecurringTransaction } from '../../types/models'
 
 const OPEN_KEY = 'recurringListOpen'
@@ -62,6 +65,8 @@ export interface RecurringStripProps {
 export default function RecurringStrip(props: RecurringStripProps) {
   const state = useAppState()
   const [items, setItems] = createSignal<RecurringTransaction[]>([])
+  /** Whether the list was read: "0 active" and "No recurring rules" wait for an answer. */
+  const [itemsRead, setItemsRead] = createSignal<ReadState>('waiting')
   const remembers = !headerAddsShown()
   const [expanded, setExpandedNow] = createSignal(remembers && readOpen())
   const [populating, setPopulating] = createSignal<ReadonlySet<number>>(new Set())
@@ -93,11 +98,13 @@ export default function RecurringStrip(props: RecurringStripProps) {
       itemsShown = asked
       itemsShownFor = scope
       setItems(data)
+      setItemsRead('ready')
     } catch {
       if (asked < itemsShown || itemsShownFor === scope) return
       itemsShown = asked
       itemsShownFor = scope
       setItems([])
+      setItemsRead('failed')
     }
   }
 
@@ -196,14 +203,33 @@ export default function RecurringStrip(props: RecurringStripProps) {
           </svg>
           <h2 class={styles.recurringHeading}>Recurring Transactions</h2>
         </button>
-        <span class={styles.recurringMeta}>{summaryMeta()}</span>
+        <span class={styles.recurringMeta}>
+          <Figure state={itemsRead()} chars={8}>
+            {summaryMeta()}
+          </Figure>
+        </span>
       </div>
 
       <Show when={expanded()}>
         <div class={styles.recurringBody}>
           <Show
             when={items().length > 0}
-            fallback={<div class={styles.recurringEmpty}>No recurring rules set up yet.</div>}
+            fallback={
+              <div class={styles.recurringEmpty}>
+                <Show
+                  when={itemsRead() !== 'failed'}
+                  fallback={
+                    <DidNotLoad testId="recurring" onRetry={() => void loadItems()}>
+                      Your recurring rules didn't load.
+                    </DidNotLoad>
+                  }
+                >
+                  <Show when={itemsRead() === 'ready'} fallback={<FigureBar chars={28} />}>
+                    No recurring rules set up yet.
+                  </Show>
+                </Show>
+              </div>
+            }
           >
             <For each={items()}>
               {(item) => (

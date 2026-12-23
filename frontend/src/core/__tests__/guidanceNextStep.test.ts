@@ -332,6 +332,24 @@ describe('once a year is on file', () => {
     )
   })
 
+  it('reads the portfolio again when it did not load, instead of counting it as nothing', () => {
+    const unread = facts({ holdingsKnown: false, liquid: 12000, cushionMonths: 6 })
+    expect(step(unread)).toMatchObject({
+      id: 'two-years',
+      title: 'Reload your portfolio',
+      why: "It didn't load, so this check is waiting.",
+      action: { kind: 'reload', label: 'Reload' },
+      meter: null,
+      then: null,
+    })
+    // Short on own income, and what might be invested to cover it is not known.
+    expect(step(facts({ ownIncome: 2000, spending: 2500, holdingsKnown: false }))).toMatchObject({
+      id: 'own-income',
+      title: 'Reload your portfolio',
+      why: "It didn't load, so the income check is waiting.",
+    })
+  })
+
   it('asks the free-money question for its region, and only while the gate is open', () => {
     const de = facts({ region: 'DE' })
     expect(step(de)).toMatchObject({
@@ -341,7 +359,7 @@ describe('once a year is on file', () => {
       action: { kind: 'question', question: 'free-money' },
       fine: null,
     })
-    expect(step(de).why).toContain('Entgeltumwandlung')
+    expect(step(de).why).toContain('salary conversion')
     expect(step(de, { freeMoney: false }).id).toBe('solid-cushion')
     expect(step(facts({ region: 'US' })).title).toBe('Check your employer retirement match')
     expect(step(facts({ region: 'HR' })).title).toBe('Check the 3rd pillar pension bonus')

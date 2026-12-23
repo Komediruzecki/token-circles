@@ -43,7 +43,15 @@ import {
   wordsRefusal,
 } from '../../../shared/payeeWords'
 import { createdRow } from '../core/afterLostAnswer'
-import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
+import {
+  apiGet,
+  apiPost,
+  apiPut,
+  formatCurrency,
+  getLocalCurrency,
+  listRows,
+  showToast,
+} from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { moneyAccounts } from '../core/moneyAccounts'
@@ -376,11 +384,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
 
   const money = (n: number, currency?: string | null) => {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: currency || getLocalCurrency(),
-        maximumFractionDigits: 2,
-      }).format(n)
+      return formatCurrency(n, currency || getLocalCurrency())
     } catch {
       return n.toFixed(2)
     }

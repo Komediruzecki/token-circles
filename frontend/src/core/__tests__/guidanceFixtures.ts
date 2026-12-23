@@ -40,6 +40,7 @@ export const BASE_FACTS: GuidanceFacts = {
   invested: 0,
   debts: [],
   accountsKnown: true,
+  holdingsKnown: true,
   principalRepaid: 0,
   savings: { rate: 16.7, cash: 16.7, withPrincipal: 16.7 },
   withdrawalRatePct: 4,

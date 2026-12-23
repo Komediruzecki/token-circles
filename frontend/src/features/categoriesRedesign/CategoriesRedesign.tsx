@@ -38,6 +38,7 @@ import {
 } from '../../../../shared/guidance/kinds'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import ConfirmButton from '../../components/ConfirmButton'
+import { FigureLine } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import IconPicker from '../../components/IconPicker'
@@ -54,6 +55,7 @@ import {
   showToast,
 } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { profileReadScope } from '../../core/apiProfileScope'
 import { setPage, useAppState } from '../../core/appStore'
 import { CATEGORY_PALETTE } from '../../core/brandPalette'
 import { entityVersion } from '../../core/dataVersions'
@@ -66,6 +68,7 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { toYYYYMM } from '../../utils/period'
@@ -175,9 +178,8 @@ export default function CategoriesRedesign() {
   const state = useAppState()
   const { period } = usePeriod()
   // `#categories?view=remembered` opens on the Remembered tab.
-  const [view, setView] = createSignal<CategoryView>(
-    takeHashParam('categories', 'view') === 'remembered' ? 'remembered' : 'categories'
-  )
+  const [view, setView] = createViewChoice<CategoryView>('categories.view', 'categories')
+  if (takeHashParam('categories', 'view') === 'remembered') setView('remembered')
   // The Categories tour points at the list and its buttons: it brings the Categories view back,
   // as Budgets brings back its allocations.
   createEffect(() => {
@@ -197,7 +199,15 @@ export default function CategoriesRedesign() {
   >({})
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
-  const [filterType, setFilterType] = createSignal<CategoryFilter>('expense')
+  /** Whether the categories were read once: a tab's count is left out until it is known. */
+  const [categoriesRead, setCategoriesRead] = createSignal(false)
+  /**
+   * What the limits on screen were read for (the profiles and the month), or null. A read that
+   * failed is no "0 with monthly limits", and no "Set budget" on a category that has one.
+   */
+  const [budgetsReadFor, setBudgetsReadFor] = createSignal<string | null>(null)
+  const budgetsRead = () => budgetsReadFor() !== null
+  const [filterType, setFilterType] = createViewChoice<CategoryFilter>('categories.type', 'expense')
   const [searchQuery, setSearchQuery] = createSignal('')
 
   const [showModal, setShowModal] = createSignal(false)
@@ -210,6 +220,7 @@ export default function CategoriesRedesign() {
 
   const loadData = async () => {
     const seq = ++loadSeq
+    const scope = `${profileReadScope()}|${month()}`
     setLoadError(null)
     try {
       const [allRes, budgetsRes] = await Promise.all([
@@ -220,7 +231,11 @@ export default function CategoriesRedesign() {
       ])
       if (seq !== loadSeq) return
       setCategories(Array.isArray(allRes) ? allRes : [])
+      setCategoriesRead(true)
 
+      // A refresh that fails keeps the limits it was meant to refresh.
+      if (budgetsRes === null && budgetsReadFor() === scope) return
+      setBudgetsReadFor(budgetsRes === null ? null : scope)
       const rawList = (budgetsRes?.allocations || budgetsRes?.categories || []) as Array<
         ZeroBasedAllocation & { allocated?: number; amount?: number; spent?: number }
       >
@@ -497,7 +512,8 @@ export default function CategoriesRedesign() {
                         handleTabKeyDown(e, index())
                       }}
                     >
-                      {item.label} ({tabCount(item.id)})
+                      {item.label}
+                      {categoriesRead() ? ` (${tabCount(item.id)})` : ''}
                     </button>
                   )
                 }}
@@ -664,7 +680,9 @@ export default function CategoriesRedesign() {
                   <span class={shell.kpiLabel}>Expense</span>
                   <span class={shell.kpiValue}>{expenseCategories().length}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    {budgetedExpenseCount()} with monthly limits
+                    <FigureLine state={budgetsRead() ? 'ready' : 'waiting'}>
+                      {budgetedExpenseCount()} with monthly limits
+                    </FigureLine>
                   </span>
                 </div>
                 <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
@@ -813,19 +831,21 @@ export default function CategoriesRedesign() {
                                   <Show
                                     when={hasBudget()}
                                     fallback={
-                                      <Writable profileId={cat.profile_id}>
-                                        <button
-                                          type="button"
-                                          class={`${styles.budgetActionBtn} ${styles.setCta}`}
-                                          data-test-id={`category-set-budget-${cat.id}`}
-                                          aria-label={`Set budget for ${cat.name}`}
-                                          onClick={() => {
-                                            jumpToBudget(cat.id)
-                                          }}
-                                        >
-                                          Set budget
-                                        </button>
-                                      </Writable>
+                                      <Show when={budgetsRead()}>
+                                        <Writable profileId={cat.profile_id}>
+                                          <button
+                                            type="button"
+                                            class={`${styles.budgetActionBtn} ${styles.setCta}`}
+                                            data-test-id={`category-set-budget-${cat.id}`}
+                                            aria-label={`Set budget for ${cat.name}`}
+                                            onClick={() => {
+                                              jumpToBudget(cat.id)
+                                            }}
+                                          >
+                                            Set budget
+                                          </button>
+                                        </Writable>
+                                      </Show>
                                     }
                                   >
                                     <button

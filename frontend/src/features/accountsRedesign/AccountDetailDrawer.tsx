@@ -8,7 +8,7 @@
  * opening: shared/balanceAnchors.ts worksBackFrom) says how its balance before that check is
  * worked out, with Add opening balance, which opens the Balance check on its opening form.
  */
-import { createMemo, createResource, For, Show } from 'solid-js'
+import { createMemo, createResource, For, Match, Show, Switch } from 'solid-js'
 import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { checkDayLabel } from '../../../../shared/balanceAnchors'
@@ -31,11 +31,13 @@ import { activeIsReadOnly } from '../../core/profileAccess'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { WaitingRows } from '../WaitingRows'
 import { wholeMoney } from './AccountCircles'
 import styles from './AccountsRedesign.module.css'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { ReadState } from '../../components/Figure'
 import type { Transaction } from '../../types/models'
 
 export interface RedesignedAccount {
@@ -119,7 +121,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
   })
 
   // Lazily fetch up to 15 transactions for this account when the global recent window holds fewer.
-  const [accountTxResource] = createResource(
+  const [accountTxResource, { refetch: readAgain }] = createResource(
     () =>
       preloaded().length < MAX_RECENT_TX
         ? `${props.account.id}|${entityVersion('transactions')}`
@@ -144,6 +146,13 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
     }
     return preloaded()
   })
+
+  /** The list's read. The recent window can hold the whole list: then nothing is asked. */
+  const listRead = (): ReadState => {
+    if (accountTxResource.state === 'unresolved' || answered(accountTxResource)) return 'ready'
+    return accountTxResource.loading ? 'waiting' : 'failed'
+  }
+  let allEntries: HTMLAnchorElement | undefined
 
   const isActiveProfileAccount = () => props.account.profile_id === activeProfileId()
 
@@ -394,6 +403,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
             <div class={styles.drawerSectionHead}>
               <span class={styles.drawerSectionLabel}>Recent transactions</span>
               <a
+                ref={allEntries}
                 href={buildTransactionFilterHash({ accountId: props.account.id })}
                 class={styles.allEntriesLink}
                 data-test-id="activity-view-all"
@@ -421,9 +431,28 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
             <Show
               when={recentTransactions().length > 0}
               fallback={
-                <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
-                  No transactions recorded on this account yet.
-                </p>
+                <Switch
+                  fallback={
+                    <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
+                      No transactions recorded on this account yet.
+                    </p>
+                  }
+                >
+                  <Match when={listRead() === 'waiting'}>
+                    <p class={styles.drawerEmptyCopy} data-test-id="drawer-transactions-loading">
+                      Loading transactions...
+                    </p>
+                  </Match>
+                  <Match when={listRead() === 'failed'}>
+                    <DidNotLoad
+                      testId="drawer-transactions"
+                      onRetry={() => void readAgain()}
+                      focusTarget={() => allEntries}
+                    >
+                      This account's transactions didn't load.
+                    </DidNotLoad>
+                  </Match>
+                </Switch>
               }
             >
               <div class={styles.drawerTxList} data-test-id="activity-list">

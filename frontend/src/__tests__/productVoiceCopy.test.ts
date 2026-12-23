@@ -2,10 +2,9 @@
  * The copy on redesigned pages keeps to the owner's product voice (plan 05 of the brand redesign):
  * none of the banned mood and sales words, and no em dash, in anything a person can read.
  *
- * It reads each file's JSX text, string literals and template literal text through the TypeScript
- * parser, so comments and code are never mistaken for copy, and a sentence built in a helper such
- * as `loanCopy.ts` is read just as a heading in a component is. A literal use, such as unlocking a
- * device, goes in ALLOWED with the file and the exact text, not by loosening a pattern.
+ * It reads each file through `shownText`, so a sentence built in a helper such as `loanCopy.ts` is
+ * read just as a heading in a component is. A literal use, such as unlocking a device, goes in
+ * ALLOWED with the file and the exact text, not by loosening a pattern.
  *
  * It covers the pages redesigned so far and widens as more are: add a page's files to SCOPE when
  * its copy has been through the pass.
@@ -14,8 +13,8 @@
    not supplied by anything outside this file. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { shownText } from './shownText'
 
 const SRC = resolve(__dirname, '..')
 
@@ -41,6 +40,9 @@ const SCOPE = [
   'features/carCosts',
   'features/TransferReviews.tsx',
   'features/people',
+  'features/whereItWent',
+  'features/publicCards',
+  'features/inTheJar',
   'components/charts',
 ]
 
@@ -80,40 +82,9 @@ function sourceFiles(path: string, found: string[] = []): string[] {
   return found
 }
 
-/** Every piece of text in a file a person could read: JSX text, string and template literals. */
-function copyIn(fileName: string, source: string): string[] {
-  const file = ts.createSourceFile(
-    fileName,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  )
-  const found: string[] = []
-  const visit = (node: ts.Node) => {
-    // A module path is not copy.
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return
-    if (ts.isJsxText(node)) {
-      const text = node.text.trim()
-      if (text) found.push(text)
-    } else if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
-      if (node.text.trim()) found.push(node.text)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return found
-}
-
 const files = SCOPE.flatMap((path) => sourceFiles(path))
 const copy = files.flatMap((full) =>
-  copyIn(full, readFileSync(full, 'utf8')).map((text) => ({ file: relative(SRC, full), text }))
+  shownText(full, readFileSync(full, 'utf8')).map((text) => ({ file: relative(SRC, full), text }))
 )
 
 describe('product voice on redesigned pages', () => {

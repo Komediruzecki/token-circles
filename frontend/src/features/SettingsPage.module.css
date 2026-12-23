@@ -504,7 +504,8 @@
   flex: 0 0 auto;
 }
 
-/* A profile's box and name in Household: as tall as the buttons beside it on a phone. */
+/* A profile's box and name in Household: as tall as the buttons beside it on a phone, and with a
+   finger on a tablet, where those buttons are 44 px too. */
 .household-pick {
   display: flex;
   align-items: center;
@@ -516,7 +517,7 @@
   cursor: default;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .household-pick {
     min-height: 44px;
   }

@@ -14,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
 // The base currency is read for real: the currency tests set it through localStorage.
 vi.mock('../../core/api', async (importOriginal) => ({
   ...apiMocks,
+  formatCurrency: (await importOriginal<Record<string, unknown>>()).formatCurrency,
   getLocalCurrency: (await importOriginal<Record<string, unknown>>()).getLocalCurrency,
 }))
 

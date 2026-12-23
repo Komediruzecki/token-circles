@@ -275,9 +275,6 @@ export default function PeoplePage() {
     }
   }
 
-  // Another profile, other people: the open row closes before the list loads, so a person id from
-  // the last profile is never read in this one.
-  let prevProfileVersion = state.profileVersion
   refetchOnActive(
     'people',
     () =>
@@ -288,11 +285,6 @@ export default function PeoplePage() {
         entityVersion('categories'),
       ] as const,
     () => {
-      if (state.profileVersion !== prevProfileVersion) {
-        prevProfileVersion = state.profileVersion
-        setOpenId(null)
-        setPendingReveal(null)
-      }
       void loadView()
     }
   )
@@ -1455,33 +1447,36 @@ export default function PeoplePage() {
           <Show
             when={hasAnything()}
             fallback={
-              <section
-                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
-                data-test-id="people-empty"
-              >
-                <h2 class={shell.emptyTitle}>Nobody owes anybody yet</h2>
-                <p class={shell.emptyCopy}>
-                  Add the people you lend money to or borrow from. Each loan and repayment stays out
-                  of your spending and budgets.
-                </p>
-                <div class={styles.actionRow}>
-                  <Writable>
-                    <button
-                      type="button"
-                      class={shell.btnPrimary}
-                      data-test-id="people-empty-add-btn"
-                      onClick={() => {
-                        openAddPersonModal()
-                      }}
-                    >
-                      Add person
-                    </button>
-                  </Writable>
-                  <a href="#categories" class={shell.btnSecondary}>
-                    Review categories
-                  </a>
-                </div>
-              </section>
+              // Only an answer says there is nobody: a failed read has its banner above.
+              <Show when={summary()}>
+                <section
+                  class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                  data-test-id="people-empty"
+                >
+                  <h2 class={shell.emptyTitle}>Nobody owes anybody yet</h2>
+                  <p class={shell.emptyCopy}>
+                    Add the people you lend money to or borrow from. Each loan and repayment stays
+                    out of your spending and budgets.
+                  </p>
+                  <div class={styles.actionRow}>
+                    <Writable>
+                      <button
+                        type="button"
+                        class={shell.btnPrimary}
+                        data-test-id="people-empty-add-btn"
+                        onClick={() => {
+                          openAddPersonModal()
+                        }}
+                      >
+                        Add person
+                      </button>
+                    </Writable>
+                    <a href="#categories" class={shell.btnSecondary}>
+                      Review categories
+                    </a>
+                  </div>
+                </section>
+              </Show>
             }
           >
             <Show when={openPeople().length > 0 || unnamedCount() > 0}>

@@ -146,11 +146,8 @@ const averageText = (value: number): string => value.toFixed(1);
 /** "August 2026" for "2026-08-31". */
 const monthYear = (date: string): string => `${monthName(date.slice(0, 7))} ${date.slice(0, 4)}`;
 
-/** The publisher as a card cites it: "DZS", not "DZS (Croatian Bureau of Statistics)". */
-function publisherOf(sourceId: string): string {
-  const publisher = sourceFor(sourceId)?.publisher ?? '';
-  return publisher.replace(/\s*\(.*\)$/, '');
-}
+/** The publisher as a card cites it. */
+const publisherOf = (sourceId: string): string => sourceFor(sourceId)?.publisher ?? '';
 
 /** The sources behind a card, without repeats, in the order given. */
 function sourcesOf(ids: readonly string[]): CardSource[] {

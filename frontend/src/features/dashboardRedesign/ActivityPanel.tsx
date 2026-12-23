@@ -1,14 +1,17 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, Match, onMount, Show, Switch } from 'solid-js'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import { badgesRead, refreshAchievements } from '../../core/achievementsStore'
 import { toast } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import { resolveSettingsRequest, setSettingsTab } from '../../core/settingsStore'
 import MissedPaymentPrompt from '../billsRedesign/MissedPayment'
 import BrandGlyph from '../BrandGlyph'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './ActivityPanel.module.css'
 import {
+  activityRead,
   dismissActivityItem,
   dismissedBadgeCount,
   getActivityItems,
@@ -143,6 +146,20 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       .map((item) => item.id)
   )
   const removedBadges = () => dismissedBadgeCount()
+
+  let filters: HTMLDivElement | undefined
+  const didNotLoad = (said: string) => (
+    <DidNotLoad
+      testId="activity"
+      focusTarget={() => filters?.querySelector<HTMLElement>('[aria-pressed="true"]')}
+      onRetry={() => {
+        void refreshActivityFeeds()
+        if (badgesRead() === 'failed') refreshAchievements().catch(() => undefined)
+      }}
+    >
+      {said}
+    </DidNotLoad>
+  )
 
   const navigateToItem = (item: ActivityItem) => {
     markActivityRead(item.id)
@@ -315,13 +332,26 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       <Show
         when={filteredItems().length > 0}
         fallback={
-          <div class={styles.emptyState} data-test-id="activity-empty">
-            <p class={styles.emptyTitle}>All clear here.</p>
-            <p class={styles.emptyText}>
-              Earned badges stay in Activity until you remove them. Upcoming bills, budget alerts,
-              and finished imports appear here as they happen.
-            </p>
-          </div>
+          <Switch
+            fallback={
+              <div class={styles.emptyState} data-test-id="activity-empty">
+                <p class={styles.emptyTitle}>All clear here.</p>
+                <p class={styles.emptyText}>
+                  Earned badges stay in Activity until you remove them. Upcoming bills, budget
+                  alerts, and finished imports appear here as they happen.
+                </p>
+              </div>
+            }
+          >
+            <Match when={activityRead() === 'waiting'}>
+              <div class={styles.emptyState} role="status" data-test-id="activity-loading">
+                <p class={styles.emptyText}>Loading your activity...</p>
+              </div>
+            </Match>
+            <Match when={activityRead() === 'failed'}>
+              {didNotLoad("Your activity didn't load.")}
+            </Match>
+          </Switch>
         }
       >
         <div class={styles.sections}>
@@ -440,6 +470,10 @@ export default function ActivityPanel(props: ActivityPanelProps) {
                 <For each={systemItems()}>{(item) => renderRow(item)}</For>
               </div>
             </div>
+          </Show>
+
+          <Show when={activityRead() === 'failed'}>
+            {didNotLoad("Some of your activity didn't load.")}
           </Show>
         </div>
       </Show>

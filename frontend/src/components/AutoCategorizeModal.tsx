@@ -21,7 +21,7 @@
  */
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
-import { api, getLocalCurrency, toast } from '../core/api'
+import { api, formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { asOneWrite } from '../core/dataVersions'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
@@ -151,11 +151,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     if (tx.amount === undefined || tx.amount === null) return null
     let formatted: string
     try {
-      formatted = new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: tx.currency || getLocalCurrency(),
-        maximumFractionDigits: 2,
-      }).format(Math.abs(tx.amount))
+      formatted = formatCurrency(Math.abs(tx.amount), tx.currency || getLocalCurrency())
     } catch {
       formatted = Math.abs(tx.amount).toFixed(2)
     }

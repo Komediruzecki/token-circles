@@ -580,6 +580,23 @@
 /* =====================================================================
    Responsive Breakpoints
    ===================================================================== */
+/* From 769 to 1279 px, with larger text, a holding's name and its class go under the ticker when
+   they don't fit beside it, and the class wraps before its share: the share is a figure, never cut.
+   At 100% they fit beside it, as they did. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .holdingsTable .holdingCell {
+    flex-wrap: wrap;
+  }
+
+  .holdingsTable .holdingNameWrap {
+    flex: 1 1 8ch;
+  }
+
+  .holdingsTable .holdingMeta {
+    white-space: normal;
+  }
+}
+
 @media (max-width: 1120px) {
   /* 1 / -1, not span 12: on a phone the grid is one column, and a span would add eleven. */
   .portfolioSplitGrid > :global(*) {
@@ -703,5 +720,18 @@
   .miniSeg,
   .sheet {
     forced-color-adjust: auto;
+  }
+}
+
+/* On a tablet with a finger the drawer's close button takes 44 px across too. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .drawerClose {
+    position: relative;
+  }
+
+  .drawerClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
   }
 }

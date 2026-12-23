@@ -3,8 +3,10 @@
  */
 import { Show } from 'solid-js'
 import BillingPlans from '../../components/BillingPlans'
+import { Figure } from '../../components/Figure'
 import { ResendVerification } from '../../components/ResendVerification'
 import TokenOrbitLink from '../../components/TokenOrbitLink'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import styles from '../SettingsPage.module.css'
 import { CardHead, IconBilling, SubviewHead } from './settingsUi'
 import type { SettingsState } from './settingsState'
@@ -13,6 +15,9 @@ export function BillingView(props: { state: SettingsState }) {
   const {
     billing,
     billingStatusLine,
+    billingConfirming,
+    billingRead,
+    loadBilling,
     canManageBilling,
     billingBusyKey,
     choosePlan,
@@ -24,11 +29,24 @@ export function BillingView(props: { state: SettingsState }) {
       <SubviewHead section="Account" title="Plan & billing" onBack={closeView} />
       <div class={styles.card}>
         <CardHead icon={<IconBilling />} title="Your plan" />
-        <p
-          style={`margin: 0 0 ${canManageBilling() ? '10px' : '16px'}; font-size: 13px; color: ${billingStatusLine().color};`}
+        {/* Waiting on a checkout says so; anything else waits for the status read. */}
+        <Show
+          when={billingConfirming() || billingRead() !== 'failed'}
+          fallback={
+            <DidNotLoad testId="settings-billing" onRetry={() => void loadBilling()}>
+              Your plan didn't load.
+            </DidNotLoad>
+          }
         >
-          {billingStatusLine().text}
-        </p>
+          <p
+            style={`margin: 0 0 ${canManageBilling() ? '10px' : '16px'}; font-size: 13px; color: ${billingStatusLine().color};`}
+            data-test-id="settings-billing-status"
+          >
+            <Figure state={billingConfirming() ? 'ready' : billingRead()} chars={24}>
+              {billingStatusLine().text}
+            </Figure>
+          </p>
+        </Show>
         {/* The portal is where cancelling, switching plan and replacing a card all live,
             and until now the only way to it was a button on one card in the grid below —
             which competes with the Upgrade buttons beside it and is easy to read as one
@@ -73,6 +91,7 @@ export function BillingView(props: { state: SettingsState }) {
           configured={() => billing()?.configured ?? false}
           availablePlans={() => billing()?.availablePlans ?? []}
           comped={() => billing()?.status === 'comped'}
+          status={billingRead}
           currentInterval={() => billing()?.interval}
           upgradeBlockedReason={() =>
             billing()?.email_verification_required === true

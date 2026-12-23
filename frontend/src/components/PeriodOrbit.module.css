@@ -486,3 +486,17 @@
     height: 0;
   }
 }
+
+/* On a tablet with a finger the close button takes 44 px; the year arrows take theirs from the
+   rule above. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .close {
+    position: relative;
+  }
+
+  .close::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+}

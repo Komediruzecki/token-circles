@@ -15,6 +15,7 @@ import {
   ROOM_TO_CHOOSE_YEARS,
   SOLID_CUSHION_MONTHS,
   SORTED_SHARE,
+  unreadOf,
 } from './circles';
 import { catchAllShareLine, debtName, gapOf, rateText, shareOf } from './ledger';
 import { freeMoneyQuestion } from './questions';
@@ -56,6 +57,7 @@ export interface CheckRow {
 
 export const WAITING_ON_ANSWER = 'Waiting on your answer';
 export const WAITING_ON_ACCOUNTS = "Your accounts didn't load";
+export const WAITING_ON_PORTFOLIO = "Your portfolio didn't load";
 /** The averages count finished months, this month left out (review M10). */
 export const WAITING_ON_MONTHS = 'Known once 3 finished months are tracked';
 export const WAITING_ON_WORK_OPTIONAL = 'Asked once you reach Work optional';
@@ -122,8 +124,8 @@ function debtDetail(facts: GuidanceFacts, check: Check, here: boolean): string |
 }
 
 /**
- * What a check not known waits on: the accounts read again, an answer (the circle with the
- * own-number question asks it only once it is the current one), or three tracked months.
+ * What a check not known waits on: the accounts or the portfolio read again, an answer (the circle
+ * with the own-number question asks it only once it is the current one), or three tracked months.
  */
 function waitingOn(
   check: Check,
@@ -131,7 +133,9 @@ function waitingOn(
   current: CircleNumber | null
 ): string | null {
   if (stateOf(check) !== 'not-known') return null;
-  if (check.unknown === 'unread') return WAITING_ON_ACCOUNTS;
+  if (check.unknown === 'unread') {
+    return unreadOf(facts) === 'accounts' ? WAITING_ON_ACCOUNTS : WAITING_ON_PORTFOLIO;
+  }
   if (check.id === 'enough' && current !== 7) return WAITING_ON_WORK_OPTIONAL;
   if (ASKED.has(check.id)) return WAITING_ON_ANSWER;
   return facts.averaged ? null : WAITING_ON_MONTHS;
@@ -412,7 +416,10 @@ export function circleNumbers(
   const avg = (value: number | null) => (value === null ? unknown : money(value));
   const invested: NumberRow = {
     label: 'Invested',
-    value: money(facts.invested),
+    value:
+      facts.accountsKnown && facts.holdingsKnown
+        ? money(facts.invested)
+        : `Couldn't read your ${unreadOf(facts)}`,
     note:
       extra.holdings !== null && extra.holdings > 0
         ? 'Holdings at what you paid for them.'

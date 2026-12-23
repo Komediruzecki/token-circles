@@ -341,6 +341,17 @@
   outline-offset: 2px;
 }
 
+/* A list that couldn't be read: the line in its place, with Try again (DidNotLoad.tsx). */
+.didNotLoad {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 /* 12-column responsive layout grid */
 .pageGrid {
   display: grid;
@@ -885,6 +896,101 @@
   }
 }
 
+/* From 769 to 1279 px the strips flow as they do on a phone (the rules under max-width: 768px say
+   how): with larger text a cell whose figure doesn't fit beside its neighbours takes a row of its own
+   instead of ending in an ellipsis, and at 100% every cell lands where the grid had it. A cell is
+   the strip's share wide (--strip-across) and does not grow, so a strip with a cell less than its
+   columns leaves the same room empty as the grid. The first of each row has no margin on its left
+   and the last none on its right, the others -1 px and +1 px, so a cell that starts a row at 200%
+   sits 1 px under the strip's edge, where overflow hides its hairline. The cell that ends a row
+   takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
+   figure beside it needs a few pixels more, and the whole row when it wraps. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .kpiStrip,
+  .kpiFlow.kpiFlow {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .kpiStrip > *,
+  .kpiFlow.kpiFlow > * {
+    flex: 0 1 calc(100% / var(--strip-across, 1));
+    min-width: min-content;
+    margin-top: -1px;
+    margin-inline: -1px 1px;
+    border-top: 1px solid var(--border);
+  }
+
+  .cols3 {
+    --strip-across: 3;
+  }
+
+  .cols3 > :nth-child(3n + 1) {
+    margin-left: 0;
+  }
+
+  .cols3 > :nth-child(3n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .cols4 {
+    --strip-across: 2;
+  }
+
+  .cols4 > :nth-child(odd) {
+    margin-left: 0;
+  }
+
+  .cols4 > :nth-child(even) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .cols5 {
+    --strip-across: 3;
+  }
+
+  .cols5 > :nth-child(3n + 1) {
+    margin-left: 0;
+  }
+
+  .cols5 > :nth-child(3n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .cols4 {
+    --strip-across: 4;
+  }
+
+  .cols4 > :nth-child(4n + 1) {
+    margin-left: 0;
+  }
+
+  .cols4 > :nth-child(4n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .cols5 {
+    --strip-across: 5;
+  }
+
+  .cols5 > :nth-child(5n + 1) {
+    margin-left: 0;
+  }
+
+  .cols5 > :nth-child(5n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
 @media (max-width: 768px) {
   .headerSticky {
     top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px) + 8px);
@@ -1106,6 +1212,62 @@
   .ctrlSelect {
     font-size: 16px;
     min-height: 44px;
+  }
+}
+
+/* A tablet draws the computer's layout and is used with a finger: each control keeps its look and
+   takes a 44 px press around it, in an area that draws nothing. calc(50% - 22px) is negative while
+   the side is under 44 px and min() keeps a larger control's area its own size. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .ctrlBtn,
+  .btnPrimary,
+  .btnSecondary,
+  .modalClose,
+  .periodStep,
+  .periodLabelBtn {
+    position: relative;
+  }
+
+  .ctrlBtn::after,
+  .btnPrimary::after,
+  .btnSecondary::after,
+  .modalClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  /* The bar scrolls sideways and clips: 3 px more of it above and below, taken back by the margin,
+     lets a pill's press reach 44 px without moving anything. */
+  .tabPillsWrap {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+
+  .tabPill::after {
+    inset: min(-4px, calc(50% - 22px)) 0;
+  }
+
+  /* The month's arrows and its name: each 44 px tall, and the arrows 44 wide. An arrow stands above
+     the name (z-index), and the name's area starts where the arrow's ends. */
+  .periodStep {
+    z-index: 1;
+  }
+
+  .periodStep::after,
+  .periodLabelBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .periodStep + .periodLabelBtn::after,
+  .periodStep + .periodLabel::after {
+    left: 6px;
+  }
+
+  .periodLabelBtn:has(+ .periodStep)::after {
+    right: 6px;
   }
 }
 

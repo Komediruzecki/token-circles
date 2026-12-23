@@ -311,6 +311,11 @@
   color: var(--text-secondary);
 }
 
+/* The options' line, where an option's own text starts. */
+.failedState {
+  padding: 2px 8px;
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .trigger {
     min-height: 44px;

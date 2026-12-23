@@ -68,8 +68,15 @@ import {
   localEffects,
 } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
-import { datedBalanceDeltas, getDB, PEOPLE_STORE, REVIEWS_STORE, SOURCES_STORE } from '../idb'
-import { adapter, json, refuse } from './helpers'
+import {
+  datedBalanceDeltas,
+  getDB,
+  PEOPLE_STORE,
+  ProfileGoneError,
+  REVIEWS_STORE,
+  SOURCES_STORE,
+} from '../idb'
+import { json, refuse, writeProfileIdFromHeaders } from './helpers'
 import { localBankImportRules } from './importRules'
 import { recordStopsSoftly, rememberedRows } from './remembered'
 import { teachAfterImport } from './teach'
@@ -373,6 +380,8 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
  * changes a checked period, unless `confirm`.
  */
 export interface ReleaseHeld {
+  /** The profile the rows wait in. */
+  profileId: number
   sourceIds: number[]
   confirm: boolean
   /**
@@ -382,7 +391,15 @@ export interface ReleaseHeld {
   check?: 'keep' | 'move'
 }
 
-export async function importExecute(body: unknown, release?: ReleaseHeld): Promise<Response> {
+/**
+ * The rows go to the profile the request names (X-Profile-Id), as on the Worker: a saved sheet's
+ * Sync reads the sheet first, and the tab may have another profile open once it is read.
+ */
+export async function importExecute(
+  body: unknown,
+  headers?: HeadersInit,
+  release?: ReleaseHeld
+): Promise<Response> {
   try {
     const data = body as Record<string, unknown>
     const mapping = (data.mapping as Record<string, string>) || {}
@@ -419,7 +436,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       return obj
     })
 
-    const profileId = await adapter.getCurrentProfileId()
+    const profileId = release?.profileId ?? (await writeProfileIdFromHeaders(headers))
     const db = await getDB()
     const categories = await db.getAllFromIndex('categories', 'by_profile', profileId)
     const existingPeople = (await db.getAllFromIndex(
@@ -1508,6 +1525,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       created_people: newlyCreatedPeople,
     })
   } catch (err) {
+    // The router answers it as the Worker does (403).
+    if (err instanceof ProfileGoneError) throw err
     return json({ error: (err as Error).message }, 500)
   }
 }

@@ -11,6 +11,7 @@ import { invalidateEntity, invalidateForRequest } from '../dataVersions'
 import {
   __resetGuidanceForTest,
   holdingsOf,
+  readInputsAgain,
   takeAnswers,
   useGuidance,
   withdrawalRateIn,
@@ -27,6 +28,7 @@ const net = vi.hoisted(() => ({
   settingsReads: 0,
   holdingsReads: 0,
   failSettings: false,
+  failHoldings: false,
   settingsGate: null as null | Promise<void>,
 }))
 
@@ -65,6 +67,7 @@ vi.mock('../api', async (importOriginal) => ({
   apiHouseholdGet: async (url: string) => {
     if (url === '/api/portfolio/holdings') {
       net.holdingsReads++
+      if (net.failHoldings) throw new Error('offline')
       return net.holdings
     }
     throw new Error(`unexpected GET ${url}`)
@@ -144,6 +147,7 @@ beforeEach(() => {
   net.holdings = []
   net.settingsReads = 0
   net.holdingsReads = 0
+  net.failHoldings = false
   net.failSettings = false
   net.settingsGate = null
   counted.facts = 0
@@ -498,6 +502,32 @@ describe('what is not known', () => {
     expect(view()!.facts.accountsKnown).toBe(false)
     const cushion = view()!.placement.circles[2].checks.find((c) => c.id === 'first-cushion')!
     expect(cushion).toMatchObject({ met: null, unknown: 'unread' })
+  })
+
+  it('reads a portfolio that did not load as not known, and keeps one read before', async () => {
+    net.failHoldings = true
+    setPage('progress')
+    mount('progress')
+    store.set!(snap(1))
+    await vi.waitFor(() => {
+      expect(view()).not.toBeNull()
+    })
+    expect(view()!.facts.holdingsKnown).toBe(false)
+
+    // Reload reads it again, and it is in.
+    net.failHoldings = false
+    net.holdings = [{ profile_id: 1, marketValue: 8000 }]
+    await readInputsAgain()
+    await vi.waitFor(() => {
+      expect(view()!.facts).toMatchObject({ holdingsKnown: true, invested: 8000 })
+    })
+
+    // A later read that fails takes nothing away.
+    net.failHoldings = true
+    invalidateEntity('portfolio')
+    await readInputsAgain()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(view()!.facts).toMatchObject({ holdingsKnown: true, invested: 8000 })
   })
 })
 

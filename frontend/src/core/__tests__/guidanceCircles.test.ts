@@ -38,6 +38,7 @@ const outer: GuidanceFacts = {
   invested: 900000,
   debts: [],
   accountsKnown: true,
+  holdingsKnown: true,
   principalRepaid: 0,
   savings: { rate: 50, cash: 50, withPrincipal: 50 },
   withdrawalRatePct: 4,
@@ -581,6 +582,20 @@ describe('what is not known', () => {
       })
       expect(placed(answer).provisional, String(answer)).toBe(false)
     }
+  })
+
+  it('reads what is invested without the portfolio as unknown below its target, and as met above it', () => {
+    // The accounts were read: only the checks that count investments wait.
+    const short = placeCircle(
+      facts({ holdingsKnown: false, invested: 60000, enoughPerYear: 80000 })
+    )
+    expect(check(short, 5, 'two-years')).toMatchObject({ met: null, unknown: 'unread' })
+    expect(check(short, 6, 'work-optional')).toMatchObject({ met: null, unknown: 'unread' })
+    expect(check(short, 7, 'enough')).toMatchObject({ met: null, unknown: 'unread' })
+    expect(check(short, 3, 'first-cushion')).toMatchObject({ met: true, unknown: null })
+    expect(check(short, 4, 'no-expensive-debt')).toMatchObject({ met: true, unknown: null })
+    const plenty = placeCircle(facts({ holdingsKnown: false, invested: 2000000 }))
+    expect(check(plenty, 6, 'work-optional')).toMatchObject({ met: true, unknown: null })
   })
 
   it('reads a figure without the accounts as unknown below its target, and as met above it', () => {

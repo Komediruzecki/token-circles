@@ -13,7 +13,7 @@ import {
   removeSourcesOfImport,
   SOURCES_STORE,
 } from '../idb'
-import { adapter, idParam, json } from './helpers'
+import { adapter, idParam, json, writeProfileIdFromHeaders } from './helpers'
 import { separateJoinsOfImport } from './joinedLines'
 import { undoLinksOfImport } from './transferReviews'
 
@@ -30,13 +30,13 @@ export async function importLogsList(): Promise<Response> {
   return json(all.slice(0, 50).map((row) => ({ bank_formats: null, ...row })))
 }
 
-export async function importLogsCreate(body: unknown): Promise<Response> {
+export async function importLogsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   if (!body || typeof body !== 'object') return json({ error: 'Invalid import log' }, 400)
   const b = body as Record<string, unknown>
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0)
   const db = await getDB()
   const row = {
-    profile_id: await adapter.getCurrentProfileId(),
+    profile_id: await writeProfileIdFromHeaders(headers),
     import_id: typeof b.import_id === 'string' ? b.import_id.slice(0, 64) : null,
     source: typeof b.source === 'string' ? b.source.slice(0, 200) : '',
     imported: num(b.imported),
@@ -59,9 +59,12 @@ export async function importLogsCreate(body: unknown): Promise<Response> {
  * import_id can be undone (older imports predate batch stamping) — those delete 0 rows and
  * just clear the log entry. DELETE /api/import-logs/:id.
  */
-export async function importLogsDelete(params: Record<string, string>): Promise<Response> {
+export async function importLogsDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const db = await getDB()
-  const pid = await adapter.getCurrentProfileId()
+  const pid = await writeProfileIdFromHeaders(headers)
   const logId = idParam(params)
   const log = (await db.get('import_logs', logId)) as Record<string, unknown> | undefined
   if (!log || log.profile_id !== pid) return json({ error: 'Import not found' }, 404)
