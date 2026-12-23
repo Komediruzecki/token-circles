@@ -136,7 +136,8 @@ describe('typed numbers go through the one reader', () => {
 
   it('has no number field outside NumberField, and no decimal field that reads its own text', () => {
     expect(files.flatMap(({ file, source }) => findings(file, source))).toEqual([])
-  })
+    // Every source file is parsed here: longer than 5 seconds while every test file runs at once.
+  }, 30_000)
 
   it('reads no typed text with parseFloat, Number(text.trim()) or a comma made a point', () => {
     const found = Object.fromEntries(

@@ -3,6 +3,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BILL_MESSAGES } from '../../../../shared/billSchema'
 import { ApiError } from '../../core/apiError'
+import { showCurrency } from '../../core/shownCurrency'
 import { SubscriptionCatalogModal } from '../SubscriptionCatalogModal'
 
 const apiMocks = vi.hoisted(() => ({
@@ -265,6 +266,16 @@ describe('SubscriptionCatalogModal currency', () => {
     localStorage.setItem('localCurrency', 'CHF')
     const catalog = mountCatalog()
 
+    expect(catalog.price.previousElementSibling?.textContent).toBe('CHF')
+    expect(catalog.total().textContent).toMatch(/^1 selected · CHF\s13\.99\/mo$/)
+  })
+
+  it('reads the new base currency in what was picked before it changed', () => {
+    localStorage.setItem('localCurrency', 'GBP')
+    const catalog = mountCatalog()
+
+    showCurrency('CHF')
+    expect(catalog.price.isConnected).toBe(true)
     expect(catalog.price.previousElementSibling?.textContent).toBe('CHF')
     expect(catalog.total().textContent).toMatch(/^1 selected · CHF\s13\.99\/mo$/)
   })
