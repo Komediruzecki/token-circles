@@ -1,12 +1,12 @@
-/** One badge, its engraving large; and the album of all of them, by band. */
+/** One badge, its glass large; and the album of all of them, by band. */
 import { createMemo, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { ACHIEVEMENTS, BANDS } from '../../core/achievements/definitions'
 import { monthsTo } from '../../core/achievements/evaluate'
 import badges from './Badges.module.css'
 import { BadgeLink } from './BadgesPart'
+import GlassBadge from './GlassBadge'
 import { Stepper } from './ProgressSheet'
-import Rosette from './Rosette'
 import { createShare } from './sharing'
 import styles from './Sheet.module.css'
 import type { JSX } from 'solid-js'
@@ -58,7 +58,7 @@ export default function BadgeSheet(props: {
     <div data-test-id="badge-view" data-badge={badge().id}>
       <Stepper label={BANDS[badge().band].label} onStep={{ back: step(-1), on: step(1) }} />
       <div class={styles.stage}>
-        <Rosette id={badge().id} band={badge().band} earned={earnedOn() !== undefined} />
+        <GlassBadge id={badge().id} band={badge().band} earned={earnedOn() !== undefined} />
       </div>
       <h2 data-test-id="badge-name">{badge().name}</h2>
       <p class={styles.means}>{badge().rule}</p>

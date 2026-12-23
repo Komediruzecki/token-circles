@@ -1,6 +1,6 @@
 /*
- * Car Costs, drawn in the patina palette (styles/themes/patina.css): copper is what is paid, an open
- * copper mark is what is lost without a payment, verdigris is what the person keeps. Hairlines and
+ * Car Costs: orange (--spent) is what is paid, an open orange mark is what is lost without a
+ * payment, blue (--kept) is what the person keeps. Hairlines and
  * space part the sections: no cards. An underline belongs to a page's own tabs and to links alone.
  */
 
@@ -28,17 +28,17 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
-/* On a phone the page gives back what the app leaves beside it and keeps the palette's own gutter,
-   the same on every page that wears it. */
+/* On a phone the page gives back what the app leaves beside it and keeps the wider gutter of the
+   pages without cards. */
 @media (max-width: 768px) {
   /* The shell's page is 100% wide, which a negative margin would only shift to the left. */
-  .page[data-palette] {
+  .page.page {
     width: auto;
     margin-inline: calc(-1 * var(--main-gutter, 16px));
-    padding-inline: var(--pt-gutter);
+    padding-inline: var(--page-gutter);
   }
 
   .page > header {
@@ -51,7 +51,7 @@
   display: flex;
   align-items: center;
   margin-bottom: 16px;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .tabRow .headEnd {
@@ -73,18 +73,18 @@
   min-height: 44px;
   margin-bottom: -1px;
   border-bottom: 1.5px solid transparent;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   text-decoration: none;
 }
 
 .tabs [aria-selected='true'] {
-  border-bottom-color: var(--pt-ink);
-  color: var(--pt-ink);
+  border-bottom-color: var(--text);
+  color: var(--text);
   font-weight: 500;
 }
 
 .tabs a:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: -2px;
   border-radius: 4px;
 }
@@ -133,7 +133,7 @@
   padding-left: 16px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* ── The figure ───────────────────────────────────────────────────────────── */
@@ -144,7 +144,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 44px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .which .link {
@@ -192,7 +192,7 @@
      line that wraps does not start with one. */
   margin-left: -11px;
   clip-path: inset(0 0 0 11px);
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .page .others {
@@ -202,7 +202,8 @@
 .others span {
   padding: 0 10px;
   white-space: nowrap;
-  background: linear-gradient(var(--pt-soft), var(--pt-soft)) 0 50% / 1px 11px no-repeat;
+  background: linear-gradient(var(--text-secondary), var(--text-secondary)) 0 50% / 1px 11px
+    no-repeat;
 }
 
 /* ── The road ─────────────────────────────────────────────────────────────── */
@@ -220,22 +221,22 @@
 
 .tar {
   fill: none;
-  stroke: color-mix(in oklab, var(--pt-soft) 12%, var(--pt-ground));
+  stroke: color-mix(in oklab, var(--text-secondary) 12%, var(--bg));
   stroke-width: 26;
 }
 
 .cut {
-  stroke: var(--pt-ground);
+  stroke: var(--bg);
   stroke-width: 1.5;
 }
 
 .dashPaid {
-  fill: var(--pt-spent);
+  fill: var(--spent);
 }
 
 .dashLost {
   fill: none;
-  stroke: var(--pt-spent);
+  stroke: var(--spent);
   stroke-width: 1.2;
 }
 
@@ -246,11 +247,11 @@
 
 .road text {
   font-size: 13px;
-  fill: var(--pt-ink);
+  fill: var(--text);
 }
 
 .road tspan {
-  fill: var(--pt-soft);
+  fill: var(--text-secondary);
 }
 
 .key {
@@ -260,7 +261,7 @@
   margin-top: 6px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .key span {
@@ -284,15 +285,15 @@
 }
 
 .markPaid {
-  background: var(--pt-spent);
+  background: var(--spent);
 }
 
 .markLost {
-  border: 1.2px solid var(--pt-spent);
+  border: 1.2px solid var(--spent);
 }
 
 .markKept {
-  background: var(--pt-kept);
+  background: var(--kept);
 }
 
 /* ── Two ways to read the year ────────────────────────────────────────────── */
@@ -339,7 +340,7 @@
 .bracketBottom {
   box-sizing: border-box;
   height: 7px;
-  border: 1px solid var(--pt-soft);
+  border: 1px solid var(--text-secondary);
 }
 
 .bracketTop {
@@ -366,15 +367,15 @@
 }
 
 .barKept {
-  background: var(--pt-kept);
+  background: var(--kept);
 }
 
 .barPaid {
-  background: var(--pt-spent);
+  background: var(--spent);
 }
 
 .barLost {
-  border: 1.2px solid var(--pt-spent);
+  border: 1.2px solid var(--spent);
 }
 
 .readingKey {
@@ -383,7 +384,7 @@
   margin-top: 12px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .page .readingKey {
@@ -403,7 +404,7 @@
   align-items: center;
   gap: 9px;
   padding: 14px 0 9px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .rows + .group {
@@ -419,7 +420,7 @@
 .group b {
   margin-left: auto;
   font-weight: 500;
-  color: var(--pt-ink);
+  color: var(--text);
 }
 
 /* The amounts stand over the rows' own, left of the chevron's column. */
@@ -430,11 +431,11 @@ div.row {
 }
 
 .rows > li {
-  border-top: 1px solid var(--pt-line);
+  border-top: 1px solid var(--border);
 }
 
 .rows > li:last-child {
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .row {
@@ -448,7 +449,7 @@ div.row {
   border: 0;
   background: none;
   font: inherit;
-  color: var(--pt-ink);
+  color: var(--text);
   text-align: left;
 }
 
@@ -462,7 +463,7 @@ button.row,
 .fold svg,
 .pick svg {
   flex: none;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .row svg,
@@ -503,13 +504,13 @@ button.row,
   min-height: 32px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .charges {
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .charges > div {
@@ -533,11 +534,11 @@ button.row,
 /* ── The fields ───────────────────────────────────────────────────────────── */
 
 .fields > * {
-  border-top: 1px solid var(--pt-line);
+  border-top: 1px solid var(--border);
 }
 
 .fields > :last-child {
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .field {
@@ -585,7 +586,7 @@ button.row,
   font: inherit;
   font-size: 16px;
   font-weight: 500;
-  color: var(--pt-ink);
+  color: var(--text);
   text-align: right;
 }
 
@@ -598,23 +599,23 @@ button.row,
 
 .number::placeholder {
   font-weight: 400;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   opacity: 1;
 }
 
 @media (hover: hover) {
   .number:hover {
-    border-bottom-color: var(--pt-soft);
+    border-bottom-color: var(--text-secondary);
   }
 }
 
 .number:focus {
   outline: none;
-  border-bottom-color: var(--pt-ink);
+  border-bottom-color: var(--text);
 }
 
 .number[aria-invalid='true'] {
-  border-bottom-color: var(--pt-danger);
+  border-bottom-color: var(--danger-text);
 }
 
 .pick {
@@ -634,12 +635,12 @@ button.row,
 
 .pick select[data-usual] {
   font-weight: 400;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .pick select option {
-  background: var(--pt-float);
-  color: var(--pt-ink);
+  background: var(--surface-floating);
+  color: var(--text);
 }
 
 .pick svg {
@@ -652,7 +653,7 @@ button.row,
 .row:focus-visible,
 .fold:focus-visible,
 .link:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -662,7 +663,7 @@ button.row,
   gap: 6px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-danger);
+  color: var(--danger-text);
 }
 
 .page .error {
@@ -683,7 +684,7 @@ button.row,
 }
 
 .within > * + * {
-  border-top: 1px solid var(--pt-line);
+  border-top: 1px solid var(--border);
 }
 
 .within .fieldHead {
@@ -701,7 +702,7 @@ button.row,
   border-bottom: 0;
   background: none;
   font: inherit;
-  color: var(--pt-ink);
+  color: var(--text);
   text-align: left;
 }
 
@@ -714,7 +715,7 @@ button.row,
   flex-wrap: wrap;
   align-items: center;
   gap: 0 12px;
-  color: var(--pt-danger);
+  color: var(--danger-text);
 }
 
 .link {
@@ -725,18 +726,18 @@ button.row,
   background: none;
   font: inherit;
   font-weight: 500;
-  color: var(--pt-ink);
+  color: var(--text);
   text-decoration: underline;
-  text-decoration-color: var(--pt-soft);
+  text-decoration-color: var(--text-secondary);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
 .tipLink {
-  color: var(--pt-ink);
+  color: var(--text);
   text-decoration: underline;
-  text-decoration-color: var(--pt-soft);
+  text-decoration-color: var(--text-secondary);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -759,17 +760,17 @@ button.row,
 
 .slider input::-webkit-slider-runnable-track {
   height: 2px;
-  background: linear-gradient(90deg, var(--pt-ink) var(--along), var(--pt-soft) var(--along));
+  background: linear-gradient(90deg, var(--text) var(--along), var(--text-secondary) var(--along));
 }
 
 .slider input::-moz-range-track {
   height: 2px;
-  background: var(--pt-soft);
+  background: var(--text-secondary);
 }
 
 .slider input::-moz-range-progress {
   height: 2px;
-  background: var(--pt-ink);
+  background: var(--text);
 }
 
 .slider input::-webkit-slider-thumb {
@@ -779,7 +780,7 @@ button.row,
   margin-top: -12px;
   border: 0;
   border-radius: 50%;
-  background: var(--pt-ink);
+  background: var(--text);
 }
 
 .slider input::-moz-range-thumb {
@@ -787,7 +788,7 @@ button.row,
   height: 26px;
   border: 0;
   border-radius: 50%;
-  background: var(--pt-ink);
+  background: var(--text);
 }
 
 .slider input:focus-visible {
@@ -796,21 +797,21 @@ button.row,
 
 .slider input:focus-visible::-webkit-slider-thumb {
   box-shadow:
-    0 0 0 3px var(--pt-ground),
-    0 0 0 5px var(--pt-ink);
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--text);
 }
 
 .slider input:focus-visible::-moz-range-thumb {
   box-shadow:
-    0 0 0 3px var(--pt-ground),
-    0 0 0 5px var(--pt-ink);
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--text);
 }
 
 /* ── What the person's own entries say ────────────────────────────────────── */
 
 .offer {
   padding: 18px 0 20px;
-  border-block: 1px solid var(--pt-line);
+  border-block: 1px solid var(--border);
 }
 
 .offer b {
@@ -826,9 +827,9 @@ button.row,
   min-height: 48px;
   padding: 0 22px;
   border: 0;
-  border-radius: var(--control-radius, 10px);
-  background: var(--pt-ink);
-  color: var(--pt-ground);
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -836,7 +837,7 @@ button.row,
 }
 
 .solid:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 3px;
 }
 
@@ -850,7 +851,7 @@ button.row,
   flex-wrap: wrap;
   align-items: center;
   gap: 0 12px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* ── Wide: the figure at the left, and it stays while the answers change ──── */

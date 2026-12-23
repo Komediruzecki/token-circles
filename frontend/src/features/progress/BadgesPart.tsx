@@ -5,9 +5,9 @@ import InfoTip from '../../components/InfoTip'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { sheetHash } from '../../core/progressRoute'
 import styles from './Badges.module.css'
+import GlassBadge from './GlassBadge'
 import Icon from './icons'
 import page from './Progress.module.css'
-import Rosette from './Rosette'
 import type { JSX } from 'solid-js'
 import type { AchievementDef } from '../../core/achievements/definitions'
 import type { ProgressData } from './progressData'
@@ -33,7 +33,7 @@ export function BadgeLink(props: {
       data-on={props.earnedOn ? 'true' : 'false'}
       data-test-id="badge"
     >
-      <Rosette
+      <GlassBadge
         id={props.badge.id}
         band={props.badge.band}
         earned={props.earnedOn !== undefined}

@@ -1,7 +1,7 @@
 /**
  * The gross as a roll of a hundred coins, and the three parts that leave it. First pillar, second
  * pillar and tax fall out of the roll to their own lines, in the order the law takes them, and
- * what is left turns from copper to green.
+ * what is left turns from copper to blue.
  *
  * The coins are decoration: each line says its name and amount in words, and the answer is on the
  * page before anything moves. Every slice is the whole roll cut with clip-path, so a slice lies
@@ -45,7 +45,7 @@ const cut = (from: number, to: number) =>
 export default function PaySlip(props: Props) {
   let slip!: HTMLDivElement
   let roll!: HTMLDivElement
-  let green!: HTMLCanvasElement
+  let keptCoins!: HTMLCanvasElement
   const rows: Partial<Record<Line['id'], HTMLDivElement>> = {}
   const [drawn, setDrawn] = createSignal(false)
 
@@ -138,7 +138,10 @@ export default function PaySlip(props: Props) {
       delay += FALL_MS
     }
     moving.push(
-      green.animate([{ clipPath: cut(0, 0) }, { clipPath: cut(0, kept()) }], { ...timing, delay })
+      keptCoins.animate([{ clipPath: cut(0, 0) }, { clipPath: cut(0, kept()) }], {
+        ...timing,
+        delay,
+      })
     )
   }
 
@@ -149,12 +152,12 @@ export default function PaySlip(props: Props) {
     const { width, height } = size
     const dark = theme.isDark()
     const copper = drawRoll(width, height, 'copper', dark)
-    const verdigris = drawRoll(width, height, 'verdigris', dark)
-    if (!copper || !verdigris) return
+    const blue = drawRoll(width, height, 'blue', dark)
+    if (!copper || !blue) return
     for (const canvas of slip.querySelectorAll('canvas')) {
       canvas.width = copper.width
       canvas.height = copper.height
-      canvas.getContext('2d')?.drawImage(canvas === green ? verdigris : copper, 0, 0)
+      canvas.getContext('2d')?.drawImage(canvas === keptCoins ? blue : copper, 0, 0)
     }
     setDrawn(true)
   }
@@ -236,7 +239,7 @@ export default function PaySlip(props: Props) {
       <div ref={roll} class={styles.roll} aria-hidden="true" data-test-id="gross-net-roll">
         <canvas class={`${styles.coins} ${styles.ghost}`} />
         <canvas class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
-        <canvas ref={green} class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
+        <canvas ref={keptCoins} class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
       </div>
       <dl class={styles.parts}>
         <Row id="pillar1" />

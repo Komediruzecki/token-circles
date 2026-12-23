@@ -33,7 +33,6 @@
 @import './themes/dawn-light.css';
 @import './themes/orbit-dark.css';
 @import './themes/instrument-deck.css';
-@import './themes/patina.css';
 
 /* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
    before this the recipe was pasted into thirteen stylesheets and, in twelve of them,
@@ -106,6 +105,25 @@ body::before {
   /* Above the highest z-index in the app (10001) — the status bar strip belongs to no component. */
   z-index: 10002;
   pointer-events: none;
+}
+
+/* From a phone's edge to the words of a page without cards, its title among them (Progress, Car
+   Costs, Gross to Net). The page takes back the app's own gutter (--main-gutter) first. */
+:root {
+  --page-gutter: 20px;
+}
+
+@media (max-width: 359px) {
+  :root {
+    --page-gutter: 16px;
+  }
+}
+
+/* Those pages cut their drawings out of the ground itself: the gap of a ring, a row that stays put
+   while the rest scrolls. So the ground is one colour there, without the dark theme's night sky.
+   App.tsx sets the attribute while one of them is on screen. */
+[data-flat-ground] body {
+  background: var(--bg);
 }
 
 /* Brand voice: page-level headings speak in the display serif. Everything

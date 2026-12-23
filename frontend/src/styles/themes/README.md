@@ -17,33 +17,12 @@ so adding a theme means adding one file here, importing it from
 (`.instrument-deck` on a page container, dark theme only) that re-grounds
 analytics/portfolio surfaces in graphite terminal colors.
 
-`patina.css` is **not a theme** either: it's a palette one page can wear, in both
-themes. The page's component calls `const palette = usePagePalette('progress')`
-(`src/core/palette.ts`) and puts it on its root, `data-palette={palette}`.
-
-- Its own names, by meaning, are there in both themes: `--pt-ground --pt-raised
---pt-float` (the page, a sheet, what floats over either), `--pt-line --pt-faint`
-  (hairlines), `--pt-ink --pt-soft` (text), `--pt-spent --pt-spent-ink` (copper: a mark,
-  and text), `--pt-kept --pt-kept-ink` (verdigris, the same way), `--pt-danger`, `--pt-edge
---pt-sheet-edge --pt-veil` (the edge of what floats, a sheet's edge, what lies behind a sheet).
-- Under `[data-palette='patina']` the theme's tokens point at those, so a shared
-  control needs nothing of its own.
-- While the page is on screen the document, the status bar and the phone's top strip
-  take its ground. The rail and the tours stay in the theme.
-- On a phone the page's words stand `--pt-gutter` from the screen's edge, title included
-  (20 px, 16 under 360 px wide): the page takes back the app's gutter with
-  `margin-inline: calc(-1 * var(--main-gutter))` and pads with this one.
-- The add button is the page's ink there, and its fan the page's surfaces:
-  `OrbitAdd.module.css` points the rail's names it is drawn from (`--sidebar-*`) at the
-  palette for itself alone. The add form it opens wears the palette as a dialog does.
-- What opens in a `<Portal>` has left the page's root and has to carry the palette: a
-  sheet or a dialog sets `data-palette={pagePalette()}`, a tip or a menu
-  `data-palette={paletteOf(button)}`. `InfoTip`, `OverflowMenu`, `MultiSelectDropdown`,
-  `ConfirmDialog` and the period picker do. So do the toasts, and the notices over the page:
-  example data, view only.
-
-`src/__tests__/patinaPalette.test.ts` measures it, and fails when a new theme colour is
-not pointed at the palette.
+**Pages without cards.** Progress, Car Costs and Gross to Net are drawn straight on the ground, with
+hairlines and space between their parts. While one is on screen `App.tsx` puts `data-flat-ground` on
+`<html>`: the ground is one colour there, without the dark theme's night sky, because a ring's gap or
+a row that stays put is painted in `--bg`. On a phone their words stand `--page-gutter` from the
+screen's edge, title included (20 px, 16 under 360 px wide): the page takes back the app's gutter with
+`margin-inline: calc(-1 * var(--main-gutter))` and pads with this one.
 
 **Signed out is dark.** The sign-in screens (sign-in, Confirm your email, the password-reset
 link) stay dark whatever the system theme (the brand's choice: keep it), unless this browser
@@ -61,6 +40,9 @@ Grounds: `--bg --bg-secondary --surface --surface-hover --card-bg --stat-bg
 Ink: `--text --text-primary --text-secondary` … Action: `--primary
 --primary-hover --primary-bg` … Semantic money (never decorative):
 `--income --expense --transfer --text-positive --text-negative` …
+What became of money, on the pages without cards: `--kept --kept-text` (blue: kept, or finished) and
+`--spent --spent-text` (orange: spent, or still being made), each a mark at 3:1 and the same in text at
+4.5:1 (`src/__tests__/moneyMarks.test.ts`), and `--faint` for a line or ring still to come.
 Brand: `--accent-warm` (the one warm touch per view), `--font-display`
 (headings), `--glow-primary` (button/focus glow). Type, shared and declared once
 on `:root` in `dawn-light.css`: `--font-inter` (text, IBM Plex Sans),

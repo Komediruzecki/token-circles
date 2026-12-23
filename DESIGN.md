@@ -95,6 +95,11 @@ the primary with primary-coloured text, where the rule asks for a solid fill wit
 card, a row or a badge. Target, phase two: the census finds 11 backgrounds filled with `--income`
 or `--expense`, and the Over badge is an expense-red fill.
 
+**Kept Is Blue, Spent Is Orange.** On the pages drawn without cards (Progress, Car Costs, Gross to
+Net) a colour says what became of the money: `--kept` is kept or finished, `--spent` is spent or
+still being made, with `--kept-text` and `--spent-text` for the same in words. They stand in for
+income green and expense red there, never beside them. Buttons stay `--primary`.
+
 **The One Warm Touch Rule.** `--accent-warm` appears once per view and means time-sensitive: a bill
 due, a budget about to run over. The logo's satellite is its one fixed place. Target, phase two:
 today it has 48 declarations outside the themes, many decorative (orbital dividers, pills,
@@ -612,3 +617,5 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-22 | Toasts from 769 px stand beside the quick add button, not in the top right corner                            | At the top right they lay over header buttons on 19 to 23 of 23 pages; beside the button on 2 to 5 at rest, and on none at a page's end                                 |
 | 2026-12-22 | On a phone every figure strip starts its words where the cards under it do (17 px)                           | The strips started them at 9, 11, 13 or 15 px, page by page; two-row and three-across strips share the shell's rules now                                                |
 | 2026-12-22 | Satellites 18 degrees apart, not 20                                                                          | Calculators grows to five pages beside Planning's four. The gap between the two has to be 1.6 times the step inside them: 20 leaves 1.19, 19 leaves 1.39, 18 gives 1.63 |
+| 2026-12-22 | Progress, Car Costs and Gross to Net keep their new layout and type, in the app's own blue                   | maff's decision, on pictures of both looks. In colours of their own the three read as another app. The copper look comes later, as a theme for the whole app            |
+| 2026-12-22 | On Progress a badge is its band's glass with a white number or glyph; one still to earn is a ring            | The app's own badges in the new layout. The glass is one picture per band, so an album of 34 loads four                                                                 |

@@ -27,7 +27,6 @@ import PageTitle from '../../components/PageTitle'
 import { profileNameOf } from '../../components/ProfileOwnerBadge'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { usePageActive } from '../../core/pageVisibility'
-import { usePagePalette } from '../../core/palette'
 import { localToday } from '../../utils/period'
 import { useBaseCurrency } from '../calculatorsRedesign/calcHelpers'
 import MobileVerdictBar from '../calculatorsRedesign/MobileVerdictBar'
@@ -83,7 +82,6 @@ function createTab() {
 }
 
 export default function CarCosts() {
-  const palette = usePagePalette(PAGE)
   const currency = useBaseCurrency(PAGE)
   const state = createCarPlan(PAGE)
   const own = createCarEntries(PAGE)
@@ -335,11 +333,7 @@ export default function CarCosts() {
   }
 
   return (
-    <div
-      class={`${shell.page} ${styles.page}`}
-      data-palette={palette}
-      data-test-id="car-costs-page"
-    >
+    <div class={`${shell.page} ${styles.page}`} data-test-id="car-costs-page">
       <header class={shell.pageHeader}>
         <div class={shell.titleWrap}>
           <PageTitle data-tour="calc-car">Car Costs</PageTitle>

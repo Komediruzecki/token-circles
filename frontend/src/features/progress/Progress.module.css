@@ -1,10 +1,14 @@
 /* Progress: one drawing, one step, one list, one year. Hairlines and space hold it together, no
-   cards. The colours are the patina palette's (styles/themes/patina.css); --old and --new are the
-   first finished circle and the latest, and the ones between are mixed from the two. */
+   cards. --old and --new are the first finished circle and the latest, and the ones between are
+   mixed from the two. */
 .page {
-  --old: #226b56;
-  --new: #3a8a72;
-  --here: var(--pt-ground);
+  --old: #2f5bc4;
+  --new: #6e9bff;
+  --here: var(--bg);
+  /* Choices and buttons are squared off, not pills. */
+  --control-radius: 10px;
+  /* The seal stands on the page itself. */
+  --seal-hub: var(--bg);
 
   max-width: 1132px;
   margin: 0 auto;
@@ -14,8 +18,8 @@
 }
 
 :global([data-theme='dark']) .page {
-  --old: #5a9d88;
-  --new: #7dbca6;
+  --old: #4a7bea;
+  --new: #93b4ff;
 }
 
 /* On a phone the page runs to the screen's edges, as the drawing does. */
@@ -53,7 +57,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 58px;
-  padding: 0 var(--pt-gutter);
+  padding: 0 var(--page-gutter);
 }
 
 .top h1 {
@@ -66,7 +70,7 @@
 .year,
 .first {
   margin-top: 56px;
-  padding: 0 var(--pt-gutter);
+  padding: 0 var(--page-gutter);
 }
 
 .head {
@@ -91,7 +95,7 @@
 }
 
 .quiet {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .quiet:focus {
@@ -107,7 +111,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -119,18 +123,18 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   font: inherit;
   font-weight: 500;
   text-decoration: underline;
-  text-decoration-color: var(--pt-faint);
+  text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
 .link[data-soft] {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .solid {
@@ -143,8 +147,8 @@
   padding: 0 22px;
   border: 0;
   border-radius: 10px;
-  background: var(--pt-ink);
-  color: var(--pt-ground);
+  background: var(--primary);
+  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -158,7 +162,7 @@
 }
 
 .page :is(a, button, summary):focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -187,7 +191,7 @@
   display: grid;
   place-items: center;
   height: 469px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* Only where the wait is one: most of the time there is nothing to read here. */
@@ -210,7 +214,7 @@
 
 .lead-text {
   min-width: 0;
-  padding: 0 var(--pt-gutter);
+  padding: 0 var(--page-gutter);
 }
 
 .next {
@@ -218,7 +222,7 @@
 }
 
 .label {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 18px;
 }
@@ -233,7 +237,7 @@
 
 .why {
   margin-top: 2px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .next .article {
@@ -244,7 +248,7 @@
   font-size: 15px;
   font-weight: 500;
   text-decoration: underline;
-  text-decoration-color: var(--pt-faint);
+  text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -260,7 +264,7 @@
 
 .problem {
   margin-top: 10px;
-  color: var(--pt-danger);
+  color: var(--danger-text);
 }
 
 .reached {
@@ -274,9 +278,9 @@
   gap: 12px;
   width: 100%;
   min-height: 60px;
-  border-top: 0.5px solid var(--pt-line);
-  border-bottom: 0.5px solid var(--pt-line);
-  color: var(--pt-ink);
+  border-top: 0.5px solid var(--border);
+  border-bottom: 0.5px solid var(--border);
+  color: var(--text);
   text-decoration: none;
   cursor: pointer;
   list-style: none;
@@ -289,7 +293,7 @@
 .reached summary > svg:last-child,
 .row > svg:last-child {
   margin-left: auto;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .reached summary > svg:last-child {
@@ -306,13 +310,13 @@
 
 .row > span {
   min-width: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .took li {
   padding: 11px 0;
-  border-bottom: 0.5px solid var(--pt-line);
+  border-bottom: 0.5px solid var(--border);
 }
 
 .took :is(b, span) {
@@ -320,7 +324,7 @@
 }
 
 .took span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
@@ -367,11 +371,11 @@
 }
 
 .sum[data-under] strong {
-  color: var(--pt-spent-ink);
+  color: var(--spent-text);
 }
 
 .sum span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -384,16 +388,16 @@
   justify-content: space-between;
   gap: 16px;
   padding: 11px 0;
-  border-top: 0.5px solid var(--pt-line);
+  border-top: 0.5px solid var(--border);
 }
 
 .ledger div:last-child {
-  border-bottom: 0.5px solid var(--pt-line);
+  border-bottom: 0.5px solid var(--border);
 }
 
 .ledger dt {
   flex: none;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .ledger dd {
@@ -421,7 +425,7 @@
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
   column-gap: 20px;
-  color: var(--pt-ink);
+  color: var(--text);
   text-decoration: none;
 }
 
@@ -455,7 +459,7 @@
   grid-template-columns: 636px minmax(0, 1fr);
   align-items: center;
   gap: 64px;
-  padding-right: var(--pt-gutter);
+  padding-right: var(--page-gutter);
 }
 
 .page[data-size='wide'] .lead-text {

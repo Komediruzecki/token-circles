@@ -1,5 +1,5 @@
-/* The seven circles: verdigris where one is finished, copper for the one being made, a hairline
-   for the ones to come. Every line's weight is the engraving's own (growthShape.ts). */
+/* The seven circles: blue where one is finished, orange for the one being made, a hairline for the
+   ones to come. Every line's weight is the engraving's own (growthShape.ts). */
 .growth {
   position: relative;
   overflow: hidden;
@@ -37,12 +37,12 @@
 }
 
 .growth [data-state='current'] {
-  stroke: var(--pt-spent);
+  stroke: var(--spent);
   stroke-width: 0.85;
 }
 
 .growth [data-state='later'] {
-  stroke: var(--pt-faint);
+  stroke: var(--faint);
 }
 
 .growth [data-state='later'] [data-edge] {
@@ -56,7 +56,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: var(--pt-ink);
+  color: var(--text);
   text-align: center;
   text-decoration: none;
   white-space: nowrap;
@@ -64,7 +64,7 @@
 }
 
 .name:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: -2px;
   border-radius: 6px;
 }
@@ -75,7 +75,7 @@
 }
 
 .name span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 14px;
   font-variant-numeric: tabular-nums;
@@ -98,7 +98,7 @@
 }
 
 .name[data-state='later'] b {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-weight: 400;
 }
 

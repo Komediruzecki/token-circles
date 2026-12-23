@@ -1,8 +1,14 @@
 /* What opens over Progress. One sheet: from the bottom on a phone, in the middle on a wide window. */
 .overlay {
-  --old: #226b56;
-  --new: #3a8a72;
-  --here: var(--pt-raised);
+  --old: #2f5bc4;
+  --new: #6e9bff;
+  --here: var(--card-bg);
+  --control-radius: 10px;
+  /* What is done and what is under way take the page's two colours here too (DESIGN.md, Kept Is
+     Blue). */
+  --success: var(--kept);
+  --success-text: var(--kept-text);
+  --circle-now: var(--spent);
 
   position: fixed;
   inset: 0;
@@ -17,8 +23,8 @@
 }
 
 :global([data-theme='dark']) .overlay {
-  --old: #5a9d88;
-  --new: #7dbca6;
+  --old: #4a7bea;
+  --new: #93b4ff;
 }
 
 .sheet {
@@ -27,15 +33,15 @@
   width: 100%;
   max-width: 480px;
   max-height: calc(100% - max(28px, var(--sheet-top-gap)));
-  padding: 10px var(--pt-gutter) calc(28px + env(safe-area-inset-bottom, 0px));
+  padding: 10px var(--page-gutter) calc(28px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 0.5px solid var(--border-dialog);
   border-bottom: 0;
   border-radius: 20px 20px 0 0;
   outline: none;
-  background: var(--pt-raised);
-  color: var(--pt-ink);
+  background: var(--card-bg);
+  color: var(--text);
   text-align: center;
 }
 
@@ -77,7 +83,7 @@
 }
 
 .sheet :is(a, button, summary):focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -94,7 +100,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -103,13 +109,13 @@
 }
 
 .state {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
 .means {
   margin-top: 6px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   text-wrap: pretty;
 }
 
@@ -120,7 +126,7 @@
 }
 
 .detail {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   text-wrap: balance;
 }
@@ -135,8 +141,8 @@
   padding: 0 22px;
   border: 0;
   border-radius: 10px;
-  background: var(--pt-ink);
-  color: var(--pt-raised);
+  background: var(--primary);
+  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -156,11 +162,11 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   font: inherit;
   font-weight: 500;
   text-decoration: underline;
-  text-decoration-color: var(--pt-faint);
+  text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
@@ -172,7 +178,7 @@
   justify-content: center;
   gap: 4px;
   min-height: 48px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -188,12 +194,12 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   cursor: pointer;
 }
 
 .stepper button:disabled {
-  color: var(--pt-faint);
+  color: var(--faint);
   cursor: default;
 }
 
@@ -235,13 +241,13 @@
 }
 
 .sum span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .sum[data-under] strong,
 .two [data-under] strong {
-  color: var(--pt-spent-ink);
+  color: var(--spent-text);
 }
 
 .bar {
@@ -249,13 +255,13 @@
   display: block;
   height: 3px;
   margin: 10px 0 12px;
-  background: var(--pt-line);
+  background: var(--border);
 }
 
 .bar i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--pt-spent);
+  background: var(--spent);
 }
 
 .inline-tip {
@@ -361,14 +367,14 @@
 }
 
 .two span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
 .months {
   margin-top: 14px;
-  border-top: 0.5px solid var(--pt-line);
-  border-bottom: 0.5px solid var(--pt-line);
+  border-top: 0.5px solid var(--border);
+  border-bottom: 0.5px solid var(--border);
   text-align: left;
 }
 
@@ -386,7 +392,7 @@
 }
 
 .months summary svg {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   transition: transform 0.2s;
 }
 
@@ -405,7 +411,7 @@
 
 .months :is(th, td) {
   padding: 8px 0 8px 6px;
-  border-top: 0.5px solid var(--pt-line);
+  border-top: 0.5px solid var(--border);
   font-weight: 400;
   text-align: right;
 }
@@ -416,17 +422,17 @@
 }
 
 .months thead th {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
 .months [data-under] {
-  color: var(--pt-spent-ink);
+  color: var(--spent-text);
 }
 
 /* A month with too few entries to count stands back. */
 .months [data-tracked='false'] :is(th, td) {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* ---- A year ---- */

@@ -12,14 +12,10 @@
   align-items: center;
   width: 100%;
   padding: 4px 0 14px;
-  color: var(--pt-ink);
+  color: var(--text);
   text-align: center;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-}
-
-.badge svg {
-  max-width: 100%;
 }
 
 .badge b {
@@ -31,18 +27,18 @@
 }
 
 .badge > span {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
 
 .badge[data-on='false'] b {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .badge:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: -1px;
   border-radius: 12px;
 }
@@ -71,7 +67,7 @@
 }
 
 .count {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -85,7 +81,6 @@
   grid-template-columns: repeat(8, minmax(0, 1fr));
   margin: 12px -8px 6px;
   --badge: 96px;
-  --badge-line: 1.7;
 }
 
 .wide {

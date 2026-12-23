@@ -286,10 +286,10 @@ describe('the town', () => {
     expect(at('gross-net-towns')).toBeTruthy()
   })
 
-  it('wears the page’s palette, and shuts when the page is left', () => {
+  it('shuts when the page is left', () => {
     open('2026-12-22T12:00:00')
     press('gross-net-town')
-    expect(at('gross-net-towns').closest('[data-palette=patina]')).not.toBeNull()
+    expect(at('gross-net-towns')).toBeTruthy()
     setPage('compound')
     expect(find('gross-net-towns')).toBeNull()
   })

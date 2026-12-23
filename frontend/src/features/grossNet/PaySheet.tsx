@@ -1,7 +1,6 @@
 /** A sheet from the bottom on a phone, a dialog in the middle on a wide window. */
 import { createUniqueId } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { pagePalette } from '../../core/palette'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import styles from './GrossNet.module.css'
@@ -21,7 +20,6 @@ export default function PaySheet(props: Props) {
     <Portal>
       <div
         class={styles.veil}
-        data-palette={pagePalette()}
         onClick={() => {
           props.onClose()
         }}

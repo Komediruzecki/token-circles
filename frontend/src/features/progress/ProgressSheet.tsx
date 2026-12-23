@@ -9,7 +9,6 @@
  */
 import { createSignal, onCleanup, onMount } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { pagePalette } from '../../core/palette'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import Icon from './icons'
@@ -39,7 +38,6 @@ export default function ProgressSheet(props: {
     <Portal>
       <div
         class={styles.overlay}
-        data-palette={pagePalette()}
         data-opening={opening() ? '' : undefined}
         onClick={(e) => {
           if (e.target === e.currentTarget) props.onClose()

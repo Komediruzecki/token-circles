@@ -6,7 +6,6 @@ import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { addable, foundRows, pickOf } from '../../../../shared/carCosts/entries'
 import { RUNNING_PARTS } from '../../../../shared/carCosts/model'
-import { pagePalette } from '../../core/palette'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { whole } from './carWords'
@@ -170,7 +169,6 @@ export default function FoundSheet(props: {
     <Portal>
       <div
         class={styles.veil}
-        data-palette={pagePalette()}
         onClick={(event) => {
           if (event.target === event.currentTarget) props.onClose()
         }}

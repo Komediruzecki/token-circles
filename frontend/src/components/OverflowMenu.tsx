@@ -15,7 +15,6 @@
  */
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { paletteOf } from '../core/palette'
 import styles from './OverflowMenu.module.css'
 import type { JSX } from 'solid-js'
 
@@ -193,7 +192,6 @@ export default function OverflowMenu(props: OverflowMenuProps) {
             ref={menuEl}
             id={menuId}
             class={styles.menu}
-            data-palette={paletteOf(triggerEl)}
             role="menu"
             aria-label={props.label}
             data-test-id={props.menuTestId ?? 'overflow-menu'}

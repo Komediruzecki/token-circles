@@ -25,10 +25,6 @@
   opacity: 1;
   pointer-events: auto;
 }
-/* Over a page with a palette of its own, dimmed as that page's sheets dim it. */
-.overlay[data-palette='patina'] {
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
-}
 @media (min-width: 620px) {
   .overlay {
     align-items: center;

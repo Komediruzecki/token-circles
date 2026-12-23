@@ -393,7 +393,7 @@ test('an answer still being typed is there after a reload', async ({ page }) => 
   await expect(page.getByTestId('car-worth')).toHaveValue('€7,000', { timeout: 30_000 })
 })
 
-test('the words stand the palette’s gutter from both edges of a phone', async ({ page }) => {
+test('the words stand the page gutter from both edges of a phone', async ({ page }) => {
   await openGate(page)
   await open(page, [CAR])
   for (const [width, gutter] of [

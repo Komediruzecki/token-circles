@@ -1,11 +1,11 @@
-/* Gross to net. The page wears patina (styles/themes/patina.css): copper is what leaves the gross,
-   verdigris what is kept. Hairlines and type carry the layout; there are no cards. Its widths are
-   the page's own (container queries), because the rail beside it can be 76 or 248 px. */
+/* Gross to net: orange (--spent) is what leaves the gross, blue (--kept) what is kept. Hairlines
+   and type carry the layout; there are no cards. Its widths are the page's own (container queries),
+   because the rail beside it can be 76 or 248 px. */
 
 .page {
   container-type: inline-size;
   padding-bottom: 32px;
-  color: var(--pt-ink);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -22,7 +22,7 @@
 }
 
 .soft {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* Header */
@@ -45,7 +45,7 @@
   display: flex;
   align-items: center;
   margin-left: auto;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .paidIn {
@@ -56,7 +56,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  color: var(--pt-ink);
+  color: var(--text);
 }
 
 .year select {
@@ -73,8 +73,8 @@
 }
 
 .year option {
-  background: var(--pt-float);
-  color: var(--pt-ink);
+  background: var(--surface-floating);
+  color: var(--text);
 }
 
 .year .icon {
@@ -92,7 +92,7 @@
 .older {
   margin: 0;
   padding: 8px 0;
-  border-block: 1px solid var(--pt-line);
+  border-block: 1px solid var(--border);
   font-size: 14px;
 }
 
@@ -101,7 +101,7 @@
 .tabs {
   display: flex;
   gap: 24px;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .tabs button,
@@ -112,7 +112,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
@@ -124,13 +124,13 @@
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--pt-ink);
+  background: var(--text);
   opacity: 0;
 }
 
 .tabs [aria-selected='true'],
 .pick [aria-checked='true'] {
-  color: var(--pt-ink);
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -151,7 +151,7 @@
 
 .amountHead label {
   margin: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .turn {
@@ -162,7 +162,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   font: inherit;
   font-weight: 500;
   white-space: nowrap;
@@ -172,7 +172,7 @@
 .money {
   display: flex;
   align-items: baseline;
-  border-bottom: 1px solid var(--pt-faint);
+  border-bottom: 1px solid var(--faint);
   font-family: var(--font-display);
   word-spacing: var(--font-display-word-spacing);
   font-size: 40px;
@@ -181,8 +181,8 @@
 }
 
 .money:focus-within {
-  border-color: var(--pt-ink);
-  box-shadow: 0 1px 0 var(--pt-ink);
+  border-color: var(--text);
+  box-shadow: 0 1px 0 var(--text);
 }
 
 .money input {
@@ -197,14 +197,14 @@
 }
 
 .money input::placeholder {
-  color: var(--pt-faint);
+  color: var(--faint);
   opacity: 1;
 }
 
 .note {
   margin: 0;
   padding-top: 6px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -213,7 +213,7 @@
 }
 
 .bad {
-  color: var(--pt-danger);
+  color: var(--danger-text);
 }
 
 .row {
@@ -225,7 +225,7 @@
   min-height: 52px;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
   background: none;
   color: inherit;
   font: inherit;
@@ -265,7 +265,7 @@
 .value .icon {
   width: 16px;
   height: 16px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .stepper {
@@ -287,7 +287,7 @@
 }
 
 .stepper button:disabled {
-  color: var(--pt-faint);
+  color: var(--faint);
   cursor: default;
 }
 
@@ -317,7 +317,7 @@
 /* Advanced: each row closed, showing what it counts with */
 
 .group {
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .opens {
@@ -381,12 +381,12 @@
   position: absolute;
   inset: auto 0 7px;
   height: 1px;
-  background: var(--pt-faint);
+  background: var(--faint);
 }
 
 .field:focus-within::after {
   height: 2px;
-  background: var(--pt-ink);
+  background: var(--text);
 }
 
 .field input {
@@ -403,13 +403,11 @@
 }
 
 .field input::placeholder {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   opacity: 1;
 }
 
 .switch {
-  --toggle-knob-on: var(--pt-ground);
-
   display: flex;
   flex: none;
 }
@@ -419,7 +417,7 @@
 }
 
 .what .bad {
-  color: var(--pt-danger);
+  color: var(--danger-text);
 }
 
 .sum {
@@ -427,7 +425,7 @@
 }
 
 .row .kept {
-  color: var(--pt-kept-ink);
+  color: var(--kept-text);
 }
 
 /* Into the app: the pay that arrived, whose line breaks in two on a narrow phone, and the plan's
@@ -450,7 +448,7 @@
 }
 
 .use small {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   line-height: 20px;
 }
@@ -463,10 +461,10 @@
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  border: 1px solid var(--pt-ink);
-  border-radius: var(--control-radius);
-  background: var(--pt-ink);
-  color: var(--pt-ground);
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -475,9 +473,9 @@
 
 /* The second look: an offer beside an empty answer, and a net the plan already has. */
 .line {
-  border-color: var(--pt-faint);
+  border-color: var(--faint);
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
 }
 
 .answer ~ .line {
@@ -500,19 +498,19 @@
 .bar {
   position: absolute;
   bottom: 0;
-  left: calc(-1 * var(--pt-gutter));
-  right: calc(-1 * var(--pt-gutter));
+  left: calc(-1 * var(--page-gutter));
+  right: calc(-1 * var(--page-gutter));
   display: flex;
   flex-direction: column;
   justify-content: center;
   box-sizing: border-box;
   min-height: calc(64px + env(safe-area-inset-bottom, 0px));
-  padding: 6px 92px calc(6px + env(safe-area-inset-bottom, 0px)) var(--pt-gutter);
-  border-top: 1px solid var(--pt-line);
-  background: var(--pt-raised);
+  padding: 6px 92px calc(6px + env(safe-area-inset-bottom, 0px)) var(--page-gutter);
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
   font-size: 12px;
   line-height: 16px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   visibility: hidden;
 }
 
@@ -521,7 +519,7 @@
 }
 
 .bar b {
-  color: var(--pt-ink);
+  color: var(--text);
   font-family: var(--font-display);
   word-spacing: var(--font-display-word-spacing);
   font-size: 22px;
@@ -547,7 +545,7 @@
 .answer h2 {
   width: 100%;
   margin: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 400;
@@ -564,12 +562,12 @@
 }
 
 .kept {
-  color: var(--pt-kept-ink);
+  color: var(--kept-text);
 }
 
 .aside {
   margin: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -625,7 +623,7 @@
   align-items: center;
   gap: 12px;
   min-height: calc(var(--roll) + 16px);
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .part dt,
@@ -646,7 +644,7 @@
 .fig {
   position: relative;
   display: block;
-  color: var(--pt-spent-ink);
+  color: var(--spent-text);
   font-weight: 500;
   text-align: end;
 }
@@ -668,7 +666,7 @@
 
 .what small {
   display: block;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 16px;
 }
@@ -706,7 +704,7 @@
 .foot {
   margin: 0;
   padding-top: 12px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -715,10 +713,10 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   font: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--pt-faint);
+  text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
@@ -738,7 +736,7 @@
 .foot button:focus-visible,
 .close:focus-visible,
 .sources a:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -753,7 +751,7 @@
   align-items: flex-end;
   justify-content: center;
   padding-bottom: var(--vvb, 0);
-  background: var(--pt-veil);
+  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
@@ -765,8 +763,8 @@
   border: 1px solid var(--border-dialog);
   border-bottom: 0;
   border-radius: 16px 16px 0 0;
-  background: var(--pt-raised);
-  color: var(--pt-ink);
+  background: var(--card-bg);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
   outline: 0;
   overflow: hidden;
@@ -812,12 +810,12 @@
   align-items: center;
   gap: 10px;
   margin: 4px 16px 0;
-  border-bottom: 1px solid var(--pt-faint);
+  border-bottom: 1px solid var(--faint);
 }
 
 .find:focus-within {
-  border-color: var(--pt-ink);
-  box-shadow: 0 1px 0 var(--pt-ink);
+  border-color: var(--text);
+  box-shadow: 0 1px 0 var(--text);
 }
 
 .find input {
@@ -835,7 +833,7 @@
 }
 
 .find input::placeholder {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   opacity: 1;
 }
 
@@ -846,7 +844,7 @@
 .none {
   margin: 0;
   padding: 16px 16px 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
 }
 
@@ -870,7 +868,7 @@
   gap: 12px;
   min-height: 52px;
   margin: 0 16px;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
   content-visibility: auto;
   contain-intrinsic-height: auto 52px;
@@ -879,7 +877,7 @@
 .townAt {
   margin: 0;
   padding: 0 16px;
-  background: var(--pt-float);
+  background: var(--surface-floating);
 }
 
 .townName {
@@ -889,12 +887,12 @@
 
 .townName small {
   display: block;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
 .townRate {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   white-space: nowrap;
 }
@@ -902,7 +900,7 @@
 .sources li {
   margin: 0 16px;
   padding: 12px 0 4px;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
   font-size: 14px;
 }
 
@@ -928,7 +926,7 @@
 }
 
 .sourceFrom {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .sources a {
@@ -936,9 +934,9 @@
   flex: none;
   align-items: center;
   min-height: 44px;
-  color: var(--pt-ink);
+  color: var(--text);
   text-decoration: underline;
-  text-decoration-color: var(--pt-faint);
+  text-decoration-color: var(--faint);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -988,7 +986,7 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--pt-ground);
+    background: var(--bg);
   }
 
   .barAt {
@@ -1023,11 +1021,11 @@
   }
 }
 
-/* One gutter for every page in patina: the app's own is taken back first. */
+/* The gutter of the pages without cards: the app's own is taken back first. */
 @media (width <= 768px) {
   .page {
     margin-inline: calc(-1 * var(--main-gutter, 16px));
-    padding-inline: var(--pt-gutter);
+    padding-inline: var(--page-gutter);
   }
 }
 
@@ -1073,14 +1071,14 @@
   .town:hover {
     margin: 0;
     padding: 0 16px;
-    background: var(--pt-float);
+    background: var(--surface-floating);
   }
 
   .turn:hover,
   .foot button:hover,
   .sources a:hover,
   .close:hover {
-    color: var(--pt-soft);
+    color: var(--text-secondary);
   }
 }
 

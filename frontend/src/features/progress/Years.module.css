@@ -20,16 +20,16 @@
   height: auto;
   overflow: visible;
   fill: none;
-  stroke: var(--pt-kept);
+  stroke: var(--kept);
   stroke-linejoin: round;
 }
 
 .years .under {
-  stroke: var(--pt-spent);
+  stroke: var(--spent);
 }
 
 .years .zero {
-  stroke: var(--pt-faint);
+  stroke: var(--faint);
   stroke-width: 1;
 }
 
@@ -44,7 +44,7 @@
 }
 
 .years:has(input:focus-visible) {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 6px;
   border-radius: 4px;
 }
@@ -55,7 +55,7 @@
   top: var(--y);
   left: var(--x);
   height: var(--stem);
-  border-left: 1px solid var(--pt-ink);
+  border-left: 1px solid var(--text);
   transform: translateX(-0.5px);
   pointer-events: none;
 }
@@ -68,9 +68,9 @@
   box-sizing: border-box;
   width: 8px;
   height: 8px;
-  border: 1.5px solid var(--pt-ink);
+  border: 1.5px solid var(--text);
   border-radius: 50%;
-  background: var(--pt-ground);
+  background: var(--bg);
 }
 
 .years[data-under] .cursor::before {
@@ -82,7 +82,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: 5px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
@@ -90,7 +90,7 @@
 
 .streak {
   min-width: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   text-align: right;
