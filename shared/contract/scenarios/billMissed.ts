@@ -3,7 +3,7 @@
  * every bill, a date gone by with no payment once its grace has run out and the import has reached
  * it, or `waiting` while the import has not. "Paid outside the app" and Mark paid's sheet take that
  * date (`occurrence`). Every scenario runs on both runtimes with real dates: a monthly bill first
- * due 8 days ago, past its 5 days of grace. Invented names and amounts.
+ * due 8 days ago or just before, past its 5 days of grace. Invented names and amounts.
  */
 import { addCalendarMonths, addDays, daysInMonth } from '../../calendarMonths';
 import { addTransaction, isoDay } from '../helpers';
@@ -16,8 +16,15 @@ import { billForm } from './bills';
 /** Today on both runtimes' calendars, near enough: the bills here are days past their grace. */
 const today = () => isoDay(new Date());
 
-/** The date the bills here were due: 8 days ago. */
-const due = () => addDays(today(), -8);
+/**
+ * The date the bills here were due: 8 days ago, or the 28th before it. Every month has that day, so
+ * a bill first due the month before is due on it too: one from 30 November is due 30 December, not
+ * the 31st.
+ */
+function due(): string {
+  const day = addDays(today(), -8);
+  return Number(day.slice(8)) > 28 ? `${day.slice(0, 8)}28` : day;
+}
 
 function loanPayment(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
   return added(

@@ -1397,10 +1397,11 @@ export function planExampleProfile(
       }
 
       // The last 24 months pay each subscription by card, out of the month's Subscriptions share;
-      // what that share has left goes to Shopping, so the month spends what it did.
+      // what that share has left goes to Shopping, so the month spends what it did. On the first
+      // days of a month no subscription is due yet, and all of its share goes there.
       const monthsBack = (endYear - year) * 12 + (endMonth - month0)
       const charges = subscriptionCharges(spec.tier, bills, monthsBack, lastDay)
-      if (charges.length > 0) {
+      if (monthsBack < CHARGE_MONTHS) {
         for (const charge of charges) takeFrom(spending, 'Subscriptions', charge.amount)
         spending.push(...charges)
         const share = spending.find((r) => r.category === 'Subscriptions' && !('payee' in r))

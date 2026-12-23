@@ -413,6 +413,14 @@ shown.
   row, budget and balance of the three profiles is what it was. The payees are invented.
 - `EXAMPLE_SEED_VERSION` is 3, so a browser with the older example is offered "Refresh example data".
 
+### Example data: the first days of a month
+
+- On the 1st and 2nd of a month no subscription is due yet, so that month kept its old "Streaming
+  services" row, the one the brand charges replaced everywhere else in the last 24 months
+  (`exampleSeed.ts`). Its share now goes to Shopping from the first day, as on every other. Checked by
+  building the three profiles for each of the 1,104 days until the end of 2029: 216 had the row, none
+  has now.
+
 ### Free alternatives to a subscription
 
 - **The index** (`shared/freeAlternatives.json`, read by `shared/freeAlternatives.ts`): 44 entries, 99
@@ -1201,6 +1209,18 @@ at a time, and the next import filing by Always.
   with rows entered, at 390, 360 and 1280 px in both themes. It checks both sides add up to the cent
   and to Income and Expenses, text 12 px or more inside the card, 4.5:1 contrast, no sideways
   scroll, 44 px rows on a phone, no label over another, and the keyboard and list reading.
+
+### The unit tests pass on any day
+
+- Run with the clock set to other days (a `Date` with an offset, in a setup file), the frontend suite
+  failed in five tests from 1 January 2027 on, in two more from February, and in others on the first
+  or last days of a month. But for the example data above, the app was right each time: the tests had
+  the year or the month they were written in built in.
+  They now set the day they are about (`vi.useFakeTimers({ toFake: ['Date'], now })`), and the
+  scenarios both backends share take their dates from the bill's or the loan's own months: a bill
+  first due on 30 November is due on 30 December, never on the 31st.
+- Checked with every shared scenario on each of 800 days from 23 December 2026 (local-first, noon in
+  UTC), and on 200 days at three minutes past and five to midnight.
 
 ### CI: the browser tests in ten shards, without Ubuntu's fonts
 

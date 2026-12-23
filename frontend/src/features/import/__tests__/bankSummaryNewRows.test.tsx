@@ -7,7 +7,7 @@
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCategoryReview } from '../../categoryReview/review'
 import { BankImportSummary } from '../BankImportSummary'
 import { bankSummary } from '../bankSummary'
@@ -58,9 +58,14 @@ describe('bankSummary with the New count', () => {
 
 describe('the summary on the Import page', () => {
   let dispose: (() => void) | undefined
+  beforeEach(() => {
+    // In the statement's own year: a date of any other names its year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 2, 12) })
+  })
   afterEach(() => {
     dispose?.()
     document.body.innerHTML = ''
+    vi.useRealTimers()
   })
 
   it('reads the same count as its button', () => {
