@@ -393,6 +393,66 @@ autocomplete="off"`, read by the reader. `required` stays; the minimum above zer
   ten thousand: they type "1234.567" and "1000.555" (`transaction-form-errors`, `budget-form-errors`,
   `loan-form-errors`).
 
+### Entries waiting for a connection are in the Transactions list
+
+- **Why.** Tested in airplane mode on an iPhone: a quick entry added offline was kept and sent later
+  (`core/entryQueue.ts`), but Transactions did not show it until it was sent. An app that queues a
+  write shows it at once, marked as not sent yet.
+- **`features/transactionsRedesign/QueuedRows.tsx`**, between the Recurring strip (and the bulk
+  bar) and `#transactions-ledger-panel`, outside the panel's `<Switch>`: it shows while the list
+  loads, when it failed (offline) and when it is empty. An `<h2>` "Waiting for a connection" (online:
+  "Waiting to be sent"); the list's day headers are not headings (a `div` with `role="listitem"` on a
+  phone, a `tr` on a desktop), so the level is the page's next one, the empty states' `h2`. Then one
+  `<button>` per entry, newest first, drawn with the list's own classes: on a phone `.txRowMobile`
+  with `.mRowFirst`/`.mRowLast`, the category tile, the description, "Category · Account · 18 Dec"
+  and the signed amount in its tone; on a desktop the ledger's six columns as a grid
+  (`QueuedRows.module.css`, the same widths and the 769-960 px band's), inside a `.ledgerCard`. The
+  app's `clock` glyph (`iconSvgByKey`, 16 px) stands where a row shows reconciled: after the
+  description on a phone, before the date on a desktop; a refused entry has `alert-circle` there and
+  "Not saved: <reason>" (`entryStatus`) as its second line, in `--danger-text` as in Review. A press
+  anywhere opens Review (`openWaitingEntries`); the button's name is "Coffee, €4.50, waiting for a
+  connection".
+- **Only what the list would show.** Each entry is a `PageRow` (no tags, `reconciled` 0, its own
+  profile) asked `matchesPageFilters` with the query read as the Worker reads it
+  (`readTransactionPageQuery(transactionPageParams(baseQuery))`, so the search is trimmed and
+  lower-cased the same way), with the profiles of the list's scope (`householdProfileIds`), Totals
+  only ones left out. A category's and an account's names come from the page's lists, else from
+  `keptQuickList` (opened offline, the page's reads failed), else that part is left out. Totals,
+  counts and charts are the server's and do not include them. Local-first renders nothing.
+- **The hand-over.** The sender takes an entry out of the list the moment its send is answered, and
+  the list reads the row a moment later (the write bumps `transactions`, `core/dataVersions.ts`).
+  So the sender, and the outbox's first send once the entry counted as waiting, note it first
+  (`noteLanded(entry, row id)`, a signal in `core/entryQueue.ts` so the page does not load the
+  sender's chunk). `QueuedRows` keeps a landed entry until the row with its id is among the list's
+  loaded rows (the same update that draws the row hides the waiting one), or until `pager.settled()`
+  resolves (the read the write started has ended, and the row is filtered out or below what is
+  loaded), or `LANDED_HOLD_MS` (30 s). A drop or Undo leaves at once; an entry answered within its
+  first send never counted as waiting and is not noted.
+- **Open.** A send from another tab is not noted in this one: there the waiting row goes when the
+  storage event comes, and the real row comes with the list's read after the write is heard
+  (`tabSync`). A Transactions page hidden behind another page settles at once and lets go; its
+  read waits until it is shown again. A refused entry fixed on the form leaves when the form saves,
+  as before.
+- **`entryStatus`** moved to `components/waitingEntryStatus.ts` (re-exported where it stood): read
+  from the list, the dialog's module would have joined the Transactions chunk, and the worker's
+  install keeps the dialog as a chunk of its own (`src/shellChunks.ts`; `buildOutDir.test.ts` failed
+  until it moved). The entry chunk is 92.7 kB gzip.
+- **Tests.** `__tests__/queuedRows.test.tsx` (14): newest first with name, category, account, date
+  and amount on a phone and in the ledger's columns; the headings online and offline; hidden by a
+  type, a period, an account filter and a search, and found by its category's name; another
+  profile; names from the kept lists and left out without them; the refused reason; a press opens
+  Review; held until the list has row 41, and let go once the list settled without it; a drop goes
+  at once; a resize past 768 px redraws the rows; nothing in local-first. Each guard's test fails
+  with the guard taken out. `core/__tests__/entryQueue.test.ts` (4 more): the sender notes the entry
+  with its row's id before it leaves, and at no update is it in neither; the first send that lands
+  after it counted as waiting is noted; one answered at once, a refused one and a dropped one are
+  not; the hold's end. `tests/offline-entry-in-list.spec.ts` (3): on a phone (390 px) and a desktop
+  (1280), offline, "coffee 4.50" is a row at once, says it waits, is 44 px or more, opens Review, and
+  the totals stay; back online it is in the list once, the block is gone, and a count at every
+  animation frame from going online to the end is 1 at each (never 0, never 2); Transactions opened
+  offline shows it with the category and account its real row names. On the code before, all three
+  stop at the heading.
+
 ### Where the parts of 6.1.0 meet
 
 - **Car Costs and a loan's linked payments.** `carEntries` (`shared/carCosts/entries.ts`) takes
