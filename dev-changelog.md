@@ -768,6 +768,19 @@ shown.
   `carCostsWhatIf` (each comparison against a count of its own), `whatIfDraw`, `whatIfPage`, and their
   fields and `pay` in the contract scenarios.
 
+### The example loans have the payments that repaid them
+
+- **Why:** Mid's Car Loan and High's three had no installment in the ledger, so Month by month read "No payment found, 53 months" to every first visitor, and the car's loan was no part of what Mid spends.
+- **`exampleSeed.ts`:** a tier's loan names who is paid, what the row says and its category (`LoanSpec`). `installmentsByMonth` takes the installments due by today from the app's own schedule (`shared/loanSchedule.ts amortize`), and `monthSpending` scales the month's other categories to make room, as it does for the rent. Over 324 months no total moved by more than 4 (the rows are whole euros), but for a quiet month while it is the current one: High on 31 July 2026 spends 155 more, as its bills no longer fit in the rest.
+- **High rents until March 2021**, when its mortgage starts. Its housing bill was 3,360 for a loan whose installment is 1,449.90; the bill is the installment now, and the flat's loan (1,233.14, Housing) and the car lease (1,239.39, Transportation) are entries of their own. The budget for Housing is what the month spends on it.
+- **The bills name their loans** (`loan_id`): Mid's new Car Loan bill and High's Harbourline Bank. Installments from the bill's first due date on are the bill's; every one before is a `loan_payments` row (run `example-<loan id>`), as Month by month writes them. A repaid loan's bill is gone (Mid's from August 2027).
+- `EXAMPLE_SEED_VERSION` is 4, so a browser with older examples is offered Refresh example data. `exampleSeedLoans.test.ts` reads each loan's history on four days: all due are linked, with nothing to ask.
+
+### The subscription scan knows a loan's charges
+
+- Charges linked to a loan on Month by month (`loan_payments`) were offered as a new regular payment, and counted in Getting started's "spotted", when the loan has no bill: `GET /api/bills/linked-transactions` listed only the ones that pay a bill. It answers `loans` beside `links` now, each charge once with its loan's name, in both runtimes.
+- `billLinks.ts linksOf` keeps what each charge pays: a bill's id or a loan's name (`PaidBy`). `scanTracking.ts trackingOf` reads a find with one of a loan's charges as tracked, and its row says "Tracked as Car loan", with nothing to add, link or take back.
+
 ### Example data: Mid's getting around, told apart
 
 - For the last 24 months Example Mid Income's one "Transport pass" a month is a pass (40, every
