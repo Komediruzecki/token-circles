@@ -19,9 +19,13 @@ built yet.
 
 ## Decisions for the owner
 
+**Decided:** in Croatian the app says _vi_, not _ti_. maff, 23 Dec 2026: "it can be Vi, for croatian
+yes, its fine!" What it means for a text is under [Croatian](#croatian).
+
+Still open:
+
 | #   | Question                                                            | Proposal                                                                                                                                                                                                |
 | --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Does the app say _ti_ or _Vi_ in Croatian?                          | _Ti_. It fits how the app talks in English, and MercuryPitch says _tú_ in Spanish. Changing it later means rewriting most sentences, so it comes first.                                                 |
 | 2   | Once Croatian is ready, does a Croatian phone open in it by itself? | Yes: "Same as this device" is the setting everybody starts with, and English is one press away.                                                                                                         |
 | 3   | When, beside the native app?                                        | Step 1 before the native shell is built, so its texts start in the right place. Croatian at the pace of normal work, and paused from the native app's feature freeze until the stores have approved it. |
 | 4   | What are Bills and Accounts called? Both are _računi_ in Croatian.  | Accounts: _Računi_. Bills: _Redovna plaćanja_. The other words to settle are [below](#words-to-settle-first).                                                                                           |
@@ -143,8 +147,12 @@ Product names, the MCP server and the account API, logs, the self-hosting guides
 - **Three forms for a count,** not two: _1 stavka, 2 stavke, 5 stavki_, then _21 stavka_ again.
 - **A name stands in the nominative.** Croatian changes a name inside a sentence ("u Zagrebu"), and a
   placeholder can't. "Grad: Zagreb" works, "Stope u {town}" does not.
-- **No "you" that needs a gender.** "You added a bill" is _dodao si_ or _dodala si_: write _Plaćanje
-  je dodano_.
+- **The app says _vi_,** with a small letter: _Želite li spremiti promjene?_ The verb is then
+  [the same for everybody](https://dnevnik.hr/vijesti/hrvatska/lektorski-dnevnik-ti-i-vi-iz-postovanja---835392.html):
+  _dodali ste_, where _ti_ needs _dodao si_ or _dodala si_.
+- **A button is what the person tells the app,** so it keeps the short form: _Spremi_, _Dodaj_.
+  [Microsoft's Croatian guide](https://download.microsoft.com/download/0/6/2/0626b4d3-ed24-4c11-8676-ec5aa03576c7/hrv-hrv-StyleGuide.pdf)
+  has both rules.
 - **Longer words.** The test language `en-XA` pads every text and puts it in brackets. The layout
   tests from 320 px up run in it, so a button that will not hold Croatian shows up before the Croatian
   exists.
@@ -208,7 +216,8 @@ collide with all other work.
 - **English diff.** A script compares the English before and after a move and lists what changed. It
   comes with the layer.
 - **Catalog check.** Every language against the English: keys, placeholders, plural forms, banned
-  words. A text whose English changed since is marked, and shows English until it is translated again.
+  words (in Croatian also _tvoj_ and _ti si_). A text whose English changed since is marked, and
+  shows English until it is translated again.
 - **Test language.** Each moved screen is drawn in `en-XA`; a word without brackets has not moved.
 - **Entry size.** The build's own limit. English readers must not pay for a language.
 - **English-only test.** It stays, and leaves out the `.hr.ts` files.
