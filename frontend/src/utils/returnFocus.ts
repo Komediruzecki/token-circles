@@ -11,7 +11,12 @@ export function returnFocus(opener: Element | null, dialog: Element | undefined)
   const lost = active === null || active === document.body || (dialog?.contains(active) ?? false)
   if (!lost) return
   if (opener && !opener.isConnected) opener = successors.get(opener)?.() ?? opener
-  if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected)
+  // A drawing's own controls (a circle of an orbit) are SVG elements, which take focus too.
+  if (
+    (opener instanceof HTMLElement || opener instanceof SVGElement) &&
+    opener !== document.body &&
+    opener.isConnected
+  )
     opener.focus()
   const now = document.activeElement
   if (now instanceof HTMLElement && dialog?.contains(now)) now.blur()

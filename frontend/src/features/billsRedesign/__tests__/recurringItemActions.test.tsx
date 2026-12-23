@@ -14,7 +14,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
-import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { __resetDataVersionsForTest, invalidateEntity } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
 import { removeToast, toasts } from '../../../core/toastStore'
 import { localToday } from '../../../utils/period'
@@ -387,6 +387,106 @@ describe('the detail drawer', () => {
     await vi.waitFor(() => {
       expect(drawer()).toBeNull()
     })
+  })
+})
+
+/** Keyboard users press what holds focus: a click alone moves none in jsdom. */
+const press = (button: HTMLElement) => {
+  button.focus()
+  button.click()
+}
+const escape = () =>
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+  )
+const focusedName = () =>
+  document.activeElement?.matches('[data-test-id="recurring-row-name"]')
+    ? document.activeElement.textContent?.trim()
+    : `not on a name: ${document.activeElement?.tagName}`
+
+describe('focus stays with its bill', () => {
+  beforeEach(() =>
+    seed(
+      { id: STREAM, name: 'Sample Stream', due_date: localToday() },
+      { id: PAPER, name: 'Sample Paper', due_date: localToday() }
+    )
+  )
+
+  it("goes to the bill's name when Mark paid leaves its row, and the row moves down", async () => {
+    await mountPage()
+    expect(rowNames()[0]).toBe('Sample Paper')
+    const paper = row('Sample Paper')
+    press(markPaid(PAPER)!)
+    await payOutside()
+    await vi.waitFor(async () => {
+      expect((await stored(PAPER)).is_active).toBe(1)
+      expect(markPaid(PAPER)).toBeNull()
+      expect(rowNames()).toEqual(['Sample Stream', 'Sample Paper'])
+    })
+    await vi.waitFor(() => {
+      expect(focusedName()).toBe('Sample Paper')
+    })
+    // The list was read again since: the row is the one it was.
+    expect(row('Sample Paper')).toBe(paper)
+  })
+
+  it('goes back to the row when the drawer shuts after its bill was paid', async () => {
+    await mountPage()
+    press(row('Sample Paper')!.querySelector<HTMLElement>('[data-test-id="recurring-row-name"]')!)
+    await vi.waitFor(() => {
+      expect(drawer()).not.toBeNull()
+    })
+    press(drawerButton('Mark paid')!)
+    await payOutside()
+    await vi.waitFor(() => {
+      expect(drawerButton('Mark paid')).toBeUndefined()
+      expect(rowNames()).toEqual(['Sample Stream', 'Sample Paper'])
+    })
+    escape()
+    await vi.waitFor(() => {
+      expect(drawer()).toBeNull()
+      expect(focusedName()).toBe('Sample Paper')
+    })
+  })
+
+  it('goes to the tab when the bill has left the list', async () => {
+    await mountPage()
+    press(row('Sample Paper')!.querySelector<HTMLElement>('[data-test-id="recurring-row-name"]')!)
+    await vi.waitFor(() => {
+      expect(drawer()).not.toBeNull()
+    })
+    press(drawerButton('Pause')!)
+    await vi.waitFor(() => {
+      expect(rowNames()).toEqual(['Sample Stream'])
+      expect(drawerButton('Resume')).toBeDefined()
+    })
+    escape()
+    await vi.waitFor(() => {
+      expect(drawer()).toBeNull()
+      expect(document.activeElement?.getAttribute('role')).toBe('tab')
+    })
+  })
+
+  it('leaves whoever went on where they are', async () => {
+    await mountPage()
+    press(row('Sample Paper')!.querySelector<HTMLElement>('[data-test-id="recurring-row-name"]')!)
+    await vi.waitFor(() => {
+      expect(drawer()).not.toBeNull()
+    })
+    escape()
+    await vi.waitFor(() => {
+      expect(focusedName()).toBe('Sample Paper')
+    })
+    const elsewhere = host.querySelector<HTMLElement>('[data-test-id="list-filter-all"]')!
+    elsewhere.focus()
+    elsewhere.blur()
+    const db = await getDB()
+    await db.put('bills', { ...(await stored(STREAM)), amount: 14 } as never)
+    invalidateEntity('bills')
+    await vi.waitFor(() => {
+      expect(squash(row('Sample Stream')?.textContent)).toContain('14.00')
+    })
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
