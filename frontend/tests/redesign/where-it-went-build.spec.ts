@@ -19,6 +19,9 @@ async function serveCardBuild(context: BrowserContext, fetched: string[]): Promi
     const url = new URL(route.request().url())
     if (url.origin !== ORIGIN) return route.abort()
     fetched.push(url.pathname)
+    if (route.request().method() === 'HEAD') {
+      return route.fulfill({ status: 200, body: '', headers: { 'Cache-Control': 'no-store' } })
+    }
     const rel =
       url.pathname === '/where-it-went' ? 'where-it-went.html' : decodeURIComponent(url.pathname)
     let file = join(root, rel)
@@ -39,9 +42,10 @@ test.describe('Where It Went in a real build', () => {
 
     const fetched: string[] = []
     await serveCardBuild(context, fetched)
-    await page.goto(`${ORIGIN}/where-it-went`, { waitUntil: 'networkidle' })
+    await page.goto(`${ORIGIN}/where-it-went`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('where-it-went-page')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('where-it-went-canvas')).toBeVisible()
+    await page.waitForLoadState('networkidle')
 
     // Private shell chunks must never be requested on the public card route.
     const forbidden = fetched.filter((p) => /OrbitRail|OrbitAdd|GlobalUtility/.test(p))
