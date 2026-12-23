@@ -201,6 +201,22 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
   that could pair with more than one other, a pair filed under a category that counts in totals,
   card top-ups, and pairs before `autoLinkFrom`. Both rows import as they are, `toCheck` counts
   the pairs, and `list_transfer_reviews` lists them;
+- payments you added (`kind: "look_alike"`, `kind: "joined"`): a row with the same account,
+  direction, currency and amount as a transaction you typed in the app, or one another kind of
+  source brought, at most 5 days apart. The HTTP import's `join_pairs` names each pair and whether
+  it is `sure`: nothing speaks against it unless your remembered words, payees,
+  history or own pick would file the row under another category than your transaction has (the
+  catch-all and no category speak against nothing). By default every row comes in and the
+  look-alikes are named. `create_transactions` with `joins: "sure"` joins the sure ones: the row
+  becomes a source of your transaction, which keeps its date, words, category, notes, tags,
+  person and bill payment, and no second row is made. `joined` counts them. The HTTP import
+  (`POST /api/import/execute`) also takes `joins` as a list of `{ "row": n, "transaction_id": id }`
+  from a dry run: a pair that no longer holds comes in as its own row and is named in
+  `join_lost` (`kind: "join_lost"`). The upload link takes `joins=sure`. `POST
+/api/transactions/{id}/separate` with `{ "source_id": id }` gives a joined line its own row
+  again, filed as the import would have filed it, and the two are never joined again; a dry run
+  (`dry_run: true`) says what it would write. A transaction's details list its joined lines in
+  `joined_lines`;
 - notes (`group: "notes"`): rows skipped as imported before under an older reading, Means of
   Payment values that name no account, and rows that file under a category set to `excluded`
   that still counts in totals (`kind: "excluded_counted"`). That finding names the `category`

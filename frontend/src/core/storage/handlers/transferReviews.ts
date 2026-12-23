@@ -12,6 +12,7 @@ import { CHECKED_PERIOD_KIND, CHECKED_PERIOD_MESSAGES } from '../../../../../sha
 import { filedColumns, NOT_FILED } from '../../../../../shared/filedBy'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
+import { isJoined, joinPairKey } from '../../../../../shared/joinedLines'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
 import {
   effectiveLinkSettings,
@@ -590,14 +591,14 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
 // ---- Unlinking --------------------------------------------------------------------------------
 
 /** What the second row is read again with: the profile's accounts, categories and rules. */
-interface RereadEnv {
+export interface RereadEnv {
   accounts: Array<{ id: number; name: string; bank_name: unknown }>
   categories: Array<{ id: number; name: string; type: string | null }>
   options: ReturnType<typeof importOptionsWithRules>
   transferRules: TransferRuleSet
 }
 
-async function rereadEnv(pid: number): Promise<RereadEnv> {
+export async function rereadEnv(pid: number): Promise<RereadEnv> {
   const db = await getDB()
   const accounts = ((await db.getAllFromIndex('accounts', 'by_profile', pid)) as Row[])
     .filter((a) => typeof a.id === 'number')
@@ -790,11 +791,20 @@ function rebuiltRecord(ctx: UnlinkContext, pid: number, now: string): Row {
   }
 }
 
+/** A transaction's active sources, but the lines joined to it: no leg of a linked transfer. */
 async function activeSources(transactionId: number): Promise<ReviewSource[]> {
-  const rows = (await (
-    await getDB()
-  ).getAllFromIndex(SOURCES_STORE, 'by_transaction', transactionId)) as Row[]
-  return rows.filter((row) => row.status === 'active') as ReviewSource[]
+  const db = await getDB()
+  const rows = (await db.getAllFromIndex(SOURCES_STORE, 'by_transaction', transactionId)) as Row[]
+  const active = rows.filter((row) => row.status === 'active')
+  const joined = await Promise.all(
+    active.map((row) =>
+      db.getFromIndex(REVIEWS_STORE, 'by_pair', [row.profile_id, joinPairKey(row.id as number)])
+    )
+  )
+  return active.filter((_, at) => {
+    const record = joined[at] as Row | undefined
+    return !record || !isJoined(record)
+  }) as ReviewSource[]
 }
 
 async function linkedRecordOf(

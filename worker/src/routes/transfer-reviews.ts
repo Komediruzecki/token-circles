@@ -18,6 +18,8 @@ import { readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
 import { refusalOf } from '../../../shared/refusal';
 import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
 import { requestTimeZone } from '../local-date';
+import { separateLine } from '../joined-lines';
+import { readSeparateSource } from '../../../shared/joinedLines';
 
 // Transfers to check (migration 0046, shared/transferReviews.ts): pairs of rows an import was not
 // sure were one move, decided one at a time or a section at once "as suggested", and unlinking a
@@ -109,5 +111,18 @@ transferReviewsRoutes.post('/api/transactions/:id/unlink', requireAuth, async (c
   const sent = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   const dryRun = sent?.dryRun === true || sent?.dry_run === true;
   const { status, body } = await unlinkTransfer(c.env.DB, pid, id, dryRun);
+  return c.json(body, status);
+});
+
+// ── POST /api/transactions/:id/separate — give a joined line its own row again ──
+// The line a payment the person added holds (shared/joinedLines.ts), by `source_id`, else the
+// newest one.
+transferReviewsRoutes.post('/api/transactions/:id/separate', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const id = idOf(c.req.param('id'));
+  if (id === null) return c.json({ error: 'Send the id of a transaction.' }, 400);
+  const sent = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const dryRun = sent?.dryRun === true || sent?.dry_run === true || c.req.query('dry_run') === '1';
+  const { status, body } = await separateLine(c.env.DB, pid, id, readSeparateSource(sent), dryRun);
   return c.json(body, status);
 });

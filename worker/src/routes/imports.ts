@@ -12,6 +12,7 @@ import { teachAfterImport } from '../teach';
 import { teachBody } from '../../../shared/rememberedSchema';
 import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
+import { joinOutcome, joinRecordFields } from '../../../shared/joinedLines';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
   AccountRef,
@@ -403,6 +404,11 @@ export interface ExecuteImportInput {
    * leaves out comes from the profile's rule set, then the defaults.
    */
   handling?: Partial<ImportHandling> | null;
+  /**
+   * Which look-alikes join the transaction they look like (shared/joinedLines.ts): the pairs the
+   * preview showed, by row and transaction id, `sure` for a Sync, or nothing for none.
+   */
+  joins?: unknown;
 }
 
 /** The fields a row's mapping names, read with the casing variants the Express code accepted. */
@@ -546,7 +552,8 @@ export async function executeImport(
   // Every review item and decision: a decided pair is never linked again (shared/transferLinks.ts).
   const reviewsRead = db.all<ExistingTransferReview>(
     DB,
-    `SELECT pair_key, status, proposed_from_account_id, proposed_to_account_id, proposed_amount,
+    `SELECT pair_key, status, kind, first_transaction_id, second_source_id,
+            proposed_from_account_id, proposed_to_account_id, proposed_amount,
             proposed_currency, proposed_date, proposed_transfer_date
        FROM transfer_reviews
       WHERE profile_id = ?`,
@@ -635,6 +642,7 @@ export async function executeImport(
       categoryRules: rules.effective.categoryRules,
       transferRules: rules.effective.transferRules,
       subAccountPhrases: fromRules.subAccountPhrases,
+      joins: input.joins,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -719,6 +727,8 @@ export async function executeImport(
     linked_indices: plan.linked,
     // Pairs only: a held sub-account row waiting alone has its own finding (sub_account_held).
     to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
+    // The rows that joined a payment the person added, and every look-alike pair.
+    ...joinOutcome(plan),
   };
   // Rows that wait at a balance check (L4a): what the person reads about them, by check.
   const accountNameOf = (id: number | null): string | null =>
@@ -1089,6 +1099,63 @@ export async function executeImport(
         { sql: '0', binds: [] };
     return [linkGroup(link, link.kept, guard)];
   });
+  // A row that joins a transaction the person added lands first too, guarded the same way: its
+  // source names that row, and the record of the join reads the source's id in the same batch.
+  // Nothing of the person's row changes.
+  for (const join of plan.joins) {
+    const read = storedById.get(join.transactionId);
+    const guard = read ? rowsStillAsRead([rowAsRead(read)], pid) : { sql: '0', binds: [] };
+    const record = joinRecordFields(join, join.second.categoryId, filedAt);
+    const s = join.source;
+    storedGroups.push([
+      DB.prepare(`${LINKED_SOURCE_SQL} WHERE ${guard.sql}`).bind(
+        pid,
+        join.transactionId,
+        s.side,
+        source.kind,
+        source.ref,
+        s.externalId,
+        s.postedDate,
+        s.rawAmount,
+        s.rawCurrency,
+        s.rawDescription,
+        s.rawAccount,
+        s.rawCounterparty,
+        s.rawType,
+        s.rawCategory,
+        s.rawRow,
+        s.rawFingerprint,
+        s.occurrence,
+        s.state,
+        importId,
+        s.rowNumber,
+        ...guard.binds
+      ),
+      DB.prepare(
+        `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, second_transaction_id, second_source_id, pair_key,
+              proposed_amount, proposed_currency, proposed_date, proposed_description, reason,
+              detail, decided_at)
+            SELECT ?, ?, ?, ?, NULL, ?, last_insert_rowid(),
+              'join:' || CAST(CAST(last_insert_rowid() AS INTEGER) AS TEXT), ?, ?, ?, ?, '', ?,
+              datetime('now')
+             WHERE ${guard.sql}
+            ON CONFLICT(profile_id, pair_key) DO NOTHING`
+      ).bind(
+        pid,
+        record.kind,
+        record.status,
+        record.first_transaction_id,
+        record.second_transaction_id,
+        record.proposed_amount,
+        record.proposed_currency,
+        record.proposed_date,
+        record.proposed_description,
+        record.detail,
+        ...guard.binds
+      ),
+    ]);
+  }
   if (storedGroups.length > 0) {
     const results = await batchInGroups(DB, storedGroups);
     let at = -1;
@@ -1504,6 +1571,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     today: localToday(c),
     timeZone: requestTimeZone(c),
     handling: readImportHandling(b.handling),
+    joins: b.joins,
   });
   return c.json(body, status as 200);
 });

@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/clientKeyDeleted'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import { namesCategory, NOT_FILED } from '../../../../../shared/filedBy'
+import { joinedLineView } from '../../../../../shared/joinedLines'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
   assignChronologicalLoanRoles,
@@ -59,6 +60,7 @@ import {
   refuse,
   writeProfileIdFromHeaders,
 } from './helpers'
+import { joinedLinesOf } from './joinedLines'
 import { normalizeTransaction } from './normalize'
 import { findOrCreateLocalPerson, loadLocalPersonExistingLoanRows } from './people'
 import { stopWordsSoftly } from './remembered'
@@ -275,6 +277,8 @@ function rowEnricher(from: {
   tagMap: ReadonlyMap<number, Record<string, any>>
   receipts: readonly Record<string, any>[]
   sourceRows: readonly Record<string, any>[]
+  /** Lines joined to a row (shared/joinedLines.ts): no row it was built from. */
+  joined?: ReadonlySet<number>
 }): (t: Record<string, any>) => ReturnType<typeof normalizeTransaction> {
   const { catMap, personMap, tagMap } = from
   const receiptKey = (profileId: unknown, transactionId: unknown) => `${profileId}:${transactionId}`
@@ -286,6 +290,7 @@ function rowEnricher(from: {
   const sourcesByTx = new Map<string, number>()
   for (const src of from.sourceRows) {
     if (src.status !== 'active' || typeof src.transaction_id !== 'number') continue
+    if (from.joined?.has(src.id as number)) continue
     const key = receiptKey(src.profile_id, src.transaction_id)
     sourcesByTx.set(key, (sourcesByTx.get(key) ?? 0) + 1)
   }
@@ -338,18 +343,29 @@ async function transactionPage(params: URLSearchParams): Promise<Response> {
     Promise.all(pids.map((p) => db.getAllFromIndex(store as never, 'by_profile', p))).then(
       (lists) => lists.flat() as R[]
     )
-  const [every, cats, accounts, peopleRows, receipts, tagRows, sourceRows, activeProfileId, base] =
-    await Promise.all([
-      byProfile<StoredRow>('transactions'),
-      byProfile<Record<string, any>>('categories'),
-      byProfile<Record<string, any>>('accounts'),
-      byProfile<PersonRecord>(PEOPLE_STORE),
-      byProfile<Record<string, any>>('receipts'),
-      byProfile<Record<string, any>>('tags'),
-      byProfile<Record<string, any>>(SOURCES_STORE),
-      adapter.getCurrentProfileId(),
-      query.base ? Promise.resolve(query.base) : ensureBaseCurrency(undefined, false),
-    ])
+  const [
+    every,
+    cats,
+    accounts,
+    peopleRows,
+    receipts,
+    tagRows,
+    sourceRows,
+    activeProfileId,
+    base,
+    joined,
+  ] = await Promise.all([
+    byProfile<StoredRow>('transactions'),
+    byProfile<Record<string, any>>('categories'),
+    byProfile<Record<string, any>>('accounts'),
+    byProfile<PersonRecord>(PEOPLE_STORE),
+    byProfile<Record<string, any>>('receipts'),
+    byProfile<Record<string, any>>('tags'),
+    byProfile<Record<string, any>>(SOURCES_STORE),
+    adapter.getCurrentProfileId(),
+    query.base ? Promise.resolve(query.base) : ensureBaseCurrency(undefined, false),
+    joinedLinesOf(pids),
+  ])
   const catMap = new Map(cats.map((c) => [c.id, c]))
   const accountMap = new Map(accounts.map((a) => [a.id, a]))
   const tagMap = new Map(tagRows.map((tag) => [tag.id as number, tag]))
@@ -379,6 +395,7 @@ async function transactionPage(params: URLSearchParams): Promise<Response> {
     tagMap,
     receipts,
     sourceRows,
+    joined,
   })
   return json({ ...answer, rows: answer.rows.map(enrich) })
 }
@@ -403,7 +420,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   const pids = adapter.getCurrentProfileIds()
   const needsNetting =
     (query.get('net_transfers') === '1' || query.get('net_transfers') === 'true') && pids.length > 1
-  const [rawTxns, cats, peopleRows, receipts, tagRows, sourceRows, allProfileTxns] =
+  const [rawTxns, cats, peopleRows, receipts, tagRows, sourceRows, allProfileTxns, joined] =
     await Promise.all([
       adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
       Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
@@ -426,6 +443,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
             (a) => a.flat() as Array<{ profile_id: number; transfer_group_id?: string | null }>
           )
         : Promise.resolve([]),
+      joinedLinesOf(pids),
     ])
 
   const catMap = new Map(cats.map((c) => [c.id, c]))
@@ -448,7 +466,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
     nettedTransferGroups,
   })
   const txns = narrowed.rows
-  const enrich = rowEnricher({ catMap, personMap, tagMap, receipts, sourceRows })
+  const enrich = rowEnricher({ catMap, personMap, tagMap, receipts, sourceRows, joined })
   const enriched = txns.map(enrich)
 
   if (query.get('with_total') === '1') {
@@ -601,9 +619,14 @@ export async function transactionsGet(params: Record<string, string>): Promise<R
   const sources = (await db.getAllFromIndex(SOURCES_STORE, 'by_transaction', txn.id)) as Array<
     Record<string, unknown>
   >
-  const sourceCount = sources.filter(
-    (s) => s.profile_id === txn.profile_id && s.status === 'active'
-  ).length
+  const own = sources.filter((s) => s.profile_id === txn.profile_id && s.status === 'active')
+  // A line joined to the row (shared/joinedLines.ts) is listed apart: no row it was built from.
+  const joined = await joinedLinesOf([txn.profile_id as number])
+  const sourceCount = own.filter((s) => !joined.has(s.id as number)).length
+  const joinedLines = own
+    .filter((s) => joined.has(s.id as number))
+    .sort((a, b) => (a.id as number) - (b.id as number))
+    .map((s) => joinedLineView(s as never))
   const cat =
     typeof txn.category_id === 'number' ? await db.get('categories', txn.category_id) : undefined
   const validCat = cat && cat.profile_id === txn.profile_id ? cat : undefined
@@ -616,6 +639,7 @@ export async function transactionsGet(params: Record<string, string>): Promise<R
     normalizeTransaction({
       ...txn,
       source_count: sourceCount,
+      joined_lines: joinedLines,
       category: validCat?.name ?? null,
       category_color: validCat?.color ?? null,
       category_holds_loans: Boolean(validCat?.holds_loans),

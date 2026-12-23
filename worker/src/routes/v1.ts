@@ -194,6 +194,8 @@ v1Routes.post('/api/v1/import', async (c) => {
     // own word.
     ...(parsed.categoryGuesses ? { categoryGuesses: parsed.categoryGuesses } : {}),
     dryRun: mode === 'preview',
+    // joins=sure: a line that surely is a payment already in the app joins it (shared/joinedLines.ts).
+    ...(c.req.query('joins') === 'sure' ? { joins: 'sure' } : {}),
     ...(accountNames.size ? { categoryTypes } : {}),
     ...(opening.length ? { accountBalances, accountBalanceDates } : {}),
     // An empty approved list is not "no opinion" -- it is the gate that imports rows

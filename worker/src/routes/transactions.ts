@@ -1,4 +1,7 @@
 import { Hono } from 'hono';
+import { joinedLineView } from '../../../shared/joinedLines';
+import type { ReviewSource } from '../../../shared/transferReviews';
+import { NOT_JOINED_SOURCE } from '../joined-lines';
 import { checkChoicesStatement } from '../importChoiceChecks';
 import type { Context } from 'hono';
 import { transactionInvariantError } from '../../../shared/transactionInvariant';
@@ -464,8 +467,9 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     const sourceCountRows = await db.all<{ transaction_id: number; n: number }>(
       c.env.DB,
       `SELECT transaction_id, COUNT(*) AS n
-         FROM transaction_sources
+         FROM transaction_sources s
          WHERE profile_id ${inClause.sql} AND status = 'active' AND transaction_id IS NOT NULL
+           AND ${NOT_JOINED_SOURCE}
          GROUP BY transaction_id`,
       inClause.param
     );
@@ -1480,15 +1484,20 @@ transactionsRoutes.get('/api/transactions/:id', requireAuth, async (c) => {
   if (!tx) throw new HttpError(404, 'Transaction not found');
 
   tx.tags = await getTagsForTransaction(c.env.DB, id, pid);
-  const srcCount = await db.first<{ n: number }>(
+  // A line joined to the row (shared/joinedLines.ts) is listed apart: it is no row the transaction
+  // was built from, and no leg of a linked transfer.
+  const sources = await db.all<ReviewSource & { joined: number }>(
     c.env.DB,
-    `SELECT COUNT(*) AS n
-       FROM transaction_sources
-       WHERE profile_id = ? AND transaction_id = ? AND status = 'active'`,
+    `SELECT id, side, posted_date, raw_description, raw_amount, raw_currency,
+            CASE WHEN ${NOT_JOINED_SOURCE} THEN 0 ELSE 1 END AS joined
+       FROM transaction_sources s
+       WHERE profile_id = ? AND transaction_id = ? AND status = 'active'
+       ORDER BY id`,
     pid,
     id
   );
-  tx.source_count = Number(srcCount?.n) || 0;
+  tx.source_count = sources.filter((source) => !source.joined).length;
+  tx.joined_lines = sources.filter((source) => source.joined).map(joinedLineView);
 
   // Express remaps category_name -> category, then drops category_name.
   tx.category = (tx.category_name as string | null) || null;

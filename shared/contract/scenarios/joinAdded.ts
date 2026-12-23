@@ -570,7 +570,7 @@ export const joinAdded = [
           { row: 1, transaction_id: late },
         ],
       });
-      expect(done).toMatchObject({ imported: 0, joined: 2, waiting_at_checks: [] });
+      expect(done).toMatchObject({ imported: 0, joined: 2, waiting_at_checks: { total: 0 } });
       expect(await drift()).toEqual(checked);
       expectMoney(expect, await balanceOf(api, expect, checking), 981, 'Checking');
       // Without the join, the line before the check would wait there.
@@ -921,10 +921,11 @@ export const joinAdded = [
         joins: [{ row: 0, transaction_id: id }],
       });
       expect((await api.stored(api.profile))['transfer reviews']).toBe(1);
-      // The account goes with its rows: the line stays out as any deleted row's, with no record.
-      expectOk(expect, await api.delete(`/api/accounts/${checking}`), 'DELETE /api/accounts/:id');
+      // The row goes: its line stays out as any deleted row's, and its record goes with it.
+      expectOk(expect, await api.delete(`/api/transactions/${id}`), 'DELETE /api/transactions/:id');
       expect((await api.stored(api.profile))['transfer reviews']).toBe(0);
-      expect((await api.stored(api.profile))['transactions']).toBe(0);
+      expect((await api.stored(api.profile))['transaction sources']).toBe(1);
+      void checking;
 
       const other = await kino(api.other, expect);
       await run(api.other, expect, CINEMA, {
@@ -936,6 +937,22 @@ export const joinAdded = [
       expectOk(expect, await api.other.delete('/api/transactions'), 'DELETE /api/transactions');
       const left = await api.stored(api.other.profile);
       expect([left['transactions'], left['transaction sources'], left['transfer reviews']]).toEqual(
+        [0, 0, 0]
+      );
+
+      // A profile deleted takes every line and record with it.
+      const third = await added(api, expect, '/api/profiles', { name: 'Trip' });
+      const trip = api.as(third);
+      const tripRow = await kino(trip, expect);
+      await run(trip, expect, CINEMA, {
+        ...onChecking('april.csv', CINEMA),
+        importId: 'join-trip',
+        joins: [{ row: 0, transaction_id: tripRow.id }],
+      });
+      expect((await api.stored(third))['transfer reviews']).toBe(1);
+      expectOk(expect, await api.delete(`/api/profiles/${third}`), 'DELETE /api/profiles/:id');
+      const gone = await api.stored(third);
+      expect([gone['transactions'], gone['transaction sources'], gone['transfer reviews']]).toEqual(
         [0, 0, 0]
       );
     }
@@ -952,7 +969,7 @@ export const joinAdded = [
         joins: [{ row: 0, transaction_id: id }],
       });
       const [line] = (await transaction(api, expect, id)).joined_lines as Json[];
-      expectOk(expect, await separate(api, expect, id, { source_id: line.source_id }), 'first');
+      expect((await separate(api, expect, id, { source_id: line.source_id })).dry_run).toBe(false);
       const late = await api.post(`/api/transactions/${id}/separate`, {
         source_id: line.source_id,
       });

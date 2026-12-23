@@ -32,6 +32,7 @@ import {
 } from '../../../../../shared/importRowChecks'
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
+import { joinOutcome, joinPairKey, joinRecordFields } from '../../../../../shared/joinedLines'
 import { refusalOf } from '../../../../../shared/refusal'
 import { teachBody } from '../../../../../shared/rememberedSchema'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
@@ -572,6 +573,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         categoryRules: effectiveRules.categoryRules,
         transferRules: effectiveRules.transferRules,
         subAccountPhrases: fromRules.subAccountPhrases,
+        // Which look-alikes join the payment they look like (shared/joinedLines.ts).
+        joins: data.joins,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -844,6 +847,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         toInsert.length > 0 ||
         plan.sourceUpdates.length > 0 ||
         plan.links.length > 0 ||
+        plan.joins.length > 0 ||
         plan.reviews.length > 0 ||
         plan.checkedPeriod.length > 0 ||
         released.size > 0
@@ -869,6 +873,19 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           const read = readById.get(link.kept.transactionId) as
             (Record<string, unknown> & { id: number }) | undefined
           const again = (await txStore.get(link.kept.transactionId)) as
+            (Record<string, unknown> & { id: number }) | undefined
+          if (!read || !stillAsRead(rowAsRead(read), again)) {
+            tx.abort()
+            await tx.done.catch(() => undefined)
+            return json({ error: ROWS_CHANGED }, 409)
+          }
+        }
+        // So is a row a line joins (shared/joinedLines.ts): nothing of it changes, and the line
+        // goes onto it only while it is as the plan read it.
+        for (const join of plan.joins) {
+          const read = readById.get(join.transactionId) as
+            (Record<string, unknown> & { id: number }) | undefined
+          const again = (await txStore.get(join.transactionId)) as
             (Record<string, unknown> & { id: number }) | undefined
           if (!read || !stillAsRead(rowAsRead(read), again)) {
             tx.abort()
@@ -1067,6 +1084,43 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
               },
               link.second
             ),
+            decided_at: now,
+          })
+        }
+
+        // A row that joins a transaction the person added: its source names that row, and the
+        // join is recorded with the category the row would have had, as on the Worker.
+        for (const join of plan.joins) {
+          const s = join.source
+          const sourceId = (await sourceStore.add({
+            profile_id: profileId,
+            transaction_id: join.transactionId,
+            side: s.side,
+            kind: source.kind,
+            source_ref: source.ref,
+            external_id: s.externalId,
+            posted_date: s.postedDate,
+            raw_amount: s.rawAmount,
+            raw_currency: s.rawCurrency,
+            raw_description: s.rawDescription,
+            raw_account: s.rawAccount,
+            raw_counterparty: s.rawCounterparty,
+            raw_type: s.rawType,
+            raw_category: s.rawCategory,
+            raw_row: s.rawRow,
+            raw_fingerprint: s.rawFingerprint,
+            occurrence: s.occurrence,
+            state: s.state,
+            status: 'active',
+            import_id: importId,
+            row_number: s.rowNumber,
+            created_at: now,
+            updated_at: now,
+          } satisfies Omit<TransactionSourceRecord, 'id'>)) as number
+          await addReview({
+            ...joinRecordFields(join, join.second.categoryId, filedAt),
+            second_source_id: sourceId,
+            pair_key: joinPairKey(sourceId),
             decided_at: now,
           })
         }
@@ -1295,6 +1349,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       linked_indices: plan.linked,
       // Pairs only, as on the Worker: a held sub-account row waiting alone has its own finding.
       to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
+      // The rows that joined a payment the person added, and every look-alike pair.
+      ...joinOutcome(plan),
       // The handling the rows were read with: the request's, the rule set's, then the defaults.
       handling: plan.handling,
       // Every category the import would make, approved or not (audit B5).

@@ -262,6 +262,7 @@ export {
   transferReviewsList,
   transferReviewsScan,
 } from './handlers/transferReviews'
+export { transactionSeparate } from './handlers/joinedLines'
 export {
   checkedPeriodImport,
   checkedPeriodListHandler as checkedPeriodList,
