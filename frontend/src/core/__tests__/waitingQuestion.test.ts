@@ -122,7 +122,7 @@ describe('the two figures', () => {
 })
 
 describe('the twin', () => {
-  const coffee = (date: string, description = 'Example Coffee 0042') => ({
+  const coffee = (date: string) => ({
     type: 'expense',
     account: JOINT,
     transferAccount: null,
