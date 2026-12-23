@@ -1,5 +1,14 @@
 /* Hero plot cross-fade wrapper (DESIGN.md section 8). */
 
 .plotWrap {
+  position: relative;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 240px;
+}
+
+/* Out of the flow: the plot takes the height its card has and never gives the card one. */
+.plot {
+  position: absolute;
+  inset: 0;
 }
