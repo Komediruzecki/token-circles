@@ -53,18 +53,57 @@ checks** doesn't ask yet, and neither does an account with drift checks off.
 An import doesn't change a check behind your back. A row dated inside a checked period (after the
 account's first check and on or before its latest check that counts) stays out and waits at the
 check it would change. The card after the import says how many wait where, for example "2 rows
-wait at your 30 Nov 2026 check on Everyday.", and lists each row with **Import anyway** and
-**Skip**. **Import all anyway** and **Skip all** decide every row on the card at once.
+wait at your 30 Nov 2026 check on Everyday.", and lists the rows, one block per account.
 
-The rows also wait in the account's **Balance check** on Accounts, grouped by check, where the
-account's card says "2 rows waiting at a check". A reload or another day loses nothing.
+The rows also wait in the account's **Balance check** and its details on Accounts, where the
+account's card says "2 rows waiting at a check", and on **Transfers to check**. A reload or
+another day loses nothing.
 
-- **Import anyway** asks first, as an edit would ("This changes your 30 Nov 2026 check by 10.25.
-  Change it anyway?"), then imports the row as an import would today: it joins its transfer if
-  the other side is in by now, and a row that turns out to be in already is counted as already in.
-- **Skip** keeps the row out, and later imports skip it too. It is listed under **Deleted rows
-  your imports skip** on the Import page, where **Import again** lets the next import bring it
-  back. If the check still counts then, it waits there again.
+### What does your bank show now?
+
+A waiting row is one of three things, and each wants a different answer:
+
+1. The balance you typed didn't have it yet. Imported with the check kept, the balance stays too
+   high by the row, because a balance is its latest check plus the rows after it. The check has to
+   move with the row.
+2. The balance you typed had it already. The check stays as it is.
+3. It is in the app already: you typed it, or put it right in your sheet. Importing it makes a
+   double.
+
+So the block asks **What does your bank show now?** (for a cash account, **How much is in it
+now?**) and offers two balances, for example **€28.50** and **€93.20**. One is the balance now:
+the rows come in and the check stays, so its difference changes by them. The other is that
+balance plus the rows: every check on or after their day moves with them, and no difference
+changes. The line under them says what happens, such as "21 Dec check €108.50 →
+€43.80" or "21 Dec check stays €108.50". Choose one, then **Import 3 rows**.
+
+**Another amount** takes a balance you type. The rows come in with whichever of the two figures
+is nearer, and what you typed is saved as today's balance, as **Enter today's balance** saves it.
+What is left over is that check's difference, under **Balance checks** when it is more than the
+account allows.
+
+A row that looks like a transaction already in the app says so: "Already in: Croissants,
+17 Dec". **Same payment** skips the row; **Another payment** counts it with the others. Until you
+say, it is in neither figure and nothing imports it.
+
+**Skip** on a row keeps it out, and later imports skip it too. It is listed under **Deleted rows
+your imports skip** on the Import page, where **Import again** lets the next import bring it back.
+If the check still counts then, it waits there again. **Skip all** skips every row of the block.
+
+### When nothing is asked
+
+The question isn't asked where its answer couldn't be true:
+
+- at a check from a statement or from your bank: their figure had the rows;
+- for a move between two accounts that both wait at a check, and for an amount in another
+  currency whose value in the account's isn't known: those rows keep their own buttons and stay
+  out of the figures;
+- when the rows cancel out, so both figures are the same: then it just says **Import 2 rows**.
+
+There, **Import anyway** asks first, as an edit would ("This changes your 30 Nov 2026 check by
+10.25. Change it anyway?"), then imports the row as an import would today: it joins its transfer
+if the other side is in by now, and a row that turns out to be in already is counted as already
+in. **Import all anyway** does it for every row of the block.
 
 A waiting row is not a transaction yet: it moves no balance and shows up nowhere else. Importing
 the same file again finds it waiting and doesn't hold it twice. Undoing its import, Delete all
