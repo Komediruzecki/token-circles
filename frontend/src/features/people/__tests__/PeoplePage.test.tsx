@@ -204,6 +204,28 @@ afterEach(() => {
 })
 
 describe('PeoplePage', () => {
+  it('offers to add the first person only once an answer says there is nobody', async () => {
+    const getPeople = vi.spyOn(api, 'getPeople').mockRejectedValueOnce(new Error('network down'))
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    const failed = host.querySelector('[data-test-id="people-load-error"]')!
+    expect(failed).not.toBeNull()
+    expect(host.querySelector('[data-test-id="people-empty"]')).toBeNull()
+
+    getPeople.mockResolvedValue({
+      people: [],
+      household_members: [],
+      unnamed: { count: 0, balances: [], last_date: null },
+    })
+    failed.querySelector('button')!.click()
+    await flush()
+    expect(host.querySelector('[data-test-id="people-load-error"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="people-empty"]')).not.toBeNull()
+  })
+
   it('renders open people with multi-currency lines, "Not named yet" first, and collapsible settled section', async () => {
     const host = document.createElement('div')
     document.body.append(host)

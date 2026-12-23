@@ -493,7 +493,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
 
     const failed = root.querySelector<HTMLElement>('[data-test-id="tx-accounts-failed"]')
-    expect(failed?.textContent).toContain('Accounts did not load.')
+    expect(failed?.textContent).toContain("Your accounts didn't load.")
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).toBeNull()
     expect(root.querySelector('[data-test-id="tx-create-cash-account"]')).toBeNull()
 

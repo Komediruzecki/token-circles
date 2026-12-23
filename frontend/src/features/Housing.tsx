@@ -52,6 +52,7 @@ import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
 import styles from './HousingPage.module.css'
+import { DidNotLoad } from './redesignShell/DidNotLoad'
 import type { ReadState } from '../components/Figure'
 
 interface Housing {
@@ -331,7 +332,11 @@ export default function HousingForm() {
 
       {initialLoad() && housings().length === 0 ? (
         <div class={styles.emptyState}>Loading housing expenses...</div>
-      ) : housings().length === 0 && housingsRead() !== 'ready' ? null : housings().length === 0 ? (
+      ) : housings().length === 0 && housingsRead() === 'failed' ? (
+        <DidNotLoad testId="housing" onRetry={() => void loadHousings()}>
+          Your housing expenses didn't load.
+        </DidNotLoad>
+      ) : housings().length === 0 ? (
         <div class={styles.emptyState} data-test-id="housing-empty">
           <p>No housing expenses yet</p>
           <p>Add your first housing expense to start tracking your housing costs.</p>

@@ -30,7 +30,7 @@ interface Case {
 const CASES: Case[] = [
   {
     name: 'never answers',
-    says: "Couldn't load this. Try again.",
+    says: "Couldn't load this.",
     fail: () => {
       // No answer, ever: the read's 20 s deadline has to end it.
     },
@@ -48,7 +48,7 @@ const CASES: Case[] = [
   },
   {
     name: 'answers 503',
-    says: "Couldn't load this. Try again.",
+    says: "Couldn't load this.",
     fail: (route) =>
       route.fulfill({
         status: 503,
@@ -58,7 +58,7 @@ const CASES: Case[] = [
   },
   {
     name: "answers with Cloudflare's 522 page",
-    says: "Couldn't load this. Try again.",
+    says: "Couldn't load this.",
     fail: (route) => route.fulfill({ status: 522, contentType: 'text/html', body: CLOUDFLARE_522 }),
   },
   {

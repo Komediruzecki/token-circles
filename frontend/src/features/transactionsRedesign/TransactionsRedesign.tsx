@@ -114,6 +114,7 @@ import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { PageSort } from '../../../../shared/transactionPage'
+import type { ReadState } from '../../components/Figure'
 import type { MultiSelectOption } from '../../components/MultiSelectDropdown'
 import type { Category, Receipt, Tag, Transaction } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
@@ -374,6 +375,8 @@ export default function TransactionsRedesign() {
   const [tags, setTags] = createSignal<
     Array<{ id: number; name: string; color: string; profile_id?: number }>
   >([])
+  /** The open profile's tags: with none in, the filter and the bulk bar say why. */
+  const [tagsRead, setTagsRead] = createSignal<ReadState>('waiting')
   const [people, setPeople] = createSignal<Array<{ id: number; name: string }>>([])
 
   const [selectedCategories, setSelectedCategories] = createSignal<number[]>([])
@@ -435,6 +438,14 @@ export default function TransactionsRedesign() {
   const [accountsFailedFor, setAccountsFailedFor] = createSignal<string | null>(null)
   const accountsAreIn = () => accountsAnsweredFor() === scopeNow()
   const accountsFailed = () => !accountsAreIn() && accountsFailedFor() === scopeNow()
+  /** Said by the filters while nothing is in: a read still out, or one that failed. */
+  const accountsRead = () => readState({ answered: accountsAreIn(), failed: accountsFailed() })
+  const [categoriesFailedFor, setCategoriesFailedFor] = createSignal<string | null>(null)
+  const categoriesRead = () =>
+    readState({
+      answered: categoriesAnsweredFor() === scopeNow(),
+      failed: categoriesFailedFor() === scopeNow(),
+    })
 
   let openedRow: Transaction | null = null
 
@@ -1121,6 +1132,7 @@ export default function TransactionsRedesign() {
   const loadCategories = async () => {
     const asked = ++categoriesAsked
     const scope = profileReadScope()
+    setCategoriesFailedFor(null)
     try {
       const cats = await api.getCategories()
       if (!Array.isArray(cats)) throw new TypeError('The category list is not a list')
@@ -1134,6 +1146,7 @@ export default function TransactionsRedesign() {
         applyCategoryFromHash(cats as Category[])
       }
     } catch {
+      if (asked === categoriesAsked) setCategoriesFailedFor(scope)
       if (asked < categoriesShown || categoriesShownFor === scope) return
       categoriesShown = asked
       categoriesShownFor = scope
@@ -1170,6 +1183,7 @@ export default function TransactionsRedesign() {
   const loadTags = async (): Promise<Array<{ id: number; name: string; color: string }>> => {
     const asked = ++tagsAsked
     const askedAs = activeProfileId()
+    if (tagsShownFor !== askedAs || tagsRead() === 'failed') setTagsRead('waiting')
     try {
       const tagData = await api.getTags()
       if (!Array.isArray(tagData)) throw new TypeError('The tag list is not a list')
@@ -1180,14 +1194,25 @@ export default function TransactionsRedesign() {
         tagData as Array<{ id: number; name: string; color: string; profile_id?: number }>
       ).map((tag) => (tag.profile_id === undefined ? { ...tag, profile_id: askedAs } : tag))
       setTags(list)
+      setTagsRead('ready')
       return list
     } catch {
+      // A list already in stays: only one that never came did not load. A later ask decides.
+      if (asked === tagsAsked && tagsRead() === 'waiting') setTagsRead('failed')
       if (asked < tagsShown || tagsShownFor === askedAs) return tags()
       tagsShown = asked
       tagsShownFor = askedAs
       setTags([])
       return []
     }
+  }
+
+  /** The tags, then the address's tag filter once: a list that didn't load can't name its tag. */
+  const readTags = async () => {
+    const list = await loadTags()
+    if (tagHashApplied || tagsRead() !== 'ready') return
+    tagHashApplied = true
+    applyTagFromHash(list)
   }
 
   let openReviewsAsked = 0
@@ -1249,13 +1274,7 @@ export default function TransactionsRedesign() {
     'transactions',
     () => [state.profileVersion, state.tagsVersion, entityVersion('tags')],
     () => {
-      void (async () => {
-        const list = await loadTags()
-        if (!tagHashApplied) {
-          tagHashApplied = true
-          applyTagFromHash(list)
-        }
-      })()
+      void readTags()
     }
   )
 
@@ -3468,6 +3487,9 @@ export default function TransactionsRedesign() {
           allLabel="All categories"
           selectedCountLabel={(n) => (n === 1 ? '1 category' : `${n} categories`)}
           options={categoryFilterOptions()}
+          read={categoriesRead()}
+          readFailed="Your categories didn't load."
+          onRetry={() => void loadCategories()}
           selectedIds={selectedCategories()}
           renderIcon={(opt) => getCategorySvg(opt.label, 14, opt.icon ?? null)}
           onChange={(next) => {
@@ -3481,6 +3503,9 @@ export default function TransactionsRedesign() {
           allLabel="All accounts"
           selectedCountLabel={(n) => (n === 1 ? '1 account' : `${n} accounts`)}
           options={accountFilterOptions()}
+          read={accountsRead()}
+          readFailed="Your accounts didn't load."
+          onRetry={() => void loadAccounts()}
           selectedIds={selectedAccountIds()}
           onChange={(next) => {
             setSelectedAccountIds(next)
@@ -3493,6 +3518,9 @@ export default function TransactionsRedesign() {
           allLabel="All tags"
           selectedCountLabel={(n) => (n === 1 ? '1 tag' : `${n} tags`)}
           options={tagFilterOptions()}
+          read={tagsRead()}
+          readFailed="Your tags didn't load."
+          onRetry={() => void readTags()}
           selectedIds={selectedTags()}
           onChange={(next) => {
             setSelectedTags(next)
@@ -3595,6 +3623,10 @@ export default function TransactionsRedesign() {
         mobileSelectMode={mobileSelectMode()}
         categories={activeCategories()}
         tags={ownTags()}
+        categoriesRead={categoriesRead()}
+        tagsRead={tagsRead()}
+        onRetryCategories={() => void loadCategories()}
+        onRetryTags={() => void readTags()}
         people={people()}
         onClearSelection={() => setSelectedTransactions([])}
         onExitMobileSelectMode={() => setMobileSelectMode(false)}
@@ -4064,6 +4096,12 @@ export default function TransactionsRedesign() {
           categories={categories()}
           accounts={accounts()}
           tags={ownTags()}
+          categoriesRead={categoriesRead()}
+          accountsRead={accountsRead()}
+          tagsRead={tagsRead()}
+          onRetryCategories={() => void loadCategories()}
+          onRetryAccounts={() => void loadAccounts()}
+          onRetryTags={() => void readTags()}
           selectedCategories={selectedCategories()}
           selectedAccountIds={selectedAccountIds()}
           selectedTags={selectedTags()}

@@ -3,17 +3,7 @@
  * on mobile (<= 768px), matching AccountDetailDrawer 1:1. Handles Add, Edit, Copy/Duplicate, and
  * read-only inspection of foreign-profile or view-only entries.
  */
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  on,
-  onCleanup,
-  Show,
-  Switch,
-} from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { receiptPreview } from '../../../../shared/receiptFiles'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -23,7 +13,6 @@ import { accountTypeBadge } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { receiptsLocked } from '../../core/billingStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
-import { handFocusTo } from '../../core/domFocus'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { readAmount } from '../../core/typedNumber'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -31,6 +20,7 @@ import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentAction } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
@@ -40,32 +30,6 @@ import type { Category, Receipt, Tag, Transaction, TransactionType } from '../..
 import type { TransactionFormValues } from '../transactionForm'
 
 const CURRENCY_CODES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR'] as const
-
-function AccountsDidNotLoad(props: {
-  onRetry: () => void
-  focusTarget: () => HTMLElement | undefined
-}) {
-  let retry: HTMLButtonElement | undefined
-  onCleanup(() => {
-    handFocusTo(props.focusTarget(), retry)
-  })
-  return (
-    <div class={styles.inlineActionRow} data-test-id="tx-accounts-failed">
-      <span class={styles.inlineHint}>Accounts did not load.</span>
-      <button
-        ref={retry}
-        type="button"
-        class={shell.btnSecondary}
-        data-test-id="tx-accounts-retry"
-        onClick={() => {
-          props.onRetry()
-        }}
-      >
-        Try again
-      </button>
-    </div>
-  )
-}
 
 export interface TransactionDetailDrawerProps {
   /** Where focus goes as the drawer shuts when its opener has gone (a deleted row's neighbour). */
@@ -677,10 +641,13 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                               }
                             >
                               <Match when={props.accountsFailed}>
-                                <AccountsDidNotLoad
+                                <DidNotLoad
+                                  testId="tx-accounts"
                                   onRetry={props.onRetryAccounts}
                                   focusTarget={() => accountFieldRef}
-                                />
+                                >
+                                  Your accounts didn't load.
+                                </DidNotLoad>
                               </Match>
                               <Match when={props.accountsAreIn}>
                                 <div class={styles.inlineActionRow}>

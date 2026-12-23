@@ -2,14 +2,16 @@
  * BulkBar: flat hairline inline bulk-action bar (zero neon glow) with flat hairline modals
  * for Change Category, Change Type, and Tag transactions.
  */
-import { createEffect, createSignal, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentAction } from '../loans/LoanPaymentAction'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
 import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
+import type { ReadState } from '../../components/Figure'
 import type { ChargesPick } from '../loans/loanPaymentCharges'
 
 interface SimpleCategory {
@@ -38,6 +40,11 @@ export interface BulkBarProps {
   mobileSelectMode: boolean
   categories: SimpleCategory[]
   tags: SimpleTag[]
+  /** Each list's read: with nothing in, only an answer says there is none. */
+  categoriesRead: ReadState
+  tagsRead: ReadState
+  onRetryCategories: () => void
+  onRetryTags: () => void
   people?: SimplePerson[]
   onClearSelection: () => void
   onExitMobileSelectMode: () => void
@@ -61,6 +68,9 @@ export interface BulkBarProps {
   }) => void | Promise<void>
 }
 
+/** The pick that takes the category off. A category's own value is its id. */
+const NO_CATEGORY = 'none'
+
 export default function BulkBar(props: BulkBarProps) {
   const [showCategoryModal, setShowCategoryModal] = createSignal(false)
   const [showTypeModal, setShowTypeModal] = createSignal(false)
@@ -76,6 +86,8 @@ export default function BulkBar(props: BulkBarProps) {
   const [loanNewPersonName, setLoanNewPersonName] = createSignal('')
   const [loanRoleChoice, setLoanRoleChoice] = createSignal('')
   const [markingLoan, setMarkingLoan] = createSignal(false)
+  let tagsGroup: HTMLDivElement | undefined
+  let categoryGroup: HTMLDivElement | undefined
 
   useSheetViewport(
     () => showCategoryModal() || showTypeModal() || showTagModal() || showLoanModal()
@@ -90,9 +102,24 @@ export default function BulkBar(props: BulkBarProps) {
     }
   })
 
+  /**
+   * Both dialogs open with nothing picked, and Apply waits for a pick. "No category" is a pick of
+   * its own: it stood there from the start, so Apply alone took the category off every row.
+   */
+  const openCategoryModal = () => {
+    setSelectedCategoryId('')
+    setShowCategoryModal(true)
+  }
+
+  const openTypeModal = () => {
+    setSelectedType('')
+    setShowTypeModal(true)
+  }
+
   const handleApplyCategory = () => {
-    const catId = selectedCategoryId()
-    props.onChangeCategory(catId === '' ? null : parseInt(catId, 10))
+    const picked = selectedCategoryId()
+    if (picked === '') return
+    props.onChangeCategory(picked === NO_CATEGORY ? null : parseInt(picked, 10))
     setShowCategoryModal(false)
   }
 
@@ -190,18 +217,16 @@ export default function BulkBar(props: BulkBarProps) {
             <button
               type="button"
               class={styles.bulkBtn}
-              onClick={() => {
-                setShowCategoryModal(true)
-              }}
+              data-test-id="bulk-category-btn"
+              onClick={openCategoryModal}
             >
               Category
             </button>
             <button
               type="button"
               class={styles.bulkBtn}
-              onClick={() => {
-                setShowTypeModal(true)
-              }}
+              data-test-id="bulk-type-btn"
+              onClick={openTypeModal}
             >
               Type
             </button>
@@ -308,30 +333,50 @@ export default function BulkBar(props: BulkBarProps) {
             </div>
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                Apply to <strong>{props.selectedCount}</strong> selected entries.
+                Apply to <strong>{props.selectedCount}</strong> selected{' '}
+                {props.selectedCount === 1 ? 'entry' : 'entries'}.
               </span>
-              <div class={styles.fieldGroup}>
+              <div ref={categoryGroup} class={styles.fieldGroup} tabindex="-1">
                 <label class={styles.fieldLabel} for="bulk-cat-select">
                   New category
                 </label>
-                <select
-                  id="bulk-cat-select"
-                  class={styles.fieldControl}
-                  value={selectedCategoryId()}
-                  onInput={(e) => setSelectedCategoryId(e.currentTarget.value)}
-                >
-                  <option value="">No category</option>
-                  <For each={props.categories}>
-                    {(cat) => (
-                      <option
-                        value={String(cat.id)}
-                        selected={String(cat.id) === selectedCategoryId()}
+                <Show
+                  when={props.categories.length > 0 || props.categoriesRead === 'ready'}
+                  fallback={
+                    <Show
+                      when={props.categoriesRead === 'failed'}
+                      fallback={<span class={styles.inlineHint}>Loading categories...</span>}
+                    >
+                      <DidNotLoad
+                        testId="bulk-categories"
+                        onRetry={props.onRetryCategories}
+                        focusTarget={() => categoryGroup}
                       >
-                        {cat.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
+                        Your categories didn't load.
+                      </DidNotLoad>
+                    </Show>
+                  }
+                >
+                  <select
+                    id="bulk-cat-select"
+                    class={styles.fieldControl}
+                    value={selectedCategoryId()}
+                    onInput={(e) => setSelectedCategoryId(e.currentTarget.value)}
+                  >
+                    <option value="">Select category...</option>
+                    <option value={NO_CATEGORY}>No category</option>
+                    <For each={props.categories}>
+                      {(cat) => (
+                        <option
+                          value={String(cat.id)}
+                          selected={String(cat.id) === selectedCategoryId()}
+                        >
+                          {cat.name}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </Show>
               </div>
             </div>
             <div class={shell.modalFooter}>
@@ -342,7 +387,13 @@ export default function BulkBar(props: BulkBarProps) {
               >
                 Cancel
               </button>
-              <button type="button" class={shell.btnPrimary} onClick={handleApplyCategory}>
+              <button
+                type="button"
+                class={shell.btnPrimary}
+                data-test-id="bulk-category-apply"
+                disabled={selectedCategoryId() === ''}
+                onClick={handleApplyCategory}
+              >
                 Apply
               </button>
             </div>
@@ -394,7 +445,8 @@ export default function BulkBar(props: BulkBarProps) {
             </div>
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                Apply to <strong>{props.selectedCount}</strong> selected entries.
+                Apply to <strong>{props.selectedCount}</strong> selected{' '}
+                {props.selectedCount === 1 ? 'entry' : 'entries'}.
               </span>
               <div class={styles.fieldGroup}>
                 <label class={styles.fieldLabel} for="bulk-type-select">
@@ -420,7 +472,13 @@ export default function BulkBar(props: BulkBarProps) {
               >
                 Cancel
               </button>
-              <button type="button" class={shell.btnPrimary} onClick={handleApplyType}>
+              <button
+                type="button"
+                class={shell.btnPrimary}
+                data-test-id="bulk-type-apply"
+                disabled={selectedType() === ''}
+                onClick={handleApplyType}
+              >
                 Apply
               </button>
             </div>
@@ -497,11 +555,30 @@ export default function BulkBar(props: BulkBarProps) {
                 </button>
               </div>
 
-              <div class={styles.fieldGroup}>
+              <div ref={tagsGroup} class={styles.fieldGroup} tabindex="-1">
                 <span class={styles.fieldLabel}>Tags</span>
                 <Show
                   when={props.tags.length > 0}
-                  fallback={<span class={styles.inlineHint}>No tags yet. Create one below.</span>}
+                  fallback={
+                    <Switch
+                      fallback={
+                        <span class={styles.inlineHint}>No tags yet. Create one below.</span>
+                      }
+                    >
+                      <Match when={props.tagsRead === 'waiting'}>
+                        <span class={styles.inlineHint}>Loading tags...</span>
+                      </Match>
+                      <Match when={props.tagsRead === 'failed'}>
+                        <DidNotLoad
+                          testId="bulk-tags"
+                          onRetry={props.onRetryTags}
+                          focusTarget={() => tagsGroup}
+                        >
+                          Your tags didn't load.
+                        </DidNotLoad>
+                      </Match>
+                    </Switch>
+                  }
                 >
                   <div class={styles.tagChipsWrap} data-test-id="bulk-tag-chips">
                     <For each={props.tags}>

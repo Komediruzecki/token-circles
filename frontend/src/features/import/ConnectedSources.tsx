@@ -23,6 +23,7 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { addToast } from '../../core/toastStore'
 import importStyles from '../Import.module.css'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import styles from './ConnectedSources.module.css'
 import { createImportFlow } from './importFlow'
 import { ImportPreviewModal } from './ImportPreviewModal'
@@ -374,14 +375,23 @@ export function ConnectedSources(props: {
       <Show
         when={sources().length > 0}
         fallback={
-          <Show when={!showAdd() && sourcesRead() !== 'failed'}>
-            <div class={styles.list}>
-              <div class={styles.empty}>
-                <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
-                  No saved sheets yet. Add a Google Sheets link to sync it with one click.
-                </Show>
+          <Show when={!showAdd()}>
+            <Show
+              when={sourcesRead() !== 'failed'}
+              fallback={
+                <DidNotLoad testId="connected-sources" onRetry={() => void refresh()}>
+                  Your saved sheets didn't load.
+                </DidNotLoad>
+              }
+            >
+              <div class={styles.list}>
+                <div class={styles.empty}>
+                  <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
+                    No saved sheets yet. Add a Google Sheets link to sync it with one click.
+                  </Show>
+                </div>
               </div>
-            </div>
+            </Show>
           </Show>
         }
       >

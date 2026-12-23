@@ -8,7 +8,7 @@
  * on "Loading..." for good, which is what a phone on a stalled connection showed. Now those reads
  * suspend nothing: the cards draw at once and each says its own state.
  *
- * And a refresh that failed put "Could not load this." where figures that had loaded were: on a
+ * And a refresh that failed put "Couldn't load this." where figures that had loaded were: on a
  * flaky connection the page emptied itself on every reconnect. Now the figures stay, under a slim
  * notice that the refresh failed, with Try again.
  */

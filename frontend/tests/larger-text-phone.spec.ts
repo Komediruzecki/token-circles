@@ -8,6 +8,7 @@
  * And at the usual size, what the strips' new rule asks of a name of any length.
  */
 import { expect, test } from '@playwright/test'
+import { openPage } from './fingertips'
 import { setTextSize, textLost, wordsCovered } from './larger-text'
 import { E2E_BASE, openPageAdd, openQuickEntry } from './test-helpers'
 import type { Page } from '@playwright/test'
@@ -198,18 +199,14 @@ test.describe('Text at 200% on a 390 px phone', () => {
     await page.keyboard.press('Escape')
     await expect(open).toHaveCount(0)
 
-    await page.evaluate(() => {
-      location.hash = 'bills'
-    })
+    await openPage(page, 'bills')
     await openPageAdd(page, 'add-bill-btn')
     await expect(open).toHaveCount(1)
     expect(await textLost(page, '[role="dialog"][aria-modal="true"]')).toEqual([])
     await page.keyboard.press('Escape')
     await expect(open).toHaveCount(0)
 
-    await page.evaluate(() => {
-      location.hash = 'dashboard'
-    })
+    await openPage(page, 'dashboard')
     await openQuickEntry(page)
     expect(await textLost(page, '[role="dialog"][aria-modal="true"]')).toEqual([])
   })
