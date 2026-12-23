@@ -52,6 +52,24 @@ export async function aSpaceOnly(page: Page): Promise<void> {
   await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
 }
 
+/**
+ * A space of one's own with one empty account, in `currency`. The app follows the profile's base
+ * currency, whatever this browser showed last, and a profile's can only be chosen before its first
+ * account or entry.
+ */
+export async function aSpaceIn(page: Page, currency: string): Promise<void> {
+  await aSpaceOnly(page)
+  await viaApp(page, 'PUT', '/api/settings', { currency })
+  await viaApp(page, 'POST', '/api/accounts', {
+    name: 'Everyday',
+    type: 'giro',
+    currency,
+    starting_balance: 0,
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('profile-dropdown-btn')).toBeVisible({ timeout: 30_000 })
+}
+
 /** The year imported as pasted CSV, and 2,800 put in a savings account. */
 export async function aYear(page: Page): Promise<void> {
   await go(page, 'import')

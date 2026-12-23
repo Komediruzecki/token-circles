@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { aSpaceIn } from '../circles-fixture'
 import { openGate, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
@@ -42,7 +43,9 @@ async function putCars(page: Page, cars: unknown[]) {
   expect(status).toBe(200)
 }
 
-async function open(page: Page, cars: unknown[]) {
+async function open(page: Page, cars: unknown[], currency = 'EUR') {
+  // The example's own amounts are in euros; another currency starts on a space of its own.
+  if (currency !== 'EUR') await aSpaceIn(page, currency)
   await waitForApp(page, 'carCosts', 'car-fields')
   await putCars(page, cars)
   await page.reload()
@@ -205,10 +208,7 @@ for (const [label, cars, theme, currency] of [
   }) => {
     test.slow()
     await openGate(page, { theme })
-    await page.addInitScript((code) => {
-      localStorage.setItem('localCurrency', code)
-    }, currency)
-    await open(page, [...cars])
+    await open(page, [...cars], currency)
     for (const choice of ['sell', 'cheaper', 'electric', 'less', 'afford']) {
       await page.getByTestId(choice === 'afford' ? 'car-tab-afford' : 'car-tab-what-if').click()
       if (choice !== 'afford') await page.getByTestId(`car-choice-${choice}`).click()

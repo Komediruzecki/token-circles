@@ -11,6 +11,7 @@
  * the inner edge with CLEAR px to spare.
  */
 import { expect, test } from '@playwright/test'
+import { aSpaceIn } from './circles-fixture'
 import { E2E_BASE } from './e2e-constants'
 import { openQuickEntry } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -98,13 +99,11 @@ async function open(
   page: Page,
   opts: { theme: 'light' | 'dark'; currency?: string }
 ): Promise<Locator> {
-  await page.addInitScript(
-    ([theme, currency]) => {
-      localStorage.setItem('finance-theme', theme)
-      if (currency) localStorage.setItem('localCurrency', currency)
-    },
-    [opts.theme, opts.currency ?? ''] as const
-  )
+  await page.addInitScript((theme) => {
+    localStorage.setItem('finance-theme', theme)
+  }, opts.theme)
+  // In a space of its own: the signed-in account is shared with the other specs.
+  if (opts.currency) await aSpaceIn(page, opts.currency)
   await page.goto(`${E2E_BASE}/#transactions`)
   await expect(page.locator('html')).toHaveAttribute('data-theme', opts.theme, { timeout: 30_000 })
   const dialog = await openQuickEntry(page)
@@ -158,11 +157,11 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test.describe('other currencies and locales', () => {
-  for (const { currency, locale } of [
-    { currency: 'CHF', locale: 'en-US' },
-    { currency: 'EUR', locale: 'de-DE' },
-    { currency: 'BRL', locale: 'pt-BR' },
-    { currency: 'INR', locale: 'en-IN' },
+  for (const { currency, sign, locale } of [
+    { currency: 'CHF', sign: 'CHF', locale: 'en-US' },
+    { currency: 'EUR', sign: '€', locale: 'de-DE' },
+    { currency: 'BRL', sign: 'R$', locale: 'pt-BR' },
+    { currency: 'INR', sign: '₹', locale: 'en-IN' },
   ]) {
     test.describe(`${currency} in ${locale}`, () => {
       test.use({ locale })
@@ -171,6 +170,8 @@ test.describe('other currencies and locales', () => {
           await page.setViewportSize(size)
           const dialog = await open(page, { theme: 'dark', currency })
           await walkSteps(page, dialog, '999999999.99', `${currency} ${locale} ${size.width} px`)
+          // The last step has the amount in full.
+          await expect(dialog).toContainText(sign)
         })
       }
     })
