@@ -303,8 +303,9 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
 
     // The menu puts focus back on its button before Delete runs, so that is what opened it.
     const menus = page.getByTestId('loans-item-menu')
-    const loans = await menus.count()
     const menu = menus.first()
+    await expect(menu).toBeVisible()
+    const loans = await menus.count()
     const confirm = page.getByRole('alertdialog')
     await roundTrip(page, {
       opener: menu,
