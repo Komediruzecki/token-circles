@@ -31,7 +31,7 @@ import {
   Switch,
 } from 'solid-js'
 import { cashFlowHasCents } from '../../../../shared/cashFlow'
-import { formatDate } from '../../../../shared/dateFormat'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
 import { comparedLabel, periodComparison } from '../../../../shared/periodComparison'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
@@ -79,8 +79,6 @@ import {
   chartWindow,
   label as periodLabel,
   localToday,
-  MONTH_NAMES,
-  MONTH_NAMES_SHORT,
   monthIn,
   monthSpanLabel,
   periodsEqual,
@@ -494,7 +492,7 @@ export default function AnalyticsRedesign() {
     const prev = previousPeriod()
     if (!prev) return ''
     if (prev.mode === 'year') return String(prev.year)
-    if (prev.mode === 'month') return `${MONTH_NAMES_SHORT[prev.month ?? 0]} ${prev.year}`
+    if (prev.mode === 'month') return formatDate(new Date(prev.year, prev.month ?? 0, 1), 'month')
     return prev.preset === 'custom' ? 'the period before' : periodLabel(prev)
   }
 
@@ -1236,9 +1234,7 @@ export default function AnalyticsRedesign() {
                           <For each={yearMonths()}>
                             {(m, idx) => (
                               <option value={String(idx())} selected={selectedMonth() === idx()}>
-                                {isYear()
-                                  ? MONTH_NAMES[Number(m.ym.slice(5, 7)) - 1]
-                                  : (m.title ?? m.label)}
+                                {isYear() ? monthName(m.ym, 'long') : (m.title ?? m.label)}
                               </option>
                             )}
                           </For>

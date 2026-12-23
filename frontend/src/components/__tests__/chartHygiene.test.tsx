@@ -11,6 +11,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withLanguage } from '../../../../shared/i18n/testing'
 import { applyReducedMotion, formatChartCurrencyTick, mergeChartOptions } from '../chartHygiene'
 
 const fake = vi.hoisted(() => {
@@ -149,5 +150,22 @@ describe('Chart runtime guards', () => {
       expect(fake.FakeChart.configs).toHaveLength(1)
     })
     expect(fake.FakeChart.configs[0].options?.animation).toEqual({ duration: 600 })
+  })
+
+  it('writes the numbers on its axis and in its tooltip in the language of the app', async () => {
+    // Chart.js asks the device: "1.200" up the axis on a German computer, beside "€1,200" in the text.
+    mount(() => <Chart type="bar" data={DATA} />)
+    await vi.waitFor(() => {
+      expect(fake.FakeChart.configs).toHaveLength(1)
+    })
+    expect(fake.FakeChart.configs[0]?.options?.locale).toBe('en')
+    dispose?.()
+    fake.FakeChart.configs.length = 0
+    withLanguage('hr', () => {
+      mount(() => <Chart type="bar" data={DATA} />)
+    })
+    await vi.waitFor(() => {
+      expect(fake.FakeChart.configs[0]?.options?.locale).toBe('hr')
+    })
   })
 })

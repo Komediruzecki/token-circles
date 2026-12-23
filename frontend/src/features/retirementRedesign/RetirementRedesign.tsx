@@ -14,6 +14,7 @@
  */
 import { createMemo, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { shortSymbol } from '../../../../shared/i18n/format'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { isMonth } from '../../../../shared/retirement'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
@@ -58,7 +59,6 @@ import {
   buildChartPoints,
   buildProjectionBundle,
   compactMoney as compactMoneyIn,
-  currencySymbol,
   goalProgressPct,
   goalsAllocatedTotal as allocatedTotalOf,
   horizonYears as horizonYearsOf,
@@ -673,7 +673,7 @@ export default function RetirementRedesign() {
                       tip={
                         <span class={styles.inlineNumWrap}>
                           <span class={styles.inlineAffix} aria-hidden="true">
-                            {currencySymbol(getLocalCurrency())}
+                            {shortSymbol(getLocalCurrency())}
                           </span>
                           <NumberField
                             id="ret-sl-contrib"

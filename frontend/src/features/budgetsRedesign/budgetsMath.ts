@@ -10,9 +10,8 @@
  * functions that take it use it in place of `row.allocated`.
  */
 import { forecastSpending } from '../../../../shared/budgetForecast'
-import { formatDate } from '../../../../shared/dateFormat'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { readAmount } from '../../core/typedNumber'
-import { MONTH_NAMES_SHORT } from '../../utils/period'
 import type { CategoryBills } from '../../../../shared/billsDue'
 import type { BudgetImprovement, ZeroBasedAllocation } from '../../types/models'
 
@@ -188,14 +187,14 @@ export function monthParts(month: string, today: string): MonthParts {
   if (month === todayYm) day = Number(today.slice(8, 10))
   else if (month > todayYm) day = 1
   const prevDate = new Date(year, mon - 2, 1)
-  const prevShort = MONTH_NAMES_SHORT[prevDate.getMonth()] ?? 'Prev'
+  const prevShort = monthName(prevDate)
   const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
   return {
     year,
     mon,
     daysInMonth,
     day: Math.max(1, Math.min(daysInMonth, day)),
-    monthShort: MONTH_NAMES_SHORT[mon - 1] ?? '',
+    monthShort: monthName(mon),
     prevShort,
     prevYm,
     prevLong: formatDate(prevYm, 'monthLong'),
@@ -376,10 +375,7 @@ export function adherenceSeries(
   if (improvements.length > 0) {
     const sliced = [...improvements].sort((a, b) => a.month.localeCompare(b.month)).slice(-6)
     return sliced.map((row) => ({
-      label:
-        sliced.length === 1
-          ? formatDate(row.month, 'month')
-          : (formatDate(row.month, 'month').split(' ')[0] ?? row.month),
+      label: sliced.length === 1 ? formatDate(row.month, 'month') : monthName(row.month),
       fullLabel: formatDate(row.month, 'monthLong'),
       pct: Math.round(row.adherence_pct ?? 0),
     }))

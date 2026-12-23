@@ -1,4 +1,4 @@
-import { currencySymbol } from '../../core/currencies'
+import { currencySymbol, formatAmount, formatNumber } from '../../../../shared/i18n/format'
 import type { BuiltinGoodId, CustomGood, GoodId, JarInput } from './model'
 
 export interface GoodSpec {
@@ -132,9 +132,7 @@ export function resolveGoodPriceCents(
 export function formatUnitPrice(cents: number, currency: string): string {
   const sym = currencySymbol(currency)
   const whole = cents % 100 === 0
-  const num = whole
-    ? Math.round(cents / 100).toLocaleString('en-US')
-    : (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const num = whole ? formatNumber(Math.round(cents / 100)) : formatAmount(cents / 100)
   return sym.length > 2 ? `${sym} ${num}` : `${sym}${num}`
 }
 
@@ -155,7 +153,7 @@ export function formatGoodCount(
   const raw = totalCents / priceCents
   if (raw >= 100) {
     const whole = Math.floor(raw)
-    return `${whole.toLocaleString('en-US')} ${whole === 1 ? singular : plural}`
+    return `${formatNumber(whole)} ${whole === 1 ? singular : plural}`
   }
   const halves = Math.floor(raw * 2)
   if (halves <= 0) return `less than half a ${singular}`
@@ -163,16 +161,16 @@ export function formatGoodCount(
   const whole = Math.floor(halves / 2)
   const half = halves % 2 === 1
   if (half) {
-    return `${whole.toLocaleString('en-US')}\u00BD ${plural}`
+    return `${formatNumber(whole)}\u00BD ${plural}`
   }
-  return `${whole.toLocaleString('en-US')} ${whole === 1 ? singular : plural}`
+  return `${formatNumber(whole)} ${whole === 1 ? singular : plural}`
 }
 
 /** Short numeric-only value for desktop landscape stacked layout (e.g. "19,280" or "24½"). */
 export function formatGoodCountFigure(totalCents: number, priceCents: number): string {
   if (priceCents <= 0 || totalCents <= 0) return '0'
   const raw = totalCents / priceCents
-  if (raw >= 100) return Math.floor(raw).toLocaleString('en-US')
+  if (raw >= 100) return formatNumber(Math.floor(raw))
   const halves = Math.floor(raw * 2)
   if (halves <= 0) return '<\u00BD'
   if (halves === 1) return '\u00BD'

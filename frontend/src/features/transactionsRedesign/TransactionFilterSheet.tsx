@@ -6,6 +6,7 @@
  * touch-safe dialogFocus.
  */
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { compareText } from '../../../../shared/i18n/format'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
@@ -97,7 +98,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
       const gA = a.type === 'income' ? 1 : a.type === 'transfer' ? 2 : 0
       const gB = b.type === 'income' ? 1 : b.type === 'transfer' ? 2 : 0
       if (gA !== gB) return gA - gB
-      return a.name.localeCompare(b.name)
+      return compareText(a.name, b.name)
     })
   )
 

@@ -28,6 +28,7 @@ import {
 } from 'solid-js'
 import { billsByCategory } from '../../../../shared/billsDue'
 import { checkAllocation } from '../../../../shared/budgetSchema'
+import { shortSymbol } from '../../../../shared/i18n/format'
 import { toCents } from '../../../../shared/money'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import {
@@ -148,10 +149,7 @@ interface ForecastData {
 const wholeMoney = (amount: number) =>
   wholeMoneyOf(amount, (n) => formatCurrency(n, getLocalCurrency()))
 
-function currencySymbol(): string {
-  const sample = formatCurrency(0, getLocalCurrency())
-  return sample.replace(/[\d.,\s-]/g, '') || getLocalCurrency()
-}
+const symbol = () => shortSymbol(getLocalCurrency())
 
 export default function BudgetsRedesign() {
   const state = useAppState()
@@ -1573,9 +1571,7 @@ export default function BudgetsRedesign() {
                                         data-test-id="budgets-allocation-amount"
                                       >
                                         <span class={styles.limitInputWrap}>
-                                          <span class={styles.limitCurrency}>
-                                            {currencySymbol()}
-                                          </span>
+                                          <span class={styles.limitCurrency}>{symbol()}</span>
                                           <input
                                             ref={(el) => {
                                               desktopInputRefs[row.category_id] = el
@@ -1770,7 +1766,7 @@ export default function BudgetsRedesign() {
                                   <span
                                     class={`${styles.limitInputWrap} ${styles.mobileLimitWrap}`}
                                   >
-                                    <span class={styles.limitCurrency}>{currencySymbol()}</span>
+                                    <span class={styles.limitCurrency}>{symbol()}</span>
                                     <input
                                       ref={(el) => {
                                         mobileInputRefs[row.category_id] = el
@@ -2242,7 +2238,7 @@ export default function BudgetsRedesign() {
               >
                 <div class={styles.sheetField}>
                   <label class={styles.sheetLabel} for="budgets-sheet-limit-input">
-                    Monthly limit ({currencySymbol()})
+                    Monthly limit ({symbol()})
                   </label>
                   <div class={styles.sheetStepperRow}>
                     <button
@@ -2254,7 +2250,7 @@ export default function BudgetsRedesign() {
                         nudgeSheetAmount(-50)
                       }}
                     >
-                      -{currencySymbol()}50
+                      -{symbol()}50
                     </button>
                     <input
                       id="budgets-sheet-limit-input"
@@ -2277,7 +2273,7 @@ export default function BudgetsRedesign() {
                         nudgeSheetAmount(50)
                       }}
                     >
-                      +{currencySymbol()}50
+                      +{symbol()}50
                     </button>
                   </div>
                 </div>

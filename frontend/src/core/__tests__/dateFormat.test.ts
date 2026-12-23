@@ -3,8 +3,7 @@ import {
   calendarDay,
   formatMoment,
   monthName,
-  MONTHS_LONG,
-  MONTHS_SHORT,
+  monthNames,
   parseMoment,
 } from '../../../../shared/dateFormat'
 import { formatDate } from '../api'
@@ -39,8 +38,8 @@ describe('formatDate, the one way the app writes a date', () => {
 
   it('writes September as Sep, as the period bar and the charts do (en-GB writes Sept)', () => {
     expect(formatDate('2026-09-04')).toBe('4 Sep 2026')
-    expect(MONTHS_SHORT[8]).toBe('Sep')
-    expect(MONTHS_LONG[8]).toBe('September')
+    expect(monthNames()[8]).toBe('Sep')
+    expect(monthNames('long')[8]).toBe('September')
   })
 
   it("names a month alone, its own month west of UTC too ('2026-11' is not 31 October)", () => {

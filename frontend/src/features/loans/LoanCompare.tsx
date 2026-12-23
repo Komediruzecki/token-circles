@@ -8,6 +8,7 @@
  * them upward and renders whatever the address says.
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import {
   applyWhatIf,
   buildWhatIf,
@@ -72,9 +73,6 @@ interface FieldSpec {
 
 /** The most an amount can be and still be read back from the address (loanRoute's FIELDS). */
 const MOST = 1e12
-
-/** A step as the − and + buttons show it: 1,000, in the app's en-US locale. */
-const wholeNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
 function fieldsOf(template: TemplateId, f: Formats): FieldSpec[] {
   const money = (v: number) => f.wholeMoney(v)
@@ -415,7 +413,7 @@ export default function LoanCompare(props: Props) {
               setField(field.key, stepAmount(current(), step(), -1, floor()))
             }}
           >
-            −{wholeNumber.format(step())}
+            −{formatNumber(step(), { maximumFractionDigits: 0 })}
           </button>
           <NumberField<null>
             id={id}
@@ -470,7 +468,7 @@ export default function LoanCompare(props: Props) {
               setField(field.key, Math.min(MOST, stepAmount(current(), step(), 1, floor())))
             }}
           >
-            +{wholeNumber.format(step())}
+            +{formatNumber(step(), { maximumFractionDigits: 0 })}
           </button>
         </div>
       </div>

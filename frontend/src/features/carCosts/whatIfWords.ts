@@ -3,6 +3,7 @@
  * comparison in whole units that add up on the page.
  */
 import { typical, USUAL_MIX } from '../../../../shared/carCosts/typical'
+import { formatList } from '../../../../shared/i18n/format'
 import { writeNumber } from '../../core/typedNumber'
 import {
   asTyped,
@@ -104,11 +105,10 @@ const NEEDS: Record<Need, string> = {
   taxi: 'the price of a taxi',
   rent: 'the price of a rented car',
 }
-const listed = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' })
 
 /** "Waiting for the price of a pass and the price of a taxi." */
 export const waitingWords = (needs: readonly Need[]): string =>
-  `Waiting for ${listed.format(needs.map((need) => NEEDS[need]))}.`
+  `Waiting for ${formatList(needs.map((need) => NEEDS[need]))}.`
 
 // ── The lines that open ──────────────────────────────────────────────────────
 

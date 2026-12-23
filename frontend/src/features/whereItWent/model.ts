@@ -1,3 +1,4 @@
+import { compareText } from '../../../../shared/i18n/format'
 import { largestRemainder, snakeCell } from './allocate'
 import { resolveFaceSpec } from './faces'
 import { assignGroupTones, toneForKey } from './tones'
@@ -250,7 +251,7 @@ export function layoutCard(input: CardInput, lead: Per = leadOf(input.period)): 
     }
   }
 
-  keptCandidates.sort((a, b) => b.money[lead] - a.money[lead] || a.label.localeCompare(b.label))
+  keptCandidates.sort((a, b) => b.money[lead] - a.money[lead] || compareText(a.label, b.label))
   if (
     hasOther &&
     (otherMoney[lead] > 0 ||

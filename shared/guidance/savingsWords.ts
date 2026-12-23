@@ -4,13 +4,14 @@
  * the D6 line on loan principal. Own numbers only: nothing here quotes a regional figure, so the
  * gauge can say it with the gate closed.
  */
+import { formatFixed } from '../i18n/format';
 import type { GuidanceFacts } from './facts';
 import type { LedgerWords } from './ledger';
 
 /** A percentage, floored to one decimal so it never reads as past an edge it has not reached. */
 export function percentText(value: number): string {
   const floored = Math.floor(value * 10 + 1e-9) / 10;
-  return Number.isInteger(floored) ? String(floored) : floored.toFixed(1);
+  return formatFixed(floored, Number.isInteger(floored) ? 0 : 1);
 }
 
 /**

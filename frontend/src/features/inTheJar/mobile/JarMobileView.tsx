@@ -1,9 +1,10 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
 import InfoTip from '../../../components/InfoTip'
 import NumberField from '../../../components/NumberField'
-import { CURRENCY_OPTIONS, currencySymbol } from '../../../core/currencies'
+import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import { IN_THE_JAR } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
 import { CardSwitch } from '../../publicCards/CardSwitch'
@@ -502,7 +503,7 @@ export function JarMobileView(props: {
                 )
               }}
             >
-              +{steps()[0].toLocaleString('en-US')}
+              +{formatNumber(steps()[0])}
             </button>
             <button
               type="button"
@@ -517,7 +518,7 @@ export function JarMobileView(props: {
                 )
               }}
             >
-              +{steps()[1].toLocaleString('en-US')}
+              +{formatNumber(steps()[1])}
             </button>
             <Show when={!inp().singleMode && inp().layers.length > 1}>
               <button

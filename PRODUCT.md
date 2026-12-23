@@ -132,5 +132,5 @@ yet.
 - `prefers-reduced-motion` is honoured: nothing needed to understand a screen depends on motion.
 - Every page works by keyboard; every orbit drawing has a text equivalent.
 - Copy is in English, and so is every number and date (`englishOnlyCopy.test.ts` and
-  `datesThroughOneFormatter.test.ts` hold it). Names with diacritics must render in every face the
+  `formatsInOnePlace.test.ts` hold it). Names with diacritics must render in every face the
   app uses.

@@ -18,6 +18,8 @@ import {
   untrack,
 } from 'solid-js'
 import { daysBetween } from '../../../../shared/calendarMonths'
+import { monthName } from '../../../../shared/dateFormat'
+import { compareText } from '../../../../shared/i18n/format'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
@@ -71,7 +73,6 @@ import { createViewChoice } from '../../core/viewChoice'
 import {
   chartWindow,
   localToday,
-  MONTH_NAMES,
   monthIn,
   monthPeriod,
   monthSpanLabel,
@@ -1064,11 +1065,11 @@ export default function DashboardRedesign() {
     const p = period()
     return p.mode === 'month' && toRange(p).from > localToday()
   })
-  const monthNameOf = (p: Period) => MONTH_NAMES[p.month ?? 0]!
+  const monthNameOf = (p: Period) => monthName((p.month ?? 0) + 1, 'long')
   const startsLine = () => {
     const from = toRange(period()).from
     const days = daysBetween(localToday(), from)
-    const name = MONTH_NAMES[Number(from.slice(5, 7)) - 1]!
+    const name = monthName(from, 'long')
     return days === 1 ? `${name} starts tomorrow.` : `${name} starts in ${days} days.`
   }
   // Each read stands alone: a failed one says so with Retry, a slow one shows a placeholder, and
@@ -1099,7 +1100,7 @@ export default function DashboardRedesign() {
               status: 'ready',
               list: Object.values(calendar.value.days ?? {})
                 .flat()
-                .sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name)),
+                .sort((x, y) => x.date.localeCompare(y.date) || compareText(x.name, y.name)),
               total: calendar.value.summary?.totalAmount ?? 0,
             }
           : { status: 'error' }

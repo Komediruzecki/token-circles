@@ -7,6 +7,7 @@
  * resolve it to a fetch range, format it, step it, and (de)serialize it to the
  * URL hash. No SolidJS in here — see `core/periodStore.ts` for the reactive glue.
  */
+import { formatDate, monthName } from '../../../shared/dateFormat'
 
 export type PeriodMode = 'month' | 'range' | 'year'
 
@@ -24,36 +25,6 @@ export interface Period {
   /** Which quick-pill produced this period (drives pill highlight); `custom` = hand-picked. */
   preset?: PeriodPreset
 }
-
-export const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-
-export const MONTH_NAMES_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
 
 /** The trimmed pill set (decision: essentials only; custom range lives in the orbit). */
 export interface PeriodPill {
@@ -82,20 +53,20 @@ export interface PeriodPill {
  */
 export function periodPills(now: Date = new Date()): PeriodPill[] {
   const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  const thisName = MONTH_NAMES[now.getMonth()]!
-  const lastName = MONTH_NAMES[previous.getMonth()]!
+  const thisName = monthName(now, 'long')
+  const lastName = monthName(previous, 'long')
 
   return [
     {
       id: 'thisMonth',
       label: thisName,
-      short: MONTH_NAMES_SHORT[now.getMonth()]!,
+      short: monthName(now),
       title: `This month (${thisName})`,
     },
     {
       id: 'lastMonth',
       label: lastName,
-      short: MONTH_NAMES_SHORT[previous.getMonth()]!,
+      short: monthName(previous),
       title: `Last month (${lastName})`,
     },
     { id: 'ytd', label: 'Year to date', short: 'YTD', title: 'Year to date' },
@@ -171,7 +142,7 @@ function addDays(d: Date, days: number): Date {
 /**
  * Whole-day inclusive span between two ISO dates, counted a calendar day at a time. Dividing the
  * milliseconds between two local midnights by a day's is a fraction across a DST change. This
- * module stays free of imports: it is on the first screen (the entry chunk).
+ * module imports the date formats and nothing else: it is on the first screen (the entry chunk).
  */
 function daySpan(from: string, to: string): number {
   let span = 1
@@ -320,25 +291,21 @@ export function chartWindow(p: Period, now: Date = new Date()): { from: string; 
 }
 
 function formatRange(from: string, to: string): string {
-  const a = new Date(`${from}T00:00:00`)
-  const b = new Date(`${to}T00:00:00`)
-  const sameYear = a.getFullYear() === b.getFullYear()
-  const left = `${a.getDate()} ${MONTH_NAMES_SHORT[a.getMonth()]}${sameYear ? '' : ` ${a.getFullYear()}`}`
-  const right = `${b.getDate()} ${MONTH_NAMES_SHORT[b.getMonth()]} ${b.getFullYear()}`
-  return `${left} – ${right}`
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  return `${formatDate(from, sameYear ? 'dayMonth' : 'day')} – ${formatDate(to)}`
 }
 
 /** The months a window of days spans, by name: "March 2025", or "January 2025 to December 2025". */
 export function monthSpanLabel(window: { from: string; to: string }): string {
-  const name = (iso: string) => `${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
-  const first = name(window.from)
-  const last = name(window.to)
+  const first = formatDate(window.from, 'monthLong')
+  const last = formatDate(window.to, 'monthLong')
   return first === last ? first : `${first} to ${last}`
 }
 
 /** Human label: "July 2026", "2026", "Year to date", "12 Jun – 5 Jul 2026". */
 export function label(p: Period, now: Date = new Date()): string {
-  if (p.mode === 'month') return `${MONTH_NAMES[p.month ?? now.getMonth()]} ${p.year}`
+  if (p.mode === 'month')
+    return formatDate(new Date(p.year, p.month ?? now.getMonth(), 1), 'monthLong')
   if (p.mode === 'year') return `${p.year}`
   // range
   switch (p.preset) {

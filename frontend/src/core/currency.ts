@@ -8,6 +8,7 @@
  * time. Reporting (totals, charts, the primary displayed value) always uses the
  * base-currency value; the original is shown only as secondary context.
  */
+import { formatAmount } from '../../../shared/i18n/format'
 import { convertWithStaticRates } from '../../../shared/transactionPageRequest'
 import { getLocalCurrency } from './api'
 import { normalizedTransactionAmount } from './transactionAmount'
@@ -67,9 +68,5 @@ export function hasForeignOriginal(tx: AmountFields): boolean {
  */
 export function originalAmountLabel(tx: AmountFields): string {
   if (!hasForeignOriginal(tx)) return ''
-  const n = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Math.abs(tx.amount))
-  return `${n} ${tx.currency}`
+  return `${formatAmount(Math.abs(tx.amount))} ${tx.currency}`
 }

@@ -1,6 +1,6 @@
 import { createMemo, For, Show } from 'solid-js'
+import { currencySymbol } from '../../../../../shared/i18n/format'
 import NumberField from '../../../components/NumberField'
-import { currencySymbol } from '../../../core/currencies'
 import wiw from '../../whereItWent/WhereItWent.module.css'
 import {
   BUILTIN_GOODS,

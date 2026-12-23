@@ -7,6 +7,7 @@
  * and marks at most ONE soonest unpaid item (and its parent cluster) with the single warm
  * amber touch.
  */
+import { compareText } from '../../../../shared/i18n/format'
 import { monthlyEquivalent } from '../../core/subscriptionMath'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
@@ -134,7 +135,7 @@ function sortClusterItems(items: RecurringRecord[], today: string): RecurringRec
     const dueA = nextDue(a)
     const dueB = nextDue(b)
     if (dueA !== dueB) return dueA < dueB ? -1 : 1
-    return a.name.localeCompare(b.name)
+    return compareText(a.name, b.name)
   })
 }
 
@@ -175,7 +176,7 @@ export function clusterRecurringItems(
     .sort((a, b) => {
       const diff = b.monthlyTotal - a.monthlyTotal
       if (Math.abs(diff) > 0.005) return diff
-      return a.name.localeCompare(b.name)
+      return compareText(a.name, b.name)
     })
 
   // Cap at 5 clusters: keep top 4 by monthly spend and fold 5..N into "Other".

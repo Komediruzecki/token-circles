@@ -21,6 +21,7 @@ import {
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { formatDate } from '../../../../shared/dateFormat'
+import { formatNumber } from '../../../../shared/i18n/format'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -319,7 +320,7 @@ function ReviewSection(props: CategoryReviewProps) {
                       data-test-id="category-review-go-through"
                       onClick={() => setDeck(true)}
                     >
-                      Go through {left().length.toLocaleString('en-GB')}
+                      Go through {formatNumber(left().length)}
                     </button>
                   </Show>
                 </Show>
@@ -342,7 +343,7 @@ function ReviewSection(props: CategoryReviewProps) {
                           </button>
                           <Show when={review.hidden() > 0}>
                             <span class={styles.meta}>
-                              then {review.hidden().toLocaleString('en-GB')} more
+                              then {formatNumber(review.hidden())} more
                             </span>
                           </Show>
                         </li>

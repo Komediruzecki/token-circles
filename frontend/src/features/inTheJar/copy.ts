@@ -1,3 +1,4 @@
+import { formatNumber } from '../../../../shared/i18n/format'
 import { formatMoneyWhole } from '../whereItWent/copy'
 import {
   customGoodDisplay,
@@ -55,7 +56,7 @@ function formatRunwayMonths(totalCents: number, monthlyCents: number): string {
   const raw = totalCents / monthlyCents
   if (raw >= 100) {
     const whole = Math.floor(raw)
-    return `${whole.toLocaleString('en-US')} months`
+    return `${formatNumber(whole)} months`
   }
   const halves = Math.floor(raw * 2)
   if (halves <= 0) return 'less than half a month'
@@ -69,7 +70,7 @@ function formatRunwayMonths(totalCents: number, monthlyCents: number): string {
 function formatRunwayFigure(totalCents: number, monthlyCents: number): string {
   if (monthlyCents <= 0 || totalCents <= 0) return '0'
   const raw = totalCents / monthlyCents
-  if (raw >= 100) return Math.floor(raw).toLocaleString('en-US')
+  if (raw >= 100) return formatNumber(Math.floor(raw))
   const halves = Math.floor(raw * 2)
   if (halves <= 0) return '<\u00BD'
   if (halves === 1) return '\u00BD'

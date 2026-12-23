@@ -14,6 +14,7 @@ import { createForm, Field, FormNotice, SubmitButton } from '../../components/fo
 import { Writable } from '../../components/WriteGate'
 import { apiPut, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { writeHolding } from '../../core/typedNumber'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { holdingBody } from '../holdingForm'
@@ -29,16 +30,11 @@ export interface HoldingDetailDrawerProps {
   onDelete: (holding: EnrichedHolding) => Promise<void>
 }
 
-const EXACT_NUM = new Intl.NumberFormat('en-US', {
-  useGrouping: false,
-  maximumSignificantDigits: 15,
-})
-
 function formValuesFor(holding: EnrichedHolding): HoldingFormValues {
   return {
     ticker: holding.ticker,
-    shares: EXACT_NUM.format(holding.shares),
-    purchase_price: EXACT_NUM.format(holding.purchase_price),
+    shares: writeHolding(holding.shares),
+    purchase_price: writeHolding(holding.purchase_price),
     purchase_date: holding.purchase_date,
     notes: holding.notes || '',
   }

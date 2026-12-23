@@ -4,6 +4,7 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { formatDate, monthName } from '../../../../shared/dateFormat'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { sealSummary } from '../../../../shared/prints/describe'
 import { drawSeal, sealSector, THEME } from '../../../../shared/prints/seal'
 import { addMonths } from '../../core/achievements/months'
@@ -305,7 +306,7 @@ export function YearSheet(props: { year: string; data: ProgressData }): JSX.Elem
           <Ledger
             rows={[
               ['Tracked months', String(r().trackedMonths)],
-              ['Entries', r().entries.toLocaleString('en-US')],
+              ['Entries', formatNumber(r().entries)],
               ...(r().saved < 0 ? [['Came in', whole(r().income)] as [string, string]] : []),
               ['Spent', whole(r().expenses)],
               [

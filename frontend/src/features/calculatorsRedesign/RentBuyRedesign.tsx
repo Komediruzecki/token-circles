@@ -10,6 +10,7 @@
  * - Flat native SVG crossover chart with Net cost | Total cash paid | Equity vs. invested modes.
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { currencySymbol } from '../../../../shared/i18n/format'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -23,7 +24,6 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { useAppState } from '../../core/appStore'
-import { currencySymbol } from '../../core/currencies'
 import { isExampleProfileName } from '../../core/demoMode'
 import { deviceOwner } from '../../core/deviceOwner'
 import { signalPageReady } from '../../core/pageTransition'
@@ -150,7 +150,7 @@ function CheckMark() {
 
 export default function RentBuyRedesign(props: Props) {
   const currency = useBaseCurrency('rentBuy', () => props.currency)
-  const currPrefix = () => currencySymbol(currency(), 'en-US')
+  const currPrefix = () => currencySymbol(currency())
 
   let headerRef: HTMLElement | undefined
   let kpiRef: HTMLDivElement | undefined

@@ -5,6 +5,7 @@
 /* eslint-disable sonarjs/no-floating-point-equality -- a typed decimal must read as exactly the
    double its digits name ("1,15" is 1.15, not a float a hair off it), so these compare exactly. */
 import { describe, expect, it } from 'vitest'
+import { withLanguage } from '../../../../shared/i18n/testing'
 import {
   readAmount,
   readQuantity,
@@ -13,6 +14,7 @@ import {
   typedAmount,
   typedQuantity,
   writeAmount,
+  writeHolding,
   writeNumber,
   writeQuantity,
 } from '../typedNumber'
@@ -251,6 +253,36 @@ describe('the writers a form opens a stored value with', () => {
   it('writes a number for the eye with its thousands and no decimals it does not have', () => {
     expect(writeNumber(12000)).toBe('12,000')
     expect(writeNumber(6.5, 2)).toBe('6.5')
+  })
+})
+
+describe('a stored number in a field, in every language', () => {
+  const amounts = [0, 0.5, 12, 12.3, 999.99, 1150, 1234.56, -45.1, 1234567.89]
+  const quantities = [0, 0.125, 1.15, 1.125, 12, 1234.567, 0.00000012, -3.75, 98765.4321]
+
+  it.each(['en', 'hr', 'en-XA'] as const)('is taken back as it was, in %s', (language) => {
+    withLanguage(language, () => {
+      expect(amounts.map((value) => readAmount(writeAmount(value)))).toEqual(amounts)
+      expect(quantities.map((value) => readQuantity(writeQuantity(value)))).toEqual(quantities)
+      expect(quantities.map((value) => readQuantity(writeHolding(value)))).toEqual(quantities)
+    })
+  })
+
+  it('has the language’s own mark before its decimals', () => {
+    expect(withLanguage('hr', () => [writeAmount(1234.5), writeQuantity(0.125)])).toEqual([
+      '1234,5',
+      '0,125',
+    ])
+    expect(withLanguage('hr', () => [writeHolding(1.15), writeNumber(1234567)])).toEqual([
+      '1,15',
+      '1.234.567',
+    ])
+  })
+})
+
+describe('a holding whose row holds no number', () => {
+  it('still opens, as it did', () => {
+    expect(['12.5', null].map(writeHolding)).toEqual(['12.5', '0'])
   })
 })
 

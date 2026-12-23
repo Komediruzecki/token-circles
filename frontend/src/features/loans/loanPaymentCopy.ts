@@ -3,15 +3,14 @@
  * Add loan form it opens. Amounts are written to the cent with no currency sign ("640.00"), as the
  * bank's statement line reads.
  */
+import { formatAmount } from '../../../../shared/i18n/format'
 import { dayOrdinal } from '../../../../shared/loanPayments'
 import { formatDate } from '../../core/api'
 import type { LoanPaymentRow, ScheduleCheck } from '../../../../shared/loanPayments'
 
-const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
 /** 640 as "640.00", 1250.5 as "1,250.50". */
 export function plainAmount(amount: number): string {
-  return CENTS.format(amount)
+  return formatAmount(amount)
 }
 
 export const LOAN_PAYMENT_ACTION = 'This is a loan payment'

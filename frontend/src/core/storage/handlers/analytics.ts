@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/calendarWeeks'
 import { cashFlowReply } from '../../../../../shared/cashFlow'
 import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
+import { formatDate, weekdayName } from '../../../../../shared/dateFormat'
 import { dateWindow, monthsSpanned } from '../../../../../shared/dateWindow'
 import { seedDefaultCategories } from '../idb'
 import {
@@ -195,51 +196,20 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
     // Generate labels based on view level
     const labels: string[] = []
     const periodMap = new Map<string, number>()
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-    const monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ]
-    const monthNamesFull = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ]
 
     if (picked) {
       // Its seven days, Sunday to Saturday, the first or last of them in the month next door when
       // the week crosses into one, as its label says.
       daysOfWeek(picked).forEach((day, i) => {
-        labels.push(dayNames[i])
+        labels.push(weekdayName(i))
         periodMap.set(day, i)
       })
     } else if (month) {
       const lastDay = new Date(year, month, 0).getDate()
       for (let d = 1; d <= lastDay; d++) {
-        labels.push(`${monthNamesFull[month - 1]} ${d}`)
-        periodMap.set(
-          `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
-          labels.length - 1
-        )
+        const day = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        labels.push(formatDate(day, 'monthDay'))
+        periodMap.set(day, labels.length - 1)
       }
     } else if (window) {
       // Its months, from the first that has an entry to the last, as the Worker lists them.
@@ -248,13 +218,13 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
       const last = dates[dates.length - 1]
       if (first && last) {
         for (const ym of monthsSpanned(first, last)) {
-          labels.push(`${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`)
+          labels.push(formatDate(ym, 'month'))
           periodMap.set(ym, labels.length - 1)
         }
       }
     } else {
       for (let m = 0; m < 12; m++) {
-        labels.push(`${monthNames[m]} ${year}`)
+        labels.push(formatDate(`${year}-${String(m + 1).padStart(2, '0')}`, 'month'))
         periodMap.set(`${year}-${String(m + 1).padStart(2, '0')}`, m)
       }
     }

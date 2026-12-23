@@ -39,6 +39,7 @@
  * Dashboard lists the ones due from today through the next 30 days.
  */
 import { addCalendarMonths, addDays, daysBetween, daysInMonth } from './calendarMonths';
+import { compareText } from './i18n/format';
 
 /**
  * The frequencies that fall due every so many days. Monthly and yearly go by the calendar, and
@@ -552,7 +553,7 @@ export function comingUp<T extends ScheduledBill>(
         paid: isPaidUp(bill, today),
       };
     })
-    .sort((a, b) => a.days_until - b.days_until || nameOf(a).localeCompare(nameOf(b)));
+    .sort((a, b) => a.days_until - b.days_until || compareText(nameOf(a), nameOf(b)));
 }
 
 /**

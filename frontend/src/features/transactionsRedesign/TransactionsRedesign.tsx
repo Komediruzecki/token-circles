@@ -32,6 +32,7 @@ import {
 import { CLIENT_KEY_REUSED } from '../../../../shared/clientKey'
 import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../../shared/clientKeyDeleted'
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
+import { compareText, formatNumber } from '../../../../shared/i18n/format'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { receiptPreview } from '../../../../shared/receiptFiles'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
@@ -568,7 +569,7 @@ export default function TransactionsRedesign() {
               prev.some((p) => p.id === createdPerson.id)
                 ? prev
                 : [...prev, { id: createdPerson.id, name: createdPerson.name }].sort((a, b) =>
-                    a.name.localeCompare(b.name)
+                    compareText(a.name, b.name)
                   )
             )
           }
@@ -1247,7 +1248,7 @@ export default function TransactionsRedesign() {
       setPeople(
         (summary.people ?? [])
           .map((p) => ({ id: p.id, name: p.name }))
-          .sort((a, b) => a.name.localeCompare(b.name))
+          .sort((a, b) => compareText(a.name, b.name))
       )
     } catch {
       setPeople([])
@@ -1451,7 +1452,7 @@ export default function TransactionsRedesign() {
       .sort((a, b) => {
         const gDiff = (CATEGORY_GROUP_ORDER[a.group] ?? 99) - (CATEGORY_GROUP_ORDER[b.group] ?? 99)
         if (gDiff !== 0) return gDiff
-        return a.label.localeCompare(b.label)
+        return compareText(a.label, b.label)
       })
   )
 
@@ -2775,7 +2776,7 @@ export default function TransactionsRedesign() {
 
   const entriesLabel = () => {
     const n = summary()?.count ?? transactions().length
-    return `${n.toLocaleString('en-US')} ${n === 1 ? 'entry' : 'entries'}`
+    return `${formatNumber(n)} ${n === 1 ? 'entry' : 'entries'}`
   }
 
   const renderListEnd = () => (

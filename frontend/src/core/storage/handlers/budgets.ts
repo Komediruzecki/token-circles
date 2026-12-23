@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/budgetSchema'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { inAlertOrder } from '../../../../../shared/householdOrder'
+import { compareText } from '../../../../../shared/i18n/format'
 import { toCents } from '../../../../../shared/money'
 import { localMonth } from '../../../utils/period'
 import { getDB, ProfileGoneError } from '../idb'
@@ -517,7 +518,7 @@ export async function budgetsZeroBased(query: URLSearchParams): Promise<Response
         (c: Record<string, unknown>) => c.type === 'expense' && !excludedIds.has(c.id as number)
       )
       .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
-        (a.name as string).localeCompare(b.name as string)
+        compareText(a.name as string, b.name as string)
       )
 
     // The row saved last for a category sorts last and so is the one kept, as on the summary and

@@ -9,13 +9,11 @@
  * lands an hour off, on the day before or at 01:00, and a count of days divides into a fraction.
  */
 
-const DATE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+import { daysInMonth } from './daysInMonth.ts';
 
-/** The number of days in `month` (1-12) of `year`. */
-export function daysInMonth(year: number, month: number): number {
-  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
-}
+export { daysInMonth };
+
+const DATE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /**
  * The date `months` calendar months after `date` (before it, for a negative count), on `day` of

@@ -27,6 +27,8 @@ import {
 } from 'solid-js'
 import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { leftThisMonth } from '../../../../shared/billsDue'
+import { monthName } from '../../../../shared/dateFormat'
+import { compareText } from '../../../../shared/i18n/format'
 import { Figure, FigureLine, readState } from '../../components/Figure'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
@@ -112,21 +114,6 @@ interface BillsRead {
 
 /** How long the list waits for the card over it (Payments to check). */
 const CHECKS_WAIT_MS = 1500
-
-const MONTH_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const
 
 export default function BillsRedesign() {
   const state = useAppState()
@@ -298,7 +285,7 @@ export default function BillsRedesign() {
   const today = () => localToday()
   const currentMonthShort = createMemo(() => {
     const monthNum = Number(today().split('-')[1])
-    return MONTH_SHORT[(monthNum || 1) - 1] ?? 'Month'
+    return monthName(monthNum || 1) || 'Month'
   })
 
   const orbitModel = createMemo(() => clusterRecurringItems(bills(), today()))
@@ -386,7 +373,7 @@ export default function BillsRedesign() {
       if (a.paid !== b.paid) return a.paid ? 1 : -1
       const diff = daysToDue(a, t) - daysToDue(b, t)
       if (diff !== 0) return diff
-      return a.name.localeCompare(b.name)
+      return compareText(a.name, b.name)
     })
   })
 

@@ -19,10 +19,10 @@
  */
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
 import { checkBillCreate } from '../../../shared/billSchema'
+import { currencySymbol } from '../../../shared/i18n/format'
 import { apiPost, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { paletteColor } from '../core/brandPalette'
-import { currencySymbol } from '../core/currencies'
 import { readAmount, typedAmount, writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import BrandGlyph from '../features/BrandGlyph'

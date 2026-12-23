@@ -6,7 +6,7 @@
  * line running flat to December. A transaction dated later in the current year is left out with
  * them. A later year is only reachable through future-dated entries and is shown whole.
  */
-import { MONTH_NAMES } from './period'
+import { monthName } from '../../../shared/dateFormat'
 
 export interface AnnualSpan {
   /** ISO `YYYY-MM-DD`, inclusive. */
@@ -37,5 +37,6 @@ export function annualSpan(year: number, now: Date = new Date()): AnnualSpan {
 
 /** The months a span covers, in words: "January to November", or "January". */
 export function spanMonths(span: AnnualSpan): string {
-  return span.months === 1 ? MONTH_NAMES[0] : `${MONTH_NAMES[0]} to ${MONTH_NAMES[span.months - 1]}`
+  const first = monthName(1, 'long')
+  return span.months === 1 ? first : `${first} to ${monthName(span.months, 'long')}`
 }

@@ -6,6 +6,7 @@
  * what is chosen here.
  */
 import { createUniqueId, For, Match, Show, Switch } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import Toggle from '../../components/Toggle'
 import styles from './CategoryReview.module.css'
 import { Glyph, plural } from './parts'
@@ -296,7 +297,7 @@ export function NextTime(props: {
                 <NextOption
                   on={on()}
                   name={`Every “${spelled(word, props.payee.rows[0]!.description)}”`}
-                  count={`${plural(counts().under, 'earlier row')}, ${counts().elsewhere.toLocaleString('en-GB')} elsewhere`}
+                  count={`${plural(counts().under, 'earlier row')}, ${formatNumber(counts().elsewhere)} elsewhere`}
                   testId="category-next-word"
                   onPress={() => {
                     if (on()) review.untaught(props.payee)

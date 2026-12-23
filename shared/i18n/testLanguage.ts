@@ -23,12 +23,15 @@ const LEAST = 2;
 /** Dots in a row before a space lets the line wrap. */
 const RUN = 5;
 
-const MARKS = { decimal: '٫', group: '٬', percentSign: '٪' } as const;
+const MARKS = { decimal: '٫', group: '٬', percent: '٪' } as const;
 
 /** A number `Intl` took apart, put together with those marks. */
 export function testNumber(parts: readonly Intl.NumberFormatPart[]): string {
   return parts
-    .map(({ type, value }) => (type in MARKS ? MARKS[type as keyof typeof MARKS] : value))
+    .map(({ type, value }) => {
+      if (type === 'decimal' || type === 'group') return MARKS[type];
+      return value === '%' ? MARKS.percent : value;
+    })
     .join('');
 }
 
@@ -37,7 +40,7 @@ const marked = (text: string): string =>
   text
     .replace(/(\d)\.(?=\d)/gu, `$1${MARKS.decimal}`)
     .replace(/(\d),(?=\d{3})/gu, `$1${MARKS.group}`)
-    .replaceAll('%', MARKS.percentSign);
+    .replaceAll('%', MARKS.percent);
 
 function accented(text: string): string {
   let out = '';
@@ -66,8 +69,11 @@ export function testText(text: string): string {
   return `⟦${shown}${padding(Math.max(LEAST, Math.ceil(text.length * GROWTH)))}⟧`;
 }
 
-/** What copy.ts and format.ts write the test language with, once a build offers it. */
-export const TEST_WRITER: TestWriter = { text: testText, number: testNumber };
+const TEST_WRITER: TestWriter = {
+  text: testText,
+  mark: (text) => `⟦${accented(text)}⟧`,
+  number: testNumber,
+};
 
-/** Offer the test language in this build. */
+/** Offer the test language in this build: copy.ts, format.ts and dateFormat.ts write it with this. */
 export const startTestLanguage = (): void => offerTestLanguage(TEST_WRITER);

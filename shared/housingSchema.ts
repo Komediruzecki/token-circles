@@ -41,6 +41,7 @@ import {
   type Read,
 } from './fieldReaders';
 import { daysInMonth } from './calendarMonths';
+import { monthName } from './dateFormat';
 import type { Checked, FieldErrors } from './refusal';
 
 export const HOUSING_TYPES = [
@@ -73,21 +74,6 @@ export const HOUSING_MESSAGES = {
 
 const M = HOUSING_MESSAGES;
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
 /** The last day `month` can fall due on: 29 for February, which has one every leap year. */
 function lastDueDay(month: number): number {
   return daysInMonth(2000, month);
@@ -107,7 +93,7 @@ function ordinal(day: number): string {
 export function housingDayMissing(month: number, day: number): string | null {
   const last = lastDueDay(month);
   if (day <= last) return null;
-  return `${MONTH_NAMES[month - 1]} has no ${ordinal(day)}. Enter a day from 1 to ${last}.`;
+  return `${monthName(month, 'long')} has no ${ordinal(day)}. Enter a day from 1 to ${last}.`;
 }
 
 /** The fields a housing body may carry, as the form names them. */

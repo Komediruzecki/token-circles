@@ -1,36 +1,7 @@
 import { addDays } from '../../../../shared/calendarMonths'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import type { CardInput, CardLayoutModel, CardRow, Money, RealPeriod } from './model'
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const
-
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const
 
 export interface CardText {
   leftHeadline: string
@@ -68,23 +39,14 @@ export function formatTokenMoney(cents: number, currency: string): string {
     : formatCurrency(units, currency)
 }
 
-export function formatMonthLabel(ym: string): string {
-  const [yRaw, mRaw] = ym.split('-')
-  const m = Number.parseInt(mRaw ?? '', 10)
-  if (!Number.isInteger(m) || m < 1 || m > 12) return ym
-  return `${MONTH_NAMES[m - 1]} ${yRaw}`
-}
+export const formatMonthLabel = (ym: string): string => formatDate(ym, 'monthLong')
 
-export function formatMonthShort(ym: string): string {
-  const m = Number.parseInt(ym.split('-')[1] ?? '', 10)
-  if (!Number.isInteger(m) || m < 1 || m > 12) return ym
-  return MONTH_NAMES[m - 1] ?? ym
-}
+export const formatMonthShort = (ym: string): string => monthName(ym, 'long')
 
 export function formatYearRange(year: number, months: number): string {
   if (months >= 12) return String(year)
-  if (months <= 1) return `Jan ${year}`
-  return `Jan to ${SHORT_MONTHS[months - 1]} ${year}`
+  const last = formatDate(`${year}-${String(Math.max(1, months)).padStart(2, '0')}`, 'month')
+  return months <= 1 ? last : `${monthName(1)} to ${last}`
 }
 
 /** Adds "in" only for full years ("in 2025"), leaving partial ranges natural ("Jan to Nov 2026"). */
@@ -111,11 +73,7 @@ export function keptDayLabel(input: CardInput, layout: CardLayoutModel): string 
   const daysInYear = isLeapYear(year) ? 366 : 365
   const first = Math.ceil((daysInYear * sp) / inc)
   if (first >= daysInYear) return null
-  const iso = addDays(`${year}-01-01`, first)
-  const parts = iso.split('-')
-  const monthIdx = Number.parseInt(parts[1] ?? '1', 10) - 1
-  const day = Number.parseInt(parts[2] ?? '1', 10)
-  return `${day} ${SHORT_MONTHS[monthIdx] ?? 'Jan'}`
+  return formatDate(addDays(`${year}-01-01`, first), 'dayMonth')
 }
 
 export function rowRightStrings(

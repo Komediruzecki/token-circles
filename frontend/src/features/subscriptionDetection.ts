@@ -16,6 +16,7 @@
 import { baseAmountOf } from '../../../shared/billPayments'
 import { addDays, daysBetween } from '../../../shared/calendarMonths'
 import { categoryLookup } from '../../../shared/guidance/kinds'
+import { compareText } from '../../../shared/i18n/format'
 import { namesBillByWords, payeePatternOf, sellsSeveral } from '../../../shared/payeeText'
 import { wordsToLearn } from '../../../shared/payeeWords'
 import { localToday } from '../utils/period'
@@ -895,6 +896,6 @@ export function detectSubscriptions(
       Number(a.alreadyTracked) - Number(b.alreadyTracked) ||
       confidenceRank[a.confidence] - confidenceRank[b.confidence] ||
       b.occurrences - a.occurrences ||
-      a.name.localeCompare(b.name)
+      compareText(a.name, b.name)
   )
 }

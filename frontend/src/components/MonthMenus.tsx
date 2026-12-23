@@ -9,7 +9,7 @@
  * form refuses it until the other one is picked too.
  */
 import { createMemo, For } from 'solid-js'
-import { MONTHS_LONG } from '../../../shared/dateFormat'
+import { monthNames } from '../../../shared/dateFormat'
 import styles from './MonthMenus.module.css'
 import type { FieldControl } from './form'
 
@@ -28,7 +28,8 @@ interface MonthMenusProps {
   testId: string
 }
 
-const MONTHS = MONTHS_LONG.map((name, i) => ({ name, value: String(i + 1).padStart(2, '0') }))
+const months = () =>
+  monthNames('long').map((name, i) => ({ name, value: String(i + 1).padStart(2, '0') }))
 
 /** 'YYYY-MM' or half of it, as the menus hold it. */
 function halves(value: string): { year: string; month: string } {
@@ -69,7 +70,7 @@ export default function MonthMenus(props: MonthMenusProps) {
         <option value="" selected={picked().month === ''}>
           Month
         </option>
-        <For each={MONTHS}>
+        <For each={months()}>
           {(month) => (
             <option
               value={month.value}

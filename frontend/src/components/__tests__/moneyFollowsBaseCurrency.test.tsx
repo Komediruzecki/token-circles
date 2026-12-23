@@ -15,9 +15,9 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isoDay } from '../../../../shared/contract/helpers'
 import { billForm } from '../../../../shared/contract/scenarios/bills'
+import { currencySymbol } from '../../../../shared/i18n/format'
 import { apiPost } from '../../core/api'
 import { setPage } from '../../core/appStore'
-import { currencySymbol } from '../../core/currencies'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
 import RentBuyRedesign from '../../features/calculatorsRedesign/RentBuyRedesign'
@@ -138,9 +138,9 @@ describe('money follows the base currency', () => {
 
 describe('currencySymbol', () => {
   it('is the symbol where the locale has one, and the code where it does not', () => {
-    expect(currencySymbol('GBP', 'en-US')).toBe('£')
-    expect(currencySymbol('EUR', 'en-US')).toBe('€')
-    expect(currencySymbol('CHF', 'en-US')).toBe('CHF')
+    expect(currencySymbol('GBP')).toBe('£')
+    expect(currencySymbol('EUR')).toBe('€')
+    expect(currencySymbol('CHF')).toBe('CHF')
   })
 
   it('falls back to the code for a code Intl rejects', () => {

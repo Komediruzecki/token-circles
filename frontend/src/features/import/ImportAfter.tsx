@@ -11,6 +11,7 @@
  * offers to save it there when it is not (keepSheet.ts).
  */
 import { createMemo, createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { answered } from '../../core/answered'
@@ -179,7 +180,7 @@ export function ImportAfter(props: {
               <p class={styles.sub}>
                 {rows() === 1
                   ? '1 row came in without one.'
-                  : `${rows().toLocaleString('en-GB')} rows came in without one.`}
+                  : `${formatNumber(rows())} rows came in without one.`}
               </p>
             </div>
             <a
@@ -404,7 +405,7 @@ const leftOutLine = (count: number): string =>
     ? ''
     : count === 1
       ? ' Its first Sync brings in the one row this import left out.'
-      : ` Its first Sync brings in the ${count.toLocaleString('en-GB')} rows this import left out.`
+      : ` Its first Sync brings in the ${formatNumber(count)} rows this import left out.`
 
 /**
  * The sheet's row: in Connected sources already, or Save sheet. Nothing until the saved sources

@@ -27,7 +27,7 @@ import { createForm, NOT_SENT } from '../components/form'
 import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
 import { activeProfileId } from '../core/apiProfileScope'
 import { showChoice } from '../core/confirmStore'
-import { typedQuantity } from '../core/typedNumber'
+import { typedQuantity, writeHolding } from '../core/typedNumber'
 import type { HoldingInput } from '../../../shared/holdingSchema'
 import type { Form } from '../components/form'
 import type { PortfolioHolding } from '../types/models'
@@ -86,14 +86,6 @@ export function holdingBody(values: HoldingFormValues): Record<string, unknown> 
     notes: values.notes,
   }
 }
-
-/**
- * Shares or a price as a field shows it: to fifteen significant digits, which drops the error
- * floating point leaves on a sum and keeps every digit that was stored, so an edit that leaves the
- * field alone sends the stored value back. Written out, because the field cannot read "1e-7".
- */
-const SHOWN = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 })
-const shown = (value: number): string => SHOWN.format(value)
 
 /** What merging `buy` into `held` makes of it: the shares added up, at the average price paid. */
 export function mergedHolding(
@@ -180,8 +172,8 @@ export function createHoldingForm(options: HoldingFormOptions): HoldingForm {
     setEditing({ ...holding })
     form.reset({
       ticker: holding.ticker,
-      shares: shown(holding.shares),
-      purchase_price: shown(holding.purchase_price),
+      shares: writeHolding(holding.shares),
+      purchase_price: writeHolding(holding.purchase_price),
       purchase_date: holding.purchase_date,
       notes: holding.notes || '',
     })

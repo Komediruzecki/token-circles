@@ -4,6 +4,7 @@
  */
 import { energyOf, USUAL_CAR } from '../../../../shared/carCosts/typical'
 import { formatDate } from '../../../../shared/dateFormat'
+import { currencyDigits, formatMoney } from '../../../../shared/i18n/format'
 import { convertWithStaticRates } from '../../../../shared/transactionPageRequest'
 import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { writeNumber } from '../../core/typedNumber'
@@ -72,13 +73,9 @@ export const asTyped = (amount: number, currency: string): string =>
 
 /** A litre's or a kWh's price, which can have a tenth of a cent when it is typed. */
 export function unitPrice(price: number, currency: string): string {
-  const base = new Intl.NumberFormat('en-US', { style: 'currency', currency })
-  const digits = base.resolvedOptions().maximumFractionDigits ?? 2
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: Math.max(digits, 4),
-  }).format(price)
+  return formatMoney(price, currency, {
+    maximumFractionDigits: Math.max(currencyDigits(currency), 4),
+  })
 }
 
 /** The minor unit people price a kilometre in, where the currency has one they use. */
@@ -112,17 +109,12 @@ export function kmWords(km: CarFigures['km'], currency: string): KmWords {
     }
   }
   // A currency without cents still shows a tenth where the step is one: "¥70.2".
-  const own =
-    new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
-  const decimals = km.step >= 100 ? 0 : Math.max(own, km.step >= 10 ? 1 : 2)
-  const money = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })
-  const write = (steps: number) => money.format((steps * km.step) / 100)
+  const decimals = km.step >= 100 ? 0 : Math.max(currencyDigits(currency), km.step >= 10 ? 1 : 2)
+  const write = (steps: number) =>
+    formatMoney((steps * km.step) / 100, currency, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    })
   return { long: write, short: write }
 }
 
@@ -214,10 +206,7 @@ export const hasRate = (currency: string): boolean => perEuro(currency) !== null
 
 /** The typical price of a litre or a kWh in `currency`, to its own decimals. */
 export function typicalPrice(power: CarPower, currency: string): number {
-  const digits =
-    new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
-  const times = 10 ** digits
+  const times = 10 ** currencyDigits(currency)
   return Math.round(energyOf(power).price.value * (perEuro(currency) ?? 1) * times) / times
 }
 

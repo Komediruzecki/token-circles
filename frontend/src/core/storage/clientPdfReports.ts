@@ -3,7 +3,8 @@
  * Uses jsPDF + Chart.js offscreen canvas (via Web Worker) to generate reports.
  */
 import { isExcludedCategory } from '../../../../shared/dataScope'
-import { formatDate } from '../../../../shared/dateFormat'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
+import { formatMoney } from '../../../../shared/i18n/format'
 import { reportFooter } from '../../../../shared/reportFooter'
 import { getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
@@ -139,41 +140,8 @@ export async function loadReportSource(
 // formatting picks the correct symbol and the currency's own fraction digits
 // (e.g. JPY has 0, not a forced 2). Negatives render with a leading ASCII '-'.
 function money(n: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: getLocalCurrency(),
-  }).format(n)
+  return formatMoney(n, getLocalCurrency())
 }
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
-
-const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
 
 // ── Chart rendering via Web Worker ───────────────────────────────────────────
 
@@ -564,7 +532,7 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
   const { doc, ctx } = await initReport(dark)
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
-  addTitle(doc, ctx, 'Monthly Financial Report', `${MONTHS[m - 1]} ${y}`)
+  addTitle(doc, ctx, 'Monthly Financial Report', formatDate(new Date(y, m - 1, 1), 'monthLong'))
 
   let posY = addSummaryBox(
     doc,
@@ -603,20 +571,8 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
       drawOrbitCore(doc, ctx, cx, posY + heroSize / 2, money(total), coreLabel)
       addChartCaption(doc, ctx, caption, cx, posY + heroSize + 12)
     }
-    drawHero(
-      incomeHero,
-      leftCx,
-      incomeRows,
-      `earned · ${MONTHS_SHORT[m - 1]}`,
-      'Income by Category'
-    )
-    drawHero(
-      expenseHero,
-      rightCx,
-      expenseRows,
-      `spent · ${MONTHS_SHORT[m - 1]}`,
-      'Expenses by Category'
-    )
+    drawHero(incomeHero, leftCx, incomeRows, `earned · ${monthName(m)}`, 'Income by Category')
+    drawHero(expenseHero, rightCx, expenseRows, `spent · ${monthName(m)}`, 'Expenses by Category')
     posY += heroSize + 22
   }
 
@@ -676,7 +632,7 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
   let totalExpense = 0
 
   for (let m = 1; m <= span.months; m++) {
-    monthly.push({ month: MONTHS_SHORT[m - 1], income: 0, expense: 0 })
+    monthly.push({ month: monthName(m), income: 0, expense: 0 })
   }
 
   for (const t of txns as Transaction[]) {
@@ -833,7 +789,7 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
     monthly.map((m, i) => {
       const n = m.income - m.expense
       const running = monthly.slice(0, i + 1).reduce((s, x) => s + x.income - x.expense, 0)
-      return [MONTHS[i], money(m.income), money(m.expense), money(n), money(running)]
+      return [monthName(i + 1, 'long'), money(m.income), money(m.expense), money(n), money(running)]
     }),
     posY
   )

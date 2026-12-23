@@ -149,17 +149,15 @@ describe('in a translation', () => {
 
 describe('the types refuse', () => {
   it('a translation with a text missing, one too many, or of the wrong kind', () => {
-    const { title: _title, ...rest } = HR(
-      // @ts-expect-error a translation without `title` is not whole
-      rest satisfies Translation<EntryMessages>
-    )(
-      // @ts-expect-error `count` is a plural in English, so it is one here
-      { ...HR, count: '{n} stavki' } satisfies Translation<EntryMessages>
-    )(
-      // @ts-expect-error English has no `extra`
-      { ...HR, extra: 'Višak' } satisfies Translation<EntryMessages>
-    )
-    expect(Object.keys(ENTRIES)).toEqual(Object.keys(EN))
+    const whole = (messages: Translation<EntryMessages>) => Object.keys(messages).length
+    const { title: _title, ...rest } = HR
+    expect(whole(HR)).toBe(Object.keys(EN).length)
+    // @ts-expect-error a translation without `title` is not whole
+    whole(rest)
+    // @ts-expect-error `count` is a plural in English, so it is one here
+    whole({ ...HR, count: '{n} stavki' })
+    // @ts-expect-error English has no `extra`
+    whole({ ...HR, extra: 'Višak' })
   })
 
   it('a value the text has no place for, or one left out', () => {

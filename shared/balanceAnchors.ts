@@ -32,6 +32,7 @@
 import { isPropertyAccount } from './accountKinds';
 import { storedAccountType } from './accountSchema';
 import { addDays } from './calendarMonths';
+import { formatDate } from './dateFormat';
 import { toCents } from './money';
 import { isCalendarDate } from './transactionSchema';
 import type { Checked, FieldErrors } from './refusal';
@@ -802,23 +803,7 @@ export function confirmsCheckChange(body: unknown): boolean {
 
 /** "30 Nov 2026" for an anchor's day, in the words the app shows. */
 export function checkDayLabel(date: string): string {
-  if (!isCalendarDate(date)) return date;
-  const [year, month, day] = date.split('-').map(Number);
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return `${day} ${months[month - 1]} ${year}`;
+  return isCalendarDate(date) ? formatDate(date) : date;
 }
 
 /** An amount as the lock's message shows it: two decimals, no sign. */

@@ -9,6 +9,7 @@
  * region each time it works the circles out, and the last one known is kept for the next visit.
  */
 import { createSignal } from 'solid-js'
+import { weekdayName } from '../../../shared/dateFormat'
 
 /** 0 for Sunday, 1 for Monday, as Date#getDay and weekdayOf count. */
 export type WeekStart = 0 | 1
@@ -63,9 +64,7 @@ export function cellsAfterMonth(column: number, days: number): number {
   return (7 - ((column + days) % 7)) % 7
 }
 
-const SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
-
 /** The seven weekday names in the order a week starting `start` shows them. */
 export function weekdayNames(start: WeekStart = weekStart()): string[] {
-  return Array.from({ length: 7 }, (_, i) => SHORT[(start + i) % 7]!)
+  return Array.from({ length: 7 }, (_, i) => weekdayName((start + i) % 7))
 }

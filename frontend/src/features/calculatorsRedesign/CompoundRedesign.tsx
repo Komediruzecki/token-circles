@@ -9,6 +9,7 @@
  *   reference bands + Today's money toggle, and compact 3-column mobile scenario table.
  */
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { currencySymbol } from '../../../../shared/i18n/format'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -21,7 +22,6 @@ import {
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
-import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { INITIAL_INVESTMENT_SCALE, MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
@@ -73,7 +73,7 @@ function CheckMark() {
 
 export default function CompoundRedesign() {
   const currency = useBaseCurrency('compound')
-  const currPrefix = () => currencySymbol(currency(), 'en-US')
+  const currPrefix = () => currencySymbol(currency())
 
   let headerRef: HTMLElement | undefined
   let kpiRef: HTMLDivElement | undefined

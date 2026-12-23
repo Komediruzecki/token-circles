@@ -12,6 +12,7 @@
 import { keywordKey, ruleCategory } from '../bankImport/categoryRules';
 import { isOwnKeyword } from '../bankImport/ownKeywords';
 import { filedMarkOf } from '../filedBy';
+import { compareText } from '../i18n/format';
 import { rowReader } from './history';
 import { categoryKeyOf, keywordMatcher } from './keywords';
 import { AGREEMENT, NEWEST_ROWS } from './policy';
@@ -343,7 +344,7 @@ function allLines(args: {
       order[a.section] - order[b.section] ||
       (a.section === 'choices' ? Number(a.match === 'payee') - Number(b.match === 'payee') : 0) ||
       (a.section === 'choices' ? 0 : b.rows - a.rows) ||
-      a.text.localeCompare(b.text)
+      compareText(a.text, b.text)
   );
 }
 

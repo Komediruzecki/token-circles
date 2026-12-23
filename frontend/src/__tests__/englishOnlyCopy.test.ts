@@ -178,20 +178,6 @@ describe('the words the app shows', () => {
     expect(found).toEqual([])
   }, 30_000)
 
-  it('stand beside English numbers, whatever language the device is in', () => {
-    // On a Croatian phone "1.234,56 €" stood in some dialogs, and "€1,234.56" in all the rest.
-    const deviceOwn =
-      /NumberFormat\(\s*(?:undefined|\[\]|\))|\.toLocaleString\(\s*(?:undefined|\))/g
-    const found = DIRS.flatMap((dir) => files(dir))
-      .filter((file) => !file.endsWith('.json'))
-      .flatMap((file) =>
-        [...readFileSync(file, 'utf8').matchAll(deviceOwn)].map(
-          (match) => `${relative(ROOT, file)}: ${match[0]}`
-        )
-      )
-    expect(found).toEqual([])
-  })
-
   it('are read beside a value too, and never in a comment', () => {
     const page = '/* bruto */ export const Head = () => <h2>{name()} (neto)</h2> // porez'
     expect(shownText('Head.tsx', page).map((text) => text.trim())).toEqual(['(neto)'])

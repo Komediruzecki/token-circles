@@ -4,6 +4,7 @@
  * Shared by the Import page and the onboarding wizard.
  */
 import { For, Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
@@ -217,7 +218,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                     flow.applyPreviewFilter(filter.id)
                   }}
                 >
-                  {filter.label} ({counts()[filter.id].toLocaleString('en-GB')})
+                  {filter.label} ({formatNumber(counts()[filter.id])})
                 </button>
               )}
             </For>

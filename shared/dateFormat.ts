@@ -1,6 +1,7 @@
 /**
  * Dates as the app writes them: day first, with the month's name, "4 Nov 2026". The same words in
- * every browser and on the Worker, whatever language the browser is set to.
+ * every browser and on the Worker, whatever language the browser is set to. In another language of
+ * the app's (i18n/languages.ts) they are as that language writes them: "4. stu 2026." in Croatian.
  *
  * Every page used to format its own: Goals and the bill calendar wrote "Nov 4, 2026" (en-US),
  * Accounts and Analytics the browser's own numeric form ("11/4/2026" in an English (US)
@@ -13,9 +14,10 @@
  * so a page that formatted it in the local zone showed every date a day early there.
  */
 
-import { daysInMonth } from './calendarMonths';
+import { daysInMonth } from './daysInMonth.ts';
+import { intlTag, language, testWriterNow, type Language } from './i18n/languages.ts';
 
-export const MONTHS_SHORT = [
+const MONTHS_SHORT = [
   'Jan',
   'Feb',
   'Mar',
@@ -30,7 +32,7 @@ export const MONTHS_SHORT = [
   'Dec',
 ] as const;
 
-export const MONTHS_LONG = [
+const MONTHS_LONG = [
   'January',
   'February',
   'March',
@@ -43,6 +45,16 @@ export const MONTHS_LONG = [
   'October',
   'November',
   'December',
+] as const;
+
+const WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
 ] as const;
 
 /** A day on the calendar. `month` counts from 1. */
@@ -86,15 +98,48 @@ export function calendarDay(value: unknown): CalendarDay | null {
  * - `day`: 4 Nov 2026
  * - `dayLong`: 4 November 2026
  * - `dayMonth`: 4 Nov, where the year goes without saying
+ * - `monthDay`: November 4, a day of a month's chart
  * - `month`: Nov 2026
  * - `monthLong`: November 2026
  */
-export type DateStyle = 'day' | 'dayLong' | 'dayMonth' | 'month' | 'monthLong';
+export type DateStyle = 'day' | 'dayLong' | 'dayMonth' | 'monthDay' | 'month' | 'monthLong';
+
+/** The same styles for `Intl`, which writes every language but English. */
+const STYLES: Readonly<Record<DateStyle, Intl.DateTimeFormatOptions>> = {
+  day: { day: 'numeric', month: 'short', year: 'numeric' },
+  dayLong: { day: 'numeric', month: 'long', year: 'numeric' },
+  dayMonth: { day: 'numeric', month: 'short' },
+  monthDay: { day: 'numeric', month: 'long' },
+  month: { month: 'short', year: 'numeric' },
+  monthLong: { month: 'long', year: 'numeric' },
+};
+
+/** What stands between a day and its clock. */
+const BEFORE_TIME: Readonly<Record<Language, string>> = { en: ', ', hr: ' ' };
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** A day in the language of the moment: `english` in English, else as `Intl` has it. */
+function inLanguage(day: CalendarDay, options: Intl.DateTimeFormatOptions, english: string) {
+  const now = intlTag(language());
+  if (now === 'en') return testWriterNow()?.mark(english) ?? english;
+  const key = `${now}${JSON.stringify(options)}`;
+  let format = formats.get(key);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(now, { ...options, timeZone: 'UTC' });
+    formats.set(key, format);
+  }
+  return format.format(new Date(0).setUTCFullYear(day.year, day.month - 1, day.day));
+}
 
 /** A date in the app's words, see `DateStyle`. What is not a date comes back as it was. */
 export function formatDate(value: unknown, style: DateStyle = 'day'): string {
   const d = calendarDay(value);
   if (!d) return typeof value === 'string' ? value : '';
+  return inLanguage(d, STYLES[style], englishDate(d, style));
+}
+
+function englishDate(d: CalendarDay, style: DateStyle): string {
   const short = MONTHS_SHORT[d.month - 1];
   const long = MONTHS_LONG[d.month - 1];
   switch (style) {
@@ -102,6 +147,8 @@ export function formatDate(value: unknown, style: DateStyle = 'day'): string {
       return `${d.day} ${long} ${d.year}`;
     case 'dayMonth':
       return `${d.day} ${short}`;
+    case 'monthDay':
+      return `${long} ${d.day}`;
     case 'month':
       return `${short} ${d.year}`;
     case 'monthLong':
@@ -111,11 +158,35 @@ export function formatDate(value: unknown, style: DateStyle = 'day'): string {
   }
 }
 
-/** The month's name alone, "Nov" or "November", for a chart's axis or a list of months. */
-export function monthName(value: unknown, form: 'short' | 'long' = 'short'): string {
-  const d = calendarDay(value);
+type NameForm = 'short' | 'long';
+
+/**
+ * The month's name alone, "Nov" or "November", for a chart's axis or a list of months: of a date, or
+ * of the month by its number, counted from 1.
+ */
+export function monthName(value: unknown, form: NameForm = 'short'): string {
+  const d =
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12
+      ? { year: 2026, month: value, day: 1 }
+      : calendarDay(value);
   if (!d) return typeof value === 'string' ? value : '';
-  return (form === 'long' ? MONTHS_LONG : MONTHS_SHORT)[d.month - 1];
+  return inLanguage(
+    d,
+    { month: form },
+    (form === 'long' ? MONTHS_LONG : MONTHS_SHORT)[d.month - 1]
+  );
+}
+
+/** All twelve, January first. */
+export const monthNames = (form: NameForm = 'short'): string[] =>
+  MONTHS_LONG.map((_, index) => monthName(index + 1, form));
+
+/** "Wed" or "Wednesday". `day` counts from Sunday, 0, as `Date` does. */
+export function weekdayName(day: number, form: NameForm = 'short'): string {
+  const long = WEEKDAYS[day] ?? '';
+  // 1 November 2026 is a Sunday.
+  const of = { year: 2026, month: 11, day: day + 1 };
+  return inLanguage(of, { weekday: form }, form === 'long' ? long : long.slice(0, 3));
 }
 
 /**
@@ -163,5 +234,5 @@ export function formatMoment(value: unknown, opts: { time?: boolean } = {}): str
   if (opts.time === false) return day;
   const hh = String(at.getHours()).padStart(2, '0');
   const mm = String(at.getMinutes()).padStart(2, '0');
-  return `${day}, ${hh}:${mm}`;
+  return `${day}${BEFORE_TIME[intlTag(language())]}${hh}:${mm}`;
 }

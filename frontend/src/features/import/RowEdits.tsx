@@ -4,6 +4,7 @@
  * transactions and adds none; a row unticked in the table keeps its transaction as it is.
  */
 import { createSignal, For, Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { dayText } from '../../utils/dayText'
 import pageStyles from '../Import.module.css'
 import { changeText } from './changeText'
@@ -66,7 +67,7 @@ export function RowEdits(props: { flow: ImportFlow }) {
             data-test-id="import-row-edits-show-all"
             onClick={() => setEveryRow(true)}
           >
-            Show all {edits().length.toLocaleString('en-GB')}
+            Show all {formatNumber(edits().length)}
           </button>
         </div>
       </Show>
