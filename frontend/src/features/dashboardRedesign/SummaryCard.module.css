@@ -83,7 +83,8 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: auto var(--touch-target, 44px) minmax(0, 1fr) auto 32px;
+  /* The label's column is its words, whatever the figure needs: the "i" never lies over them. */
+  grid-template-columns: max-content var(--touch-target, 44px) minmax(0, 1fr) auto 32px;
   grid-template-rows: auto auto;
   align-content: center;
   min-width: 0;
@@ -216,7 +217,8 @@
   line-height: 16px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  /* One line wherever it fits; a long one takes a second rather than the label's room. */
+  text-align: right;
 }
 
 .deltaPositive {
@@ -281,7 +283,7 @@
 /* A fingertip's Trace: 44 px, reaching the row's edge. */
 @media (max-width: 768px), (pointer: coarse) {
   .row {
-    grid-template-columns: auto var(--touch-target, 44px) minmax(0, 1fr) auto var(
+    grid-template-columns: max-content var(--touch-target, 44px) minmax(0, 1fr) auto var(
         --touch-target,
         44px
       );
@@ -295,33 +297,57 @@
   }
 }
 
-/* Larger text on a phone: `ch` grows with it, so the card is few characters wide. The figure and
-   its change go under the label, each on a line of its own. */
-@media (max-width: 768px) {
-  @container summary-list (width < 27ch) {
-    .row {
-      grid-template-rows: auto auto auto;
-    }
+/* Too narrow for a label and its figure side by side: from 769 to about 1000 px, where the card
+   stands beside the chart in 185 to 288 px, and wherever larger text leaves it as few characters
+   wide (`ch` grows with the text). Side by side there, the label gave way and its "i" lay over it.
+   The label keeps the first line with its "i" and Trace; the figure and its change go under it,
+   each on a line of its own. The chart beside the card grows with it (OverviewHero.tsx). */
+@container summary-list (width < 30ch) {
+  .labelCell,
+  .row > [data-info-tip],
+  .traceBtn {
+    grid-row: 1;
+  }
 
-    .labelCell,
-    .row > [data-info-tip],
+  /* The boxes of the "i" and of Trace reach into the row's padding above, so the line is 36 px
+     and not 44; the label stays level with them. */
+  .labelCell {
+    margin-bottom: 8px;
+  }
+
+  .row > [data-info-tip] {
+    margin-top: -8px;
+  }
+
+  .traceBtn {
+    margin-block: -4px 4px;
+  }
+
+  /* A fingertip's 44 px: the figure and its change are 40, the rest is the row's own padding. */
+  .selectBtn {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-bottom: -4px;
+    padding-bottom: 4px;
+  }
+
+  .figure,
+  .delta {
+    align-self: flex-start;
+    text-align: left;
+  }
+
+  .parts {
+    grid-column: 1 / -1;
+    justify-self: start;
+    text-align: left;
+  }
+
+  @media (max-width: 768px), (pointer: coarse) {
     .traceBtn {
-      grid-row: 1;
-    }
-
-    .selectBtn {
-      grid-column: 1 / -1;
-      grid-row: 2 / 4;
-    }
-
-    .figure,
-    .delta {
-      grid-column: 1 / -1;
-    }
-
-    .parts {
-      grid-column: 1 / -1;
-      grid-row: 4;
+      margin-block: -8px 0;
     }
   }
 }

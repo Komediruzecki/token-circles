@@ -1,10 +1,15 @@
-import { createEffect, createMemo, createSignal, on, Show } from 'solid-js'
-import { BarChart, formatAxisAmount, LineChart } from '../../components/charts'
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js'
+import { BarChart, fitChartHeight, formatAxisAmount, LineChart } from '../../components/charts'
 import { lookId } from '../../core/lookSignal'
 import DashboardCard from './DashboardCard'
 import styles from './OverviewHero.module.css'
 import type * as Models from '../../types/models'
 import type { SummaryMetric } from './SummaryCard'
+
+/** Beside a Summary of the usual height the plot is 240 px, with this much air left under it. */
+const PLOT_AIR = 26
+/** The plot takes what a taller Summary adds, up to a fifth more than its own width. */
+const PLOT_FIT = { minRatio: 0, minPx: 240, maxRatio: 1.2, maxPx: 420 }
 
 let heroDrawnOnce = false
 
@@ -51,6 +56,21 @@ export interface OverviewHeroProps {
 export default function OverviewHero(props: OverviewHeroProps) {
   let plotWrapRef: HTMLDivElement | undefined
   const [firstVisitDraw, setFirstVisitDraw] = createSignal(false)
+
+  // The two cards share a row's height. Where the Summary stacks its rows (a tablet held upright)
+  // the plot takes what that adds, instead of standing over an empty band.
+  const [plotHeight, setPlotHeight] = createSignal(PLOT_FIT.minPx)
+  let sizes: ResizeObserver | undefined
+  const watchPlot = (el: HTMLDivElement) => {
+    plotWrapRef = el
+    sizes?.disconnect()
+    if (typeof ResizeObserver === 'undefined') return
+    sizes = new ResizeObserver(() => {
+      setPlotHeight(fitChartHeight(el.clientWidth, el.clientHeight - PLOT_AIR, PLOT_FIT))
+    })
+    sizes.observe(el)
+  }
+  onCleanup(() => sizes?.disconnect())
 
   const title = () => {
     if (props.metric === 'networth') return 'Net worth'
@@ -169,64 +189,66 @@ export default function OverviewHero(props: OverviewHeroProps) {
       class={props.class}
     >
       <div
-        ref={plotWrapRef}
+        ref={watchPlot}
         class={styles.plotWrap}
         data-hero-animate-draw={shouldDraw() ? 'true' : 'false'}
       >
-        <Show
-          when={props.metric === 'networth'}
-          fallback={
-            <BarChart
-              sentence={sentence()}
-              seriesLabel={
-                props.metric === 'income'
-                  ? 'Income'
-                  : props.metric === 'expenses'
-                    ? 'Expenses'
-                    : 'Kept'
-              }
-              tone={
-                props.metric === 'income'
-                  ? 'income'
-                  : props.metric === 'expenses'
-                    ? 'expense'
-                    : 'ink'
-              }
-              bars={monthlyBars()}
-              highlightIndex={highlightedBarIndex()}
-              animateDraw={shouldDraw() && !lookId()}
-              coins={lookId() !== null}
-              height={240}
-              testId="overview-hero-bars"
-              onBarTrace={(bar, idx) => {
+        <div class={styles.plot}>
+          <Show
+            when={props.metric === 'networth'}
+            fallback={
+              <BarChart
+                sentence={sentence() ?? title()}
+                seriesLabel={
+                  props.metric === 'income'
+                    ? 'Income'
+                    : props.metric === 'expenses'
+                      ? 'Expenses'
+                      : 'Kept'
+                }
+                tone={
+                  props.metric === 'income'
+                    ? 'income'
+                    : props.metric === 'expenses'
+                      ? 'expense'
+                      : 'ink'
+                }
+                bars={monthlyBars()}
+                highlightIndex={highlightedBarIndex()}
+                animateDraw={shouldDraw() && !lookId()}
+                coins={lookId() !== null}
+                height={plotHeight()}
+                testId="overview-hero-bars"
+                onBarTrace={(bar, idx) => {
+                  props.onMonthTrace(
+                    props.metric,
+                    bar.tooltipTitle ?? bar.label,
+                    bar.value,
+                    monthlyBars()[idx]?.monthIso
+                  )
+                }}
+              />
+            }
+          >
+            <LineChart
+              sentence={sentence() ?? title()}
+              seriesLabel="Net worth"
+              points={netWorthPoints()}
+              includeZero={false}
+              animateDraw={shouldDraw()}
+              height={plotHeight()}
+              testId="overview-hero-line"
+              onPointTrace={(pt, idx) => {
                 props.onMonthTrace(
-                  props.metric,
-                  bar.tooltipTitle ?? bar.label,
-                  bar.value,
-                  monthlyBars()[idx]?.monthIso
+                  'networth',
+                  pt.tooltipTitle ?? pt.label,
+                  pt.value,
+                  props.monthlyData?.netWorthMonths?.slice(-12)[idx]
                 )
               }}
             />
-          }
-        >
-          <LineChart
-            sentence={sentence()}
-            seriesLabel="Net worth"
-            points={netWorthPoints()}
-            includeZero={false}
-            animateDraw={shouldDraw()}
-            height={240}
-            testId="overview-hero-line"
-            onPointTrace={(pt, idx) => {
-              props.onMonthTrace(
-                'networth',
-                pt.tooltipTitle ?? pt.label,
-                pt.value,
-                props.monthlyData?.netWorthMonths?.slice(-12)[idx]
-              )
-            }}
-          />
-        </Show>
+          </Show>
+        </div>
       </div>
     </DashboardCard>
   )

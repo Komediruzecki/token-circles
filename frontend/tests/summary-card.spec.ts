@@ -8,12 +8,19 @@ import { login, navigateToRoute } from './test-helpers'
  * labels sat 17 px right of the card's title, the figures were 16.64 px (off the type ramp) in the
  * money colour, the chosen row had a tint, a border and a side bar, and on a phone each row's "i"
  * sat 10 px after the figure with a negative margin, away from the label it explains.
+ *
+ * On a tablet held upright the card stands beside the chart in about 210 px. Until 23 December 2026
+ * the label gave way there, and its "i" lay over "Net worth", "Income" and "Expenses".
  */
 const SIZES = [
   { name: 'a window', use: { viewport: { width: 1280, height: 800 } } },
   {
     name: 'a phone',
     use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  },
+  {
+    name: 'a tablet held upright',
+    use: { viewport: { width: 834, height: 1194 }, isMobile: true, hasTouch: true },
   },
 ]
 
@@ -137,3 +144,31 @@ for (const size of SIZES) {
     })
   })
 }
+
+test('on a tablet held upright the chart takes the height the Summary adds', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 834, height: 1194 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const page = await context.newPage()
+  await login(page)
+  await navigateToRoute(page, 'dashboard')
+  const chart = page.getByTestId('dashboard-charts')
+  await expect(chart.getByTestId('overview-hero-bars')).toBeVisible({ timeout: 30000 })
+  // Under the plot the card keeps the air it has beside a Summary of the usual height, 43 px.
+  const under = () =>
+    chart.evaluate((card) => {
+      const plot = card.querySelector('[data-test-id="overview-hero-bars"] svg, svg')!
+      return card.getBoundingClientRect().bottom - plot.getBoundingClientRect().bottom
+    })
+  await expect.poll(under).toBeLessThan(60)
+  // Turned on its side the Summary is short again, and so is the plot.
+  await page.setViewportSize({ width: 1194, height: 834 })
+  await expect
+    .poll(() => chart.evaluate((card) => card.getBoundingClientRect().height))
+    .toBeLessThan(400)
+  await context.close()
+})
