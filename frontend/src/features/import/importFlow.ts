@@ -704,6 +704,8 @@ const nextPaint = () =>
 /** How long the New count waits after a tick or a date change before it asks the dry run. */
 export const NEW_ROWS_DEBOUNCE_MS = 250
 
+const RULES_KEPT_HERE = 'Rules were saved locally, but syncing failed. Try again.'
+
 export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [activeImportTab, setActiveImportTab] = createSignal<ImportTab>(
     opts.initialTab ?? 'google-sheets'
@@ -817,6 +819,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // switch, and drafts loaded under the previous profile are that profile's rules: shown, they are
   // the wrong ones, and saved, they land under the new profile's key.
   let rulesLoadedFor: string | null = null
+  /** The profile whose stored rules this flow has read (syncedRulesMeta says which version). */
+  let storedRulesSeenFor: string | null = null
   let localRulesDirty = false
   const [syncedRulesMeta, setSyncedRulesMeta] = createSignal<SyncedBankRulesMeta | null>(null)
   const [hasLegacyLocalRules, setHasLegacyLocalRules] = createSignal(false)
@@ -2131,6 +2135,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   const applySyncedRulesPayload = (data: ApiBankImportRulesResponse, forceAccept = false) => {
+    storedRulesSeenFor = rulesScope()
     // The sheet parts never conflict with this device's keyword rules: they live only in the
     // synced rules, so they take effect whatever the keyword rules below decide.
     setRuleParts(plannerRulesOf(data))
@@ -2181,25 +2186,25 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  const syncBankRulesFromApi = async () => {
+  /** The open profile's rules as stored now, or null: not reached, or another profile since. */
+  const readStoredRules = async (): Promise<ApiBankImportRulesResponse | null> => {
     const scopeBefore = rulesScope()
     try {
       const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
-      if (!res.ok) return
+      if (!res.ok) return null
       const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
-      if (
-        !data ||
-        typeof data !== 'object' ||
-        Array.isArray(data) ||
-        typeof data.baseGroup !== 'string'
-      ) {
-        return
-      }
-      if (rulesScope() !== scopeBefore) return
-      applySyncedRulesPayload(data)
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+      if (typeof data.baseGroup !== 'string' || rulesScope() !== scopeBefore) return null
+      return data
     } catch {
-      // Offline / unreachable: localStorage cache remains active.
+      return null
     }
+  }
+
+  /** Offline or out of reach, this device's copy stays in use. */
+  const syncBankRulesFromApi = async () => {
+    const data = await readStoredRules()
+    if (data) applySyncedRulesPayload(data)
   }
 
   /**
@@ -2209,17 +2214,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * sheet read it here, so their types match Map columns' and the daily sync's.
    */
   const loadRuleParts = async () => {
-    const scopeBefore = rulesScope()
-    try {
-      const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
-      if (!res.ok) return
-      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return
-      if (typeof data.baseGroup !== 'string' || rulesScope() !== scopeBefore) return
-      setRuleParts(plannerRulesOf(data))
-    } catch {
-      // Offline or unreachable: the types are read without the rule set's roles.
-    }
+    const data = await readStoredRules()
+    // Offline or out of reach, the types are read without the rule set's roles.
+    if (data) setRuleParts(plannerRulesOf(data))
   }
 
   // Reload the drafts if the active profile is not the one they were loaded for, and only then:
@@ -2337,6 +2334,31 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setRulesSyncError(firstErr)
       return { ok: false, error: firstErr }
     }
+    // What is sent replaces the stored rules whole, so they are read right before. Rules nobody
+    // here has seen would go: a phone whose read of them failed would send the built-in ones over
+    // a year of the person's own, and a tab left open would undo what another device saved since.
+    // Those ask which to keep, as any other difference does.
+    const scope = rulesScope()
+    const stored = await readStoredRules()
+    if (rulesScope() !== scope) return { ok: false, error: RULES_KEPT_HERE }
+    const seen =
+      stored !== null &&
+      storedRulesSeenFor === scope &&
+      stored.updatedAt === syncedRulesMeta()?.updatedAt
+    if (stored === null || !seen) {
+      localRulesDirty = true
+      if (stored !== null) applySyncedRulesPayload(stored)
+      const refused =
+        stored === null
+          ? RULES_KEPT_HERE
+          : rulesConflict() !== null
+            ? 'Other rules are stored for this profile. Choose above which to keep.'
+            : null
+      if (refused !== null) {
+        setRulesSyncError(refused)
+        return { ok: false, error: refused }
+      }
+    }
     try {
       const res = await apiFetch('/api/import-rules', {
         method: 'PUT',
@@ -2351,7 +2373,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const errMsg =
           fieldErr ||
           (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-          'Rules were saved locally, but syncing failed. Try again.'
+          RULES_KEPT_HERE
         localRulesDirty = true
         setRulesSyncError(errMsg)
         return { ok: false, error: errMsg }
@@ -2384,10 +2406,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setHasLegacyLocalRules(false)
       return { ok: true }
     } catch (err) {
-      const errMsg =
-        err instanceof Error
-          ? err.message
-          : 'Rules were saved locally, but syncing failed. Try again.'
+      const errMsg = err instanceof Error ? err.message : RULES_KEPT_HERE
       localRulesDirty = true
       setRulesSyncError(errMsg)
       return { ok: false, error: errMsg }
