@@ -18,9 +18,16 @@
  * Which pairs join is the import's request (`joins`): the pairs the person saw on the preview, by
  * row and transaction id, while each still holds; `sure`, as a Sync sends it, for every pair
  * nothing speaks against; none, as an API caller that sends nothing gets today's behaviour, every
- * row imported and the look-alikes named. A pair speaks against itself when the import would file
- * the line, by the person's remembered words and payees, their history or their own pick, under
- * another category than their row has; the catch-all and no category speak against nothing.
+ * row imported and the look-alikes named. What speaks against a pair (importPlan.ts step 4d):
+ *
+ *   - both are moves, and between other accounts;
+ *   - the import reads the line as a move between accounts and the person's row is a payment;
+ *   - the import would file the line, by the person's remembered words and payees, their history,
+ *     their file or their own pick, under another category than their row has, or as a payment when
+ *     their row is a move. The catch-all, no category and the app's keyword guess speak against
+ *     nothing.
+ *
+ * A payee word the two share settles the last two, unless the person said both categories.
  *
  * Separate gives the line its own row again, read from its source as the import would read it and
  * filed under the category the import would have given it, and the record becomes `kept_apart`.
@@ -29,6 +36,7 @@
  */
 import { isCatchAllName, saysNoCategory } from './filing/catchAll';
 import { readImportDate } from './importDate';
+import { namesNobody } from './payeeText';
 import { writeReviewDetail } from './transferReviews';
 import type { ImportPlan, PlannedJoin } from './importPlan';
 import type { FiledMark } from './filedBy';
@@ -141,6 +149,19 @@ export function joinedLineView(
 export function categorySpeaks(name: string | null | undefined): boolean {
   const said = (name ?? '').trim();
   return said !== '' && !isCatchAllName(said) && !saysNoCategory(said);
+}
+
+/** Words the texts of two payees often share, besides those that name nobody in a bill's name. */
+const OFTEN_SHARED: ReadonlySet<string> = new Set(
+  (
+    'bills weekly fee fees help online shop store with out own my new ' +
+    'clanarina mjesecna mjesecno naknada pretplata'
+  ).split(' ')
+);
+
+/** Whether two texts that share a word (shared/filing/words.ts reads them) name one payee by it. */
+export function namesSomeone(word: string): boolean {
+  return !namesNobody(word) && !OFTEN_SHARED.has(word);
 }
 
 /** What Separate answers. */

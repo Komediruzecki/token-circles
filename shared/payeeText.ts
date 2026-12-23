@@ -215,16 +215,18 @@ export function sellsSeveral(name: string): boolean {
     .some((word) => SELLS_ONE_OFFS.has(word));
 }
 
+/** Whether a word, as normalizeMerchantText writes it, says nothing about who is paid: "bill". */
+export function namesNobody(word: string): boolean {
+  return NAMES_NOBODY.has(word);
+}
+
 /** The words of a bill's name that name a payee. */
 export function billNameWords(name: string): string[] {
   return normalizeMerchantText(name)
     .split(' ')
     .filter(
       (word) =>
-        word.length >= 3 &&
-        !NAMES_NOBODY.has(word) &&
-        !SELLS_ONE_OFFS.has(word) &&
-        !/^\d+$/.test(word)
+        word.length >= 3 && !namesNobody(word) && !SELLS_ONE_OFFS.has(word) && !/^\d+$/.test(word)
     );
 }
 

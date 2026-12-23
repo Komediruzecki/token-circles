@@ -204,12 +204,14 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
 - payments you added (`kind: "look_alike"`, `kind: "joined"`): a row with the same account,
   direction, currency and amount as a transaction you typed in the app, or one another kind of
   source brought, at most 5 days apart. The HTTP import's `join_pairs` names each pair and whether
-  it is `sure`: nothing speaks against it unless your remembered words, payees,
-  history or own pick would file the row under another category than your transaction has (the
-  catch-all and no category speak against nothing). By default every row comes in and the
-  look-alikes are named. `create_transactions` with `joins: "sure"` joins the sure ones: the row
-  becomes a source of your transaction, which keeps its date, words, category, notes, tags,
-  person and bill payment, and no second row is made. `joined` counts them. The HTTP import
+  it is `sure`. Three things speak against a pair: both move money between accounts, and not the
+  same accounts; the row moves money and your transaction is a payment; your remembered words,
+  payees, history, file or own pick would file the row under another category than your
+  transaction has. A payee word both texts have settles the last two, unless you said both
+  categories. The catch-all and no category speak against nothing. By default every row comes in
+  and the look-alikes are named. `create_transactions` with `joins: "sure"` joins the sure ones:
+  the row becomes a source of your transaction, which keeps its date, words, category, notes,
+  tags, person and bill payment, and no second row is made. `joined` counts them. The HTTP import
   (`POST /api/import/execute`) also takes `joins` as a list of `{ "row": n, "transaction_id": id }`
   from a dry run: a pair that no longer holds comes in as its own row and is named in
   `join_lost` (`kind: "join_lost"`). The upload link takes `joins=sure`. `POST
