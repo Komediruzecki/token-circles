@@ -348,6 +348,7 @@
 
 /* Calendar heat grid (year and single-month modes) */
 .heatWrap {
+  container: heat-wrap / inline-size;
   position: relative;
   width: 100%;
   /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
@@ -395,6 +396,17 @@
   grid-template-rows: repeat(7, 12px);
   grid-auto-flow: column;
   gap: 3px;
+}
+
+/* A year needs 717 px at 10 px a week. A tablet held upright has about 650 beside the rail, so
+   November and December lay behind a sideways scroll. There the weeks narrow, to 7 px at least, and the year is
+   whole. A phone's card is too narrow for that: it keeps weeks a finger can tell apart, and scrolls. */
+@container heat-wrap (505px <= width < 717px) {
+  .heatYearMonths,
+  .heatYearGrid {
+    grid-template-columns: 28px repeat(53, minmax(7px, 1fr));
+    column-gap: 2px;
+  }
 }
 
 .heatDayLabel {
