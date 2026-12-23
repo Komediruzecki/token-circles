@@ -12,7 +12,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **Restore backup works while you're signed in.** So does moving your data between this browser and your account. Both stopped with an error before they changed anything.
+- **Restore backup works while you're signed in.** So does moving your data between this browser and your account, and it asks first, because it replaces everything there. Both stopped with an error before they changed anything.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.
 

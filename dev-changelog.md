@@ -32,6 +32,12 @@ The frontend alone changes: no migration, and the local database stays at versio
   `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
   backup restored, and the data moved to this browser and back.
 
+### Moving data between the browser and the account asks before it replaces
+
+- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/storageFactory.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
+- **Fix** (`features/settings/settingsState.tsx`, `applyStorageMode`): with the switch for taking the data along on, a dialog asks first, "Replace everything in your account?" or "Replace everything in this browser?", and says what is deleted, before anything is read, sent or switched. Cancel leaves the storage mode, the account and the browser as they were. Restore backup asked already.
+- **Test:** `tests/restore-in-account.spec.ts`. No, in both directions, sends no request and keeps an entry another device added to the account meanwhile. Yes replaces it.
+
 ### A saved file keeps its address for a minute
 
 - Every download the app makes (the backup, exports, recovery codes, PDF reports, a loan's schedule,
