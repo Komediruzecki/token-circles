@@ -50,6 +50,9 @@ pnpm run time-machine mail <id>                    # one mail: its links and its
 pnpm run time-machine day you@example.test 7 --at 09:30
 ```
 
+`state`, `day` and `fire` ask the running Worker, `state` and `day` through wrangler's local explorer
+(`frontend/tests/local-d1.ts`), so the stack has to be up. No second process opens its database.
+
 `state --json` prints the same as JSON. `mail <id> --html` prints the HTML. Reload the app after a
 move: a page keeps what it read.
 

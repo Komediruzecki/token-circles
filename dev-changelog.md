@@ -587,9 +587,19 @@ shown.
   the Worker answered 500 to whatever test asked at that moment ("database is locked"), so specs
   that share nothing failed each other when several ran at once. They now go to wrangler's local
   explorer (`/cdn-cgi/local/explorer/api/d1/…/raw`), which runs them inside the Worker's own
-  process: a few milliseconds, and no lock. `tests/time-machine/harness.ts` keeps the command: a
-  move of an account's days has to land as one batch. The specs that open confirm links clear the
-  limit on them (30 a minute from one address) first: four at a time now reach it.
+  process: a few milliseconds, and no lock. The specs that open confirm links clear the limit on
+  them (30 a minute from one address) first: four at a time now reach it.
+- **So do the time machine's** (`tests/time-machine/harness.ts`, `tests/local-d1.ts`), the last ones
+  in a second process: three specs that ran beside a move of an account's days got a 500. One call
+  to the explorer lands whole or not at all, as a move needs. `day` and `state` of
+  `pnpm run time-machine` therefore ask the running stack.
+- **`Network connection lost` in a local run is wrangler's**, not the app's. Its proxy reuses
+  connections to the Worker, which closes one after five idle seconds; a request written at that
+  moment gets a 500, and only a GET is sent again. On a busy PC (load 48) a nine-minute run lost 53
+  writes and preflights that way, each a possible failure with no reason in the code. On CI no test
+  of the last two runs had to be repeated. `localD1` sends its own statement again, except an insert.
+- The test Worker sends Cloudflare no usage reports (`scripts/lib/worker-supervisor.mjs`). Where
+  they are not switched off, wrangler sent one for every statement a spec ran.
 
 ### Payments to check: an everyday word is no payee
 

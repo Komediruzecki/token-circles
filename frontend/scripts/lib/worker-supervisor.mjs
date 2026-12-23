@@ -308,6 +308,9 @@ export class WorkerSupervisor {
     ]
     const child = spawn(bin, args, {
       cwd: this.workerDir,
+      // No usage reports from a test run. wrangler sends one for each statement a spec runs through
+      // its local explorer (tests/local-d1.ts), wherever they are not switched off.
+      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
       stdio: ['ignore', 'pipe', 'pipe'],
       // Its own process group. wrangler forks workerd, and killing only the parent leaves that
       // child holding the port — which turns the next start into an EADDRINUSE mystery.
