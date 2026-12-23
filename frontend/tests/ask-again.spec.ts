@@ -31,7 +31,7 @@ interface Account {
 async function openAccount(page: Page, context: BrowserContext): Promise<Account> {
   const run = randomBytes(6).toString('hex')
   const email = `e2e-ask-${run}@tokencircles.test`
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%'")
   await page.request.post(`${E2E_BASE}/api/auth/register`, { data: { email, password: PASSWORD } })
   await confirmAccount(email)
   const login = await page.request.post(`${E2E_BASE}/api/auth/login`, {
@@ -49,8 +49,8 @@ async function openAccount(page: Page, context: BrowserContext): Promise<Account
 }
 
 /** The proof the session's sign-in made is ten minutes and a second old. */
-const makeStale = ({ mine }: Account) => {
-  sql(`UPDATE auth_sessions SET proved_at = datetime('now', '-601 seconds') WHERE ${mine}`)
+const makeStale = async ({ mine }: Account) => {
+  await sql(`UPDATE auth_sessions SET proved_at = datetime('now', '-601 seconds') WHERE ${mine}`)
 }
 
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Is it you?' })
@@ -63,16 +63,18 @@ async function askForNewAddress(page: Page, account: Account): Promise<Locator> 
   return dialogOf(page)
 }
 
-const waiting = ({ mine }: Account) =>
-  sqlRows<{ email: string }>(
-    `SELECT email FROM email_verifications WHERE purpose = 'change' AND used_at IS NULL AND ${mine}`
+const waiting = async ({ mine }: Account) =>
+  (
+    await sqlRows<{ email: string }>(
+      `SELECT email FROM email_verifications WHERE purpose = 'change' AND used_at IS NULL AND ${mine}`
+    )
   ).map((row) => row.email)
 
 /** The change went on by itself: it waits for the new address, and the dialog is gone. */
 async function expectAsked(page: Page, account: Account): Promise<void> {
   await expect(getByTestId(page, 'settings-email-pending')).toContainText(account.next)
   await expect(dialogOf(page)).toHaveCount(0)
-  expect(waiting(account)).toEqual([account.next])
+  expect(await waiting(account)).toEqual([account.next])
 }
 
 /**
@@ -89,7 +91,7 @@ async function deleteAccount(page: Page): Promise<void> {
 
 test('a new address, proved with the password @smoke', async ({ page, context }) => {
   const account = await openAccount(page, context)
-  makeStale(account)
+  await makeStale(account)
   const field = getByTestId(page, 'settings-email-input')
 
   // Cancelled: nothing asked for, nothing said, and the address is still in the field.
@@ -99,7 +101,7 @@ test('a new address, proved with the password @smoke', async ({ page, context })
   await expect(field).toHaveValue(account.next)
   await expect(field).not.toHaveAttribute('aria-invalid', 'true')
   await expect(getByTestId(page, 'settings-email-save')).toBeFocused()
-  expect(waiting(account)).toEqual([])
+  expect(await waiting(account)).toEqual([])
 
   // A password manager finds the account's address and its password.
   await getByTestId(page, 'settings-email-save').click()
@@ -111,7 +113,7 @@ test('a new address, proved with the password @smoke', async ({ page, context })
   await password.fill('not-the-password')
   await page.keyboard.press('Enter')
   await expect(password).toHaveAttribute('aria-invalid', 'true')
-  expect(waiting(account)).toEqual([])
+  expect(await waiting(account)).toEqual([])
 
   await password.fill(PASSWORD)
   await dialog.getByRole('button', { name: 'Confirm' }).click()
@@ -141,7 +143,7 @@ test('a new address, proved with a passkey', async ({ page, context }) => {
   // The sign-in is the proof: adding a passkey right after it asks nothing.
   await getByTestId(page, 'passkey-add').click()
   await expect(getByTestId(page, 'passkey-row')).toBeVisible({ timeout: 15_000 })
-  makeStale(account)
+  await makeStale(account)
 
   const dialog = await askForNewAddress(page, account)
   const usePasskey = dialog.getByRole('button', { name: 'Use your passkey' })
@@ -153,7 +155,7 @@ test('a new address, proved with a passkey', async ({ page, context }) => {
   await expect(dialog.getByRole('alert').first()).toContainText('No passkey was used.', {
     timeout: 30_000,
   })
-  expect(waiting(account)).toEqual([])
+  expect(await waiting(account)).toEqual([])
 
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true })
   await usePasskey.click()
@@ -164,9 +166,9 @@ test('a new address, proved with a passkey', async ({ page, context }) => {
 test('a new address, proved with a code by email', async ({ page, context }) => {
   const account = await openAccount(page, context)
   // An account that signs in with Google, or with a code: no password and no passkey.
-  sql(`UPDATE users SET password_hash = NULL WHERE email = '${account.email}'`)
-  sql(`DELETE FROM rate_limits WHERE bucket LIKE 'logincode-%'`)
-  makeStale(account)
+  await sql(`UPDATE users SET password_hash = NULL WHERE email = '${account.email}'`)
+  await sql(`DELETE FROM rate_limits WHERE bucket LIKE 'logincode-%'`)
+  await makeStale(account)
 
   const dialog = await askForNewAddress(page, account)
   await expect(dialog).toContainText(account.email)

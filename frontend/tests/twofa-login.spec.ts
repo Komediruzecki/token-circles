@@ -80,11 +80,11 @@ for (const boot of BOOTS) {
 
     // ── Arrange: a dedicated user with a clean 2FA slate, signed in via the API ────────────────
     const api = await request.newContext({ baseURL: E2E_BASE })
-    sql('DELETE FROM rate_limits')
-    sql(
+    await sql('DELETE FROM rate_limits')
+    await sql(
       `DELETE FROM recovery_codes WHERE user_id IN (SELECT id FROM users WHERE email = '${EMAIL}')`
     )
-    sql(
+    await sql(
       `DELETE FROM totp_credentials WHERE user_id IN (SELECT id FROM users WHERE email = '${EMAIL}')`
     )
     await api.post('/api/auth/register', { data: { email: EMAIL, password: PASSWORD } })
@@ -168,7 +168,7 @@ for (const boot of BOOTS) {
     // ── Turning it off, eleven minutes later, asks who it is: the password and a second factor. A
     // recovery code counts (a fresh TOTP step may not exist yet: the challenge sign-in above just
     // consumed one inside the same 30s window) ──────────────────────────────────────────────────
-    sql(
+    await sql(
       `UPDATE auth_sessions SET proved_at = datetime('now', '-11 minutes')
        WHERE user_id = (SELECT id FROM users WHERE email = '${EMAIL}')`
     )

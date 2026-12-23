@@ -50,9 +50,9 @@ const STATEMENT = (dates: [string, string, string]) =>
 const newAddress = (who: string) =>
   `first-week-${who}-${randomBytes(5).toString('hex')}@example.test`
 
-const clearLimits = () => {
-  sql(
-    "DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%' OR bucket LIKE 'confirm-resend%'"
+const clearLimits = async () => {
+  await sql(
+    "DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%' OR bucket LIKE 'confirm-resend%' OR bucket LIKE 'verify-email:%'"
   )
 }
 
@@ -65,6 +65,7 @@ function confirmLink(mail: Mail): string {
 
 /** Open the confirm link in this browser and land where it sends the browser, on this run's app. */
 async function openConfirmLink(page: Page, link: string): Promise<void> {
+  await clearLimits()
   const opened = await page.request.get(link, { maxRedirects: 0 })
   expect(opened.status()).toBe(302)
   const to = new URL(opened.headers()['location'])
@@ -111,7 +112,7 @@ async function importStatement(page: Page, csv: string): Promise<void> {
 
 /** Sign up through the API on `ctx` and confirm with the link from the mail: day 0. */
 async function signUpAndConfirm(ctx: BrowserContext, email: string): Promise<void> {
-  clearLimits()
+  await clearLimits()
   const made = await ctx.request.post(`${E2E_BASE}/api/auth/register`, {
     data: { email, password: PASSWORD },
   })
@@ -142,7 +143,7 @@ test.describe('the first week of a new account', () => {
     try {
       // Day 0: sign up on the sign-in screen, then the link in the confirm mail signs this browser
       // in and opens setup.
-      clearLimits()
+      await clearLimits()
       await bootApp(ctx, 'server')
       await openSignIn(page, 'server', E2E_BASE)
       await page.getByText('Create one').click()

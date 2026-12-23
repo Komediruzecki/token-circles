@@ -21,8 +21,8 @@ export type Boot = 'server' | 'prod'
 export const BOOTS: readonly Boot[] = ['server', 'prod']
 
 /** The account's first profile, which a 'server' boot opens on. */
-export function profileIdOf(email: string): number {
-  const [profile] = sqlRows<{ id: number }>(
+export async function profileIdOf(email: string): Promise<number> {
+  const [profile] = await sqlRows<{ id: number }>(
     `SELECT profiles.id FROM profiles JOIN users ON users.id = profiles.user_id
      WHERE users.email = '${email}' ORDER BY profiles.id LIMIT 1`
   )
@@ -31,8 +31,8 @@ export function profileIdOf(email: string): number {
 }
 
 /** The id of the account at `email`, or null when there is none yet. */
-function accountIdOf(email: string): number | null {
-  const [account] = sqlRows<{ id: number }>(`SELECT id FROM users WHERE email = '${email}'`)
+async function accountIdOf(email: string): Promise<number | null> {
+  const [account] = await sqlRows<{ id: number }>(`SELECT id FROM users WHERE email = '${email}'`)
   return account?.id ?? null
 }
 
@@ -41,8 +41,8 @@ function accountIdOf(email: string): number | null {
  * the account whose setup wizard is marked decided besides local-first's.
  */
 export async function bootApp(context: BrowserContext, boot: Boot, email?: string): Promise<void> {
-  const pid = boot === 'server' && email ? String(profileIdOf(email)) : ''
-  const account = email ? accountIdOf(email) : null
+  const pid = boot === 'server' && email ? String(await profileIdOf(email)) : ''
+  const account = email ? await accountIdOf(email) : null
   const decided = onboardingDecided(account === null ? ['local'] : ['local', account])
   await context.addInitScript(
     ({ server, profile, decided }) => {
@@ -62,7 +62,7 @@ export async function bootApp(context: BrowserContext, boot: Boot, email?: strin
  * it, and hides the app while it is open.
  */
 export async function markSetupDecided(context: BrowserContext, email: string): Promise<void> {
-  const account = accountIdOf(email)
+  const account = await accountIdOf(email)
   expect(account, `an account at ${email}`).not.toBeNull()
   await context.addInitScript(
     (decided) => {

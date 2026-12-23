@@ -15,7 +15,7 @@ const PASSWORD = 'onboarding-own-account-1'
 /** Sign up a new account, confirm it, and sign `ctx` in to it. */
 export async function signUpAndIn(ctx: BrowserContext): Promise<{ email: string; id: number }> {
   const email = `e2e-onboarding-${randomBytes(6).toString('hex')}@tokencircles.test`
-  sql('DELETE FROM rate_limits')
+  await sql('DELETE FROM rate_limits')
   await ctx.request.post(`${E2E_BASE}/api/auth/register`, { data: { email, password: PASSWORD } })
   await confirmAccount(email)
   await signIn(ctx, email)

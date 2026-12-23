@@ -68,14 +68,16 @@ const masked = (email: string) => `${email[0]}•••@${email.split('@')[1]}`
 /** Give the newest link of `purpose` mailed to `email` a token the spec knows; return its link. */
 async function plantLink(email: string, purpose: 'confirm' | 'change'): Promise<string> {
   // A sign-up makes its link after its answer.
-  const unspent = () =>
-    sqlRows<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM email_verifications
+  const unspent = async () =>
+    (
+      await sqlRows<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM email_verifications
        WHERE purpose = '${purpose}' AND email = '${email}' AND used_at IS NULL`
+      )
     )[0]?.n ?? 0
   await expect.poll(unspent, { timeout: 15_000 }).toBeGreaterThan(0)
   const token = randomBytes(32).toString('hex')
-  sql(
+  await sql(
     `UPDATE email_verifications SET token_hash = '${sha256Hex(token)}'
      WHERE id = (SELECT MAX(id) FROM email_verifications WHERE purpose = '${purpose}' AND email = '${email}')`
   )
@@ -88,7 +90,7 @@ async function plantLink(email: string, purpose: 'confirm' | 'change'): Promise<
  */
 async function signUp(api: APIRequestContext, email: string): Promise<void> {
   // Sign-up and sign-in are limited per network address, and other specs use the same one.
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%' OR bucket LIKE 'login%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%' OR bucket LIKE 'login%'")
   const registered = await api.post(`${E2E_BASE}/api/auth/register`, {
     data: { email, password: PASSWORD },
   })
@@ -98,7 +100,7 @@ async function signUp(api: APIRequestContext, email: string): Promise<void> {
 
 /** Sign in on the device `api` stands for. */
 async function signInOn(api: APIRequestContext, email: string): Promise<void> {
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
   const signedIn = await api.post(`${E2E_BASE}/api/auth/login`, {
     data: { email, password: PASSWORD },
   })
@@ -119,7 +121,7 @@ async function signUpConfirmed(api: APIRequestContext, email: string): Promise<v
  */
 async function signedInFromBefore(api: APIRequestContext, email: string): Promise<void> {
   await signUpConfirmed(api, email)
-  sql(`UPDATE users SET email_verified = 0 WHERE email = '${email}'`)
+  await sql(`UPDATE users SET email_verified = 0 WHERE email = '${email}'`)
 }
 
 /**
@@ -127,7 +129,7 @@ async function signedInFromBefore(api: APIRequestContext, email: string): Promis
  * account's setup decided, so the wizard does not open over the app once the link signs it in.
  */
 async function signUpHere(page: Page, boot: Boot, email: string): Promise<void> {
-  sql(
+  await sql(
     "DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%' OR bucket LIKE 'confirm-resend%'"
   )
   await openSignIn(page, boot, E2E_BASE)
@@ -182,30 +184,36 @@ async function refusedSignIn(page: Page, email: string): Promise<void> {
 async function askForChange(api: APIRequestContext, email: string, next: string): Promise<string> {
   await signUpConfirmed(api, email)
   // The change lives in the notification settings, which a paid plan has.
-  sql(`UPDATE users SET plan = 'ultimate' WHERE email = '${email}'`)
+  await sql(`UPDATE users SET plan = 'ultimate' WHERE email = '${email}'`)
   const asked = await api.put(`${E2E_BASE}/api/notifications/settings`, { data: { email: next } })
   expect(asked.ok(), `asking for the change failed: ${asked.status()}`).toBeTruthy()
   return plantLink(next, 'change')
 }
 
 /** The id of the newest confirm link made for `email`, or 0 when there is none. */
-const newestConfirmLink = (email: string) =>
-  sqlRows<{ id: number | null }>(
-    `SELECT MAX(id) AS id FROM email_verifications WHERE purpose = 'confirm' AND email = '${email}'`
+const newestConfirmLink = async (email: string) =>
+  (
+    await sqlRows<{ id: number | null }>(
+      `SELECT MAX(id) AS id FROM email_verifications WHERE purpose = 'confirm' AND email = '${email}'`
+    )
   )[0]?.id ?? 0
 
 /** The account's address, whether it is confirmed, and how many of its links are unspent. */
-function accountState(email: string) {
-  return sqlRows<{ email: string; email_verified: number; waiting: number }>(
-    `SELECT users.email, users.email_verified,
+async function accountState(email: string) {
+  return (
+    await sqlRows<{ email: string; email_verified: number; waiting: number }>(
+      `SELECT users.email, users.email_verified,
        (SELECT COUNT(*) FROM email_verifications
         WHERE email_verifications.user_id = users.id AND used_at IS NULL) AS waiting
      FROM users WHERE users.email = '${email}'`
+    )
   )[0]
 }
 
 /** Open the link with the page's cookies, and return the fragment its redirect carries. */
 async function openLink(page: Page, link: string): Promise<string> {
+  // One network address opens thirty links a minute, and the specs share theirs.
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'verify-email:%'")
   const opened = await page.request.get(link, { maxRedirects: 0 })
   expect(opened.status()).toBe(302)
   return new URL(opened.headers()['location']).hash
@@ -280,7 +288,7 @@ for (const boot of BOOTS) {
 
         const fragment = await openLink(page, link)
         expect(fragment).toBe('#everified_error=signin_required')
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
         expect(await marker(context)).toMatchObject({
           path: '/api/auth',
           httpOnly: true,
@@ -303,7 +311,7 @@ for (const boot of BOOTS) {
         await finishSignUp(page, email)
 
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
         expect(await marker(context)).toBeUndefined()
       } finally {
         await deleteRunAccounts(page, [email])
@@ -329,7 +337,7 @@ for (const boot of BOOTS) {
         const fragment = await openLink(page, link)
 
         expect(fragment).toBe('#everified=1&signed_in=1')
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
         expect(await signUpMarker(context)).toBeUndefined()
         expect(await marker(context)).toBeUndefined()
         expect(await sessionOf(context)).toBeDefined()
@@ -359,12 +367,12 @@ for (const boot of BOOTS) {
 
         const fragment = await openLink(there, link)
         expect(fragment).toBe('#everified_error=signin_required')
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
         await land(there, fragment)
         await finishSignUp(there, email)
 
         await expect(toast(there, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
         // The browser that signed up was not signed in by any of it.
         expect(await sessionOf(context)).toBeUndefined()
         await page.reload()
@@ -400,8 +408,8 @@ for (const boot of BOOTS) {
         await signInWithPassword(page, email, PASSWORD)
 
         await expect(toast(page, CHANGED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(next)).toMatchObject({ email: next, email_verified: 1 })
-        expect(accountState(email)).toBeUndefined()
+        expect(await accountState(next)).toMatchObject({ email: next, email_verified: 1 })
+        expect(await accountState(email)).toBeUndefined()
       } finally {
         await deleteRunAccounts(page, [email, next])
       }
@@ -425,13 +433,13 @@ for (const boot of BOOTS) {
         expect(await marker(context)).toBeUndefined()
         const fragment = await openLink(page, link)
         expect(fragment).toBe('#everified_error=signin_required')
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
 
         await land(page, fragment)
         await finishSignUp(page, email)
 
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {
         await deleteRunAccounts(page, [email])
       }
@@ -458,12 +466,12 @@ for (const boot of BOOTS) {
 
         // Nothing here proves the mailbox now: the password finishes nothing, and the step says so.
         await cannotFinish(page, email)
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
         // Opened again, the link still works: the password here confirms the address.
         await land(page, await openLink(page, link))
         await finishSignUp(page, email)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {
         await deleteRunAccounts(page, [email])
       }
@@ -494,16 +502,16 @@ for (const boot of BOOTS) {
           'That link is for another account. Sign out, then sign in to that account, and its address is confirmed as soon as you do.',
           { timeout: 30_000 }
         )
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
-        expect(accountState(other)).toMatchObject({ email_verified: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(other)).toMatchObject({ email_verified: 1 })
 
         await clickLogout(page)
         // Signed out, the screen asks for the password of the address the link waits for.
         await finishSignUp(page, email)
 
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
-        expect(accountState(other)).toMatchObject({ email_verified: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(other)).toMatchObject({ email_verified: 1 })
       } finally {
         await deleteRunAccounts(page, [email, other])
       }
@@ -520,7 +528,7 @@ for (const boot of BOOTS) {
         const fragment = await openLink(page, link)
 
         expect(fragment).toBe('#everified=1')
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
         expect(await marker(context)).toBeUndefined()
         await land(page, fragment)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
@@ -544,7 +552,7 @@ for (const boot of BOOTS) {
         await expect(page.getByTestId('finish-signup-address')).toHaveText(masked(email), {
           timeout: 30_000,
         })
-        sql(
+        await sql(
           `UPDATE email_verifications SET expires_at = '2020-01-01T00:00:00.000Z'
            WHERE user_id = (SELECT id FROM users WHERE email = '${email}') AND used_at IS NULL`
         )
@@ -552,7 +560,7 @@ for (const boot of BOOTS) {
         // The link the marker names proves nothing now: the password finishes nothing.
         await cannotFinish(page, email)
 
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
 
         // A fresh browser opens the link: no cookies, nothing stored.
         await context.clearCookies()
@@ -599,7 +607,7 @@ for (const boot of BOOTS) {
 
         expect(answer).toEqual({ outcome: 'none', change: false })
         await expect(toast(page, CONFIRMED)).toHaveCount(0)
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
         expect(await marker(context)).toBeUndefined()
       } finally {
         await deleteRunAccounts(page, [email])
@@ -613,7 +621,7 @@ for (const boot of BOOTS) {
       test.setTimeout(150_000)
       const email = runEmail('sign-up')
       try {
-        sql(
+        await sql(
           "DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%' OR bucket LIKE 'confirm-resend%'"
         )
         await bootApp(context, boot)
@@ -633,23 +641,23 @@ for (const boot of BOOTS) {
         await accountMade(email)
         // Made here, so its setup is marked decided before this browser signs in to it.
         await markSetupDecided(context, email)
-        await expect.poll(() => accountState(email)?.waiting).toBe(1)
-        expect(accountState(email)).toMatchObject({ email_verified: 0 })
+        await expect.poll(async () => (await accountState(email))?.waiting).toBe(1)
+        expect(await accountState(email)).toMatchObject({ email_verified: 0 })
         expect((await context.cookies()).find((c) => c.name === 'fm_session')).toBeUndefined()
 
         // Back on the form, the password is refused until the address is confirmed, and the
         // refusal sends the link again: a fresh one, which retires the first.
         await page.getByTestId('check-inbox-back').click()
         await refusedSignIn(page, email)
-        const first = newestConfirmLink(email)
+        const first = await newestConfirmLink(email)
         const resent = page.waitForResponse((r) =>
           r.url().endsWith('/api/auth/verify-email/resend')
         )
         await page.getByTestId('send-confirm-link').click()
         expect((await resent).status()).toBe(200)
         await expect(page.getByTestId('check-inbox-address')).toHaveText(email)
-        await expect.poll(() => newestConfirmLink(email)).toBeGreaterThan(first)
-        expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
+        await expect.poll(async () => await newestConfirmLink(email)).toBeGreaterThan(first)
+        expect(await accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
 
         // The newest link, opened in the browser that signed up, signs in with no password asked.
         const fragment = await openLink(page, await plantLink(email, 'confirm'))
@@ -657,7 +665,7 @@ for (const boot of BOOTS) {
         await land(page, fragment)
         await expectSignedIn(page, 30_000)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {
         await deleteRunAccounts(page, [email])
       }
@@ -686,8 +694,8 @@ for (const boot of BOOTS) {
         await expectNoLogout(page)
 
         // Send the link again, signed in: a fresh one.
-        sql(`DELETE FROM rate_limits WHERE bucket = 'resend-verification:${email}'`)
-        const first = newestConfirmLink(email)
+        await sql(`DELETE FROM rate_limits WHERE bucket = 'resend-verification:${email}'`)
+        const first = await newestConfirmLink(email)
         const resent = page.waitForResponse((r) =>
           r.url().endsWith('/api/auth/resend-verification')
         )
@@ -696,7 +704,7 @@ for (const boot of BOOTS) {
         await expect(page.getByTestId('confirm-email-sent')).toHaveText(
           'Sent. Open the newest email: the links before it no longer work.'
         )
-        expect(newestConfirmLink(email)).toBeGreaterThan(first)
+        expect(await newestConfirmLink(email)).toBeGreaterThan(first)
 
         // Sign out, then open the newest link here. This browser signed the account up within the
         // hour, so the link confirms the address and signs in with no password asked.
@@ -708,7 +716,7 @@ for (const boot of BOOTS) {
         await land(page, fragment)
         await expectSignedIn(page, 30_000)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
-        expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
+        expect(await accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {
         await deleteRunAccounts(page, [email])
       }

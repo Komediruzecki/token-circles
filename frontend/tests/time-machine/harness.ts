@@ -122,7 +122,8 @@ export function timeMachine(options: MachineOptions) {
 
   /**
    * One `wrangler d1 execute --local` against the D1 the Worker serves from. The Worker holds the
-   * same file, so a statement can land on SQLITE_BUSY: retried, as tests/db.ts does.
+   * same file, so a statement can land on SQLITE_BUSY: retried. The statements of one call land
+   * together or not at all, which tests/db.ts does not promise.
    */
   function d1(command: string): { results: unknown[] }[] {
     const args = ['d1', 'execute', 'finance-manager', '--local', '--json', '--command', command]

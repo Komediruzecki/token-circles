@@ -37,7 +37,7 @@ const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 /** An account made for the run, with its address confirmed, so it signs in with PASSWORD. */
 async function signUp(api: APIRequestContext): Promise<string> {
   const email = `e2e-signin-${stamp()}@example.com`
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%'")
   const registered = await api.post(`${E2E_BASE}/api/auth/register`, {
     data: { email, password: PASSWORD },
   })
@@ -48,7 +48,7 @@ async function signUp(api: APIRequestContext): Promise<string> {
 
 async function deleteRunAccount(api: APIRequestContext, email: string): Promise<void> {
   try {
-    sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+    await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
     await api.post(`${E2E_BASE}/api/auth/login`, { data: { email, password: PASSWORD } })
     await api.delete(`${E2E_BASE}/api/account`, { data: { confirm: 'delete' } })
   } catch {
@@ -135,7 +135,7 @@ for (const boot of BOOTS) {
         await openSignIn(page, boot, E2E_BASE)
 
         const tryWith = async (address: string): Promise<{ answer: Answer; said: string }> => {
-          sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+          await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
           await email(page).fill(address)
           await password(page).fill(WRONG_PASSWORD)
           const answer = await sendAndRead(page, '/api/auth/login', () => submit(page))
@@ -167,7 +167,7 @@ for (const boot of BOOTS) {
       const confirmed = await signUp(request)
       const waiting = `e2e-signin-waiting-${stamp()}@example.com`
       try {
-        sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%'")
+        await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%'")
         const registered = await request.post(`${E2E_BASE}/api/auth/register`, {
           data: { email: waiting, password: PASSWORD },
         })
@@ -180,7 +180,7 @@ for (const boot of BOOTS) {
           address: string,
           secret: string
         ): Promise<{ answer: Answer; said: string }> => {
-          sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+          await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
           await email(page).fill(address)
           await password(page).fill(secret)
           const answer = await sendAndRead(page, '/api/auth/login', () => submit(page))
@@ -219,7 +219,7 @@ for (const boot of BOOTS) {
         await page.getByRole('button', { name: 'Forgot password?' }).click()
 
         const askFor = async (address: string): Promise<{ answer: Answer; said: string }> => {
-          sql("DELETE FROM rate_limits WHERE bucket LIKE 'forgot%'")
+          await sql("DELETE FROM rate_limits WHERE bucket LIKE 'forgot%'")
           await email(page).fill(address)
           const answer = await sendAndRead(page, '/api/auth/forgot-password', () =>
             page.getByRole('button', { name: 'Send reset link' }).click()
@@ -343,7 +343,7 @@ for (const boot of BOOTS) {
       try {
         // The link the reset mail carries, with a token the spec knows.
         const token = randomBytes(32).toString('hex')
-        sql(
+        await sql(
           `INSERT INTO password_resets (user_id, token_hash, expires_at)
            VALUES ((SELECT id FROM users WHERE email = '${account}'), '${sha256Hex(token)}',
                    datetime('now', '+1 hour'))`

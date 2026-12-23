@@ -34,12 +34,14 @@ const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /** Wait for the code a request for `email` mints after its answer, then give it a known hash. */
 async function plantKnownCode(email: string): Promise<void> {
-  const unused = () =>
-    sqlRows<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM login_codes WHERE email = '${email}' AND used_at IS NULL`
+  const unused = async () =>
+    (
+      await sqlRows<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM login_codes WHERE email = '${email}' AND used_at IS NULL`
+      )
     )[0]?.n ?? 0
   await expect.poll(unused, { timeout: 15_000 }).toBeGreaterThan(0)
-  sql(
+  await sql(
     `UPDATE login_codes SET code_hash = '${sha256Hex(KNOWN_CODE)}'
      WHERE id = (SELECT MAX(id) FROM login_codes WHERE email = '${email}')`
   )
@@ -58,8 +60,8 @@ for (const boot of BOOTS) {
     // confirms the address and, as on any account whose address was not confirmed yet, removes
     // the password it registered with, so the next run (or a retry) could not sign in with it.
     const api = await request.newContext({ baseURL: E2E_BASE })
-    sql('DELETE FROM rate_limits')
-    sql(`DELETE FROM login_codes WHERE email = '${EMAIL}'`)
+    await sql('DELETE FROM rate_limits')
+    await sql(`DELETE FROM login_codes WHERE email = '${EMAIL}'`)
     await api.post('/api/auth/register', { data: { email: EMAIL, password: PASSWORD } })
     await api.dispose()
     await accountMade(EMAIL)
@@ -98,7 +100,7 @@ for (const boot of BOOTS) {
     test.setTimeout(120_000)
     const email = `e2e-emailcode-${randomBytes(6).toString('hex')}@tokencircles.test`
     try {
-      sql('DELETE FROM rate_limits')
+      await sql('DELETE FROM rate_limits')
       const api = await request.newContext({ baseURL: E2E_BASE })
       await api.post('/api/auth/register', { data: { email, password: PASSWORD } })
       await api.dispose()
