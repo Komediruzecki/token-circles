@@ -67,7 +67,7 @@
  */
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
 import { filedMarkOf } from './filedBy';
-import type { FiledBy } from './filedBy';
+import type { FiledBy, FiledMark } from './filedBy';
 import { choiceByName, planFiling } from './filing/planFiling';
 import type { CategoryChoice, ImportFiling } from './filing/planFiling';
 import type { StoredRemembered } from './filing/remembered';
@@ -906,6 +906,16 @@ export interface PlannedJoin {
   /** The category the row would have had by itself, for Separate to give it back. */
   second: { categoryId: number | null; categoryName: string; filed: PlannedFiled | null };
   line: { date: string; description: string; amount: number; currency: string };
+  /**
+   * The category the joined row takes, when its own says nothing (none, the catch-all, the app's
+   * keyword guess) and the line's says more than a keyword; null when the row keeps its own.
+   */
+  fill: {
+    categoryId: number;
+    filed: PlannedFiled | null;
+    /** What the row had: given back by Separate and undo while the row still has the new one. */
+    before: { categoryId: number | null; filed: FiledMark | null };
+  } | null;
 }
 
 /** A row and the transaction it looks like, as the preview offers them. */
@@ -921,6 +931,8 @@ export interface PlannedJoinPair {
     description: string;
     categoryId: number | null;
     category: string | null;
+    /** The category the row takes from the line, when its own says nothing. */
+    filled: { categoryId: number; category: string; filedBy: FiledBy | null } | null;
   };
 }
 
@@ -2300,8 +2312,9 @@ export function planImport(
   const lookAlikeFound = lookAlikeCandidates(
     lookAlikeRows.map(ledgerRowOf),
     storedLedger,
-    connection.statement ? 'statement' : 'ledger'
-  ).map((candidate) => ({ ...candidate, at: lookAlikeRows[candidate.at]!.index }));
+    connection.statement ? 'statement' : 'ledger',
+    (at) => lookAlikeRows[at]!.index
+  );
   const mayJoin = new Set(lookAlikeFound.map((candidate) => candidate.at));
 
   // 4b. Rows dated inside a checked period (L4a). A row with an effect on or before its account's
@@ -2564,23 +2577,59 @@ export function planImport(
     filed.id !== null && stored.id !== null
       ? filed.id === stored.id
       : keyOf(filed.name) === keyOf(stored.name);
+  // Each row's and each stored row's words and category read once: a busy ledger has hundreds of
+  // candidates per line.
+  const rowWords = new Map<number, Set<string>>();
+  const storedWords = new Map<ExistingImportTransaction, Set<string>>();
+  const rowFiled = new Map<number, ReturnType<typeof fileOf>>();
+  const filedOf = (index: number) => {
+    if (!rowFiled.has(index)) rowFiled.set(index, fileOf(resolvedByIndex.get(index)!));
+    return rowFiled.get(index)!;
+  };
   const fits = (index: number, stored: ExistingImportTransaction): boolean => {
-    const row = resolvedByIndex.get(index)!;
-    const theirs = wordsOf(stored.description, stored.beneficiary, stored.payor);
-    for (const word of wordsOf(row.description, row.row.beneficiary, row.row.payor)) {
-      if (theirs.has(word)) return true;
+    let mine = rowWords.get(index);
+    if (!mine) {
+      const row = resolvedByIndex.get(index)!;
+      mine = wordsOf(row.description, row.row.beneficiary, row.row.payor);
+      rowWords.set(index, mine);
     }
-    const filed = fileOf(row);
+    let theirs = storedWords.get(stored);
+    if (!theirs) {
+      theirs = wordsOf(stored.description, stored.beneficiary, stored.payor);
+      storedWords.set(stored, theirs);
+    }
+    for (const word of mine) if (theirs.has(word)) return true;
+    const filed = filedOf(index);
     return filed !== null && sameCategory(filed, storedCategoryOf(stored));
   };
   const sureOf = (index: number, stored: ExistingImportTransaction): boolean => {
-    const filed = fileOf(resolvedByIndex.get(index)!);
+    const filed = filedOf(index);
     if (!filed || !filed.speaks || !categorySpeaks(filed.name)) return true;
     const theirs = storedCategoryOf(stored);
     if (!categorySpeaks(theirs.name)) return true;
     // The app's own keyword guess on the stored row says nothing either.
     if (filedMarkOf(stored)?.by === 'keyword') return true;
     return sameCategory(filed, theirs);
+  };
+  // A row whose category says nothing (none, the catch-all, the app's keyword guess) takes the one
+  // the import files the line under, when that says more than a keyword: a category the person
+  // gave is never touched, and a transfer has none.
+  const fillOf = (index: number, stored: ExistingImportTransaction): PlannedJoin['fill'] => {
+    const row = resolvedByIndex.get(index)!;
+    if (row.type === 'transfer' || text(stored.type) === 'transfer') return null;
+    const theirs = storedCategoryOf(stored);
+    const mark = filedMarkOf(stored);
+    if (categorySpeaks(theirs.name) && mark?.by !== 'keyword') return null;
+    const filed = fileOf(row);
+    if (!filed || !filed.speaks || !categorySpeaks(filed.name) || filed.id === null) return null;
+    if (filed.id === theirs.id) return null;
+    const category = categoryById.get(filed.id);
+    if (!category) return null;
+    return {
+      categoryId: filed.id,
+      filed: categoryBefore(row).filed,
+      before: { categoryId: theirs.id, filed: mark },
+    };
   };
   const storedById = new Map<number, ExistingImportTransaction>();
   for (const stored of catalog.transactions) {
@@ -2610,6 +2659,7 @@ export function planImport(
       currency: row.currency,
     };
     const category = storedCategoryOf(stored);
+    const fill = fillOf(index, stored);
     joinPairs.push({
       index,
       transactionId,
@@ -2621,6 +2671,11 @@ export function planImport(
         description: text(stored.description),
         categoryId: category.id,
         category: category.name,
+        filled: fill && {
+          categoryId: fill.categoryId,
+          category: categoryById.get(fill.categoryId)?.name ?? '',
+          filedBy: fill.filed?.by ?? null,
+        },
       },
     });
     if (!joined) continue;
@@ -2631,6 +2686,7 @@ export function planImport(
       source: sourceByIndex.get(index) ?? sourceFor(row),
       second: categoryBefore(row),
       line,
+      fill,
     });
   }
   // A pair the request named that no longer holds: its row comes in as its own, and is named.

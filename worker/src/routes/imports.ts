@@ -12,7 +12,7 @@ import { teachAfterImport } from '../teach';
 import { teachBody } from '../../../shared/rememberedSchema';
 import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
-import { joinOutcome, joinRecordFields } from '../../../shared/joinedLines';
+import { filledMark, joinOutcome, joinRecordFields } from '../../../shared/joinedLines';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
   AccountRef,
@@ -1154,6 +1154,29 @@ export async function executeImport(
         record.detail,
         ...guard.binds
       ),
+      // A row whose category said nothing takes the line's, with its mark: last, as it changes the
+      // row the guard reads.
+      ...(join.fill
+        ? (() => {
+            const filed = filedColumns(filledMark(join, filedAt), join.fill.categoryId);
+            return [
+              DB.prepare(
+                `UPDATE transactions
+                    SET category_id = ?, filed_by = ?, filed_category_id = ?, filed_at = ?,
+                        updated_at = datetime('now')
+                  WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+              ).bind(
+                join.fill.categoryId,
+                filed.filed_by,
+                filed.filed_category_id,
+                filed.filed_at,
+                join.transactionId,
+                pid,
+                ...guard.binds
+              ),
+            ];
+          })()
+        : []),
     ]);
   }
   if (storedGroups.length > 0) {

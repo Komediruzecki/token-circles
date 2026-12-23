@@ -32,7 +32,12 @@ import {
 } from '../../../../../shared/importRowChecks'
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
-import { joinOutcome, joinPairKey, joinRecordFields } from '../../../../../shared/joinedLines'
+import {
+  filledMark,
+  joinOutcome,
+  joinPairKey,
+  joinRecordFields,
+} from '../../../../../shared/joinedLines'
 import { refusalOf } from '../../../../../shared/refusal'
 import { teachBody } from '../../../../../shared/rememberedSchema'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
@@ -1123,6 +1128,18 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             pair_key: joinPairKey(sourceId),
             decided_at: now,
           })
+          // A row whose category said nothing takes the line's, with its mark, as on the Worker.
+          if (join.fill) {
+            const old = await txStore.get(join.transactionId)
+            if (old && old.profile_id === profileId) {
+              await txStore.put({
+                ...old,
+                category_id: join.fill.categoryId,
+                ...filedColumns(filledMark(join, filedAt), join.fill.categoryId),
+                updated_at: now,
+              })
+            }
+          }
         }
 
         // The pairs that wait for a person: both rows imported as they are. A waiting item has

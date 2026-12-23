@@ -477,9 +477,28 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     for (const sr of sourceCountRows) {
       sourcesByTx.set(sr.transaction_id, Number(sr.n) || 0);
     }
+    // The lines joined to a row the person added (shared/joinedLines.ts), which its details show.
+    const joinedRows = await db.all<ReviewSource & { transaction_id: number }>(
+      c.env.DB,
+      `SELECT s.id, s.transaction_id, s.side, s.posted_date, s.raw_description, s.raw_amount,
+              s.raw_currency
+         FROM transaction_sources s
+         JOIN transfer_reviews jr ON jr.profile_id = s.profile_id
+          AND jr.pair_key = 'join:' || s.id AND jr.kind = 'join' AND jr.status = 'joined'
+        WHERE s.profile_id ${inClause.sql} AND s.status = 'active'
+        ORDER BY s.id`,
+      inClause.param
+    );
+    const joinedByTx = new Map<number, ReturnType<typeof joinedLineView>[]>();
+    for (const source of joinedRows) {
+      const list = joinedByTx.get(source.transaction_id) ?? [];
+      list.push(joinedLineView(source));
+      joinedByTx.set(source.transaction_id, list);
+    }
     for (const row of rows) {
       (row as Record<string, unknown>).tags = byTx.get(row.id) ?? [];
       (row as Record<string, unknown>).source_count = sourcesByTx.get(row.id) ?? 0;
+      (row as Record<string, unknown>).joined_lines = joinedByTx.get(row.id) ?? [];
     }
   }
 

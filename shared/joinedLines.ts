@@ -31,7 +31,8 @@ import { isCatchAllName, saysNoCategory } from './filing/catchAll';
 import { readImportDate } from './importDate';
 import { writeReviewDetail } from './transferReviews';
 import type { ImportPlan, PlannedJoin } from './importPlan';
-import type { ReviewSource, TransferReviewRow } from './transferReviews';
+import type { FiledMark } from './filedBy';
+import type { ReviewSource, SecondCategory, TransferReviewRow } from './transferReviews';
 
 /** The review kind of a joined line. */
 export const JOIN_KIND = 'join';
@@ -191,6 +192,11 @@ export function joinOutcome(plan: Pick<ImportPlan, 'joins' | 'joinPairs' | 'join
         description: pair.transaction.description,
         category_id: pair.transaction.categoryId,
         category: pair.transaction.category,
+        filled: pair.transaction.filled && {
+          category_id: pair.transaction.filled.categoryId,
+          category: pair.transaction.filled.category,
+          filed_by: pair.transaction.filled.filedBy,
+        },
       },
     })),
     join_lost: plan.joinLost.map(({ index, transactionId }) => ({
@@ -245,6 +251,43 @@ export function joinRecordFields(
           ? { filed: { by: join.second.filed.by, at: join.second.filed.at ?? filedAt } }
           : {}),
       },
+      ...(join.fill
+        ? {
+            fill: {
+              before: {
+                category_id: join.fill.before.categoryId,
+                category_name: '',
+                ...(join.fill.before.filed ? { filed: join.fill.before.filed } : {}),
+              },
+              given: {
+                category_id: join.fill.categoryId,
+                category_name: '',
+                ...(filledMark(join, filedAt) ? { filed: filledMark(join, filedAt)! } : {}),
+              },
+            },
+          }
+        : {}),
     }),
   };
+}
+
+/** The mark the row's new category carries: who filed it, at the import's time. */
+export function filledMark(join: PlannedJoin, filedAt: string): FiledMark | null {
+  const filed = join.fill?.filed;
+  return filed ? { by: filed.by, at: filed.at ?? filedAt } : null;
+}
+
+/**
+ * The category a joined row gets back when its line goes (Separate, undoing the line's import):
+ * the one it had, while it still has the one the line gave it; null otherwise, as a later change
+ * by the person wins.
+ */
+export function categoryGivenBack(
+  detail: { fill?: { before: SecondCategory; given: SecondCategory } },
+  row: { category_id?: unknown }
+): { categoryId: number | null; filed: FiledMark | null } | null {
+  const fill = detail.fill;
+  if (!fill || fill.given.category_id === null) return null;
+  if (row.category_id !== fill.given.category_id) return null;
+  return { categoryId: fill.before.category_id, filed: fill.before.filed ?? null };
 }

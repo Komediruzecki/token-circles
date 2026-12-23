@@ -77,6 +77,21 @@ function remapReviewDetail(
           },
         }
       : {}),
+    // A joined line that gave its row a category keeps both, by the new ids.
+    ...(detail.fill
+      ? {
+          fill: {
+            before: {
+              ...detail.fill.before,
+              category_id: moved(categoryMap, detail.fill.before.category_id),
+            },
+            given: {
+              ...detail.fill.given,
+              category_id: moved(categoryMap, detail.fill.given.category_id),
+            },
+          },
+        }
+      : {}),
   });
 }
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';

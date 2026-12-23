@@ -88,7 +88,9 @@ export interface LookAlikeCandidate<T> {
 export function lookAlikeCandidates<T>(
   rows: readonly LedgerRow[],
   stored: readonly StoredLedgerRow<T>[],
-  nature: SourceNature
+  nature: SourceNature,
+  /** What a candidate names its row by: its position in `rows` unless this says otherwise. */
+  indexOf: (at: number) => number = (at) => at
 ): LookAlikeCandidate<T>[] {
   const wanted = new Set(rows.flatMap((row) => keyedSides(row).map(({ key }) => key)));
   const bySide = new Map<string, { day: number; item: T; slot: number }[]>();
@@ -107,13 +109,18 @@ export function lookAlikeCandidates<T>(
       bySide.set(key, bucket);
     }
   }
-  return rows.flatMap((row, at) => {
+  const found: LookAlikeCandidate<T>[] = [];
+  rows.forEach((row, position) => {
     const day = dayNumber(row.date);
-    return keyedSides(row)
-      .flatMap(({ key }) => bySide.get(key) ?? [])
-      .map(({ item, slot, day: storedDay }) => ({ at, item, slot, gap: Math.abs(storedDay - day) }))
-      .filter(({ gap }) => gap <= LOOK_ALIKE_DAYS);
+    const at = indexOf(position);
+    for (const { key } of keyedSides(row)) {
+      for (const { item, slot, day: storedDay } of bySide.get(key) ?? []) {
+        const gap = Math.abs(storedDay - day);
+        if (gap <= LOOK_ALIKE_DAYS) found.push({ at, item, slot, gap });
+      }
+    }
   });
+  return found;
 }
 
 /**
@@ -135,21 +142,32 @@ export function pairLookAlikes<T>(
     used.add(slot);
     found.set(at, item);
   };
-  for (const { at, item } of options.first ?? []) {
-    if (found.has(at)) continue;
-    const held = candidates.find((c) => c.at === at && c.item === item && !used.has(c.slot));
-    if (held) take(held);
+  if (options.first && options.first.length > 0) {
+    const byRow = new Map<number, LookAlikeCandidate<T>[]>();
+    for (const candidate of candidates) {
+      const list = byRow.get(candidate.at);
+      if (list) list.push(candidate);
+      else byRow.set(candidate.at, [candidate]);
+    }
+    for (const { at, item } of options.first) {
+      if (found.has(at)) continue;
+      const held = byRow.get(at)?.find((c) => c.item === item && !used.has(c.slot));
+      if (held) take(held);
+    }
   }
   const prefer = options.prefer;
-  const ranked = candidates.map((candidate) => ({
-    candidate,
-    fits: prefer?.(candidate.at, candidate.item) ? 0 : 1,
-  }));
-  ranked.sort(
+  // Ranked by place, so no candidate is copied: a busy ledger has hundreds per row.
+  const fits = new Uint8Array(candidates.length);
+  if (prefer) candidates.forEach((c, i) => (fits[i] = prefer(c.at, c.item) ? 0 : 1));
+  const order = Array.from(candidates.keys());
+  order.sort(
     (a, b) =>
-      a.fits - b.fits || a.candidate.gap - b.candidate.gap || a.candidate.at - b.candidate.at
+      fits[a]! - fits[b]! ||
+      candidates[a]!.gap - candidates[b]!.gap ||
+      candidates[a]!.at - candidates[b]!.at
   );
-  for (const { candidate } of ranked) {
+  for (const i of order) {
+    const candidate = candidates[i]!;
     if (used.has(candidate.slot) || found.has(candidate.at)) continue;
     take(candidate);
   }

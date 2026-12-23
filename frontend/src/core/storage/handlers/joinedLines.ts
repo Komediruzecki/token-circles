@@ -6,6 +6,7 @@
 import { filedColumns } from '../../../../../shared/filedBy'
 import { planImport } from '../../../../../shared/importPlan'
 import {
+  categoryGivenBack,
   isJoined,
   JOIN_KIND,
   JOINED_STATUS,
@@ -111,6 +112,18 @@ function lineRecord(
   }
 }
 
+/** The person's row with the category it had before the line gave it one, or null to keep it. */
+function givenBack(record: TransferReviewRow, row: Row, now: string): Row | null {
+  const back = categoryGivenBack(readReviewDetail(record.detail), row)
+  if (!back) return null
+  return {
+    ...row,
+    category_id: back.categoryId,
+    ...filedColumns(back.filed, back.categoryId),
+    updated_at: now,
+  }
+}
+
 /** The joined record of the line `sourceId` on `transactionId`, else of its newest line. */
 async function joinedRecordOf(
   pid: number,
@@ -193,6 +206,8 @@ export async function transactionSeparate(
     .objectStore('transactions')
     .add(lineRecord(pid, line, read, now))) as number
   await sourceStore.put({ ...again, transaction_id: separatedId, updated_at: now })
+  const back = givenBack(record, rowThere, now)
+  if (back) await tx.objectStore('transactions').put(back)
   await reviewStore.put({
     ...stillJoined,
     status: SEPARATED_STATUS,
@@ -222,21 +237,34 @@ export async function separateJoinsOfImport(
     line: ReviewSource
     read: NonNullable<ReturnType<typeof lineRow>>
   }> = []
+  // This import's lines on rows of another: those rows get their category back.
+  const backs: TransferReviewRow[] = []
   let env: RereadEnv | null = null
   for (const record of records) {
     const transactionId = record.first_transaction_id
     if (transactionId === null || record.second_source_id === null) continue
     const row = (await db.get('transactions', transactionId)) as Row | undefined
-    if (!row || row.profile_id !== pid || row.import_id !== importId) continue
+    if (!row || row.profile_id !== pid) continue
     const line = (await db.get(SOURCES_STORE, record.second_source_id)) as ReviewSource | undefined
-    if (!line || line.import_id === importId || line.transaction_id !== transactionId) continue
+    if (!line || line.transaction_id !== transactionId) continue
+    if (line.import_id === importId) {
+      if (row.import_id !== importId) backs.push(record)
+      continue
+    }
+    if (row.import_id !== importId) continue
     env ??= await rereadEnv(pid)
     const read = lineRow(env, line, record, transactionId)
     if (read) work.push({ record, line, read })
   }
-  if (work.length === 0) return { changed: false, changedElsewhere: false }
+  if (work.length === 0 && backs.length === 0) return { changed: false, changedElsewhere: false }
   const now = new Date().toISOString()
   const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+  for (const record of backs) {
+    const row = (await tx.objectStore('transactions').get(record.first_transaction_id!)) as
+      Row | undefined
+    const back = row ? givenBack(record, row, now) : null
+    if (back) await tx.objectStore('transactions').put(back)
+  }
   for (const { record, line, read } of work) {
     const again = (await tx.objectStore(SOURCES_STORE).get(line.id)) as Row | undefined
     if (again?.transaction_id !== record.first_transaction_id || again.status !== 'active') {
