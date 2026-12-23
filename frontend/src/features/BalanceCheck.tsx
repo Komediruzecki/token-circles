@@ -32,7 +32,7 @@ import { Writable } from '../components/WriteGate'
 import { answered } from '../core/answered'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
-import { listWaiting } from '../core/checkedPeriod'
+import { listWaiting, waitingBlocks } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
@@ -41,6 +41,10 @@ import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
 import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
+
+/** What the waiting rows' info says: why they are out, and what the figures do to the check. */
+export const BALANCE_CHECK_WAITING =
+  'An import left these rows out: importing them would change the check. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already. Skip keeps a row out of later imports as well.'
 
 /** A flagged check as GET /api/balance-checks lists it: the check, and its account's name. */
 export type BalanceCheckItem = AnchorView & { account_name: string }
@@ -595,7 +599,7 @@ export function BalanceCheckDialog(props: {
                 </p>
               </Show>
 
-              <Show when={(waitingRows()?.total ?? 0) > 0 ? waitingRows() : null} keyed>
+              <Show when={(waitingRows()?.total ?? 0) > 0 ? waitingRows() : null}>
                 {(list) => (
                   <section
                     class={styles.waiting}
@@ -606,22 +610,24 @@ export function BalanceCheckDialog(props: {
                       <h3 id={`${id}-waiting`} class={styles.listTitle}>
                         Waiting at a balance check
                       </h3>
-                      <InfoTip
-                        text="An import left these rows out: importing them would change the check. Skip keeps a row out of later imports as well."
-                        testId="balance-check-waiting-info"
-                      />
+                      <InfoTip text={BALANCE_CHECK_WAITING} testId="balance-check-waiting-info" />
                     </InfoTipRow>
-                    <For each={list.checks}>
-                      {(group) => (
+                    <Show
+                      when={waitingBlocks(list()).find(
+                        (block) => block.account_id === props.account.id
+                      )}
+                    >
+                      {(block) => (
                         <WaitingRows
-                          lines={[group.message]}
-                          items={list.items.filter((item) => group.item_ids.includes(item.id))}
-                          all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
+                          lines={block().lines}
+                          items={block().items}
+                          account={block().account}
+                          all={{ account_id: props.account.id }}
                           onActed={() => void refetchWaiting()}
                           testId="balance-check-waiting-group"
                         />
                       )}
-                    </For>
+                    </Show>
                   </section>
                 )}
               </Show>

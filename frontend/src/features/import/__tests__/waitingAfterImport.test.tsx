@@ -22,6 +22,7 @@ vi.mock('../../../core/confirmStore', async (importOriginal) => ({
 
 let host: HTMLElement
 let dispose: (() => void) | null = null
+let checkSource = 'statement'
 
 beforeAll(async () => {
   await import('../../../core/storage/localApiRouter')
@@ -33,6 +34,7 @@ beforeEach(async () => {
   localStorage.setItem('currentProfileId', '1')
   localStorage.setItem('selectedProfileIds', '[1]')
   __resetDataVersionsForTest()
+  checkSource = 'statement'
   confirmSpy.mockClear()
   confirmSpy.mockImplementation(() => Promise.resolve(true))
   const db = await getDB()
@@ -64,10 +66,11 @@ beforeEach(async () => {
     'account_anchors',
     anchor({ as_of_date: '2026-10-01', balance: 1000, source: 'migrated', drift_at_save: null })
   )
-  // A check the rows matched when it was saved: it counts.
+  // A statement's check the rows matched when it was saved: it counts, and as the bank's own
+  // figure it had the rows, so nothing asks what the bank shows (waitingQuestion.test.tsx).
   await db.add(
     'account_anchors',
-    anchor({ as_of_date: '2026-11-30', balance: 1000, source: 'you', drift_at_save: 0 })
+    anchor({ as_of_date: '2026-11-30', balance: 1000, source: checkSource, drift_at_save: 0 })
   )
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -200,5 +203,27 @@ describe('rows an import left waiting at a balance check', () => {
     const db = await getDB()
     const rowsIn = (await db.getAll('transactions')) as Array<{ description: string }>
     expect(rowsIn.map((t) => t.description).sort()).toEqual(['Bakery', 'Cafe', 'Market'])
+  })
+
+  it('asks what the bank shows at the person’s own check, and imports with the answer', async () => {
+    dispose?.()
+    const db = await getDB()
+    const anchors = (await db.getAll('account_anchors')) as Array<Record<string, unknown>>
+    const check = anchors.find((a) => a.as_of_date === '2026-11-30')!
+    await db.put('account_anchors', { ...check, source: 'you' })
+    const card = show(await importFile())
+    expect(card.querySelector('[data-test-id="waiting-row-import"]')).toBeNull()
+    expect(card.textContent).toContain('What does your bank show now?')
+    click(card, '[data-test-id="waiting-figure-move"]')
+    click(card, '[data-test-id="waiting-import-answer"]')
+    await vi.waitFor(() => {
+      expect(card.textContent).toContain('Nothing from this import waits at a check now.')
+    })
+    expect(confirmSpy).not.toHaveBeenCalled()
+    const moved = ((await db.getAll('account_anchors')) as Array<Record<string, unknown>>).find(
+      (a) => a.as_of_date === '2026-11-30'
+    )
+    expect(moved?.balance).toBe(987.25)
+    expect(document.activeElement?.getAttribute('data-test-id')).toBe('import-after-waiting-done')
   })
 })

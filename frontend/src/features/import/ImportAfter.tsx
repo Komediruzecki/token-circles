@@ -11,12 +11,12 @@
  * offers to save it there when it is not (keepSheet.ts).
  */
 import { createMemo, createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { waitingAtCheckLine } from '../../../../shared/checkedPeriod'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { answered } from '../../core/answered'
 import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { waitingBlocks } from '../../core/checkedPeriod'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
 import { unnamedHref } from '../people/peopleRoute'
@@ -274,26 +274,23 @@ export function ImportAfter(props: {
   )
 }
 
-/** What the waiting row's info says: why the rows are out, and where they wait. */
+/** What the waiting row's info says: why the rows are out, what the figures do, where they wait. */
 export const WAITING_AFTER_IMPORT =
-  "Importing them would change the check, so they stay out until you choose. Skip keeps a row out of later imports as well. They also wait in the account's Balance check on Accounts."
+  "Importing them would change the check, so they stay out until you choose. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already. Skip keeps a row out of later imports as well. They also wait in the account's Balance check on Accounts."
 
 /**
- * Rows this import left out because each is dated inside a checked period (L4a): one line per
- * check, each row with Import anyway and Skip, and both for all the rows. A row decided here
- * leaves the list; the lines count what still waits.
+ * Rows this import left out because each is dated inside a checked period (L4a): one block per
+ * account (WaitingRows.tsx), with its lines, its rows and its question. A row decided here leaves
+ * its block; the lines count what still waits.
  */
 function WaitingRow(props: { waiting: CheckedPeriodList }) {
   const [decided, setDecided] = createSignal<ReadonlySet<number>>(new Set())
   const items = () => props.waiting.items.filter((item) => !decided().has(item.id))
-  const lines = createMemo(() =>
-    props.waiting.checks.flatMap((group) => {
-      const rows = group.item_ids.filter((id) => !decided().has(id)).length
-      return rows === 0 ? [] : [waitingAtCheckLine(rows, group.as_of_date, group.account)]
-    })
-  )
+  const blocks = createMemo(() => waitingBlocks(props.waiting, decided()))
+  // By account id, so a block keeps what was picked in it while its rows change.
+  const accountIds = createMemo(() => blocks().map((block) => block.account_id))
   return (
-    <div class={styles.afterRow} data-test-id="import-after-waiting">
+    <div class={styles.afterRow} data-test-id="import-after-waiting" data-waiting-host>
       <div class={styles.text}>
         <div class={styles.labelRow}>
           <h3 class={styles.rowLabel}>Waiting at a balance check</h3>
@@ -304,20 +301,29 @@ function WaitingRow(props: { waiting: CheckedPeriodList }) {
           />
         </div>
         <Show when={items().length === 0}>
-          <p class={styles.sub} data-test-id="import-after-waiting-done">
+          <p class={styles.sub} data-test-id="import-after-waiting-done" data-waiting-focus>
             Nothing from this import waits at a check now.
           </p>
         </Show>
       </div>
       <Show when={items().length > 0}>
         <div class={styles.rowBody}>
-          <WaitingRows
-            lines={lines()}
-            items={items()}
-            all={{ ids: items().map((item) => item.id) }}
-            onActed={(ids) => setDecided(new Set([...decided(), ...ids]))}
-            testId="import-after-waiting-rows"
-          />
+          <For each={accountIds()}>
+            {(accountId) => (
+              <Show when={blocks().find((block) => block.account_id === accountId)}>
+                {(block) => (
+                  <WaitingRows
+                    lines={block().lines}
+                    items={block().items}
+                    account={block().account}
+                    all={{ ids: block().items.map((item) => item.id) }}
+                    onActed={(ids) => setDecided(new Set([...decided(), ...ids]))}
+                    testId="import-after-waiting-rows"
+                  />
+                )}
+              </Show>
+            )}
+          </For>
         </div>
       </Show>
     </div>

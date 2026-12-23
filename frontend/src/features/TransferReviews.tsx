@@ -4,7 +4,6 @@
  * cleanup scan to find unlinked transfer pairs in existing imports.
  */
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
-import { waitingAtCheckLine } from '../../../shared/checkedPeriod'
 import { formatDate } from '../../../shared/dateFormat'
 import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip from '../components/InfoTip'
@@ -13,7 +12,7 @@ import { Writable } from '../components/WriteGate'
 import { formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { isAnswerLost, plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
-import { listWaiting } from '../core/checkedPeriod'
+import { listWaiting, waitingBlocks } from '../core/checkedPeriod'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { signalPageReady } from '../core/pageTransition'
@@ -390,6 +389,10 @@ export default function TransferReviews() {
   const pairItems = createMemo(() => reviews().items.filter((item) => item.kind === 'pair'))
   const cardWalletItems = createMemo(() =>
     reviews().items.filter((item) => item.kind === 'card_wallet')
+  )
+  // One block per account the rows wait at (WaitingRows.tsx), by id, so a block keeps its pick.
+  const waitingAccountIds = createMemo(() =>
+    waitingBlocks(waiting()).map((block) => block.account_id)
   )
   const waitingLegItems = createMemo(() =>
     reviews().items.filter((item) => item.kind === 'waiting')
@@ -850,39 +853,34 @@ export default function TransferReviews() {
                       overhang
                       label="About waiting at a balance check"
                       testId="transfer-reviews-checked-period-info"
-                      text="Imported rows dated inside a balance check that counts. Choose whether to import them anyway or skip them."
+                      text="Imported rows dated inside a balance check that counts. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already."
                     />
                   </div>
                 </div>
                 <div class={styles.cardsStack}>
-                  <For each={waiting().checks}>
-                    {(group) => {
-                      const groupItems = createMemo(() => {
-                        const ids = new Set(group.item_ids)
-                        return waiting().items.filter((item) => ids.has(item.id))
-                      })
-                      return (
-                        <Show when={groupItems().length > 0}>
+                  <For each={waitingAccountIds()}>
+                    {(accountId) => (
+                      <Show
+                        when={waitingBlocks(waiting()).find(
+                          (block) => block.account_id === accountId
+                        )}
+                      >
+                        {(block) => (
                           <div class={styles.waitingGroupCard}>
                             <WaitingRows
-                              lines={[
-                                waitingAtCheckLine(
-                                  groupItems().length,
-                                  group.as_of_date,
-                                  group.account
-                                ),
-                              ]}
-                              items={groupItems()}
-                              all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
+                              lines={block().lines}
+                              items={block().items}
+                              account={block().account}
+                              all={{ account_id: accountId }}
                               onActed={() => {
                                 if (!inFlightLoad) void loadAll()
                               }}
                               testId="transfer-reviews-waiting-rows"
                             />
                           </div>
-                        </Show>
-                      )
-                    }}
+                        )}
+                      </Show>
+                    )}
                   </For>
                 </div>
               </section>

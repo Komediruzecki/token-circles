@@ -3,9 +3,15 @@
  * them: an import leaves out a row dated inside a checked period, and it waits until the person
  * chooses Import anyway or Skip. The same routes serve both runtimes and the MCP tools.
  */
-import { apiGet, apiPost } from './api'
+import { waitingAtCheckLine } from '../../../shared/checkedPeriod'
+import { apiGet, apiPost, formatCurrency } from './api'
 import { withCheckChange } from './checkChange'
-import type { CheckedPeriodList, CheckedPeriodResult } from '../../../shared/checkedPeriod'
+import type {
+  CheckedPeriodItemView,
+  CheckedPeriodList,
+  CheckedPeriodResult,
+} from '../../../shared/checkedPeriod'
+import type { WaitingAccountView } from '../../../shared/waitingQuestion'
 
 export const WAITING_PATH = '/api/transfer-reviews/checked-period'
 
@@ -32,6 +38,68 @@ export function importWaiting(
       ...(confirmCheckChange ? { confirmCheckChange: true } : {}),
     })
   )
+}
+
+/**
+ * Import with the answer to "What does your bank show now?": the checks move with the rows, or
+ * they stay as they are. The answer was the person's yes, so keeping them asks nothing again.
+ */
+export function importAnswered(
+  ids: number[],
+  check: 'keep' | 'move'
+): Promise<CheckedPeriodResult> {
+  return apiPost<CheckedPeriodResult>(`${WAITING_PATH}/import`, {
+    ids,
+    check,
+    ...(check === 'keep' ? { confirmCheckChange: true } : {}),
+  })
+}
+
+/** "Example joint is €28.50 now.", from an Import anyway's answer, or null when it has none. */
+export function balanceNowLine(result: CheckedPeriodResult, accountId: number): string | null {
+  const found = result.balances?.find((b) => b.account_id === accountId)
+  if (!found) return null
+  return `${found.account ?? 'The account'} is ${formatCurrency(found.balance)} now.`
+}
+
+/** The rows waiting at one account's checks, with that account's question and lines. */
+export interface WaitingBlock {
+  account_id: number
+  account: WaitingAccountView | null
+  /** One line per check of the account the rows still wait at. */
+  lines: string[]
+  items: CheckedPeriodItemView[]
+}
+
+/**
+ * One block per account the rows wait at, the rows `decided` left out: a row that waits at the
+ * checks of two accounts is in both.
+ */
+export function waitingBlocks(
+  list: CheckedPeriodList,
+  decided: ReadonlySet<number> = new Set()
+): WaitingBlock[] {
+  const blocks = new Map<number, WaitingBlock>()
+  for (const group of list.checks) {
+    const ids = group.item_ids.filter((id) => !decided.has(id))
+    if (ids.length === 0) continue
+    const block = blocks.get(group.account_id) ?? {
+      account_id: group.account_id,
+      account: list.accounts.find((a) => a.account_id === group.account_id) ?? null,
+      lines: [],
+      items: [],
+    }
+    block.lines.push(waitingAtCheckLine(ids.length, group.as_of_date, group.account))
+    for (const item of list.items) {
+      if (ids.includes(item.id) && !block.items.includes(item)) block.items.push(item)
+    }
+    blocks.set(group.account_id, block)
+  }
+  for (const block of blocks.values()) {
+    const order = new Map(list.items.map((item, at) => [item.id, at]))
+    block.items.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+  }
+  return [...blocks.values()]
 }
 
 /** Skip: the rows stay out, and later imports skip them too. */
