@@ -312,6 +312,11 @@ export default function LookGround() {
             <stop offset="0" class="tc-edge-0" />
             <stop offset="0.55" class="tc-edge-1" />
           </linearGradient>
+          <linearGradient id="tc-divider-line" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" class="tc-dv-a" />
+            <stop offset="0.55" class="tc-dv-b" />
+            <stop offset="1" class="tc-dv-c" />
+          </linearGradient>
         </defs>
       </svg>
     </>

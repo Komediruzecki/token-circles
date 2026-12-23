@@ -982,9 +982,10 @@ export default function DashboardRedesign() {
   })
 
   // Prototype: every bill, for the month line's marks on the days bills fall due.
+  // A profile shared as Totals only lists no single bills, so the line asks for none.
   const [lineBills] = createResource(
-    () => subscriptionsReload(),
-    (round) => dashboardBills(round).catch(() => [] as Models.Bill[])
+    () => (activeIsTotalsOnly() ? false : { round: subscriptionsReload() }),
+    ({ round }) => dashboardBills(round).catch(() => [] as Models.Bill[])
   )
   // Prototype: the entrance starts once the page's figures are in, never before, and the lines
   // below arm only then (dividerMotion listens for tc:settled).

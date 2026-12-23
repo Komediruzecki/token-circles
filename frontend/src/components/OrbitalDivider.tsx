@@ -6,7 +6,7 @@
  * look's traveller runs the line once (dividerMotion.ts). Under reduced motion it stands drawn.
  * Give it an `id` to make the section a link target.
  */
-import { createUniqueId, onCleanup, onMount, Show } from 'solid-js'
+import { onCleanup, onMount, Show } from 'solid-js'
 import { reducedMotion, runTraveller, watchDivider } from './dividerMotion'
 import InfoTip from './InfoTip'
 import styles from './OrbitalDivider.module.css'
@@ -42,7 +42,6 @@ const RESTS: Record<2 | 3, [number, number][]> = {
  */
 export function DividerLine(props: { tokens?: 2 | 3; class?: string }) {
   let lineRef: HTMLDivElement | undefined
-  const gid = `dv-${createUniqueId()}`
 
   onMount(() => {
     const line = lineRef
@@ -81,15 +80,10 @@ export function DividerLine(props: { tokens?: 2 | 3; class?: string }) {
       data-divider-line=""
     >
       <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={gid} x1="0" x2="1" y1="0" y2="0">
-            <stop offset="0" class={styles.stopA} />
-            <stop offset="0.55" class={styles.stopB} />
-            <stop offset="1" class={styles.stopC} />
-          </linearGradient>
-        </defs>
+        {/* Its light runs along it from a gradient shared by every line (LookGround's defs,
+            tc-divider-line), so a page of lines holds no defs of its own. */}
         <path class={styles.groove} d="M0,15 Q500,-3 1000,15" />
-        <path class={styles.stroke} d="M0,15 Q500,-3 1000,15" stroke={`url(#${gid})`} />
+        <path class={styles.stroke} d="M0,15 Q500,-3 1000,15" />
       </svg>
       {RESTS[props.tokens ?? 3].map(([t, s], i) => (
         <span

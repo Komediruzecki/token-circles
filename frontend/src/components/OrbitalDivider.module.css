@@ -71,24 +71,19 @@
   clip-path: inset(-4px 100% -4px 0);
 }
 
-.stopA {
-  stop-color: var(--dv-a);
-}
-.stopB {
-  stop-color: var(--dv-b);
-}
-.stopC {
-  stop-color: var(--dv-c);
-}
-
 .stroke,
 .groove {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
 .stroke {
+  stroke: var(--dv-b);
   stroke-width: 1.75px;
   stroke-linecap: round;
+}
+/* Under a look the line's light runs from faint to the look's colour (LookGround's defs). */
+:global(html[data-look]) .stroke {
+  stroke: url(#tc-divider-line);
 }
 /* Under the Patinas the line is cut into the metal: a dark groove with the light on its far lip. */
 .groove {

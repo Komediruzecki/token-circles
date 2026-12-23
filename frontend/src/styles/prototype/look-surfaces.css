@@ -794,3 +794,14 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
   background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
   box-shadow: none;
 }
+
+/* The section lines' light (OrbitalDivider), one gradient for every line on the page. */
+.tc-dv-a {
+  stop-color: var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 18%, transparent));
+}
+.tc-dv-b {
+  stop-color: var(--dv-line-b, color-mix(in oklab, var(--text-secondary) 40%, transparent));
+}
+.tc-dv-c {
+  stop-color: var(--dv-line-c, color-mix(in oklab, var(--primary) 70%, transparent));
+}
