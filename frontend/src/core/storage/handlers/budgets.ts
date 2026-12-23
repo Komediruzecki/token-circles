@@ -15,7 +15,7 @@ import { formatDate } from '../../../../../shared/dateFormat'
 import { inAlertOrder } from '../../../../../shared/householdOrder'
 import { toCents } from '../../../../../shared/money'
 import { localMonth } from '../../../utils/period'
-import { getDB } from '../idb'
+import { getDB, ProfileGoneError } from '../idb'
 import { excludedCategoryIds, filterExcludedTransactions } from './dataScope'
 import {
   adapter,
@@ -36,6 +36,7 @@ import {
   profileGone,
   refuse,
   rowWriteProfileId,
+  writeProfileIdFromHeaders,
 } from './helpers'
 import { normalizeBudget } from './normalize'
 import type { RolloverBudget } from '../../../../../shared/budgetRollover'
@@ -954,10 +955,13 @@ export async function budgetsFromExpenses(body: unknown): Promise<Response> {
 // For every month in the range, set each category's monthly budget to that month's
 // actual spending. Fills historical months so charts aren't empty after an import.
 // Overwrites budgets in the range. from_month/to_month are 'YYYY-MM'; omit for full range.
-export async function budgetsBackfillFromSpending(body: unknown): Promise<Response> {
+export async function budgetsBackfillFromSpending(
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
   try {
     const db = await getDB()
-    const pid = await adapter.getCurrentProfileId()
+    const pid = await writeProfileIdFromHeaders(headers)
     const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
     const monthRe = /^\d{4}-\d{2}$/
     let fromMonth =
@@ -1033,6 +1037,7 @@ export async function budgetsBackfillFromSpending(body: unknown): Promise<Respon
 
     return json({ ok: true, count, months: monthsList.length })
   } catch (err) {
+    if (err instanceof ProfileGoneError) throw err
     return json({ error: (err as Error).message }, 500)
   }
 }

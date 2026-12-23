@@ -80,13 +80,15 @@ export function ConnectedSources(props: {
       const src = activeSource()
       if (src) {
         const now = new Date().toISOString()
-        void updateImportSource(src.id, { last_synced_at: now })
+        void updateImportSource(src.id, { last_synced_at: now }, src.profile_id)
         // The import cleared the mark with the choices it kept (importFlow.ts rememberChoices).
         setSources((list) =>
           list.map((s) => (s.id === src.id ? { ...s, last_synced_at: now, check_reason: null } : s))
         )
       }
       setPreviewOpen(false)
+      // Another profile is open by now: the flow has said how this one's import went.
+      if (flow.leftBehind() !== null) return
       const text =
         summary.imported > 0
           ? `${summary.imported} imported${summary.duplicatesSkipped ? ` · ${summary.duplicatesSkipped} skipped` : ''}`
@@ -163,7 +165,10 @@ export function ConnectedSources(props: {
     flow.setSelectedSheet(src.config?.sheetName ?? '')
   }
 
-  async function autoSync(src: ImportSource) {
+  /** Reads the sheet and imports it, both for the profile Sync was pressed on. */
+  const autoSync = (src: ImportSource) => flow.forThisProfile(() => syncNow(src))
+
+  async function syncNow(src: ImportSource) {
     if (busy()) return
     setBusy({ id: src.id, action: 'sync' })
     setFailed(null)
@@ -171,7 +176,10 @@ export function ConnectedSources(props: {
     prime(src)
     const ok = await flow.fetchGoogleSheet({ navigate: false })
     if (!ok) {
-      setFailed({ id: src.id, message: flow.error() ?? SHEET_NOT_READ })
+      const message = flow.error() ?? SHEET_NOT_READ
+      setFailed({ id: src.id, message })
+      // The row that says it went with its profile.
+      if (flow.leftBehind() !== null) addToast(flow.headed(message), 'error')
       setBusy(null)
       return
     }
@@ -180,7 +188,10 @@ export function ConnectedSources(props: {
     flow.applySheetChoices(src.mapping ?? undefined, src.category_types ?? undefined)
     // A delete marked the sheet's choices to check: Sync opens them in Map columns rather than
     // bring the rows back unchecked, and the import run from there clears the mark.
-    if (flow.rememberedChoices()?.check_reason) {
+    const reason = flow.rememberedChoices()?.check_reason
+    if (reason) {
+      // The profile it is another's by now cannot check them: that one's row says it too.
+      if (flow.leftBehind() !== null) addToast(flow.headed(CHECK_REASON_ROWS[reason]), 'warning')
       openMapping()
       return
     }
