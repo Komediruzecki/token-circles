@@ -181,8 +181,9 @@ test('the three parts fit every size in both themes @smoke', async ({ page }) =>
   await openRemembered(page)
   const lines = page.getByTestId('remembered-line')
   await expect(page.getByTestId('remembered-choices').getByTestId('remembered-line')).toHaveCount(4)
+  // The day says its year once that is no longer this one.
   await expect(lines.filter({ hasText: '“konoba”' })).toContainText(
-    'Stopped 12\u00a0Nov: Konoba Vino went to Example Outings With A Long Name'
+    /Stopped 12\sNov(\s2026)?: Konoba Vino went to Example Outings With A Long Name/
   )
   await expect(lines.filter({ hasText: 'Bazar Gazorp' })).toContainText('2 rows, 2 categories')
   // From your rows starts folded, with its count; a payee seen once or twice is not listed.
