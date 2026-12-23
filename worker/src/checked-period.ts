@@ -5,7 +5,13 @@
  */
 import * as db from './db';
 import { executeImport } from './routes/imports';
-import { ANCHOR_CHECK_CHANGES, CHECK_NOT_YOURS } from '../../shared/balanceAnchors';
+import {
+  ANCHOR_CHECK_CHANGES,
+  CHECK_NOT_YOURS,
+  checkChangeMessage,
+  sumChanges,
+  sumMoves,
+} from '../../shared/balanceAnchors';
 import type { AnchorChange, AnchorMove } from '../../shared/balanceAnchors';
 import {
   CHECKED_PERIOD_MESSAGES,
@@ -187,34 +193,33 @@ export async function importCheckedPeriod(
       }
     }
   }
-  // The soft lock over the whole request first: a dry run of every group.
+  // The soft lock over the whole request first: a dry run of every group, and one question about
+  // what they change together.
+  let confirmed = request.confirm;
   if (request.check !== 'move' && !request.dryRun && !request.confirm) {
     const changes: AnchorChange[] = [];
-    let message: string | null = null;
+    const asks: AnchorChange[] = [];
     for (const group of groups) {
       const preview = await runGroup(DB, pid, group, true, false, timeZone, 'keep');
       if (preview.status !== 200) continue;
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []));
-      if (message === null && typeof preview.body.check_message === 'string') {
-        message = preview.body.check_message;
-      }
+      asks.push(...((preview.body.check_asks as AnchorChange[] | undefined) ?? []));
     }
-    if (message !== null) {
-      return { status: 409, body: { error: message, code: ANCHOR_CHECK_CHANGES, changes } };
+    const asked = sumChanges(asks);
+    if (asked.length > 0) {
+      const error = checkChangeMessage(asked);
+      return {
+        status: 409,
+        body: { error, code: ANCHOR_CHECK_CHANGES, changes: sumChanges(changes) },
+      };
     }
+    // Groups that cancel each other out change no check, so none of them asks alone below.
+    confirmed = asks.length > 0;
   }
   const changes: AnchorChange[] = [];
   const moves: AnchorMove[] = [];
   for (const group of groups) {
-    const ran = await runGroup(
-      DB,
-      pid,
-      group,
-      request.dryRun,
-      request.confirm,
-      timeZone,
-      request.check
-    );
+    const ran = await runGroup(DB, pid, group, request.dryRun, confirmed, timeZone, request.check);
     if (ran.status === 409 && ran.body.code === NOT_WAITING) {
       // Another request ended their wait first: nothing of this group was written.
       for (const item of group) {
@@ -271,8 +276,8 @@ export async function importCheckedPeriod(
     });
   }
   const body: CheckedPeriodResult & { check_changes?: AnchorChange[] } = countOutcomes(result);
-  if (request.dryRun) body.check_changes = changes;
-  if (request.check === 'move') body.check_moves = moves;
+  if (request.dryRun) body.check_changes = sumChanges(changes);
+  if (request.check === 'move') body.check_moves = sumMoves(moves);
   body.balances = await balancesOf(DB, pid, items);
   return { status: 200, body };
 }

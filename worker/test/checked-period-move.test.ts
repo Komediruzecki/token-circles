@@ -8,6 +8,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { importCheckedPeriod } from '../src/checked-period';
 import { executeImport } from '../src/routes/imports';
+import { ROWS_CHANGED } from '../../shared/rowGuard';
 import { dbWithStepAt, realDb } from './helpers/racing-db';
 import type { CheckedPeriodRequest } from '../../shared/checkedPeriod';
 
@@ -135,5 +136,82 @@ describe('Import anyway with the check moved, two at once', () => {
     const imported = answers.map((a) => (a.body as { imported?: number }).imported ?? 0);
     expect(imported.sort()).toEqual([0, 1]);
     expect(await state()).toEqual(ONCE);
+  });
+});
+
+describe('Import anyway of rows that link with stored ones, one of which changes', () => {
+  it('writes nothing, and every row still waits as it did', async () => {
+    await env.DB.prepare(
+      "INSERT INTO accounts (name, type, currency, balance, starting_balance, starting_date, profile_id) VALUES ('Jar', 'savings', 'EUR', 0, 0, '2026-10-01', ?)"
+    )
+      .bind(PROFILE)
+      .run();
+    const days = ['2026-12-01', '2026-12-02'];
+    const record = (from: string, importId: string) =>
+      executeImport(realDb, PROFILE, {
+        rows: days.map((day, i) => [day, from, `${30 + i}.00`, 'Jar', 'Everyday', 'transfer']),
+        mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+        categoryTypes: { Jar: 'account', Everyday: 'account' },
+        defaultCurrency: 'EUR',
+        importId,
+        today: '2026-12-10',
+      });
+    expect(await record('To the jar', 'one-side')).toMatchObject({ body: { imported: 2 } });
+    await env.DB.prepare(
+      "INSERT INTO account_anchors (profile_id, account_id, as_of_date, balance, currency, source, drift_at_save, rows_at_save, rows_from) VALUES (?, ?, '2026-12-05', 939, 'EUR', 'you', 0, 2, '2026-11-30')"
+    )
+      .bind(PROFILE, everyday)
+      .run();
+    expect(await record('From everyday', 'other-side')).toMatchObject({ body: { imported: 0 } });
+    const waiting = async () =>
+      (
+        await env.DB.prepare(
+          `SELECT r.id, r.status, r.proposed_description AS words, s.status AS source
+             FROM transfer_reviews r JOIN transaction_sources s ON s.id = r.first_source_id
+            WHERE r.profile_id = ? AND r.kind = 'checked_period' ORDER BY r.id`
+        )
+          .bind(PROFILE)
+          .all<{ id: number; status: string; words: string; source: string }>()
+      ).results;
+    const all = async (table: string) =>
+      (
+        await env.DB.prepare(`SELECT * FROM ${table} WHERE profile_id = ? ORDER BY id`)
+          .bind(PROFILE)
+          .all<Record<string, unknown>>()
+      ).results;
+    const before = await waiting();
+    const links = before.filter((row) => row.words === 'From everyday');
+    expect(links.map((row) => row.source)).toEqual(['held', 'held']);
+
+    // Another device changes the second transfer once this request has read what it plans with.
+    const racing = dbWithStepAt(realDb, /FROM account_anchors WHERE account_id IN/, 2, () =>
+      env.DB.prepare(
+        "UPDATE transactions SET amount = 32, amount_local = 32, updated_at = '2026-12-10 09:00:00' WHERE profile_id = ? AND date = '2026-12-02'"
+      )
+        .bind(PROFILE)
+        .run()
+    );
+    const sources = await all('transaction_sources');
+    const answer = await importCheckedPeriod(racing.db, PROFILE, {
+      ...moveIt(),
+      ids: links.map((row) => row.id),
+    });
+    expect(racing.ran()).toBe(true);
+    expect(answer).toMatchObject({
+      status: 200,
+      body: {
+        imported: 0,
+        linked: 0,
+        refused: links.map((row) => ({ id: row.id, error: ROWS_CHANGED })),
+      },
+    });
+    expect(await waiting()).toEqual(before);
+    expect(
+      (await all('transaction_sources')).map((s) => [s.id, s.status, s.transaction_id])
+    ).toEqual(sources.map((s) => [s.id, s.status, s.transaction_id]));
+
+    // Asked again, both link with the rows as they are now, or wait for what no longer matches.
+    const again = await importCheckedPeriod(realDb, PROFILE, { ...moveIt(), ids: [links[0]!.id] });
+    expect(again).toMatchObject({ body: { linked: 1, refused: [] } });
   });
 });

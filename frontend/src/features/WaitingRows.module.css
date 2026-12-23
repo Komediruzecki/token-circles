@@ -1,6 +1,7 @@
 /* Rows waiting at a balance check (WaitingRows.tsx): after an import, in an account's Balance
-   check and drawer, and on Transfers to check. Each row wraps instead of scrolling: on a phone the text takes the full width and the two
-   buttons share the line below it. Every button is a 44px target. */
+   check and drawer, and on Transfers to check. Each row wraps instead of scrolling: on a phone the
+   text takes the full width and the two buttons share the line below it. Every button is a 44px
+   target. */
 .block {
   display: flex;
   flex-direction: column;
@@ -169,7 +170,7 @@
 
 .figure {
   flex: 0 1 auto;
-  min-width: 7.5rem;
+  min-width: 6.5rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -62,6 +62,18 @@ export function balanceNowLine(result: CheckedPeriodResult, accountId: number): 
   return `${found.account ?? 'The account'} is ${formatCurrency(found.balance)} now.`
 }
 
+/** `list` with the rows `ids` alone, such as those one import left waiting. */
+export function onlyRows(list: CheckedPeriodList, ids: ReadonlySet<number>): CheckedPeriodList {
+  const items = list.items.filter((item) => ids.has(item.id))
+  const checks = list.checks.flatMap((group) => {
+    const here = group.item_ids.filter((id) => ids.has(id))
+    if (here.length === 0) return []
+    const message = waitingAtCheckLine(here.length, group.as_of_date, group.account)
+    return [{ ...group, rows: here.length, message, item_ids: here }]
+  })
+  return { ...list, total: items.length, items, checks }
+}
+
 /** The rows waiting at one account's checks, with that account's question and lines. */
 export interface WaitingBlock {
   account_id: number

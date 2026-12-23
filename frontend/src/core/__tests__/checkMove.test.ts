@@ -12,6 +12,8 @@ import {
   movedAnchor,
   planCheckMove,
   rowEffects,
+  sumChanges,
+  sumMoves,
 } from '../../../../shared/balanceAnchors'
 import type { AnchorLike, LedgerRow, RowEffect } from '../../../../shared/balanceAnchors'
 
@@ -154,5 +156,33 @@ describe('moving a check with the rows', () => {
   it('moves nothing on an account with drift checks off', () => {
     const ledgers = checkLedgers([OPENING, DEC21], new Map([[JOINT, { drift_check: 0 }]]))
     expect(planCheckMove(ledgers, [], market)).toEqual({ ok: true, moves: [] })
+  })
+})
+
+describe('several writes as one', () => {
+  it('sums the change of each check, and leaves out one that cancels itself out', () => {
+    const change = (id: number, day: string, by: number) => ({
+      anchor_id: id,
+      account_id: JOINT,
+      as_of_date: day,
+      accepted: false,
+      checked: true,
+      change: by,
+    })
+    const sums = sumChanges([
+      change(3, '2026-12-30', 0.1),
+      change(2, '2026-12-21', 4),
+      change(3, '2026-12-30', 0.2),
+      change(2, '2026-12-21', -4),
+    ])
+    expect(sums).toEqual([change(3, '2026-12-30', 0.3)])
+  })
+
+  it('runs the moves of each check from its first balance', () => {
+    const plan = (effects: RowEffect[]) => {
+      const moved = planCheckMove(checkLedgers([OPENING, DEC21]), [], effects)
+      return moved.ok ? moved.moves : []
+    }
+    expect(sumMoves([...plan(market), ...plan(bakery)])).toEqual(plan([...market, ...bakery]))
   })
 })

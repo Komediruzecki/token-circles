@@ -85,8 +85,11 @@ export function WaitingRows(props: {
   account?: WaitingAccountView | null
   /** Which rows Import all anyway takes where nothing is asked. */
   all: WaitingChoice
-  /** The ids whose wait an action ended. */
-  onActed: (ids: number[]) => void
+  /**
+   * The ids whose wait an action ended. What it returns is waited for before the buttons work
+   * again: the list read once more, so no figure is one from before the action.
+   */
+  onActed: (ids: number[]) => unknown
   testId: string
 }) {
   const id = createUniqueId()
@@ -162,20 +165,37 @@ export function WaitingRows(props: {
     })
   }
 
-  const done = (result: CheckedPeriodResult, line: string) => {
+  /** Has the list read again. One that can't be read says so itself. */
+  const readAgain = async (ids: number[]) => {
+    try {
+      await props.onActed(ids)
+    } catch {
+      // The rows stay as the list last had them.
+    }
+  }
+
+  const tell = async (ids: number[]) => {
+    afterAction(ids.length > 0 && props.items.every((item) => ids.includes(item.id)))
+    await readAgain(ids)
+  }
+
+  /** Said, and the list read again: a refused row was often decided on another device. */
+  const failed = async (err: unknown, fallback: string) => {
+    toast(plainMessage(err, fallback), 'error')
+    await readAgain([])
+  }
+
+  const done = async (result: CheckedPeriodResult, line: string) => {
     toast(line, 'success')
     const still = stillWaitingLine(result)
     if (still) toast(still, 'warning')
-    const ids = result.items.map((item) => item.id)
-    afterAction(props.items.every((item) => ids.includes(item.id)))
-    props.onActed(ids)
+    await tell(result.items.map((item) => item.id))
   }
 
   /** Saved with its answer lost (core/apiError.ts): no counts to say, and the list is read again. */
-  const doneWithoutAnswer = (line: string) => {
+  const doneWithoutAnswer = async (line: string) => {
     toast(line, 'success')
-    afterAction(false)
-    props.onActed([])
+    await tell([])
   }
 
   const importRows = async (choice: WaitingChoice, mark: Busy) => {
@@ -183,10 +203,10 @@ export function WaitingRows(props: {
     try {
       const result = await importWaiting(choice)
       if (result.kept) toast(IMPORT_KEPT, 'info')
-      else if (isAnswerLost(result.value)) doneWithoutAnswer('Imported the rows.')
-      else done(result.value, importedLine(result.value))
+      else if (isAnswerLost(result.value)) await doneWithoutAnswer('Imported the rows.')
+      else await done(result.value, importedLine(result.value))
     } catch (err) {
-      toast(plainMessage(err, "Couldn't import the rows. Nothing changed."), 'error')
+      await failed(err, "Couldn't import the rows. Nothing changed.")
     } finally {
       setBusy(null)
     }
@@ -196,10 +216,10 @@ export function WaitingRows(props: {
     setBusy(mark)
     try {
       const result = await skipWaiting(choice)
-      if (isAnswerLost(result)) doneWithoutAnswer('Skipped the rows.')
-      else done(result, skippedLine(result))
+      if (isAnswerLost(result)) await doneWithoutAnswer('Skipped the rows.')
+      else await done(result, skippedLine(result))
     } catch (err) {
-      toast(plainMessage(err, "Couldn't skip the rows. Nothing changed."), 'error')
+      await failed(err, "Couldn't skip the rows. Nothing changed.")
     } finally {
       setBusy(null)
     }
@@ -216,7 +236,7 @@ export function WaitingRows(props: {
     try {
       const result = await importAnswered(f.counted, check)
       if (isAnswerLost(result)) {
-        doneWithoutAnswer('Imported the rows.')
+        await doneWithoutAnswer('Imported the rows.')
         return
       }
       const now = balanceNowLine(result, account.account_id)
@@ -240,13 +260,11 @@ export function WaitingRows(props: {
           )
         }
       }
-      const ids = result.items.map((item) => item.id)
-      afterAction(props.items.every((item) => ids.includes(item.id)))
-      props.onActed(ids)
       setPicked(null)
       setTyped('')
+      await tell(result.items.map((item) => item.id))
     } catch (err) {
-      toast(plainMessage(err, "Couldn't import the rows. Nothing changed."), 'error')
+      await failed(err, "Couldn't import the rows. Nothing changed.")
     } finally {
       setBusy(null)
     }

@@ -380,7 +380,13 @@ export default function TransferReviews() {
 
   refetchOnActive(
     'transferReviews',
-    () => [state.profileVersion, entityVersion('transfer-reviews'), entityVersion('transactions')],
+    // The accounts too: a check saved elsewhere changes what the waiting rows' question asks.
+    () => [
+      state.profileVersion,
+      entityVersion('transfer-reviews'),
+      entityVersion('transactions'),
+      entityVersion('accounts'),
+    ],
     () => {
       void loadAll()
     }
@@ -872,9 +878,7 @@ export default function TransferReviews() {
                               items={block().items}
                               account={block().account}
                               all={{ account_id: accountId }}
-                              onActed={() => {
-                                if (!inFlightLoad) void loadAll()
-                              }}
+                              onActed={() => inFlightLoad ?? loadAll()}
                               testId="transfer-reviews-waiting-rows"
                             />
                           </div>

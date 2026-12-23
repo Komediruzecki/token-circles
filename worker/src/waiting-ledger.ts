@@ -7,6 +7,10 @@ import type { WaitingLedger } from '../../shared/checkedPeriod';
 import type { TransferReviewRow } from '../../shared/transferReviews';
 import type { WaitingStoredRow } from '../../shared/waitingQuestion';
 
+const STORED_ROWS = `SELECT id, date, description, amount, currency, type, account_id,
+       transfer_account_id
+  FROM transactions WHERE profile_id = ?`;
+
 /**
  * What the waiting list reads beside its items (shared/checkedPeriod.ts WaitingLedger): the
  * profile's accounts, the anchors of those the rows wait at, and the stored rows the twins name or
@@ -33,31 +37,35 @@ export async function waitingLedger(
           pid,
           JSON.stringify(reads.accountIds)
         );
-  const near = reads.near;
-  const transactions =
-    reads.twinIds.length === 0 && near === null
+  // Two reads, each by its own index: with an OR, SQLite goes through every row of the profile.
+  const twins =
+    reads.twinIds.length === 0
       ? []
       : await db.all<WaitingStoredRow>(
           DB,
-          `SELECT id, date, description, amount, currency, type, account_id, transfer_account_id
-             FROM transactions
-            WHERE profile_id = ?
-              AND (id IN (SELECT value FROM json_each(?))
-                OR (? IS NOT NULL AND date BETWEEN ? AND ?
-                  AND (account_id IN (SELECT value FROM json_each(?))
-                    OR transfer_account_id IN (SELECT value FROM json_each(?)))))`,
+          `${STORED_ROWS} AND id IN (SELECT value FROM json_each(?))`,
           pid,
-          JSON.stringify(reads.twinIds),
-          near ? 1 : null,
-          near?.from ?? '',
-          near?.to ?? '',
-          JSON.stringify(near?.accountIds ?? []),
-          JSON.stringify(near?.accountIds ?? [])
+          JSON.stringify(reads.twinIds)
         );
+  const near =
+    reads.near === null
+      ? []
+      : await db.all<WaitingStoredRow>(
+          DB,
+          `${STORED_ROWS} AND date BETWEEN ? AND ?
+             AND (account_id IN (SELECT value FROM json_each(?))
+               OR transfer_account_id IN (SELECT value FROM json_each(?)))`,
+          pid,
+          reads.near.from,
+          reads.near.to,
+          JSON.stringify(reads.near.accountIds),
+          JSON.stringify(reads.near.accountIds)
+        );
+  const twinIds = new Set(twins.map((row) => row.id));
   return {
     accounts,
     anchors,
-    transactions: transactions.map((row) => ({
+    transactions: [...twins, ...near.filter((row) => !twinIds.has(row.id))].map((row) => ({
       ...row,
       date: String(row.date ?? '').slice(0, 10),
       description: String(row.description ?? ''),

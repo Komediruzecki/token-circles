@@ -85,8 +85,25 @@ describe('the two figures', () => {
   })
 
   it('asks nothing at a check that is not the person’s own, or with nothing to count', () => {
-    expect(waitingFigures(account({ asks: false }), rows)).toBeNull()
+    for (const source of ['statement', 'bank_api', 'migrated']) {
+      const checks = [{ as_of_date: '2026-12-21', balance: 108.5, source }]
+      expect(waitingFigures(account({ checks }), rows), source).toBeNull()
+    }
     expect(waitingFigures(account(), [{ id: 9, date: '2026-12-16', effect: null }])).toBeNull()
+  })
+
+  it('goes by the rows it is given: one from before a statement leaves nothing to ask', () => {
+    const checks = [
+      { as_of_date: '2026-11-30', balance: 90, source: 'statement' },
+      { as_of_date: '2026-12-21', balance: 108.5, source: 'you' },
+    ]
+    const older = { id: 9, date: '2026-11-20', effect: -5 }
+    const both = account({ checks, asks: false })
+    expect(waitingFigures(both, [older, ...rows])).toBeNull()
+    // With the older row skipped, every check left to move is the person's own.
+    expect(waitingFigures(both, rows)?.checks.map((check) => check.as_of_date)).toEqual([
+      '2026-12-21',
+    ])
   })
 
   it('says when the rows cancel out', () => {

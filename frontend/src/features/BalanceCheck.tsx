@@ -468,12 +468,16 @@ export function BalanceCheckDialog(props: {
     () => [props.account.id, entityVersion('accounts'), entityVersion('transactions')].join('|'),
     () => apiGet<AnchorReport>(`/api/accounts/${props.account.id}/anchors`)
   )
-  // The rows waiting at this account's checks: none when the list can't be read.
+  // The rows waiting at this account's checks: none when the list can't be read. A check saved
+  // here changes the balance their question starts from, so the list follows the accounts too.
   const [waiting, { refetch: refetchWaiting }] = createResource(
     () =>
-      [props.account.id, entityVersion('transfer-reviews'), entityVersion('transactions')].join(
-        '|'
-      ),
+      [
+        props.account.id,
+        entityVersion('transfer-reviews'),
+        entityVersion('transactions'),
+        entityVersion('accounts'),
+      ].join('|'),
     () => listWaiting(props.account.id).catch((): CheckedPeriodList | null => null)
   )
   // Read without suspending (core/answered.ts): opening the checks used to put "Loading..." in the
@@ -623,7 +627,7 @@ export function BalanceCheckDialog(props: {
                           items={block().items}
                           account={block().account}
                           all={{ account_id: props.account.id }}
-                          onActed={() => void refetchWaiting()}
+                          onActed={() => refetchWaiting()}
                           testId="balance-check-waiting-group"
                         />
                       )}

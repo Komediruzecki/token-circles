@@ -180,7 +180,10 @@ export function twinStillThere(
 
 // ---- The figures ------------------------------------------------------------------------------
 
-/** One of the account's checks on or after its earliest waiting row's day. */
+/**
+ * One of the account's checks on or after its earliest waiting row's day. An opening balance is
+ * among them (source `migrated`) when the account has checks from before it.
+ */
 export interface WaitingCheck {
   as_of_date: string;
   balance: number;
@@ -196,11 +199,18 @@ export interface WaitingAccountView {
   balance: number;
   /** Its checks on or after the earliest waiting row's day, oldest first. */
   checks: WaitingCheck[];
-  /**
-   * Whether the question is asked: each of those checks is the person's own typed one. A
-   * statement's or the bank's figure has the rows already.
-   */
+  /** Whether the question is asked for all its waiting rows (asksAbout). */
   asks: boolean;
+}
+
+/**
+ * Whether the question can be asked about rows whose day `checks` lie on or after: each check is
+ * the person's own typed one, as the checks move with the rows (planCheckMove). A statement's or
+ * the bank's figure has the rows already, and an opening balance starts the count again, so rows
+ * from before it change nothing the bank shows now.
+ */
+export function asksAbout(checks: readonly WaitingCheck[]): boolean {
+  return checks.length > 0 && checks.every((check) => check.source === 'you');
 }
 
 /** A waiting row as the figures read it. */
@@ -237,34 +247,33 @@ export interface WaitingFigures {
 /**
  * The two balances the question offers for `items` of one account: `keep` the balance now, and
  * `move` that plus the rows' effects. Each check on or after the earliest row's day moves by the
- * rows dated on or before it. Null when nothing is asked: the account's checks aren't all the
- * person's own, or no row has an effect the figures can count.
+ * rows dated on or before it. Null when nothing is asked: a check from that day on isn't the
+ * person's own (asksAbout), or no row has an effect the figures can count.
  */
 export function waitingFigures(
   account: WaitingAccountView,
   items: readonly WaitingEffectRow[]
 ): WaitingFigures | null {
-  if (!account.asks) return null;
   const counted = items.filter(
     (item): item is WaitingEffectRow & { effect: number } => item.effect !== null
   );
   if (counted.length === 0) return null;
+  const earliest = counted.reduce((day, item) => (item.date < day ? item.date : day), '9999-12-31');
+  const here = account.checks.filter((check) => check.as_of_date >= earliest);
+  if (!asksAbout(here)) return null;
   let sum = 0;
   for (const item of counted) sum += item.effect;
   const keep = toCents(account.balance);
   const move = toCents(keep + sum);
-  const earliest = counted.reduce((day, item) => (item.date < day ? item.date : day), '9999-12-31');
-  const checks = account.checks
-    .filter((check) => check.as_of_date >= earliest)
-    .map((check) => {
-      let moved = Number(check.balance) || 0;
-      for (const item of counted) if (item.date <= check.as_of_date) moved += item.effect;
-      return {
-        as_of_date: check.as_of_date,
-        from: toCents(Number(check.balance) || 0),
-        to: toCents(moved),
-      };
-    });
+  const checks = here.map((check) => {
+    let moved = Number(check.balance) || 0;
+    for (const item of counted) if (item.date <= check.as_of_date) moved += item.effect;
+    return {
+      as_of_date: check.as_of_date,
+      from: toCents(Number(check.balance) || 0),
+      to: toCents(moved),
+    };
+  });
   return {
     keep,
     move,

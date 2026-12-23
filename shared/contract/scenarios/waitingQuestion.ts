@@ -9,6 +9,7 @@ import {
   everydayChecked,
   FILE,
   idOf,
+  MAPPING,
   run,
   waiting,
 } from './checkedPeriod';
@@ -255,6 +256,158 @@ export const waitingQuestion = [
     expect((await anchorsOf(api, expect, id))[0]).toMatchObject({ balance: 1000 });
     expectMoney(expect, await balanceOf(api, expect, id), 995.25, 'balance');
   }),
+
+  scenario(
+    "a row with the bank's own id comes in, and a later import knows it",
+    async (api, expect) => {
+      const { id } = await everydayChecked(api, expect);
+      const file = [['2026-11-10', 'Market', '-10.25', 'Food', 'Everyday', 'expense', 'bank-7001']];
+      const fields = { mapping: { ...MAPPING, external_id: 6 } };
+      await run(api, expect, file, { ...fields, importId: 'bank-id-1' });
+
+      const done = await act(api, expect, 'import', { account_id: id, check: 'move' });
+      expect(done).toMatchObject({ imported: 1, refused: [] });
+      expect((await waiting(api, expect)).total).toBe(0);
+      expect(await run(api, expect, file, { ...fields, importId: 'bank-id-2' })).toMatchObject({
+        imported: 0,
+        duplicates: 1,
+      });
+    }
+  ),
+
+  scenario(
+    'a dozen rows link at once with the other records of their transfers',
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Checking', 1000);
+      await account(api, expect, 'Jar', 0);
+      const moves = Array.from({ length: 12 }, (_, i) => {
+        const day = `2026-11-${String(i + 3).padStart(2, '0')}`;
+        return { day, amount: (20 + i * 1.5).toFixed(2) };
+      });
+      const total = moves.reduce((sum, m) => sum + Number(m.amount), 0);
+      // The Checking statement's rows first, then a check they match.
+      await run(
+        api,
+        expect,
+        moves.map((m) => [m.day, `To the jar ${m.amount}`, m.amount, 'Jar', 'Checking', 'transfer'])
+      );
+      await check(api, expect, checking, '2026-11-30', 1000 - total);
+      // The Jar statement's records of the same moves: inside the check, so they wait.
+      const later = await run(
+        api,
+        expect,
+        moves.map((m) => [
+          m.day,
+          `From checking ${m.amount}`,
+          m.amount,
+          'Jar',
+          'Checking',
+          'transfer',
+        ])
+      );
+      expect(later.waiting_at_checks.total).toBe(12);
+
+      const done = await act(api, expect, 'import', { account_id: checking, check: 'move' });
+      expect(done).toMatchObject({ imported: 0, linked: 12, refused: [], check_moves: [] });
+      expect((await waiting(api, expect)).total).toBe(0);
+      expect(await descriptions(api, expect)).toHaveLength(12);
+      expectMoney(expect, await balanceOf(api, expect, checking), 1000 - total, 'Checking');
+    }
+  ),
+
+  scenario('rows of two imports are one question, one change and one move', async (api, expect) => {
+    const { id, checkId } = await everydayChecked(api, expect);
+    await run(api, expect, FILE, { importId: 'two-1' });
+    await run(
+      api,
+      expect,
+      [
+        ['2026-11-15', 'Pharmacy', '-6.50', 'Food', 'Everyday', 'expense'],
+        ['2026-11-25', 'Refund', '4.00', 'Gifts', 'Everyday', 'income'],
+      ],
+      { importId: 'two-2' }
+    );
+    // 10.25 and 2.50 from the first, 6.50 less 4.00 from the second.
+    const asked = await api.post('/api/transfer-reviews/checked-period/import', { account_id: id });
+    expect(asked.status).toBe(409);
+    expect(asked.body.error).toBe(
+      'This changes your 30 Nov 2026 check by 15.25. Change it anyway?'
+    );
+    expect(asked.body.changes).toHaveLength(1);
+    expect(asked.body.changes[0]).toMatchObject({ anchor_id: checkId, change: 15.25 });
+
+    const moved = { anchor_id: checkId, from: 1000, to: 984.75, change: -15.25, rows: 4 };
+    const move = { account_id: id, check: 'move' };
+    const preview = await act(api, expect, 'import', { ...move, dryRun: true });
+    expect(preview.check_moves).toHaveLength(1);
+    expect(preview.check_moves[0]).toMatchObject(moved);
+    const done = await act(api, expect, 'import', move);
+    expect(done).toMatchObject({ imported: 4, refused: [] });
+    expect(done.check_moves).toHaveLength(1);
+    expect(done.check_moves[0]).toMatchObject(moved);
+    expect((await anchorsOf(api, expect, id))[0]).toMatchObject({ balance: 984.75, drift: 0 });
+  }),
+
+  scenario('rows of two imports that cancel out ask nothing', async (api, expect) => {
+    const { id } = await everydayChecked(api, expect);
+    const [paid, back] = [
+      ['2026-11-15', 'Pharmacy', '-6.50', 'Food', 'Everyday', 'expense'],
+      ['2026-11-25', 'Refund', '6.50', 'Gifts', 'Everyday', 'income'],
+    ];
+    await run(api, expect, [paid!], { importId: 'even-1' });
+    await run(api, expect, [back!], { importId: 'even-2' });
+    const done = await act(api, expect, 'import', { account_id: id });
+    expect(done).toMatchObject({ imported: 2, refused: [] });
+    expect((await anchorsOf(api, expect, id))[0]).toMatchObject({ balance: 1000, drift: 0 });
+  }),
+
+  scenario('two rows that read the same come in one after the other', async (api, expect) => {
+    const { id } = await everydayChecked(api, expect);
+    const tram = ['2026-11-10', 'Tram ticket', '-1.90', 'Food', 'Everyday', 'expense'];
+    await run(api, expect, [tram, tram], { importId: 'same-1' });
+    const items = (await waiting(api, expect)).items as Json[];
+    expect(items.map((item) => item.twin)).toEqual([null, null]);
+    for (const item of items) {
+      const done = await act(api, expect, 'import', { ids: [item.id], check: 'move' });
+      expect(done).toMatchObject({ imported: 1, refused: [] });
+    }
+    expect(await descriptions(api, expect)).toEqual(['Tram ticket', 'Tram ticket']);
+    expect((await anchorsOf(api, expect, id))[0]).toMatchObject({ balance: 996.2, drift: 0 });
+    // The next import knows both.
+    expect(await run(api, expect, [tram, tram], { importId: 'same-2' })).toMatchObject({
+      imported: 0,
+      duplicates: 2,
+    });
+  }),
+
+  scenario(
+    'nothing is asked, and nothing moves, past an opening between the checks',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday');
+      await check(api, expect, id, '2026-11-30');
+      // Checks for days before the opening of 1 Oct: the second counts, as no row lies between.
+      await check(api, expect, id, '2026-09-10', 700);
+      await check(api, expect, id, '2026-09-20', 700);
+      await run(api, expect, [['2026-09-15', 'Market', '-10.25', 'Food', 'Everyday', 'expense']]);
+      const list = await waiting(api, expect);
+      expect(list.total).toBe(1);
+      expect(list.accounts[0]).toMatchObject({ balance: 1000, asks: false });
+
+      const refused = await api.post('/api/transfer-reviews/checked-period/import', {
+        account_id: id,
+        check: 'move',
+      });
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({
+        code: 'check_not_yours',
+        error:
+          "This account's count starts again at its opening balance on 1 Oct 2026, so its checks can't move with rows from before. Import them with the checks kept as they are.",
+      });
+      const kept = await act(api, expect, 'import', { account_id: id, confirmCheckChange: true });
+      expect(kept).toMatchObject({ imported: 1 });
+      expectMoney(expect, await balanceOf(api, expect, id), 1000, 'balance');
+    }
+  ),
 
   scenario(
     'the twin: a row typed by hand, gone from the list once that row changes',
