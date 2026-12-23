@@ -12,7 +12,7 @@ import { ROWS_CHANGED } from '../../shared/rowGuard';
 import { executeImport } from '../src/routes/imports';
 import { importBatchDeletes } from '../src/routes/import-logs';
 import { separateLine } from '../src/joined-lines';
-import { dbWithStep, realDb } from './helpers/racing-db';
+import { dbThatCountsCalls, dbWithStep, realDb } from './helpers/racing-db';
 
 const PROFILE = 97700;
 let everyday = 0;
@@ -187,5 +187,57 @@ describe("undoing the import that brought the person's row", () => {
     expect(undone.changedElsewhere).toBe(true);
     // Nothing of the sheet's import was deleted, and the line has one row of its own.
     expect(await transactions()).toBe(2);
+  });
+});
+
+describe('undoing an import that holds many lines', () => {
+  const LINES = 250;
+  const day = (i: number) =>
+    `2026-0${1 + Math.floor(i / 28)}-${String(1 + (i % 28)).padStart(2, '0')}`;
+  const rows = (name: string) =>
+    Array.from({ length: LINES }, (_, i) => [
+      day(i),
+      `${name} ${i}`,
+      `-${(i + 1).toFixed(2)}`,
+      '',
+      'Everyday',
+      'Expense',
+    ]);
+  const run = (lines: string[][], importId: string, more: Record<string, unknown>) =>
+    executeImport(realDb, PROFILE, {
+      rows: lines,
+      mapping: MAPPING,
+      categoryTypes: { Everyday: 'account' },
+      defaultCurrency: 'EUR',
+      importId,
+      today: '2026-10-20',
+      ...more,
+    });
+
+  it('asks D1 a few times, not a few times for each line', async () => {
+    await run(rows('Typed'), 'many-sheet', { source: { kind: 'sheet', ref: 'sheet-1' } });
+    const joined = await run(rows('BANK'), 'many-bank', {
+      source: { kind: 'csv', ref: 'year.csv', statement: true },
+      statementAccounts: Array.from({ length: LINES }, () => 'Everyday'),
+      joins: 'sure',
+    });
+    expect(joined.body).toMatchObject({ joined: LINES, imported: 0 });
+    const counting = dbThatCountsCalls(realDb);
+    const undone = await importBatchDeletes(counting.db, PROFILE, 'many-sheet');
+    expect(undone).toMatchObject({ deleted: LINES, changedElsewhere: false });
+    // A batch of a hundred statements holds 33 lines: eight of them, and the reads around them.
+    expect(counting.calls()).toBeLessThan(30);
+    expect(await transactions()).toBe(LINES);
+    expect(await activeSources()).toBe(LINES);
+    expect(await joinRecords()).toBe(0);
+    // Each row is one line's own, with its amount and day.
+    expect(
+      await count(
+        `SELECT COUNT(*) AS n FROM transactions t
+           JOIN transaction_sources s ON s.transaction_id = t.id AND s.raw_description = t.description
+          WHERE t.profile_id = ? AND t.import_id = 'many-bank' AND s.posted_date = t.date
+            AND ABS(s.raw_amount) = t.amount`
+      )
+    ).toBe(LINES);
   });
 });

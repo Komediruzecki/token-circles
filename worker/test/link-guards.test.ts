@@ -16,7 +16,7 @@ import { ROWS_CHANGED } from '../../shared/rowGuard';
 import { executeImport } from '../src/routes/imports';
 import { importBatchDeletes } from '../src/routes/import-logs';
 import { decideTransferReview, unlinkTransfer } from '../src/transfer-reviews';
-import { dbWithStep, realDb } from './helpers/racing-db';
+import { dbThatCountsCalls, dbWithStep, realDb } from './helpers/racing-db';
 
 const PROFILE = 97600;
 let everyday = 0;
@@ -313,6 +313,32 @@ describe("undoing an import's links (undoLinksOfImport)", () => {
     expect(await sources()).toHaveLength(2);
     expect((await reviews()).map((r) => r.status)).toEqual(['linked']);
   });
+
+  it('asks D1 once for each link, not for everything the links are read with', async () => {
+    const LINKS = 60;
+    const moves = (description: string) =>
+      Array.from({ length: LINKS }, (_, i) => [
+        `2026-0${1 + Math.floor(i / 20)}-${String(1 + (i % 20)).padStart(2, '0')}`,
+        description,
+        (i + 101).toFixed(2),
+        'Savings',
+        'Everyday',
+        'Transfer',
+        '',
+      ]);
+    await run(moves('To savings'), 'guards-out');
+    expect(await run(moves('From everyday'), 'guards-in')).toMatchObject({ linked: LINKS });
+    const counting = dbThatCountsCalls(realDb);
+    const undone = await importBatchDeletes(counting.db, PROFILE, 'guards-out');
+    expect(undone).toMatchObject({ deleted: LINKS, changedElsewhere: false });
+    expect(counting.calls()).toBeLessThan(LINKS + 25);
+    // The later import's rows came back, each as its own transaction.
+    const left = await rows();
+    expect(left).toHaveLength(LINKS);
+    expect(new Set(left.map((row) => row.description))).toEqual(new Set(['From everyday']));
+    expect(new Set(left.map((row) => row.amount)).size).toBe(LINKS);
+    await expectNoSourceOnAMissingRow();
+  });
 });
 
 /**
@@ -325,8 +351,8 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
   const REVOLUT_HEADER =
     'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
 
-  /** Everyday's income row first, then a Revolut pocket move that links into it. */
-  async function pocketLinkedIntoEveryday() {
+  /** Everyday's income rows first, then a Revolut pocket move that links into each. */
+  async function pocketLinkedIntoEveryday(amounts = [150]) {
     await realDb
       .prepare(
         'INSERT INTO accounts (name, type, currency, balance, starting_balance, profile_id) VALUES (?, ?, ?, ?, ?, ?)'
@@ -334,12 +360,23 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
       .bind('Revolut', 'giro', 'EUR', 1000, 1000, PROFILE)
       .run();
     await run(
-      [['2026-10-15', 'From Revolut Holiday', '150.00', '', 'Everyday', 'Income', '']],
+      amounts.map((amount) => [
+        '2026-10-15',
+        'From Revolut Holiday',
+        amount.toFixed(2),
+        '',
+        'Everyday',
+        'Income',
+        '',
+      ]),
       'guards-everyday'
     );
-    const lines = [
-      'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,To EUR Holiday,-150.00,0.00,EUR,COMPLETED,850.00',
-    ];
+    let balance = 1000;
+    const lines = amounts.map((amount, i) => {
+      balance -= amount;
+      const at = `2026-10-14 09:1${i}`;
+      return `Transfer,Current,${at}:00,${at}:01,To EUR Holiday,-${amount.toFixed(2)},0.00,EUR,COMPLETED,${balance.toFixed(2)}`;
+    });
     const read = await processFiles([
       {
         filename: 'account-statement.csv',
@@ -361,7 +398,7 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
       today: '2026-10-20',
     });
     expect(status).toBe(200);
-    expect(body).toMatchObject({ imported: 0, linked: 1 });
+    expect(body).toMatchObject({ imported: 0, linked: amounts.length });
     const [transfer] = await rows();
     expect(transfer.type).toBe('transfer');
     expect(await categoryNames()).not.toContain('Sub-account moves');
@@ -395,6 +432,23 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
     expect(undone).toMatchObject({ deleted: 0, changedElsewhere: true });
     expect(await categoryNames()).not.toContain('Sub-account moves');
     expect(await rows()).toEqual([{ ...transfer, amount: 155 }]);
+  });
+
+  it('an undo that brings two back makes the category once and files both under it', async () => {
+    await pocketLinkedIntoEveryday([150, 160]);
+    const undone = await importBatchDeletes(realDb, PROFILE, 'guards-everyday');
+    expect(undone).toMatchObject({ changedElsewhere: false });
+    expect((await categoryNames()).filter((name) => name === 'Sub-account moves')).toHaveLength(1);
+    const { results } = await env.DB.prepare(
+      `SELECT t.amount, c.name FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.profile_id = ? ORDER BY t.amount`
+    )
+      .bind(PROFILE)
+      .all<{ amount: number; name: string | null }>();
+    expect(results).toEqual([
+      { amount: 150, name: 'Sub-account moves' },
+      { amount: 160, name: 'Sub-account moves' },
+    ]);
   });
 
   it('an unlink that goes through makes the category and files the pocket row under it', async () => {

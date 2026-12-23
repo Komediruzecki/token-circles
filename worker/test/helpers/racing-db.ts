@@ -93,6 +93,45 @@ export function dbThatNotes(db: D1Database): { db: D1Database; statements: strin
   return { db: noting, statements };
 }
 
+/**
+ * `db`, which counts the calls it answers: a statement run alone, or a whole batch. D1 answers
+ * about a thousand a request.
+ */
+export function dbThatCountsCalls(db: D1Database): { db: D1Database; calls: () => number } {
+  let calls = 0;
+  const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const proxy = new Proxy(statement, {
+      get(target, prop) {
+        if (prop === 'bind') return (...values: unknown[]) => wrap(target.bind(...values));
+        const value: unknown = Reflect.get(target, prop, target);
+        if (typeof value !== 'function') return value;
+        const method = (value as Function).bind(target) as (...args: unknown[]) => unknown;
+        if (prop !== 'first' && prop !== 'all' && prop !== 'run' && prop !== 'raw') return method;
+        return (...args: unknown[]) => {
+          calls += 1;
+          return method(...args);
+        };
+      },
+    });
+    unwrapped.set(proxy, statement);
+    return proxy;
+  };
+  const counting = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => wrap(target.prepare(sql));
+      if (prop === 'batch') {
+        return (statements: D1PreparedStatement[]) => {
+          calls += 1;
+          return target.batch(statements.map((s) => unwrapped.get(s) ?? s));
+        };
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? (value as Function).bind(target) : value;
+    },
+  });
+  return { db: counting, calls: () => calls };
+}
+
 /** One statement as D1 counted it. */
 export interface CountedStatement {
   sql: string;

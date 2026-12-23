@@ -4,12 +4,9 @@
 import * as db from './db';
 import { recomputeBalancesForAccounts } from './recompute-balances';
 import { landed } from './row-guard';
-import { loadProfileBankImportRules } from './bank-import-rules';
-import { resolveProfileBaseCurrency } from './base-currency';
-import { planImport } from '../../shared/importPlan';
+import { SOURCE_COLUMNS, sourceReader } from './source-reader';
+import type { SourceReader } from './source-reader';
 import type { PlannedRow } from '../../shared/importPlan';
-import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
-import { calendarDateIn } from '../../shared/calendarDate';
 import { filedColumns } from '../../shared/filedBy';
 import {
   JOIN_KIND,
@@ -20,7 +17,6 @@ import {
 import type { SeparateResult } from '../../shared/joinedLines';
 import {
   readReviewDetail,
-  rebuiltRow,
   rebuiltRowCategory,
   sourceRowFields,
 } from '../../shared/transferReviews';
@@ -44,62 +40,37 @@ export const NOT_JOINED_SOURCE = notJoinedSource('s');
 
 type Outcome<T> = { status: 200; body: T } | { status: 404 | 409 | 422; body: { error: string } };
 
-const SOURCE_COLUMNS = `id, transaction_id, side, status, posted_date, raw_amount, raw_currency,
-  raw_description, raw_account, raw_counterparty, raw_type, raw_category, import_id`;
-
-/** The line read again as an import reads it today, filed as the import that joined it would. */
-async function lineRow(
-  DB: D1Database,
-  pid: number,
-  line: ReviewSource,
-  record: TransferReviewRow,
-  transactionId: number
-): Promise<
-  | { row: PlannedRow; categoryId: number | null; filed: FiledMark | null }
-  | { status: 422; error: string }
-> {
-  const accounts = await db.all<{ id: number; name: string; bank_name: string | null }>(
-    DB,
-    'SELECT id, name, bank_name FROM accounts WHERE profile_id = ?',
-    pid
-  );
-  const categories = await db.all<{ id: number; name: string; type: string | null }>(
-    DB,
-    'SELECT id, name, type FROM categories WHERE profile_id = ?',
-    pid
-  );
-  const rules = await loadProfileBankImportRules(DB, pid);
-  const fromRules = importOptionsWithRules(rules.spec, {
-    handling: { mirroredMoves: 'keep-both' },
-  });
-  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, undefined, false);
-  const reread = planImport(
-    [sourceRowFields(line)],
-    { accounts, categories, transactions: [] },
-    {
-      accountTypes: fromRules.accountTypes,
-      approvedCategories: [],
-      today: calendarDateIn('UTC'),
-      defaultCurrency,
-      preview: false,
-      noMeansOfPayment: 'credit-destination',
-      handling: { ...fromRules.handling, mirroredMoves: 'keep-both' },
-      ruleRoles: fromRules.ruleRoles,
-      transferRules: rules.effective.transferRules,
-      subAccountPhrases: fromRules.subAccountPhrases,
-    }
-  );
-  const row = rebuiltRow(reread, transactionId);
-  if ('error' in row) return { status: 422, error: SEPARATE_MESSAGES.unreadable(transactionId) };
-  const second = readReviewDetail(record.detail).second ?? null;
-  const category = rebuiltRowCategory({ second }, row, null, categories);
-  return { row, categoryId: category.category_id, filed: category.filed };
+interface OwnRow {
+  row: PlannedRow;
+  categoryId: number | null;
+  filed: FiledMark | null;
 }
 
 /**
- * The line's own row inserted and the line moved onto it, in one batch, each statement holding
+ * The row a line makes by itself: read again (source-reader.ts), and filed as the import that
+ * joined it would have filed it. Null for a line the rules of the day no longer read.
+ */
+function ownRow(
+  reader: SourceReader,
+  line: ReviewSource,
+  record: TransferReviewRow,
+  transactionId: number
+): OwnRow | null {
+  const row = reader.read(sourceRowFields(line), transactionId);
+  if ('error' in row) return null;
+  const second = readReviewDetail(record.detail).second ?? null;
+  const category = rebuiltRowCategory({ second }, row, null, reader.categories);
+  return { row, categoryId: category.category_id, filed: category.filed };
+}
+
+const accountOf = (ref: PlannedRow['account']): number | null =>
+  ref !== null && 'id' in ref ? ref.id : null;
+
+/**
+ * The line's own row inserted and the line moved onto it, for one batch, each statement holding
  * only while the line is still on `transactionId` and its record still says joined: a second
- * Separate, or one after the row was deleted, changes nothing.
+ * Separate, or one after the row was deleted, changes nothing. The last statement says whether
+ * all of them landed; `insertAt` is the place of the new row's insert.
  */
 function separateStatements(
   DB: D1Database,
@@ -108,23 +79,22 @@ function separateStatements(
     transactionId: number;
     line: ReviewSource;
     record: TransferReviewRow;
-    row: PlannedRow;
-    categoryId: number | null;
-    filed: FiledMark | null;
+    own: OwnRow;
     /** Undoing the row's import: the record goes, as the row does. */
     dropRecord: boolean;
   }
-): D1PreparedStatement[] {
-  const { transactionId, line, record, row } = args;
+): { statements: D1PreparedStatement[]; insertAt: number } {
+  const { transactionId, line, record } = args;
+  const { row, categoryId } = args.own;
   const still = `EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND profile_id = ?
       AND transaction_id = ? AND status = 'active')
     AND EXISTS (SELECT 1 FROM transfer_reviews WHERE id = ? AND status = '${JOINED_STATUS}')`;
   const stillBinds = [line.id, pid, transactionId, record.id];
-  const accountOf = (ref: PlannedRow['account']): number | null =>
-    ref !== null && 'id' in ref ? ref.id : null;
-  const filed = filedColumns(args.filed, args.categoryId);
-  return [
-    ...giveBackStatements(DB, pid, record, transactionId, still, stillBinds),
+  const filed = filedColumns(args.own.filed, categoryId);
+  // The row's own category first: after the line has moved, `still` no longer holds.
+  const givenBack = giveBackStatements(DB, pid, record, transactionId, still, stillBinds);
+  const statements = [
+    ...givenBack,
     DB.prepare(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
           currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
@@ -136,7 +106,7 @@ function separateStatements(
       row.date,
       row.beneficiary,
       row.payor,
-      args.categoryId,
+      categoryId,
       row.currency,
       row.amountLocal,
       row.meansOfPayment,
@@ -171,6 +141,7 @@ function separateStatements(
               AND EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND transaction_id != ?)`
         ).bind(line.id, record.id, pid, line.id, transactionId),
   ];
+  return { statements, insertAt: givenBack.length };
 }
 
 /**
@@ -208,21 +179,32 @@ function giveBackStatements(
   ];
 }
 
-async function lineOf(
+/** The active lines `sourceIds` names, by id. */
+async function linesOf(
   DB: D1Database,
   pid: number,
-  transactionId: number,
-  sourceId: number
-): Promise<ReviewSource | null> {
-  return db.first<ReviewSource>(
+  sourceIds: ReadonlyArray<number | null>
+): Promise<Map<number, ReviewSource>> {
+  if (sourceIds.length === 0) return new Map();
+  const list = db.inList(sourceIds);
+  const lines = await db.all<ReviewSource>(
     DB,
     `SELECT ${SOURCE_COLUMNS} FROM transaction_sources
-      WHERE id = ? AND profile_id = ? AND transaction_id = ? AND status = 'active'`,
-    sourceId,
-    pid,
-    transactionId
+      WHERE id ${list.sql} AND profile_id = ? AND status = 'active'`,
+    list.param,
+    pid
   );
+  return new Map(lines.map((line) => [line.id, line]));
 }
+
+/** The line a joined record names, while it is on the record's row. */
+const lineOn = (
+  lines: ReadonlyMap<number, ReviewSource>,
+  record: TransferReviewRow
+): ReviewSource | null => {
+  const line = record.second_source_id === null ? undefined : lines.get(record.second_source_id);
+  return line && line.transaction_id === record.first_transaction_id ? line : null;
+};
 
 /**
  * Separate: the line `sourceId` (else the newest line) joined to `transactionId` becomes a row of
@@ -250,18 +232,13 @@ export async function separateLine(
       ORDER BY id DESC LIMIT 1`,
     ...(sourceId === null ? [pid, transactionId] : [pid, transactionId, sourceId])
   );
-  const line =
-    record && record.second_source_id !== null
-      ? await lineOf(DB, pid, transactionId, record.second_source_id)
-      : null;
+  const line = record && lineOn(await linesOf(DB, pid, [record.second_source_id]), record);
   if (!record || !line) {
     return { status: 409, body: { error: SEPARATE_MESSAGES.notJoined(transactionId) } };
   }
-  const read = await lineRow(DB, pid, line, record, transactionId);
-  if ('error' in read) return { status: read.status, body: { error: read.error } };
-  const { row, categoryId } = read;
-  const accountOf = (ref: PlannedRow['account']): number | null =>
-    ref !== null && 'id' in ref ? ref.id : null;
+  const own = ownRow(await sourceReader(DB, pid)(), line, record, transactionId);
+  if (!own) return { status: 422, body: { error: SEPARATE_MESSAGES.unreadable(transactionId) } };
+  const { row, categoryId } = own;
   const result: SeparateResult = {
     dry_run: dryRun,
     transaction_id: transactionId,
@@ -279,18 +256,18 @@ export async function separateLine(
     },
   };
   if (dryRun) return { status: 200, body: result };
-  const statements = separateStatements(DB, pid, {
+  const { statements, insertAt } = separateStatements(DB, pid, {
     transactionId,
     line,
     record,
-    ...read,
+    own,
     dropRecord: false,
   });
   const results = await DB.batch(statements);
   if (!landed(results, statements.length - 1)) {
     return { status: 409, body: { error: ROWS_CHANGED } };
   }
-  result.separated_transaction_id = Number(results[0]?.meta?.last_row_id) || null;
+  result.separated_transaction_id = Number(results[insertAt]?.meta?.last_row_id) || null;
   await recomputeBalancesForAccounts(
     DB,
     [result.row.account_id, result.row.transfer_account_id].filter(
@@ -324,45 +301,45 @@ export async function separateJoinsOfImport(
     importId,
     importId
   );
-  const accounts: number[] = [];
+  const lines = await linesOf(
+    DB,
+    pid,
+    records.map((record) => record.second_source_id)
+  );
+  const reader = sourceReader(DB, pid);
+  const apart: D1PreparedStatement[][] = [];
+  const givenBack: D1PreparedStatement[][] = [];
+  const accounts = new Set<number>();
   for (const record of records) {
     const transactionId = record.first_transaction_id!;
-    const line =
-      record.second_source_id === null
-        ? null
-        : await lineOf(DB, pid, transactionId, record.second_source_id);
+    const line = lineOn(lines, record);
     if (!line) continue;
-    // Both of this import: both go.
-    if (line.import_id === importId && record.row_import_id === importId) continue;
     if (line.import_id === importId) {
-      // The line goes with its import: the row gets its category back first, while the line is
-      // still on it (undoLinksOfImport then removes the record).
+      // Both of this import: both go. Else the line goes with its import, and the row gets its
+      // category back while the line is still on it (undoLinksOfImport then removes the record).
+      if (record.row_import_id === importId) continue;
       const still = `EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND profile_id = ?
           AND transaction_id = ? AND status = 'active')`;
-      const back = giveBackStatements(DB, pid, record, transactionId, still, [
-        line.id,
-        pid,
-        transactionId,
-      ]);
-      if (back.length > 0) await DB.batch(back);
+      givenBack.push(
+        giveBackStatements(DB, pid, record, transactionId, still, [line.id, pid, transactionId])
+      );
       continue;
     }
-    const read = await lineRow(DB, pid, line, record, transactionId);
+    const own = ownRow(await reader(), line, record, transactionId);
     // A line that no longer reads stays out with the row, as its tombstone.
-    if ('error' in read) continue;
-    const statements = separateStatements(DB, pid, {
-      transactionId,
-      line,
-      record,
-      ...read,
-      dropRecord: true,
-    });
-    if (!landed(await DB.batch(statements), statements.length - 1)) {
-      return { accounts, changedElsewhere: true };
-    }
-    for (const ref of [read.row.account, read.row.transferAccount]) {
-      if (ref !== null && 'id' in ref) accounts.push(ref.id);
+    if (!own) continue;
+    const args = { transactionId, line, record, own, dropRecord: true };
+    apart.push(separateStatements(DB, pid, args).statements);
+    for (const ref of [own.row.account, own.row.transferAccount]) {
+      const id = accountOf(ref);
+      if (id !== null) accounts.add(id);
     }
   }
-  return { accounts, changedElsewhere: false };
+  // Each line comes apart whole or not at all. When another device moved one meanwhile the undo
+  // stops before it deletes anything, and a second try finds the rest.
+  const results = await db.batchInGroups(DB, apart);
+  let last = -1;
+  const lost = apart.some((statements) => !landed(results, (last += statements.length)));
+  if (!lost) await db.batchInGroups(DB, givenBack);
+  return { accounts: [...accounts], changedElsewhere: lost };
 }

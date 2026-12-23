@@ -9,14 +9,14 @@ import { notJoinedSource } from './joined-lines';
 import type { Guard } from './recompute-balances';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import { resolveProfileBaseCurrency } from './base-currency';
+import { SOURCE_COLUMNS, sourceReader } from './source-reader';
+import type { SourceReader } from './source-reader';
 import { getCategoryIcon, NEW_CATEGORY_COLORS } from './routes/imports';
-import { planImport } from '../../shared/importPlan';
 import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
 import { SUB_ACCOUNT_CATEGORY } from '../../shared/bankImport/subAccounts';
 import { filedColumns } from '../../shared/filedBy';
 import type { FiledMark } from '../../shared/filedBy';
 import { kindForName } from '../../shared/guidance/kinds';
-import { calendarDateIn } from '../../shared/calendarDate';
 import {
   categoryBeforeLink,
   decisionTargets,
@@ -26,7 +26,6 @@ import {
   planReviewLink,
   planStoredTransferScan,
   planUnlink,
-  rebuiltRow,
   rebuiltRowCategory,
   suggestedReviews,
   transferReviewList,
@@ -772,51 +771,18 @@ interface UnlinkContext {
 
 /**
  * What unlinking `transaction` would write: the kept row's values, and its second row read again
- * from its source with the profile's rules as an import would read it, with nothing stored to
- * match, nothing to link and no category made but the held sub-account rows' own.
+ * from its source (source-reader.ts), with no category made but the held sub-account rows' own.
  */
 async function unlinkContext(
-  DB: D1Database,
-  pid: number,
+  reader: () => Promise<SourceReader>,
   transaction: ReviewTransaction,
   sources: ReviewSource[],
   record: TransferReviewRow | null
 ): Promise<UnlinkContext | PlanRefusal> {
   const plan = planUnlink({ transaction, sources, record });
   if ('error' in plan) return plan;
-  const accounts = await db.all<{ id: number; name: string; bank_name: string | null }>(
-    DB,
-    'SELECT id, name, bank_name FROM accounts WHERE profile_id = ?',
-    pid
-  );
-  const categories = await db.all<{ id: number; name: string; type: string | null }>(
-    DB,
-    'SELECT id, name, type FROM categories WHERE profile_id = ?',
-    pid
-  );
-  const rules = await loadProfileBankImportRules(DB, pid);
-  const fromRules = importOptionsWithRules(rules.spec, {
-    handling: { mirroredMoves: 'keep-both' },
-  });
-  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, undefined, false);
-  const reread = planImport(
-    [plan.row],
-    { accounts, categories, transactions: [] },
-    {
-      accountTypes: fromRules.accountTypes,
-      approvedCategories: [],
-      today: calendarDateIn('UTC'),
-      defaultCurrency,
-      preview: false,
-      noMeansOfPayment: 'credit-destination',
-      handling: { ...fromRules.handling, mirroredMoves: 'keep-both' },
-      ruleRoles: fromRules.ruleRoles,
-      // The rule set's transfer rules and sub-account wording, as an import reads the row.
-      transferRules: rules.effective.transferRules,
-      subAccountPhrases: fromRules.subAccountPhrases,
-    }
-  );
-  const row = rebuiltRow(reread, transaction.id);
+  const { categories, linkSettings, read } = await reader();
+  const row = read(plan.row, transaction.id);
   if ('error' in row) return row;
   const accountOf = (ref: PlannedRow['account']): number | null =>
     ref !== null && 'id' in ref ? ref.id : null;
@@ -848,7 +814,7 @@ async function unlinkContext(
     },
     rebuiltFiled: before.filed,
     held,
-    linkSettings: effectiveLinkSettings(fromRules.handling),
+    linkSettings,
   };
 }
 
@@ -1051,22 +1017,27 @@ function contextAccounts(ctx: UnlinkContext): number[] {
   ].filter((id): id is number => id !== null);
 }
 
-const SOURCE_COLUMNS = `id, transaction_id, side, status, posted_date, raw_amount, raw_currency,
-  raw_description, raw_account, raw_counterparty, raw_type, raw_category, import_id`;
-
+/** The active sources of each transaction, oldest first, a line joined to it left out. */
 async function activeSources(
   DB: D1Database,
   pid: number,
-  transactionId: number
-): Promise<ReviewSource[]> {
-  return db.all<ReviewSource>(
+  transactionIds: readonly number[]
+): Promise<Map<number, ReviewSource[]>> {
+  const out = new Map<number, ReviewSource[]>(transactionIds.map((id) => [id, []]));
+  if (transactionIds.length === 0) return out;
+  const list = db.inList(transactionIds);
+  for (const source of await db.all<ReviewSource>(
     DB,
     `SELECT ${SOURCE_COLUMNS} FROM transaction_sources
-      WHERE profile_id = ? AND transaction_id = ? AND status = 'active'
-        AND ${notJoinedSource('transaction_sources')}`,
+      WHERE profile_id = ? AND transaction_id ${list.sql} AND status = 'active'
+        AND ${notJoinedSource('transaction_sources')}
+      ORDER BY id`,
     pid,
-    transactionId
-  );
+    list.param
+  )) {
+    out.get(source.transaction_id!)!.push(source);
+  }
+  return out;
 }
 
 /**
@@ -1098,10 +1069,9 @@ export async function unlinkTransfer(
     transactionId
   );
   const ctx = await unlinkContext(
-    DB,
-    pid,
+    sourceReader(DB, pid),
     transaction,
-    await activeSources(DB, pid, transactionId),
+    (await activeSources(DB, pid, [transactionId])).get(transactionId)!,
     record ?? null
   );
   if ('error' in ctx) return { status: ctx.status, body: { error: ctx.error } };
@@ -1228,23 +1198,33 @@ export async function undoLinksOfImport(
     "SELECT * FROM transfer_reviews WHERE profile_id = ? AND status = 'linked'",
     pid
   );
+  const secondIsOwn = (record: TransferReviewRow) =>
+    record.second_source_id !== null && own.has(record.second_source_id);
+  // The links with one side of this import, and one of another.
+  const records = linked.filter(
+    (record) =>
+      record.first_transaction_id !== null &&
+      (record.first_source_id !== null && own.has(record.first_source_id)) !== secondIsOwn(record)
+  );
+  // Everything the links are read from in a few queries, so that each asks D1 only for its own
+  // writes. A row two links name is read again for the second one.
+  const stored = await transactionsById(
+    DB,
+    pid,
+    records.map((record) => record.first_transaction_id)
+  );
+  const sources = await activeSources(DB, pid, [...stored.keys()]);
+  const reader = sourceReader(DB, pid);
   const touched: number[] = [];
-  for (const record of linked) {
-    if (record.first_transaction_id === null) continue;
-    const firstOwn = record.first_source_id !== null && own.has(record.first_source_id);
-    const secondOwn = record.second_source_id !== null && own.has(record.second_source_id);
-    if (firstOwn === secondOwn) continue;
-    const transaction = (await transactionsById(DB, pid, [record.first_transaction_id])).get(
-      record.first_transaction_id
-    );
+  const seen = new Set<number>();
+  for (const record of records) {
+    const id = record.first_transaction_id!;
+    const again = seen.has(id);
+    seen.add(id);
+    const transaction = again ? (await transactionsById(DB, pid, [id])).get(id) : stored.get(id);
     if (!transaction) continue;
-    const ctx = await unlinkContext(
-      DB,
-      pid,
-      transaction,
-      await activeSources(DB, pid, transaction.id),
-      record
-    );
+    const held = again ? await activeSources(DB, pid, [id]) : sources;
+    const ctx = await unlinkContext(reader, transaction, held.get(id)!, record);
     if ('error' in ctx) continue;
     // The kept row stays when it is another import's; the second row stays when it is. The one
     // that stays waits again when it comes back as a held sub-account row. Each statement checks
@@ -1253,7 +1233,7 @@ export async function undoLinksOfImport(
     // device changed the row, and the undo stops before deleting anything.
     const guard = rowsStillAsRead([rowAsRead(transaction)], pid);
     let moved: boolean;
-    if (secondOwn) {
+    if (secondIsOwn(record)) {
       const statements = [
         ...waitingStatements(DB, pid, [ctx.held.kept], ctx.linkSettings, guard),
         keptRowStatement(DB, pid, ctx, guard),
@@ -1267,7 +1247,16 @@ export async function undoLinksOfImport(
         ...rebuiltRowStatements(DB, pid, ctx, guard),
         ...waitingStatements(DB, pid, [ctx.held.rebuilt], ctx.linkSettings, guard),
       ];
-      moved = landed(await DB.batch(statements), category ? 2 : 1);
+      const results = await DB.batch(statements);
+      moved = landed(results, category ? 2 : 1);
+      // The next held row goes under the category this one made.
+      if (moved && category) {
+        (await reader()).categories.push({
+          id: Number(results[0]?.meta?.last_row_id),
+          name: SUB_ACCOUNT_CATEGORY,
+          type: ctx.held.rebuilt!.type,
+        });
+      }
     }
     if (!moved) return { accounts: touched, changedElsewhere: true };
     touched.push(...contextAccounts(ctx));
