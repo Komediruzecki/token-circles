@@ -390,6 +390,25 @@ autocomplete="off"`, read by the reader. `required` stays; the minimum above zer
   re-exported where they stood; `moneyAccounts` moved to `core/moneyAccounts.ts`.
 - The rail holds 23 pages and the full tour 59 steps.
 
+### A dialog opened from another one lies over it (`utils/dialogFocus.ts`)
+
+- **What was wrong.** Every overlay has a fixed z-index in its page's stylesheet: the loan dialogs 1000, the
+  subscription scan 2000, the setup 3000. "This is a loan payment" in the scan opened the loans' picker and form
+  under the scan, so nothing seemed to happen until the scan was shut. In the setup's Subscriptions step they lay
+  under the setup. 6.0.x has it too.
+- **The rule.** The dialog that opens last is drawn last. `dialogFocus` and `dialogFocusWhile` already keep the open
+  dialogs in the order they opened, for Escape and Tab; `drawOnTop` now also looks at the overlay each one is drawn
+  on (`overlayOf`: the outermost fixed box with a z-index). An overlay that would come in under one opened before it,
+  or under a modal the file does not know (the setup), takes the layer over it as an inline z-index, and gives it
+  back when it shuts. On the same layer the later one in the page is on top, as the browser draws them. The layers
+  from 10000 up (questions, the update notice, tours, messages) are left alone. No page's stylesheet changed.
+- **A dialog with a part still loading.** A `<Show>` whose content holds a lazy component is made at once and put on
+  the page when that part is in. Focus was asked for once, in a microtask, so on the first visit it stayed on the
+  button behind the dialog. `oncePlaced` waits for the dialog to be on the page, frame by frame, until it shuts.
+- **Tests.** `dialogFocus.test.tsx` (the layers: under, over, equal, in place, unknown modals, the app's own layers,
+  given back; and the late part), `dialog-on-top.spec.ts` (scan, picker, new loan and back, on a phone and a
+  desktop: a press goes to what is on top) and `onboarding.spec.ts` (the loan form over the setup).
+
 ### Net worth on Accounts, in Add account and on a loan's form (part 3)
 
 - **Accounts**, for someone with a property or a counted loan, once `/api/dashboard/net-worth?parts=1`

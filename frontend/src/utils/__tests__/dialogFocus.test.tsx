@@ -6,7 +6,7 @@
  * node put on the page later. Opened on 19 Nov, Add bill and New Goal left focus on their buttons,
  * behind the dialog, and the loan form did the same until it focused its name itself.
  */
-import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createRoot, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { dialogFocus, dialogFocusWhile, dialogOpen, firstField } from '../dialogFocus'
@@ -306,6 +306,51 @@ describe('dialogFocus, as the ref of a dialog put on the page when it opens', ()
     expect(document.activeElement).not.toBe(byTestId('rate'))
     setOpen(false)
     await settle()
+    expect(document.activeElement).toBe(byTestId('opener'))
+  })
+})
+
+describe('a dialog with a part still loading, put on the page once that is in', () => {
+  /** Made with its owner, as Solid makes a dialog whose lazy part holds the whole of it back. */
+  function made() {
+    const dialog = document.createElement('div')
+    dialog.append(document.createElement('input'))
+    let shut = () => {}
+    createRoot((dispose) => {
+      shut = dispose
+      dialogFocus(dialog)
+    })
+    return { dialog, field: dialog.firstElementChild, shut }
+  }
+  const frames = (n: number) => new Promise((r) => setTimeout(r, n * 20))
+
+  it('takes focus as it comes in, from wherever focus is by then', async () => {
+    mount(() => (
+      <>
+        <button data-test-id="opener">Add</button>
+        <button data-test-id="elsewhere">Menu</button>
+      </>
+    ))
+    byTestId('opener').focus()
+    const { dialog, field, shut } = made()
+    await settle()
+    expect(document.activeElement).toBe(byTestId('opener'))
+    byTestId('elsewhere').focus()
+    await frames(15)
+    host!.append(dialog)
+    await frames(3)
+    expect(document.activeElement).toBe(field)
+    shut()
+  })
+
+  it('takes none when it was shut before it came in', async () => {
+    mount(() => <button data-test-id="opener">Add</button>)
+    byTestId('opener').focus()
+    const { dialog, shut } = made()
+    await settle()
+    shut()
+    host!.append(dialog)
+    await frames(3)
     expect(document.activeElement).toBe(byTestId('opener'))
   })
 })
@@ -1186,5 +1231,187 @@ describe('dialogOpen', () => {
       </div>
     ))
     expect(dialogOpen()).toBe(false)
+  })
+})
+
+describe('the dialog on top is drawn on top', () => {
+  /** An overlay the way a page's stylesheet makes one: fixed over the screen, on its own layer. */
+  const overlay = (layer: number) => ({ position: 'fixed' as const, 'z-index': String(layer) })
+  const layerOf = (id: string) => byTestId(id).style.zIndex
+
+  it('takes the layer over the dialog it opened from, when its own is under it', async () => {
+    const [loan, setLoan] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={overlay(2000)} data-test-id="scan">
+          <div role="dialog" aria-modal="true" ref={dialogFocus}>
+            <button data-test-id="opener">This is a loan payment</button>
+          </div>
+        </div>
+        <Show when={loan()}>
+          <div style={overlay(1000)} role="dialog" data-test-id="loan" ref={dialogFocus}>
+            <input />
+          </div>
+        </Show>
+      </>
+    ))
+    await settle()
+    setLoan(true)
+    await settle()
+    expect(layerOf('loan')).toBe('2001')
+    expect(layerOf('scan')).toBe('2000')
+  })
+
+  it('goes by the order they opened in, however many there are', async () => {
+    const [top, setTop] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={overlay(1000)} role="dialog" data-test-id="one" ref={dialogFocus} />
+        <div style={overlay(3000)} role="dialog" data-test-id="two" ref={dialogFocus} />
+        <div style={overlay(2000)} role="dialog" data-test-id="three" ref={dialogFocus} />
+        <Show when={top()}>
+          <div style={overlay(200)} role="dialog" data-test-id="top" ref={dialogFocus} />
+        </Show>
+      </>
+    ))
+    await settle()
+    setTop(true)
+    await settle()
+    expect(['one', 'two', 'three', 'top'].map(layerOf)).toEqual(['1000', '3000', '3001', '3002'])
+  })
+
+  it('keeps its own layer when that is over them already', async () => {
+    const [question, setQuestion] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={overlay(1000)} role="dialog" ref={dialogFocus} />
+        <Show when={question()}>
+          <div style={overlay(2000)} role="dialog" data-test-id="higher" ref={dialogFocus} />
+          <div style={overlay(2000)} role="dialog" data-test-id="same" ref={dialogFocus} />
+        </Show>
+      </>
+    ))
+    await settle()
+    setQuestion(true)
+    await settle()
+    expect(layerOf('higher')).toBe('2000')
+    // On one layer the later in the page is drawn over the earlier.
+    expect(layerOf('same')).toBe('2000')
+  })
+
+  it('is lifted from the same layer when it stands earlier in the page', async () => {
+    const [first, setFirst] = createSignal(false)
+    mount(() => (
+      <>
+        <Show when={first()}>
+          <div style={overlay(1000)} role="dialog" data-test-id="first" ref={dialogFocus} />
+        </Show>
+        <div style={overlay(1000)} role="dialog" ref={dialogFocus} />
+      </>
+    ))
+    await settle()
+    setFirst(true)
+    await settle()
+    expect(layerOf('first')).toBe('1001')
+  })
+
+  it('goes over a modal this file does not know, such as the setup, while that one is open', async () => {
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{ width: 10, height: 10 }] as unknown as DOMRectList)
+    onTestFinished(() => {
+      boxes.mockRestore()
+    })
+    const [shut, setShut] = createSignal(true)
+    const [loan, setLoan] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={{ ...overlay(3000), 'pointer-events': shut() ? 'none' : 'auto' }}>
+          <div role="dialog" aria-modal="true" aria-label="Token Circles setup" />
+        </div>
+        <Show when={loan()}>
+          <div style={overlay(1000)} role="dialog" data-test-id="loan" ref={dialogFocus} />
+        </Show>
+      </>
+    ))
+    setLoan(true)
+    await settle()
+    expect(layerOf('loan')).toBe('1000')
+    setLoan(false)
+    setShut(false)
+    setLoan(true)
+    await settle()
+    expect(layerOf('loan')).toBe('3001')
+  })
+
+  it('stays under a question that waits for its answer', async () => {
+    const [late, setLate] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={overlay(10_000)} role="alertdialog" ref={dialogFocus} />
+        <Show when={late()}>
+          <div style={overlay(1000)} role="dialog" data-test-id="late" ref={dialogFocus} />
+        </Show>
+      </>
+    ))
+    await settle()
+    setLate(true)
+    await settle()
+    expect(layerOf('late')).toBe('1000')
+  })
+
+  it('gives a dialog that stays on the page its own layer back as it shuts', async () => {
+    const [open, setOpen] = createSignal(false)
+    let el: HTMLDivElement | undefined
+    const Stays = () => {
+      dialogFocusWhile(open, () => el)
+      return (
+        <div style={overlay(1000)} data-test-id="stays">
+          <div role="dialog" ref={el} />
+        </div>
+      )
+    }
+    mount(() => (
+      <>
+        <Stays />
+        <div style={overlay(2000)} role="dialog" ref={dialogFocus} />
+      </>
+    ))
+    await settle()
+    expect(layerOf('stays')).toBe('1000')
+    setOpen(true)
+    await settle()
+    expect(layerOf('stays')).toBe('2001')
+    setOpen(false)
+    await settle()
+    expect(layerOf('stays')).toBe('1000')
+  })
+
+  it('leaves a form open in place, and a dialog inside another overlay, where they are', async () => {
+    const [inside, setInside] = createSignal(false)
+    mount(() => (
+      <>
+        <div style={overlay(2000)} role="dialog" data-test-id="around" ref={dialogFocus}>
+          <Show when={inside()}>
+            <div style={overlay(1000)} role="dialog" data-test-id="within" ref={dialogFocus} />
+          </Show>
+        </div>
+        <Show when={inside()}>
+          <div
+            style={overlay(1000)}
+            data-test-id="place"
+            ref={(el) => {
+              dialogFocus(el, { inPlace: true })
+            }}
+          />
+        </Show>
+      </>
+    ))
+    await settle()
+    setInside(true)
+    await settle()
+    expect(layerOf('around')).toBe('2000')
+    expect(layerOf('within')).toBe('1000')
+    expect(layerOf('place')).toBe('1000')
   })
 })

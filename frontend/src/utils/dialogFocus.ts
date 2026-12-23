@@ -15,6 +15,9 @@
  * goes to its first, and Shift+Tab on its first to its last. Between them the browser moves focus
  * as it always does.
  *
+ * The dialog on top is drawn on top as well (`drawOnTop`), whatever z-index its own stylesheet gives
+ * its overlay.
+ *
  * Two shapes:
  *  - `ref={dialogFocus}` on a dialog put on the page when it opens and taken off when it shuts
  *    (`<Show>`, `cond() && (...)`, an `<Index>` row). The ref runs as the element is made, which is
@@ -147,6 +150,31 @@ function giveBack(
   })
 }
 
+/** How long to wait for a dialog that is made and not on the page yet. */
+const PLACED_WITHIN_MS = 60_000
+
+/**
+ * Runs `then` once `dialog` is on the page. That is at once for most; one with a part still loading
+ * (a lazy component in it, on its first visit) is made whole first and put on the page when the
+ * part is in, a moment or several seconds later. Asked only once, such a dialog never took focus:
+ * it stayed on the button behind it. Given up when the dialog shuts first.
+ */
+function oncePlaced(
+  dialog: HTMLElement,
+  isOpen: () => boolean,
+  then: () => void,
+  since = Date.now()
+): void {
+  if (!isOpen()) return
+  if (dialog.isConnected) {
+    then()
+  } else if (Date.now() - since < PLACED_WITHIN_MS) {
+    nextFrame(() => {
+      oncePlaced(dialog, isOpen, then, since)
+    })
+  }
+}
+
 /** An open dialog. They are kept in the order they opened, so the last one is on top. */
 interface OpenDialog {
   dialog: () => HTMLElement | undefined
@@ -166,6 +194,67 @@ function opened(entry: OpenDialog): void {
   shut(entry)
   openDialogs.push(entry)
   listenForKeys()
+}
+
+/** From here up the layers are the app's own: a question, the update notice, a tour, a message. */
+const APP_LAYERS = 10_000
+
+/** The overlay `dialog` is drawn on: the outermost box around it, itself included, fixed on a layer. */
+function overlayOf(dialog: HTMLElement): { box: HTMLElement; layer: number } | null {
+  let overlay: { box: HTMLElement; layer: number } | null = null
+  for (let at: HTMLElement | null = dialog; at && at !== document.body; at = at.parentElement) {
+    const style = window.getComputedStyle(at)
+    const layer = Number.parseInt(style.zIndex, 10)
+    if (style.position === 'fixed' && Number.isFinite(layer)) overlay = { box: at, layer }
+  }
+  return overlay
+}
+
+/**
+ * The modals `entry` opened over: the ones that opened before it, and any on screen that this file
+ * does not know (the setup).
+ */
+function modalsUnder(entry: OpenDialog): HTMLElement[] {
+  const under = openDialogs
+    .slice(0, openDialogs.indexOf(entry))
+    .filter((other) => !other.inPlace)
+    .map((other) => other.dialog())
+    .filter((el): el is HTMLElement => el !== undefined && drawn(el))
+  for (const modal of document.querySelectorAll<HTMLElement>('[aria-modal="true"]')) {
+    if (!known(modal) && takesClicks(modal)) under.push(modal)
+  }
+  return under
+}
+
+/**
+ * Draws the dialog that just opened over the ones already open. Each overlay has a z-index of its
+ * own in its page's stylesheet, right over the page and not over each other: the loan form is on
+ * 1000, the subscription scan on 2000 and the setup on 3000, so "This is a loan payment" in the scan
+ * opened the loans behind it, where nobody saw them. An overlay that would come in under another
+ * open one takes the layer over it. Never past the app's own layers: a question waiting for its
+ * answer stays on top. Returns what gives the overlay its own layer back.
+ */
+function drawOnTop(entry: OpenDialog): () => void {
+  const el = entry.dialog()
+  const overlay = el && !entry.inPlace ? overlayOf(el) : null
+  if (!overlay) return () => {}
+  let highest: number | null = null
+  for (const other of modalsUnder(entry)) {
+    const theirs = overlayOf(other)
+    if (!theirs || theirs.layer >= APP_LAYERS) continue
+    if (theirs.box.contains(overlay.box) || overlay.box.contains(theirs.box)) continue
+    // On the same layer, the one later in the page is on top.
+    const later =
+      (overlay.box.compareDocumentPosition(theirs.box) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    if (theirs.layer < overlay.layer || (theirs.layer === overlay.layer && !later)) continue
+    highest = Math.max(highest ?? 0, theirs.layer)
+  }
+  if (highest === null) return () => {}
+  const before = overlay.box.style.zIndex
+  overlay.box.style.zIndex = String(highest + 1)
+  return () => {
+    overlay.box.style.zIndex = before
+  }
 }
 
 /**
@@ -194,6 +283,14 @@ function known(el: Element): boolean {
   })
 }
 
+/** On screen and taking clicks: not on a page not shown, and not shut while it stays on the page. */
+function takesClicks(modal: HTMLElement): boolean {
+  // No box: on a page not shown, or taken out of the layout while shut.
+  if (!drawn(modal) || modal.getClientRects().length === 0) return false
+  const style = window.getComputedStyle(modal)
+  return style.visibility !== 'hidden' && style.pointerEvents !== 'none'
+}
+
 /**
  * Something open over the page that takes Escape for itself: an (i) panel, a menu, or a modal this
  * file does not know (the command bar). Some of them shut without saying so, so this is asked as
@@ -206,11 +303,7 @@ function takenElsewhere(): boolean {
     if (menu.getClientRects().length > 0) return true
   }
   for (const modal of document.querySelectorAll<HTMLElement>('[aria-modal="true"]')) {
-    // No box: on a page not shown, or taken out of the layout while shut.
-    if (known(modal) || !drawn(modal) || modal.getClientRects().length === 0) continue
-    const style = window.getComputedStyle(modal)
-    if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
-    return true
+    if (!known(modal) && takesClicks(modal)) return true
   }
   return false
 }
@@ -424,8 +517,12 @@ export function dialogFocus(dialog: HTMLElement, options: DialogFocusOptions = {
     inPlace: options.inPlace === true,
   }
   opened(entry)
+  const isOpen = () => openDialogs.includes(entry)
   queueMicrotask(() => {
-    focusInto(dialog, options, () => dialog.isConnected)
+    oncePlaced(dialog, isOpen, () => {
+      drawOnTop(entry)
+      focusInto(dialog, options, () => dialog.isConnected)
+    })
   })
   onCleanup(() => {
     shut(entry)
@@ -440,6 +537,7 @@ export function dialogFocusWhile(
   options: DialogFocusOptions = {}
 ): void {
   let opener: Element | null = null
+  let ownLayer = () => {}
   const entry: OpenDialog = {
     dialog,
     onEscape: options.onEscape,
@@ -452,11 +550,15 @@ export function dialogFocusWhile(
         opened(entry)
         queueMicrotask(() => {
           const el = dialog()
+          if (!el) return
+          if (open() && el.isConnected) ownLayer = drawOnTop(entry)
           // Not if it shut again in the meantime: focus would go into a shut dialog.
-          if (el) focusInto(el, options, () => open() && el.isConnected)
+          focusInto(el, options, () => open() && el.isConnected)
         })
       } else if (wasOpen === true) {
         shut(entry)
+        ownLayer()
+        ownLayer = () => {}
         giveBack(opener, dialog(), options)
       }
     })

@@ -318,6 +318,11 @@ test.describe('onboarding wizard', () => {
     await expect(page.locator('[data-test-id="sub-scan-row"][data-name="Spotify"]')).toBeVisible()
     await expect(page.getByTestId('sub-scan-add-btn')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Rescan' })).toHaveCount(0)
+    // The loan form opened from a find lies over the setup: a press on what is covered fails.
+    await netflixRow.getByRole('button', { name: 'This is a loan payment' }).click()
+    const loanForm = page.getByTestId('loans-modal')
+    await loanForm.getByRole('button', { name: 'Close' }).click()
+    await expect(loanForm).toHaveCount(0)
     const track = page.getByTestId('onboarding-subs-add-continue')
     await expect(track).toHaveText('Track 2 on Bills')
     await track.click()

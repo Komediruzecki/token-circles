@@ -51,6 +51,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Small buttons on a phone take your whole fingertip.** The year arrows in the month picker and the × on a message were the easiest to miss.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
+- **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
 - **Bills asks only about charges that could be the bill's.** A transport pass was offered as your Xbox Game Pass payment, because both say "pass".
 - **Larger text on a phone loses nothing.** With the text twice as large (Safari's aA menu), the figures at the top of a page keep every digit, tabs keep their words in the pill, and names, amounts and the seven circles make room for each other. A message with a button puts the button under its words.
