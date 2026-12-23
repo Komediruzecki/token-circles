@@ -361,6 +361,7 @@ describe('Wave-2 redesigned pages and smart search', () => {
     mockGetCategories.mockResolvedValue([
       { id: 11, name: 'Groceries', type: 'expense', color: '#2fb886', icon: 'shopping-cart' },
       { id: 20, name: 'Salary', type: 'income', color: '#6e9bff', icon: 'wallet' },
+      { id: 21, name: 'Lent', type: 'expense', color: '#aa5500', exclude_from_totals: 1 },
     ])
     mockGetTransactions.mockResolvedValue([
       {
@@ -405,6 +406,11 @@ describe('Wave-2 redesigned pages and smart search', () => {
       expect(host.querySelector('[data-test-id="search-category-11"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="search-set-budget-11"]')).not.toBeNull()
     })
+    // Budgets has no row for a category kept out of totals: its entries are what it offers.
+    const lent = host.querySelector<HTMLElement>('[data-test-id="search-category-21"]')!
+    expect(lent.textContent).toContain('Excluded from totals')
+    expect(lent.querySelector('[data-test-id="search-set-budget-21"]')).toBeNull()
+    expect(lent.querySelector('[data-test-id="search-category-entries-21"]')).not.toBeNull()
 
     // Switching back to All and typing a prefix also surfaces the rich category card.
     ;(host.querySelector('[data-test-id="search-scope-all"]') as HTMLButtonElement).click()

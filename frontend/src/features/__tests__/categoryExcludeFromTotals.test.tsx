@@ -97,6 +97,17 @@ describe('Categories page exclude_from_totals toggle', () => {
     })
     expect(excludedCount()).toBe('1')
 
+    // Budgets lists no category kept out of totals, so its row says its type and offers no budget.
+    const slotOf = (name: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="category-card"]')).find((row) =>
+        row.querySelector('[data-test-id="category-name"]')?.textContent?.includes(name)
+      )!
+    const offersBudget = (name: string) =>
+      slotOf(name).querySelector('[data-test-id^="category-set-budget-"]') !== null
+    expect(offersBudget('Groceries')).toBe(true)
+    expect(offersBudget('Borrowed')).toBe(false)
+    expect(slotOf('Borrowed').textContent).toContain('Expense')
+
     // Edit Borrowed and untick exclude_from_totals
     const editBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Edit Borrowed"]')!
     editBtn.click()
@@ -121,5 +132,6 @@ describe('Categories page exclude_from_totals toggle', () => {
       expect(host.querySelector('[data-test-id="category-excluded-badge"]')).toBeNull()
     })
     expect(excludedCount()).toBe('0')
+    expect(offersBudget('Borrowed')).toBe(true)
   })
 })

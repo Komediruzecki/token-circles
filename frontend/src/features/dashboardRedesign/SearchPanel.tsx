@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { isExcludedCategory } from '../../../../shared/dataScope'
 import {
   fuzzyScoreFields,
   highlightMatches,
@@ -70,6 +71,7 @@ interface SearchCategory {
   color?: string
   icon?: string | null
   kind?: string | null
+  exclude_from_totals?: unknown
 }
 
 interface CategoryBudgetReadout {
@@ -94,6 +96,8 @@ interface SearchRecord {
   allocated?: number
   spent?: number
   isExpense?: boolean
+  /** An expense category Budgets has a row for: one kept out of totals has none. */
+  takesBudget?: boolean
   badgeId?: AchievementId
   badgeBand?: Band
   badgeLit?: boolean
@@ -430,6 +434,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       // Categories (with live monthly budget & spend readout + direct Budgets/Entries actions)
       for (const cat of categories()) {
         const isExpense = cat.type !== 'income' && cat.type !== 'transfer' && cat.type !== 'account'
+        const takesBudget = isExpense && !isExcludedCategory(cat)
         const budget = budgetMap.get(cat.id)
         const allocated = budget?.allocated ?? 0
         const spent = budget?.spent ?? 0
@@ -438,9 +443,11 @@ export default function SearchPanel(props: SearchPanelProps) {
           ? spent > 0
             ? `Income · ${wholeMoney(spent)}`
             : 'Income category'
-          : allocated > 0
-            ? `${wholeMoney(spent)} / ${wholeMoney(allocated)} · ${pct}% used`
-            : `${wholeMoney(spent)} spent · No limit`
+          : !takesBudget
+            ? 'Excluded from totals'
+            : allocated > 0
+              ? `${wholeMoney(spent)} / ${wholeMoney(allocated)} · ${pct}% used`
+              : `${wholeMoney(spent)} spent · No limit`
 
         records.push({
           id: `cat:${cat.id}`,
@@ -457,13 +464,21 @@ export default function SearchPanel(props: SearchPanelProps) {
           allocated,
           spent,
           isExpense,
+          takesBudget,
           fields: [
             { text: cat.name, weight: 1.3 },
             { text: cat.kind ?? '', weight: 0.85 },
-            { text: isExpense ? 'category budget limit' : 'income category', weight: 0.7 },
+            {
+              text: takesBudget
+                ? 'category budget limit'
+                : isExpense
+                  ? 'expense category'
+                  : 'income category',
+              weight: 0.7,
+            },
           ],
           onSelect: () => {
-            if (isExpense && !readOnly) {
+            if (takesBudget && !readOnly) {
               jumpToCategoryBudget(cat.id)
             } else {
               jumpToCategoryEntries(cat.id)
@@ -1303,7 +1318,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                             </div>
 
                             <div class={styles.categoryCardActions}>
-                              <Show when={rec.isExpense && !activeIsReadOnly()}>
+                              <Show when={rec.takesBudget && !activeIsReadOnly()}>
                                 <button
                                   type="button"
                                   class={styles.quickJumpPrimary}
