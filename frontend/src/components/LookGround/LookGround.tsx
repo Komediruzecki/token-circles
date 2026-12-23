@@ -294,6 +294,23 @@ export default function LookGround() {
             <stop offset="0.55" class="tc-gloss-1" />
             <stop offset="1" class="tc-gloss-2" />
           </radialGradient>
+          {/* Enamel is matte: one soft light from the look's own direction, a thin bright edge. */}
+          <radialGradient id="tc-enamel-tr" cx="0.7" cy="0.26" r="0.85">
+            <stop offset="0" class="tc-soft-0" />
+            <stop offset="1" class="tc-soft-1" />
+          </radialGradient>
+          <radialGradient id="tc-enamel-b" cx="0.62" cy="0.86" r="0.85">
+            <stop offset="0" class="tc-soft-0" />
+            <stop offset="1" class="tc-soft-1" />
+          </radialGradient>
+          <linearGradient id="tc-edge-tr" x1="1" y1="0" x2="0.2" y2="0.9">
+            <stop offset="0" class="tc-edge-0" />
+            <stop offset="0.55" class="tc-edge-1" />
+          </linearGradient>
+          <linearGradient id="tc-edge-b" x1="0.7" y1="1" x2="0.3" y2="0">
+            <stop offset="0" class="tc-edge-0" />
+            <stop offset="0.55" class="tc-edge-1" />
+          </linearGradient>
         </defs>
       </svg>
     </>

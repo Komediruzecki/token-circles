@@ -432,14 +432,36 @@
   fill: url(#tc-metal-ring);
   opacity: 1;
 }
+.tc-soft-0 {
+  stop-color: #fff;
+  stop-opacity: 0.2;
+}
+.tc-soft-1 {
+  stop-color: #fff;
+  stop-opacity: 0;
+}
+.tc-edge-0 {
+  stop-color: #fff;
+  stop-opacity: 0.6;
+}
+.tc-edge-1 {
+  stop-color: #fff;
+  stop-opacity: 0;
+}
 [data-look] .tc-enamel {
-  stroke: rgba(0, 0, 0, 0.38);
-  stroke-width: 1.25px;
+  stroke: url(#tc-edge-tr);
+  stroke-width: 1px;
+}
+[data-look='dusk'] .tc-enamel {
+  stroke: url(#tc-edge-b);
 }
 [data-look] .tc-gloss {
   display: inline;
-  fill: url(#tc-enamel-gloss);
+  fill: url(#tc-enamel-tr);
   pointer-events: none;
+}
+[data-look='dusk'] .tc-gloss {
+  fill: url(#tc-enamel-b);
 }
 [data-look] .tc-core {
   stroke: url(#tc-metal-ring);
@@ -508,6 +530,10 @@ html[data-look='patina-light'] :is([class*='_rankedFill_'], [class*='_track_'] >
 
 /* Dusk keeps one warm point a view (the light, today's coin, the primary button): ranks, the
    step's meter and the day cells are a cool lilac metal. */
+html[data-look='dusk'] :is([class*='_rankedTrack_'], [class*='_track_']) {
+  background: #262a55;
+  box-shadow: inset 0 1px 1px rgba(4, 3, 20, 0.45);
+}
 [data-look='dusk'] :is([class*='_rankedFill_'], [class*='_track_'] > i) {
   background: linear-gradient(180deg, #f3eeff 0%, #d3c7f6 30%, #a99ad9 68%, #8070b6 100%);
 }
@@ -586,15 +612,23 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 }
 [data-look] select:not([multiple]) {
   appearance: none;
-  padding-right: 30px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
-    linear-gradient(-45deg, transparent 50%, var(--text-secondary) 50%);
-  background-position:
-    right 17px center,
-    right 12px center;
-  background-size: 5px 5px;
+  padding-right: 32px;
+  background-image: var(--lk-chevron);
+  background-position: right 12px center;
+  background-size: 10px 6px;
   background-repeat: no-repeat;
+}
+[data-look='night'] {
+  --lk-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23afc1e6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+[data-look='dusk'] {
+  --lk-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c4bcd8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+[data-look='patina'] {
+  --lk-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c0baae' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+[data-look='patina-light'] {
+  --lk-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236a5848' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 [data-look] input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.75;
@@ -612,8 +646,9 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 [data-look] [class*='_dayHeader_'] {
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, var(--bg) 92%, transparent) 55%,
-    color-mix(in oklab, var(--bg) 0%, transparent)
+    color-mix(in oklab, var(--bg) 72%, transparent) 0%,
+    color-mix(in oklab, var(--bg) 46%, transparent) 70%,
+    color-mix(in oklab, var(--bg) 0%, transparent) 100%
   );
 }
 [data-look] [class*='_calCellEmpty_'] {
@@ -664,4 +699,81 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
    filled with copper (Progress). */
 [data-look='patina-light'] [data-test-id='next-step-action'] {
   color: var(--lk-metal-ink);
+}
+
+/* Progress's badges are the same struck coins as the Dashboard's: the glass orb gives way to the
+   look's coin, its mark pressed into the face. */
+[data-look] [class*='_badge_']:has(> img[class*='_glass_']) {
+  border-radius: 50%;
+  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  filter: drop-shadow(0 0 0.6px var(--coin-rim, transparent))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4));
+}
+[data-look] [class*='_badge_'] > img[class*='_glass_'] {
+  display: none;
+}
+[data-look] [class*='_badge_']:has(> img[class*='_glass_']) [class*='_ring_'] {
+  stroke: transparent;
+}
+[data-look] [class*='_badge_']:has(> img[class*='_glass_']) [class*='_glyph_'] {
+  filter: brightness(0.28) sepia(0.5) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
+}
+
+/* Add transaction: its Date and Note are the same wells as the dialog's other fields, its main
+   button is struck metal, and all of it is in the app's typefaces. */
+[data-look]
+  [class*='_sheet_']:has([class*='_ringStep_'])
+  :is(button, input, a, span, p, label, textarea) {
+  font-family: var(--font-inter, inherit);
+}
+[data-look]
+  [class*='_sheet_']:has([class*='_ringStep_'])
+  :is([class*='_key_'], [class*='_sumK_'], [class*='_ringStep_']) {
+  font-family: var(--font-display, inherit);
+}
+[data-look]
+  [class*='_sheet_']:has([class*='_ringStep_'])
+  :is(input[type='date'], [class*='_noteInput_']) {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--lk-dialog-line);
+  border-radius: 10px;
+  background-color: var(--lk-well);
+  color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+[data-look] [class*='_sheet_']:has([class*='_ringStep_']) [class*='_addBtn_']:not(:disabled) {
+  border: 1px solid var(--lk-metal-edge);
+  background: var(--lk-metal);
+  color: var(--lk-metal-ink);
+  box-shadow:
+    inset 0 1px 0 var(--lk-metal-glint),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 8px 18px -10px color-mix(in oklab, var(--lk-metal-edge) 80%, transparent);
+}
+
+/* Switches: on is the look's satin metal with a coin for a knob, clearly unlike off; the legacy
+   orbit toggle drops its navy and its stars. */
+[data-look] [class*='_switchBtn_'][aria-checked='true'] {
+  border-color: var(--lk-metal-edge);
+  background: var(--lk-metal-satin);
+}
+[data-look] [class*='_switchBtn_'][aria-checked='true']::after {
+  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+}
+[data-look] [class*='_switchBtn_']:not([aria-checked='true']) {
+  border-color: var(--border-floating);
+  background: color-mix(in oklab, var(--bg) 70%, var(--card-bg));
+}
+[data-look] [class*='_orbital-toggle_'] [class*='_star_'] {
+  display: none;
+}
+[data-look] [class*='_orbital-toggle_'][class*='_on_'] {
+  border-color: var(--lk-metal-edge);
+  background: var(--lk-metal-satin);
+}
+[data-look] [class*='_orbital-toggle_'][class*='_on_'] [class*='_knob_'] {
+  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  box-shadow: none;
 }

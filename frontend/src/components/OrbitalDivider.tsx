@@ -62,7 +62,8 @@ export function DividerLine(props: { tokens?: 2 | 3; class?: string }) {
           if (shown) return
           shown = true
           line.dataset.state = 'shown'
-          runTraveller(line, { delay: 380 })
+          // The runner goes out in the coin that rests on the line.
+          runTraveller(line, { delay: 380, to: RESTS[props.tokens ?? 3][0]![0] })
         },
         onReset: () => {
           shown = false

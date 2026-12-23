@@ -11,12 +11,13 @@
 export const LINE_Y0 = 15
 export const LINE_BOW = 9
 
-export type TravellerKind = 'star' | 'comet' | 'coin'
+export type TravellerKind = 'star' | 'comet' | 'coin' | 'spark'
 
 export function travellerKind(): TravellerKind {
   const look = document.documentElement.getAttribute('data-look')
   if (look === 'dusk') return 'star'
-  if (look === 'patina' || look === 'patina-light') return 'coin'
+  // Under the Patinas a spark of the metal runs the line and goes out in the resting coin.
+  if (look === 'patina' || look === 'patina-light') return 'spark'
   return 'comet'
 }
 

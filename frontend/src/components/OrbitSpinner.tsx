@@ -88,8 +88,28 @@ export function stillLoading(): () => boolean {
 
 /** The boot screen's ground and wordmark, around a spinner or a failure. */
 function BootFrame(props: { test: string; children: JSX.Element }) {
+  let frame: HTMLDivElement | undefined
+  // Prototype: under a look the boot screen does not cut to the page. As it goes, a copy of it
+  // stays at the same place and size and fades out over 200 ms while the page comes in under it.
+  onCleanup(() => {
+    if (!frame || !inLook() || typeof frame.animate !== 'function') return
+    const copy = frame.cloneNode(true) as HTMLElement
+    copy.setAttribute('aria-hidden', 'true')
+    copy.removeAttribute('data-test-id')
+    copy.style.pointerEvents = 'none'
+    document.body.appendChild(copy)
+    const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 200,
+      easing: 'ease-out',
+      fill: 'forwards',
+    })
+    const gone = () => {
+      copy.remove()
+    }
+    fade.finished.then(gone, gone)
+  })
   return (
-    <div class={styles.boot} data-test-id={props.test}>
+    <div class={styles.boot} data-test-id={props.test} ref={frame}>
       <div class={styles.bootInner}>
         <span class={styles.bootBrand}>
           <LogoMark size={34} />
@@ -108,6 +128,12 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
  */
 export function OrbitBootScreen(props: { label?: string; waiting?: string; now?: boolean }) {
   const slow = stillLoading()
+  // Prototype: under a look, what it waits for is said only once it has taken 2 s.
+  const [late, setLate] = createSignal(!inLook())
+  const lateTimer = window.setTimeout(() => setLate(true), 2000)
+  onCleanup(() => {
+    window.clearTimeout(lateTimer)
+  })
   return (
     <BootFrame test="boot-loader">
       {/* Prototype: under a look, the look's ground and one coin of its metal turning. */}
@@ -118,7 +144,7 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
         <TurningCoin size={64} label={props.label ?? 'Preparing your orbit…'} />
       </Show>
       {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
-      <Show when={props.now || slow()}>
+      <Show when={(props.now && late()) || slow()}>
         <p class={styles.bootNote} role="status" data-test-id="boot-still-loading">
           {props.now
             ? props.waiting

@@ -2811,3 +2811,13 @@ select.fieldControl {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Prototype: on paper a day's line is drawn in copper, so the line itself shows, not only its dot. */
+:global([data-look='patina-light']) .dayLine {
+  background: linear-gradient(
+    90deg,
+    rgba(181, 104, 58, 0.16),
+    rgba(181, 104, 58, 0.42) 70%,
+    rgba(181, 104, 58, 0.66)
+  );
+}

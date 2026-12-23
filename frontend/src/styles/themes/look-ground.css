@@ -59,33 +59,46 @@
 }
 
 [data-look='dusk'] {
-  /* The horizon stands where the Dashboard's month line will be (LookGround's stand-in stage). */
+  /* The horizon is the circle the ground draws through the Dashboard's month line (LookGround's
+     stand-in stage): the same size and place, so the first paint hands over without a jump. */
   --st-y: 239px;
+  --st-r: 13200px;
+  --st-x: calc((373px + 100vw - 92px) / 2);
   --ground-base: #0b0d2c;
   --ground-dark:
     radial-gradient(
-      ellipse 150vw 70vw at 55% calc(var(--st-y) + 70vw),
+      circle var(--st-r) at var(--st-x) calc(var(--st-y) - 9px + var(--st-r)),
       #07081a calc(100% - 1.5px),
       transparent 100%
     ),
     linear-gradient(#090c29 0%, #0c0e30 calc(var(--st-y) * 0.6), #0f1135 var(--st-y));
   --ground-lit:
     radial-gradient(
-      ellipse 150vw 70vw at 55% calc(var(--st-y) + 70vw),
+      circle var(--st-r) at var(--st-x) calc(var(--st-y) - 9px + var(--st-r)),
       transparent calc(100% - 1px),
       #ffd6a8 100%,
       transparent calc(100% + 2px)
     ),
     radial-gradient(60vw 18vw at 72% var(--st-y), #e59880cc, #76416f80 45%, transparent 75%);
 }
+@media (max-width: 1439px) {
+  [data-look='dusk'] {
+    --st-x: calc((201px + 100vw - 92px) / 2);
+    --st-r: 9000px;
+  }
+}
 @media (max-width: 1024px) {
   [data-look='dusk'] {
     --st-y: 275px;
+    --st-r: 3800px;
+    --st-x: calc((221px + 100vw - 92px) / 2);
   }
 }
 @media (max-width: 599px) {
   [data-look='dusk'] {
     --st-y: 333px;
+    --st-r: 1100px;
+    --st-x: calc((99px + 100vw - 10px) / 2);
   }
 }
 

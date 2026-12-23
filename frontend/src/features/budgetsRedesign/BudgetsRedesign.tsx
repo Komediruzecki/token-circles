@@ -42,6 +42,7 @@ import {
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -1104,6 +1105,11 @@ export default function BudgetsRedesign() {
                   class={`${shell.pageGrid} ${shell.c12}`}
                 >
                   {/* Left c-5: Monthly pace Budget Orbit */}
+                  <OrbitalDivider
+                    label="This month"
+                    class={shell.c12}
+                    testId="budgets-divider-month"
+                  />
                   <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-orbit-card">
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Monthly pace</h2>
@@ -1326,6 +1332,11 @@ export default function BudgetsRedesign() {
                   </section>
 
                   {/* Full c-12: Category allocations table + compact mobile rows */}
+                  <OrbitalDivider
+                    label="By category"
+                    class={shell.c12}
+                    testId="budgets-divider-category"
+                  />
                   <section
                     class={`${shell.card} ${shell.c12}`}
                     data-test-id="budget-allocations"

@@ -79,6 +79,10 @@
   --coin-edge: #6a3317;
   --coin-glint: #ffe7cf;
   --tr-glint: #ffe2c4;
+  --tr-head: #fff0de;
+  --tr-halo: rgba(240, 160, 104, 0.75);
+  --tr-tail: rgba(226, 142, 88, 0.92);
+  --tr-len: 150px;
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 [data-look='patina-light'] {
@@ -103,6 +107,10 @@
   --coin-edge: #6e3519;
   --coin-glint: #fff0e0;
   --tr-glint: #b86f40;
+  --tr-head: #e8fff6;
+  --tr-halo: rgba(47, 128, 104, 0.7);
+  --tr-tail: rgba(47, 128, 104, 0.85);
+  --tr-len: 150px;
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 

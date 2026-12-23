@@ -24,6 +24,7 @@ import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
@@ -561,6 +562,7 @@ export default function GoalsRedesign() {
                 </div>
               </section>
 
+              <OrbitalDivider label="Your goals" class={shell.c12} testId="goals-divider-list" />
               {/* Equal-height 3-column goal cards */}
               <Show
                 when={filteredGoals().length > 0}
@@ -842,6 +844,11 @@ export default function GoalsRedesign() {
               </Show>
 
               {/* Full-width zero-baseline Goal projections chart */}
+              <OrbitalDivider
+                label="Looking ahead"
+                class={shell.c12}
+                testId="goals-divider-ahead"
+              />
               <section class={`${shell.card} ${shell.c12}`} data-test-id="goals-projections-card">
                 <div class={shell.cardHead}>
                   <h2 class={shell.cardTitle}>Goal projections</h2>
