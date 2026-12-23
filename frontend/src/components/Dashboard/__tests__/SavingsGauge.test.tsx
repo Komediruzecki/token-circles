@@ -21,7 +21,13 @@ vi.mock('../../../core/guidanceAnswers', () => ({
   }),
 }))
 vi.mock('../../../core/guidance', () => ({ takeAnswers: vi.fn() }))
+const evaluation = vi.hoisted(() => ({ failure: null as string | null }))
+vi.mock('../../../core/achievementsStore', () => ({
+  evaluationFailure: () => evaluation.failure,
+  refreshAchievements: vi.fn(async () => []),
+}))
 
+import { refreshAchievements } from '../../../core/achievementsStore'
 import { takeAnswers } from '../../../core/guidance'
 
 /** The view the store would answer, as far as the gauge reads it. */
@@ -64,6 +70,27 @@ function typeGoal(c: ParentNode, value: string) {
   field.dispatchEvent(new InputEvent('input', { bubbles: true }))
   return field
 }
+
+describe('the savings gauge before there is a rate', () => {
+  afterEach(() => {
+    evaluation.failure = null
+  })
+
+  it('says it is being worked out', () => {
+    const c = mount(null)
+    expect(c.textContent).toContain('Working it out from your numbers.')
+    expect(q(c, 'button')).toBeNull()
+  })
+
+  it('says why nothing came of it, and Try again asks once more', () => {
+    evaluation.failure = "Couldn't reach Token Circles. Check your connection."
+    const c = mount(null)
+    expect(c.textContent).not.toContain('Working it out')
+    expect(q(c, '[role="alert"]').textContent).toBe(evaluation.failure)
+    q(c, '[data-test-id="working-out-again"]').click()
+    expect(refreshAchievements).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('the savings gauge', () => {
   it('reads the last 12 months from the circles, and the ring says so', () => {

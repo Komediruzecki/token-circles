@@ -12,6 +12,8 @@ vi.mock('../../../core/achievementsStore', async (importOriginal) => {
   const actual = await importOriginal<typeof AchievementsStoreModule>()
   return {
     ...actual,
+    // Worked out: the cards show what it earned.
+    snapshot: () => ({}),
     unlocks: () => mockUnlocks(),
     streak: () => mockStreak(),
   }

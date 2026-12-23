@@ -36,6 +36,20 @@
   grid-column: span 12;
 }
 
+/* While the evaluation comes, the streak and the circles hold the height they will have, so what is
+   under them stays where it is. The streak has room for two of a card's loading lines. */
+.streakCol [aria-busy='true'] {
+  min-height: 58px;
+}
+
+.streakCol [data-loading-blocks] > :nth-child(n + 3) {
+  display: none;
+}
+
+.circlesCard [aria-busy='true'] {
+  min-height: 112px;
+}
+
 .profileNote {
   margin: 0;
   font-size: 12px;
@@ -368,6 +382,20 @@
 
   .circlesRow {
     grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  }
+
+  .circlesCard [aria-busy='true'] {
+    min-height: 235px;
+  }
+}
+
+@media (max-width: 600px) {
+  .streakCol [aria-busy='true'] {
+    min-height: 78px;
+  }
+
+  .circlesCard [aria-busy='true'] {
+    min-height: 482px;
   }
 }
 

@@ -15,8 +15,14 @@ import { createEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch
 import { CIRCLE_NAMES } from '../../../shared/guidance/circles'
 import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderActions'
 import { ExploreLevelsBanner } from '../components/guidance/ExploreLevelsBanner'
+import WorkingOut from '../components/guidance/WorkingOut'
 import { ACHIEVEMENTS } from '../core/achievements/definitions'
-import { dismissAdvice, dismissedAdvice, restoreAdvice } from '../core/achievementsStore'
+import {
+  dismissAdvice,
+  dismissedAdvice,
+  evaluationFailure,
+  restoreAdvice,
+} from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
 import { applyExploreAnswers, applyExploreEssentials } from '../core/guidanceExplore'
 import { FIRST_HEADING, NEXT_HEADING } from '../core/prints/copy'
@@ -352,8 +358,11 @@ export default function Progress(): JSX.Element {
             <Show
               when={width() > 0 ? data.circles() : null}
               fallback={
-                <div class={styles.pathPending} aria-busy="true">
-                  <p>Working it out from your numbers.</p>
+                <div
+                  class={styles.pathPending}
+                  aria-busy={evaluationFailure() === null ? 'true' : undefined}
+                >
+                  <WorkingOut button={styles.solid} />
                 </div>
               }
             >

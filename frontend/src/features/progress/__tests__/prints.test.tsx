@@ -25,6 +25,7 @@ vi.mock('../../../core/achievementsStore', async () => {
   return {
     snapshot,
     setSnapshot,
+    evaluationFailure: () => null,
     unlocks: () => [],
     streak: () => 12,
     dismissedAdvice: () => [],

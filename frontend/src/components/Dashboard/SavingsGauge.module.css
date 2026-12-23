@@ -44,7 +44,25 @@
   text-decoration: none;
 }
 
+.again {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-hover);
+  cursor: pointer;
+}
+
+.again:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
 .details:focus-visible,
+.again:focus-visible,
 .inline:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

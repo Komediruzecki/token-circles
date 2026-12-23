@@ -21,7 +21,17 @@ vi.mock('../../../core/guidance', async () => {
   return { useGuidance: () => () => view, takeAnswers: vi.fn() }
 })
 vi.mock('../../../core/achievementsStore', () => ({
-  snapshot: () => null,
+  snapshot: () => ({
+    transactions: [],
+    budgets: [],
+    goals: [],
+    importLogs: [],
+    categories: [],
+    bills: [],
+    evaluation: { earned: [], streak: 0, trackedMonths: [] },
+    today: '2026-12-15',
+  }),
+  evaluationFailure: () => null,
   unlocks: () => held.unlocks,
   streak: () => held.streak,
   dismissedAdvice: () => [],

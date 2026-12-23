@@ -1,11 +1,17 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, on, Show } from 'solid-js'
 import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { streakLabel } from '../../components/BadgeRail'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
-import { streak, unlocks } from '../../core/achievementsStore'
+import {
+  evaluationFailure,
+  refreshAchievements,
+  snapshot,
+  streak,
+  unlocks,
+} from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import DashboardCard from './DashboardCard'
@@ -60,31 +66,36 @@ export default function ProgressView(props: ProgressViewProps) {
     return map
   })
 
-  // Determine which earned badges are appearing on screen for the very first time so each wipes
-  // once (clip-path circle from 84% 16%, 320 ms) and never replays on later renders.
-  const newlyEarnedIds = (() => {
-    if (activeIsTotalsOnly()) return new Set<AchievementId>()
-    const currentEarned = unlocks().map((u) => u.id)
-    const seen = loadSeenBadges()
-    if (seen === null) {
-      // First load with no prior record: treat already-earned badges as seen so existing history
-      // does not all wipe at once.
-      saveSeenBadges(currentEarned)
-      return new Set<AchievementId>()
-    }
-    const fresh = new Set<AchievementId>()
-    for (const id of currentEarned) {
-      if (!seen.has(id)) fresh.add(id)
-    }
-    return fresh
-  })()
+  /**
+   * The three cards are read from one evaluation: until it is here none of them has a figure to
+   * show, and when it failed they say why. "0 of 7 reached" is a figure, and it was a wrong one.
+   */
+  const evaluated = createMemo(() => snapshot() !== null)
+  const failure = () => evaluationFailure() ?? undefined
+  const waits = () => !evaluated() && failure() === undefined
+  const circlesWait = () => failure() === undefined && props.guidance() === null
+  const again = () => {
+    refreshAchievements().catch(() => undefined)
+  }
 
-  onMount(() => {
-    if (activeIsTotalsOnly()) return
-    const allIds = new Set<string>(loadSeenBadges() ?? [])
-    for (const rec of unlocks()) allIds.add(rec.id)
-    saveSeenBadges(allIds)
-  })
+  /**
+   * The earned badges on screen for the very first time: each wipes in once (clip-path circle from
+   * 84% 16%, 320 ms) and never again. Settled when the evaluation is here, once a visit: before it
+   * no badge is known, and all of them would have counted as new the next time.
+   */
+  const newlyEarned = createMemo(
+    on(evaluated, (here) => {
+      const fresh = new Set<AchievementId>()
+      if (!here || activeIsTotalsOnly()) return fresh
+      const earned = unlocks().map((u) => u.id)
+      const seen = loadSeenBadges()
+      // No record yet: what is earned already counts as seen, so a whole history does not wipe in
+      // at once.
+      if (seen !== null) for (const id of earned) if (!seen.has(id)) fresh.add(id)
+      saveSeenBadges(new Set([...(seen ?? []), ...earned]))
+      return fresh
+    })
+  )
 
   const placement = () => props.guidance()?.placement ?? null
 
@@ -163,6 +174,9 @@ export default function ProgressView(props: ProgressViewProps) {
           sentence={
             currentStreak() > 0 && !nextStreakMark() ? 'Every streak mark reached.' : undefined
           }
+          loading={waits()}
+          error={failure()}
+          onRetry={again}
           info={
             activeIsReadOnly()
               ? 'A streak counts consecutive months with three or more recorded entries.'
@@ -221,12 +235,17 @@ export default function ProgressView(props: ProgressViewProps) {
           title="Seven circles"
           sentence={currentCircleSentence()}
           headerAction={
-            <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
-              {reachedCirclesCount()} of 7 reached
-            </span>
+            <Show when={placement()}>
+              <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
+                {reachedCirclesCount()} of 7 reached
+              </span>
+            </Show>
           }
+          loading={circlesWait()}
+          error={failure()}
+          onRetry={again}
           testId="progress-circles-card"
-          class={styles.fullCol}
+          class={`${styles.fullCol} ${styles.circlesCard}`}
         >
           <div class={styles.circlesRow}>
             <For each={CIRCLE_ORDER}>
@@ -278,46 +297,51 @@ export default function ProgressView(props: ProgressViewProps) {
 
         <DashboardCard
           title="Badges"
-          sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}.`}
+          sentence={evaluated() ? `Earned ${earnedCount()} of ${ACHIEVEMENTS.length}.` : undefined}
+          loading={waits()}
+          error={failure()}
+          onRetry={again}
           headerAction={
-            <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
-              <button
-                type="button"
-                class={styles.filterBtn}
-                classList={{ [styles.filterBtnActive]: badgeFilter() === 'all' }}
-                aria-pressed={badgeFilter() === 'all'}
-                data-test-id="progress-badges-filter-all"
-                onClick={() => {
-                  setBadgeFilter('all')
-                }}
-              >
-                All ({ACHIEVEMENTS.length})
-              </button>
-              <button
-                type="button"
-                class={styles.filterBtn}
-                classList={{ [styles.filterBtnActive]: badgeFilter() === 'earned' }}
-                aria-pressed={badgeFilter() === 'earned'}
-                data-test-id="progress-badges-filter-earned"
-                onClick={() => {
-                  setBadgeFilter('earned')
-                }}
-              >
-                Earned ({earnedCount()})
-              </button>
-              <button
-                type="button"
-                class={styles.filterBtn}
-                classList={{ [styles.filterBtnActive]: badgeFilter() === 'remaining' }}
-                aria-pressed={badgeFilter() === 'remaining'}
-                data-test-id="progress-badges-filter-remaining"
-                onClick={() => {
-                  setBadgeFilter('remaining')
-                }}
-              >
-                Remaining ({remainingCount()})
-              </button>
-            </div>
+            <Show when={evaluated()}>
+              <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
+                <button
+                  type="button"
+                  class={styles.filterBtn}
+                  classList={{ [styles.filterBtnActive]: badgeFilter() === 'all' }}
+                  aria-pressed={badgeFilter() === 'all'}
+                  data-test-id="progress-badges-filter-all"
+                  onClick={() => {
+                    setBadgeFilter('all')
+                  }}
+                >
+                  All ({ACHIEVEMENTS.length})
+                </button>
+                <button
+                  type="button"
+                  class={styles.filterBtn}
+                  classList={{ [styles.filterBtnActive]: badgeFilter() === 'earned' }}
+                  aria-pressed={badgeFilter() === 'earned'}
+                  data-test-id="progress-badges-filter-earned"
+                  onClick={() => {
+                    setBadgeFilter('earned')
+                  }}
+                >
+                  Earned ({earnedCount()})
+                </button>
+                <button
+                  type="button"
+                  class={styles.filterBtn}
+                  classList={{ [styles.filterBtnActive]: badgeFilter() === 'remaining' }}
+                  aria-pressed={badgeFilter() === 'remaining'}
+                  data-test-id="progress-badges-filter-remaining"
+                  onClick={() => {
+                    setBadgeFilter('remaining')
+                  }}
+                >
+                  Remaining ({remainingCount()})
+                </button>
+              </div>
+            </Show>
           }
           testId="progress-badges-card"
           class={styles.fullCol}
@@ -326,7 +350,7 @@ export default function ProgressView(props: ProgressViewProps) {
             <For each={filteredAchievements()}>
               {(def) => {
                 const earned = () => earnedById().get(def.id)
-                const isWiping = () => Boolean(earned()) && newlyEarnedIds.has(def.id)
+                const isWiping = () => Boolean(earned()) && newlyEarned().has(def.id)
                 return (
                   <div
                     class={styles.badgeTile}

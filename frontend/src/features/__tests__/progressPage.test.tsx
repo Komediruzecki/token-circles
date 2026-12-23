@@ -26,6 +26,7 @@ const month = (m: string, n = 3, over: Record<string, unknown> = {}) =>
   }))
 
 vi.mock('../../core/achievementsStore', () => ({
+  evaluationFailure: () => null,
   snapshot: () => ({
     transactions: [
       ...(globalThis as never as { __snap: { transactions: unknown[] } }).__snap.transactions,

@@ -191,8 +191,11 @@
 /* Hold the drawing's and the step's places until the circles are worked out. */
 .path-pending {
   display: grid;
-  place-items: center;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
   height: 469px;
+  text-align: center;
   color: var(--text-secondary);
 }
 
