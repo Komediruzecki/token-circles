@@ -50,6 +50,7 @@ test("a loan's payments reviewed, press by press, in local-first", async ({ page
   const loanId = await seedReview(post, profile)
   await page.evaluate((pid) => {
     localStorage.setItem('currentProfileId', String(pid))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
   }, profile)
   await page.reload({ waitUntil: 'domcontentloaded' })

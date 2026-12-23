@@ -432,6 +432,7 @@ test.describe('the cash flow chart', () => {
           await page.evaluate(
             ([a, b, household, t, hash]) => {
               localStorage.setItem('currentProfileId', String(a))
+              sessionStorage.removeItem('tc:tab-profile')
               localStorage.setItem('selectedProfileIds', JSON.stringify(household ? [a, b] : [a]))
               localStorage.setItem('finance-theme', t)
               window.location.hash = `analytics?${hash}`
@@ -507,6 +508,7 @@ test.describe('the cash flow chart', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript((a) => {
       localStorage.setItem('currentProfileId', String(a))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([a]))
     }, profileA)
     await page.goto(`${E2E_BASE}/#analytics?period=2015-03`, { waitUntil: 'domcontentloaded' })
@@ -527,6 +529,7 @@ test.describe('the cash flow chart', () => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.addInitScript((a) => {
       localStorage.setItem('currentProfileId', String(a))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([a]))
     }, profileA)
     await page.goto(`${E2E_BASE}/#analytics?period=2015-01`, { waitUntil: 'domcontentloaded' })

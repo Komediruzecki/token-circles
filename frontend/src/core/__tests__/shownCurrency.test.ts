@@ -4,7 +4,7 @@
  * profile is that tab's.
  */
 import { createEffect, createRoot } from 'solid-js'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatCurrency, getLocalCurrency } from '../api'
 import { resetTabProfileForTests } from '../apiProfileScope'
 import { showCurrency } from '../shownCurrency'
@@ -54,7 +54,7 @@ describe('the currency amounts are shown in', () => {
     expect(formatCurrency(12)).toBe('€12.00')
   })
 
-  it('starts from the last one shown in any tab, as a new tab or a reload does', () => {
+  it('starts from the last one shown in any tab, as a new tab does', () => {
     localStorage.setItem('localCurrency', 'HUF')
     expect(getLocalCurrency()).toBe('HUF')
     showCurrency('EUR')
@@ -63,6 +63,14 @@ describe('the currency amounts are shown in', () => {
     // A new tab of this browser.
     resetTabProfileForTests()
     expect(getLocalCurrency()).toBe('CHF')
+  })
+
+  it('starts from its own after a reload, whatever another tab showed since', async () => {
+    showCurrency('EUR')
+    localStorage.setItem('localCurrency', 'HUF')
+    vi.resetModules()
+    const reloaded = await import('../shownCurrency')
+    expect(reloaded.getLocalCurrency()).toBe('EUR')
   })
 
   it('takes no code that is not one', () => {

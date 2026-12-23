@@ -22,6 +22,7 @@ import {
   navigateToRoute,
   openFullTransactionForm,
 } from './test-helpers'
+import { tabInAnotherCurrency } from './form-errors-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -449,6 +450,7 @@ for (const mode of MODES) {
       ).id
       await page.evaluate((id) => {
         localStorage.setItem('currentProfileId', String(id))
+        sessionStorage.removeItem('tc:tab-profile')
         localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
       }, profile)
       await page.reload({ waitUntil: 'domcontentloaded' })
@@ -473,12 +475,8 @@ for (const mode of MODES) {
     })
 
     test('says why it could not be created, under the account field', async ({ page }) => {
-      // The profile's base currency is set, and this browser asks for another one: a 409.
-      const base = (await viaApp<{ currency?: string }>(page, 'GET', '/api/settings')).currency
-      const configured = base || 'EUR'
-      await viaApp(page, 'PUT', '/api/settings', { currency: configured })
-      const asked = configured === 'USD' ? 'EUR' : 'USD'
-      await page.evaluate((code) => localStorage.setItem('localCurrency', code), asked)
+      // The profile's base currency is set, and this tab asks for another one: a 409.
+      const { configured } = await tabInAnotherCurrency(page, mode)
 
       await control(page, 'tx-create-cash-account').click()
 

@@ -48,6 +48,7 @@ async function startOnOwnProfile(page: Page): Promise<void> {
     })
     // Writes land on the active profile and reads cover the selection, both read per request.
     localStorage.setItem('currentProfileId', String(profile.id))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([profile.id]))
     await mod.apiPost('/api/accounts', {
       name: 'Everyday',

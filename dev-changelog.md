@@ -33,16 +33,23 @@ All notable changes to Token Circles are documented here. The format is based on
   went, is no choice: `keepProfilesIn(existing, { open, selection })` changes this tab's memory,
   and in localStorage only drops ids the list no longer has; when the last choice's open profile
   is gone, or is this tab's, the pair becomes this tab's. Writing one key at a time had put tab A's
-  `[1]` beside tab B's `2`, and B's next reload read `[2, 1]`. `activeProfileId()`,
+  `[1]` beside tab B's `2`, and B's next start read `[2, 1]`. `activeProfileId()`,
   `householdProfileIds()` and `storedProfileSelection()` answer from memory once the tab has opened
-  a profile, and from localStorage until then; a caller that hands in a `storage` gets that
-  storage's answer. localStorage keeps the last choice made in any tab, which a new tab and a
-  reload start from.
+  a profile, and from where the tab starts until then; a caller that hands in a `storage` gets that
+  storage's answer.
+- **Where a tab starts.** A new tab starts from localStorage, the last choice made in any tab. A
+  reload starts from the tab's own pair, which every change also writes to sessionStorage
+  (`tc:tab-profile`, with the storage mode it belongs to; `tc:tab-currency` for the shown currency).
+  The app reloads itself for an update, at the next change of page (`appVersion.ts`), so a tab on
+  Personal came back on the profile tab B had opened, one entry away from the wrong one. A start is
+  no choice: App opens the tab's profile with `keepProfilesIn`, and the last choice stays another
+  tab's. A browser test that picks a profile through localStorage in a page the app already ran in
+  also removes `tc:tab-profile`.
 - **Every other access goes through it**, and `src/__tests__/profileKeysOwnedHere.test.ts` fails
   when a quoted `'currentProfileId'` or `'selectedProfileIds'` appears anywhere else in `src/`
   outside tests. App.tsx (start-up, the profile menu, the demo link, sign-out, a 401), idb.ts
   (`getProfileId`, `getCurrentProfileId`, `createProfile`, `clearAllData`, the example seed, a
-  reseed's removed duplicates), storageFactory.ts (`migrateData`, the self-hosted adapter),
+  reseed's removed duplicates), storageFactory.ts (`migrateData`),
   handlers/profiles.ts (delete), restoredProfile.ts, unfiledProfileRows.ts, clientPdfReports.ts,
   bankImport/memory.ts and rulesStore.ts, importSources.ts, importFlow.ts, settingsState.tsx (delete
   a profile, Household's ticks), DeletedRows.tsx, AccountDeletion.tsx, DangerZone.tsx,
@@ -55,10 +62,10 @@ All notable changes to Token Circles are documented here. The format is based on
   examples or take the first profile), and so does `writeProfileIdFromHeaders` for a request that
   names a profile the browser no longer has (one built before the tab moved); a tab with none open
   keeps the fallback. `routeApiRequest` answers it 403 `PROFILE_GONE_REFUSAL`,
-  as the Worker does; the self-hosted adapter keeps the tab's profile for the Worker to refuse. The
-  tab hears of it three ways: `tabSync` now delivers `profiles` and `households` to every tab of the
+  as the Worker does. The tab hears of it three ways: `tabSync` now delivers `profiles` and `households` to every tab of the
   owner whatever profile the write landed on (`OWNER_WIDE_TAGS`); a restore announces `profiles`
-  (`deliverWrite`, `dataVersions.ts`: the adapter sends it without `apiFetch`); and `apiFetch`
+  (`deliverWrite`, `dataVersions.ts`: in the browser it sends no request, and in the account the
+  import's own tags do not name them); and `apiFetch`
   bumps `profiles` on a 403 `PROFILE_GONE_REFUSAL` to a write in either runtime, for a profile its
   owner stopped sharing. Writes only: the Worker answers it to writes alone (`getProfileId`),
   local-first to reads as well (a `getCurrentProfileId` or `writeProfileIdFromHeaders` read, such as
@@ -74,7 +81,9 @@ All notable changes to Token Circles are documented here. The format is based on
   values belong to the storage mode they were opened in (`followStorageMode(getStorageMode)` from
   storageFactory.ts): after another tab moves the browser to the other mode, the tab names
   `NO_PROFILE_HERE` (0), which both runtimes refuse to write to, since local-first ids and account
-  ids both start at 1.
+  ids both start at 1. It starts again in the new mode when the person comes back to it
+  (`core/storageMovedElsewhere.ts`): not at once, since the other tab may still be copying the data
+  over, and a copy that fails puts the mode back.
 - **Currency.** `shownCurrency.ts` keeps this tab's own, pinned by `showCurrency` even when it equals
   the one stored, and still writes localStorage for the next start's first screen. The `storage`
   listener is gone, and so is `calcHelpers.ts`'s. App pins the shown currency for a profile with none
@@ -89,10 +98,12 @@ All notable changes to Token Circles are documented here. The format is based on
   is now "stays this tab's"), `CalculatorsRedesign.test.tsx`, `quickEntryOffersActiveProfile.test.tsx`
   (another tab's switch used to refuse the save; the entry is now this tab's profile's), and
   `createdProfileIsSelected.test.tsx` sets the household as Settings does now. New:
-  `tabProfile.test.ts`, `storage/__tests__/tabProfileGone.test.ts`, cases in `tabSync.test.ts`,
+  `tabProfile.test.ts`, `storageMovedElsewhere.test.ts`,
+  `storage/__tests__/tabProfileGone.test.ts`, cases in `tabSync.test.ts`,
   `dataVersions.test.ts`, `entryQueue.test.ts`, `apiFetch.test.ts`, and the browser spec
   `tests/two-tabs-profiles.spec.ts` (signed in and local-first: a switch, an entry added and edited,
-  a list read again, Analytics, the currency, a deleted profile, a sign-out and another account).
+  a list read again, Analytics, the currency, a reload, a deleted profile, a sign-out and another
+  account, the example data left for an account).
 
 ### A bank line joins the payment the person added (`shared/joinedLines.ts`)
 

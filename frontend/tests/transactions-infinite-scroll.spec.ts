@@ -95,6 +95,7 @@ async function openCloud(page: Page, count: number): Promise<number> {
   await page.addInitScript(
     ({ pid }) => {
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
     },
     { pid: profileId }
@@ -791,6 +792,7 @@ for (const screen of WIDTHS) {
       await page.addInitScript(
         ({ pid }) => {
           localStorage.setItem('currentProfileId', String(pid))
+          sessionStorage.removeItem('tc:tab-profile')
           localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
         },
         { pid: profileId }
@@ -981,6 +983,7 @@ async function seedLocalRows(page: Page, count: number): Promise<void> {
               })
             }
             localStorage.setItem('currentProfileId', String(pid))
+            sessionStorage.removeItem('tc:tab-profile')
             localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
           }
           tx.oncomplete = () => {

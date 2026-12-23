@@ -4,7 +4,7 @@
  * localStorage is the browser's, shared by every tab. Another tab's switch is played here by
  * writing its keys, as that tab does; this tab's own values must not move with them.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   activeProfileId,
   dropProfiles,
@@ -24,6 +24,7 @@ import {
   storedProfileId,
   storedProfileSelection,
 } from '../apiProfileScope'
+import type * as ApiProfileScope from '../apiProfileScope'
 
 /** Another tab of the browser picks `id`, with `selection`, as App does there. */
 function otherTabOpens(id: number, selection: number[] = [id]): void {
@@ -33,6 +34,14 @@ function otherTabOpens(id: number, selection: number[] = [id]): void {
 
 let mode = 'self-hosted'
 
+/** A reload of this tab: the module starts afresh, and sessionStorage is as the tab left it. */
+async function reload(): Promise<typeof ApiProfileScope> {
+  vi.resetModules()
+  const fresh = await import('../apiProfileScope')
+  fresh.followStorageMode(() => mode)
+  return fresh
+}
+
 beforeEach(() => {
   localStorage.clear()
   mode = 'self-hosted'
@@ -40,7 +49,7 @@ beforeEach(() => {
 })
 
 describe("a tab's own profile", () => {
-  it('reads the last choice until it opens one: a new tab and a reload start from it', () => {
+  it('reads the last choice until it opens one: a new tab starts from it', () => {
     otherTabOpens(4, [4, 6])
     expect(profileOpenedHere()).toBe(false)
     expect(activeProfileId()).toBe(4)
@@ -64,7 +73,7 @@ describe("a tab's own profile", () => {
     // A row with no profile of its own names the tab's.
     expect(rowProfileHeaders(null)).toEqual({ 'X-Profile-Id': '2' })
     // The last choice is the other tab's.
-    expect(storedProfileId()).toBe(5)
+    expect(storedProfileId(localStorage)).toBe(5)
   })
 
   it('keeps the selection it had when it opened, read once from the last choice', () => {
@@ -75,7 +84,7 @@ describe("a tab's own profile", () => {
     expect(storedProfileSelection()).toEqual([3, 8])
   })
 
-  it('writes the last choice with its own, for the next tab and reload', () => {
+  it('writes the last choice with its own, for the next tab', () => {
     openProfile(2, [2, 4])
     expect(localStorage.getItem('currentProfileId')).toBe('2')
     expect(JSON.parse(localStorage.getItem('selectedProfileIds') ?? 'null')).toEqual([2, 4])
@@ -126,7 +135,7 @@ describe("a tab's own profile", () => {
     openProfile(2, [2, 3])
     dropProfiles([2])
     expect(profileOpenedHere()).toBe(false)
-    expect(storedProfileId()).toBeNull()
+    expect(storedProfileId(localStorage)).toBeNull()
     expect(storedProfileSelection()).toEqual([3])
     expect(JSON.parse(localStorage.getItem('selectedProfileIds') ?? 'null')).toEqual([3])
   })
@@ -136,7 +145,7 @@ describe("a tab's own profile", () => {
     otherTabOpens(5, [5, 2])
     dropProfiles([5])
     expect(activeProfileId()).toBe(2)
-    expect(storedProfileId()).toBeNull()
+    expect(storedProfileId(localStorage)).toBeNull()
     expect(JSON.parse(localStorage.getItem('selectedProfileIds') ?? 'null')).toEqual([2])
   })
 
@@ -237,5 +246,101 @@ describe("the last choice in localStorage is one tab's one choice", () => {
     openProfile(4)
     expect(stored()).toEqual({ current: '4', selected: [1, 4] })
     expect(householdProfileIds()).toEqual([1, 4])
+  })
+})
+
+describe('a reload of the tab', () => {
+  it('keeps the profile and the household it showed, whatever another tab chose since', async () => {
+    openProfile(2, [2, 4])
+    otherTabOpens(5, [5, 7])
+    const tab = await reload()
+    expect(tab.profileOpenedHere()).toBe(false)
+    expect(tab.storedProfileId()).toBe(2)
+    expect(tab.activeProfileId()).toBe(2)
+    expect(tab.householdProfileIds()).toEqual([2, 4])
+    // App opens it: the tab is as it was, and so is its household.
+    tab.openProfile(2)
+    expect(tab.householdProfileIds()).toEqual([2, 4])
+  })
+
+  it("starts without a choice: the last one stays another tab's", async () => {
+    openProfile(2, [2, 4])
+    otherTabOpens(5, [5, 7])
+    const tab = await reload()
+    // As App starts: the list came in, and it opens the profile the tab had.
+    tab.keepProfilesIn([2, 4, 5, 7], { open: tab.storedProfileId() ?? undefined })
+    expect(tab.profileOpenedHere()).toBe(true)
+    expect(tab.householdProfileIds()).toEqual([2, 4])
+    expect(storedProfileId(localStorage)).toBe(5)
+    expect(storedProfileSelection(localStorage)).toEqual([5, 7])
+  })
+
+  it('keeps what the profile list repaired', async () => {
+    openProfile(2, [2, 4])
+    otherTabOpens(5)
+    keepProfilesIn([2, 5], { selection: [2] })
+    expect((await reload()).householdProfileIds()).toEqual([2])
+    // Moved off a profile that went: the reload opens the one it moved to.
+    keepProfilesIn([5, 6], { open: 6, selection: [6] })
+    const tab = await reload()
+    expect(tab.activeProfileId()).toBe(6)
+    expect(tab.householdProfileIds()).toEqual([6])
+  })
+
+  it('starts from the last choice in the other storage mode, whose ids are its own', async () => {
+    openProfile(2, [2, 4])
+    otherTabOpens(1)
+    mode = 'serverless'
+    const tab = await reload()
+    expect(tab.activeProfileId()).toBe(1)
+    expect(tab.householdProfileIds()).toEqual([1])
+  })
+
+  it('starts from nothing after a sign-out', async () => {
+    openProfile(2, [2, 4])
+    forgetProfile()
+    const tab = await reload()
+    expect(tab.storedProfileId()).toBeNull()
+    expect(tab.storedProfileSelection()).toEqual([])
+  })
+
+  it('does not open a profile that was deleted here', async () => {
+    openProfile(2, [2, 4])
+    otherTabOpens(4)
+    dropProfiles([2])
+    expect((await reload()).activeProfileId()).toBe(4)
+  })
+
+  it('follows a profile that came back under a new id', async () => {
+    openProfile(2, [2, 4])
+    followProfileIds(
+      new Map([
+        [2, 12],
+        [4, 14],
+      ])
+    )
+    const tab = await reload()
+    expect(tab.householdProfileIds()).toEqual([12, 14])
+    // Made again before this tab opened one: it has no old id to go back to.
+    otherTabOpens(12)
+    tab.followProfileIds(new Map([[12, 22]]))
+    expect(tab.activeProfileId()).toBe(22)
+  })
+
+  it('gives way to a profile the storage layer opens before App does', async () => {
+    openProfile(2, [2, 4])
+    const tab = await reload()
+    tab.rememberProfile(9, [9])
+    expect(tab.activeProfileId()).toBe(9)
+    expect(tab.householdProfileIds()).toEqual([9])
+  })
+
+  it('starts from the last choice when what it kept cannot be read', async () => {
+    openProfile(2, [2])
+    otherTabOpens(5)
+    for (const kept of ['', 'null', '{', '{"id":"x"}', '[]']) {
+      sessionStorage.setItem('tc:tab-profile', kept)
+      expect((await reload()).activeProfileId(), kept).toBe(5)
+    }
   })
 })

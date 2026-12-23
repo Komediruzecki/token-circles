@@ -117,6 +117,7 @@ test.describe('a profile shared as totals only @smoke', () => {
           localStorage.setItem('finance_storage_mode', 'self-hosted')
           localStorage.setItem('darkMode', 'false')
           localStorage.setItem('currentProfileId', String(id))
+          sessionStorage.removeItem('tc:tab-profile')
           localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
           for (const [key, value] of flags) localStorage.setItem(key, value)
         },

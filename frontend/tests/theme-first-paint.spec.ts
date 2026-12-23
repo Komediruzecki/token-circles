@@ -78,6 +78,7 @@ test('signed in, system light, on the first visit since the screen was recorded:
     localStorage.removeItem('finance-theme')
     localStorage.removeItem('finance-screen')
     localStorage.setItem('currentProfileId', localStorage.getItem('currentProfileId') ?? '1')
+    sessionStorage.removeItem('tc:tab-profile')
     const w = window as unknown as { __themes: string[] }
     w.__themes = []
     new MutationObserver((records) => {

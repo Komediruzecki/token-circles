@@ -26,6 +26,7 @@ async function prepCloudPage(ctx: BrowserContext, userId: number, profileId: num
     ({ id, flags: initFlags }) => {
       localStorage.setItem('finance_storage_mode', 'self-hosted')
       localStorage.setItem('currentProfileId', String(id))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
       for (const [key, value] of initFlags) localStorage.setItem(key, value)
     },

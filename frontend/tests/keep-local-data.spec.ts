@@ -64,6 +64,7 @@ async function openOwnProfile(page: Page): Promise<void> {
   )
   await page.evaluate((id) => {
     localStorage.setItem('currentProfileId', String(id))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
   }, id)
 }
@@ -282,6 +283,7 @@ test.describe("An iPhone's Safari tab, an entry through the quick entry sheet, a
     })
     await page.evaluate((id) => {
       localStorage.setItem('currentProfileId', String(id))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
     }, id)
     await page.reload()

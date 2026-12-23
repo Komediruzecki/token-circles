@@ -57,6 +57,7 @@ test.describe('a yearly subscription on a 360 px phone', () => {
 
       await page.addInitScript((pid) => {
         localStorage.setItem('currentProfileId', String(pid))
+        sessionStorage.removeItem('tc:tab-profile')
         localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
       }, profile)
       await login(page)

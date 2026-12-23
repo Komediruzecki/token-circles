@@ -7,6 +7,8 @@ import type { BackupAdapter } from '../../types/storage'
 
 // Storage modes
 export type StorageMode = 'serverless' | 'self-hosted'
+/** localStorage: where the app's data is, for every tab of this browser. */
+export const STORAGE_MODE_KEY = 'finance_storage_mode'
 // Singleton instance storage
 let currentAdapter: BackupAdapter | null = null
 
@@ -44,7 +46,7 @@ export function getStorageMode(): StorageMode {
   // User preference from localStorage always takes priority
   let stored: string | null
   try {
-    stored = localStorage.getItem('finance_storage_mode')
+    stored = localStorage.getItem(STORAGE_MODE_KEY)
   } catch {
     stored = memoryMode
   }
@@ -73,7 +75,7 @@ followStorageMode(getStorageMode)
 export function setStorageMode(mode: StorageMode): void {
   memoryMode = mode
   try {
-    localStorage.setItem('finance_storage_mode', mode)
+    localStorage.setItem(STORAGE_MODE_KEY, mode)
   } catch {
     // Storage blocked — the in-memory fallback above keeps this session consistent
     // (it won't survive a reload, but neither would any other persisted state).

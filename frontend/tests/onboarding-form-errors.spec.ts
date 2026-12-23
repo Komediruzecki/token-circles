@@ -51,6 +51,7 @@ async function openWizard(page: Page, mode: Mode, profile: string): Promise<void
   await page.addInitScript((pid) => {
     localStorage.setItem('finance_storage_mode', 'self-hosted')
     localStorage.setItem('currentProfileId', String(pid))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
   }, id)
   await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded', timeout: 30_000 })

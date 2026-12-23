@@ -77,6 +77,7 @@ export const MODES: Mode[] = [
       await page.addInitScript(
         ({ pid }) => {
           localStorage.setItem('currentProfileId', String(pid))
+          sessionStorage.removeItem('tc:tab-profile')
           localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
         },
         { pid: id }
@@ -189,7 +190,7 @@ export async function viaApp<T = unknown>(
  */
 export async function elsewhere<T = unknown>(
   page: Page,
-  mode: Mode,
+  mode: Pick<Mode, 'name'>,
   method: Method,
   url: string,
   profileId: number,
@@ -220,6 +221,30 @@ export async function elsewhere<T = unknown>(
     },
     { method, url, profileId, body }
   )
+}
+
+/**
+ * The open profile has a base currency, and this tab shows another one, as it does until it hears
+ * of a change made on another device (core/shownCurrency.ts): an account made here is refused
+ * (409). The base currency is stored as another device stores it, so that the page does not read
+ * its profile again and show the stored one.
+ */
+export async function tabInAnotherCurrency(
+  page: Page,
+  mode: Pick<Mode, 'name'>
+): Promise<{ configured: string; asked: string }> {
+  const settings = await viaApp<{ currency?: string }>(page, 'GET', '/api/settings')
+  const configured = settings.currency || 'EUR'
+  const asked = configured === 'USD' ? 'EUR' : 'USD'
+  const open = await page.evaluate(() => Number(localStorage.getItem('currentProfileId')))
+  await elsewhere(page, mode, 'PUT', '/api/settings', open, { currency: configured })
+  await page.evaluate(async (code) => {
+    const shown = (await import('/src/core/shownCurrency.ts' as string)) as {
+      showCurrency: (code: string) => void
+    }
+    shown.showCurrency(code)
+  }, asked)
+  return { configured, asked }
 }
 
 /** An amount as the app writes it, in the profile's currency. */
