@@ -2,15 +2,15 @@
   position: relative;
   flex: none;
   width: 248px;
-  height: 248px;
   max-width: 100%;
+  /* Round in a column narrower than it: four to a row leave 70 px each at 320. */
+  aspect-ratio: 1;
   border-radius: 50%;
   color: var(--text-secondary);
 }
 
 .badge[data-small] {
   width: var(--badge, 76px);
-  height: var(--badge, 76px);
 }
 
 /* The glass is dark in both themes, so its mark is white in both. Its own navy lies under the
