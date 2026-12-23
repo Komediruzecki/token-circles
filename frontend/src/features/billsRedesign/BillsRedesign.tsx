@@ -20,6 +20,7 @@ import {
   createResource,
   createSignal,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -46,6 +47,7 @@ import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashFlag } from '../../core/hashRoute'
+import { keyedRows } from '../../core/keyedRows'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -53,6 +55,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { frequencyLabel, frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { dialogOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
@@ -81,6 +84,7 @@ import RecurringCalendar from './RecurringCalendar'
 import RecurringDetailDrawer from './RecurringDetailDrawer'
 import RecurringIconTile from './RecurringIconTile'
 import RecurringOrbit, { wholeMoney } from './RecurringOrbit'
+import type { Accessor } from 'solid-js'
 import type { BillKind } from '../billForm'
 import type { MarkPaidBody } from '../billPayment'
 import type { RecurringRecord } from './clusterRecurringItems'
@@ -603,8 +607,10 @@ export default function BillsRedesign() {
 
   // Loan payments (bills that name a loan) go under their own heading, after the other rows.
   const isLoanPayment = (item: RecurringRecord) => (item.loan_id ?? null) !== null
-  const otherListItems = createMemo(() => visibleListItems().filter((i) => !isLoanPayment(i)))
-  const loanListItems = createMemo(() => visibleListItems().filter(isLoanPayment))
+  // A row stays while the list is read again, and with it the focus of whoever pressed something in it.
+  const billKey = (item: RecurringRecord) => String(item.id)
+  const otherRows = keyedRows(() => visibleListItems().filter((i) => !isLoanPayment(i)), billKey)
+  const loanRows = keyedRows(() => visibleListItems().filter(isLoanPayment), billKey)
 
   const renderRows = () => (
     <Show
@@ -612,32 +618,64 @@ export default function BillsRedesign() {
       fallback={<p class={shell.cardDesc}>No items match this filter.</p>}
     >
       <div class={styles.recurringList}>
-        <For each={otherListItems()}>{renderRow}</For>
+        <For each={otherRows.keys()}>{(key) => renderRow(otherRows.row(key))}</For>
       </div>
-      <Show when={loanListItems().length > 0}>
+      <Show when={loanRows.keys().length > 0}>
         <h3 class={styles.loanGroupHeading} data-test-id="bills-loan-payments">
           {LOAN_PAYMENTS_HEADING}
         </h3>
         <div class={styles.recurringList} data-test-id="bills-loan-payments-list">
-          <For each={loanListItems()}>{renderRow}</For>
+          <For each={loanRows.keys()}>{(key) => renderRow(loanRows.row(key))}</For>
         </div>
       </Show>
     </Show>
   )
 
-  const renderRow = (item: RecurringRecord) => {
-    const active = () => isRecurringActive(item)
-    const kind = () => recurringKind(item)
-    const isSoonest = () => orbitModel().soonestItem?.id === item.id
-    const isYearly = () => item.frequency === 'yearly'
+  // Focus stays with its bill. Mark paid leaves the page once the bill is paid, and the bill's row
+  // moves down the list: either way the browser drops focus to the page. The bill's name takes it.
+  const billNames = new Map<number, HTMLElement>()
+  let focusedBill: number | null = null
+  const billName = () => (focusedBill === null ? undefined : billNames.get(focusedBill))
+  const openDrawer = (id: number) => {
+    focusedBill = id
+    setDrawerItemId(id)
+  }
+  const onFocusElsewhere = (e: FocusEvent) => {
+    const at = e.target as Element
+    if (!at.closest('[data-item-id], [role="dialog"], [role="alertdialog"]')) focusedBill = null
+  }
+  createEffect(
+    on(
+      () => [otherRows.keys(), loanRows.keys()],
+      () => {
+        queueMicrotask(() => {
+          const active = document.activeElement
+          if ((active === null || active === document.body) && !dialogOpen())
+            billName()?.focus({ preventScroll: true })
+        })
+      },
+      { defer: true }
+    )
+  )
+
+  const renderRow = (item: Accessor<RecurringRecord>) => {
+    const { id } = item()
+    let name: HTMLButtonElement | undefined
+    onCleanup(() => {
+      if (billNames.get(id) === name) billNames.delete(id)
+    })
+    const active = () => isRecurringActive(item())
+    const kind = () => recurringKind(item())
+    const isSoonest = () => orbitModel().soonestItem?.id === item().id
+    const isYearly = () => item().frequency === 'yearly'
     const isHighlighted = () =>
-      lockedClusterId() !== null && clusterIdByItemId().get(item.id) === lockedClusterId()
+      lockedClusterId() !== null && clusterIdByItemId().get(item().id) === lockedClusterId()
     // While the import hasn't reached the bill's date, the row waits for it instead of calling
     // the bill overdue (shared/billMissed.ts).
-    const waiting = () => active() && item.missed_payment?.state === 'waiting'
-    const dueText = () => (waiting() ? WAITING_FOR_IMPORT : compactDueWords(item, today()))
-    const missedShown = () => missedStillAsks(item)
-    const isPaying = () => markingPaid().has(item.id)
+    const waiting = () => active() && item().missed_payment?.state === 'waiting'
+    const dueText = () => (waiting() ? WAITING_FOR_IMPORT : compactDueWords(item(), today()))
+    const missedShown = () => missedStillAsks(item())
+    const isPaying = () => markingPaid().has(item().id)
 
     return (
       <div
@@ -647,31 +685,40 @@ export default function BillsRedesign() {
           [styles.recurringRowPaused]: !active(),
         }}
         data-test-id="recurring-row"
-        data-item-id={item.id}
-        onClick={() => setDrawerItemId(item.id)}
+        data-item-id={item().id}
+        onFocusIn={() => {
+          focusedBill = item().id
+        }}
+        onClick={() => {
+          openDrawer(item().id)
+        }}
       >
-        <RecurringIconTile item={item} size="sm" paid={item.paid} />
+        <RecurringIconTile item={item()} size="sm" paid={item().paid} />
 
         <div class={styles.rowCopy}>
           <div class={styles.rowTitleLine}>
             <button
               type="button"
+              ref={(el) => {
+                name = el
+                billNames.set(id, el)
+              }}
               class={styles.rowOpenBtn}
               data-read-only-ok="true"
               data-test-id="recurring-row-name"
               onClick={(e) => {
                 e.stopPropagation()
-                setDrawerItemId(item.id)
+                openDrawer(item().id)
               }}
             >
-              {item.name}
+              {item().name}
             </button>
             <Show
-              when={isLoanPayment(item)}
+              when={isLoanPayment(item())}
               fallback={
                 <span class={styles.kindBadge}>
                   {kind() === 'bill'
-                    ? item.autopay
+                    ? item().autopay
                       ? 'Bill · Autopay'
                       : 'Regular bill'
                     : 'Subscription'}
@@ -686,28 +733,28 @@ export default function BillsRedesign() {
           </div>
           <div class={styles.rowMeta}>
             <Show when={multiProfile()}>
-              <ProfileOwnerBadge profileId={item.profile_id} class={styles.rowOwner} />{' '}
+              <ProfileOwnerBadge profileId={item().profile_id} class={styles.rowOwner} />{' '}
             </Show>
-            {recurringCategoryLabel(item)} · {dueDateLabel(nextDue(item), false)} ·{' '}
-            {frequencyLabel(item.frequency)}
+            {recurringCategoryLabel(item())} · {dueDateLabel(nextDue(item()), false)} ·{' '}
+            {frequencyLabel(item().frequency)}
           </div>
         </div>
 
         <div class={styles.rowAmountCol}>
           <span class={styles.rowAmount} data-test-id="recurring-row-amount">
-            {formatCurrency(item.amount, getLocalCurrency())}
-            <span class={styles.rowFreq}>/{frequencySuffix(item.frequency)}</span>
+            {formatCurrency(item().amount, getLocalCurrency())}
+            <span class={styles.rowFreq}>/{frequencySuffix(item().frequency)}</span>
           </span>
           <span
             class={styles.rowDue}
             classList={{
-              [styles.rowDuePaid]: active() && item.paid,
-              [styles.rowDueSoon]: active() && !item.paid && isSoonest(),
+              [styles.rowDuePaid]: active() && item().paid,
+              [styles.rowDueSoon]: active() && !item().paid && isSoonest(),
             }}
             data-test-id="recurring-row-due"
           >
             <Show when={isYearly()}>
-              {formatCurrency(itemMonthlyEquiv(item), getLocalCurrency())}/mo ·{' '}
+              {formatCurrency(itemMonthlyEquiv(item()), getLocalCurrency())}/mo ·{' '}
             </Show>
             {dueText()}
           </span>
@@ -720,14 +767,14 @@ export default function BillsRedesign() {
           }}
         >
           <Show when={active()} fallback={<span class={styles.kindBadge}>Paused</span>}>
-            <Show when={!item.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
-              <Writable profileId={item.profile_id}>
+            <Show when={!item().paid} fallback={<span class={styles.paidPill}>Paid</span>}>
+              <Writable profileId={item().profile_id}>
                 <button
                   type="button"
                   class={styles.quickPayBtn}
-                  data-test-id={`row-mark-paid-${item.id}`}
+                  data-test-id={`row-mark-paid-${item().id}`}
                   disabled={isPaying()}
-                  onClick={() => void markPaid(item.id)}
+                  onClick={() => void markPaid(item().id)}
                 >
                   {isPaying() ? 'Paying...' : 'Mark paid'}
                 </button>
@@ -751,17 +798,21 @@ export default function BillsRedesign() {
         </span>
 
         <Show when={missedShown()}>
-          <MissedPaymentPrompt bill={item} onChanged={() => void refetchBills()} />
+          <MissedPaymentPrompt bill={item()} onChanged={() => void refetchBills()} />
         </Show>
-        <Show when={payeeWordsOff(item)}>
-          <PayeeWordsOff bill={item} onChanged={() => void refetchBills()} />
+        <Show when={payeeWordsOff(item())}>
+          <PayeeWordsOff bill={item()} onChanged={() => void refetchBills()} />
         </Show>
       </div>
     )
   }
 
   return (
-    <div class={`${shell.page} ${styles.billsPage}`} data-test-id="page-bills">
+    <div
+      class={`${shell.page} ${styles.billsPage}`}
+      data-test-id="page-bills"
+      onFocusIn={onFocusElsewhere}
+    >
       <header
         ref={headerRef}
         class={`${shell.pageHeader} ${styles.billsHeader}`}
@@ -1071,7 +1122,7 @@ export default function BillsRedesign() {
                           model={orbitModel()}
                           lockedClusterId={lockedClusterId()}
                           onLockCluster={handleLockCluster}
-                          onOpenItem={(id) => setDrawerItemId(id)}
+                          onOpenItem={openDrawer}
                           onShowAllInList={() => {
                             scrollToList()
                           }}
@@ -1086,7 +1137,7 @@ export default function BillsRedesign() {
                       soonestItemId={orbitModel().soonestItem?.id ?? null}
                       markingPaid={markingPaid}
                       onMarkPaid={markPaid}
-                      onOpenItem={(id) => setDrawerItemId(id)}
+                      onOpenItem={openDrawer}
                       monthlyPaceTotal={orbitModel().totalMonthly}
                     />
 
@@ -1118,7 +1169,7 @@ export default function BillsRedesign() {
                 soonestItemId={orbitModel().soonestItem?.id ?? null}
                 markingPaid={markingPaid}
                 onMarkPaid={markPaid}
-                onOpenItem={(id) => setDrawerItemId(id)}
+                onOpenItem={openDrawer}
                 monthlyPaceTotal={orbitModel().totalMonthly}
               />
             </Show>
@@ -1136,6 +1187,7 @@ export default function BillsRedesign() {
             item={drawerItem()!}
             showOwner={multiProfile()}
             markingPaid={markingPaid}
+            returnFocusTo={() => billName() ?? tabRefs[billTab()]}
             onClose={() => setDrawerItemId(null)}
             onMarkPaid={markPaid}
             onTogglePause={togglePause}

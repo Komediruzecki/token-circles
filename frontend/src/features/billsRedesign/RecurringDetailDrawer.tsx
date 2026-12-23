@@ -41,6 +41,8 @@ export interface RecurringDetailDrawerProps {
   /** Say whose item it is: the list on the page holds more than one profile's. */
   showOwner?: boolean
   markingPaid: () => Set<number>
+  /** Where focus goes as the drawer shuts when what opened it has been drawn again or has gone. */
+  returnFocusTo: () => HTMLElement | null | undefined
   onClose: () => void
   onMarkPaid: (id: number) => Promise<void>
   onTogglePause: (id: number) => Promise<void>
@@ -132,6 +134,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
               if (alternatives.shown()) alternatives.back()
               else props.onClose()
             },
+            returnTo: () => props.returnFocusTo(),
           })
         }}
         class={styles.sheet}
