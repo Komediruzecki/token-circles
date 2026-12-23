@@ -723,6 +723,24 @@ export function createSettingsState() {
 
   // Apply storage type with optional data migration
   const applyStorageMode = async () => {
+    // Data taken along is restored at the other end, which replaces all that is there: ask first,
+    // as Restore backup does.
+    if (migrateDataEnabled()) {
+      const toAccount = storageMode() === 'self-hosted'
+      const confirmed = await showConfirm(
+        toAccount
+          ? "Every profile there and everything in it is deleted, and this browser's data takes its place."
+          : "Every profile kept here and everything in it is deleted, and your account's data takes its place.",
+        {
+          title: toAccount
+            ? 'Replace everything in your account?'
+            : 'Replace everything in this browser?',
+          confirmText: 'Replace and switch',
+          danger: true,
+        }
+      )
+      if (!confirmed) return
+    }
     setMigrating(true)
     try {
       if (migrateDataEnabled()) {

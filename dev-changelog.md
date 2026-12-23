@@ -1146,6 +1146,12 @@ shown.
   `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
   backup restored, and the data moved to this browser and back.
 
+### Moving data between the browser and the account asks before it replaces
+
+- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/storageFactory.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
+- **Fix** (`features/settings/settingsState.tsx`, `applyStorageMode`): with the switch for taking the data along on, a dialog asks first, "Replace everything in your account?" or "Replace everything in this browser?", and says what is deleted, before anything is read, sent or switched. Cancel leaves the storage mode, the account and the browser as they were. Restore backup asked already.
+- **Test:** `tests/restore-in-account.spec.ts`. No, in both directions, sends no request and keeps an entry another device added to the account meanwhile. Yes replaces it.
+
 ### The browser tests run as the live sites do: the app on one address, the API on another
 
 - **Why.** Every test served both on one address, so a request the app sent to its own page reached

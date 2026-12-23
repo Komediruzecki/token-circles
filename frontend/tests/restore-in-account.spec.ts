@@ -68,15 +68,34 @@ const showsTheRow = async (page: Page) => {
   await expect(page.getByText(ROW).first()).toBeVisible({ timeout: 30_000 })
 }
 
-/** Switches where the data is, taking it along, and waits for the app to come back. */
-async function moveTo(page: Page, where: 'serverless' | 'self-hosted'): Promise<void> {
+/** Picks where the data goes, takes it along and presses the button: the app asks before it moves. */
+async function askToMove(page: Page, where: 'serverless' | 'self-hosted') {
   const card = page.locator('[data-tour="settings-storage"]')
   await card.locator('select').selectOption(where)
   await card.getByRole('switch').click()
-  const back = page.waitForEvent('load')
   await card.getByRole('button', { name: 'Migrate & Switch' }).click()
+  const question = page
+    .getByRole('alertdialog')
+    .or(page.getByRole('dialog'))
+    .filter({
+      hasText:
+        where === 'self-hosted'
+          ? 'Replace everything in your account?'
+          : 'Replace everything in this browser?',
+    })
+  await expect(question).toBeVisible()
+  return question
+}
+
+/** Switches where the data is, taking it along, and waits for the app to come back. */
+async function moveTo(page: Page, where: 'serverless' | 'self-hosted'): Promise<void> {
+  const question = await askToMove(page, where)
+  const back = page.waitForEvent('load')
+  await question.getByTestId('confirm-accept').click()
   await back
 }
+
+const modeOf = (page: Page) => page.evaluate(() => localStorage.getItem('finance_storage_mode'))
 
 test.describe('the account in Settings, Data', () => {
   let account: { email: string; id: number }
@@ -169,5 +188,57 @@ test.describe('the account in Settings, Data', () => {
     expect(await rowsOf(context, after[0].id)).toHaveLength(1)
     await showsTheRow(page)
     expect(await opened(page)).toBe(after[0].id)
+  })
+
+  test('the move asks first in both directions: No changes nothing, Yes replaces what is there', async ({
+    page,
+    context,
+  }) => {
+    await boot(context, account.id, 'self-hosted')
+    await openData(page)
+    await moveTo(page, 'serverless')
+
+    // A row this browser's copy does not have, as another device adds one meanwhile.
+    const [before] = await profilesOf(context)
+    const later = await context.request.post(`${E2E_BASE}/api/transactions`, {
+      headers: { 'Content-Type': 'application/json', 'X-Profile-Id': String(before.id) },
+      data: {
+        description: 'LANTERN REPAIRS 0043',
+        amount: 7.6,
+        type: 'expense',
+        date: new Date().toISOString().slice(0, 10),
+      },
+    })
+    expect(later.ok(), await later.text()).toBeTruthy()
+
+    const moves: string[] = []
+    page.on('request', (r) => {
+      if (/\/api\/(import|export)$/.test(new URL(r.url()).pathname)) moves.push(r.url())
+    })
+    await openData(page)
+    const toAccount = await askToMove(page, 'self-hosted')
+    await expect(toAccount).toContainText("deleted, and this browser's data takes its place")
+    await toAccount.getByTestId('confirm-cancel').click()
+    await expect(toAccount).toBeHidden()
+    expect(await modeOf(page)).toBe('serverless')
+    expect(moves).toEqual([])
+    expect((await profilesOf(context)).map((p) => p.id)).toEqual([before.id])
+    expect(await rowsOf(context, before.id)).toHaveLength(2)
+
+    await page.reload()
+    await openData(page)
+    await moveTo(page, 'self-hosted')
+    const after = await profilesOf(context)
+    expect(after).toHaveLength(1)
+    expect(await rowsOf(context, after[0].id)).toHaveLength(1)
+
+    moves.length = 0
+    await openData(page)
+    const toBrowser = await askToMove(page, 'serverless')
+    await expect(toBrowser).toContainText("deleted, and your account's data takes its place")
+    await toBrowser.getByTestId('confirm-cancel').click()
+    await expect(toBrowser).toBeHidden()
+    expect(await modeOf(page)).toBe('self-hosted')
+    expect(moves).toEqual([])
   })
 })
