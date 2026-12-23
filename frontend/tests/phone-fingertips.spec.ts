@@ -29,6 +29,7 @@ const PAGES = [
 /** The names that do what their whole row does. */
 const ROW_NAMES = [
   'account-name',
+  'accounts-loan-name',
   'cp-row-name',
   'dashboard-upcoming-open',
   'portfolio-row-name',

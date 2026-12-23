@@ -89,11 +89,30 @@ const holdDriftAt = (orbit: Locator, end: 'left' | 'right') =>
   }, end)
 
 /**
+ * Where a divider's label and orbit are once the page has taken its new width, both read in one
+ * frame. Right after a resize the styles are the phone's while the rail's margin still stands: the
+ * app hears of the new width with the next frame, and a box asked for before it is never drawn.
+ */
+const boxesAfterResize = (divider: Locator) =>
+  divider.evaluate(async (d) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const orbit = d.querySelector('div[aria-hidden="true"]:has(> svg)')!
+    await frame()
+    await frame()
+    orbit.scrollIntoView({ block: 'center' })
+    await frame()
+    const boxOf = (el: Element) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x, y, width, height }
+    }
+    return { head: boxOf(d.querySelector('h2')!), box: boxOf(orbit) }
+  })
+
+/**
  * A divider's orbit at 1280, 390, 360 and 320: on its label's row and to its right every time, and
  * either one continuous arc with each dot on it ("arc") or nothing at all, dots included ("none").
  */
 async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]> {
-  const label = divider.locator('h2')
   const orbit = divider.locator('div[aria-hidden="true"]:has(> svg)')
   await orbit.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   // Drawn in as it would be: the divider reveals once it is on screen (a class it adds to itself),
@@ -112,9 +131,7 @@ async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]>
   const drawn: string[] = []
   for (const width of [1280, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    await orbit.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-    const head = (await label.boundingBox())!
-    const box = (await orbit.boundingBox())!
+    const { head, box } = await boxesAfterResize(divider)
     const where = `${width}: label ${JSON.stringify(head)}, orbit ${JSON.stringify(box)}`
     // On the label's row, to its right: never a row of its own.
     const middle = (b: { y: number; height: number }) => b.y + b.height / 2
