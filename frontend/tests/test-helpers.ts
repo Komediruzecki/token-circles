@@ -216,3 +216,29 @@ export async function firstProfileId(ctx: any): Promise<number> {
   expect(fixture, `no "${E2E_PROFILE}" profile — did the setup project run?`).toBeTruthy()
   return fixture.id as number
 }
+
+/**
+ * Load `url` with `active` as the open profile and `selection` as the household (that profile alone
+ * when left out).
+ *
+ * The keys are written from a page of the site that runs no app. The app writes its tab's own
+ * profile back whenever the profile list comes in, which a profile just made sets off: written in
+ * its own page, a hand-made choice is sometimes gone by the time the page loads again.
+ */
+export async function openOnProfile(
+  page: Page,
+  url: string,
+  active: number,
+  selection: number[] = [active]
+): Promise<void> {
+  await page.goto(`${E2E_BASE}/robots.txt`)
+  await page.evaluate(
+    ({ active, selection }) => {
+      localStorage.setItem('currentProfileId', String(active))
+      sessionStorage.removeItem('tc:tab-profile')
+      localStorage.setItem('selectedProfileIds', JSON.stringify(selection))
+    },
+    { active, selection }
+  )
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+}

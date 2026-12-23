@@ -11,7 +11,7 @@
 import { expect, test } from '@playwright/test'
 import { appendFileSync } from 'fs'
 import { E2E_BASE } from '../e2e-constants'
-import { firstProfileId, login } from '../test-helpers'
+import { firstProfileId, login, openOnProfile } from '../test-helpers'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 const VIEWPORTS = [
@@ -429,23 +429,15 @@ test.describe('the cash flow chart', () => {
         await page.goto(`${E2E_BASE}/#analytics`, { waitUntil: 'domcontentloaded' })
         for (const c of CASES) {
           // Storage first, then a load that reads it: several init scripts run in no set order.
-          await page.evaluate(
-            ([a, b, household, t, hash]) => {
-              localStorage.setItem('currentProfileId', String(a))
-              sessionStorage.removeItem('tc:tab-profile')
-              localStorage.setItem('selectedProfileIds', JSON.stringify(household ? [a, b] : [a]))
-              localStorage.setItem('finance-theme', t)
-              window.location.hash = `analytics?${hash}`
-            },
-            [
-              profileA,
-              profileB,
-              Boolean(c.household),
-              theme,
-              c.hash ?? `period=${c.period}`,
-            ] as const
+          await page.evaluate((t) => {
+            localStorage.setItem('finance-theme', t)
+          }, theme)
+          await openOnProfile(
+            page,
+            `${E2E_BASE}/#analytics?${c.hash ?? `period=${c.period}`}`,
+            profileA,
+            c.household ? [profileA, profileB] : [profileA]
           )
-          await page.reload({ waitUntil: 'domcontentloaded' })
           await page.getByTestId('analytics-tab-flow').click()
           const summary = page.getByTestId('analytics-flow-summary')
           if (c.includeExcluded) {

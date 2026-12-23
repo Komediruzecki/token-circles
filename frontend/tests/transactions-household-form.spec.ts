@@ -9,7 +9,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
-import { openFullTransactionForm } from './test-helpers'
+import { openFullTransactionForm, openOnProfile } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 /** A request as the signed-in app makes it, addressed to the profile named. */
@@ -46,16 +46,7 @@ const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b)
 
 /** Tick both profiles, the first one active, and load the Transactions page. */
 async function householdView(page: Page, active: number, other: number): Promise<void> {
-  await page.evaluate(
-    ([a, o]) => {
-      localStorage.setItem('currentProfileId', String(a))
-      sessionStorage.removeItem('tc:tab-profile')
-      localStorage.setItem('selectedProfileIds', JSON.stringify([a, o]))
-    },
-    [active, other]
-  )
-  await page.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
-  await page.reload({ waitUntil: 'domcontentloaded' })
+  await openOnProfile(page, `${E2E_BASE}/#transactions`, active, [active, other])
   await expect(page.getByTestId('page-transactions')).toBeVisible({ timeout: 60_000 })
 }
 

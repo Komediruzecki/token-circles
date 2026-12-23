@@ -21,6 +21,7 @@ import {
   login,
   navigateToRoute,
   openFullTransactionForm,
+  openOnProfile,
 } from './test-helpers'
 import { tabInAnotherCurrency } from './form-errors-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -448,12 +449,7 @@ for (const mode of MODES) {
           name: `zz-cash-${Date.now().toString(36)}`,
         })
       ).id
-      await page.evaluate((id) => {
-        localStorage.setItem('currentProfileId', String(id))
-        sessionStorage.removeItem('tc:tab-profile')
-        localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
-      }, profile)
-      await page.reload({ waitUntil: 'domcontentloaded' })
+      await openOnProfile(page, `${E2E_BASE}/#transactions`, profile)
       await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 30_000 })
       await openFullTransactionForm(page)
       await expect(control(page, 'tx-create-cash-account')).toBeVisible({ timeout: 20_000 })
