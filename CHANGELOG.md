@@ -39,6 +39,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Each tab keeps the profile it shows.** Switching profiles in one tab used to make your other open tabs save to the new profile, while they still named the old one.
+- **Another profile never opens with the last one's figures.** After a switch the old rows and totals stood under the new name until its own were read, and for good when that failed.
+- **An import stays with the profile you started it for.** Switch while it runs, or while Sync reads a sheet, and its rows, its History entry and its budgets still go where they belong.
+- **Adding an entry leaves the page as it was.** The + used to put back amounts you had typed on Emergency Fund, and to close the person you had open on Who owes whom.
 - **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
 - **Amounts look the same in every window.** On a phone or computer set to Croatian or German, quick entry and the subscription catalog wrote 1.234,56 €, and every page €1,234.56.
 - **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%.
