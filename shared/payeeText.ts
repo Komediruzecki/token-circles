@@ -228,10 +228,60 @@ export function billNameWords(name: string): string[] {
     );
 }
 
+/**
+ * Words that say what is paid for, not who is paid, in English and Croatian, as
+ * normalizeMerchantText writes them. Two payees often share one: a "Transport pass" pays no "Xbox
+ * Game Pass", and "Health insurance" no "Contents insurance".
+ */
+const SAYS_WHAT_FOR = new Set(
+  (
+    'apartment auto broadband car cinema city class classes cleaning club contents course dental ' +
+    'electric electricity energy fees fitness flat fuel game games garage gas gym health heating ' +
+    'home house household housing insurance kindergarten lease lessons life loan medical mortgage ' +
+    'music nursery other parking pass pension pet phone power registration rent rental repairs ' +
+    'school security shop sport sports storage store support tax taxes ticket tickets toll ' +
+    'training transit transport travel utilities vehicle video waste water work ' +
+    'automobil clanarina dom garaza gorivo grijanje igre karta karte kredit kuca lizing najam ' +
+    'najamnina odrzavanje osiguranje ostalo plin porez pretplata pricuva prijevoz registracija ' +
+    'rezije skola stan stanarina struja telefon teretana trgovina ulaznica ulaznice voda vozilo ' +
+    'vrtic zdravstveno zivotno'
+  ).split(' ')
+);
+
+/** The same, for words a bank also writes about how a charge was made: they rule no bill out. */
+const SAYS_WHAT_FOR_OR_HOW = new Set(
+  (
+    'bank banka card data digital internet kartica media mobile mobilni mobitel network online ' +
+    'racun service services usluga usluge'
+  ).split(' ')
+);
+
+/** The words of the charge's texts, each once. */
+const chargeWords = (charge: PayeeTexts): Set<string> =>
+  new Set(textsOf(charge).flatMap((text) => normalizeMerchantText(text).split(' ')));
+
 /** Whether the charge's texts hold a word of the bill's name as a whole word. */
 export function namesBillByWords(name: string, charge: PayeeTexts): boolean {
-  const words = new Set(textsOf(charge).flatMap((text) => normalizeMerchantText(text).split(' ')));
+  const words = chargeWords(charge);
   return billNameWords(name).some((word) => words.has(word));
+}
+
+/**
+ * How surely a charge's texts name the bill, where they share a word of its name:
+ * - `payee`: a word that names who is paid ("netflix"), or the whole name, and nothing against it;
+ * - `partly`: only words for what is paid for ("insurance"), and not all of the name's;
+ * - `other`: only such words, and the texts say something else is paid for ("Health insurance" for
+ *   "Contents insurance").
+ */
+export function nameSureness(name: string, charge: PayeeTexts): 'payee' | 'partly' | 'other' {
+  const words = chargeWords(charge);
+  const named = billNameWords(name);
+  const shared = named.filter((word) => words.has(word));
+  if (shared.some((word) => !SAYS_WHAT_FOR.has(word) && !SAYS_WHAT_FOR_OR_HOW.has(word))) {
+    return 'payee';
+  }
+  if ([...words].some((word) => SAYS_WHAT_FOR.has(word) && !named.includes(word))) return 'other';
+  return shared.length === named.length ? 'payee' : 'partly';
 }
 
 /**

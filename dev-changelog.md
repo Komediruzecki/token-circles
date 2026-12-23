@@ -426,6 +426,27 @@ shown.
   building the three profiles for each of the 1,104 days until the end of 2029: 216 had the row, none
   has now.
 
+### Payments to check: an everyday word is no payee
+
+- A bill without payee words finds a charge by any one word of its name. At the bill's amount that is
+  good evidence. At another amount it asked "Is this your Xbox Game Pass payment? €1,078.00 instead of
+  €14.99" about a transport pass, and "Contents insurance" about health insurance. The three example
+  profiles, built for each of 400 days, asked something like it on 653 of 1,200.
+- `shared/payeeText.ts` now holds the words that say what is paid for rather than who is paid, in
+  English and Croatian, and `nameSureness` says how surely a charge names a bill. `billMatcher.ts`
+  (`mayBeTheBills`) asks about another amount when the bill's payee words found the charge, or it
+  names the payee ("NETFLIX.COM" for Netflix Premium) or the whole bill ("IRONLEAF GYM" for Gym). When
+  they share only a part ("EXAMPLE OSIGURANJE" for Auto osiguranje), the amount must be within a fifth
+  of the bill's or its range. A charge that says something else is paid for ("Health insurance" for
+  Contents insurance, "RENT A CAR" for Rent) is not asked about.
+- Links are what they were: a charge that fits by amount, account and date still pays the bill on one
+  shared word.
+- Example data: a month's insurance row is "Other insurance" from the 1st while the insurance bill is
+  still to come (`exampleSeed.ts`). It had the bill's own name until the bill's day.
+- Tests: `billMatcher.test.ts` ("at another amount") and `exampleSeedQuestions.test.ts`, which builds
+  the example for 118 days around two month ends and a new year and finds no question. The same 400
+  days now give none.
+
 ### Free alternatives to a subscription
 
 - **The index** (`shared/freeAlternatives.json`, read by `shared/freeAlternatives.ts`): 44 entries, 99
