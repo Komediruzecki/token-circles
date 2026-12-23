@@ -18,7 +18,7 @@ import {
   Show,
 } from 'solid-js'
 import { coveredDate } from '../../../../shared/billSchedule'
-import { formatDate } from '../../../../shared/dateFormat'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { Writable } from '../../components/WriteGate'
 import { apiHouseholdGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -89,21 +89,6 @@ export interface RecurringCalendarProps {
   onOpenItem: (id: number) => void
   monthlyPaceTotal: number
 }
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const
 
 function stepYearMonth(
   year: number,
@@ -177,10 +162,10 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
     const data = cal()
     if (data?.monthLabel) return data.monthLabel
     const { year, month } = focusYm()
-    return `${MONTH_NAMES[month - 1] ?? ''} ${year}`
+    return formatDate(new Date(year, month - 1, 1), 'monthLong')
   })
 
-  const monthShort = createMemo(() => MONTH_NAMES[focusYm().month - 1] ?? '')
+  const monthShort = createMemo(() => monthName(focusYm().month, 'long'))
 
   const daysArray = createMemo(() => {
     const data = cal()

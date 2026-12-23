@@ -7,18 +7,11 @@
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { formatDate, monthNames } from '../../../shared/dateFormat'
 import { setOrbitOpen, usePeriod } from '../core/periodStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
-import {
-  isoDate,
-  MONTH_NAMES,
-  MONTH_NAMES_SHORT,
-  monthPeriod,
-  periodPills,
-  yearPeriod,
-  yearPill,
-} from '../utils/period'
+import { isoDate, monthPeriod, periodPills, yearPeriod, yearPill } from '../utils/period'
 import { weekdayColumn, weekdayNames } from '../utils/weekStart'
 import styles from './PeriodOrbit.module.css'
 import type { Period } from '../utils/period'
@@ -267,7 +260,7 @@ export default function PeriodOrbit(props: Props) {
                 />
               </svg>
 
-              <For each={MONTH_NAMES_SHORT}>
+              <For each={monthNames()}>
                 {(name, i) => {
                   const p = ringPos(i())
                   return (
@@ -279,7 +272,7 @@ export default function PeriodOrbit(props: Props) {
                         [styles.monthFocus]: focusMonth() === i(),
                       }}
                       style={{ left: `${p.left}px`, top: `${p.top}px` }}
-                      title={`${MONTH_NAMES[i()]} ${workYear()}`}
+                      title={formatDate(new Date(workYear(), i(), 1), 'monthLong')}
                       onClick={() => {
                         applyMonth(i())
                       }}
@@ -353,7 +346,7 @@ export default function PeriodOrbit(props: Props) {
                   {(mv, idx) => (
                     <div class={styles.cal} classList={{ [styles.calSecond]: idx() === 1 }}>
                       <div class={styles.calMonthLabel}>
-                        {MONTH_NAMES[mv.m]} {mv.y}
+                        {formatDate(new Date(mv.y, mv.m, 1), 'monthLong')}
                       </div>
                       <div class={styles.calDow}>
                         <For each={weekdayNames().map((name) => name.charAt(0))}>

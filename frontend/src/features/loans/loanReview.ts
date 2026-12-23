@@ -7,7 +7,7 @@
  * Amounts are the page's money; dates are calendar days, never read through a clock.
  */
 import { addCalendarMonths, dayNumber } from '../../../../shared/calendarMonths'
-import { formatDate, formatMoment } from '../../../../shared/dateFormat'
+import { formatDate, formatMoment, monthName } from '../../../../shared/dateFormat'
 import type {
   LinkedPayment,
   LoanHistoryProposal,
@@ -39,7 +39,7 @@ const month = (date: string) => formatDate(date, 'month')
 /** "Jun 2024–Jan 2026", or "Jul–Oct 2025" within one year: a range, so the line fits a phone. */
 const span = (from: string, to: string) =>
   from.slice(0, 4) === to.slice(0, 4)
-    ? `${formatDate(from, 'month').slice(0, -5)}–${month(to)}`
+    ? `${monthName(from)}–${month(to)}`
     : `${month(from)}–${month(to)}`
 const cents = (amount: number) => Math.round(amount * 100)
 const distinct = (links: readonly ProposedLink[]) => [

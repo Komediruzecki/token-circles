@@ -2,7 +2,7 @@
  * Settings, PDF reports: moved out of features/Settings.tsx as it was (no change in behaviour).
  */
 import { createSignal, For } from 'solid-js'
-import { MONTHS_LONG } from '../../../../shared/dateFormat'
+import { monthName } from '../../../../shared/dateFormat'
 import { toast } from '../../core/api.js'
 import { apiFetch } from '../../core/apiFetch'
 import { profileReadScope, profileRequestHeaders } from '../../core/apiProfileScope'
@@ -161,7 +161,7 @@ export function Reports() {
           >
             <option value="0">All Months (Full Year)</option>
             {Array.from({ length: 12 }, (_, i) => (
-              <option value={i + 1}>{MONTHS_LONG[i]}</option>
+              <option value={i + 1}>{monthName(i + 1, 'long')}</option>
             ))}
           </select>
         </div>

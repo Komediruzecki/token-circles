@@ -30,6 +30,7 @@ import {
   Switch,
 } from 'solid-js'
 import { waitingAtCheckLine, willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { getLocalCurrency } from '../../core/api'
 import { listAdapters } from '../../core/bankImport'
 import { IMPORT_ACCOUNT_TYPES } from '../../features/import/accountTypeChoices'
@@ -127,11 +128,9 @@ export function listed(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
-const NUMBER = new Intl.NumberFormat('en-GB')
-
 /** "1 transaction", "1,234 transactions". */
 export function counted(n: number, one: string, many = `${one}s`): string {
-  return `${NUMBER.format(n)} ${n === 1 ? one : many}`
+  return `${formatNumber(n)} ${n === 1 ? one : many}`
 }
 
 /** "14 Apr to 1 Jul" this year, "28 Dec 2025 to 3 Jan 2026" across years; ISO dates in. */

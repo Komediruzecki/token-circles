@@ -9,6 +9,7 @@ import { normalizedTransactionAmountSql } from '../transaction-amount';
 import * as db from '../db';
 import { localMonth, localToday } from '../local-date';
 import { daysInMonth } from '../../../shared/calendarMonths';
+import { formatAmount } from '../../../shared/i18n/format';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -92,8 +93,7 @@ function sanitizeInput(input: unknown): string {
 }
 
 // Number formatting + a PDF Response wrapper, shared by the PDF endpoints below.
-const money = (n: number) =>
-  (n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n: number) => formatAmount(n || 0);
 function pdfResponse(bytes: Uint8Array, filename: string): Response {
   return new Response(bytes, {
     headers: {

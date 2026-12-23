@@ -1,8 +1,9 @@
 import { createMemo, For, onCleanup, Show } from 'solid-js'
+import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import NumberField from '../../../components/NumberField'
-import { CURRENCY_OPTIONS, currencySymbol } from '../../../core/currencies'
+import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import wiw from '../../whereItWent/WhereItWent.module.css'
 import { agedMetalHex } from '../ageing'
 import { pourStepsForCurrency } from '../goods'
@@ -169,7 +170,7 @@ export function JarBuilder(props: {
                     props.store.pourIntoLayerById('single', steps()[0], false, props.reducedMotion)
                   }}
                 >
-                  +{steps()[0].toLocaleString('en-US')}
+                  +{formatNumber(steps()[0])}
                 </button>
                 <button
                   type="button"
@@ -179,7 +180,7 @@ export function JarBuilder(props: {
                     props.store.pourIntoLayerById('single', steps()[1], true, props.reducedMotion)
                   }}
                 >
-                  +{steps()[1].toLocaleString('en-US')}
+                  +{formatNumber(steps()[1])}
                 </button>
               </div>
             </div>
@@ -281,7 +282,7 @@ export function JarBuilder(props: {
                 )
               }}
             >
-              +{steps()[0].toLocaleString('en-US')}
+              +{formatNumber(steps()[0])}
             </button>
             <button
               type="button"
@@ -296,7 +297,7 @@ export function JarBuilder(props: {
                 )
               }}
             >
-              +{steps()[1].toLocaleString('en-US')}
+              +{formatNumber(steps()[1])}
             </button>
             <Show when={inp().layers.length < MAX_JAR_LAYERS}>
               <button

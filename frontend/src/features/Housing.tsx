@@ -27,7 +27,7 @@
  * Manages housing-related expenses and property information
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { formatDate, MONTHS_LONG } from '../../../shared/dateFormat'
+import { formatDate, monthName } from '../../../shared/dateFormat'
 import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure } from '../components/Figure'
@@ -545,7 +545,7 @@ export default function HousingForm() {
                           value={String(i + 1)}
                           selected={housingForm.values.due_month === String(i + 1)}
                         >
-                          {MONTHS_LONG[i]}
+                          {monthName(i + 1, 'long')}
                         </option>
                       ))}
                     </select>

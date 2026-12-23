@@ -27,6 +27,7 @@ import {
   onMount,
   Show,
 } from 'solid-js'
+import { formatMoney } from '../../../shared/i18n/format'
 import { apiDelete, apiHouseholdGet, errorStatus, getLocalCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
@@ -95,12 +96,7 @@ export default function Loans() {
   )
   const formats = createMemo(() => formatsFor(currency()))
   const axisMoney = (amount: number) =>
-    new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency(),
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    }).format(amount)
+    formatMoney(amount, currency(), { notation: 'compact', maximumFractionDigits: 1 })
 
   let listToken = 0
   const loadLoans = async () => {

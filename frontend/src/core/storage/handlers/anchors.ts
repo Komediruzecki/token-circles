@@ -21,6 +21,7 @@ import {
   planAnchorSave,
   planOpening,
 } from '../../../../../shared/balanceAnchors'
+import { compareText } from '../../../../../shared/i18n/format'
 import { ANCHORS_STORE, localComputedBalance, localEffects } from '../anchorStore'
 import { getDB } from '../idb'
 import { adapter, json, refuse } from './helpers'
@@ -353,7 +354,7 @@ export async function balanceChecks(): Promise<Response> {
   const tx = db.transaction(STORES, 'readonly') as unknown as Stores
   const accounts = (
     (await tx.objectStore('accounts').index('by_profile').getAll(pid)) as Row[]
-  ).sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  ).sort((a, b) => compareText(String(a.name), String(b.name)))
   const checks: Array<AnchorView & { account_name: string }> = []
   for (const account of accounts) {
     const { anchors, effects } = await ledgerIn(tx, account)

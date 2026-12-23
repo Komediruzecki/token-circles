@@ -10,6 +10,7 @@
  * (flow-meridian-phone.spec.ts). Five rows fit, and the footer counts the rest.
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { compareText } from '../../../../shared/i18n/format'
 import styles from './CounterpartiesRedesign.module.css'
 import { fmtCompactSigned, fmtExact } from './counterpartyData'
 import type { CounterpartyEntity } from './counterpartyData'
@@ -47,7 +48,7 @@ export default function FlowMeridian(props: FlowMeridianProps) {
   const plotted = createMemo(() =>
     [...props.rows]
       .filter((r) => Math.abs(r.net) >= 0.01)
-      .sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name))
+      .sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || compareText(a.name, b.name))
       .slice(0, phone() ? PHONE_ROWS : MAX_ROWS)
   )
 

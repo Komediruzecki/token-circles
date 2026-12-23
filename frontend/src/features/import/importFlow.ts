@@ -13,6 +13,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
 import { plannerRulesOf } from '../../../../shared/bankImport/rulesSpec'
 import { classifyCategory } from '../../../../shared/categoryClassifier'
+import { compareText } from '../../../../shared/i18n/format'
 import {
   accountValues,
   categoryValues,
@@ -2308,7 +2309,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const list = await importCategoryList()
       setKnownCategories(list)
       const names = list.map((c) => c.name).filter(Boolean)
-      setBankCategories([...new Set<string>(names)].sort((a, b) => a.localeCompare(b)))
+      setBankCategories([...new Set<string>(names)].sort(compareText))
     } catch {
       // Combobox simply offers no suggestions
     }

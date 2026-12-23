@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { formatNumber } from '../../../shared/i18n/format'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { activeProfileId } from '../core/apiProfileScope'
@@ -23,7 +24,7 @@ function profileDetails(p: ExampleResetProfile): string {
   const made = p.created_at ? new Date(p.created_at) : null
   const day =
     made && Number.isFinite(made.getTime()) ? `made ${formatDate(made)}` : 'date not recorded'
-  const count = `${p.transaction_count.toLocaleString('en-GB')} ${
+  const count = `${formatNumber(p.transaction_count)} ${
     p.transaction_count === 1 ? 'transaction' : 'transactions'
   }`
   return `${p.name}, ${day}, ${count}`

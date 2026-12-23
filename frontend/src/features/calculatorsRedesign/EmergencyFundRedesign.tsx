@@ -10,6 +10,7 @@
  *   and a single flat 3-row Coverage tiers card (3, 6, and 12 months of monthly expenses).
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { currencySymbol } from '../../../../shared/i18n/format'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -25,7 +26,6 @@ import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
-import { currencySymbol } from '../../core/currencies'
 import { entityVersion } from '../../core/dataVersions'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
@@ -66,7 +66,7 @@ const DEFAULT_TARGET_MONTHS = 6
 export default function EmergencyFundRedesign() {
   const state = useAppState()
   const currency = useBaseCurrency('emergency')
-  const currPrefix = () => currencySymbol(currency(), 'en-US')
+  const currPrefix = () => currencySymbol(currency())
 
   let headerRef: HTMLElement | undefined
   let kpiRef: HTMLDivElement | undefined

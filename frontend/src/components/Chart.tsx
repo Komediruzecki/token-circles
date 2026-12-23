@@ -3,6 +3,7 @@
  * Wrapper for Chart.js integration with SolidJS
  */
 import { createEffect, createSignal, ErrorBoundary, onCleanup } from 'solid-js'
+import { intlTag, language } from '../../../shared/i18n/languages'
 import { createLongPressController } from '../utils/useTraceTrigger'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
 import { setChartFontForGate } from './chartFontDefaults'
@@ -90,6 +91,8 @@ export default function Chart(props: ChartProps) {
     const onReady = props.onReady
     const onElementClick = props.onElementClick
     const reduced = reducedMotion()
+    // Chart.js writes its numbers as the device does unless it is told.
+    const locale = intlTag(language())
 
     let cancelled = false
 
@@ -105,6 +108,7 @@ export default function Chart(props: ChartProps) {
           {
             responsive: true,
             maintainAspectRatio: false,
+            locale,
             ...chartOptions,
             onClick:
               onElementClick || callerOnClick

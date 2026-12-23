@@ -11,8 +11,8 @@
  * the rows arrive already in the base currency (or, for a row with no conversion, in its own), and
  * the page formats every figure with the base currency. Nothing here reads or converts a currency.
  */
+import { formatDate, monthNames } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
-import { MONTH_NAMES_SHORT } from '../../utils/period'
 import type { HeatDay } from '../../components/charts'
 
 export interface MonthlyStatsRow {
@@ -93,7 +93,7 @@ export function analyticsQuerySuffix(includeExcluded: boolean, tagId: number | n
 export function buildYearMonths(
   rows: readonly MonthlyStatsRow[],
   year: number,
-  labels: readonly string[] = MONTH_NAMES_SHORT
+  labels: readonly string[] = monthNames()
 ): YearMonthPoint[] {
   const byYm = new Map<string, MonthlyStatsRow>()
   for (const r of rows) byYm.set(r.month.slice(0, 7), r)
@@ -257,7 +257,7 @@ export interface DayWindow {
 export function buildWindowMonths(
   rows: readonly MonthlyStatsRow[],
   window: DayWindow,
-  labels: readonly string[] = MONTH_NAMES_SHORT
+  labels: readonly string[] = monthNames()
 ): YearMonthPoint[] {
   const byYm = new Map<string, MonthlyStatsRow>()
   for (const r of rows) byYm.set(r.month.slice(0, 7), r)
@@ -269,7 +269,7 @@ export function buildWindowMonths(
     return {
       index,
       label,
-      title: `${label} ${ym.slice(0, 4)}`,
+      title: formatDate(ym, 'month'),
       ym,
       income,
       expense,

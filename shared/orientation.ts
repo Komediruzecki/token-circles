@@ -10,6 +10,7 @@
  */
 import { SUBSCRIPTION_SCAN_HASH } from './billsRoute';
 import { addCalendarMonths } from './calendarMonths';
+import { monthName as nameOfMonth } from './dateFormat';
 import { FIRST_CUSHION_MONTHS } from './guidance/circles';
 import { BANK_IMPORT_HASH } from './importRoute';
 import { A_MONTH_COUNTS, monthsTrackedOfAYear, YEAR_ON_FILE_MONTHS } from './trackedMonths';
@@ -80,25 +81,8 @@ export const NEXT_STEPS_SHOWN = 3;
 /** A month of cushion in days, as the cushion step counts them. */
 export const DAYS_IN_A_MONTH = 30;
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/** 'September' for '2026-09'. English, and the same in every runtime and time zone. */
-export function monthName(month: string): string {
-  return MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month;
-}
+/** 'September' for '2026-09', the same in every runtime and time zone. */
+export const monthName = (month: string): string => nameOfMonth(month, 'long');
 
 /** The last full month before `today` (YYYY-MM-DD), as 'YYYY-MM'. */
 export function lastFullMonth(today: string): string {

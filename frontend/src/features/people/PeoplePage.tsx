@@ -35,6 +35,7 @@ import {
   untrack,
 } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { compareText } from '../../../../shared/i18n/format'
 import {
   formatPersonBalancePhrase,
   loanCategoryDefaults,
@@ -391,7 +392,7 @@ export default function PeoplePage() {
   const spendingCategories = createMemo(() =>
     categories()
       .filter((c) => c.type === 'expense' && !c.holds_loans)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => compareText(a.name, b.name))
   )
 
   const otherPeople = (personId: number) =>

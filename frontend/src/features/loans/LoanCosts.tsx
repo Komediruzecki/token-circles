@@ -54,8 +54,7 @@ interface Props {
 const day = (date: string): string => (calendarDay(date) ? formatDate(date) : '–')
 
 /** "8 Jan": the day of the year a policy renews. */
-const dayOfYear = (date: string): string =>
-  calendarDay(date) ? formatDate(date).replace(/ \d{4}$/, '') : '–'
+const dayOfYear = (date: string): string => (calendarDay(date) ? formatDate(date, 'dayMonth') : '–')
 
 function RemoveIcon() {
   return (

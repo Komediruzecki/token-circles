@@ -14,6 +14,7 @@
  */
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { formatNumber } from '../../../shared/i18n/format'
 import {
   describeTagRuleCriteria,
   EMPTY_TAG_RULE_CRITERIA,
@@ -1243,8 +1244,8 @@ export default function Tags() {
                           </strong>
                           <Show when={result().truncated}>
                             <span class={styles.warning}>
-                              Only the most recent {result().scanned.toLocaleString('en-US')}{' '}
-                              transactions were scanned.
+                              Only the most recent {formatNumber(result().scanned)} transactions
+                              were scanned.
                             </span>
                           </Show>
 

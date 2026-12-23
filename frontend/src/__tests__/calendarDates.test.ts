@@ -143,6 +143,18 @@ const INSTANTS: Exemption[] = [
 
 const UTC_CARRIERS: Exemption[] = [
   {
+    file: 'shared/dateFormat.ts',
+    rule: 'utc-fields',
+    line: 'format.format(new Date(0).setUTCFullYear(day.year, day.month - 1, day.day))',
+    why: 'a calendar day carried to Intl in UTC, for a format that writes in UTC: the same y/m/d in and out',
+  },
+  {
+    file: 'shared/dateFormat.ts',
+    rule: 'month-setter',
+    line: 'format.format(new Date(0).setUTCFullYear(day.year, day.month - 1, day.day))',
+    why: 'sets year, month and day of a day that exists (calendarDay) at once, so nothing overflows',
+  },
+  {
     file: 'shared/calendarDate.ts',
     rule: 'month-setter',
     line: 'wall.setUTCFullYear(parts.year!, parts.month! - 1, parts.day!);',

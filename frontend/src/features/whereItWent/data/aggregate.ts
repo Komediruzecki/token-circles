@@ -1,6 +1,7 @@
 import { countedInTotals } from '../../../../../shared/dataScope'
 import { flowsOf } from '../../../../../shared/guidance/flows'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../../../shared/guidance/kinds'
+import { compareText } from '../../../../../shared/i18n/format'
 import { isEstimatedBaseValue, txBaseValue } from '../../../core/currency'
 import { formatYearRange } from '../copy'
 import { GROUP_OF_KIND, GROUP_TEMPLATES } from '../groups'
@@ -233,7 +234,7 @@ export function aggregateProfileEntries(
 
   const lead: Per = selection.lead ?? 'month'
   const sortedCats = [...catSums.values()].sort(
-    (a, b) => b.money[lead] - a.money[lead] || a.cat.name.localeCompare(b.cat.name)
+    (a, b) => b.money[lead] - a.money[lead] || compareText(a.cat.name, b.cat.name)
   )
   const topCats = sortedCats.slice(0, 8)
   const tailMoney: Money = { ...uncatMoney }

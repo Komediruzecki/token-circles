@@ -7,7 +7,7 @@ import { billsByCategory } from '../../../../shared/billsDue'
 import { forecastSpending } from '../../../../shared/budgetForecast'
 import { daysInMonth } from '../../../../shared/calendarMonths'
 import { countedInTotals } from '../../../../shared/dataScope'
-import { dayOfMoment, formatDate } from '../../../../shared/dateFormat'
+import { dayOfMoment, formatDate, monthName } from '../../../../shared/dateFormat'
 import { isTrackedMonth, TRACKED_MONTH_MIN_TRANSACTIONS } from '../../../../shared/trackedMonths'
 import { budgetsForMonth } from './budgets'
 import { bucketByMonth, sumTypes } from './evaluate'
@@ -128,7 +128,7 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
   const bills = billsByCategory(input.bills, input.today)
   const whole = wholeOf(input)
   const left = days - day
-  const monthIs = formatDate(month, 'monthLong').split(' ')[0]
+  const monthIs = monthName(month, 'long')
   const toGo =
     left === 0
       ? `The last day of ${monthIs}.`

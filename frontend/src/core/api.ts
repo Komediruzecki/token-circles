@@ -3,6 +3,7 @@
  */
 
 import { readClearedKinds } from '../../../shared/accessCleared'
+import { formatMoney } from '../../../shared/i18n/format'
 import { allowedReceiptType, RECEIPT_DOWNLOAD_TYPE } from '../../../shared/receiptFiles'
 import { transactionPageParams } from '../../../shared/transactionPageRequest'
 import { ApiError, apiErrorFrom, isAnswerLost, lostAnswer } from './apiError'
@@ -1625,7 +1626,7 @@ export const formatCurrency = (
   // What rounds to no cents is "€0.00", never "-€0.00": Intl keeps the sign of a negative that
   // rounds to zero, and of -0 (review M6, an account whose entries net to nothing).
   const cents = Math.abs(amount) < 0.005 ? 0 : amount
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents)
+  return formatMoney(cents, currency)
 }
 
 /**
@@ -1639,12 +1640,7 @@ export const formatWholeCurrency = (
 ): string => {
   // Intl rounds half away from zero, so under half either way is zero, and -0 is too.
   const whole = Math.abs(amount) < 0.5 ? 0 : amount
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(whole)
+  return formatMoney(whole, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
 }
 
 /**

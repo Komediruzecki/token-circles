@@ -6,6 +6,7 @@
  * `?include_excluded=1` (or `true`) temporarily includes them in a view without modifying the
  * category settings.
  */
+import { compareText } from './i18n/format';
 
 export interface ExcludedCategorySummary {
   id: number;
@@ -143,7 +144,7 @@ export function buildDataScopeSummary(
         count,
       };
     })
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    .sort((a, b) => b.total - a.total || compareText(a.name, b.name));
 
   return {
     includeExcluded,

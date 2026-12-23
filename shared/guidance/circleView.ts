@@ -6,7 +6,7 @@
  * use the person's own numbers only, rounded as the ledger rounds them (ledger.ts): a check not
  * met never reads as met.
  */
-import { monthName } from '../orientation';
+import { formatDate } from '../dateFormat';
 import { targetFromSpend } from '../retirement';
 import { A_MONTH_COUNTS } from '../trackedMonths';
 import {
@@ -89,7 +89,7 @@ export function checksLine(place: CirclePlace): string {
 }
 
 /** "August 2026" for "2026-08". */
-const monthYear = (month: string): string => `${monthName(month)} ${month.slice(0, 4)}`;
+const monthYear = (month: string): string => formatDate(month, 'monthLong');
 
 /** How a free-money answer reads back, in the words of its chip. */
 function freeMoneyAnswerText(region: string, answer: FreeMoneyAnswer): string | null {

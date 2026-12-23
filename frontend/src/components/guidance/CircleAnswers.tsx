@@ -18,6 +18,7 @@ import {
   YEARLY_BILLS_OPTIONS,
   YEARLY_BILLS_QUESTION,
 } from '../../../../shared/guidance/questions'
+import { formatList } from '../../../../shared/i18n/format'
 import { circleHash } from '../../core/progressRoute'
 import InfoTip from '../InfoTip'
 import { AnswerChips, EnoughAmount, SavedElsewhereQuestion } from './CircleQuestions'
@@ -109,8 +110,6 @@ function Answered(props: {
   )
 }
 
-const listed = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' })
-
 export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
   const a = () => props.answers
   const savedElsewhereId = `circle-answer-saved-elsewhere-${createUniqueId()}`
@@ -132,7 +131,7 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
       const name = known.get(id)
       return name ? [name] : []
     })
-    return names.length === 0 ? 'None of it.' : `${listed.format(names)}.`
+    return names.length === 0 ? 'None of it.' : `${formatList(names)}.`
   }
   // A stored carriesCardBalance is not listed: the card question is no longer asked (16 Nov 2026).
   const any = () =>

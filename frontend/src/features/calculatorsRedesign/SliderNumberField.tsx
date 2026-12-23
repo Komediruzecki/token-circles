@@ -1,4 +1,5 @@
 import { Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import ScaleRange from '../../components/ScaleRange'
 import { readField } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
@@ -51,7 +52,7 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
 
   /** The value as the field shows it, read aloud with its sign: "€12,000", "7.5%", "10 yrs". */
   const valueText = (value: number) => {
-    const shown = Number.isFinite(value) ? Math.abs(value).toLocaleString('en-US') : ''
+    const shown = Number.isFinite(value) ? formatNumber(Math.abs(value)) : ''
     const suffix = props.suffix ? (props.suffix === '%' ? '%' : ` ${props.suffix}`) : ''
     return `${value < 0 ? '-' : ''}${props.prefix ?? ''}${shown}${suffix}`
   }

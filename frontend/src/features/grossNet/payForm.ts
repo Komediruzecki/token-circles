@@ -2,10 +2,11 @@
  * What the gross to net page asks, what it keeps on this device, and what follows from the year.
  * The sums are shared/pay/. Money is whole cents throughout.
  */
+import { formatInField } from '../../../../shared/i18n/format'
 import { grossForNet, payMonth } from '../../../../shared/pay/engine'
 import { HR_PAY_YEARS, hrPayRules, pensionCap } from '../../../../shared/pay/hr'
 import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
-import { formatCurrency } from '../../core/api'
+import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { readAmount } from '../../core/typedNumber'
 import { DEFAULT_ADVANCED, isCount, MAX_AMOUNT, personOf, readAdvanced } from './payAdvanced'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
@@ -51,16 +52,15 @@ export function parseAmount(text: string): Cents | null {
 /** The amount as the field shows it once it is left: "3,500", "3,500.50". */
 export function shownAmount(cents: Cents | null): string {
   if (!cents) return ''
-  return (cents / 100).toLocaleString('en-US', {
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-  })
+  return formatInField(cents / 100, { minimumFractionDigits: cents % 100 === 0 ? 0 : 2 })
 }
 
 /** Euro always, whatever currency the app is set to: this is Croatian pay. */
 export const euro = (cents: Cents): string => formatCurrency(cents / 100, 'EUR')
 
 /** An amount of the law's: "€1,050", its cents only when it has some. */
-export const roundEuro = (cents: Cents): string => euro(cents).replace(/\.00$/, '')
+export const roundEuro = (cents: Cents): string =>
+  Math.round(cents) % 100 === 0 ? formatWholeCurrency(cents / 100, 'EUR') : euro(cents)
 
 /** The settings this device kept for a profile, each checked by itself: one spoiled value loses only itself. */
 export function readSettings(owner: string): PaySettings {

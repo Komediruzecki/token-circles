@@ -6,6 +6,7 @@
  * labels, lives here so it can be tested without rendering the page. No Solid, no API, no DOM:
  * RetirementRedesign.tsx wraps each of these in a createMemo and passes the local currency in.
  */
+import { formatMoney as writeMoney, shortSymbol } from '../../../../shared/i18n/format'
 import { projectRetirement } from '../../../../shared/retirement'
 import {
   effectiveReturnPct,
@@ -26,7 +27,7 @@ import type { RetirementSettings } from '../../../../shared/retirementSettings'
  */
 export function formatMoney(amount: number, currency: string): string {
   const cents = Math.abs(amount) < 0.005 ? 0 : amount
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents)
+  return writeMoney(cents, currency)
 }
 
 /** Whole units with the cents dropped: "€12,000", "-€12,000". */
@@ -34,14 +35,9 @@ export function wholeMoney(amount: number, currency: string): string {
   return formatMoney(Math.round(amount), currency).replace(/[.,]00(?=\D*$)/, '')
 }
 
-/** The currency's sign as Intl writes it ("€", "$", "CHF"), or the code when it has none. */
-export function currencySymbol(currency: string): string {
-  return formatMoney(0, currency).replace(/[\d.,\s-]/g, '') || currency
-}
-
 /** Short form for chart labels: "€950", "€12k", "-€12k", "€1.25M". */
 export function compactMoney(amount: number, currency: string): string {
-  const sym = currencySymbol(currency)
+  const sym = shortSymbol(currency)
   const abs = Math.abs(amount)
   const sign = amount < 0 ? '-' : ''
   if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(2)}M`
@@ -51,7 +47,7 @@ export function compactMoney(amount: number, currency: string): string {
 
 /** Y-axis tick label: "€0", "€200k", "€1.5M", "-€50k". */
 export function tickMoney(amount: number, currency: string): string {
-  const sym = currencySymbol(currency)
+  const sym = shortSymbol(currency)
   if (amount === 0) return `${sym}0`
   const abs = Math.abs(amount)
   const sign = amount < 0 ? '-' : ''

@@ -6,6 +6,7 @@
  * step, Connected sources' preview, setup's first import and a bank statement's summary.
  * Framework-free, so it is testable without a reactive root.
  */
+import { formatNumber } from '../../../../shared/i18n/format'
 
 export interface ImportActionInput {
   /** The rows the import inserts, from the send set's dry run. Null until the first answer. */
@@ -37,15 +38,15 @@ export function importAction(input: ImportActionInput): ImportAction {
   const changed = input.changedRows ?? 0
   if (input.newRows > 0) {
     const n = input.newRows
-    const updates = changed > 0 ? `, update ${changed.toLocaleString('en-GB')}` : ''
+    const updates = changed > 0 ? `, update ${formatNumber(changed)}` : ''
     return {
-      label: `Import ${n.toLocaleString('en-GB')} new ${n === 1 ? 'row' : 'rows'}${updates}`,
+      label: `Import ${formatNumber(n)} new ${n === 1 ? 'row' : 'rows'}${updates}`,
       disabled: waits,
     }
   }
   if (changed > 0) {
     return {
-      label: `Update ${changed.toLocaleString('en-GB')} ${changed === 1 ? 'transaction' : 'transactions'}`,
+      label: `Update ${formatNumber(changed)} ${changed === 1 ? 'transaction' : 'transactions'}`,
       disabled: waits,
     }
   }

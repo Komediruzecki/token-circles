@@ -7,6 +7,8 @@
  * nothing the page does not do. Money is in the app's currency; totals in a sentence are whole
  * units, installments keep their cents because they are what gets paid.
  */
+import { formatDate, monthName } from '../../../../shared/dateFormat'
+import { formatMoney } from '../../../../shared/i18n/format'
 import type { ScenarioFacts, TemplateId, WhatIfChoice } from '../../../../shared/loanScenarios'
 import type { ScenarioMode } from './loanRoute'
 import type { LoanTimeline } from './loanTimeline'
@@ -19,48 +21,30 @@ export interface Formats {
   wholeMoney: (amount: number) => string
 }
 
-/** Formats for a currency, as Intl writes it in the app's en-US locale. */
+/** Formats for a currency, in the app's language. */
 export function formatsFor(currency: string): Formats {
-  const cents = new Intl.NumberFormat('en-US', { style: 'currency', currency })
-  const whole = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })
-  return { money: (n) => cents.format(n), wholeMoney: (n) => whole.format(n) }
+  return {
+    money: (n) => formatMoney(n, currency),
+    wholeMoney: (n) =>
+      formatMoney(n, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+  }
 }
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
 
 /** "October 2034" for a YYYY-MM-DD date; "month 106" for a loan whose dates cannot be read. */
 export function monthLong(date: string | null | undefined, month: number): string {
-  const m = date ? /^(\d{4})-(\d{2})/.exec(date) : null
-  return m ? `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : `month ${month}`
+  const m = date ? /^\d{4}-\d{2}/.exec(date) : null
+  return m ? formatDate(m[0], 'monthLong') : `month ${month}`
 }
 
 /** "Oct 2034", or "Month 106" without dates: for a table cell. */
 export function monthShort(date: string | null | undefined, month: number): string {
-  const m = date ? /^(\d{4})-(\d{2})/.exec(date) : null
-  return m ? `${MONTH_NAMES[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : `Month ${month}`
+  const m = date ? /^\d{4}-\d{2}/.exec(date) : null
+  return m ? formatDate(m[0], 'month') : `Month ${month}`
 }
 
 /** "January", for a month of the year from 1 to 12. */
 export function monthOfYearName(month: number): string {
-  return MONTH_NAMES[month - 1] ?? `month ${month}`
+  return monthName(month, 'long') || `month ${month}`
 }
 
 // ── Names ────────────────────────────────────────────────────────────────────

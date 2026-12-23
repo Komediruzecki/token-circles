@@ -1,7 +1,7 @@
 /** Help for tests of anything written in more than one language. Nothing the app ships imports it. */
-import { forgetCatalogs } from './copy';
-import { readLanguageFrom, type AnyLanguage } from './languages';
-import { startTestLanguage } from './testLanguage';
+import { forgetCatalogs } from './copy.ts';
+import { readLanguageFrom, type AnyLanguage } from './languages.ts';
+import { startTestLanguage } from './testLanguage.ts';
 
 startTestLanguage();
 

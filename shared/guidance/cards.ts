@@ -24,6 +24,7 @@ import {
 import { FIRST_CUSHION_MONTHS, FULL_CUSHION_MONTHS, SORTED_SHARE } from './circles';
 import { andList, gapOf, monthsText, shareOf } from './ledger';
 import { percentText, principalLine, savingsTitle, shownRate } from './savingsWords';
+import { formatDate } from '../dateFormat';
 import { DAYS_IN_A_MONTH, monthName } from '../orientation';
 import { basedOnFinishedMonths } from '../trackedMonths';
 import type { Band, BandEntry, MetricId, Reference, RegionId, Strength } from './benchmarks';
@@ -144,7 +145,7 @@ const figureText = (value: number): string => String(Math.round(value * 100) / 1
 const averageText = (value: number): string => value.toFixed(1);
 
 /** "August 2026" for "2026-08-31". */
-const monthYear = (date: string): string => `${monthName(date.slice(0, 7))} ${date.slice(0, 4)}`;
+const monthYear = (date: string): string => formatDate(date.slice(0, 7), 'monthLong');
 
 /** The publisher as a card cites it. */
 const publisherOf = (sourceId: string): string => sourceFor(sourceId)?.publisher ?? '';

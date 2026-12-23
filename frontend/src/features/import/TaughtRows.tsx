@@ -4,6 +4,7 @@
  * while the import stood, what was not remembered, with Try again.
  */
 import { createSignal, Show } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { apiPost } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import pageStyles from '../Import.module.css'
@@ -14,11 +15,10 @@ import type { Taught, TeachBody } from '../../../../shared/rememberedSchema'
 export function taughtNames(entries: readonly { match: string; text: string }[]): string {
   const names = entries.map(({ match, text }) => (match === 'word' ? `“${text}”` : text))
   if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, 2).join(', ')} and ${(names.length - 2).toLocaleString('en-GB')} more`
+  return `${names.slice(0, 2).join(', ')} and ${formatNumber(names.length - 2)} more`
 }
 
-const rowsText = (count: number) =>
-  count === 1 ? '1 row' : `${count.toLocaleString('en-GB')} rows`
+const rowsText = (count: number) => (count === 1 ? '1 row' : `${formatNumber(count)} rows`)
 
 const fromText = (names: readonly string[]) =>
   names.length <= 1

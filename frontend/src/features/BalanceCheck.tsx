@@ -25,7 +25,7 @@
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
-import { dayOfMoment } from '../../../shared/dateFormat'
+import { dayOfMoment, formatDate } from '../../../shared/dateFormat'
 import { toCents } from '../../../shared/money'
 import InfoTip, { InfoTipRow } from '../components/InfoTip'
 import { Writable } from '../components/WriteGate'
@@ -75,7 +75,7 @@ export function periodLabel(period: AnchorView['period']): string {
   // The year once, when both days are in it.
   const start =
     first.slice(0, 4) === period.to.slice(0, 4)
-      ? checkDayLabel(first).replace(/ \d{4}$/, '')
+      ? formatDate(first, 'dayMonth')
       : checkDayLabel(first)
   return `${start} to ${checkDayLabel(period.to)}, ${rows}`
 }

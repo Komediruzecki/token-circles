@@ -9,11 +9,12 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { monthName } from '../../../../shared/dateFormat'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { setSettingsTab } from '../../core/settingsStore'
-import { fromPill, MONTH_NAMES } from '../../utils/period'
+import { fromPill } from '../../utils/period'
 import type { MockInstance } from 'vitest'
 
 const THIS_YEAR = new Date().getFullYear()
@@ -179,7 +180,7 @@ describe('the year a PDF report is made for', () => {
 
 describe('the annual report for this year', () => {
   const month = new Date().getMonth()
-  const soFar = month === 0 ? 'January' : `January to ${MONTH_NAMES[month]}`
+  const soFar = month === 0 ? 'January' : `January to ${monthName(month + 1, 'long')}`
 
   it('says it covers the months so far', async () => {
     setPeriod(fromPill('all'))

@@ -8,6 +8,7 @@
 import { internalTransferGroupIds } from '../../../../shared/crossProfileTransfer'
 import { isExcludedCategory } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
+import { compareText } from '../../../../shared/i18n/format'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
 import { isoDate, localToday, parseLocalDate } from '../../utils/period'
@@ -322,10 +323,10 @@ export function filterTransactionsList(opts: TransactionFilterOptions): Transact
         if (cmp === 0) cmp = a.id - b.id
         break
       case 'description':
-        cmp = (a.description || '').localeCompare(b.description || '')
+        cmp = compareText(a.description || '', b.description || '')
         break
       case 'category':
-        cmp = (a.category_name || '').localeCompare(b.category_name || '')
+        cmp = compareText(a.category_name || '', b.category_name || '')
         break
       case 'amount':
         cmp = Math.abs(txBaseValue(a)) - Math.abs(txBaseValue(b))

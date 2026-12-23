@@ -3,9 +3,9 @@
  * for the Wave-3c redesigned Calculators (Compound Interest, Rent vs. Buy, Emergency Fund).
  */
 import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import { currencySymbol } from '../../../../shared/i18n/format'
 import { formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
-import { currencySymbol } from '../../core/currencies'
 import { usePageActive } from '../../core/pageVisibility'
 import { readNumber, writeAmount, writeQuantity } from '../../core/typedNumber'
 import type { Accessor } from 'solid-js'
@@ -23,7 +23,7 @@ export function writeField(value: number, kind: NumberKind): string {
 }
 
 export function currencyPrefix(currency: string): string {
-  const sym = currencySymbol(currency, 'en-US')
+  const sym = currencySymbol(currency)
   return /^[A-Z]{2,}$/.test(sym) ? `${sym} ` : sym
 }
 

@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { daysInMonth } from '../../../../shared/calendarMonths'
-import { formatDate } from '../../core/api'
-import { isoDate, localToday, MONTH_NAMES_SHORT } from '../../utils/period'
+import { formatDate, monthName } from '../../../../shared/dateFormat'
+import { isoDate, localToday } from '../../utils/period'
 import { weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
@@ -29,7 +29,7 @@ export interface HeatGridProps {
 }
 
 /** The year grid names every other row: Mon, Wed and Fri, whichever row each falls in. */
-const YEAR_ROW_LABELS = new Set(['Mon', 'Wed', 'Fri'])
+const namedRows = () => new Set([1, 3, 5].map((weekday) => weekdayColumn(weekday)))
 
 function intensityLevel(amount: number, maxAmount: number): 0 | 1 | 2 | 3 | 4 {
   if (amount <= 0 || maxAmount <= 0) return 0
@@ -124,7 +124,7 @@ export default function HeatGrid(props: HeatGridProps) {
       const monthIdx = d.getMonth()
       if (!seenMonths.has(monthIdx)) {
         seenMonths.add(monthIdx)
-        monthAtCol.set(col, MONTH_NAMES_SHORT[monthIdx] ?? '')
+        monthAtCol.set(col, monthName(monthIdx + 1))
       }
       const iso = isoDate(d)
       const future = iso > today
@@ -175,7 +175,7 @@ export default function HeatGrid(props: HeatGridProps) {
             <For each={[0, 1, 2, 3, 4, 5, 6]}>
               {(row) => (
                 <span class={styles.heatDayLabel} aria-hidden="true">
-                  {YEAR_ROW_LABELS.has(weekdayNames()[row]!) ? weekdayNames()[row] : ''}
+                  {namedRows().has(row) ? weekdayNames()[row] : ''}
                 </span>
               )}
             </For>

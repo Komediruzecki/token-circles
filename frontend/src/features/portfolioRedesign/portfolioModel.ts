@@ -2,6 +2,7 @@
  * Pure portfolio enrichment, asset-class classification, and dynamic filter helpers
  * for PortfolioRedesign.
  */
+import { formatNumber, formatPercent } from '../../../../shared/i18n/format'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { convertToBase } from '../../core/currency'
 import type { PortfolioHolding } from '../../types/models'
@@ -138,7 +139,12 @@ export function signedExactMoney(amount: number): string {
 
 export function formatSignedPct(pct: number, decimals = 2): string {
   const normalized = Object.is(pct, -0) ? 0 : pct
-  return `${normalized >= 0 ? '+' : ''}${normalized.toFixed(decimals)}%`
+  const percent = formatPercent(Number(normalized.toFixed(decimals)), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    useGrouping: false,
+  })
+  return `${normalized >= 0 ? '+' : ''}${percent}`
 }
 
 export function enrichHoldings(
@@ -229,5 +235,5 @@ export function dynamicClassFilters(
 }
 
 export function formatShares(shares: number): string {
-  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(shares)
+  return formatNumber(shares, { maximumFractionDigits: 6 })
 }

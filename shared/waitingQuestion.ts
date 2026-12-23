@@ -19,6 +19,7 @@
  */
 import { checkDayLabel } from './balanceAnchors';
 import { dayNumber } from './calendarMonths';
+import { formatDate } from './dateFormat';
 import { readName } from './filing/words';
 import {
   LOOK_ALIKE_DAYS,
@@ -285,8 +286,9 @@ export function waitingFigures(
 
 /** "21 Dec" for a check this year, "21 Dec 2025" for one of another. */
 export function checkShortLabel(date: string, today: string): string {
-  const label = checkDayLabel(date);
-  return date.slice(0, 4) === today.slice(0, 4) ? label.replace(/ \d{4}$/, '') : label;
+  return date.slice(0, 4) === today.slice(0, 4)
+    ? formatDate(date, 'dayMonth')
+    : checkDayLabel(date);
 }
 
 /**

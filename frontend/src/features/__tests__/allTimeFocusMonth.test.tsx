@@ -9,10 +9,11 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { monthName } from '../../../../shared/dateFormat'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
-import { fromPill, MONTH_NAMES_SHORT } from '../../utils/period'
+import { fromPill } from '../../utils/period'
 import type { PageName } from '../../types/models'
 
 const NOW = new Date()
@@ -20,7 +21,7 @@ const YEAR = NOW.getFullYear()
 const MONTH = NOW.getMonth() + 1
 const YEAR_MONTH = `${YEAR}-${String(MONTH).padStart(2, '0')}`
 const THIS_MONTH_LONG = NOW.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-const LAST_MONTH_SHORT = MONTH_NAMES_SHORT[new Date(YEAR, MONTH - 2, 1).getMonth()]
+const LAST_MONTH_SHORT = monthName(new Date(YEAR, MONTH - 2, 1))
 
 /** Every read, as the URL the page asked for. */
 let reads: string[] = []

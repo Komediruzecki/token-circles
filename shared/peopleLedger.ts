@@ -19,6 +19,7 @@
  *   its type, carries no role and is never flagged.
  */
 import { formatDate } from './dateFormat';
+import { compareText } from './i18n/format';
 import { toCents } from './money';
 import type { Checked, FieldErrors } from './refusal';
 
@@ -763,7 +764,7 @@ export function computePeopleSummary(opts: {
     if (a.is_open !== b.is_open) return a.is_open ? -1 : 1;
     const diff = maxAbsOpen(b.balances) - maxAbsOpen(a.balances);
     if (Math.abs(diff) >= 0.005) return diff;
-    return a.name.localeCompare(b.name);
+    return compareText(a.name, b.name);
   });
 
   // Unlinked household profiles that have cross-profile loan transfers with this profile.
@@ -789,7 +790,7 @@ export function computePeopleSummary(opts: {
     if (a.is_open !== b.is_open) return a.is_open ? -1 : 1;
     const diff = maxAbsOpen(b.balances) - maxAbsOpen(a.balances);
     if (Math.abs(diff) >= 0.005) return diff;
-    return a.name.localeCompare(b.name);
+    return compareText(a.name, b.name);
   });
 
   const unnamedLedger = computePersonRowLedger(unnamedRows, 'Not named yet', defaultCurrency);

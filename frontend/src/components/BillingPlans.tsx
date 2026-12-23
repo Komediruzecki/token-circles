@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
+import { formatNumber } from '../../../shared/i18n/format'
 import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
 import { FigureBar } from './Figure'
@@ -254,8 +255,7 @@ export default function BillingPlans(props: {
     return to < from ? 'Downgrade' : 'Upgrade'
   }
 
-  const fmt = (n: number | null) =>
-    n === null ? 'Unlimited' : n === 0 ? '—' : n.toLocaleString('en-US')
+  const fmt = (n: number | null) => (n === null ? 'Unlimited' : n === 0 ? '—' : formatNumber(n))
 
   /**
    * Every row a card could carry, in reading order. A row is shown when it is on for this tier

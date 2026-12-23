@@ -5,6 +5,7 @@ import {
   highlightMatches,
   normalizeSearchText,
 } from '../../../../shared/fuzzySearch'
+import { compareText } from '../../../../shared/i18n/format'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
@@ -923,7 +924,7 @@ export default function SearchPanel(props: SearchPanelProps) {
               Number(Boolean(b.isExpense)) - Number(Boolean(a.isExpense)) ||
               (b.spent ?? 0) - (a.spent ?? 0) ||
               (b.allocated ?? 0) - (a.allocated ?? 0) ||
-              a.title.localeCompare(b.title)
+              compareText(a.title, b.title)
           )
           .slice(0, MAX_RESULTS)
       }

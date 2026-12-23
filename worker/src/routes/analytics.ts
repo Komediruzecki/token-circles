@@ -6,6 +6,7 @@ import { HttpError } from '../http';
 import * as db from '../db';
 import { localMonthsBack, localNow, localToday } from '../local-date';
 import { daysBetween } from '../../../shared/calendarMonths';
+import { formatDate, weekdayName } from '../../../shared/dateFormat';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -239,49 +240,21 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
   // Generate labels based on view level.
   const labels: string[] = [];
   const periodMap = new Map<string, number>();
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  const monthNamesFull = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
 
   if (picked) {
     // Week view: its seven days, Sunday to Saturday, the first or last of them in the month next
     // door when the week crosses into one, as its label says.
     daysOfWeek(picked).forEach((day, i) => {
-      labels.push(dayNames[i]!);
+      labels.push(weekdayName(i));
       periodMap.set(day, i);
     });
   } else if (month) {
     // Month view: show day numbers.
     const lastDay = new Date(year, parseInt(month), 0).getDate();
     for (let d = 1; d <= lastDay; d++) {
-      labels.push(`${monthNamesFull[parseInt(month) - 1]} ${d}`);
-      periodMap.set(`${year}-${month}-${String(d).padStart(2, '0')}`, labels.length - 1);
+      const day = `${year}-${month}-${String(d).padStart(2, '0')}`;
+      labels.push(formatDate(day, 'monthDay'));
+      periodMap.set(day, labels.length - 1);
     }
   } else if (window) {
     // A window: its months, from the first that has an entry to the last, so All time does not
@@ -290,14 +263,14 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     const last = transactions[transactions.length - 1]?.date;
     if (first && last) {
       for (const ym of monthsSpanned(first, last)) {
-        labels.push(`${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`);
+        labels.push(formatDate(ym, 'month'));
         periodMap.set(ym, labels.length - 1);
       }
     }
   } else {
     // Year view: show 12 months.
     for (let m = 0; m < 12; m++) {
-      labels.push(`${monthNames[m]} ${year}`);
+      labels.push(formatDate(`${year}-${String(m + 1).padStart(2, '0')}`, 'month'));
       periodMap.set(`${year}-${String(m + 1).padStart(2, '0')}`, m);
     }
   }

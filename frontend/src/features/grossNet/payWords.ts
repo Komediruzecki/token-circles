@@ -1,4 +1,5 @@
 /** The words behind each i, and the laws every number comes from. Each amount is the answer's own. */
+import { formatPercent } from '../../../../shared/i18n/format'
 import { HR_DEPENDANT_INCOME, pensionCap } from '../../../../shared/pay/hr'
 import { euro, roundEuro } from './payForm'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
@@ -7,7 +8,8 @@ import type { MonthPay } from '../../../../shared/salary'
 import type { PlanIncome } from './inApp'
 import type { PayAnswer } from './payForm'
 
-export const percent = (rate: BasisPoints): string => `${rate / 100}%`
+export const percent = (rate: BasisPoints): string =>
+  formatPercent(rate / 100, { maximumFractionDigits: 2 })
 
 /** A town's two rates as the page writes them: "23% / 33%". */
 export const ratePair = (rates: readonly BasisPoints[]): string => rates.map(percent).join(' / ')

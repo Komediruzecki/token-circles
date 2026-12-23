@@ -9,13 +9,13 @@
  * All amounts are invented.
  */
 import { describe, expect, it } from 'vitest'
+import { currencySymbol } from '../../../../../shared/i18n/format'
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../../../../shared/retirementSettings'
 import { formatCurrency } from '../../../core/api'
 import {
   buildChartPoints,
   buildProjectionBundle,
   compactMoney,
-  currencySymbol,
   curveValAt,
   formatMoney,
   goalProgressPct,
@@ -94,6 +94,8 @@ describe('money labels', () => {
     expect(currencySymbol('CHF')).toBe('CHF')
     expect(tickMoney(200_000, 'CHF')).toBe('CHF200k')
     expect(compactMoney(-23_000, 'USD')).toBe('-$23k')
+    expect(compactMoney(2_000_000, 'XOF')).toBe('FCFA2.00M')
+    expect(tickMoney(200_000, 'XOF')).toBe('FCFA200k')
   })
 
   it('shortens chart labels', () => {

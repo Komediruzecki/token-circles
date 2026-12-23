@@ -10,6 +10,7 @@
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { formatDate } from '../../../../shared/dateFormat'
+import { formatNumber } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
 import { amountText } from './changeText'
@@ -105,7 +106,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const summary = () => {
     const parts: string[] = []
     const n = (count: number, one: string, many: string) =>
-      `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`
+      `${formatNumber(count)} ${count === 1 ? one : many}`
     if (waiting().length > 0)
       parts.push(n(waiting().length, 'row waiting for you', 'rows waiting for you'))
     if (readDifferentlyRows() > 0)

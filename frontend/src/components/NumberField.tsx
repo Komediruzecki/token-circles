@@ -61,7 +61,10 @@ export default function NumberField<E extends number | null = number>(props: Num
   /** The value the field held when it took focus. */
   let opened: number | null = null
 
-  /** What the box shows for a value: nothing for `null`, an amount to the cent. */
+  /**
+   * What the box is given for a value: nothing for `null`, an amount to the cent. A number input
+   * takes "3.75" in every language and draws it as the browser does; "3,75" would empty it.
+   */
   const shown = (value: number | null): string => {
     if (value === null) return ''
     return props.amount ? writeAmount(value) : String(value)

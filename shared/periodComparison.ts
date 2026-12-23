@@ -12,7 +12,7 @@
  * browser's own date in local-first).
  */
 import { addCalendarMonths, daysInMonth } from './calendarMonths';
-import { MONTHS_SHORT } from './dateFormat';
+import { monthName } from './dateFormat';
 
 export type ComparedKind = 'month' | 'year';
 
@@ -81,8 +81,8 @@ export function comparedLabel(
 ): string {
   const { from, to } = comparison.previous;
   const fy = from.slice(0, 4);
-  const fm = MONTHS_SHORT[Number(from.slice(5, 7)) - 1]!;
-  const tm = MONTHS_SHORT[Number(to.slice(5, 7)) - 1]!;
+  const fm = monthName(from);
+  const tm = monthName(to);
   const fd = Number(from.slice(8, 10));
   const td = Number(to.slice(8, 10));
   const year = withYear ? ` ${fy}` : '';

@@ -9,6 +9,7 @@
  */
 import { createMemo, For, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
+import { formatAmount } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
 import { saveFile } from '../../utils/saveFile'
 import { keyedRows } from './keyedRows'
@@ -81,14 +82,9 @@ function Circle() {
 /** "5 Dec": a paid day in the Paid column. */
 const paidDay = (date: string) => formatDate(date, 'dayMonth')
 
-const amount = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
 /** A row's extra payment, or a dash for none. */
 const extraText = (row: ScheduleRow): string =>
-  row.prepayment > 0 ? amount.format(row.prepayment) : '–'
+  row.prepayment > 0 ? formatAmount(row.prepayment) : '–'
 
 /**
  * A YYYY-MM-DD due date as written, e.g. "28 Feb 2026", read without a clock:
@@ -332,7 +328,7 @@ export default function LoanSchedule(props: Props) {
                           />
                         </td>
                       </Show>
-                      <td>{amount.format(interim().amount)}</td>
+                      <td>{formatAmount(interim().amount)}</td>
                       <td>
                         <span class={styles.withTip}>
                           <EventTip
@@ -341,12 +337,12 @@ export default function LoanSchedule(props: Props) {
                             testId="loans-schedule-interim-tip"
                             leading
                           />
-                          {amount.format(interim().amount)}
+                          {formatAmount(interim().amount)}
                         </span>
                       </td>
                       <td>–</td>
                       <td>–</td>
-                      <td>{amount.format(interim().principal)}</td>
+                      <td>{formatAmount(interim().principal)}</td>
                       <td>{interim().rate}%</td>
                       <td class={styles.text}>Interim interest</td>
                     </tr>
@@ -381,9 +377,9 @@ export default function LoanSchedule(props: Props) {
                           </td>
                         )}
                       </Show>
-                      <td>{amount.format(row().payment)}</td>
-                      <td>{amount.format(row().interest)}</td>
-                      <td>{amount.format(row().principal)}</td>
+                      <td>{formatAmount(row().payment)}</td>
+                      <td>{formatAmount(row().interest)}</td>
+                      <td>{formatAmount(row().principal)}</td>
                       <td class={row().prepayment > 0 ? styles.extraCell : undefined}>
                         <Show when={tip()?.extra.length} fallback={extraText(row())}>
                           <span class={styles.withTip}>
@@ -397,7 +393,7 @@ export default function LoanSchedule(props: Props) {
                           </span>
                         </Show>
                       </td>
-                      <td>{amount.format(row().balance)}</td>
+                      <td>{formatAmount(row().balance)}</td>
                       <td class={rateChanged() ? styles.rateChange : undefined}>
                         <Show when={tip()?.rate.length} fallback={`${row().rate}%`}>
                           <span class={styles.withTip}>
@@ -467,7 +463,7 @@ function PaidCellView(props: {
                 {paidDay(c.day)}
                 <Show when={c.amounts.length > 1}>
                   <span class={reviewStyles.parts}>
-                    <For each={c.amounts}>{(a) => <span>{amount.format(a)}</span>}</For>
+                    <For each={c.amounts}>{(a) => <span>{formatAmount(a)}</span>}</For>
                   </span>
                 </Show>
               </>

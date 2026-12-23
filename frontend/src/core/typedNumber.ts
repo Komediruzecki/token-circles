@@ -19,6 +19,7 @@
  * lists stop at two), and the runtimes refuse an amount with more than two (shared/fieldReaders.ts),
  * so no field asks for one.
  */
+import { decimalMark, formatNumber } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
 
 export type NumberKind = 'amount' | 'quantity'
@@ -137,15 +138,26 @@ function plain(value: number): string {
   return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
+/** The digits with the mark the language has before the decimals, which the reader takes as well. */
+const marked = (digits: string): string => digits.replace('.', decimalMark())
+
 /**
- * A stored amount as a form writes it into its field: to the cent, "." as the mark, no grouping and
- * no exponent. Never three decimals, which the reader would take for a thousand's: 1234.567 opens
- * as "1234.57", not as a text that reads back as 1234567.
+ * A stored amount as a form writes it into its field: to the cent, no grouping and no exponent.
+ * Never three decimals, which the reader would take for a thousand's: 1234.567 opens as "1234.57",
+ * not as a text that reads back as 1234567.
  */
-export const writeAmount = (value: number): string => plain(toCents(value) || 0)
+export const writeAmount = (value: number): string => marked(plain(toCents(value) || 0))
 
 /** A stored quantity as a form writes it into its field: every decimal it has, no exponent. */
-export const writeQuantity = (value: number): string => plain(value || 0)
+export const writeQuantity = (value: number): string => marked(plain(value || 0))
+
+/**
+ * Shares or a price as a field shows it: to fifteen significant digits, which drops the error
+ * floating point leaves on a sum and keeps every digit that was stored, so an edit that leaves the
+ * field alone sends the stored value back. A row that holds a text or nothing still opens.
+ */
+export const writeHolding = (value: number | string | null): string =>
+  marked(plain(Number(Number(value).toPrecision(15))))
 
 /**
  * An amount field of a form opened on a stored amount, for its body: the stored amount itself while
@@ -168,4 +180,4 @@ export function sentAmount(
 
 /** A number for the eye, with its thousands grouped and no more decimals than it has. */
 export const writeNumber = (value: number, decimals = 0): string =>
-  value.toLocaleString('en-US', { maximumFractionDigits: decimals })
+  formatNumber(value, { maximumFractionDigits: decimals })

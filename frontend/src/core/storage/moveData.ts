@@ -67,13 +67,13 @@ class KeepsChanging extends Error {}
 function whatWasSaved(data: ExportData): Record<string, unknown> {
   const { export_date: _made, userState: _shown, settings, settingsRows, ...rest } = data
   const badges = (key: string) => (splitLocalProfileSettingKey(key)?.key ?? key) === 'achievements'
-  const place = (row: Record<string, unknown>) => `${String(row.profile_id)} ${String(row.key)}`
+  const rowKey = (row: Record<string, unknown>) => `${String(row.profile_id)} ${String(row.key)}`
   return {
     ...rest,
     settings: Object.fromEntries(Object.entries(settings ?? {}).filter(([key]) => !badges(key))),
     settingsRows: (settingsRows ?? [])
       .filter((row) => !badges(String(row.key)))
-      .sort((a, b) => place(a).localeCompare(place(b))),
+      .sort((a, b) => rowKey(a).localeCompare(rowKey(b))),
   }
 }
 

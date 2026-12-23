@@ -2,6 +2,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { foldText } from '../../../../shared/filing/words'
+import { compareText, formatNumber } from '../../../../shared/i18n/format'
 import CategoryIcon from '../../components/CategoryIcon'
 import { formatCurrency } from '../../core/api'
 import styles from './CategoryReview.module.css'
@@ -45,7 +46,7 @@ export function Glyph(props: { name: keyof typeof ICONS; size?: number; class?: 
 }
 
 export const plural = (count: number, one: string): string =>
-  `${count.toLocaleString('en-GB')} ${count === 1 ? one : `${one}s`}`
+  `${formatNumber(count)} ${count === 1 ? one : `${one}s`}`
 
 const signed = (amount: number, currency: string, type: ReviewPayee['type']): string =>
   `${type === 'income' ? '+' : '-'}${formatCurrency(Math.abs(amount), currency as Currency)}`
@@ -92,7 +93,7 @@ export function PayeeRows(props: { payee: ReviewPayee; most?: number }) {
         )}
       </For>
       <Show when={more() > 0}>
-        <li class={styles.moreRows}>{more().toLocaleString('en-GB')} more</li>
+        <li class={styles.moreRows}>{formatNumber(more())} more</li>
       </Show>
     </ul>
   )
@@ -159,7 +160,7 @@ export function otherOptions(
   const options = (wanted: (type: string | null) => boolean): PickOption[] =>
     categories
       .filter((category) => wanted(category.type) && !offered.has(keyOfCategory(category)))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => compareText(a.name, b.name))
       .map((category) => ({
         key: keyOfCategory(category),
         name: category.name,

@@ -9,6 +9,7 @@
  * Shops & Merchants with per-profile `/api/settings` overrides.
  */
 import { categoryLookup, effectiveKind } from '../../../../shared/guidance/kinds'
+import { compareText, formatMoney } from '../../../../shared/i18n/format'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
 import { isoDate } from '../../utils/period'
@@ -348,13 +349,13 @@ export function sortCounterparties(
 ): CounterpartyEntity[] {
   const copy = [...rows]
   if (sort === 'name') {
-    copy.sort((a, b) => a.name.localeCompare(b.name))
+    copy.sort((a, b) => compareText(a.name, b.name))
   } else if (sort === 'recent') {
     copy.sort((a, b) => b.lastDate.localeCompare(a.lastDate) || Math.abs(b.net) - Math.abs(a.net))
   } else if (sort === 'count') {
     copy.sort((a, b) => b.count - a.count || Math.abs(b.net) - Math.abs(a.net))
   } else {
-    copy.sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name))
+    copy.sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || compareText(a.name, b.name))
   }
   return copy
 }
@@ -384,12 +385,7 @@ export function fmtCompactSigned(amount: number, currency = getLocalCurrency()):
   if (abs < 0.5) return formatWholeCurrency(0, currency)
   const sign = amount > 0 ? '+' : '-'
   if (abs >= 1000) {
-    const compact = new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    }).format(abs)
+    const compact = formatMoney(abs, currency, { notation: 'compact', maximumFractionDigits: 1 })
     return `${sign}${compact}`
   }
   return `${sign}${formatWholeCurrency(abs, currency)}`

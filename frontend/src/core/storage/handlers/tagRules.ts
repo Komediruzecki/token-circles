@@ -9,6 +9,7 @@
  * is what the Worker does — a tag rule writes data, so it must land in exactly one profile.
  */
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { compareText } from '../../../../../shared/i18n/format'
 import {
   normalizeTagRuleCriteria,
   splitTagRuleConditions,
@@ -484,7 +485,7 @@ export async function tagsSummary(query: URLSearchParams): Promise<Response> {
 
   const result = tags
     .slice()
-    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    .sort((a, b) => compareText(String(a.name), String(b.name)))
     .map((tag) => {
       const totals = byTag.get(tag.id as number) ?? emptyTotals()
       return {
