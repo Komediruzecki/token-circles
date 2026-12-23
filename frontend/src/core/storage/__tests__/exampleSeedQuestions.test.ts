@@ -34,9 +34,16 @@ describe('the example asks nothing about its own rows', () => {
   it.each([
     ['December and January', 2026, 11],
     ['February and March', 2027, 1],
-  ])('on every day of %s', (_, year, month0) => {
-    const asked: string[] = []
-    for (let day = 1; day <= 59; day++) asked.push(...questionsOn(new Date(year, month0, day, 12)))
-    expect(asked).toEqual([])
-  })
+  ])(
+    'on every day of %s',
+    (_, year, month0) => {
+      const asked: string[] = []
+      for (let day = 1; day <= 59; day++) {
+        asked.push(...questionsOn(new Date(year, month0, day, 12)))
+      }
+      expect(asked).toEqual([])
+    },
+    // Two months of books, matched day by day: over the usual 5 s on a busy machine.
+    30_000
+  )
 })

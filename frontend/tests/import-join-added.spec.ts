@@ -53,7 +53,7 @@ async function seed(page: Page): Promise<void> {
           names.forEach((name, i) =>
             tx
               .objectStore('categories')
-              .add({ id: 901 + i, name, type: 'expense', profile_id: profile })
+              .add({ id: 901 + i, name, type: 'expense', color: '#22C55E', profile_id: profile })
           )
           const typed = (description: string, amount: number, date: string, category: number) =>
             tx.objectStore('transactions').add({
