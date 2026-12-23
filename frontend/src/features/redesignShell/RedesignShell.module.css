@@ -1211,6 +1211,7 @@
   .ctrlBtn,
   .btnPrimary,
   .btnSecondary,
+  .modalClose,
   .periodStep,
   .periodLabelBtn {
     position: relative;
@@ -1218,7 +1219,8 @@
 
   .ctrlBtn::after,
   .btnPrimary::after,
-  .btnSecondary::after {
+  .btnSecondary::after,
+  .modalClose::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px));
     content: '';

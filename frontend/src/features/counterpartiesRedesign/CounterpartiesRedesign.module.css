@@ -1525,3 +1525,21 @@
     transition: none;
   }
 }
+
+/* On a tablet with a finger: the drawer's close button takes 44 px, and a kind 44 px tall, over
+   the bar's edge. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .drawerClose {
+    position: relative;
+  }
+
+  .drawerClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+
+  .groupPickBtn::after {
+    inset: min(-4px, calc(50% - 22px)) 0;
+  }
+}

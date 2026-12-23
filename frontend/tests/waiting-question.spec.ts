@@ -1,6 +1,6 @@
 /**
  * Rows waiting at a balance check, asked as one question (6.1.0, WaitingRows.tsx): "What does
- * your bank show now?". At 360, 390 and 1280 px: the import's card asks it, a row that looks like
+ * your bank show now?". At 360, 390, 820 (a tablet, by touch) and 1280 px: the import's card asks it, a row that looks like
  * a payment typed by hand is Same payment, the lower figure moves the check with the rows and the
  * account shows it; Another amount takes the nearer figure and leaves its difference in Balance
  * checks. Nothing scrolls sideways, every control is a fingertip target, and focus lands on the
@@ -217,11 +217,12 @@ async function stored(page: Page): Promise<{ balance: number; check: number }> {
 /** The figures as they read, lowest first. */
 const figures = (root: Locator) => root.getByRole('radio')
 
-for (const width of [360, 390, 1280]) {
+// 820 px is a tablet held upright: the computer's layout, used with a finger.
+for (const width of [360, 390, 820, 1280]) {
   test.describe(`the question at ${width} px`, () => {
     test.use({
-      viewport: { width, height: width < 600 ? 800 : 900 },
-      ...(width < 600 ? { hasTouch: true, isMobile: true } : {}),
+      viewport: { width, height: width < 600 ? 800 : width < 1000 ? 1180 : 900 },
+      ...(width < 1000 ? { hasTouch: true, isMobile: true } : {}),
     })
 
     test('the lower figure moves the check, and a twin is Same payment', async ({ page }) => {
