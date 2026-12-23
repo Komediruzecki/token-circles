@@ -53,9 +53,15 @@ describe('the bill editor', () => {
       host
     )
     const text = document.body.textContent!.replace(/\s+/g, ' ')
-    expect(text).toContain(
+    // Behind the "i" beside its title.
+    const said =
       "The app records the payment on its due date. On an account you import, your bank's line is the payment instead."
-    )
+    expect(
+      Array.from(document.querySelectorAll('[data-info-tip]')).map((tip) =>
+        tip.getAttribute('aria-label')
+      )
+    ).toContain(said)
+    expect(text).not.toContain(said)
     expect(text).not.toContain('Indicate that this charge is paid automatically.')
   })
 })

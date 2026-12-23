@@ -1636,9 +1636,14 @@ export default function PeoplePage() {
 
               <Show when={linkableProfiles().length > 0}>
                 <div class={styles.formGroup}>
-                  <label class={styles.formLabel} for="person-linked-profile">
-                    Link to household profile (optional)
-                  </label>
+                  <div class={styles.formLabel}>
+                    <label for="person-linked-profile">Link to household profile (optional)</label>
+                    <InfoTip
+                      text="Linking combines cross-profile transfers with this profile into one balance."
+                      testId="person-linked-profile-info"
+                      onLabel
+                    />
+                  </div>
                   <select
                     id="person-linked-profile"
                     class={shell.ctrlSelect}
@@ -1658,9 +1663,6 @@ export default function PeoplePage() {
                       )}
                     </For>
                   </select>
-                  <span class={styles.formHint}>
-                    Linking combines cross-profile transfers with this profile into one balance.
-                  </span>
                 </div>
               </Show>
 

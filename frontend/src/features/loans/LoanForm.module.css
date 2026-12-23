@@ -306,11 +306,7 @@
   min-width: 0;
 }
 
-.bank-body > .periods-hint {
-  margin: 0;
-}
-
-/* The rounding: the box first, then its label, the hint under the label. */
+/* The rounding: the box first, then its label and the "i". */
 .check {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -329,16 +325,20 @@
   grid-column: 2;
 }
 
-.check > label {
+.check > .check-label {
   grid-row: 1;
 }
 
-.check-label {
+.check-label,
+.check-label > label {
   min-height: 44px;
   display: flex;
   align-items: center;
   font-size: 14px;
   color: var(--text);
+}
+
+.check-label > label {
   cursor: pointer;
 }
 

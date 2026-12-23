@@ -211,8 +211,8 @@ export function DataSection(props: { state: SettingsState }) {
           <div class={styles.warningBox}>
             <strong>Switch to Local Mode</strong>
             <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will be completely offline and stored in your browser's IndexedDB. You will
-              not be able to sync across devices unless you export/import manually.
+              Your data will stay in this browser. Your other devices won't see it unless you export
+              it here and import it there.
             </p>
             <div class={styles.row}>
               <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
@@ -242,7 +242,7 @@ export function DataSection(props: { state: SettingsState }) {
           <div class={styles.warningBox}>
             <strong>Switch to Server Mode</strong>
             <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will be stored in your signed-in cloud account and can sync across devices.
+              Your data will be kept in your account, the same on every device you sign in on.
             </p>
             <div class={styles.row}>
               <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
@@ -275,7 +275,7 @@ export function DataSection(props: { state: SettingsState }) {
         )}
         {!showStorageWarning() && storageMode() === 'self-hosted' && (
           <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
-            Currently connected to cloud storage.
+            Your data is kept in your account, the same on every device you sign in on.
           </p>
         )}
       </div>

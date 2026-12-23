@@ -15,7 +15,16 @@
  *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
  *   it goes to that profile, never the active one (categoryForm.ts).
  */
-import { createEffect, createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  lazy,
+  Show,
+  Suspense,
+} from 'solid-js'
 import {
   categoryLookup,
   effectiveKind,
@@ -31,6 +40,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import IconPicker from '../../components/IconPicker'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
@@ -116,6 +126,48 @@ const formatCompactMoney = (amount: number): string => {
 function capitalizeType(type: string): string {
   if (!type) return 'Category'
   return type.charAt(0).toUpperCase() + type.slice(1)
+}
+
+/**
+ * A box of the category form, with what it means behind an "i". The whole row is its label, so a
+ * press anywhere on it but the "i" ticks it; the box is named by its words alone.
+ */
+function CheckLine(props: {
+  label: string
+  testId: string
+  info: string
+  infoTestId?: string
+  /** Why the box can't be changed now, in sight under its words. */
+  why?: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const id = createUniqueId()
+  return (
+    <>
+      <label class={styles.checkLine}>
+        <input
+          type="checkbox"
+          data-test-id={props.testId}
+          aria-labelledby={`${id}-name`}
+          aria-describedby={props.why ? `${id}-why` : undefined}
+          checked={props.checked}
+          disabled={props.disabled}
+          onChange={(e) => {
+            props.onChange(e.currentTarget.checked)
+          }}
+        />
+        <span id={`${id}-name`}>{props.label}</span>
+        <InfoTip text={props.info} testId={props.infoTestId ?? `${props.testId}-info`} />
+      </label>
+      <Show when={props.why}>
+        <span id={`${id}-why`} class={styles.checkWhy}>
+          {props.why}
+        </span>
+      </Show>
+    </>
+  )
 }
 
 export default function CategoriesRedesign() {
@@ -937,8 +989,8 @@ export default function CategoriesRedesign() {
                   label="Kind"
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
-                  hintClass={styles.fieldHint}
-                  hint={kindHelp()}
+                  info={kindHelp()}
+                  infoTestId="category-kind-info"
                 >
                   {(control) => (
                     <select
@@ -963,68 +1015,56 @@ export default function CategoriesRedesign() {
                     </select>
                   )}
                 </Field>
-
-                <div class={styles.formGroup}>
-                  <label class={styles.checkRow}>
-                    <input
-                      type="checkbox"
-                      data-test-id="category-essential"
-                      aria-describedby="category-essential-hint"
-                      checked={categoryForm.values.essential}
-                      onChange={(e) => {
-                        categoryForm.chooseEssential(e.currentTarget.checked)
-                      }}
-                    />
-                    <span>Needed every month</span>
-                  </label>
-                  <span id="category-essential-hint" class={styles.fieldHint}>
-                    Spending you'd have whatever happens, like rent or groceries.
-                    <Show when={essentialGuess()}>
-                      {' '}
-                      <span data-test-id="category-essential-guess">{essentialGuess()}</span>
-                    </Show>
-                  </span>
-                </div>
               </Show>
 
-              <div class={styles.formGroup}>
-                <label class={styles.checkRow}>
-                  <input
-                    type="checkbox"
-                    data-test-id="category-holds-loans"
-                    aria-describedby="category-holds-loans-hint"
-                    checked={categoryForm.values.holds_loans}
-                    onChange={(e) => {
-                      categoryForm.chooseHoldsLoans(e.currentTarget.checked)
+              <div class={styles.checks}>
+                <Show when={categoryForm.values.type === 'expense'}>
+                  <CheckLine
+                    label="Needed every month"
+                    testId="category-essential"
+                    info={[
+                      "Spending you'd have whatever happens, like rent or groceries.",
+                      essentialGuess(),
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    checked={categoryForm.values.essential}
+                    onChange={(checked) => {
+                      categoryForm.chooseEssential(checked)
                     }}
                   />
-                  <span>Holds money lent or borrowed</span>
-                </label>
-                <span id="category-holds-loans-hint" class={styles.fieldHint}>
-                  Rows in this category can name a person and appear in Who owes whom. Turning this
-                  off clears the person and loan role on its rows.
-                </span>
-              </div>
+                </Show>
 
-              <div class={styles.formGroup}>
-                <label class={styles.checkRow}>
-                  <input
-                    type="checkbox"
-                    data-test-id="category-exclude-from-totals"
-                    aria-describedby="category-exclude-hint"
-                    checked={categoryForm.values.exclude_from_totals}
-                    disabled={categoryForm.values.holds_loans}
-                    onChange={(e) => {
-                      categoryForm.set('exclude_from_totals', e.currentTarget.checked)
-                    }}
-                  />
-                  <span>Exclude from totals &amp; charts</span>
-                </label>
-                <span id="category-exclude-hint" class={styles.fieldHint}>
-                  {categoryForm.values.holds_loans
-                    ? 'Loan categories stay out of income, expense, budget, and chart totals. Account balances stay unchanged.'
-                    : 'Leave transactions in this category out of income, expense, and chart totals. Account balances stay unchanged.'}
-                </span>
+                <CheckLine
+                  label="Holds money lent or borrowed"
+                  testId="category-holds-loans"
+                  info="Rows in this category can name a person and appear in Who owes whom. Turning this off clears the person and loan role on its rows."
+                  checked={categoryForm.values.holds_loans}
+                  onChange={(checked) => {
+                    categoryForm.chooseHoldsLoans(checked)
+                  }}
+                />
+
+                <CheckLine
+                  label="Exclude from totals & charts"
+                  testId="category-exclude-from-totals"
+                  infoTestId="category-exclude-info"
+                  info={
+                    categoryForm.values.holds_loans
+                      ? 'Loan categories stay out of income, expense, budget, and chart totals. Account balances stay unchanged.'
+                      : 'Leave transactions in this category out of income, expense, and chart totals. Account balances stay unchanged.'
+                  }
+                  why={
+                    categoryForm.values.holds_loans
+                      ? 'Money lent or borrowed never counts in totals.'
+                      : undefined
+                  }
+                  checked={categoryForm.values.exclude_from_totals}
+                  disabled={categoryForm.values.holds_loans}
+                  onChange={(checked) => {
+                    categoryForm.set('exclude_from_totals', checked)
+                  }}
+                />
               </div>
 
               <Field
@@ -1033,8 +1073,8 @@ export default function CategoriesRedesign() {
                 label="Icon"
                 class={styles.formGroup}
                 labelClass={styles.formLabel}
-                hintClass={styles.fieldHint}
-                hint="Type a keyword and we pick the matching icon, or browse the gallery. Leave it blank to choose one from the category name."
+                info="Type a keyword and we pick the matching icon, or browse the gallery. Leave it blank to choose one from the category name."
+                infoTestId="category-icon-info"
               >
                 {(control) => (
                   <div class={styles.iconField}>

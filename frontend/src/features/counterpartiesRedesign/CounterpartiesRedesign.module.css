@@ -418,6 +418,33 @@
   white-space: nowrap;
 }
 
+/* The way to money lent and borrowed, which has a page of its own. */
+.peopleLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  /* The link's 44 px reach into the gaps around the line, which has only a card below it. */
+  margin: -10px 0;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.peopleLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--primary-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.peopleLink:hover {
+  text-decoration: underline;
+}
+
 .meridianFooter {
   margin-top: 10px;
   padding-top: 10px;

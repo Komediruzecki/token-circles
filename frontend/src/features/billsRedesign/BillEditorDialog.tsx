@@ -384,7 +384,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 <div class={styles.formGroup}>
                   <ToggleField
                     title="Autopay"
-                    description="The app records the payment on its due date. On an account you import, your bank's line is the payment instead."
+                    info="The app records the payment on its due date. On an account you import, your bank's line is the payment instead."
                     checked={() => props.form.values.autopay}
                     onChange={(v) => props.form.set('autopay', v)}
                   />

@@ -52,14 +52,17 @@ const MODES: Mode[] = [
 const dialog = (page: Page): Locator =>
   page.locator('[data-test-id="add-account-modal"], [data-test-id="edit-account-modal"]')
 /**
- * A field of the dialog, found by the text of its label. Not `getByLabel`: the old dialog's labels
- * were not tied to their inputs, and a test that cannot find the field on the old code proves
- * nothing about what the old code did with it. The tie is asserted on its own.
+ * A field of the dialog, found by the text of its label: the control after the label, or after the
+ * line the label shares with an "i". Not `getByLabel`: the old dialog's labels were not tied to
+ * their inputs, and a test that cannot find the field on the old code proves nothing about what the
+ * old code did with it. The tie is asserted on its own.
  */
 const fieldUnder = (page: Page, label: RegExp): Locator =>
   dialog(page)
     .locator('label', { hasText: label })
-    .locator('xpath=following-sibling::*[self::input or self::select][1]')
+    .locator(
+      'xpath=(following-sibling::* | ../following-sibling::*)[self::input or self::select][1]'
+    )
 const nameField = (page: Page): Locator => fieldUnder(page, /^\s*Account Name\s*$/)
 const startingField = (page: Page): Locator => fieldUnder(page, /^\s*Starting Balance/)
 const currentField = (page: Page): Locator => fieldUnder(page, /^\s*Current Balance/)

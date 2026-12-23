@@ -184,7 +184,7 @@ export default function FlowMeridian(props: FlowMeridianProps) {
           when={hoveredRow()}
           fallback={
             <>
-              <span>Dot size reflects entry count. Select a row to inspect.</span>
+              <span>Dot size: entries</span>
               <Show when={extraCount() > 0}>
                 <span>+{extraCount()} more in list</span>
               </Show>

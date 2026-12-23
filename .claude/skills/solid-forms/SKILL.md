@@ -180,8 +180,12 @@ const form = createForm({
   account" button, under the account field) says its failure there with
   `form.mark(name, plainMessage(err, fallback))`. A mark behaves like a server's: it goes on the
   field's next change, on the next submit or reset, and focus stays where the person is.
-- An InfoTip beside a label goes in `Field`'s `tip`, never inside the label: inside a `<label>`
-  its whole explanation becomes the control's accessible name.
+- An explanation of a field goes in `Field`'s `info`: it sits behind an "i" beside the label. A
+  `hint` stays in sight under the field, so it is worked out (a warning about the date typed, where
+  a value came from), never a fixed sentence. `frontend/src/__tests__/fixedHintsBehindInfo.test.ts`
+  fails on a new one. `ToggleField` takes `info` too; anywhere else, an `InfoTip` with `onLabel`
+  goes beside the label, never inside it: inside a `<label>` its whole explanation becomes the
+  control's accessible name.
 - A submit button outside the `<form>` (a dialog footer) is `<SubmitButton form="<the form's id>">`.
 - A list of editable rows (a loan's rate periods) is one value, a list, set whole with `form.set`.
   Each row's field is a `Field` named `<list>.<index>.<field>` (`rate_periods.0.rate`), the name
@@ -241,5 +245,6 @@ grep -n 'step="0.1"' <file>           # will 2dp values live here?
 grep -n '<form' <file>                # -> components/form: {...form.attrs}
 grep -n 'disabled={.*ubmitting' <file>  # a busy submit button -> SubmitButton, keeps focus
 grep -n 'err.message\|error.message' <file>  # in a toast? -> the form kit, or plainMessage
-grep -n 'InfoTip' <file>              # inside a <label>? -> Field's tip
+grep -n 'InfoTip' <file>              # inside a <label>? -> Field's info
+grep -n 'hint="' <file>               # a fixed sentence? -> Field's info
 ```

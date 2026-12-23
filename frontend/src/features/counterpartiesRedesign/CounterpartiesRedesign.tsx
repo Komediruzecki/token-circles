@@ -799,20 +799,17 @@ export default function CounterpartiesRedesign() {
             }
           >
             <div class={shell.pageGrid}>
-              <div class={`${shell.tagBanner} ${shell.c12}`} data-test-id="cp-people-note">
-                <span>
-                  Counterparties tracks money in and out by name. For money lent, borrowed, or
-                  repaid, open Who owes whom.
-                </span>
+              <p class={`${styles.peopleLine} ${shell.c12}`} data-test-id="cp-people-note">
+                Money lent or borrowed
                 <a
                   href="#people"
-                  class={shell.inlineLink}
+                  class={styles.peopleLink}
                   data-test-id="cp-open-people-link"
                   data-read-only-ok=""
                 >
-                  Open Who owes whom
+                  Who owes whom
                 </a>
-              </div>
+              </p>
 
               {/* Unified 4-cell hairline KPI strip */}
               <section
