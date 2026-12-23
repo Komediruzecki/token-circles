@@ -585,7 +585,8 @@ export function App() {
     // last choice made in any tab, and from then on its own (core/apiProfileScope.ts). One that is not
     // in the list, deleted or given a new id in another tab, or no longer shared, gives way to the
     // first, and the header names it: the tab heard of the change when this list came in, and its
-    // writes were refused until then.
+    // writes were refused until then. After a restore here it gives way to the one the restore
+    // opened, which this list can bring in before the page reloads (storage/restoredProfile.ts).
     let moved = false
     if (unique.length > 0) {
       const shown = currentProfile()
@@ -596,7 +597,7 @@ export function App() {
         : (shown?.id ?? null)
       if (autoSelect || wanted !== null) {
         const open = unique.find((p) => p.id === wanted)
-        const activeProfile = open ?? unique[0]
+        const activeProfile = open ?? unique.find((p) => p.id === activeProfileId()) ?? unique[0]
         if (autoSelect || !open) {
           // A start or a move, no choice: the last choice in localStorage stays another tab's if it
           // still names a profile that exists (core/apiProfileScope.ts keepProfilesIn).

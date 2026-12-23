@@ -104,6 +104,10 @@ All notable changes to Token Circles are documented here. The format is based on
   `tests/two-tabs-profiles.spec.ts` (signed in and local-first: a switch, an entry added and edited,
   a list read again, Analytics, the currency, a reload, a deleted profile, a sign-out and another
   account, the example data left for an account).
+- **A restore in this tab.** It gives every profile a new id and opens the one that was open, by its
+  name. The list with the new ids can come in before the page reloads, and `App.tsx loadProfiles`,
+  which knew only the id on screen, took the first of the list: it takes the one the restore opened
+  (`src/__tests__/restoredProfileStaysOpen.test.tsx`).
 
 ### A bank line joins the payment the person added (`shared/joinedLines.ts`)
 
