@@ -659,3 +659,9 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 [data-look] [class*='_catGrid_'] {
   mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
 }
+
+/* On paper the step's action reads in the darker copper (6:1). */
+[data-look='patina-light'] [data-test-id='next-step-action'] {
+  color: #8f4a22;
+  border-color: color-mix(in oklab, #b5683a 55%, transparent);
+}
