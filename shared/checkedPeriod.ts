@@ -18,6 +18,7 @@
  * sub-account rows (Sub-account moves, review kind `waiting`), which are imported.
  */
 import { anchorsInOrder, checkDayLabel, rowEffects } from './balanceAnchors';
+import { addDays } from './calendarMonths';
 import { readCategoryChoice } from './filing/planFiling';
 import { isCalendarDate } from './transactionSchema';
 import type { AnchorLike, AnchorMove, LedgerRow, RowEffect } from './balanceAnchors';
@@ -673,15 +674,6 @@ export interface WaitingReads {
 
 const NEAR_DAYS = 5;
 
-function shiftDay(date: string, days: number): string {
-  const at = Date.UTC(
-    Number(date.slice(0, 4)),
-    Number(date.slice(5, 7)) - 1,
-    Number(date.slice(8, 10)) + days
-  );
-  return new Date(at).toISOString().slice(0, 10);
-}
-
 export function waitingReads(reviews: readonly TransferReviewRow[]): WaitingReads {
   const twinIds = new Set<number>();
   const accountIds = new Set<number>();
@@ -699,8 +691,8 @@ export function waitingReads(reviews: readonly TransferReviewRow[]): WaitingRead
     for (const id of [review.proposed_from_account_id, review.proposed_to_account_id]) {
       if (typeof id === 'number') nearAccounts.add(id);
     }
-    const low = shiftDay(day, -NEAR_DAYS);
-    const high = shiftDay(day, NEAR_DAYS);
+    const low = addDays(day, -NEAR_DAYS);
+    const high = addDays(day, NEAR_DAYS);
     if (from === null || low < from) from = low;
     if (to === null || high > to) to = high;
   }
