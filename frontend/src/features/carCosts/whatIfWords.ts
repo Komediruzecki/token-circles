@@ -3,6 +3,7 @@
  * comparison in whole units that add up on the page.
  */
 import { typical, USUAL_MIX } from '../../../../shared/carCosts/typical'
+import { writeNumber } from '../../core/typedNumber'
 import {
   asTyped,
   energyUnit,
@@ -12,7 +13,6 @@ import {
   whole,
   wholeCents,
 } from './carWords'
-import { writeNumber } from './typedNumber'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
 import type { City } from '../../../../shared/carCosts/typical'
 import type {

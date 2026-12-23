@@ -6,11 +6,12 @@ import { createEffect, createUniqueId, Show, untrack } from 'solid-js'
 import ErrorGlyph from '../../components/form/ErrorGlyph'
 import InfoTip from '../../components/InfoTip'
 import ScaleRange from '../../components/ScaleRange'
+import { readTyped, writeAmount, writeQuantity } from '../../core/typedNumber'
 import { positionOf } from '../../utils/sliderScale'
 import styles from './CarCosts.module.css'
 import { Chevron } from './icons'
-import { readTyped } from './typedNumber'
 import type { JSX } from 'solid-js'
+import type { NumberKind } from '../../core/typedNumber'
 import type { SliderScale } from '../../utils/sliderScale'
 import type { Typed } from './carPlanState'
 
@@ -129,6 +130,12 @@ export function TypedNumber(props: {
   control: Control
   value: Typed
   decimals: number
+  /**
+   * How "1.150" reads: a thousand in an amount, one and fifteen hundredths in a quantity. Fields
+   * with three decimals or more (a price per litre) hold quantities, the rest amounts, unless this
+   * says otherwise: a rate or a use for 100 km is a quantity with two.
+   */
+  kind?: NumberKind
   /** The value at rest: "€8,000", "12,000 km". */
   write: (value: number) => string
   placeholder?: string
@@ -137,6 +144,9 @@ export function TypedNumber(props: {
   testId?: string
 }) {
   let el!: HTMLInputElement
+  /** What the field showed when it took focus, and the value that text stands for. */
+  let opened: { text: string; value: Typed } | undefined
+  const kind = (): NumberKind => props.kind ?? (props.decimals < 3 ? 'amount' : 'quantity')
   const atRest = () =>
     typeof props.value === 'number' ? props.write(props.value) : (props.value ?? '')
 
@@ -161,11 +171,17 @@ export function TypedNumber(props: {
       data-read-only-ok=""
       value={untrack(atRest)}
       onFocus={() => {
-        el.value = props.value === null ? '' : String(props.value)
+        // Written as the reader reads it back: a stored 123.456 in a money field opens as "123.46",
+        // which "123.456" would not (it reads as 123456). While the text is still that, the value
+        // stays the stored one.
+        const value = props.value
+        if (typeof value !== 'number') el.value = value ?? ''
+        else el.value = kind() === 'amount' ? writeAmount(value) : writeQuantity(value)
+        opened = { text: el.value, value }
         el.select()
       }}
       onInput={() => {
-        props.onChange(readTyped(el.value, props.decimals))
+        props.onChange(el.value === opened?.text ? opened.value : readTyped(el.value, kind()))
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') el.blur()

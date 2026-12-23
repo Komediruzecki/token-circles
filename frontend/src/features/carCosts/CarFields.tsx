@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../../../../shared/calendarMonths'
 import { registeredCar } from '../../../../shared/carCosts/plan'
 import { CAR_POWERS, energyOf, goesByCo2, USUAL_CAR } from '../../../../shared/carCosts/typical'
 import { formatDate } from '../../../../shared/dateFormat'
+import { writeNumber } from '../../core/typedNumber'
 import { localToday } from '../../utils/period'
 import styles from './CarCosts.module.css'
 import {
@@ -26,9 +27,9 @@ import { FieldRow, Pick, Slider, TypedNumber } from './Fields'
 import { boughtKm, loanWords } from './foundWords'
 import { Chevron } from './icons'
 import { SaveFailed, statusWords } from './SaveState'
-import { writeNumber } from './typedNumber'
 import type { Car } from '../../../../shared/carCosts/model'
 import type { CarPower, Source } from '../../../../shared/carCosts/typical'
+import type { NumberKind } from '../../core/typedNumber'
 import type { CarPlanState, Typed } from './carPlanState'
 import type { Found } from './foundWords'
 
@@ -101,6 +102,7 @@ export default function CarFields(props: {
     name: 'use' | 'energyPrice' | 'engineCc' | 'powerKw' | 'co2'
     label: string
     decimals: number
+    kind?: NumberKind
     write: (value: number) => string
     usual?: string
     source?: Source
@@ -116,6 +118,7 @@ export default function CarFields(props: {
           control={control}
           value={draft()[field.name]}
           decimals={field.decimals}
+          kind={field.kind}
           write={field.write}
           placeholder={field.usual ?? 'Not typed'}
           testId={`car-${field.name}`}
@@ -138,6 +141,7 @@ export default function CarFields(props: {
     name: 'amount' | 'rate' | 'months'
     label: string
     decimals: number
+    kind?: NumberKind
     write: (value: number) => string
     example: string
   }) => (
@@ -147,6 +151,7 @@ export default function CarFields(props: {
           control={control}
           value={draft().owed?.[field.name] ?? null}
           decimals={field.decimals}
+          kind={field.kind}
           write={field.write}
           placeholder={field.example}
           testId={`car-owed-${field.name}`}
@@ -339,6 +344,7 @@ export default function CarFields(props: {
               name="rate"
               label="Yearly rate"
               decimals={2}
+              kind="quantity"
               write={(rate) => `${writeNumber(rate, 2)}%`}
               example="like 5.4%"
             />
@@ -396,6 +402,7 @@ export default function CarFields(props: {
               name="use"
               label="Uses for 100 km"
               decimals={2}
+              kind="quantity"
               write={(value) => `${writeNumber(value, 2)} ${energyUnit(power())}`}
               usual={`${writeNumber(energyOf(power()).use.value, 2)} ${energyUnit(power())}`}
               source={energyOf(power()).use}

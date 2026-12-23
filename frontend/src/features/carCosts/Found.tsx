@@ -4,11 +4,11 @@
  */
 import { createMemo, Match, Show, Switch } from 'solid-js'
 import { pickOf } from '../../../../shared/carCosts/entries'
+import { writeNumber } from '../../core/typedNumber'
 import styles from './CarCosts.module.css'
 import { whole } from './carWords'
 import { tickedOf } from './foundWords'
 import { Chevron } from './icons'
-import { writeNumber } from './typedNumber'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
 import type { Found } from './foundWords'
 
