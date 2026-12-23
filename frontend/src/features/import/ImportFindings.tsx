@@ -7,13 +7,15 @@
  *
  * Every choice here changes only the preview and the import that follows it.
  */
-import { createSignal, For, Show } from 'solid-js'
+import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
+import { amountText } from './changeText'
 import { sourceRowNumber } from './importFlow'
 import { JoinPairs } from './JoinPairs'
+import { RowEdits } from './RowEdits'
 import type { ImportIssue, ImportMirrorPair } from '../../../../shared/importPlan'
 import type { ImportFlow } from './importFlow'
 
@@ -21,9 +23,6 @@ import type { ImportFlow } from './importFlow'
 const CHIPS_SHOWN = 6
 /** Lines of a list shown before "Show all". */
 const LINES_SHOWN = 8
-
-const amountText = (amount: number, currency: string) =>
-  `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
 
 /** The pair's move: its dates, amount and accounts. */
 function moveText(pair: ImportMirrorPair): string {
@@ -333,9 +332,9 @@ export function ImportFindings(props: { flow: ImportFlow }) {
               {(issue) => (
                 <div class={styles.finding} data-test-id="import-issue-notes">
                   {/* The rows that look like a payment the person added are the pairs themselves,
-                      each with its choice (JoinPairs), in place of a note about them. */}
-                  <Show
-                    when={issue.kind === 'look_alike'}
+                      each with its choice (JoinPairs), in place of a note about them. So are the
+                      rows changed in the sheet, each with what it said and what it says. */}
+                  <Switch
                     fallback={
                       <>
                         <p class={styles.findingText}>{issue.message}</p>
@@ -343,8 +342,13 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                       </>
                     }
                   >
-                    <JoinPairs flow={flow} />
-                  </Show>
+                    <Match when={issue.kind === 'look_alike'}>
+                      <JoinPairs flow={flow} />
+                    </Match>
+                    <Match when={issue.kind === 'row_edited' && flow.changedRows().size > 0}>
+                      <RowEdits flow={flow} />
+                    </Match>
+                  </Switch>
                   {/* A category the rows file under as Excluded from totals still counts: the
                       switch is one tap away, and the preview reads again after it. */}
                   <Show when={issue.action}>

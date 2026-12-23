@@ -1,5 +1,6 @@
 /**
- * The import's one action: "Import N new rows". It imports the ticked rows inside the date range,
+ * The import's one action: "Import N new rows", and how many transactions the rows changed in the
+ * sheet update ("Import 3 new rows, update 2"; "Update 2 transactions" alone). It imports the ticked rows inside the date range,
  * and N is what a dry run of exactly those rows says the import inserts (importFlow's send-set
  * count). Every button that runs that import takes its label and state from here: the preview
  * step, Connected sources' preview, setup's first import and a bank statement's summary.
@@ -9,6 +10,8 @@
 export interface ImportActionInput {
   /** The rows the import inserts, from the send set's dry run. Null until the first answer. */
   newRows: number | null
+  /** Transactions the send set changes, their rows changed in the sheet (shared/editedRows.ts). */
+  changedRows?: number
   /** The send set's dry run failed or did not say which rows it inserts: no count to show. */
   countFailed?: boolean
   /** The send set's dry run would still link rows into transfers, book pending ones or hold rows
@@ -31,10 +34,18 @@ export function importAction(input: ImportActionInput): ImportAction {
   // that instead of a number. The import itself still skips rows already in the app.
   if (input.countFailed) return { label: 'Import selected rows', disabled: waits }
   if (input.newRows === null) return { label: 'Counting new rows', disabled: true }
+  const changed = input.changedRows ?? 0
   if (input.newRows > 0) {
     const n = input.newRows
+    const updates = changed > 0 ? `, update ${changed.toLocaleString('en-GB')}` : ''
     return {
-      label: `Import ${n.toLocaleString('en-GB')} new ${n === 1 ? 'row' : 'rows'}`,
+      label: `Import ${n.toLocaleString('en-GB')} new ${n === 1 ? 'row' : 'rows'}${updates}`,
+      disabled: waits,
+    }
+  }
+  if (changed > 0) {
+    return {
+      label: `Update ${changed.toLocaleString('en-GB')} ${changed === 1 ? 'transaction' : 'transactions'}`,
       disabled: waits,
     }
   }

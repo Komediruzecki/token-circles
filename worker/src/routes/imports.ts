@@ -13,6 +13,7 @@ import { teachBody } from '../../../shared/rememberedSchema';
 import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
 import { filledMark, joinOutcome, joinRecordFields } from '../../../shared/joinedLines';
+import { changedColumns, editOutcome } from '../../../shared/editedRows';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
   AccountRef,
@@ -409,6 +410,11 @@ export interface ExecuteImportInput {
    * preview showed, by row and transaction id, `sure` for a Sync, or nothing for none.
    */
   joins?: unknown;
+  /**
+   * Which rows changed in the sheet change the transaction they became (shared/editedRows.ts): the
+   * pairs the preview showed, by row and source id, `sure` for a Sync, or nothing for none.
+   */
+  edits?: unknown;
 }
 
 /** The fields a row's mapping names, read with the casing variants the Express code accepted. */
@@ -519,7 +525,7 @@ export async function executeImport(
     DB,
     `SELECT id, transaction_id, side, kind, source_ref, external_id, posted_date, raw_amount,
             raw_currency, raw_description, raw_account, raw_counterparty, raw_type, raw_category,
-            raw_fingerprint, occurrence, state, status
+            raw_fingerprint, occurrence, state, status, import_id, row_number
        FROM transaction_sources
       WHERE profile_id = ?`,
     pid
@@ -618,6 +624,7 @@ export async function executeImport(
       transferRules: rules.effective.transferRules,
       subAccountPhrases: fromRules.subAccountPhrases,
       joins: input.joins,
+      edits: input.edits,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -704,6 +711,8 @@ export async function executeImport(
     to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
     // The rows that joined a payment the person added, and every look-alike pair.
     ...joinOutcome(plan),
+    // The rows changed in the sheet since an import brought them in (shared/editedRows.ts).
+    ...editOutcome(plan),
   };
   // Rows that wait at a balance check (L4a): what the person reads about them, by check.
   const accountNameOf = (id: number | null): string | null =>
@@ -1154,6 +1163,51 @@ export async function executeImport(
         : []),
     ]);
   }
+  // So does a row changed in the sheet: its source takes the row's cells, and its transaction the
+  // one thing that changed, last, as that breaks the guard.
+  for (const edit of plan.edits) {
+    const read = storedById.get(edit.transactionId);
+    const guard = read ? rowsStillAsRead([rowAsRead(read)], pid) : { sql: '0', binds: [] };
+    const s = edit.source;
+    const columns = edit.change ? changedColumns(edit.change) : [];
+    storedGroups.push([
+      DB.prepare(
+        `UPDATE transaction_sources
+            SET posted_date = ?, raw_amount = ?, raw_currency = ?, raw_description = ?,
+                raw_account = ?, raw_counterparty = ?, raw_type = ?, raw_category = ?, raw_row = ?,
+                raw_fingerprint = ?, occurrence = ?, external_id = IFNULL(external_id, ?),
+                updated_at = datetime('now')
+          WHERE id = ? AND profile_id = ? AND transaction_id = ? AND ${guard.sql}`
+      ).bind(
+        s.postedDate,
+        s.rawAmount,
+        s.rawCurrency,
+        s.rawDescription,
+        s.rawAccount,
+        s.rawCounterparty,
+        s.rawType,
+        s.rawCategory,
+        s.rawRow,
+        s.rawFingerprint,
+        s.occurrence,
+        s.externalId,
+        edit.sourceId,
+        pid,
+        edit.transactionId,
+        ...guard.binds
+      ),
+      ...(columns.length > 0
+        ? [
+            DB.prepare(
+              `UPDATE transactions
+                  SET ${columns.map(({ column }) => `${column} = ?`).join(', ')},
+                      updated_at = datetime('now')
+                WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+            ).bind(...columns.map(({ value }) => value), edit.transactionId, pid, ...guard.binds),
+          ]
+        : []),
+    ]);
+  }
   if (storedGroups.length > 0) {
     const results = await db.batchInGroups(DB, storedGroups);
     let at = -1;
@@ -1570,6 +1624,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     timeZone: requestTimeZone(c),
     handling: readImportHandling(b.handling),
     joins: b.joins,
+    edits: b.edits,
   });
   return c.json(body, status as 200);
 });

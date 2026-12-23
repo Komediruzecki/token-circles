@@ -50,6 +50,8 @@ export interface AfterImport {
   mirrored?: string
   /** After a Sync, the rows that look like a transaction already here (importFlow.ts). */
   lookAlike?: string
+  /** What it said of transactions that kept what they say though their rows changed. */
+  keptEdits?: string[]
   /** Number of transfer pairs left to review after this import (L4b). */
   toCheck?: number
   /** Rows it brought in without a category. */
@@ -144,6 +146,17 @@ export function ImportAfter(props: {
               Review {props.after.toCheck} {props.after.toCheck === 1 ? 'transfer' : 'transfers'}
             </a>
           </Show>
+        </div>
+      </Show>
+
+      <Show when={props.after.keptEdits?.length}>
+        <div class={styles.afterRow} data-test-id="import-after-kept-edits">
+          <div class={styles.text}>
+            <h3 class={styles.rowLabel}>Changed in your sheet, not here</h3>
+            <For each={props.after.keptEdits}>
+              {(message) => <p class={styles.sub}>{message}</p>}
+            </For>
+          </div>
         </div>
       </Show>
 

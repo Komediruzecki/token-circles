@@ -11,6 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
+- **Put a row right in your sheet and its entry follows.** Change a date, an amount, the words or the account there, and the next import updates the entry you have. It used to come in a second time.
 - **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
 - **Dashboard and Accounts show what net worth is made of.** Money, property and loans, each with its sum and what's behind it.
 - **Gross to Net, for Croatia.** It turns a bruto into a neto, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.

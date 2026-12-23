@@ -40,6 +40,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
     (
       [
         { id: 'new', label: 'New' },
+        { id: 'changed', label: 'Changed' },
         { id: 'waiting', label: 'Waiting for you' },
         { id: 'read-differently', label: 'Read differently' },
         {
@@ -70,6 +71,14 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                 {flow.newRowCount() === null ? '…' : counts().new}
               </span>
             </div>
+            {counts().changed > 0 && (
+              <div class={styles.statItem}>
+                <span class={styles.statLabel}>Changed</span>
+                <span class={styles.statValue} data-test-id="import-preview-changed">
+                  {counts().changed}
+                </span>
+              </div>
+            )}
             {counts().existing > 0 && (
               <div class={styles.statItem}>
                 <span class={styles.statLabel}>Already in the app</span>
@@ -327,6 +336,10 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                             : null) ??
                             cell ??
                             ''}
+                          {/* The cell that changed in the sheet, with what the app has now. */}
+                          <Show when={flow.cellWas(actualIndex, column())}>
+                            {(was) => <span class={styles.cellWas}>was {was()}</span>}
+                          </Show>
                         </td>
                       )}
                     </For>
