@@ -1040,3 +1040,93 @@ describe('the queue, as reviewed', () => {
     )
   })
 })
+
+// The Transactions list shows a waiting entry until the list has read its row
+// (features/transactionsRedesign/QueuedRows.tsx): the entry leaves the waiting list as its send is
+// answered, so the sender notes it as landed first, with the row's id, and nothing is in neither.
+describe('an entry sent from the waiting list', () => {
+  it('is noted as landed, with its row, before it leaves the list', async () => {
+    const key = await addOffline('Market run')
+    const seen: Array<{ waiting: boolean; landed: number | null | undefined }> = []
+    const { createRoot, createEffect } = await import('solid-js')
+    const dispose = createRoot((done) => {
+      createEffect(() => {
+        seen.push({
+          waiting: queue.waitingEntries().some((entry) => entry.key === key),
+          landed: queue.landedEntries().find((one) => one.entry.key === key)?.id,
+        })
+      })
+      return done
+    })
+    net.apiPost.mockResolvedValue({ id: 9 })
+
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    dispose()
+
+    expect(seen.at(-1)).toEqual({ waiting: false, landed: 9 })
+    // Never out of both: each moment has it waiting, landed, or both.
+    expect(seen.every((moment) => moment.waiting || moment.landed !== undefined)).toBe(true)
+    expect(queue.landedEntries()[0]?.entry.body.description).toBe('Market run')
+  })
+
+  it('whose first send lands after it was counted as waiting is noted too', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let answer!: (row: unknown) => void
+      net.createTransaction.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            answer = done
+          })
+      )
+      await queue.saveQuickEntry(body('Market run'))
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(queue.waitingCount()).toBe(1)
+
+      answer({ id: 4 })
+      await vi.waitFor(() => {
+        expect(queue.waitingCount()).toBe(0)
+      })
+      expect(queue.landedEntries().map((one) => one.id)).toEqual([4])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is not noted when it never showed as waiting, was refused, or was dropped', async () => {
+    // Answered in a moment: it never counted as waiting.
+    net.createTransaction.mockResolvedValueOnce({ id: 1 })
+    await queue.saveQuickEntry(body('Bakery'))
+    await vi.waitFor(() => {
+      expect(net.createTransaction).toHaveBeenCalledTimes(1)
+    })
+    await settled()
+
+    const refused = await addOffline('Market run')
+    const dropped = await addOffline('Corner shop')
+    writes.dropWaitingEntry(dropped)
+    net.apiPost.mockRejectedValueOnce(new ApiErrorCls(400, 'Choose one of your accounts.'))
+    net.apiPost.mockResolvedValue({ id: 9 })
+
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([refused])
+    expect(queue.landedEntries()).toEqual([])
+  })
+
+  it('is forgotten once its row is shown, and after LANDED_HOLD_MS whatever happens', async () => {
+    const entry = { key: 'k-1', body: body('Market run'), profileId: 1, madeAt: 1 }
+    queue.noteLanded(entry, 9)
+    queue.forgetLanded('k-1')
+    expect(queue.landedEntries()).toEqual([])
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    try {
+      queue.noteLanded(entry, 9)
+      now.mockReturnValue(1_000 + queue.LANDED_HOLD_MS)
+      queue.noteLanded({ ...entry, key: 'k-2' }, 10)
+      expect(queue.landedEntries().map((one) => one.entry.key)).toEqual(['k-2'])
+    } finally {
+      now.mockRestore()
+    }
+  })
+})

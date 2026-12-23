@@ -33,6 +33,7 @@ import {
   entryQueueOwner,
   FIRST_SEND_HOLD_MS,
   inFirstSend,
+  noteLanded,
   openWaitingEntries,
   senderWork,
   storedEntries,
@@ -117,6 +118,9 @@ async function sendOne(
   // Undo was pressed, before this send or while it was on its way: the row it answered with goes.
   if (entry.undone === true || isUndone(account, entry.key))
     return removeUndone(account, entry, row)
+  // Noted before it leaves: the Transactions list shows it until the list has read its row.
+  const id = (row as { id?: unknown } | null)?.id
+  noteLanded(entry, typeof id === 'number' ? id : null)
   return changeEntry(account, entry.key, () => null) ? 'saved' : 'wait'
 }
 

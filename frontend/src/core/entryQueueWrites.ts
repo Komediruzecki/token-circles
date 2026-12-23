@@ -19,6 +19,7 @@ import {
   inFirstSend,
   landedItem,
   markFirstSend,
+  noteLanded,
   openWaitingEntries,
   quickAddPlan,
   refreshWaitingEntries,
@@ -303,7 +304,11 @@ async function firstSend(
       handOver(null)
       return
     }
-    const stillHere = storedEntries(account).some((held) => held.key === entry.key)
+    const held = storedEntries(account).find((one) => one.key === entry.key)
+    const stillHere = held !== undefined
+    // Counted as waiting by now, so shown in the Transactions list: noted before it leaves, for
+    // the list to show it until it has read the row (core/entryQueue.ts landedEntries).
+    if (handedOver && held !== undefined) noteLanded(held, transaction.id)
     changeEntry(account, entry.key, () => null)
     markFirstSend(entry.key, false)
     if (handedOver) tellLanded(account, [entry.key])
