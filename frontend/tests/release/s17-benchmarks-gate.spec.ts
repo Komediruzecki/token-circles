@@ -124,7 +124,9 @@ test.describe('circles part 2: the benchmarks gate in the production build', () 
       await go(page, 'progress/4')
       const view = page.getByTestId('circle-view')
       await expect(view.getByTestId('circle-checks')).toBeVisible({ timeout: 60_000 })
+      await view.getByTestId('circle-fold-numbers').locator('summary').click()
       await expect(view.getByTestId('circle-numbers')).toBeVisible()
+      await expect(view.getByTestId('circle-numbers'), 'dollars, so the US').toContainText('$')
 
       // Held back: How you compare and its cards, and the free-money check and question, which
       // the US would have with the gate open.
