@@ -26,7 +26,14 @@ All notable changes to Token Circles are documented here. The format is based on
   `forgetProfile()`, `rememberProfile(id, selection?)` (the storage layer's "this is the profile in
   use": a profile created, the first one when the kept one is gone, the seeded examples, a restore;
   it writes the last choice, and the tab's own only when the tab has one), `dropProfiles(ids)` and
-  `followProfileIds(moved)`. Each writes memory and localStorage together. `activeProfileId()`,
+  `followProfileIds(moved)`. Each writes memory and localStorage together. **The pair in
+  localStorage always comes from one tab's one choice.** A choice (the profile menu, the household
+  ticks, `openProfile` with or without a selection, a profile created, restored or seeded) writes
+  both keys from this tab. A repair after the profile list came in, and a move off a profile that
+  went, is no choice: `keepProfilesIn(existing, { open, selection })` changes this tab's memory,
+  and in localStorage only drops ids the list no longer has; when the last choice's open profile
+  is gone, or is this tab's, the pair becomes this tab's. Writing one key at a time had put tab A's
+  `[1]` beside tab B's `2`, and B's next reload read `[2, 1]`. `activeProfileId()`,
   `householdProfileIds()` and `storedProfileSelection()` answer from memory once the tab has opened
   a profile, and from localStorage until then; a caller that hands in a `storage` gets that
   storage's answer. localStorage keeps the last choice made in any tab, which a new tab and a
@@ -45,13 +52,19 @@ All notable changes to Token Circles are documented here. The format is based on
 - **A profile that goes in another tab.** Deleted, restored under a new id, or no longer shared: a
   tab that has it open is refused, never moved. Local-first's `getCurrentProfileId` throws
   `ProfileGoneError` for a tab whose open profile is not in the browser (before it could seed the
-  examples or take the first profile), and `routeApiRequest` answers it 403 `PROFILE_GONE_REFUSAL`,
+  examples or take the first profile), and so does `writeProfileIdFromHeaders` for a request that
+  names a profile the browser no longer has (one built before the tab moved); a tab with none open
+  keeps the fallback. `routeApiRequest` answers it 403 `PROFILE_GONE_REFUSAL`,
   as the Worker does; the self-hosted adapter keeps the tab's profile for the Worker to refuse. The
   tab hears of it three ways: `tabSync` now delivers `profiles` and `households` to every tab of the
   owner whatever profile the write landed on (`OWNER_WIDE_TAGS`); a restore announces `profiles`
   (`deliverWrite`, `dataVersions.ts`: the adapter sends it without `apiFetch`); and `apiFetch`
-  bumps `profiles` on a 403 `PROFILE_GONE_REFUSAL` in either runtime, for a profile its owner stopped
-  sharing. App reads its profile list on `profiles` as well as `households`, in both modes now, and
+  bumps `profiles` on a 403 `PROFILE_GONE_REFUSAL` to a write in either runtime, for a profile its
+  owner stopped sharing. Writes only: the Worker answers it to writes alone (`getProfileId`),
+  local-first to reads as well (a `getCurrentProfileId` or `writeProfileIdFromHeaders` read, such as
+  GET /api/import-rules), and Accounts reads again on `profiles`, so a read that bumped it could
+  start again forever. Nothing sends a write on that bump, and GET /api/profiles never answers it in
+  either runtime. App reads its profile list on `profiles` as well as `households`, in both modes now, and
   a list without the profile on screen opens the first one, shows it in the header and bumps the
   profile version, as start-up does for a profile that is gone.
 - **Sign-out and another account.** Sign-out and a 401 forget both values here and in localStorage

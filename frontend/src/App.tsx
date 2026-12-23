@@ -45,6 +45,7 @@ import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
   activeProfileId,
   forgetProfile,
+  keepProfilesIn,
   openProfile,
   profileOpenedHere,
   setProfileSelection,
@@ -595,10 +596,19 @@ export function App() {
       if (autoSelect || wanted !== null) {
         const open = unique.find((p) => p.id === wanted)
         const activeProfile = open ?? unique[0]
-        if (!open || autoSelect) {
+        if (autoSelect) {
+          // The start of a session opens the last choice, or the first profile in its place.
           openProfile(activeProfile.id)
           setCurrentProfile(activeProfile)
-          moved = !autoSelect
+        } else if (!open) {
+          // A move, no choice: the last choice in localStorage stays another tab's if it still
+          // names a profile that exists (core/apiProfileScope.ts keepProfilesIn).
+          keepProfilesIn(
+            unique.map((p) => p.id),
+            { open: activeProfile.id }
+          )
+          setCurrentProfile(activeProfile)
+          moved = true
         }
       }
     }
@@ -606,10 +616,15 @@ export function App() {
     // Kept, not only held in the signal: the request headers are built from this tab's own
     // selection (core/apiProfileScope.ts), not from this signal, so a selection that
     // getSelectedProfileIds() had to correct (a deleted profile, a stale id) would otherwise keep
-    // being sent on every read.
+    // being sent on every read. A repair, no choice: the last choice another tab made keeps its
+    // pair whole, less the profiles that went (keepProfilesIn).
     const repaired = getSelectedProfileIds()
     setSelectedProfileIds(repaired)
-    if (repaired.length > 0) setProfileSelection(repaired)
+    if (unique.length > 0)
+      keepProfilesIn(
+        unique.map((p) => p.id),
+        { selection: repaired }
+      )
     // The pages read again, for the profile this tab moved to.
     if (moved) bumpProfileVersion()
   }

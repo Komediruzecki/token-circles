@@ -12,6 +12,7 @@ import {
   followStorageMode,
   forgetProfile,
   householdProfileIds,
+  keepProfilesIn,
   NO_PROFILE_HERE,
   openProfile,
   profileOpenedHere,
@@ -171,5 +172,70 @@ describe('an id never carried from one storage mode to the other', () => {
     openProfile(1, [1])
     expect(activeProfileId()).toBe(1)
     expect(householdProfileIds()).toEqual([1])
+  })
+})
+
+describe("the last choice in localStorage is one tab's one choice", () => {
+  const stored = () => ({
+    current: localStorage.getItem('currentProfileId'),
+    selected: JSON.parse(localStorage.getItem('selectedProfileIds') ?? 'null') as unknown,
+  })
+
+  it("a repair after the profile list came in leaves another tab's choice whole", () => {
+    // Tab A shows 1; tab B then switched to 2. A reads its list again (a rename, a currency).
+    openProfile(1, [1])
+    otherTabOpens(2)
+    keepProfilesIn([1, 2])
+    expect(stored()).toEqual({ current: '2', selected: [2] })
+    expect(householdProfileIds()).toEqual([1])
+  })
+
+  it('a repair drops from the last choice only the ids the list no longer has', () => {
+    openProfile(1, [1, 3])
+    otherTabOpens(2, [2, 3])
+    keepProfilesIn([1, 2])
+    expect(stored()).toEqual({ current: '2', selected: [2] })
+    expect(householdProfileIds()).toEqual([1])
+  })
+
+  it('when the last choice itself is gone, the pair becomes what this tab opened', () => {
+    openProfile(1, [1, 4])
+    otherTabOpens(3, [3])
+    keepProfilesIn([1, 4])
+    expect(stored()).toEqual({ current: '1', selected: [1, 4] })
+  })
+
+  it('a move off a profile that went changes this tab, and the last choice only where it named it', () => {
+    openProfile(1, [1, 2])
+    otherTabOpens(2, [2])
+    keepProfilesIn([2, 5], { open: 2 })
+    expect(activeProfileId()).toBe(2)
+    expect(householdProfileIds()).toEqual([2])
+    expect(stored()).toEqual({ current: '2', selected: [2] })
+  })
+
+  it("this tab's own last choice takes the household App repaired", () => {
+    openProfile(6, [])
+    keepProfilesIn([6], { selection: [6] })
+    expect(stored()).toEqual({ current: '6', selected: [6] })
+    // Another tab's, not.
+    otherTabOpens(7, [7, 6])
+    keepProfilesIn([6, 7], { selection: [6] })
+    expect(stored()).toEqual({ current: '7', selected: [7, 6] })
+  })
+
+  it('a household ticked in Settings is a choice: both keys, from this tab', () => {
+    openProfile(1, [1])
+    otherTabOpens(2)
+    setProfileSelection([1, 3])
+    expect(stored()).toEqual({ current: '1', selected: [1, 3] })
+  })
+
+  it('a profile opened without a selection writes both keys, with the selection it keeps', () => {
+    openProfile(1, [1, 4])
+    otherTabOpens(2)
+    openProfile(4)
+    expect(stored()).toEqual({ current: '4', selected: [1, 4] })
+    expect(householdProfileIds()).toEqual([1, 4])
   })
 })
