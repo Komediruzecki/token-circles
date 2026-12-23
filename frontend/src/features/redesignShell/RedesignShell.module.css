@@ -341,6 +341,17 @@
   outline-offset: 2px;
 }
 
+/* A list that couldn't be read: the line in its place, with Try again (DidNotLoad.tsx). */
+.didNotLoad {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 /* 12-column responsive layout grid */
 .pageGrid {
   display: grid;

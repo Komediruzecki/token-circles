@@ -1481,11 +1481,14 @@ export default function AnalyticsRedesign() {
                       <div class={shell.cardHead}>
                         <h2 class={shell.cardTitle}>Where it went</h2>
                       </div>
-                      <p class={shell.cardDesc}>
-                        Top {topFiveCategories().length} categories account for {topFiveSharePct()}%
-                        of your {wholeMoney(totalExpenses())}{' '}
-                        {isYear() ? 'annual spending' : `spending in ${periodText()}`}.
-                      </p>
+                      {/* The total is the months' read: without it there is no share to say. */}
+                      <Show when={!monthlyRes.error}>
+                        <p class={shell.cardDesc}>
+                          Top {topFiveCategories().length} categories account for{' '}
+                          {topFiveSharePct()}% of your {wholeMoney(totalExpenses())}{' '}
+                          {isYear() ? 'annual spending' : `spending in ${periodText()}`}.
+                        </p>
+                      </Show>
                       <div class={shell.cardBody}>
                         <Show
                           when={rankedCategoryItems().length > 0}

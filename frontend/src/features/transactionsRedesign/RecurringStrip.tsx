@@ -21,6 +21,7 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createRecurringForm, ruleName } from '../recurringForm'
+import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
 import type { ReadState } from '../../components/Figure'
@@ -214,13 +215,20 @@ export default function RecurringStrip(props: RecurringStripProps) {
           <Show
             when={items().length > 0}
             fallback={
-              <Show when={itemsRead() !== 'failed'}>
-                <div class={styles.recurringEmpty}>
+              <div class={styles.recurringEmpty}>
+                <Show
+                  when={itemsRead() !== 'failed'}
+                  fallback={
+                    <DidNotLoad testId="recurring" onRetry={() => void loadItems()}>
+                      Your recurring rules didn't load.
+                    </DidNotLoad>
+                  }
+                >
                   <Show when={itemsRead() === 'ready'} fallback={<FigureBar chars={28} />}>
                     No recurring rules set up yet.
                   </Show>
-                </div>
-              </Show>
+                </Show>
+              </div>
             }
           >
             <For each={items()}>

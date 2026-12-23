@@ -320,9 +320,8 @@ describe('an open form, when the active profile changes', () => {
 /** The ids a select offers, its placeholder left out. */
 const optionIds = (el: HTMLSelectElement) =>
   Array.from(el.options)
-    .map((o) => o.value)
-    .filter((v) => v !== '')
-    .map(Number)
+    .map((o) => Number(o.value))
+    .filter((id) => id > 0)
 
 /** The select beside a label reading exactly `text`, inside `root`. */
 function selectLabelled(root: ParentNode, text: string): HTMLSelectElement {

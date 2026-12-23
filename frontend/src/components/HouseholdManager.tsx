@@ -18,6 +18,7 @@ import { getStorageMode } from '../core/storage/storageFactory'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
+import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
 import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
@@ -702,7 +703,14 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           when={balances().length > 0}
           fallback={
             // A signed-in person has a profile: none listed is a list not read yet.
-            <Show when={balancesRead() !== 'failed'}>
+            <Show
+              when={balancesRead() !== 'failed'}
+              fallback={
+                <DidNotLoad testId="who-owes-whom" onRetry={() => void loadBalances()}>
+                  Who owes whom didn't load.
+                </DidNotLoad>
+              }
+            >
               <p class={styles.muted} data-test-id="who-owes-whom-settled">
                 <Show
                   when={balancesRead() === 'ready' && props.profiles.length > 0}

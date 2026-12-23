@@ -326,7 +326,7 @@ describe('DashboardRedesign Overview (PR 3)', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="dashboard-metrics"]')?.textContent).toContain(
-        "Couldn't load this. Try again."
+        "Couldn't load this."
       )
     })
     expect(host.querySelector('[data-test-id="dashboard-metrics"] button')?.textContent).toContain(
