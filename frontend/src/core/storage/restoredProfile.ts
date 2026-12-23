@@ -1,4 +1,4 @@
-import { sameProfileName } from '../../../../shared/profileSchema'
+import { sameProfileName } from '../../../../shared/profileName'
 
 /**
  * Opens a profile after a restore: the one named `open`, which is the one that was open before, or

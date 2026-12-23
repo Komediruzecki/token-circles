@@ -20,7 +20,10 @@
  *   would break the database's own rule (exactly another profile's name) is refused then.
  * - A person keeps at least one profile: deleting the last one is refused.
  */
+import { sameProfileName } from './profileName';
 import type { Checked, FieldErrors } from './refusal';
+
+export { sameProfileName } from './profileName';
 
 export const PROFILE_NAME_MAX = 100;
 
@@ -85,11 +88,6 @@ export function checkProfileRename(
     return { ok: true, value: { name: raw.trim() } };
   }
   return checkProfileCreate({ name: raw });
-}
-
-/** Whether two names are the same profile name: case and surrounding space do not count. */
-export function sameProfileName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**

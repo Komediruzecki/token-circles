@@ -29,7 +29,6 @@ import {
   accountTypeBadge,
   accountTypeIcon,
   knownAccountType,
-  moneyAccounts,
   PLAIN_ACCOUNT,
 } from '../../core/accountTypes'
 import {
@@ -46,6 +45,7 @@ import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { listWaiting } from '../../core/checkedPeriod'
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
+import { moneyAccounts } from '../../core/moneyAccounts'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'

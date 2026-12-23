@@ -42,12 +42,12 @@ import {
   payeeWordStats,
   wordsRefusal,
 } from '../../../shared/payeeWords'
-import { moneyAccounts } from '../core/accountTypes'
 import { createdRow } from '../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { parseDecimalInput } from '../core/decimalInput'
+import { moneyAccounts } from '../core/moneyAccounts'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { linksOf } from '../features/billLinks'
