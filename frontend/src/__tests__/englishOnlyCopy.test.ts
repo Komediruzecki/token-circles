@@ -47,8 +47,11 @@ const READS_STATEMENTS = [
 /** Proper names: every Croatian town and its county, for the gross to net calculator. */
 const NAMES_PLACES = [/shared\/pay\/hrTown(Row)?s\.ts$/]
 
-/** The app's other languages: their texts, and the test language's letters (docs/languages.md). */
-const OTHER_LANGUAGES = [/\.messages\.hr\.ts$/, /shared\/i18n\/testLanguage\.ts$/]
+/**
+ * The app's other languages (docs/languages.md): their texts, the words those never use, and the
+ * test language's letters.
+ */
+const OTHER_LANGUAGES = [/\.messages\.hr\.ts$/, /shared\/i18n\/(?:catalogRules|testLanguage)\.ts$/]
 
 const NOT_ENGLISH = [...READS_STATEMENTS, ...NAMES_PLACES, ...OTHER_LANGUAGES]
 
