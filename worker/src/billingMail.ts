@@ -9,7 +9,7 @@
  * The route still owns everything stateful: reading the account before the plan changes, the
  * ordering guard, and the best-effort send.
  */
-import type { RenderedEmail } from './emailTemplates';
+import type { MailOrigins, RenderedEmail } from './emailTemplates';
 import {
   renderPaymentActionRequired,
   renderPaymentFailed,
@@ -38,9 +38,11 @@ export function mailForBillingEvent(
   type: string,
   obj: Record<string, unknown>,
   account: BillingAccount | null,
-  appUrl: string,
-  /** The about site the footer links to: production's when left out. */
-  aboutUrl?: string
+  /**
+   * Where the mail links and who sends it (reminders.ts mailOriginsWithApp): production's origins,
+   * and no sender in the footer, for any the caller leaves out.
+   */
+  origins: MailOrigins
 ): { to: string; mail: RenderedEmail } | null {
   // No address, no mail. A Google account can reach this state with its email left off.
   const to = account?.email;
@@ -64,8 +66,7 @@ export function mailForBillingEvent(
           nextAttempt: attempt === null ? null : new Date(attempt * 1000),
           // Stripe's hosted page is the only place the card can actually be replaced.
           payUrl: str(obj.hosted_invoice_url),
-          appUrl,
-          aboutUrl,
+          ...origins,
           timeZone: account?.time_zone,
         }),
       };
@@ -79,15 +80,14 @@ export function mailForBillingEvent(
         mail: renderPaymentActionRequired({
           planName,
           payUrl: str(obj.hosted_invoice_url),
-          appUrl,
-          aboutUrl,
+          ...origins,
           timeZone: account?.time_zone,
         }),
       };
     case 'customer.subscription.deleted':
       return {
         to,
-        mail: renderSubscriptionEnded({ planName, appUrl, aboutUrl, timeZone: account?.time_zone }),
+        mail: renderSubscriptionEnded({ planName, ...origins, timeZone: account?.time_zone }),
       };
     default:
       return null;

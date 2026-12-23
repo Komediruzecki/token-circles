@@ -39,7 +39,7 @@ import { clearRateLimit, clientIp, enforce } from '../ratelimit';
 import { getTotpForLogin, issueTwofaChallengeCookie } from '../twofa';
 import { claimWelcomeOnConfirm, welcomeAfterAnswer, welcomeClaimed } from '../welcome';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
-import { aboutOrigin } from '../reminders';
+import { mailOriginsWithApp } from '../reminders';
 import { mailZone, requestTimeZone } from '../local-date';
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions';
 import { refusalOf } from '../../../shared/refusal';
@@ -84,9 +84,7 @@ async function mailCodeIfAccount(
   const mail = renderLoginCode({
     code,
     ttlMinutes: LOGIN_CODE_TTL_MINUTES,
-    appUrl: base,
-    aboutUrl: aboutOrigin(env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(env, base),
     timeZone: mailZone(user.time_zone, requestZone),
   });
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });

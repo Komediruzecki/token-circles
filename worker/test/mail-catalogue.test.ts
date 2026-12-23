@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as templates from '../src/emailTemplates';
 import { mailSamples } from '../scripts/mail-samples';
 import { amountMailDigests, amountMailGrid } from './helpers/amount-mail-grid';
+import { FAKE_SENDER, FAKE_SENDER_TEXT, fakeSenderIn } from './helpers/fake-sender';
 
 const samples = mailSamples();
 
@@ -171,6 +172,31 @@ describe('the mail catalogue', () => {
       expect(lines[2]![1], sample.name).toContain('white-space:nowrap');
       expect(lines[4]![1], sample.name).toMatch(/^margin:18px 0 0;/);
       expect(lines[4]![2], sample.name).toContain('You are getting this because');
+    }
+  });
+
+  it("prints the sender's name and postal address in every mail's footer, both parts, when it has one", () => {
+    // Every renderer hands the layout the sender it is given (mailOrigins in emailTemplates.ts), so
+    // a deployment that names one has it in every mail, the ones with a stop link among them: a line
+    // each after the contact address, and the reason after them.
+    const withSender = mailSamples({ sender: FAKE_SENDER });
+    expect(withSender.map((sample) => sample.name)).toEqual(samples.map((sample) => sample.name));
+    for (const sample of withSender) {
+      const mail = sample.render();
+      expect(fakeSenderIn(mail), sample.name).toEqual({ html: true, text: true });
+      const footer = mail.html.slice(mail.html.lastIndexOf('<tr><td align="center"'));
+      const lines = [...footer.matchAll(/<p class="tc-muted" style="([^"]*)">(.*?)<\/p>/g)].map(
+        (line) => line[2]!.replace(/<[^>]+>/g, '').replaceAll('&nbsp;', ' ')
+      );
+      expect(lines.slice(3, 6), sample.name).toEqual([
+        'hello@tokencircles.com',
+        FAKE_SENDER.name,
+        `${FAKE_SENDER.street}, ${FAKE_SENDER.city}, ${FAKE_SENDER.country}`,
+      ]);
+      expect(lines[6], sample.name).toContain('You are getting this because');
+      expect(mail.text, sample.name).toContain(
+        `hello@tokencircles.com\n${FAKE_SENDER_TEXT}\n\nYou are getting this because`
+      );
     }
   });
 

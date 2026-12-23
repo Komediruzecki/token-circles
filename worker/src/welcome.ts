@@ -23,7 +23,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Env } from './index';
 import { sendMail } from './email';
 import { renderWelcome } from './emailTemplates';
-import { aboutOrigin } from './reminders';
+import { mailOriginsWithApp } from './reminders';
 import { mailZone, requestTimeZone } from './local-date';
 
 /** The reminder_dedup key that records an account's welcome. */
@@ -91,8 +91,7 @@ export async function mailWelcome(
       .first<{ email: string | null; time_zone: string | null }>();
     if (!user?.email) return;
     const mail = renderWelcome({
-      appUrl,
-      aboutUrl: aboutOrigin(env),
+      ...mailOriginsWithApp(env, appUrl),
       timeZone: mailZone(user.time_zone, requestZone),
     });
     await sendMail(env, user.email, mail.subject, mail.html, { text: mail.text });

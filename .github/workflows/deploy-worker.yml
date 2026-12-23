@@ -19,7 +19,11 @@ name: Deploy API Worker
 # TURNSTILE_SECRET must be the secret belonging to the SAME widget as the site key that
 # environment's frontend build uses (frontend/.env.dev / .env.production). Changing one
 # without the other passes the widget client-side and 403s every sign-in server-side.
-# Requires repo secrets: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
+# Requires repo secrets: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID, and PUBLIC_COMPANY_NAME,
+# PUBLIC_COMPANY_STREET, PUBLIC_COMPANY_CITY (postcode and city) and PUBLIC_COMPANY_COUNTRY: the
+# sender's legal name and postal address that every mail's footer prints. They live only there,
+# never in this repository; the deploy stops without them. They are secrets and not variables
+# because GitHub prints a variable in the log of each step that reads it, and these logs are public.
 
 on:
   push:
@@ -42,6 +46,14 @@ on:
       CLOUDFLARE_API_TOKEN:
         required: false
       CLOUDFLARE_ACCOUNT_ID:
+        required: false
+      PUBLIC_COMPANY_NAME:
+        required: false
+      PUBLIC_COMPANY_STREET:
+        required: false
+      PUBLIC_COMPANY_CITY:
+        required: false
+      PUBLIC_COMPANY_COUNTRY:
         required: false
 
 permissions:
@@ -196,6 +208,30 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-prod-secrets.mjs
+
+      # Every mail's footer prints the sender's legal name and postal address
+      # (worker/src/emailTemplates.ts mailSenderOf), and the deploy step passes them to the Worker
+      # from these repository secrets. Checked here, before the restore point and the migrations, so
+      # a missing one stops the run before anything on Cloudflare changes. A prod release gets them
+      # only because release-prod.yml passes each on by name.
+      - name: Check the sender's name and address secrets
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
+        env:
+          PUBLIC_COMPANY_NAME: ${{ secrets.PUBLIC_COMPANY_NAME }}
+          PUBLIC_COMPANY_STREET: ${{ secrets.PUBLIC_COMPANY_STREET }}
+          PUBLIC_COMPANY_CITY: ${{ secrets.PUBLIC_COMPANY_CITY }}
+          PUBLIC_COMPANY_COUNTRY: ${{ secrets.PUBLIC_COMPANY_COUNTRY }}
+        run: |
+          missing=0
+          for name in PUBLIC_COMPANY_NAME PUBLIC_COMPANY_STREET PUBLIC_COMPANY_CITY PUBLIC_COMPANY_COUNTRY; do
+            value="${!name}"
+            # Blank counts as missing: the Worker reads it as none and leaves the address out.
+            if [ -z "${value//[[:space:]]/}" ]; then
+              echo "::error::Missing repository secret $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
 
       # Migrations can be destructive (e.g. 0002 recreates the profiles table). D1 Time Travel
       # keeps every database restorable to any minute of the last 30 days (7 on the Workers Free
@@ -383,6 +419,9 @@ jobs:
       # uploaded Worker version, where the next step reads them back through the Cloudflare API. Run
       # directly rather than through wrangler-action, so the define's quotes reach wrangler intact;
       # it is the same worker/node_modules wrangler (4.129.1).
+      # The four `--var` flags are the sender's name and address in the mail footers, from the repository
+      # secrets checked above. A deploy replaces every plain var the Worker had, so they ride on
+      # every deploy; wrangler prints a var given on its command line as "(hidden)".
       - name: Deploy worker (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         working-directory: worker
@@ -394,12 +433,20 @@ jobs:
           BUILD_VERSION: ${{ steps.identity.outputs.version }}
           BUILD_SHA: ${{ steps.identity.outputs.sha }}
           BUILD_SHORT_SHA: ${{ steps.identity.outputs.short_sha }}
+          PUBLIC_COMPANY_NAME: ${{ secrets.PUBLIC_COMPANY_NAME }}
+          PUBLIC_COMPANY_STREET: ${{ secrets.PUBLIC_COMPANY_STREET }}
+          PUBLIC_COMPANY_CITY: ${{ secrets.PUBLIC_COMPANY_CITY }}
+          PUBLIC_COMPANY_COUNTRY: ${{ secrets.PUBLIC_COMPANY_COUNTRY }}
         run: |
           set -euo pipefail
           message="$(node ../scripts/deploy-checks.mjs stamp --version "$BUILD_VERSION" --sha "$BUILD_SHA")"
           CI=true pnpm exec wrangler deploy --env "$DEPLOY_ENV" \
             --define "__WORKER_VERSION__:\"${BUILD_VERSION}\"" \
             --define "__WORKER_GIT_SHA__:\"${BUILD_SHA}\"" \
+            --var "PUBLIC_COMPANY_NAME:${PUBLIC_COMPANY_NAME}" \
+            --var "PUBLIC_COMPANY_STREET:${PUBLIC_COMPANY_STREET}" \
+            --var "PUBLIC_COMPANY_CITY:${PUBLIC_COMPANY_CITY}" \
+            --var "PUBLIC_COMPANY_COUNTRY:${PUBLIC_COMPANY_COUNTRY}" \
             --tag "$BUILD_SHORT_SHA" \
             --message "$message"
 

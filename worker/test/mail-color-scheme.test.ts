@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import * as templates from '../src/emailTemplates';
 import { mailSamples } from '../scripts/mail-samples';
 import { amountMailGrid } from './helpers/amount-mail-grid';
+import { FAKE_SENDER } from './helpers/fake-sender';
 
 /** An inline colour of its own: not background-color or border-color, and not a keyword. */
 const OWN_COLOR = /(?:^|;)\s*color\s*:\s*(?!inherit|transparent|currentcolor)[^;\s]/i;
@@ -86,9 +87,18 @@ function uncolored(html: string): string[] {
   return found;
 }
 
-/** Every mail: the catalogue, and every mail the amount grid renders. */
+/**
+ * Every mail: the catalogue, again from a deployment that names its sender (the footer's name and
+ * postal address, which a mail app may turn into a map link), and every mail the amount grid renders.
+ */
 function everyMail(): Array<{ label: string; html: string }> {
-  const mails = mailSamples().map((sample) => ({ label: sample.name, html: sample.render().html }));
+  const mails = [
+    ...mailSamples().map((sample) => ({ label: sample.name, html: sample.render().html })),
+    ...mailSamples({ sender: FAKE_SENDER }).map((sample) => ({
+      label: `${sample.name}, with a sender`,
+      html: sample.render().html,
+    })),
+  ];
   for (const [name, inputs] of Object.entries(amountMailGrid())) {
     const render = (templates as unknown as Record<string, (input: unknown) => unknown>)[name]!;
     inputs.forEach((input, i) => {
@@ -104,7 +114,13 @@ describe('the colour scheme every mail declares', () => {
 
   it('reads every mail of the catalogue, Confirm and the two week-one mails among them', () => {
     expect(mails.map((mail) => mail.label)).toEqual(
-      expect.arrayContaining(['confirm-email', 'week-one-day-2', 'week-one-day-7'])
+      expect.arrayContaining([
+        'confirm-email',
+        'week-one-day-2',
+        'week-one-day-7',
+        'confirm-email, with a sender',
+        'week-one-day-2, with a sender',
+      ])
     );
   });
 

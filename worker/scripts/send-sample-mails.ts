@@ -20,6 +20,11 @@
  * worker/src/email.ts). Keep the key out of files and shells' history: run it under a secret
  * manager that sets the variable for this one command.
  *
+ * The sender's name and postal address in every footer come from the environment too, under the
+ * Worker's names: PUBLIC_COMPANY_NAME, PUBLIC_COMPANY_STREET, PUBLIC_COMPANY_CITY (postcode and
+ * city) and PUBLIC_COMPANY_COUNTRY. With all four set the samples print them as a deployment does;
+ * with any one unset they leave both lines out. Never write them into a file in this repository.
+ *
  * It prints one line per sample: the sample's name, then Resend's message id or the error. It
  * never prints the key, the From address or a mail's content: before sending anything it refuses a
  * key that is not one line of letters, digits, _ or - (after trimming the ends), and an error it
@@ -30,6 +35,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listUnsubscribeHeaders } from '../src/email.ts';
+import { mailSenderOf } from '../src/emailTemplates.ts';
 import { mailSamples, type MailSample } from './mail-samples.ts';
 
 const RESEND_URL = 'https://api.resend.com/emails';
@@ -151,7 +157,11 @@ export async function main(io: Io = processIo()): Promise<number> {
     io.err(`${options.error}\n${USAGE}\n`);
     return 2;
   }
-  let samples = mailSamples({ appUrl: options.appUrl, assetOrigin: options.assetOrigin });
+  let samples = mailSamples({
+    appUrl: options.appUrl,
+    assetOrigin: options.assetOrigin,
+    sender: mailSenderOf(io.env),
+  });
   if (options.only) {
     const unknown = options.only.filter((name) => !samples.some((s) => s.name === name));
     if (unknown.length > 0) {

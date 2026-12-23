@@ -39,7 +39,7 @@ import * as db from './db';
 import { sendMail } from './email';
 import { renderWeekOneDay2, renderWeekOneDay7 } from './emailTemplates';
 import type { RenderedEmail, WeekOneCounts, WeekOneStep } from './emailTemplates';
-import { aboutOrigin, appOrigin, ensureUnsubToken, unsubscribeUrl } from './reminders';
+import { ensureUnsubToken, mailOriginsOf, unsubscribeUrl } from './reminders';
 import { WELCOME_KEY } from './welcome';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
 import { nextSteps } from '../../shared/orientation';
@@ -338,8 +338,8 @@ async function sendDue(
   limit: number
 ): Promise<{ sent: number; stopped: boolean }> {
   const due = await candidates(env, mail, sqliteInstant(now), zones, limit);
-  const appUrl = appOrigin(env);
-  const aboutUrl = aboutOrigin(env);
+  // The links, the art and the sender in the footer are this deployment's.
+  const origins = mailOriginsOf(env);
   let sent = 0;
   for (const account of due) {
     try {
@@ -347,11 +347,11 @@ async function sendDue(
       const stopUrl = weekOneStopUrl(await ensureUnsubToken(env, account), env);
       const timeZone = isTimeZone(account.time_zone) ? account.time_zone : 'UTC';
       if (mail === 'day2') {
-        rendered = renderWeekOneDay2({ appUrl, aboutUrl, unsubUrl: stopUrl, timeZone });
+        rendered = renderWeekOneDay2({ ...origins, unsubUrl: stopUrl, timeZone });
       } else {
         const content = await weekOneDay7Content(env, account.id, now, timeZone);
         if (!content) continue;
-        rendered = renderWeekOneDay7({ ...content, appUrl, aboutUrl, unsubUrl: stopUrl, timeZone });
+        rendered = renderWeekOneDay7({ ...content, ...origins, unsubUrl: stopUrl, timeZone });
       }
       if (!(await claim(env, mail, account.id))) continue;
       const outcome = await sendClaimedOnce(env, mail, account.id, account.email, rendered);

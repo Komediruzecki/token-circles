@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { main, parseArgs } from '../scripts/send-sample-mails';
+import { FAKE_SENDER_VARS, fakeSenderIn, fakeSenderPartsIn } from './helpers/fake-sender';
 
 const refused = (reason: string) => ({ error: expect.stringContaining(reason) });
 
@@ -168,5 +169,36 @@ describe('send-sample-mails, the headers', () => {
     const [welcome] = await bodies('welcome');
 
     expect(welcome).not.toHaveProperty('headers');
+  });
+});
+
+describe("send-sample-mails, the sender's name and postal address", () => {
+  /** The Resend request bodies of two samples, one with a stop link, under `env`. */
+  async function bodies(env: Record<string, string | undefined>) {
+    const sent: { html: string; text: string }[] = [];
+    const code = await main({
+      argv: ['--to', 'sample@example.com', '--only', 'welcome,week-one-day-2'],
+      env: { RESEND_API_KEY: 're_FAKE_sender', ...env },
+      out: () => {},
+      err: () => {},
+      fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({ id: 'msg_1' });
+      }) as typeof fetch,
+    });
+    expect(code).toBe(0);
+    expect(sent).toHaveLength(2);
+    return sent;
+  }
+
+  it("prints them in every footer when the environment names all four, under the Worker's names", async () => {
+    for (const body of await bodies(FAKE_SENDER_VARS)) {
+      expect(fakeSenderIn(body)).toEqual({ html: true, text: true });
+    }
+  });
+
+  it('leaves them out, and still sends, when one of the four is unset', async () => {
+    const { PUBLIC_COMPANY_STREET: _street, ...three } = FAKE_SENDER_VARS;
+    for (const body of await bodies(three)) expect(fakeSenderPartsIn(body)).toEqual([]);
   });
 });

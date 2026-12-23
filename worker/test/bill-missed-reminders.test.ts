@@ -7,8 +7,10 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Env } from '../src/index';
 import { composeReminderPreview, runScheduledReminders } from '../src/reminders';
 import { BILLS_CRON } from '../src/mailHour';
+import { FAKE_SENDER_VARS, fakeSenderIn } from './helpers/fake-sender';
 import { sessionCookie } from './helpers/session';
 
 /**
@@ -131,6 +133,13 @@ describe('the bills email', () => {
     expect(mail!.subject).toBe("2 payments haven't shown up, 1 bill due within a week");
     expect(mail!.text).toContain(STREAMING_QUESTION);
     expect(mail!.text).toContain(LOAN_QUESTION);
+  });
+
+  it("prints the sender's name and postal address, as the 09:00 run sends it", async () => {
+    await runScheduledReminders(BILLS_CRON, { ...env, ...FAKE_SENDER_VARS } as Env, BILLS_RUN);
+    const [mail] = mailTo(OWNER_EMAIL);
+    expect(mail!.text).toContain(LOAN_QUESTION);
+    expect(fakeSenderIn(mail!)).toEqual({ html: true, text: true });
   });
 
   it("never holds another person's bills", async () => {

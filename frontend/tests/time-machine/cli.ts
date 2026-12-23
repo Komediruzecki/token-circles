@@ -32,6 +32,14 @@ const WORKER = resolve(FRONTEND, '..', 'worker')
 
 const machine = timeMachine({ apiBase: API, mailBase: MAILBOX })
 
+/** The Worker's vars for the sender's name and postal address in the mail footers. */
+const SENDER_VARS = [
+  'PUBLIC_COMPANY_NAME',
+  'PUBLIC_COMPANY_STREET',
+  'PUBLIC_COMPANY_CITY',
+  'PUBLIC_COMPANY_COUNTRY',
+]
+
 const USAGE = `Usage, from frontend/:
   pnpm run time-machine up                          start the mailbox, the Worker and the app
   pnpm run time-machine day <email> <N> [--at HH:MM]  move the account to day N of its first week
@@ -142,11 +150,20 @@ async function up(): Promise<void> {
 
   const mailDir = env.E2E_MAILBOX_DIR || resolve(FRONTEND, 'test-results', 'time-machine-mailbox')
   // The origins the mails link to: the app and Worker on 127.0.0.1, where the browser that signed
-  // up keeps its cookies, so a confirm link opened there signs it in.
+  // up keeps its cookies, so a confirm link opened there signs it in. Then the sender's legal name
+  // and postal address every footer prints, when this shell names them: wrangler dev reads
+  // worker/.dev.vars but not the shell, so they are handed on here. The footers leave them out
+  // unless all four are set (worker/src/emailTemplates.ts mailSenderOf).
+  const senderVars: Record<string, string> = {}
+  for (const name of SENDER_VARS) {
+    const value = env[name]
+    if (value?.trim()) senderVars[name] = value
+  }
   const workerVars = {
     CORS_ORIGIN: APP,
     API_PUBLIC_ORIGIN: API,
     DEV_MAIL_SINK: `${MAILBOX}/emails`,
+    ...senderVars,
   }
   const children: ChildProcess[] = []
   const start = (command: string, args: string[], extra: Record<string, string>) => {

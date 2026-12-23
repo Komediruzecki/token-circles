@@ -30,6 +30,11 @@ jobs:
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The sender's legal name and postal address in every mail's footer.
+      PUBLIC_COMPANY_NAME: ${{ secrets.PUBLIC_COMPANY_NAME }}
+      PUBLIC_COMPANY_STREET: ${{ secrets.PUBLIC_COMPANY_STREET }}
+      PUBLIC_COMPANY_CITY: ${{ secrets.PUBLIC_COMPANY_CITY }}
+      PUBLIC_COMPANY_COUNTRY: ${{ secrets.PUBLIC_COMPANY_COUNTRY }}
 
   deploy-frontend:
     name: Deploy Frontend (prod)
