@@ -275,9 +275,6 @@ export default function PeoplePage() {
     }
   }
 
-  // Another profile, other people: the open row closes before the list loads, so a person id from
-  // the last profile is never read in this one.
-  let prevProfileVersion = state.profileVersion
   refetchOnActive(
     'people',
     () =>
@@ -288,11 +285,6 @@ export default function PeoplePage() {
         entityVersion('categories'),
       ] as const,
     () => {
-      if (state.profileVersion !== prevProfileVersion) {
-        prevProfileVersion = state.profileVersion
-        setOpenId(null)
-        setPendingReveal(null)
-      }
       void loadView()
     }
   )

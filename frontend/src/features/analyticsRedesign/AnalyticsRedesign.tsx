@@ -72,6 +72,7 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import {
@@ -156,7 +157,7 @@ export default function AnalyticsRedesign() {
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<AnalyticsTab, HTMLButtonElement>> = {}
 
-  const [tab, setTab] = createSignal<AnalyticsTab>('overview')
+  const [tab, setTab] = createViewChoice<AnalyticsTab>('analytics.tab', 'overview')
 
   // Keep the matching Analytics tab open for the active guided tour step.
   createEffect(() => {
@@ -209,7 +210,10 @@ export default function AnalyticsRedesign() {
     return prev ? toRange(prev) : null
   })
   const [selectedMonth, setSelectedMonth] = createSignal<number>(0)
-  const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const [includeExcluded, setIncludeExcluded] = createViewChoice<boolean>(
+    'analytics.includeExcluded',
+    false
+  )
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
   const [lineHover, setLineHover] = createSignal<number | null>(null)

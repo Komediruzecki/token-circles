@@ -55,6 +55,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { frequencyLabel, frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { dialogOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
@@ -122,7 +123,7 @@ export default function BillsRedesign() {
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<BillsTab, HTMLButtonElement>> = {}
 
-  const [billTab, setBillTab] = createSignal<BillsTab>('overview')
+  const [billTab, setBillTab] = createViewChoice<BillsTab>('bills.tab', 'overview')
   const [lockedClusterId, setLockedClusterId] = createSignal<string | null>(null)
   const [listFilter, setListFilter] = createSignal<string>('all')
   const [drawerItemId, setDrawerItemId] = createSignal<number | null>(null)

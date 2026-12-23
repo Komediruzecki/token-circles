@@ -3,6 +3,7 @@
  */
 
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -48,6 +49,7 @@ import {
   keepProfilesIn,
   openProfile,
   profileOpenedHere,
+  profileReadScope,
   setProfileSelection,
   storedProfileId,
   storedProfileSelection,
@@ -93,7 +95,7 @@ import {
   waitingEntriesOpen,
 } from './core/entryQueue'
 import { globalUtilityPanel } from './core/globalUtilityStore'
-import { resolvePageFromHash } from './core/hashRoute.js'
+import { dropRowsFromAddress, resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
 import { describeFailure, withinTime } from './core/loadFailure'
 import { logger } from './core/logger.js'
@@ -104,6 +106,7 @@ import {
   onboardingOwnerFor,
   setOnboardingOwner,
 } from './core/onboardingStore'
+import { createOpenPages } from './core/openPages'
 import {
   closeOrbitAdd,
   ORBIT_ADD_BUTTON_ID,
@@ -527,19 +530,9 @@ export function App() {
     keep: { list: 'accounts', owner: entryQueueOwner },
   })
 
-  // Keep-alive page mounting: pages stay mounted after first visit, hidden
-  // via CSS instead of destroyed. Navigation becomes instant — no re-fetch,
-  // no spinner, no lost scroll position.
-  const [mountedPages, setMountedPages] = createSignal(new Set<string>([activePage()]))
-  createEffect(() => {
-    const current = activePage()
-    setMountedPages((prev) => {
-      if (prev.has(current)) return prev
-      const next = new Set(prev)
-      next.add(current)
-      return next
-    })
-  })
+  // Keep-alive page mounting: pages stay mounted after first visit, hidden via CSS instead of
+  // destroyed, until another profile opens (core/openPages.ts).
+  const pageOpenFor = createOpenPages()
 
   // An App closed before its start-up answers (a test that ends, a remount) must leave the shared
   // stores to the App that is open: past each await, a closed one stops. That holds in the start-up
@@ -579,6 +572,14 @@ export function App() {
       seen.add(p.id)
       return true
     })
+    // One change, whatever of it the list brings: the pages are made anew once.
+    batch(() => {
+      takeProfiles(unique, autoSelect)
+    })
+  }
+
+  const takeProfiles = (unique: Profile[], autoSelect: boolean) => {
+    const readFor = profileReadScope()
     setProfiles(unique)
 
     // The profile this tab opens: at the start of a session the one it had before a reload, or the
@@ -599,6 +600,8 @@ export function App() {
         const open = unique.find((p) => p.id === wanted)
         const activeProfile = open ?? unique.find((p) => p.id === activeProfileId()) ?? unique[0]
         if (autoSelect || !open) {
+          moved = !autoSelect
+          if (moved) dropRowsFromAddress()
           // A start or a move, no choice: the last choice in localStorage stays another tab's if it
           // still names a profile that exists (core/apiProfileScope.ts keepProfilesIn).
           keepProfilesIn(
@@ -606,7 +609,6 @@ export function App() {
             { open: activeProfile.id }
           )
           setCurrentProfile(activeProfile)
-          moved = !autoSelect
         }
       }
     }
@@ -623,8 +625,8 @@ export function App() {
         unique.map((p) => p.id),
         { selection: repaired }
       )
-    // The pages read again, for the profile this tab moved to.
-    if (moved) bumpProfileVersion()
+    // The pages read again: for the profile this tab moved to, or without a ticked one that went.
+    if (moved || (!autoSelect && profileReadScope() !== readFor)) bumpProfileVersion()
   }
 
   // Picking one profile makes it the whole selection (clears multi-select).
@@ -686,20 +688,25 @@ export function App() {
    * The toggle got this in #575; the click-outside path kept its own copy and still had not.
    */
   const applyProfileSelection = (ids: number[]) => {
-    setSelectedProfileIds(ids)
-    if (ids.length > 0) {
-      // Shallow-copy from profiles() to avoid store-proxy cross-reference (setting a proxy from
-      // one store path as value at another path can cause spurious reactivity that briefly
-      // corrupts the profiles list).
-      const active = profiles().find((p) => p.id === ids[0])
-      // This tab's, also after a reload, and the last choice, for a new tab (core/apiProfileScope.ts).
-      openProfile(ids[0], ids)
-      setCurrentProfile(active ? { ...active } : null)
-    } else {
-      setProfileSelection(ids)
-    }
-    setShowDropdown(false)
-    bumpProfileVersion()
+    // One change: the pages are made anew for the profile and its household at once
+    // (core/openPages.ts), and none starts to read for a page that is about to go.
+    batch(() => {
+      setSelectedProfileIds(ids)
+      if (ids.length > 0) {
+        // Shallow-copy from profiles() to avoid store-proxy cross-reference (setting a proxy from
+        // one store path as value at another path can cause spurious reactivity that briefly
+        // corrupts the profiles list).
+        const active = profiles().find((p) => p.id === ids[0])
+        if (ids[0] !== activeProfileId()) dropRowsFromAddress()
+        // This tab's, also after a reload, and the last choice, for a new tab (core/apiProfileScope.ts).
+        openProfile(ids[0], ids)
+        setCurrentProfile(active ? { ...active } : null)
+      } else {
+        setProfileSelection(ids)
+      }
+      setShowDropdown(false)
+      bumpProfileVersion()
+    })
   }
 
   // "Switch to <your profile>" on a page shown as totals only (TotalsOnlyPage) asks for a profile
@@ -1609,7 +1616,7 @@ export function App() {
                 <GlobalHeaderActions variant="fallback" />
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
-                  <Show when={mountedPages().has(name)}>
+                  <Show when={pageOpenFor(name)} keyed>
                     <div
                       data-page-container={name}
                       data-page-active={activePage() === name ? 'true' : 'false'}

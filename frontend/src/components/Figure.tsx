@@ -8,9 +8,9 @@
  * keeps its height with nothing in it, so nothing moves when the figure lands. A figure whose read
  * failed is a dash, named "Not loaded" for a screen reader, beside the page's own error.
  *
- * Figures already on screen (another month, a write, a profile switch) stay until the new ones
- * are in: that is the page's read state, not this piece's. A page says `ready` while it has an
- * answer to show (readState).
+ * Figures already on screen (another month, a write) stay until the new ones are in: that is the
+ * page's read state, not this piece's. A page says `ready` while it has an answer to show
+ * (readState). Another profile's go with their page (core/openPages.ts).
  */
 import { Match, Switch } from 'solid-js'
 import styles from './Figure.module.css'

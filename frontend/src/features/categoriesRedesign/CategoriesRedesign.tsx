@@ -68,6 +68,7 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { toYYYYMM } from '../../utils/period'
@@ -177,9 +178,8 @@ export default function CategoriesRedesign() {
   const state = useAppState()
   const { period } = usePeriod()
   // `#categories?view=remembered` opens on the Remembered tab.
-  const [view, setView] = createSignal<CategoryView>(
-    takeHashParam('categories', 'view') === 'remembered' ? 'remembered' : 'categories'
-  )
+  const [view, setView] = createViewChoice<CategoryView>('categories.view', 'categories')
+  if (takeHashParam('categories', 'view') === 'remembered') setView('remembered')
   // The Categories tour points at the list and its buttons: it brings the Categories view back,
   // as Budgets brings back its allocations.
   createEffect(() => {
@@ -207,7 +207,7 @@ export default function CategoriesRedesign() {
    */
   const [budgetsReadFor, setBudgetsReadFor] = createSignal<string | null>(null)
   const budgetsRead = () => budgetsReadFor() !== null
-  const [filterType, setFilterType] = createSignal<CategoryFilter>('expense')
+  const [filterType, setFilterType] = createViewChoice<CategoryFilter>('categories.type', 'expense')
   const [searchQuery, setSearchQuery] = createSignal('')
 
   const [showModal, setShowModal] = createSignal(false)

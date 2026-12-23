@@ -27,7 +27,7 @@ import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { currencySymbol } from '../../core/currencies'
 import { entityVersion } from '../../core/dataVersions'
-import { describeFailure } from '../../core/loadFailure'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { stickyPeriodBar } from '../../core/uiPrefs'
@@ -95,8 +95,6 @@ export default function EmergencyFundRedesign() {
   const [simulated, setSimulated] = createSignal(false)
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
 
-  let loadedForProfile = -1
-
   const applyBaseline = (nextSpend: number, nextCash: number) => {
     setSpend(nextSpend)
     setSpendRaw(writeField(nextSpend, 'amount'))
@@ -106,7 +104,6 @@ export default function EmergencyFundRedesign() {
   }
 
   const loadEmergencyFund = async () => {
-    const pv = state.profileVersion
     setLoadError(null)
     try {
       const data = await apiGet<EmergencyApiResponse>('/api/calculator/emergency-fund')
@@ -117,13 +114,13 @@ export default function EmergencyFundRedesign() {
       setBaselineSpend(nextSpend)
       setBaselineCash(nextCash)
       setMonthsWithData(nextMonths)
-      if (!simulated() || loadedForProfile !== pv) {
-        applyBaseline(nextSpend, nextCash)
-      }
-      loadedForProfile = pv
+      // Typed amounts stay over a write, a quick entry's included.
+      if (!simulated()) applyBaseline(nextSpend, nextCash)
       setBaselineRead('ready')
     } catch (err) {
-      setLoadError(describeFailure(err).message)
+      setLoadError(
+        `Your spending and savings didn't load. ${failureFollowUp(describeFailure(err))}`
+      )
       if (baselineRead() !== 'ready') setBaselineRead('failed')
     } finally {
       setLoading(false)
@@ -480,7 +477,7 @@ export default function EmergencyFundRedesign() {
                 role="alert"
                 data-test-id="emergency-load-error"
               >
-                <span>Could not load your emergency fund baseline: {msg()}</span>
+                <span>{msg()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}

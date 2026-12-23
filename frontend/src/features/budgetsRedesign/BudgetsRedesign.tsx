@@ -69,6 +69,7 @@ import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { readAmount, writeAmount } from '../../core/typedNumber'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, monthIn, shift, stepLabel, toYYYYMM } from '../../utils/period'
@@ -173,7 +174,7 @@ export default function BudgetsRedesign() {
 
   const month = () => toYYYYMM(budgetPeriod())
   const budgetsShown = usePageActive('budgets')
-  const [tab, setTab] = createSignal<BudgetsTab>('allocations')
+  const [tab, setTab] = createViewChoice<BudgetsTab>('budgets.tab', 'allocations')
 
   // Switch back to Allocations when the guided tour highlights category allocations.
   createEffect(() => {

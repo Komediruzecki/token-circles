@@ -15,15 +15,16 @@ import { missedQuestion, standingOrderAdvice } from '../../../../shared/billMiss
 import { daysBetween } from '../../../../shared/calendarMonths'
 import { dayOfMoment, formatMoment } from '../../../../shared/dateFormat'
 import { achievementById } from '../../core/achievements/definitions'
-import { unlocks } from '../../core/achievementsStore'
+import { badgesRead, unlocks } from '../../core/achievementsStore'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { apiFetch } from '../../core/apiFetch'
-import { activeProfileId } from '../../core/apiProfileScope'
-import { bumpProfileVersion } from '../../core/appStore'
+import { activeProfileId, profileReadScope } from '../../core/apiProfileScope'
+import { bumpProfileVersion, openScope } from '../../core/appStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
+import type { ReadState } from '../../components/Figure'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
 import type * as Models from '../../types/models'
 
@@ -111,21 +112,49 @@ const DISMISSED_STORAGE_PREFIX = 'dashboard_activity_dismissed_v1:'
 let refreshSeq = 0
 
 const [version, setVersion] = createSignal(0)
-const [liveFeeds, setLiveFeeds] = createSignal<{
-  profileKey: string
+
+interface LiveFeeds {
+  /** The profiles the bills, alerts and imports are of (core/apiProfileScope.ts). */
+  scope: string
+  /** Whether those three were read. A later refresh that fails keeps what an earlier one read. */
+  read: ReadState
   bills: Models.Bill[]
   alerts: BudgetAlertApiRow[]
   imports: ImportLogApiRow[]
+  /** The account's, whichever profile is open. */
   householdInvites: IncomingHouseholdInvite[]
   householdJoins: HouseholdJoin[]
-}>({
-  profileKey: '',
+}
+
+const NOTHING_READ: LiveFeeds = {
+  scope: '',
+  read: 'waiting',
   bills: [],
   alerts: [],
   imports: [],
   householdInvites: [],
   householdJoins: [],
-})
+}
+
+const [liveFeeds, setLiveFeeds] = createSignal<LiveFeeds>(NOTHING_READ)
+
+/**
+ * The feeds of the profiles shown now. After a switch the bills, alerts and imports read last are
+ * another profile's until the refresh is in: none of them is listed, or counted on the bell.
+ */
+function feedsShown(): LiveFeeds {
+  const feeds = liveFeeds()
+  if (feeds.scope === openScope()) return feeds
+  const { householdInvites, householdJoins } = feeds
+  return { ...NOTHING_READ, householdInvites, householdJoins }
+}
+
+/** Whether what Activity lists was read for the open profile: its feeds, and its badges. */
+export function activityRead(): ReadState {
+  const reads = [feedsShown().read, badgesRead()]
+  if (reads.includes('failed')) return 'failed'
+  return reads.includes('waiting') ? 'waiting' : 'ready'
+}
 
 function profileStorageKey(): string {
   return String(activeProfileId() || 0)
@@ -228,7 +257,7 @@ export async function refreshActivityFeeds(
   options: { bills?: () => Promise<Models.Bill[]> } = {}
 ): Promise<void> {
   const seq = ++refreshSeq
-  const key = profileStorageKey()
+  const scope = profileReadScope()
   const invitesPromise = fetchIncomingHouseholdInvites()
   const joinsPromise = fetchHouseholdJoins()
 
@@ -236,10 +265,9 @@ export async function refreshActivityFeeds(
     const [fetchedInvites, fetchedJoins] = await Promise.all([invitesPromise, joinsPromise])
     if (seq !== refreshSeq) return
     setLiveFeeds((prev) => ({
-      profileKey: key,
-      bills: [],
-      alerts: [],
-      imports: [],
+      ...NOTHING_READ,
+      scope,
+      read: 'ready',
       householdInvites: fetchedInvites ?? prev.householdInvites,
       householdJoins: fetchedJoins ?? prev.householdJoins,
     }))
@@ -247,39 +275,41 @@ export async function refreshActivityFeeds(
   }
 
   const readBills = options.bills ?? (() => api.getBills())
-  const [billsRes, alertsRes, importsRes, fetchedInvites, fetchedJoins] = await Promise.all([
-    readBills().then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const, value: [] as Models.Bill[] })
+  const [bills, alerts, imports, fetchedInvites, fetchedJoins] = await Promise.all([
+    listOrNull<Models.Bill>(readBills()),
+    listOrNull<BudgetAlertApiRow>(
+      apiHouseholdGet<{ alerts?: BudgetAlertApiRow[] }>('/api/budgets/alerts?threshold=80').then(
+        (answer) => answer?.alerts
+      )
     ),
-    apiHouseholdGet<{ alerts?: BudgetAlertApiRow[] }>('/api/budgets/alerts?threshold=80').then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const, value: { alerts: [] as BudgetAlertApiRow[] } })
-    ),
-    api.getImportLogs().then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const, value: [] as ImportLogApiRow[] })
-    ),
+    listOrNull<ImportLogApiRow>(api.getImportLogs()),
     invitesPromise,
     joinsPromise,
   ])
 
   if (seq !== refreshSeq) return
 
-  const bills = billsRes.ok && Array.isArray(billsRes.value) ? billsRes.value : []
-  const alerts =
-    alertsRes.ok && Array.isArray(alertsRes.value?.alerts) ? alertsRes.value.alerts : []
-  const imports =
-    importsRes.ok && Array.isArray(importsRes.value) ? (importsRes.value as ImportLogApiRow[]) : []
+  const allRead = bills !== null && alerts !== null && imports !== null
+  setLiveFeeds((prev) => {
+    const last = prev.scope === scope ? prev : NOTHING_READ
+    return {
+      scope,
+      read: allRead || last.read === 'ready' ? 'ready' : 'failed',
+      bills: bills ?? last.bills,
+      alerts: alerts ?? last.alerts,
+      imports: imports ?? last.imports,
+      householdInvites: fetchedInvites ?? prev.householdInvites,
+      householdJoins: fetchedJoins ?? prev.householdJoins,
+    }
+  })
+}
 
-  setLiveFeeds((prev) => ({
-    profileKey: key,
-    bills,
-    alerts,
-    imports,
-    householdInvites: fetchedInvites ?? prev.householdInvites,
-    householdJoins: fetchedJoins ?? prev.householdJoins,
-  }))
+/** The list a read answers with, none when the answer holds none. Null when the read failed. */
+function listOrNull<T>(read: Promise<unknown>): Promise<T[] | null> {
+  return read.then(
+    (answer) => (Array.isArray(answer) ? (answer as T[]) : []),
+    () => null
+  )
 }
 
 /** Accept or decline an incoming household invite from the Activity panel. */
@@ -317,17 +347,12 @@ export async function respondToHouseholdInvite(
 
 /** Seed Activity feeds from already-fetched Dashboard upcoming bills without waiting on network. */
 export function primeActivityBills(bills: readonly Models.Bill[]): void {
-  const key = profileStorageKey()
+  const scope = profileReadScope()
   setLiveFeeds((prev) => {
-    if (prev.profileKey === key && prev.bills.length > 0) return prev
-    return {
-      profileKey: key,
-      bills: [...bills],
-      alerts: prev.profileKey === key ? prev.alerts : [],
-      imports: prev.profileKey === key ? prev.imports : [],
-      householdInvites: prev.householdInvites,
-      householdJoins: prev.householdJoins,
-    }
+    if (prev.scope === scope && prev.bills.length > 0) return prev
+    const { householdInvites, householdJoins } = prev
+    const last = prev.scope === scope ? prev : NOTHING_READ
+    return { ...last, scope, bills: [...bills], householdInvites, householdJoins }
   })
 }
 
@@ -415,7 +440,7 @@ export function missedStillAsks(bill: {
 export function missedBills(): Models.Bill[] {
   version()
   if (activeIsTotalsOnly()) return []
-  return liveFeeds()
+  return feedsShown()
     .bills.filter(missedStillAsks)
     .sort((a, b) => a.missed_payment!.occurrence.localeCompare(b.missed_payment!.occurrence))
 }
@@ -445,14 +470,7 @@ export function dismissedBadgeCount(): number {
 /** Reset module cache (for tests and sign-out). */
 export function resetActivityStore(): void {
   refreshSeq += 1
-  setLiveFeeds({
-    profileKey: '',
-    bills: [],
-    alerts: [],
-    imports: [],
-    householdInvites: [],
-    householdJoins: [],
-  })
+  setLiveFeeds(NOTHING_READ)
   setVersion((v) => v + 1)
 }
 
@@ -463,7 +481,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   const read = readIdSet(READ_STORAGE_PREFIX)
   const globalRead = readGlobalIdSet(GLOBAL_READ_STORAGE_KEY)
   const dismissed = readIdSet(DISMISSED_STORAGE_PREFIX)
-  const feeds = liveFeeds()
+  const feeds = feedsShown()
   const items: ActivityItem[] = []
 
   // 0. Incoming cloud household invites — account-level, always shown even on totals-only profiles.

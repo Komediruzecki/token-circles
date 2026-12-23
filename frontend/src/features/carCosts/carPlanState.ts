@@ -13,7 +13,7 @@ import { checkCarCosts, emptyCarPlan } from '../../../../shared/carCosts/plan'
 import { apiGet, apiPut } from '../../core/api'
 import { ApiError, plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
-import { useAppState } from '../../core/appStore'
+import { openScope, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
@@ -133,7 +133,7 @@ export function createCarPlan(page: PageName) {
 
   // The page shows the first car. Any others a profile has are saved back as they came.
   let others: CarPlan[] = []
-  let loadedFor = -1
+  let loadedFor: string | null = null
   let asked = 0
 
   // ── Saving ────────────────────────────────────────────────────────────────
@@ -208,8 +208,8 @@ export function createCarPlan(page: PageName) {
   }
 
   const load = async () => {
-    const version = state.profileVersion
-    const switched = version !== loadedFor
+    const scope = openScope()
+    const switched = scope !== loadedFor
     // Our own save came back as a change, or another tab saved while this one is being typed in.
     const typing = () =>
       !switched && (waiting.length > 0 || sending !== null || Object.keys(errors()).length > 0)
@@ -232,7 +232,7 @@ export function createCarPlan(page: PageName) {
         queue(unsaved)
         saveNow()
       }
-      loadedFor = version
+      loadedFor = scope
       setPhase('ready')
     } catch (err) {
       if (ask !== asked) return
@@ -296,7 +296,7 @@ export function createCarPlan(page: PageName) {
     status,
     problem,
     reload: () => {
-      loadedFor = -1
+      loadedFor = null
       void load()
     },
     saveNow,
