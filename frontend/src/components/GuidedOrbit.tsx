@@ -17,7 +17,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
-import { getLocalCurrency, toast } from '../core/api'
+import { formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
@@ -166,12 +166,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   }
   const backspace = () => setAmountStr((s) => s.slice(0, -1))
 
-  const money = (n: number) =>
-    new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: getLocalCurrency(),
-      maximumFractionDigits: 2,
-    }).format(n)
+  const money = (n: number) => formatCurrency(n)
 
   const canNext = () => {
     if (step() === 1) return amount() > 0

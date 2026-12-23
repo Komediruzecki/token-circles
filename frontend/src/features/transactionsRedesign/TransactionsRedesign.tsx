@@ -2751,7 +2751,7 @@ export default function TransactionsRedesign() {
 
   const entriesLabel = () => {
     const n = summary()?.count ?? transactions().length
-    return `${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}`
+    return `${n.toLocaleString('en-US')} ${n === 1 ? 'entry' : 'entries'}`
   }
 
   const renderListEnd = () => (
