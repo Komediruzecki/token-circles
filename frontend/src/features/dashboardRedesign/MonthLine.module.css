@@ -128,7 +128,7 @@
   width: 38px;
   height: 38px;
   /* A rim of the look's light keeps the coin's edge when its face turns away. */
-  filter: drop-shadow(0 0 0.8px var(--coin-rim, transparent));
+  filter: brightness(var(--coin-lift, 1)) drop-shadow(0 0 0.8px var(--coin-rim, transparent));
   transition: opacity 160ms ease;
 }
 .coinWindow {
