@@ -86,7 +86,13 @@ import {
 import { importRowLabel } from './importRowLabel';
 import { LOOK_ALIKE_DAYS, lookAlikeCandidates, pairLookAlikes } from './lookAlikes';
 import type { StoredLedgerRow } from './lookAlikes';
-import { categorySpeaks, joinedRowIds, joinedSourceIds, readJoinsRequest } from './joinedLines';
+import {
+  categorySpeaks,
+  joinedRowIds,
+  joinedSourceIds,
+  namesSomeone,
+  readJoinsRequest,
+} from './joinedLines';
 import { nameReader } from './filing/words';
 import { otherAccounts } from './otherAccount';
 import { transactionInvariantError } from './transactionInvariant';
@@ -907,8 +913,9 @@ export interface PlannedJoin {
   second: { categoryId: number | null; categoryName: string; filed: PlannedFiled | null };
   line: { date: string; description: string; amount: number; currency: string };
   /**
-   * The category the joined row takes, when its own says nothing (none, the catch-all, the app's
-   * keyword guess) and the line's says more than a keyword; null when the row keeps its own.
+   * The category the joined row takes: the line's, when it says more than a keyword and the row's
+   * own says nothing (none, the catch-all, the app's keyword guess), or when the person said the
+   * line's and the app worked out the row's. Null when the row keeps its own.
    */
   fill: {
     categoryId: number;
@@ -2542,33 +2549,38 @@ export function planImport(
   // 4d. Rows that join a transaction the person added (shared/joinedLines.ts). Each look-alike is
   // paired one for one, the pairs the request names first while each still holds; then, for a
   // row or a stored side with several, the one that shares a payee word with it, or has the
-  // category the import would file it under, before a nearer date. A pair is sure unless the
-  // import would file the row, by more than a keyword, under another category than the stored
-  // row has. Which join is the request's: the pairs it names, every sure one, or none.
+  // category the import would file it under, before a nearer date, and a move between accounts
+  // with a payment, or with a move between other accounts, last. shared/joinedLines.ts says what
+  // makes a pair sure. Which join is the request's: the pairs it names, every sure one, or none.
   const joinRequest = readJoinsRequest(options.joins);
   const readWords = nameReader();
   const wordsOf = (...texts: unknown[]): Set<string> =>
-    new Set(texts.flatMap((value) => readWords(text(value)).words));
+    new Set(texts.flatMap((value) => readWords(text(value)).words).filter(namesSomeone));
   const resolvedByIndex = new Map(resolved.map((row) => [row.index, row]));
-  /** The category the import would give a row by itself, and whether it says more than a keyword. */
+  /**
+   * The category the import would give a row by itself: whether it says more than a keyword, and
+   * whether the person said it, in their file or on the preview.
+   */
   const fileOf = (
     row: ResolvedRow
-  ): { id: number | null; name: string; speaks: boolean } | null => {
+  ): { id: number | null; name: string; speaks: boolean; said: boolean } | null => {
     if (row.type === 'transfer') return null;
     const filing = filings.get(row.index);
     if (filing) {
       if (!filing.name) return null;
       const speaks = filing.chosen || (filing.by !== null && filing.by !== 'keyword');
-      return { id: filing.id, name: filing.name, speaks };
+      return { id: filing.id, name: filing.name, speaks, said: filing.chosen };
     }
     if (!categorySpeaks(row.categoryName)) return null;
     const held = heldCategoryOf(keyOf(row.categoryName), row.type);
-    return { id: held?.id ?? null, name: row.categoryName, speaks: true };
+    return { id: held?.id ?? null, name: row.categoryName, speaks: true, said: true };
   };
+  /** A stored row's category, and what the app filed it by while it is still the app's choice. */
   const storedCategoryOf = (stored: ExistingImportTransaction) => {
     const id = typeof stored.category_id === 'number' ? stored.category_id : null;
     const name = id === null ? null : (categoryById.get(id)?.name ?? null);
-    return { id, name };
+    const mark = filedMarkOf(stored);
+    return { id, name, mark, said: mark === null || mark.by === 'accepted' };
   };
   const sameCategory = (
     filed: { id: number | null; name: string },
@@ -2586,7 +2598,7 @@ export function planImport(
     if (!rowFiled.has(index)) rowFiled.set(index, fileOf(resolvedByIndex.get(index)!));
     return rowFiled.get(index)!;
   };
-  const fits = (index: number, stored: ExistingImportTransaction): boolean => {
+  const sharesWord = (index: number, stored: ExistingImportTransaction): boolean => {
     let mine = rowWords.get(index);
     if (!mine) {
       const row = resolvedByIndex.get(index)!;
@@ -2599,36 +2611,69 @@ export function planImport(
       storedWords.set(stored, theirs);
     }
     for (const word of mine) if (theirs.has(word)) return true;
+    return false;
+  };
+  const movesMoney = (stored: ExistingImportTransaction) => text(stored.type) === 'transfer';
+  /** Two moves between accounts, and not the same ones. */
+  const otherMoves = (index: number, stored: ExistingImportTransaction): boolean => {
+    const row = resolvedByIndex.get(index)!;
+    if (row.type !== 'transfer' || !movesMoney(stored)) return false;
+    const differ = (mine: number | null, theirs: number | null | undefined) =>
+      mine !== null && typeof theirs === 'number' && mine !== theirs;
+    return (
+      differ(row.accountId, stored.account_id) ||
+      differ(row.transferAccountId, stored.transfer_account_id)
+    );
+  };
+  /**
+   * A line read as a move between accounts, and a payment: a cash withdrawal is no grocery bill of
+   * the same amount. The other way round says nothing: a statement lists its side of a typed move
+   * as a plain payment.
+   */
+  const moveOnPayment = (index: number, stored: ExistingImportTransaction): boolean =>
+    resolvedByIndex.get(index)!.type === 'transfer' && !movesMoney(stored);
+  const rankOf = (index: number, stored: ExistingImportTransaction): number => {
+    if (otherMoves(index, stored)) return 2;
+    const shares = sharesWord(index, stored);
+    if (moveOnPayment(index, stored)) return shares ? 1 : 2;
+    if (shares || resolvedByIndex.get(index)!.type === 'transfer') return 0;
     const filed = filedOf(index);
-    return filed !== null && sameCategory(filed, storedCategoryOf(stored));
+    return filed !== null && sameCategory(filed, storedCategoryOf(stored)) ? 0 : 1;
   };
   const sureOf = (index: number, stored: ExistingImportTransaction): boolean => {
+    if (otherMoves(index, stored)) return false;
+    if (moveOnPayment(index, stored)) return sharesWord(index, stored);
     const filed = filedOf(index);
     if (!filed || !filed.speaks || !categorySpeaks(filed.name)) return true;
     const theirs = storedCategoryOf(stored);
-    if (!categorySpeaks(theirs.name)) return true;
-    // The app's own keyword guess on the stored row says nothing either.
-    if (filedMarkOf(stored)?.by === 'keyword') return true;
-    return sameCategory(filed, theirs);
+    // Filed as a payment, against a typed move; or under another category than the row has, which
+    // the app's own keyword guess does not count as.
+    if (!movesMoney(stored)) {
+      if (!categorySpeaks(theirs.name) || theirs.mark?.by === 'keyword') return true;
+      if (sameCategory(filed, theirs)) return true;
+    }
+    return !(filed.said && (movesMoney(stored) || theirs.said)) && sharesWord(index, stored);
   };
   // A row whose category says nothing (none, the catch-all, the app's keyword guess) takes the one
-  // the import files the line under, when that says more than a keyword: a category the person
-  // gave is never touched, and a transfer has none.
+  // the import files the line under, when that says more than a keyword. So does one the app filed
+  // by anything else, when the person's own file or pick says another. A category the person gave
+  // is never touched, and a transfer has none.
   const fillOf = (index: number, stored: ExistingImportTransaction): PlannedJoin['fill'] => {
     const row = resolvedByIndex.get(index)!;
     if (row.type === 'transfer' || text(stored.type) === 'transfer') return null;
-    const theirs = storedCategoryOf(stored);
-    const mark = filedMarkOf(stored);
-    if (categorySpeaks(theirs.name) && mark?.by !== 'keyword') return null;
-    const filed = fileOf(row);
+    const filed = filedOf(index);
     if (!filed || !filed.speaks || !categorySpeaks(filed.name) || filed.id === null) return null;
+    const theirs = storedCategoryOf(stored);
+    if (categorySpeaks(theirs.name) && theirs.mark?.by !== 'keyword') {
+      if (theirs.said || !filed.said) return null;
+    }
     if (filed.id === theirs.id) return null;
     const category = categoryById.get(filed.id);
     if (!category) return null;
     return {
       categoryId: filed.id,
       filed: categoryBefore(row).filed,
-      before: { categoryId: theirs.id, filed: mark },
+      before: { categoryId: theirs.id, filed: theirs.mark },
     };
   };
   const storedById = new Map<number, ExistingImportTransaction>();
@@ -2638,7 +2683,7 @@ export function planImport(
   const asked = Array.isArray(joinRequest) ? joinRequest : [];
   const askedPairs = new Set(asked.map(({ index, transactionId }) => `${index}:${transactionId}`));
   const lookAlikePairs = pairLookAlikes(lookAlikeFound, {
-    prefer: fits,
+    rank: rankOf,
     first: asked.flatMap(({ index, transactionId }) => {
       const item = storedById.get(transactionId);
       return item ? [{ at: index, item }] : [];

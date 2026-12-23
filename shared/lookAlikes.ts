@@ -125,14 +125,14 @@ export function lookAlikeCandidates<T>(
 
 /**
  * The candidates paired one for one: `first`, the pairs a person chose, while each still holds;
- * then, between the candidates of one row or one stored side, one `prefer` says fits (a shared
- * payee word, the category the row would be filed under) before a nearer date, and an earlier row
- * before a later one.
+ * then, between the candidates of one row or one stored side, the lower `rank` before a nearer
+ * date, and an earlier row before a later one.
  */
 export function pairLookAlikes<T>(
   candidates: readonly LookAlikeCandidate<T>[],
   options: {
-    prefer?: (at: number, item: T) => boolean;
+    /** How well a candidate fits, 0 the best: a small whole number. */
+    rank?: (at: number, item: T) => number;
     first?: ReadonlyArray<{ at: number; item: T }>;
   } = {}
 ): Map<number, T> {
@@ -155,14 +155,14 @@ export function pairLookAlikes<T>(
       if (held) take(held);
     }
   }
-  const prefer = options.prefer;
+  const rank = options.rank;
   // Ranked by place, so no candidate is copied: a busy ledger has hundreds per row.
-  const fits = new Uint8Array(candidates.length);
-  if (prefer) candidates.forEach((c, i) => (fits[i] = prefer(c.at, c.item) ? 0 : 1));
+  const ranks = new Uint8Array(candidates.length);
+  if (rank) candidates.forEach((c, i) => (ranks[i] = rank(c.at, c.item)));
   const order = Array.from(candidates.keys());
   order.sort(
     (a, b) =>
-      fits[a]! - fits[b]! ||
+      ranks[a]! - ranks[b]! ||
       candidates[a]!.gap - candidates[b]!.gap ||
       candidates[a]!.at - candidates[b]!.at
   );
