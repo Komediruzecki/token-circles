@@ -28,6 +28,7 @@ import { isExampleProfileName } from '../../core/demoMode'
 import { deviceOwner } from '../../core/deviceOwner'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { DOWN_PAYMENT_SCALE, HOME_PRICE_SCALE } from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
@@ -161,7 +162,7 @@ export default function RentBuyRedesign(props: Props) {
 
   const [form, setForm] = createSignal<FormStrings>({ ...DEFAULT_STRINGS })
   const [advOpen, setAdvOpen] = createSignal(false)
-  const [chartView, setChartView] = createSignal<ChartMetric>('net')
+  const [chartView, setChartView] = createViewChoice<ChartMetric>('rentBuy.chart', 'net')
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
 
   const mode = (): CalcMode => (advOpen() ? 'advanced' : 'simple')

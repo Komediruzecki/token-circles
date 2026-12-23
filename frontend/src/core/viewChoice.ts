@@ -1,8 +1,8 @@
 /**
- * How a page is being looked at: its tab, its sort, a chart's toggle. The choice stays when the
- * page is made anew for another profile (core/openPages.ts), so who looks at one profile's calendar
- * of bills sees the next one's calendar. Only for a choice that names no row and hides none: a
- * filter, a search or an open drawer goes with the rows it was about.
+ * How a page is being looked at: its tab, its sort, its period, a chart's toggle. The choice stays
+ * when the page is made anew for another profile (core/openPages.ts), so who looks at one profile's
+ * calendar of bills sees the next one's calendar. Only for a choice that names no row and stands on
+ * the page itself: a filter, a search or an open drawer goes with the rows it was about.
  */
 import { createSignal, onCleanup, untrack } from 'solid-js'
 import { onTabResetForTests, profileReadScope } from './apiProfileScope'

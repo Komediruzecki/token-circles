@@ -54,6 +54,7 @@ import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { addToast } from '../core/toastStore'
 import { listTransferReviews } from '../core/transferReviews'
+import { createViewChoice } from '../core/viewChoice'
 import styles from './Import.module.css'
 import { BankImportSummary } from './import/BankImportSummary'
 import { summarises } from './import/bankSummary'
@@ -72,7 +73,7 @@ import type { LoggedSkippedRow } from '../../../shared/importLogDetails'
 import type { StoredAccount } from '../core/balanceToday'
 import type { TypedBalance } from '../core/setupTypedBalances'
 import type { AfterImport } from './import/ImportAfter'
-import type { ImportSummary } from './import/importFlow'
+import type { ImportSummary, ImportTab } from './import/importFlow'
 import type { SheetToKeep } from './import/keepSheet'
 
 /**
@@ -202,7 +203,11 @@ export default function Import() {
     })
   })
 
+  // Another profile's import starts over, on the tab this one was on and with its rules in view.
+  const [tabKept, keepTab] = createViewChoice<ImportTab>('import.tab', 'google-sheets')
+  const [rulesKept, keepRules] = createViewChoice<boolean>('import.rules', false)
   const flow = createImportFlow({
+    initialTab: untrack(tabKept),
     beforeImport: beforeAnImport,
     onImported: (summary) => {
       setSummaryImported(true)
@@ -212,6 +217,11 @@ export default function Import() {
       handedTyped = []
       landed(summary, sheetToKeep(), typed)
     },
+  })
+  flow.setShowBankRules(untrack(rulesKept))
+  createEffect(() => {
+    keepTab(flow.activeImportTab())
+    keepRules(flow.showBankRules())
   })
 
   createEffect(

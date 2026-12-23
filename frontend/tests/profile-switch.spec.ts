@@ -338,6 +338,15 @@ test('the tab a page shows stays', async () => {
   await expect(shown(page)).toContainText('Cabin internet', { timeout: 20_000 })
   await expect(page.getByTestId('bills-tab-calendar')).toHaveAttribute('aria-selected', 'true')
   await expect(shown(page)).not.toContainText('Harbour')
+
+  // Import too, with the bank rules it had open, now the other profile's.
+  await goTo(page, 'import')
+  await page.getByTestId('import-tab-bank-imports').click()
+  await page.getByTestId('bank-rules-toggle').click()
+  await expect(page.getByTestId('bank-rules-toggle')).toHaveText(/^Hide/)
+  await switchTo(page, harbour)
+  await expect(page.getByTestId('import-tab-bank-imports')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('bank-rules-toggle')).toHaveText(/^Hide/)
   await page.close()
 })
 
@@ -358,7 +367,7 @@ test('a pasted statement stays through a household tick, and goes with its profi
   await settled()
   await expect(shown(page)).toBeVisible()
   await expect(page.getByText('Harbour bakery')).toHaveCount(0)
-  await expect(page.getByTestId('import-paste-textarea')).toHaveCount(0)
+  await expect(page.getByTestId('import-paste-textarea')).toHaveValue('')
   await page.close()
 })
 
