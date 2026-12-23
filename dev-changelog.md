@@ -9,6 +9,78 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A tab reads and writes the profile it shows
+
+- **The fault.** `currentProfileId` and `selectedProfileIds` lived only in localStorage, which every
+  tab of a browser shares, and every request built `X-Profile-Id` and `X-Profile-Ids` from there
+  (`core/apiProfileScope.ts`, and about thirty places that read the keys directly). App kept the
+  profile on screen in its own store and never heard of a switch made in another tab. A switch to
+  Shared in tab B so sent tab A's next entry to Shared while A still said Personal, and A's next read
+  filled its page with Shared's rows under Personal's name. `core/shownCurrency.ts` followed the
+  `storage` event, so A's euro amounts turned into forints when B opened a profile in forints, and an
+  account made in A was filed in forints. On prod, signed in and local-first; reproduced in both by
+  `tests/two-tabs-profiles.spec.ts` before the fix (tab A's scope answered B's profile: 19 for 17
+  signed in, 1 for 2 local-first, while A's header still named its own).
+- **The rule.** What a tab shows is what it reads and writes. `apiProfileScope.ts` owns both keys
+  and keeps this tab's values in memory: `openProfile(id, selection?)`, `setProfileSelection(ids)`,
+  `forgetProfile()`, `rememberProfile(id, selection?)` (the storage layer's "this is the profile in
+  use": a profile created, the first one when the kept one is gone, the seeded examples, a restore;
+  it writes the last choice, and the tab's own only when the tab has one), `dropProfiles(ids)` and
+  `followProfileIds(moved)`. Each writes memory and localStorage together. `activeProfileId()`,
+  `householdProfileIds()` and `storedProfileSelection()` answer from memory once the tab has opened
+  a profile, and from localStorage until then; a caller that hands in a `storage` gets that
+  storage's answer. localStorage keeps the last choice made in any tab, which a new tab and a
+  reload start from.
+- **Every other access goes through it**, and `src/__tests__/profileKeysOwnedHere.test.ts` fails
+  when a quoted `'currentProfileId'` or `'selectedProfileIds'` appears anywhere else in `src/`
+  outside tests. App.tsx (start-up, the profile menu, the demo link, sign-out, a 401), idb.ts
+  (`getProfileId`, `getCurrentProfileId`, `createProfile`, `clearAllData`, the example seed, a
+  reseed's removed duplicates), storageFactory.ts (`migrateData`, the self-hosted adapter),
+  handlers/profiles.ts (delete), restoredProfile.ts, unfiledProfileRows.ts, clientPdfReports.ts,
+  bankImport/memory.ts and rulesStore.ts, importSources.ts, importFlow.ts, settingsState.tsx (delete
+  a profile, Household's ticks), DeletedRows.tsx, AccountDeletion.tsx, DangerZone.tsx,
+  onboarding/localOnly.ts, and the last-account keys of TransactionsRedesign.tsx, GuidedOrbit.tsx
+  and CommandBar.tsx. `public/theme-init.js` still reads `currentProfileId` before first paint, as
+  the last choice: no tab has a profile of its own then.
+- **A profile that goes in another tab.** Deleted, restored under a new id, or no longer shared: a
+  tab that has it open is refused, never moved. Local-first's `getCurrentProfileId` throws
+  `ProfileGoneError` for a tab whose open profile is not in the browser (before it could seed the
+  examples or take the first profile), and `routeApiRequest` answers it 403 `PROFILE_GONE_REFUSAL`,
+  as the Worker does; the self-hosted adapter keeps the tab's profile for the Worker to refuse. The
+  tab hears of it three ways: `tabSync` now delivers `profiles` and `households` to every tab of the
+  owner whatever profile the write landed on (`OWNER_WIDE_TAGS`); a restore announces `profiles`
+  (`deliverWrite`, `dataVersions.ts`: the adapter sends it without `apiFetch`); and `apiFetch`
+  bumps `profiles` on a 403 `PROFILE_GONE_REFUSAL` in either runtime, for a profile its owner stopped
+  sharing. App reads its profile list on `profiles` as well as `households`, in both modes now, and
+  a list without the profile on screen opens the first one, shows it in the header and bumps the
+  profile version, as start-up does for a profile that is gone.
+- **Sign-out and another account.** Sign-out and a 401 forget both values here and in localStorage
+  (`forgetProfile`; a 401 used to keep the selection). A tab hears another tab change the session
+  item (`SESSION_ITEM`, `core/pendingSignOut.ts`), asks `/api/auth/me`, and on "signed out" or another
+  account's id ends its session as a 401 does, so no tab keeps an id of the account before. A tab's
+  values belong to the storage mode they were opened in (`followStorageMode(getStorageMode)` from
+  storageFactory.ts): after another tab moves the browser to the other mode, the tab names
+  `NO_PROFILE_HERE` (0), which both runtimes refuse to write to, since local-first ids and account
+  ids both start at 1.
+- **Currency.** `shownCurrency.ts` keeps this tab's own, pinned by `showCurrency` even when it equals
+  the one stored, and still writes localStorage for the next start's first screen. The `storage`
+  listener is gone, and so is `calcHelpers.ts`'s. App pins the shown currency for a profile with none
+  chosen. A base currency changed in another tab for the profile open here arrives through the
+  profile list: a settings write that saves `currency` also bumps `profiles` (`savesBaseCurrency`).
+- **Long flows** (an import's preview and commit, the quick entry and its offline queue, a report,
+  a restore) read the tab's own profile, which another tab's switch no longer moves; the offline
+  queue keeps the profile each entry was made in, as before.
+- **Tests.** `src/test-setup.ts` resets the tab's values before each test
+  (`resetTabProfileForTests`, which also clears the shown currency), so a test starts as a new tab
+  does. Changed expectations that encoded the fault: `shownCurrency.test.ts` ("follows another tab"
+  is now "stays this tab's"), `CalculatorsRedesign.test.tsx`, `quickEntryOffersActiveProfile.test.tsx`
+  (another tab's switch used to refuse the save; the entry is now this tab's profile's), and
+  `createdProfileIsSelected.test.tsx` sets the household as Settings does now. New:
+  `tabProfile.test.ts`, `storage/__tests__/tabProfileGone.test.ts`, cases in `tabSync.test.ts`,
+  `dataVersions.test.ts`, `entryQueue.test.ts`, `apiFetch.test.ts`, and the browser spec
+  `tests/two-tabs-profiles.spec.ts` (signed in and local-first: a switch, an entry added and edited,
+  a list read again, Analytics, the currency, a deleted profile, a sign-out and another account).
+
 ### A bank line joins the payment the person added (`shared/joinedLines.ts`)
 
 - **What joins.** The look-alikes (`shared/lookAlikes.ts`, unchanged rule: same account, direction,

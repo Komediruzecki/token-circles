@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Each tab keeps the profile it shows.** Switching profiles in one tab used to make your other open tabs save to the new profile, and fill their lists with its rows and its currency, while they still named the old one. A new tab or a reload opens the profile you picked last.
+
 ### Added
 
 - **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
