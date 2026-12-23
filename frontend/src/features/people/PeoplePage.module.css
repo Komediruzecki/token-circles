@@ -905,3 +905,16 @@
     margin-inline: -6px;
   }
 }
+
+/* On a tablet with a finger a direction takes 44 px, over the gap around it. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .radioBtn {
+    position: relative;
+  }
+
+  .radioBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+}

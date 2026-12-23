@@ -1499,3 +1499,30 @@
     transition: none;
   }
 }
+
+/* On a tablet with a finger each button takes 44 px, in an area that draws nothing. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .closeBtn,
+  .tabPill,
+  .primaryPill,
+  .secondaryPill,
+  .secondaryPillSmall,
+  .ghostPill,
+  .guideLinkChip,
+  .resetBtn {
+    position: relative;
+  }
+
+  .closeBtn::after,
+  .tabPill::after,
+  .primaryPill::after,
+  .secondaryPill::after,
+  .secondaryPillSmall::after,
+  .ghostPill::after,
+  .guideLinkChip::after,
+  .resetBtn::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+}

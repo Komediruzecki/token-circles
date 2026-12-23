@@ -1232,6 +1232,24 @@ shown.
   it) is reported, on the phone too; before it was skipped as another spec's subject. Not held to
   it, besides the phone's exceptions: Accounts' circles. It fails on the old styles.
 
+### Dialogs on a tablet take a fingertip too
+
+- The same rules in the dialogs, sheets and drawers: with a coarse pointer from 769 px each control
+  takes a 44 px area that draws nothing, or meets its neighbour's. Measured at 820x1180 and
+  1180x820 with touch before: 34 px close buttons in seven of them (30 px in the period picker, 34
+  px wide in the holding and calendar-day drawers), the tour menu's 30 px tabs and 32 to 36 px
+  buttons, Record loan's directions and the counterparty drawer's kinds 40 px tall, and a calendar
+  day's bill names 19 px.
+- The dialogs' shared close button (`.modalClose`) is in the shell's tablet rule; the tour menu,
+  the period picker and the drawers of Bills, Portfolio and Counterparties have their own. A bill's
+  name in a calendar day takes its whole row, which is the bill; the name clips its words, so its
+  area hangs from the row, and Pay stands above it (`z-index`). The day the spec opens has a bill
+  to pay, so a Pay under the name's area fails it.
+- `tests/tablet-dialogs.spec.ts` opens eleven of them at 820x1180 and 1180x820 and measures the
+  controls inside the open one alone (`small(page, { within })`, which keeps the messages out of
+  the dialog's way). It fails on the old styles. `tests/waiting-question.spec.ts` asks its question
+  at 820 px by touch too: the block's buttons and figures were 44 px there already.
+
 ### Figures hold with the text at 200% on a tablet
 
 - With `-webkit-text-size-adjust: 200%` at 820 and 1024 px, the Mid example as a guest, figures

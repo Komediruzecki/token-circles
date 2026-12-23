@@ -55,25 +55,38 @@ interface Measure {
   exempt?: string[]
   /** Whether two controls closer than 44 px may meet between them (24 px at least). */
   meet?: boolean
+  /** Only the controls inside the last shown element this selector matches: an open dialog. */
+  within?: string
 }
 
 /** Every control of the page on screen that a fingertip can miss: its size and its name. */
 export async function small(
   page: Page,
-  { exempt = [], meet = false }: Measure = {}
+  { exempt = [], meet = false, within = '' }: Measure = {}
 ): Promise<string[]> {
   return page.evaluate(
-    ([rowNames, waived, meets]) => {
+    ([rowNames, waived, meets, rootSelector]) => {
       const LEAST = 43 // 44 px, less what rounding takes.
       const REACH = 44
       const SHARED = 24 // The least a control keeps where it meets another.
       const found: string[] = []
       const CONTROLS =
         'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio], summary'
-      // A message's own controls first; then the messages are out of the way of the page's.
+      const roots = rootSelector
+        ? [...document.querySelectorAll<HTMLElement>(rootSelector)].filter((el) =>
+            el.checkVisibility()
+          )
+        : [document.documentElement]
+      const root = roots.at(-1)
+      if (!root) return [`nothing shown matches ${rootSelector}`]
+      // A message's own controls first; then the messages are out of the way of the page's. In a
+      // dialog only the dialog's count, and the messages are out of its way from the start.
       const messages = document.querySelector<HTMLElement>('[data-toast-container]')
-      const inMessages = [...(messages?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
-      const inPage = [...document.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+      if (messages && rootSelector) messages.style.display = 'none'
+      const inMessages = rootSelector
+        ? []
+        : [...(messages?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])]
+      const inPage = [...root.querySelectorAll<HTMLElement>(CONTROLS)].filter(
         (el) => !inMessages.includes(el)
       )
       for (const el of [...inMessages, ...inPage]) {
@@ -158,7 +171,7 @@ export async function small(
       messages?.style.removeProperty('display')
       return found
     },
-    [ROW_NAMES, exempt, meet] as const
+    [ROW_NAMES, exempt, meet, within] as const
   )
 }
 

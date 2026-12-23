@@ -722,3 +722,16 @@
     forced-color-adjust: auto;
   }
 }
+
+/* On a tablet with a finger the drawer's close button takes 44 px across too. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .drawerClose {
+    position: relative;
+  }
+
+  .drawerClose::after {
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+    content: '';
+  }
+}
