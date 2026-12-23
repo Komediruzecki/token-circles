@@ -1124,6 +1124,28 @@
   border-left: 1px solid var(--border);
 }
 
+/* From 769 to 1279 px the strip flows (RedesignShell.module.css, .kpiStrip): net worth its own row,
+   then four across, the first of them with no margin on its left and the last none on its right. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .worthStrip {
+    --strip-across: 4;
+  }
+
+  .worthStrip > .worthCell.worthFirst {
+    flex-basis: 100%;
+    margin-inline: 0;
+  }
+
+  .worthStrip > :nth-child(4n + 2) {
+    margin-left: 0;
+  }
+
+  .worthStrip > :nth-child(4n + 1):not(.worthFirst) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
 /* A loan in the list: its name in the account name's type, not a button; a long one wraps. */
 .acctLoanName {
   font-size: 14px;

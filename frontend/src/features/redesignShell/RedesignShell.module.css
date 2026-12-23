@@ -885,6 +885,101 @@
   }
 }
 
+/* From 769 to 1279 px the strips flow as they do on a phone (the rules under max-width: 768px say
+   how): with larger text a cell whose figure doesn't fit beside its neighbours takes a row of its own
+   instead of ending in an ellipsis, and at 100% every cell lands where the grid had it. A cell is
+   the strip's share wide (--strip-across) and does not grow, so a strip with a cell less than its
+   columns leaves the same room empty as the grid. The first of each row has no margin on its left
+   and the last none on its right, the others -1 px and +1 px, so a cell that starts a row at 200%
+   sits 1 px under the strip's edge, where overflow hides its hairline. The cell that ends a row
+   takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
+   figure beside it needs a few pixels more, and the whole row when it wraps. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .kpiStrip,
+  .kpiFlow.kpiFlow {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .kpiStrip > *,
+  .kpiFlow.kpiFlow > * {
+    flex: 0 1 calc(100% / var(--strip-across, 1));
+    min-width: min-content;
+    margin-top: -1px;
+    margin-inline: -1px 1px;
+    border-top: 1px solid var(--border);
+  }
+
+  .cols3 {
+    --strip-across: 3;
+  }
+
+  .cols3 > :nth-child(3n + 1) {
+    margin-left: 0;
+  }
+
+  .cols3 > :nth-child(3n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .cols4 {
+    --strip-across: 2;
+  }
+
+  .cols4 > :nth-child(odd) {
+    margin-left: 0;
+  }
+
+  .cols4 > :nth-child(even) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .cols5 {
+    --strip-across: 3;
+  }
+
+  .cols5 > :nth-child(3n + 1) {
+    margin-left: 0;
+  }
+
+  .cols5 > :nth-child(3n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .cols4 {
+    --strip-across: 4;
+  }
+
+  .cols4 > :nth-child(4n + 1) {
+    margin-left: 0;
+  }
+
+  .cols4 > :nth-child(4n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .cols5 {
+    --strip-across: 5;
+  }
+
+  .cols5 > :nth-child(5n + 1) {
+    margin-left: 0;
+  }
+
+  .cols5 > :nth-child(5n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+}
+
 @media (max-width: 768px) {
   .headerSticky {
     top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px) + 8px);

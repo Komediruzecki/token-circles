@@ -2753,6 +2753,34 @@ select.fieldControl {
   }
 }
 
+/* From 769 to 1279 px the four figures flow (RedesignShell.module.css, .kpiFlow): with larger text
+   one that doesn't fit beside the others takes a row of its own. And the amounts' column grows with
+   larger text, by characters; at 100% it is 132 px (112 up to 960 px) as it was. */
+@media (min-width: 769px) and (max-width: 1279px) {
+  .kpiGrid {
+    --strip-across: 4;
+  }
+
+  .kpiGrid.kpiGrid > :nth-child(4n + 1) {
+    margin-left: 0;
+  }
+
+  .kpiGrid.kpiGrid > :nth-child(4n) {
+    margin-right: 0;
+    flex: 1 1 min-content;
+  }
+
+  .colAmt {
+    width: max(132px, 11ch);
+  }
+}
+
+@media (min-width: 769px) and (max-width: 960px) {
+  .colAmt {
+    width: max(112px, 11ch);
+  }
+}
+
 /* A row's box draws nothing of its own: the checkbox's label, which takes the cell on a tablet. */
 .rowCheckArea {
   display: contents;
