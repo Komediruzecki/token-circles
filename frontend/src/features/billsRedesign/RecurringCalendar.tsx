@@ -555,7 +555,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                         <div class={styles.rowMeta}>
                           {entry.category_name ||
                             (entry.type === 'subscription' ? 'Subscription' : 'Regular bill')}
-                          {entry.paid ? ' · Paid' : entry.is_overdue ? ' · Overdue' : ''}
+                          {!entry.paid && entry.is_overdue ? ' · Overdue' : ''}
                         </div>
                       </div>
                     </div>

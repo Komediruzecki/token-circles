@@ -910,10 +910,12 @@
   font-weight: 500;
 }
 
+/* As wide as Mark paid in every row, so the amounts beside it end on one line. */
 .rowActionCol {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  min-width: 80px;
 }
 
 .quickPayBtn {
