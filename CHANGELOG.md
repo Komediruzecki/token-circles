@@ -45,6 +45,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
 - **Amounts look the same in every window.** On a phone or computer set to Croatian or German, quick entry and the subscription catalog wrote 1.234,56 €, and every page €1,234.56.
 - **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%.
+- **An entry's form shows its own currency.** Under Currency and counterparties, every entry said USD.
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.
 - **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
 - **Messages no longer cover the buttons at the top of a page.** On a computer they come up beside the add button.
@@ -67,7 +68,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
 - **A list that didn't load says so.** An account's entries, your tags, your rules and others said there was nothing there. Each now names what's missing, with Try again.
-- **What didn't load can't be saved over.** When Retirement, the counterparties' groups or your bank rules hadn't come in, a change there could replace everything you had stored.
+- **What didn't load can't be saved over.** When Retirement, the counterparties' groups or your bank rules hadn't come in, a change there could replace everything you had stored. An entry you lent could lose its person the same way.
 - **Change category waits for your pick.** On several entries it opened on "No category", so Apply alone took the category off all of them.
 - **Bills asks only about charges that could be the bill's.** A transport pass was offered as your Xbox Game Pass payment, because both say "pass".
 - **Larger text on a phone loses nothing.** With the text twice as large (Safari's aA menu), the figures at the top of a page keep every digit, tabs keep their words in the pill, and names, amounts and the seven circles make room for each other. A message with a button puts the button under its words.

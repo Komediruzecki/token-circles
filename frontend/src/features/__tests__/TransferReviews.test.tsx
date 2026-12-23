@@ -1,6 +1,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import { ApiError } from '../../core/apiError'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import * as checkedPeriodApi from '../../core/checkedPeriod'
 import { __resetDataVersionsForTest, invalidateForRequest } from '../../core/dataVersions'
@@ -617,6 +618,28 @@ describe('TransferReviews page', () => {
     expect(listSpy).toHaveBeenCalledTimes(3)
     expect(host.querySelector('[data-test-id="transfer-reviews-error"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="section-card-wallet"]')).toBeNull()
+  })
+
+  it.each([
+    [
+      'the Worker refused it',
+      new ApiError(500, 'Something went wrong on our side. Try again in a moment.'),
+      'Try again in a moment.',
+    ],
+    [
+      'nothing answered',
+      new TypeError('Failed to fetch'),
+      "Couldn't reach Token Circles. Check your connection and try again.",
+    ],
+  ])('says why the list did not load: %s', async (_, failure, sentence) => {
+    vi.spyOn(transferReviewsApi, 'listTransferReviews').mockRejectedValue(failure)
+    vi.spyOn(checkedPeriodApi, 'listWaiting').mockResolvedValue(EMPTY_WAITING)
+    dispose = render(() => <TransferReviews />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transfer-reviews-error"] p')?.textContent).toBe(
+        sentence
+      )
+    })
   })
 
   it('guards against overlapping clicks and avoids duplicate reload when dataVersions already refetched', async () => {

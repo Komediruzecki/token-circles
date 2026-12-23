@@ -10,7 +10,6 @@ import { canOfferInstall, InstallAppButton } from '../../components/InstallAppBu
 import OrbitalToggle from '../../components/OrbitalToggle'
 import Toggle from '../../components/Toggle'
 import { SwitchToOwnProfile } from '../../components/TotalsOnlyPage'
-import { WriteFieldset } from '../../components/WriteGate'
 import { emailAlertsLocked } from '../../core/billingStore'
 import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { activeIsTotalsOnly, activeIsViewOnly } from '../../core/profileAccess'
@@ -203,9 +202,7 @@ export function GeneralSection(props: { state: SettingsState }) {
               />
             </div>
           </Show>
-          <WriteFieldset>
-            <AboutThisSpace />
-          </WriteFieldset>
+          <AboutThisSpace />
         </Show>
       </div>
 

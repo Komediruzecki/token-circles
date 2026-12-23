@@ -22,9 +22,11 @@ import { LoanPaymentAction } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { inLoanCategory } from '../transactionForm'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
 import type { LoanRole } from '../../../../shared/peopleLedger'
+import type { ReadState } from '../../components/Figure'
 import type { Form } from '../../components/form'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
@@ -36,9 +38,13 @@ export interface TransactionDetailDrawerProps {
   returnFocusTo?: () => HTMLElement | null
   mode: 'add' | 'edit' | 'copy' | 'readonly'
   transaction: Transaction | null
+  /** The row a duplicate takes its values from. */
+  copiedFrom?: Transaction | null
   readOnlyReason: string | null
   txForm: Form<TransactionFormValues>
   filteredCategories: Category[]
+  categoriesRead: ReadState
+  onRetryCategories: () => void
   people: Array<{ id: number; name: string }>
   formAccounts: Array<{ id: number; name: string; type: string }>
   accountsAreIn: boolean
@@ -75,6 +81,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
   useSheetViewport(() => true)
 
   let accountFieldRef: HTMLDivElement | undefined
+  let categoryRef: HTMLSelectElement | undefined
 
   const isReadOnly = () => props.mode === 'readonly'
   const isEditing = () => props.mode === 'edit' && props.transaction !== null
@@ -100,8 +107,18 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     return props.filteredCategories.find((c) => c.id === id) ?? null
   })
 
-  const isLoanCategory = createMemo(
-    () => currentType() !== 'transfer' && Boolean(selectedCategory()?.holds_loans)
+  const valuesFrom = () => props.transaction ?? props.copiedFrom ?? null
+
+  /** The row's own category while the categories are not read: its name came with the row. */
+  const ownCategory = createMemo(() => {
+    const row = valuesFrom()
+    const id = props.txForm.values.category_id
+    if (!row || id === null || id !== row.category_id || selectedCategory()) return null
+    return row.category_name ? { id, name: row.category_name } : null
+  })
+
+  const isLoanCategory = createMemo(() =>
+    inLoanCategory(props.txForm.values, props.filteredCategories, valuesFrom())
   )
 
   const headingTitle = createMemo(() => {
@@ -461,47 +478,70 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 labelClass={styles.fieldLabel}
               >
                 {(control) => (
-                  <select
-                    {...control}
-                    class={styles.fieldControl}
-                    data-test-id="tx-category"
-                    disabled={isReadOnly()}
-                    value={props.txForm.values.category_id ?? ''}
-                    onChange={(e) => {
-                      const val = e.currentTarget.value
-                      const nextId = val !== '' ? parseInt(val, 10) : null
-                      props.txForm.set('category_id', nextId)
-                      const nextCat =
-                        nextId !== null
-                          ? props.filteredCategories.find((c) => c.id === nextId)
-                          : undefined
-                      if (nextCat?.holds_loans) {
-                        if (!props.txForm.values.loan_role) {
-                          props.txForm.set(
-                            'loan_role',
-                            currentType() === 'income' ? 'borrowed' : 'lent'
-                          )
+                  <>
+                    <select
+                      {...control}
+                      ref={categoryRef}
+                      class={styles.fieldControl}
+                      data-test-id="tx-category"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.category_id ?? ''}
+                      onChange={(e) => {
+                        const val = e.currentTarget.value
+                        const nextId = val !== '' ? parseInt(val, 10) : null
+                        props.txForm.set('category_id', nextId)
+                        const nextCat =
+                          nextId !== null
+                            ? props.filteredCategories.find((c) => c.id === nextId)
+                            : undefined
+                        if (nextCat?.holds_loans) {
+                          if (!props.txForm.values.loan_role) {
+                            props.txForm.set(
+                              'loan_role',
+                              currentType() === 'income' ? 'borrowed' : 'lent'
+                            )
+                          }
+                        } else {
+                          setCreatingPerson(false)
+                          props.txForm.set('person_id', null)
+                          props.txForm.set('person_name', '')
+                          props.txForm.set('loan_role', null)
                         }
-                      } else {
-                        setCreatingPerson(false)
-                        props.txForm.set('person_id', null)
-                        props.txForm.set('person_name', '')
-                        props.txForm.set('loan_role', null)
-                      }
-                    }}
-                  >
-                    <option value="">Uncategorized</option>
-                    <For each={props.filteredCategories}>
-                      {(cat) => (
-                        <option
-                          value={cat.id}
-                          selected={cat.id === props.txForm.values.category_id}
-                        >
-                          {cat.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                      }}
+                    >
+                      <option value="">
+                        {props.categoriesRead === 'waiting'
+                          ? 'Loading categories...'
+                          : 'Uncategorized'}
+                      </option>
+                      <Show when={ownCategory()}>
+                        {(own) => (
+                          <option value={own().id} selected>
+                            {own().name}
+                          </option>
+                        )}
+                      </Show>
+                      <For each={props.filteredCategories}>
+                        {(cat) => (
+                          <option
+                            value={cat.id}
+                            selected={cat.id === props.txForm.values.category_id}
+                          >
+                            {cat.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <Show when={props.categoriesRead === 'failed'}>
+                      <DidNotLoad
+                        testId="tx-categories"
+                        onRetry={props.onRetryCategories}
+                        focusTarget={() => categoryRef}
+                      >
+                        Your categories didn't load.
+                      </DidNotLoad>
+                    </Show>
+                  </>
                 )}
               </Field>
 
@@ -578,10 +618,17 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                       >
                         <option value="">Not set</option>
                         <Show when={currentType() === 'expense'}>
-                          <option value="lent">Lent (they owe you)</option>
+                          <option value="lent" selected={props.txForm.values.loan_role === 'lent'}>
+                            Lent (they owe you)
+                          </option>
                         </Show>
                         <Show when={currentType() === 'income'}>
-                          <option value="borrowed">Borrowed (you owe them)</option>
+                          <option
+                            value="borrowed"
+                            selected={props.txForm.values.loan_role === 'borrowed'}
+                          >
+                            Borrowed (you owe them)
+                          </option>
                         </Show>
                         <option value="repaid">Repaid</option>
                       </select>
@@ -1014,10 +1061,18 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                       onInput={(e) => props.txForm.set('currency', e.currentTarget.value)}
                     >
                       <For each={CURRENCY_CODES}>
-                        {(code) => <option value={code}>{code}</option>}
+                        {(code) => (
+                          <option value={code} selected={code === props.txForm.values.currency}>
+                            {code}
+                          </option>
+                        )}
                       </For>
                       <Show when={extraCurrency()}>
-                        {(code) => <option value={code()}>{code()}</option>}
+                        {(code) => (
+                          <option value={code()} selected={code() === props.txForm.values.currency}>
+                            {code()}
+                          </option>
+                        )}
                       </Show>
                     </select>
                   )}

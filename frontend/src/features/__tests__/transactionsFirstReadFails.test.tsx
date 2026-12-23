@@ -9,12 +9,15 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../core/api'
+import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 
-const FAILED = 'Transactions did not load. Check your connection and try again.'
+const FAILED = 'Transactions did not load. Try again in a moment.'
+/** What the Worker answers when something goes wrong on its side. */
+const refusal = () => new ApiError(500, 'Something went wrong on our side. Try again in a moment.')
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -71,8 +74,8 @@ const text = () =>
     .map((el) => el.textContent?.trim())
     .join(' ')
 
-async function mountWithFirstReadFailing() {
-  const read = vi.spyOn(api, 'getTransactionPage').mockRejectedValueOnce(new Error('offline'))
+async function mountWithFirstReadFailing(failure: Error = refusal()) {
+  const read = vi.spyOn(api, 'getTransactionPage').mockRejectedValueOnce(failure)
   setPage('transactions')
   const { default: Transactions } = await import('../transactionsRedesign/TransactionsRedesign')
   dispose = render(() => <Transactions />, host)
@@ -94,6 +97,14 @@ describe('Transactions when its first read fails', () => {
     expect(byTestId('transactions-empty')).toBeNull()
     const retry = byTestId('transactions-load-failed')!.querySelector('button')
     expect(retry?.textContent?.trim()).toBe('Try again')
+  })
+
+  it('asks for the connection only when nothing answered', async () => {
+    await mountWithFirstReadFailing(new TypeError('Failed to fetch'))
+    await vi.waitFor(() => {
+      expect(byTestId('transactions-load-failed')).not.toBeNull()
+    })
+    expect(text()).toContain('Check your connection and try again.')
   })
 
   it('reads again on "Try again", and then shows what there is', async () => {
