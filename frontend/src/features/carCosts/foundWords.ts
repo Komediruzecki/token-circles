@@ -2,8 +2,8 @@
 import { pickOf, rowYear } from '../../../../shared/carCosts/entries'
 import { energyOf } from '../../../../shared/carCosts/typical'
 import { formatDate } from '../../../../shared/dateFormat'
+import { writeNumber } from '../../core/typedNumber'
 import { hasRate, partName, typicalPrice, wholeCents } from './carWords'
-import { writeNumber } from './typedNumber'
 import type {
   CarEntries,
   CarPick,

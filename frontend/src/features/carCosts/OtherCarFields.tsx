@@ -5,6 +5,7 @@
 import { Show } from 'solid-js'
 import { energyOf, typical, USED_CAR_FEE } from '../../../../shared/carCosts/typical'
 import { otherStart } from '../../../../shared/carCosts/whatIf'
+import { writeNumber } from '../../core/typedNumber'
 import styles from './CarCosts.module.css'
 import {
   asTyped,
@@ -20,12 +21,12 @@ import {
 } from './carWords'
 import { FieldRow, Pick, Slider, SourceTip, TypedNumber } from './Fields'
 import Line from './Line'
-import { writeNumber } from './typedNumber'
 import own from './WhatIf.module.css'
 import { chargeLine, drivenLine, km, loanLine, yearsWords } from './whatIfWords'
 import type { Source } from '../../../../shared/carCosts/typical'
 import type { Asked, Bought } from '../../../../shared/carCosts/whatIf'
 import type { OtherCar, OtherCarKey } from '../../../../shared/carCosts/whatIfPlan'
+import type { NumberKind } from '../../core/typedNumber'
 import type { CarPlanState } from './carPlanState'
 
 /** The oldest car the list offers. */
@@ -62,6 +63,7 @@ export default function OtherCarFields(props: {
     name: Exclude<keyof OtherCar, 'registeredYear' | 'loanYears'>
     label: string
     decimals: number
+    kind?: NumberKind
     write: (value: number) => string
     /** What it is without an answer, as the field would show it. */
     usual: string
@@ -79,6 +81,7 @@ export default function OtherCarFields(props: {
           control={control}
           value={typed()[row.name]}
           decimals={row.decimals}
+          kind={row.kind}
           write={row.write}
           placeholder={row.usual}
           testId={`car-${props.which}-${row.name}`}
@@ -176,6 +179,7 @@ export default function OtherCarFields(props: {
             name="loanRate"
             label="Yearly rate"
             decimals={2}
+            kind="quantity"
             write={(value) => `${writeNumber(value, 2)}%`}
             usual={`${writeNumber(start().loanRate, 2)}%`}
             source={typical('loanRate')}
@@ -214,6 +218,7 @@ export default function OtherCarFields(props: {
             name="use"
             label="Uses for 100 km"
             decimals={2}
+            kind="quantity"
             write={(value) => `${writeNumber(value, 2)} ${energyUnit('electric')}`}
             usual={`${writeNumber(energyOf('electric').use.value, 2)} ${energyUnit('electric')}`}
             source={energyOf('electric').use}

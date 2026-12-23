@@ -14,6 +14,7 @@ import {
   VALUE_LOST,
   valueLostPercent,
 } from '../../../../shared/carCosts/typical'
+import { writeNumber } from '../../core/typedNumber'
 import { localToday } from '../../utils/period'
 import styles from './CarCosts.module.css'
 import {
@@ -30,7 +31,6 @@ import {
 import { FieldRow, Pick, SourceTip, TypedNumber } from './Fields'
 import { foundPartLine } from './foundWords'
 import { Chevron } from './icons'
-import { writeNumber } from './typedNumber'
 import type {
   Car,
   CarFigures,
@@ -454,6 +454,7 @@ function DepositEditor(props: PartsProps) {
             control={control}
             value={props.state.draft().depositRate}
             decimals={2}
+            kind="quantity"
             write={(rate) => `${writeNumber(rate, 2)}% a year`}
             placeholder={`${writeNumber(usual.value, 2)}% a year`}
             testId="car-deposit"

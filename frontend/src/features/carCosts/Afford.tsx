@@ -15,12 +15,12 @@ import {
   priceWithin,
 } from '../../../../shared/carCosts/whatIf'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import { writeNumber } from '../../core/typedNumber'
 import styles from './CarCosts.module.css'
 import { asTyped, sourceLink, sourceWords, whole, wholeCents } from './carWords'
 import { FieldRow, TypedNumber } from './Fields'
 import OtherCarFields from './OtherCarFields'
 import Ruler from './Ruler'
-import { writeNumber } from './typedNumber'
 import own from './WhatIf.module.css'
 import { percentWords, waitingWords, yearsWords } from './whatIfWords'
 import type { CarEntries } from '../../../../shared/carCosts/entries'

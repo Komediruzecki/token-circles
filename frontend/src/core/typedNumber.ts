@@ -1,0 +1,148 @@
+/**
+ * Reading a number as people type one, the one way every field in the app reads it: "1.150",
+ * "1,150", "1 150", "1'150", "1.150,50" and "€1,150.50" all mean what they look like.
+ *
+ * 1. Spaces of every kind and apostrophes group thousands and are dropped. A currency sign, a unit
+ *    or a percent sign at either end is dropped. A minus is "-" or "−".
+ * 2. With both "." and ",", the last one is the decimal mark and the other groups. One kind several
+ *    times groups.
+ * 3. One mark once, with exactly three digits after it and one to three before that don't start
+ *    with 0, groups in an amount ("230.000" is a home's worth) and is the decimal mark in a quantity
+ *    (a rate of 3,875, a litre at 1,559). Every other single mark is the decimal mark.
+ * 4. Groups are well formed: one to three digits, then threes. "12.34.56" is no number, and is
+ *    refused, never guessed at.
+ *
+ * Amounts are money: balances, prices, budgets, payments. Quantities are everything else with
+ * decimals of its own: a percentage, a number of shares, a price per share, an exchange rate.
+ *
+ * A currency with three decimals would read rule 3 as a quantity does. None is offered (the app's
+ * lists stop at two), and the runtimes refuse an amount with more than two (shared/fieldReaders.ts),
+ * so no field asks for one.
+ */
+import { toCents } from '../../../shared/money'
+
+export type NumberKind = 'amount' | 'quantity'
+
+/** A sign, then an optional currency, unit or percent, a sign again, the digits, and a unit. */
+const SHAPE = /^([-−]?)[\p{L}\p{Sc}%‰]*([-−]?)([\d.,]+)[\p{L}\p{Sc}%‰]*$/u
+
+/** "1.250.000" with `mark` "." : one to three digits that don't start with 0, then threes. */
+const grouped = (text: string, mark: '.' | ','): boolean =>
+  new RegExp(`^[1-9]\\d{0,2}(?:\\${mark}\\d{3})+$`).test(text)
+
+const count = (text: string, mark: string): number => text.split(mark).length - 1
+
+/** The number in `text`, or null when it is empty or no number. */
+export function readNumber(text: string, kind: NumberKind): number | null {
+  const shape = SHAPE.exec(text.replace(/[\s'’ʼ]/g, ''))
+  if (!shape) return null
+  const [, before, after, body] = shape as unknown as [string, string, string, string]
+  if (before && after) return null
+  const dots = count(body, '.')
+  const commas = count(body, ',')
+  let whole: string
+  let fraction = ''
+  if (dots > 0 && commas > 0) {
+    const mark = body.lastIndexOf('.') > body.lastIndexOf(',') ? '.' : ','
+    const group = mark === '.' ? ',' : '.'
+    if (count(body, mark) !== 1) return null
+    const at = body.indexOf(mark)
+    if (!grouped(body.slice(0, at), group)) return null
+    whole = body.slice(0, at).split(group).join('')
+    fraction = body.slice(at + 1)
+  } else if (dots + commas > 1) {
+    if (!grouped(body, dots > 0 ? '.' : ',')) return null
+    whole = body.replace(/[.,]/g, '')
+  } else if (dots + commas === 1) {
+    const at = body.search(/[.,]/)
+    whole = body.slice(0, at)
+    fraction = body.slice(at + 1)
+    if (kind === 'amount' && fraction.length === 3 && /^[1-9]\d{0,2}$/.test(whole)) {
+      whole += fraction
+      fraction = ''
+    }
+  } else {
+    whole = body
+  }
+  if (!/^\d*$/.test(whole) || !/^\d*$/.test(fraction) || whole + fraction === '') return null
+  const value = Number(`${whole || '0'}.${fraction || '0'}`)
+  if (!Number.isFinite(value)) return null
+  return before || after ? -value || 0 : value
+}
+
+/** Money typed into a field: "1.150" is a thousand one hundred and fifty. */
+export const readAmount = (text: string): number | null => readNumber(text, 'amount')
+
+/** A rate, a share count, a price per unit: "1,150" is one and fifteen hundredths. */
+export const readQuantity = (text: string): number | null => readNumber(text, 'quantity')
+
+/**
+ * What a form's check is handed for a field: null when it is blank, the number, or the text itself
+ * when it is no number, for the check to refuse in the field's own words.
+ */
+function typed(text: string, kind: NumberKind): number | string | null {
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  return readNumber(trimmed, kind) ?? trimmed
+}
+
+export const typedAmount = (text: string): number | string | null => typed(text, 'amount')
+export const typedQuantity = (text: string): number | string | null => typed(text, 'quantity')
+
+/** The Car Costs fields: null for an empty field, and the text itself when it is not a number. */
+export function readTyped(text: string, kind: NumberKind): number | null | string {
+  if (text.trim() === '') return null
+  return readNumber(text, kind) ?? text
+}
+
+/** A number written out in full: no exponent, every decimal it has. */
+function plain(value: number): string {
+  const text = String(value)
+  const exponent = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
+  if (!exponent) return text
+  const [, sign, lead, rest = '', power] = exponent as unknown as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ]
+  const digits = lead + rest
+  const point = 1 + Number(power)
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}`
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
+/**
+ * A stored amount as a form writes it into its field: to the cent, "." as the mark, no grouping and
+ * no exponent. Never three decimals, which the reader would take for a thousand's: 1234.567 opens
+ * as "1234.57", not as a text that reads back as 1234567.
+ */
+export const writeAmount = (value: number): string => plain(toCents(value) || 0)
+
+/** A stored quantity as a form writes it into its field: every decimal it has, no exponent. */
+export const writeQuantity = (value: number): string => plain(value || 0)
+
+/**
+ * An amount field of a form opened on a stored amount, for its body: the stored amount itself while
+ * the field still holds what it was opened with (writeAmount), so an edit of something else leaves
+ * a stored 12.345 as it is; anything else is read as typed (typedAmount).
+ */
+export function sentAmount(
+  text: string,
+  stored: number | null | undefined
+): number | string | null {
+  if (
+    typeof stored === 'number' &&
+    Number.isFinite(stored) &&
+    text.trim() === writeAmount(stored)
+  ) {
+    return stored
+  }
+  return typedAmount(text)
+}
+
+/** A number for the eye, with its thousands grouped and no more decimals than it has. */
+export const writeNumber = (value: number, decimals = 0): string =>
+  value.toLocaleString('en-US', { maximumFractionDigits: decimals })

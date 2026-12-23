@@ -4,7 +4,7 @@
  */
 
 import { textWidth } from '../../components/charts/labelLayout'
-import { writeNumber } from './typedNumber'
+import { writeNumber } from '../../core/typedNumber'
 
 /** The rules' marks, in percent of net pay. */
 export const RULE_AT = 10
