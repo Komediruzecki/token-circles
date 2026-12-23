@@ -1373,6 +1373,23 @@ describe('bills the person already has under another name', () => {
     expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
   })
 
+  it("reads a find whose charge is linked to a loan as the loan's, with nothing to add or link", async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills/linked-transactions': {
+        links: [],
+        loans: [{ loan_id: 3, name: 'Flat loan', transaction_id: 13 }],
+      },
+    })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Flat loan')
+    expect(scan.chosenCount()).toBe(0)
+    const row = rowOf('BRAMBLE LETTINGS LTD')
+    for (const id of ['sub-scan-not-bill', 'sub-scan-loan-payment']) {
+      expect(row.querySelector(`[data-test-id="${id}"]`), id).toBeNull()
+    }
+  })
+
   it('scans all the same when the linked charges cannot be read', async () => {
     answer({
       '/api/transactions': lettings,

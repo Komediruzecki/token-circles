@@ -5,7 +5,9 @@
  * is that bill ("Looks like your Rent bill"). Invented payees and amounts throughout.
  */
 import { describe, expect, it } from 'vitest'
+import { linksOf } from '../billLinks'
 import { anchorChargeForRow, detectSubscriptions } from '../subscriptionDetection'
+import type { LinkedTransactions } from '../scanTracking'
 import type { DetectableTransaction, ExistingBillLike } from '../subscriptionDetection'
 
 const TODAY = '2026-07-16'
@@ -59,7 +61,7 @@ function rent(fields: Partial<ExistingBillLike> = {}): ExistingBillLike {
 function detect(
   txns: DetectableTransaction[],
   bills: ExistingBillLike[],
-  linkedTransactionIds?: ReadonlySet<number> | ReadonlyMap<number, number>
+  linkedTransactionIds?: LinkedTransactions
 ) {
   return detectSubscriptions(txns, bills, { today: TODAY, linkedTransactionIds })
 }
@@ -154,6 +156,18 @@ describe('a charge that already pays a bill', () => {
   it('makes a catalogue find tracked too', () => {
     const copilot = findOf(detect(COPILOT, [], new Set([31])), 'GitHub Copilot')
     expect(copilot.alreadyTracked).toBe(true)
+  })
+
+  it("is the loan's when a loan holds it: tracked by its name, by no bill and with no lookalike", () => {
+    // The rent bill fits the charges by amount and day, and would be offered as theirs.
+    const linked = linksOf({
+      links: [],
+      loans: [{ loan_id: 3, name: 'Flat loan', transaction_id: 12 }],
+    })
+    const lettings = findOf(detect(LETTINGS, [rent()], linked), 'BRAMBLE LETTINGS LTD')
+    expect(lettings).toMatchObject({ alreadyTracked: true, paysLoan: 'Flat loan' })
+    expect(lettings.trackedBy).toBeUndefined()
+    expect(lettings.looksLike).toBeUndefined()
   })
 })
 

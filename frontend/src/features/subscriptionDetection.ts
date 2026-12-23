@@ -125,14 +125,16 @@ export interface DetectedSubscription {
   /** Category names to try, most specific first (existing categories win). */
   categoryHints: string[]
   /**
-   * A subscription/bill with this brand already exists, or one of the find's charges pays a bill,
-   * or matches the payee words a bill keeps.
+   * A subscription/bill with this brand already exists, or one of the find's charges pays a bill or
+   * a loan, or matches the payee words a bill keeps.
    */
   alreadyTracked: boolean
   /** The bill a charge pays, or whose payee words a charge matches, when the scan knows which. */
   trackedBy?: BillRef
   /** How `trackedBy` tracks it: what "Not <bill>" takes back (scanTracking.ts TrackedHow). */
   trackedHow?: TrackedHow
+  /** The name of the loan a charge is linked to: its payments are Loans' to review. */
+  paysLoan?: string
   /** The ids of the bills whose name tracks the find: their payee is this one. */
   nameTrackedBy?: number[]
   /**
@@ -198,8 +200,8 @@ export interface DetectSubscriptionsOptions {
   /** The profile's categories: the finder reads the type and the kind of a charge's category. */
   categories?: readonly KindedCategory[]
   /**
-   * The charges that pay a bill already (GET /api/bills/linked-transactions): their ids, or each
-   * with the bill it pays. A find with one of them is tracked.
+   * The charges that pay a bill or a loan already (GET /api/bills/linked-transactions): their ids,
+   * or each with what it pays. A find with one of them is tracked.
    */
   linkedTransactionIds?: LinkedTransactions
   /**
@@ -855,6 +857,7 @@ export function detectSubscriptions(
         ...(namesItsCharges ? { namesItsCharges: true as const } : {}),
         ...(tracking.by ? { trackedBy: tracking.by } : {}),
         ...(tracking.how ? { trackedHow: tracking.how } : {}),
+        ...(tracking.loan === undefined ? {} : { paysLoan: tracking.loan }),
         ...(pattern === null ? {} : { payeePattern: pattern }),
         matchedVia: group.match.matchedVia,
         billType: 'subscription',
