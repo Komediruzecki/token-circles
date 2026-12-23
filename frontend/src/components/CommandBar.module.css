@@ -31,9 +31,7 @@
   width: 100%;
   max-width: min(640px, 100%);
   max-height: calc(var(--vvh, 100dvh) - 32px);
-  background: color-mix(in oklab, var(--card-bg) 82%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: var(--card-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border-dialog));
   border-radius: 16px;
   box-shadow:

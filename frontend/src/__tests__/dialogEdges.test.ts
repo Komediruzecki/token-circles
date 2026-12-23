@@ -119,6 +119,62 @@ describe('every dialog draws its own edge', () => {
   })
 })
 
+/** Dialogs whose box has a class of its own instead of one of SURFACE_CLASSES. */
+const OTHER_SURFACES: Record<string, string> = {
+  'components/CommandBar.module.css': 'bar',
+  'components/PeriodOrbit.module.css': 'panel',
+  'components/onboarding/Onboarding.module.css': 'panel',
+}
+
+/** Colours the page behind reads through: mixed with transparent, or with an alpha under 1. */
+const SEE_THROUGH = [
+  /\btransparent\b/,
+  /\b(?:rgb|hsl)a?\([^)]*[,/]\s*0?\.\d+\s*\)/,
+  /#[0-9a-f]{8}\b/i,
+]
+
+/**
+ * Every rule of a dialog's box, as `file: background`, that lets the page behind show: a background
+ * that is not opaque, or a blur (glass is the only thing that needs one). `background: transparent`
+ * on its own is not glass: on a phone the setup's panel fills the screen over its own sky.
+ */
+function glass(file: string): string[] {
+  const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const name = relative(SRC, file)
+  const found: string[] = []
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const ends = selectors.split(',').map((s) => /\.([\w-]+)$/.exec(s.trim())?.[1] ?? '')
+    if (!ends.some((c) => SURFACE_CLASSES.has(c) || OTHER_SURFACES[name] === c)) continue
+    const background = /(?:^|[;\s])background(?:-color)?\s*:\s*([^;]+)/.exec(body)?.[1]?.trim()
+    if (background && background !== 'transparent' && SEE_THROUGH.some((c) => c.test(background)))
+      found.push(`${name}: ${background}`)
+    const blur = /backdrop-filter\s*:\s*([^;]+)/.exec(body)?.[1]?.trim()
+    if (blur && blur !== 'none') found.push(`${name}: ${blur}`)
+  }
+  return found
+}
+
+/**
+ * Every dialog is solid.
+ *
+ * Six were glass: the card's colour at 82 to 96% over a blur of the page behind. The build keeps one
+ * spelling of a blur written both ways, and it kept Safari's, so Chrome drew the glass without the
+ * blur: the dimmed page's words read through the form, and Dawn's white card turned grey. Two of the
+ * six had already gone up to 96% for that. DESIGN.md section 5 asks for no glass and no blur panels.
+ */
+describe('every dialog is solid', () => {
+  it('finds each dialog that names its box differently', () => {
+    const missing = Object.entries(OTHER_SURFACES).filter(
+      ([file, name]) => !readFileSync(join(SRC, file), 'utf8').includes(`\n.${name} {`)
+    )
+    expect(missing).toEqual([])
+  })
+
+  it('lets nothing of the page behind show through a dialog', () => {
+    expect(cssModules(SRC).sort().flatMap(glass)).toEqual([])
+  })
+})
+
 /**
  * Every dialog's edge is measured, in every theme.
  *
