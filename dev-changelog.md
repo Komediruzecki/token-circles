@@ -67,14 +67,15 @@ All notable changes to Token Circles are documented here. The format is based on
   residual, `periodValues`), `extraPaymentForm`, `costForms`, the loan review's prefill of an extra
   payment and a fee, `PropertyValue`'s edit, People's repayment prefill, the Budgets inputs and
   sheet, the subscription catalogue's commits, Emergency fund's baseline, the calculators' sliders,
-  Car Costs' focus and NumberField at rest.
+  Car Costs' focus, NumberField at rest, and the draft a refused offline entry opens with
+  (`WaitingEntriesDialog`, Fix it: an entry an older version queued with 123.456 opens as 123.46).
   `holdingForm` already wrote shares and prices with fifteen significant digits, no grouping, which
   reads back as a quantity.
 - **An edit changes what the person changed, and nothing else.** `sentAmount(text, stored)` gives
   the stored amount back while the field still holds exactly what `writeAmount` opened it with, and
   reads anything else as typed. Each form that opens a stored amount passes it its row: the
-  transaction's amount (`transactionBody(values, opened)`, the edited row; a duplicate is a new
-  entry and sends the cents it shows), an account's limit and its balance (an
+  transaction's amount (`transactionBody(values, opened)`, the edited row; a duplicate and the Fix
+  it draft are new entries and send the cents they show), an account's limit and its balance (an
   untouched balance is no correction, whatever its decimals), a property's worth, a bill, a goal, a
   recurring rule, a retirement goal, a loan's principal and residual, an extra payment, insurance
   and a fee. The Budgets dialog neither checks nor writes a budget left as it opened, so one stored

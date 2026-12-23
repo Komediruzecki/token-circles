@@ -22,6 +22,7 @@ import { closeWaitingEntries, refusedCount, waitingEntries } from '../core/entry
 import { dropWaitingEntry } from '../core/entryQueueWrites'
 import { isReadOnly, PROFILE_SELECT_EVENT } from '../core/profileAccess'
 import { leaveTransactionDraft } from '../core/transactionDraft'
+import { writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './WaitingEntriesDialog.module.css'
@@ -79,7 +80,12 @@ async function fix(entry: WaitingEntry): Promise<void> {
   // The draft names the profile its ids belong to: in another profile, the form offers its own.
   leaveTransactionDraft({
     type: entry.body.type === 'income' ? 'income' : 'expense',
-    amount: String(entry.body.amount),
+    // To the cent: an entry an older version queued with 123.456, which the server refuses, would
+    // otherwise open as a text the form reads as 123456.
+    amount:
+      typeof entry.body.amount === 'number'
+        ? writeAmount(entry.body.amount)
+        : String(entry.body.amount),
     categoryId: entry.body.category_id ?? null,
     accountId: entry.body.account_id ?? null,
     date: entry.body.date,
