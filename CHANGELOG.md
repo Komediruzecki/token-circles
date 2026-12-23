@@ -22,6 +22,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.
 - **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
 - **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
+- **All four articles are in the app.** Progress ends with them, from What Token Circles is to Your first cushion. Three open as lessons: eight cards, with something to try.
 
 ### Changed
 

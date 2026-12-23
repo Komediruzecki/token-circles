@@ -35,7 +35,9 @@ export default function ArticleLink(props: { article: ArticleId; class?: string 
     >
       <PageIcon />
       <span>{ARTICLES[props.article].title}</span>
-      <span class={styles.hidden}> (article, opens in a new tab)</span>
+      <span class={styles.hidden}>
+        {` (${ARTICLES[props.article].lesson ? 'lesson' : 'article'}, opens in a new tab)`}
+      </span>
     </a>
   )
 }

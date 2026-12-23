@@ -1,7 +1,8 @@
 /**
  * The app's links to the articles on about.tokencircles.com (shared/articles.ts): one list holds
  * their addresses, and each surface that raises an article's question names it by id. Every id a
- * surface gives resolves in that list, and only the three surfaces' questions carry one.
+ * surface gives resolves in that list, and only the three surfaces' questions carry one. Progress
+ * lists them all (features/progress/__tests__/articles.test.tsx).
  */
 import { describe, expect, it } from 'vitest'
 import { ARTICLES, articleUrl, DEFAULT_ABOUT_ORIGIN } from '../../../../shared/articles'
@@ -20,10 +21,11 @@ import type { OrientationFacts } from '../../../../shared/orientation'
 const IDS = Object.keys(ARTICLES) as ArticleId[]
 
 /**
- * The site's file names for the three articles (disjoint-colliders packages/tokencircles/src/pages/
- * articles/<name>.md). Its tests pin the same three, so a rename has to land on both sides.
+ * The site's file names for the articles (disjoint-colliders packages/tokencircles/src/pages/
+ * articles/<name>.md). Its tests pin the same ones, so a rename has to land on both sides.
  */
 const ON_THE_SITE: Record<ArticleId, string> = {
+  'token-circles': 'what-token-circles-is',
   'bank-year': 'getting-a-year-out-of-your-bank',
   'one-month': 'why-one-month-lies',
   'first-cushion': 'your-first-cushion',
@@ -48,8 +50,8 @@ const known = (id: ArticleId | undefined | null) =>
   id === undefined || id === null || IDS.includes(id)
 
 describe('the list of articles', () => {
-  it('holds the three, each at /articles/<name>/ on the site the legal pages are on', () => {
-    expect(IDS).toEqual(['bank-year', 'one-month', 'first-cushion'])
+  it("holds the site's four in its order, each at /articles/<name>/ beside the legal pages", () => {
+    expect(IDS).toEqual(['token-circles', 'bank-year', 'one-month', 'first-cushion'])
     for (const id of IDS) {
       expect(ARTICLES[id].path).toBe(`/articles/${ON_THE_SITE[id]}/`)
       expect(articleUrl(id)).toBe(`https://about.tokencircles.com/articles/${ON_THE_SITE[id]}/`)
@@ -59,6 +61,14 @@ describe('the list of articles', () => {
       expect(ARTICLES[id].title.trim()).not.toBe('')
     }
     expect(new Set(IDS.map((id) => ARTICLES[id].path)).size).toBe(IDS.length)
+  })
+
+  it('marks the three the site opens as lessons', () => {
+    expect(IDS.filter((id) => ARTICLES[id].lesson)).toEqual([
+      'bank-year',
+      'one-month',
+      'first-cushion',
+    ])
   })
 
   it('shares its site with the legal links', () => {

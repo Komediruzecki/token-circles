@@ -192,6 +192,7 @@ describe('an evaluation that never comes', () => {
         'Working it out from your numbers.'
       )
       expect(q(c, '[data-test-id="progress-badges"]')).toBeNull()
+      expect(q(c, '[data-test-id="progress-articles"]')).toBeNull()
       expect(c.textContent).not.toContain('0 of 34')
     } finally {
       vi.useRealTimers()
