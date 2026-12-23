@@ -1861,7 +1861,9 @@
 .fieldGrid2 .fieldLabel {
   display: flex;
   align-items: center;
-  min-height: 28px;
+  /* As tall as a line with an "i" beside its label (InfoTip's onLabel), so the two controls of a
+     row stand level. */
+  min-height: 32px;
 }
 
 .fieldGroup {
