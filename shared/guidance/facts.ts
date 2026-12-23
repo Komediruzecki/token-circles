@@ -193,7 +193,10 @@ export interface GuidanceInput {
   /** Null when they could not be read: what they hold is then unknown, not nothing. */
   accounts: readonly FactsAccount[] | null;
   loans?: readonly FactsLoan[];
-  /** The portfolio's value now, in the base currency. */
+  /**
+   * The portfolio's value now, in the base currency. Null when it could not be read: more may be
+   * invested than the accounts say, not nothing.
+   */
   holdings?: number | null;
   /** The retirement settings' safe withdrawal rate, in percent; their default when none. */
   withdrawalRatePct?: number | null;
@@ -307,6 +310,8 @@ export interface GuidanceFacts {
   debts: Debt[];
   /** Whether the accounts were read: without them, a card or an overdraft is not known of. */
   accountsKnown: boolean;
+  /** Whether the portfolio was read: without it, `invested` can be more than it says. */
+  holdingsKnown: boolean;
   /**
    * Loan principal repaid, a month on average over the window, up to what the window's entries
    * spent paying loans (`loanPaymentsSpent`): a loan paid by transfer or from outside the app is
@@ -1100,6 +1105,7 @@ export function guidanceFacts(input: GuidanceInput): GuidanceFacts {
     invested: investedOf(accountsNow, input.holdings, input.answers?.savedElsewhere),
     debts: debtsOf(input),
     accountsKnown: input.accounts !== null,
+    holdingsKnown: input.holdings !== null,
     principalRepaid,
     savings: {
       rate: LOAN_PRINCIPAL_IS_SAVING ? withPrincipal : cash,

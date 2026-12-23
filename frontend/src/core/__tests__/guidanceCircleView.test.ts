@@ -267,6 +267,19 @@ describe('what a circle checks', () => {
     })
   })
 
+  it('says when a check waits on the portfolio, and shows no figure for what is invested', () => {
+    const unread = facts({ holdingsKnown: false, invested: 0 })
+    expect(row(unread, 5, 'two-years')).toMatchObject({
+      state: 'not-known',
+      waiting: "Your portfolio didn't load",
+    })
+    const invested = (f: GuidanceFacts) =>
+      numbers(f, 6).rows.find((one) => one.label === 'Invested')!.value
+    expect(invested(unread)).toBe("Couldn't read your portfolio")
+    expect(invested(facts({ accountsKnown: false }))).toBe("Couldn't read your accounts")
+    expect(invested(facts({ invested: 1200 }))).toBe('€1,200')
+  })
+
   it('says a check waits on three tracked months while there are fewer', () => {
     const short = facts({
       monthsInYear: 2,

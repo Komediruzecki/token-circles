@@ -69,6 +69,13 @@ describe('the status over the rows', () => {
     )
   })
 
+  it('says the portfolio did not load, where only that is missing', () => {
+    const unread = facts({ holdingsKnown: false, liquid: 12000, cushionMonths: 6 })
+    expect(status(unread).sub).toBe(
+      "Your portfolio didn't load, so the checks that read it are waiting. Reload to try again."
+    )
+  })
+
   it('counts the checks that wait on an answer', () => {
     // The own number is the one required check an answer settles: the card question is gone.
     const enough = facts({ cushionMonths: 7, liquid: 14000, invested: 2000000 })
@@ -348,6 +355,12 @@ describe('the rows', () => {
     // No own number yet: nothing in row 7 reads the accounts.
     expect(row(unread, 7).key).toBe('Your own number')
     expect(row({ ...unread, enoughPerYear: 40000 }, 7).key).toBe("Couldn't read your accounts")
+    // Without the portfolio, only the rows that count investments wait.
+    const noPortfolio = facts({ holdingsKnown: false, invested: 0 })
+    expect(row(noPortfolio, 3).key).not.toContain("Couldn't read")
+    for (const circle of [5, 6]) {
+      expect(row(noPortfolio, circle).key).toBe("Couldn't read your portfolio")
+    }
     // A figure already past its target stays met, though the circles inside it wait.
     const rich = facts({
       accountsKnown: false,
