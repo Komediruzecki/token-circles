@@ -337,7 +337,9 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
 
 vec3 paper(vec2 p, float aspect, float px, float L) {
   Coin c = coin(p, aspect);
-  float sm = stageMask(p);
+  // The plate's fine lines keep to the page's gutter. Beside the month's coin only a piece of each
+  // fitted, and it read as a scratch.
+  float sm = ST ? 0.0 : stageMask(p);
   vec2 q = p / px;                                   // CSS pixels
   // Paper: long soft fibres and a little tooth.
   float fib = gnoise(vec2(q.x * 0.03, q.y * 0.10)) * 0.6 + gnoise(q * 0.23) * 0.4;

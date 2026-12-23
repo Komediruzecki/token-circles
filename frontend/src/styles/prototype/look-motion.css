@@ -15,7 +15,8 @@
   --face-2: #3563ad;
   --stk-seam: rgba(3, 9, 28, 0.55);
   --face-ring: rgba(12, 30, 70, 0.5);
-  --coin-sprite: url('../../assets/coins/coin-night.webp');
+  --coin-sprite: url('../../assets/coins/coin-night-2x.avif');
+  --coin-still: url('../../assets/coins/face-night.avif');
   --dv-line-a: rgba(120, 150, 215, 0.3);
   --dv-line-b: rgba(160, 195, 250, 0.62);
   --dv-line-c: #d4e5ff;
@@ -42,7 +43,8 @@
   --face-2: #c97b66;
   --stk-seam: rgba(58, 18, 30, 0.5);
   --face-ring: rgba(130, 56, 44, 0.45);
-  --coin-sprite: url('../../assets/coins/coin-dusk.webp');
+  --coin-sprite: url('../../assets/coins/coin-dusk-2x.avif');
+  --coin-still: url('../../assets/coins/face-dusk.avif');
   --dv-line-a: rgba(175, 165, 225, 0.32);
   --dv-line-b: rgba(236, 186, 186, 0.62);
   --dv-line-c: #ffcaa2;
@@ -69,7 +71,8 @@
   --face-2: #904d28;
   --stk-seam: rgba(28, 9, 3, 0.55);
   --face-ring: rgba(64, 26, 10, 0.5);
-  --coin-sprite: url('../../assets/coins/coin-patina.webp');
+  --coin-sprite: url('../../assets/coins/coin-patina-2x.avif');
+  --coin-still: url('../../assets/coins/face-patina.avif');
   --dv-groove: rgba(0, 0, 0, 0.6);
   --dv-line-a: rgba(215, 148, 102, 0.28);
   --dv-line-b: rgba(230, 160, 112, 0.58);
@@ -97,7 +100,8 @@
   --face-2: #9b5730;
   --stk-seam: rgba(70, 30, 10, 0.45);
   --face-ring: rgba(90, 40, 15, 0.45);
-  --coin-sprite: url('../../assets/coins/coin-patina-light.webp');
+  --coin-sprite: url('../../assets/coins/coin-patina-light-2x.avif');
+  --coin-still: url('../../assets/coins/face-patina-light.avif');
   --dv-groove: rgba(120, 80, 48, 0.3);
   --dv-line-a: rgba(255, 255, 255, 0.55);
   --dv-line-b: rgba(255, 255, 255, 0.85);
@@ -112,6 +116,24 @@
   --tr-tail: rgba(47, 128, 104, 0.85);
   --tr-len: 150px;
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+/* A phone's screen has three pixels to a CSS pixel: the strip's frames are 192 px there (a coin of
+   64 px), 128 px elsewhere. A coin drawn larger than that is the still face, 768 px, which only the
+   badges load. */
+@media (min-resolution: 2.01dppx) {
+  [data-look='night'] {
+    --coin-sprite: url('../../assets/coins/coin-night-3x.avif');
+  }
+  [data-look='dusk'] {
+    --coin-sprite: url('../../assets/coins/coin-dusk-3x.avif');
+  }
+  [data-look='patina'] {
+    --coin-sprite: url('../../assets/coins/coin-patina-3x.avif');
+  }
+  [data-look='patina-light'] {
+    --coin-sprite: url('../../assets/coins/coin-patina-light-3x.avif');
+  }
 }
 
 .tc-traveller {

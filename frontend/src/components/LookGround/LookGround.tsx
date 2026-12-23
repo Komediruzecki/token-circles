@@ -41,7 +41,8 @@ export default function LookGround() {
       return look
     }
     const readSize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      // Every pixel of the screen, a phone's three to a CSS pixel too.
+      const dpr = Math.min(window.devicePixelRatio || 1, 3)
       return {
         w: Math.max(1, Math.round(canvas.clientWidth * dpr)),
         h: Math.max(1, Math.round(canvas.clientHeight * dpr)),
@@ -79,7 +80,10 @@ export default function LookGround() {
       const y0 = r.top + 15
       return { on: true, x0: r.left, y0, x1: r.right, today: r.left + t * r.width, band: y0 - top }
     }
+    // Under a finger the place stands still behind the page: nothing is drawn while it scrolls.
+    const touch = window.matchMedia('(pointer: coarse)').matches
     const readScroll = () => {
+      if (touch) return 0
       const el = document.scrollingElement || root
       const max = Math.max(1, el.scrollHeight - window.innerHeight)
       return Math.min(1, Math.max(0, el.scrollTop / max))

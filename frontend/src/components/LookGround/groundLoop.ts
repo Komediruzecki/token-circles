@@ -5,10 +5,17 @@
  *
  * It draws on demand: the light arrives once ("first light", 1.4 s), then the canvas redraws only
  * while the scroll, the pointer or a dialog's focus is still easing toward where it was asked to be.
+ *
+ * On a fine screen (two or three pixels to a CSS pixel) it draws at MOVING_DPR while something moves
+ * and stretches that, then once more with every pixel when it has come to rest: a phone's graphics
+ * chip has a quarter of the work a frame, and the picture that stays is sharp.
  */
 import { GROUND_FRAGMENT, GROUND_VERTEX } from './groundShader'
 
 export const FIRST_LIGHT_MS = 1400
+const MOVING_DPR = 1.5
+/** How long nothing has to move before the sharp picture is drawn. */
+const REST_MS = 140
 
 /** What the page tells the ground. Every field is optional; only what changed is sent. */
 export interface GroundInput {
@@ -112,11 +119,38 @@ export function createGroundLoop(
     if (Math.abs(s.to - s.v) < 0.0004) s.v = s.to
     return s.v !== s.to
   }
-  const draw = () => {
+  // The smaller picture drawn while something moves.
+  let small: { target: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null
+  const smallTarget = (w: number, h: number) => {
+    if (small?.w === w && small.h === h) return small.target
+    const target = small?.target ?? gl.createFramebuffer()
+    if (small) gl.deleteTexture(small.tex)
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    small = { target, tex, w, h }
+    return target
+  }
+  let resting: ReturnType<typeof setTimeout> | undefined
+  const sharpen = () => {
+    clearTimeout(resting)
+    if (dpr <= MOVING_DPR) return
+    resting = setTimeout(() => {
+      if (!raf && visible) draw(true)
+    }, REST_MS)
+  }
+  const draw = (sharp: boolean) => {
     if (look < 0 || !canvas.width) return
-    gl.viewport(0, 0, canvas.width, canvas.height)
-    gl.uniform2f(U.res, canvas.width, canvas.height)
-    gl.uniform1f(U.dpr, dpr)
+    const scale = sharp || dpr <= MOVING_DPR ? 1 : MOVING_DPR / dpr
+    const w = Math.round(canvas.width * scale)
+    const h = Math.round(canvas.height * scale)
+    const target = scale < 1 ? smallTarget(w, h) : null
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target)
+    gl.viewport(0, 0, w, h)
+    gl.uniform2f(U.res, w, h)
+    gl.uniform1f(U.dpr, dpr * scale)
     gl.uniform1i(U.look, look)
     gl.uniform1f(U.light, light)
     gl.uniform1f(U.scroll, scroll.v)
@@ -127,6 +161,22 @@ export function createGroundLoop(
     gl.uniform1f(U.stageOn, stage.on || blend.v > 0 ? 1 : 0)
     gl.uniform1f(U.stageBlend, blend.v)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (target) {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+      gl.blitFramebuffer(
+        0,
+        0,
+        w,
+        h,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+        gl.COLOR_BUFFER_BIT,
+        gl.LINEAR
+      )
+      sharpen()
+    }
     if (!drawn) {
       drawn = true
       onDraw('first')
@@ -156,7 +206,7 @@ export function createGroundLoop(
       moving = ease(focus, dt, 0.18) || moving
       moving = ease(blend, dt, 0.22) || moving
     }
-    draw()
+    draw(reduce)
     if (moving) kick()
     else last = 0
   }
@@ -192,13 +242,16 @@ export function createGroundLoop(
         }
         focus.to = m.focus.on ? 1 : 0
       }
+      // Off the stage, and staying off it: nothing about the place has changed.
+      const away = m.stage && !m.stage.on && !stage.on && blend.v === 0 && drawn && !m.lit
       // The stage moves with the page: it is drawn where it is now, at once.
-      if (m.stage) {
+      if (m.stage && !away) {
         // A line that is out of view hands over to the place's own composition.
         if (m.stage.on) stage = m.stage
+        else stage = { ...stage, on: false }
         blend.to = m.stage.on ? Math.min(1, Math.max(0, (m.stage.y0 + 120) / 180)) : 0
         if (!drawn || m.lit) blend.v = blend.to
-        if (visible && drawn) draw()
+        if (visible && drawn) draw(reduce)
       }
       if (m.lit) {
         lightStart = clock.now() - FIRST_LIGHT_MS
@@ -209,9 +262,9 @@ export function createGroundLoop(
         light = 0
       }
       // A new size or look is drawn at once, in the same frame; the rest eases on the clock.
-      if ((m.size || m.look !== undefined) && visible) draw()
+      if ((m.size || m.look !== undefined) && visible) draw(true)
       if (m.look !== undefined && drawn) onDraw('look')
-      kick()
+      if (Object.keys(m).some((k) => k !== 'stage') || !away) kick()
     },
   }
 }

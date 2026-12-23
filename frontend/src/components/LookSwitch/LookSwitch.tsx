@@ -121,49 +121,59 @@ export default function LookSwitch() {
     })
   })
 
-  // On a phone the switch takes a place in the top bar, first among its icons: a slot there
-  // makes the bar's row keep the page's name and the Example data pill clear of it (the name
-  // takes the bar once the page scrolls), and the switch itself stays fixed above the page at
-  // that slot, so the four it opens are never under the page's cards.
-  let slot: HTMLSpanElement | null = null
+  // The switch takes a place of its own: a slot first in the rail's foot, which never scrolls, or
+  // on a phone first among the top bar's icons (so the page's name and the Example data pill keep
+  // clear of it). The switch itself stays fixed over that slot, so the four it opens are never
+  // under the page's cards and nothing ever scrolls under it.
+  let slot: HTMLElement | null = null
   const place = () => {
     if (!root || !slot?.isConnected) return
     const r = slot.getBoundingClientRect()
-    root.style.left = `${r.left}px`
-    root.style.top = `${r.top + (r.height - 30) / 2}px`
+    if (slot.localName === 'span') {
+      root.style.left = `${r.left}px`
+      root.style.top = `${r.top + (r.height - 30) / 2}px`
+      return
+    }
+    // In the rail: on the column its icons stand on.
+    const disc = slot.parentElement?.querySelector("[class*='_disc_']")?.getBoundingClientRect()
+    const middle = disc ? disc.left + disc.width / 2 : r.left + 38
+    root.style.left = `${middle - 23}px`
+    root.style.top = `${r.top}px`
   }
   createEffect(() => {
     const phone = railMode() === 'drawer'
-    let tries = 0
-    let raf = 0
+    const sizes = new ResizeObserver(place)
     const dock = () => {
-      if (!root) return
-      const actions = document.querySelector("[class*='_stripActions_']")
-      if (!actions) {
-        if (tries++ < 30) raf = requestAnimationFrame(dock)
-        return
-      }
-      if (!slot) {
-        slot = document.createElement('span')
-        slot.className = styles.slot
-        slot.setAttribute('aria-hidden', 'true')
-      }
-      if (slot.parentNode !== actions) actions.prepend(slot)
+      if (!root || slot?.isConnected) return
+      const host = document.querySelector(
+        phone ? "[class*='_stripActions_']" : "[data-orbit-rail] [class*='_foot_']"
+      )
+      if (!host) return
+      slot = document.createElement(phone ? 'span' : 'li')
+      slot.className = phone ? styles.slot : styles.railSlot
+      slot.setAttribute('aria-hidden', 'true')
+      host.prepend(slot)
       root.setAttribute('data-docked', '')
+      sizes.disconnect()
+      sizes.observe(host)
+      const rail = host.closest('[data-orbit-rail]')
+      if (rail) sizes.observe(rail)
       place()
     }
-    if (phone) {
-      dock()
-      window.addEventListener('resize', place)
-    } else if (root?.hasAttribute('data-docked')) {
-      root.removeAttribute('data-docked')
-      root.style.left = ''
-      root.style.top = ''
-      slot?.remove()
-    }
+    // The rail and the bar arrive with their own chunk and may be drawn again: the slot follows.
+    const watch = new MutationObserver(dock)
+    watch.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('resize', place)
+    dock()
     onCleanup(() => {
-      cancelAnimationFrame(raf)
+      watch.disconnect()
+      sizes.disconnect()
       window.removeEventListener('resize', place)
+      slot?.remove()
+      slot = null
+      root?.removeAttribute('data-docked')
+      root?.style.removeProperty('left')
+      root?.style.removeProperty('top')
     })
   })
 

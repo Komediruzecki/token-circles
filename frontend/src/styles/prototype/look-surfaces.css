@@ -490,6 +490,11 @@ html[data-look] [data-test-id='orbit-add-btn'] {
 [data-look='night'] [data-test-id='orbit-add-btn']::before {
   background: linear-gradient(180deg, #e2efff 0%, #b8d7ff 40%, #8dbcfd 100%);
 }
+/* The three dots on its rim are small coins of the same metal. */
+[data-look] [data-test-id='orbit-add-btn'] [data-sat] {
+  background: var(--coin-glint);
+  box-shadow: 0 0 0 1.5px var(--coin-edge);
+}
 [data-look] [data-test-id='orbit-add-btn'] svg {
   position: relative;
   z-index: 1;
@@ -500,7 +505,7 @@ html[data-look] [data-test-id='orbit-add-btn'] {
 /* Badges: struck coins of the look's metal, the badge's mark pressed into the face. */
 [data-look] [class*='_medal_'] {
   border-radius: 50%;
-  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  background: var(--coin-still) 50% 50% / 100% 100% no-repeat;
   filter: drop-shadow(0 0 0.6px var(--coin-rim, transparent))
     drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4));
 }
@@ -656,19 +661,42 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
   cursor: pointer;
 }
 
-/* No slab without a reason: the rail's foot, the calendar's empty days. */
+/* The rail's foot stays in place while the list scrolls under it, so it is solid: the rail's own
+   ground, cut where the foot stands (--below: from its lower edge to the rail's), so no edge shows
+   until something waits under it. */
 [data-look] [data-orbit-rail] [class*='_foot_'] {
-  background: none;
+  --below: calc(env(safe-area-inset-bottom, 0px) + 56px);
+  background: var(--lk-rail) left bottom calc(-1 * var(--below)) / 100% 100vh no-repeat
+    var(--sidebar-bg);
+  background-size: 100% 100dvh;
   box-shadow: none;
 }
-[data-look] [data-orbit-rail] [class*='_foot_']::before {
-  display: none;
+[data-look] [data-orbit-rail][data-layout='captioned'] [class*='_foot_'] {
+  --below: calc(env(safe-area-inset-bottom, 0px) + 80px);
 }
+/* No slab without a reason: the calendar's empty days. */
 /* A phone's day headings stay solid: every day scrolled past sticks at the same place, so the one
-   on top has to cover those under it. The rows fade out under its lower edge. */
+   on top has to cover those under it. Their ground is the look's own as it stands there, right
+   under the top bar (sampled), and the rows fade out under its lower edge. */
 [data-look] [class*='_dayHeader_'] {
-  background: var(--bg);
-  box-shadow: 0 5px 6px -3px var(--bg);
+  background: var(--daybar);
+  box-shadow: 0 5px 6px -3px var(--daybar-fade);
+}
+[data-look='dusk'] {
+  --daybar: #090c28;
+  --daybar-fade: #090c28;
+}
+[data-look='night'] {
+  --daybar: linear-gradient(90deg, #050919, #060a1b 35%, #060c21 65%, #0a1230);
+  --daybar-fade: #060a1b;
+}
+[data-look='patina'] {
+  --daybar: linear-gradient(90deg, #110c09, #160f0b 33%, #3a2013 64%, #2c1a10);
+  --daybar-fade: #160f0b;
+}
+[data-look='patina-light'] {
+  --daybar: linear-gradient(90deg, #f5efe5, #f4ecdf 40%, #f6eddf);
+  --daybar-fade: #f4ecdf;
 }
 [data-look] [class*='_calCellEmpty_'] {
   background: color-mix(in oklab, var(--card-bg) 50%, var(--bg));
@@ -724,7 +752,7 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
    look's coin, its mark pressed into the face. */
 [data-look] [class*='_badge_']:has(> img[class*='_glass_']) {
   border-radius: 50%;
-  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  background: var(--coin-still) 50% 50% / 100% 100% no-repeat;
   filter: drop-shadow(0 0 0.6px var(--coin-rim, transparent))
     drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4));
 }

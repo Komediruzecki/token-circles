@@ -6,21 +6,23 @@
   z-index: 10001;
   transition: opacity 160ms ease;
 }
-/* Where there is a rail the switch stands in it, above Settings, off the page's text. */
-:global(body:has([data-rail]:not([data-rail='drawer']))) .switch {
-  bottom: calc(176px + env(safe-area-inset-bottom, 0px));
-  left: calc(15px + env(safe-area-inset-left, 0px));
-}
-/* At 834 the captioned rail stands taller: the switch stands higher in it, clear of Settings. */
-:global(body:has([data-rail='captioned'][data-rail])) .switch {
-  bottom: calc(300px + env(safe-area-inset-bottom, 0px));
-  left: calc(24.5px + env(safe-area-inset-left, 0px));
-}
-/* On a phone: fixed over its slot in the top bar (LookSwitch.tsx places it), the slot being
-   first among the bar's icons. The four open under it. */
+/* It stands over a slot of its own (LookSwitch.tsx makes and follows it): first in the rail's
+   foot, which stays in place over the list and is solid; on a phone first among the top bar's
+   icons, where the four open under it. Above the page and the rail, under everything that opens:
+   on a phone the sidebar (100) and its scrim (99) lie over it. */
 .switch[data-docked] {
   right: auto;
   bottom: auto;
+  z-index: 101;
+}
+:global(body:has([data-rail='drawer'])) .switch[data-docked] {
+  z-index: 96;
+}
+.rail-slot {
+  display: block;
+  flex: none;
+  height: 46px;
+  margin-bottom: 6px;
 }
 .slot {
   display: inline-block;
