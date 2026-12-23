@@ -20,7 +20,7 @@ const PHONE = { width: 390, height: 844 }
  *   itself is on Transactions).
  * - A ranked bar's name, which on Portfolio carries the holding's share of the portfolio.
  */
-const EXEMPT = ['[data-test-id="account-last-entry"]', '[data-test-id="ranked-bar-name"]']
+const EXEMPT = ['[data-test-id="account-last-entry"]', '[data-test-id="ranked-name"]']
 
 /** The pages in four walks, so the walks run side by side. */
 const WALKS: Record<string, string[]> = {
