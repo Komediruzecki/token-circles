@@ -35,9 +35,7 @@
   margin: auto;
   display: flex;
   flex-direction: column;
-  background: color-mix(in oklab, var(--card-bg) 84%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  background: var(--card-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border-dialog));
   border-radius: 18px;
   box-shadow: 0 34px 80px -34px rgba(0, 0, 0, 0.75);

@@ -189,6 +189,32 @@ describe('mark paid', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  // A paid row said "Paid" under its amount and again beside it, down the whole list, and the
+  // calendar's day said it beside the category too.
+  it('says Paid once in the row and once in the calendar', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' })
+    await mountPage()
+    markPaid(STREAM)!.click()
+    await payOutside()
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).last_paid_date).toBe(localToday())
+    })
+    const paidIn = (el: Element | null | undefined) =>
+      squash(el?.textContent).match(/Paid/g)?.length
+    await vi.waitFor(() => {
+      expect(paidIn(row('Sample Stream'))).toBe(1)
+    })
+
+    host.querySelector<HTMLButtonElement>('[data-test-id="bills-tab-calendar"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="cal-day-10"]')).not.toBeNull()
+    })
+    host.querySelector<HTMLButtonElement>('[data-test-id="cal-day-10"]')!.click()
+    await vi.waitFor(() => {
+      expect(paidIn(host.querySelector(`[data-test-id="day-drawer-item-${STREAM}"]`))).toBe(1)
+    })
+  })
+
   it("undoes from the toast: the paid date, the expense and the account's balance come back", async () => {
     const db = await getDB()
     const account = (await db.add('accounts', {

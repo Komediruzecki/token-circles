@@ -1,10 +1,11 @@
-import { createUniqueId, For, Match, Show, Switch } from 'solid-js'
+import { createUniqueId, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { iconSvgByKey } from '../../components/CategoryIcon'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
+import { keptRoom, watchRoom } from '../../core/cardRoom'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import AnimatedFigure from './AnimatedFigure'
-import DashboardCard from './DashboardCard'
+import DashboardCard, { LoadingBlocks } from './DashboardCard'
 import cardStyles from './DashboardCard.module.css'
 import styles from './SummaryCard.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
@@ -251,13 +252,23 @@ export default function SummaryCard(props: SummaryCardProps) {
   const fromOwnControl = (e: Event) =>
     e.target instanceof Element && e.target.closest(OWN_CONTROL) !== null
 
+  const room = keptRoom('summary') ?? 0
+
   return (
     <DashboardCard
       title="Summary"
       loading={props.loading}
       // Four 60 px rows, so loading and loaded keep one height on a phone; net worth's row 20 px
-      // taller when it has a line of parts under its change.
-      minBodyHeight={props.netWorthLine ? 260 : 240}
+      // taller when it has a line of parts under its change. While loading: what the rows took last
+      // time, with that line and in larger text too, or on a first visit what they take at this width.
+      minBodyHeight={props.loading ? Math.max(room, 240) : props.netWorthLine ? 260 : 240}
+      loadingBody={() => (
+        <div class={styles.list}>
+          <div class={styles.waitingRows}>
+            <LoadingBlocks />
+          </div>
+        </div>
+      )}
       error={props.error}
       onRetry={props.onRetry}
       empty={props.empty}
@@ -401,6 +412,9 @@ export default function SummaryCard(props: SummaryCardProps) {
       </Show>
       <Show when={!props.upcoming}>
         <div
+          ref={(el) => {
+            onCleanup(watchRoom('summary', el))
+          }}
           class={styles.list}
           classList={{ [styles.listWithParts]: Boolean(props.netWorthLine) }}
           role="radiogroup"

@@ -108,7 +108,8 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
     const turned = copy.querySelector('.tc-spin-strip')?.getAnimations()[0]
     // The same start on the same clock. Given only its current time, the copy would wait for the
     // next frame to start, and that frame comes late: the coin skipped a quarter turn.
-    if (turning?.startTime != null && turned) turned.startTime = turning.startTime
+    const started = turning?.startTime ?? null
+    if (turned && started !== null) turned.startTime = started
     const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 200,
       easing: 'ease-out',

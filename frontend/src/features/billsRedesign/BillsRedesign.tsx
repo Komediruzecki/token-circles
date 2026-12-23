@@ -797,7 +797,7 @@ export default function BillsRedesign() {
           }}
         >
           <Show when={active()} fallback={<span class={styles.kindBadge}>Paused</span>}>
-            {/* A paid row says so once, in its due words ("Paid", "Paid until 2 Jan"). */}
+            {/* A paid row says so in its due words ("Paid", "Paid until 2 Jan"), once. */}
             <Show when={!item().paid}>
               <Writable profileId={item().profile_id}>
                 <button

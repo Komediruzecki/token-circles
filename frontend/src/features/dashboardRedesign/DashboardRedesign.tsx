@@ -30,6 +30,7 @@ import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
+import { evaluationFailure } from '../../core/achievementsStore'
 import { answered } from '../../core/answered'
 import {
   api,
@@ -1204,6 +1205,7 @@ export default function DashboardRedesign() {
               onCollapsedChange={(collapsed) => {
                 setWidgetCollapsed('next-step', collapsed)
               }}
+              failed={() => evaluationFailure() !== null}
             />
           </div>
         </WidgetBoundary>

@@ -41,9 +41,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in oklab, var(--card-bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  background: var(--card-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border-dialog));
   border-radius: 22px 22px 0 0;
   box-shadow: 0 -20px 60px -30px rgba(0, 0, 0, 0.7);

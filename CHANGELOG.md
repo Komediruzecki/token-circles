@@ -48,6 +48,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on, and an entry's form said USD for every entry.
 - **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
 - **Nothing reads €0 or empty before it has loaded.** Pages said €0, "0 entries" or "No saved sheets yet" until their data came in. A bar now stands where each figure will be, and a page, a list or your circles say what didn't load, with Try again.
+- **The Dashboard stands still while it loads.** Your next step came in last and pushed the page down. Dialogs are solid now too: the page behind used to read through some of them.
 - **Bills asks fewer wrong questions.** It no longer offers a loan's payments as a new regular payment, or a transport pass as your Xbox Game Pass payment.
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Setting up again never adds a statement twice.** When its rows are in another account already, setup asks. A bank's line for a payment you added can join it there, as it does on Import.

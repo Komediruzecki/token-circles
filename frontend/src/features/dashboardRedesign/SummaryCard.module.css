@@ -14,6 +14,14 @@
   container: summary-list / inline-size;
 }
 
+/* While the card loads: a block in each of the rows to come, at their height. */
+.waitingRows {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  min-height: 240px;
+}
+
 /* Net worth with a line of parts under its change: four equal tracks as before plus one of 20 px
    that net worth's row alone spans. The card grows by those 20 px, so the other three rows keep
    the height they have without the line, at every width. */
@@ -128,8 +136,7 @@
   grid-column: 1;
   grid-row: 1 / 3;
   align-self: center;
-  /* Never narrower than its label: at 834 px the column gave way and the "i" printed over it. */
-  min-width: max-content;
+  min-width: 0;
 }
 
 .label {
@@ -158,12 +165,11 @@
   white-space: nowrap;
 }
 
-/* The "i": the 44 px column after the label, the glyph 6 px after its last letter. */
+/* The "i": the 44 px column after the label, the glyph 4 px after its last letter (InfoTip). */
 .row > [data-info-tip] {
   grid-column: 2;
   grid-row: 1 / 3;
   align-self: center;
-  padding-left: 6px;
 }
 
 .selectBtn {
@@ -303,6 +309,11 @@
    The label keeps the first line with its "i" and Trace; the figure and its change go under it,
    each on a line of its own. The chart beside the card grows with it (OverviewHero.tsx). */
 @container summary-list (width < 30ch) {
+  /* Four rows of 92 px: 16 of padding, 36 for the label's line, 40 for the figure and its change. */
+  .waitingRows {
+    min-height: 368px;
+  }
+
   .labelCell,
   .row > [data-info-tip],
   .traceBtn {

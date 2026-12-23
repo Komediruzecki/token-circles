@@ -95,9 +95,7 @@
   max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
-  background: color-mix(in oklab, var(--card-bg) 86%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  background: var(--card-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border));
   border-radius: 22px;
   box-shadow: 0 24px 60px -12px rgba(4, 8, 20, 0.6);
@@ -835,8 +833,6 @@
     max-height: 100vh;
     max-height: 100dvh;
     background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     border: 0;
     border-radius: 0;
     box-shadow: none;
