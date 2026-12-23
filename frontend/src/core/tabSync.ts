@@ -14,7 +14,12 @@
  *
  * WHO HEARS IT. The channel is named for the owner: a signed-in account by id, or the browser's
  * local-first workspace. A message from another owner is ignored, and so is one about a profile the
- * receiving tab does not read. Signing out closes the channel; signing in opens the new owner's.
+ * receiving tab does not read: each tab reads the profiles it shows (core/apiProfileScope.ts), so
+ * that is its own list, not the one the last switch in any tab wrote. The profile list is the
+ * owner's, not a profile's (`OWNER_WIDE_TAGS`): a profile deleted, restored under a new id, no
+ * longer shared or given a new base currency is heard by every tab, which then reads the list and
+ * moves off a profile that went (App.tsx). Signing out closes the channel; signing in opens the
+ * new owner's.
  *
  * WITHOUT BroadcastChannel nothing is posted or heard, and the app behaves as before: other tabs
  * refresh when they come back after a minute away or reconnect.
@@ -75,14 +80,23 @@ function isWriteMessage(data: unknown): data is TabWriteMessage {
   )
 }
 
-/** Another tab's write: bump what it changed, when it is this owner's and a profile read here. */
+/** What every tab of the owner follows, whichever profiles it reads: the profile list. */
+const OWNER_WIDE_TAGS: ReadonlySet<string> = new Set(['profiles', 'households'])
+
+/**
+ * Another tab's write: bump what it changed, when it is this owner's and a profile read here, and
+ * the profile list whatever profile it landed on.
+ */
 function receive(data: unknown): void {
   if (!owner || !isWriteMessage(data) || data.owner !== owner) return
   const landed = data.profileIds && data.profileIds.length > 0 ? data.profileIds : [data.profileId]
   const read = householdProfileIds()
-  if (!landed.some((id) => read.includes(id))) return
+  const tags = landed.some((id) => read.includes(id))
+    ? data.tags
+    : data.tags.filter((tag) => OWNER_WIDE_TAGS.has(tag))
+  if (tags.length === 0) return
   // Held while this tab is away, and bumped with its return (dataVersions.ts invalidateHeard).
-  invalidateHeard(data.tags)
+  invalidateHeard(tags)
 }
 
 /**

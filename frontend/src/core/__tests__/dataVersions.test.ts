@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   __resetDataVersionsForTest,
   asOneWrite,
+  deliverWrite,
   entityVersion,
   invalidateAllEntities,
   invalidateEntity,
@@ -219,6 +220,29 @@ describe('invalidateForRequest', () => {
  * the badge store reads it back, so saving it may not tell the readers of other settings (the
  * circles on Dashboard and Progress, About this space) to read theirs again.
  */
+describe('a settings write that saves the base currency', () => {
+  it('moves the profile list too, which says each profile its currency', () => {
+    invalidateForRequest('/api/settings', 'PUT', true, JSON.stringify({ currency: 'USD' }))
+    expect(entityVersion('settings')).toBe(1)
+    expect(entityVersion('profiles')).toBe(1)
+  })
+
+  it.each([
+    ['another key', JSON.stringify({ theme: 'dark' })],
+    ['a body that is not JSON', '{currency'],
+    ['no body', undefined],
+  ])('leaves the profile list alone for %s', (_, body) => {
+    invalidateForRequest('/api/settings', 'PUT', true, body)
+    expect(entityVersion('settings')).toBe(1)
+    expect(entityVersion('profiles')).toBe(0)
+  })
+
+  it('a restore, sent without apiFetch, is delivered as a write is', () => {
+    deliverWrite(['profiles'])
+    expect(entityVersion('profiles')).toBe(1)
+  })
+})
+
 describe('a settings write that saves only the badge record', () => {
   const put = (body: unknown) => {
     invalidateForRequest('/api/settings', 'PUT', true, JSON.stringify(body))

@@ -34,6 +34,12 @@
  */
 import { clashingProfileName } from '../../../../shared/profileSchema'
 import { localProfileSettingKey, PROFILE_SETTING_KEYS } from '../../../../shared/profileSettings'
+import {
+  activeProfileId,
+  profileOpenedHere,
+  rememberProfile,
+  storedProfileId,
+} from '../apiProfileScope'
 import type { IDBPDatabase } from 'idb'
 
 /** The profile id the old code wrote when there was no profile. No real profile has it. */
@@ -77,14 +83,9 @@ function freeName(name: string, profiles: { id: unknown; name: unknown }[]): str
   return candidate
 }
 
-/** The profile open in this browser, as `currentProfileId` names it, or null. */
+/** The profile open in this tab, or the last choice (`currentProfileId`) before it has one, or null. */
 function openProfileId(): number | null {
-  try {
-    const id = Number.parseInt(localStorage.getItem('currentProfileId') ?? '', 10)
-    return Number.isInteger(id) && id > 0 ? id : null
-  } catch {
-    return null
-  }
+  return profileOpenedHere() ? activeProfileId() : storedProfileId()
 }
 
 /**
@@ -203,14 +204,7 @@ export async function fileUnfiledRows(db: IDBPDatabase): Promise<UnfiledRowsResu
     await tx.done
 
     // The workspace had no profile: the one made for it is the one in use, for reads and writes.
-    if (profiles.length === 0) {
-      try {
-        localStorage.setItem('currentProfileId', String(target))
-        localStorage.removeItem('selectedProfileIds')
-      } catch {
-        // getCurrentProfileId falls back to the first profile, which is this one.
-      }
-    }
+    if (profiles.length === 0) rememberProfile(target, [])
     return { moved, profileId: target, created }
   } catch (error) {
     try {

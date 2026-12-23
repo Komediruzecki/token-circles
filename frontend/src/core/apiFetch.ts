@@ -3,12 +3,13 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
+import { PROFILE_GONE_REFUSAL } from '../../../shared/householdAccess'
 import { ONCE_HEADER, REPLAYED_HEADER } from '../../../shared/once'
 import { REAUTH_REQUIRED } from '../../../shared/reauth'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
-import { invalidateForRequest } from './dataVersions'
+import { invalidateEntity, invalidateForRequest } from './dataVersions'
 import { withinTime } from './loadFailure'
 import { COUNTED_ONCE, onceKeyFor } from './onceKeys'
 import { pageIsLeaving } from './pageLeaving'
@@ -438,6 +439,22 @@ async function refusalCode(response: Response): Promise<unknown> {
   }
 }
 
+/**
+ * A write refused because the profile it names is gone: deleted, given a new id by a restore, or
+ * no longer shared, in another tab or by its owner. The profile list is read again, and a tab
+ * whose open profile went opens one that exists (App.tsx loadProfiles): that is how a tab hears of
+ * a change no message of its own owner told it of.
+ */
+async function noteProfileGone(response: Response): Promise<void> {
+  if (response.status !== 403) return
+  try {
+    const body = (await response.clone().json()) as { error?: unknown } | null
+    if (body?.error === PROFILE_GONE_REFUSAL) invalidateEntity('profiles')
+  } catch {
+    // Not JSON: not that refusal.
+  }
+}
+
 /** Where a proof is made (worker/src/routes/reauth.ts): an answer from there is the dialog's own. */
 const PROOF_PATH = /^\/api\/auth\/reauth(?:[/?]|$)/
 
@@ -609,6 +626,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
       )
       noteAnswer()
       announceWrite(apiPath, init, response.ok)
+      await noteProfileGone(response)
       // Only the Worker answers this; local-first has no account to confirm.
       if ((await refusalCode(response)) === 'EMAIL_UNCONFIRMED') {
         window.dispatchEvent(new Event(EMAIL_UNCONFIRMED_EVENT))
@@ -624,6 +642,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
     const router = await withinTime(getLocalRouter(), deadlineFor('/api') ?? READ_DEADLINE_MS)
     const response = await router(apiPath, init)
     announceWrite(apiPath, init, response.ok)
+    await noteProfileGone(response)
     return response
   }
 

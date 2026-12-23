@@ -13,6 +13,7 @@ import { DELETED_ROWS_LIST } from '../../../../shared/transactionSources'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { formatCurrency } from '../../core/api'
 import { apiFetch } from '../../core/apiFetch'
+import { profileRequestHeaders } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -37,9 +38,7 @@ export function importAgainToast(restored: number, description: string): string 
   return `${restored} ${restored === 1 ? 'row comes' : 'rows come'} back with the next import of their files or sheets.`
 }
 
-const profileHeaders = (): Record<string, string> => ({
-  'X-Profile-Id': localStorage.getItem('currentProfileId') || '1',
-})
+const profileHeaders = (): Record<string, string> => profileRequestHeaders('active')
 
 export function DeletedRows() {
   const state = useAppState()

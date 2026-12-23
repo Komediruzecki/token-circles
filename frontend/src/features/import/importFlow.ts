@@ -28,6 +28,7 @@ import { rawOccurrencesOf } from '../../../../shared/transactionSources'
 import { apiPut, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
+import { profileRequestHeaders } from '../../core/apiProfileScope'
 import {
   buildPersonalRulesSpec,
   checkBankImportRulesSpec,
@@ -657,10 +658,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     opts.initialTab ?? 'google-sheets'
   )
 
-  const profileHeaders = () => {
-    const pid = localStorage.getItem('currentProfileId') || '1'
-    return { 'X-Profile-Id': pid }
-  }
+  const profileHeaders = () => profileRequestHeaders('active')
 
   // Step state
   const [activeStep, setActiveStep] = createSignal<ImportStep>('upload')

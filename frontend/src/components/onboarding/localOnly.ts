@@ -12,6 +12,7 @@
  * examples stay (examplesChoiceNote).
  */
 import { apiFetch } from '../../core/apiFetch'
+import { forgetProfile, openProfile } from '../../core/apiProfileScope'
 import { isExampleProfileName } from '../../core/demoMode'
 
 /** The local database, as core/storage/idb.ts names it. */
@@ -114,12 +115,10 @@ export async function readLocalWorkspace(
  */
 export function leaveSelectionForLocalWorkspace(found: LocalWorkspace): void {
   if (found.kind === 'own') {
-    localStorage.setItem('currentProfileId', String(found.ids[0]))
-    localStorage.setItem('selectedProfileIds', JSON.stringify([found.ids[0]]))
+    openProfile(found.ids[0], [found.ids[0]])
     return
   }
-  localStorage.removeItem('currentProfileId')
-  localStorage.removeItem('selectedProfileIds')
+  forgetProfile()
 }
 
 const quoted = (name: string) => `"${name}"`

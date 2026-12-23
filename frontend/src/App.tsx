@@ -43,6 +43,15 @@ import {
 } from './core/apiError'
 import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
+  activeProfileId,
+  forgetProfile,
+  openProfile,
+  profileOpenedHere,
+  setProfileSelection,
+  storedProfileId,
+  storedProfileSelection,
+} from './core/apiProfileScope'
+import {
   bumpProfileVersion,
   setCurrentProfile as setCurrentProfileStore,
   setIsAuthenticated as setIsAuthenticatedStore,
@@ -104,7 +113,7 @@ import {
 } from './core/orbitAdd'
 import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
-import { signOut } from './core/pendingSignOut'
+import { SESSION_ITEM, signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { afterFirstPaintWhenIdle, prefetchParts, whenLoaded } from './core/prefetchOnIdle'
@@ -121,7 +130,7 @@ import { reauthQuestion } from './core/reauth'
 import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
-import { openProfileCurrency, showCurrency } from './core/shownCurrency'
+import { getLocalCurrency, openProfileCurrency, showCurrency } from './core/shownCurrency'
 import { SIGN_OUT_REQUEST_EVENT } from './core/signOutRequest'
 import { singleKey } from './core/singleKeys'
 import { singleKeyShortcuts } from './core/singleKeySwitch'
@@ -342,10 +351,12 @@ export function App() {
   const setCurrentProfile = (p: Profile | null) => {
     setCurrentProfileStore(p)
   }
-  // Every device shows a profile's amounts in the profile's own base currency.
+  // Every device shows a profile's amounts in the profile's own base currency. A profile with none
+  // chosen yet keeps the one this tab shows, its own from then on (core/shownCurrency.ts).
   createEffect(() => {
     const currency = openProfileCurrency()
     if (currency) showCurrency(currency)
+    else if (currency === null) showCurrency(untrack(getLocalCurrency))
   })
   const isAuthenticated = () => state.isAuthenticated
   const setIsAuthenticated = (v: boolean) => {
@@ -538,6 +549,8 @@ export function App() {
   onCleanup(() => {
     disposed = true
   })
+  /** The account this tab started signed in to, or null (an offline start names none). */
+  let signedInAccountId: number | null = null
 
   /**
    * Read the profile list. A failed read keeps the list and the selection as they are: it says
@@ -566,27 +579,39 @@ export function App() {
     })
     setProfiles(unique)
 
-    if (autoSelect && unique.length > 0) {
-      const savedId = localStorage.getItem('currentProfileId')
-      let activeProfile = null
-      if (savedId) {
-        activeProfile = unique.find((p) => p.id === parseInt(savedId))
+    // The profile this tab opens: at the start of a session the last choice made in any tab
+    // (localStorage keeps it), and from then on its own (core/apiProfileScope.ts). One that is not
+    // in the list, deleted or given a new id in another tab, or no longer shared, gives way to the
+    // first, and the header names it: the tab heard of the change when this list came in, and its
+    // writes were refused until then.
+    let moved = false
+    if (unique.length > 0) {
+      const shown = currentProfile()
+      const wanted = autoSelect
+        ? profileOpenedHere()
+          ? activeProfileId()
+          : storedProfileId()
+        : (shown?.id ?? null)
+      if (autoSelect || wanted !== null) {
+        const open = unique.find((p) => p.id === wanted)
+        const activeProfile = open ?? unique[0]
+        if (!open || autoSelect) {
+          openProfile(activeProfile.id)
+          setCurrentProfile(activeProfile)
+          moved = !autoSelect
+        }
       }
-      if (!activeProfile) {
-        activeProfile = unique[0]
-        localStorage.setItem('currentProfileId', activeProfile.id.toString())
-      }
-      setCurrentProfile(activeProfile)
     }
     // Refresh selected IDs after profile list changes (e.g., after data reset).
-    // Persist the repair, don't just hold it in the signal: the request headers are built from
-    // localStorage, not from this signal, so a selection that getSelectedProfileIds() had to
-    // correct (a deleted profile, a stale id) would otherwise keep being sent on every read.
+    // Kept, not only held in the signal: the request headers are built from this tab's own
+    // selection (core/apiProfileScope.ts), not from this signal, so a selection that
+    // getSelectedProfileIds() had to correct (a deleted profile, a stale id) would otherwise keep
+    // being sent on every read.
     const repaired = getSelectedProfileIds()
     setSelectedProfileIds(repaired)
-    if (repaired.length > 0) {
-      localStorage.setItem('selectedProfileIds', JSON.stringify(repaired))
-    }
+    if (repaired.length > 0) setProfileSelection(repaired)
+    // The pages read again, for the profile this tab moved to.
+    if (moved) bumpProfileVersion()
   }
 
   // Picking one profile makes it the whole selection (clears multi-select).
@@ -595,23 +620,16 @@ export function App() {
   }
 
   const getSelectedProfileIds = (): number[] => {
-    const stored = localStorage.getItem('selectedProfileIds')
-    if (stored) {
-      try {
-        const ids = JSON.parse(stored) as number[]
-        if (Array.isArray(ids) && ids.length > 0) {
-          // Dedup and filter to existing profiles only
-          const existingIds = new Set(profiles().map((p) => p.id))
-          const valid = [...new Set(ids)].filter((id) => existingIds.has(id))
-          if (valid.length > 0) return valid
-        }
-      } catch {
-        /* ignore */
-      }
+    // This tab's selection, deduplicated (core/apiProfileScope.ts), kept to existing profiles.
+    const ids = storedProfileSelection()
+    if (ids.length > 0) {
+      const existingIds = new Set(profiles().map((p) => p.id))
+      const valid = ids.filter((id) => existingIds.has(id))
+      if (valid.length > 0) return valid
     }
     // If no profiles exist at all, return empty — don't invent a nonexistent ID
     if (profiles().length === 0) return []
-    const currentId = parseInt(localStorage.getItem('currentProfileId') || '1', 10)
+    const currentId = activeProfileId()
     const exists = profiles().some((p) => p.id === currentId)
     return exists ? [currentId] : [profiles()[0].id]
   }
@@ -656,14 +674,16 @@ export function App() {
    */
   const applyProfileSelection = (ids: number[]) => {
     setSelectedProfileIds(ids)
-    localStorage.setItem('selectedProfileIds', JSON.stringify(ids))
     if (ids.length > 0) {
       // Shallow-copy from profiles() to avoid store-proxy cross-reference (setting a proxy from
       // one store path as value at another path can cause spurious reactivity that briefly
       // corrupts the profiles list).
       const active = profiles().find((p) => p.id === ids[0])
-      localStorage.setItem('currentProfileId', ids[0].toString())
+      // This tab's, and the last choice for a new tab and a reload (core/apiProfileScope.ts).
+      openProfile(ids[0], ids)
       setCurrentProfile(active ? { ...active } : null)
+    } else {
+      setProfileSelection(ids)
     }
     setShowDropdown(false)
     bumpProfileVersion()
@@ -707,13 +727,16 @@ export function App() {
   )
 
   // Joining or leaving a household can add or remove shared profiles (e.g. accepting an invite
-  // from the Activity bell while Settings is not open). Reload profiles so the switcher updates
-  // without a full page reload.
+  // from the Activity bell while Settings is not open), and a profile can be added, renamed,
+  // deleted or given a new base currency, here or in another tab (core/tabSync.ts hears those
+  // from every tab of the owner). Reload profiles so the switcher updates without a full page
+  // reload, and a tab whose open profile went opens one that exists (loadProfiles).
   createEffect(
     on(
-      () => entityVersion('households'),
+      () => [entityVersion('households'), entityVersion('profiles')],
       () => {
-        if (serverMode && isAuthenticated()) {
+        // Not before start-up opened a profile, nor once sign-out let it go: those read it afresh.
+        if ((!serverMode || isAuthenticated()) && untrack(currentProfile) !== null) {
           void loadProfiles()
         }
       },
@@ -754,14 +777,16 @@ export function App() {
     // Signed out on purpose: entries still waiting stay for this account's next sign-in here, and
     // no account stands in for an offline start any more (core/entryQueue.ts).
     forgetEntryQueueOwner()
-    // The profile list was the signed-out account's: no reader may be handed it again.
-    invalidateEntity('profiles')
-    localStorage.removeItem('currentProfileId')
+    // This tab and the last choice keep no profile of the account (core/apiProfileScope.ts).
+    forgetProfile()
     setConfirmGate(null)
     setIsAuthenticated(false)
     setOnboardingOwner(onboardingOwnerFor(serverMode, null))
     startTabSync(onboardingOwnerFor(serverMode, null))
     setCurrentProfile(null)
+    // The profile list was the signed-out account's: no reader may be handed it again. Bumped with
+    // no profile open, so App's own reload of the list waits for the next start (above).
+    invalidateEntity('profiles')
     // The list is the signed-out account's. A failed read no longer clears it (loadProfiles), so
     // sign-out does, before another account signs in on this tab.
     setProfiles([])
@@ -884,6 +909,7 @@ export function App() {
     applyScreenTheme(screenNow())
     // Onboarding is decided per account: the signed-in one, or local-first's one local account.
     const accountId = account?.id ?? null
+    signedInAccountId = loggedIn ? accountId : null
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     startTabSync(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     lateTeardowns.push(stopTabSync)
@@ -924,8 +950,7 @@ export function App() {
           ? profiles().find((p) => p.name === DEMO_PROFILE_NAME[demoTier])
           : undefined
         if (demoProfile) {
-          localStorage.setItem('currentProfileId', String(demoProfile.id))
-          localStorage.setItem('selectedProfileIds', JSON.stringify([demoProfile.id]))
+          openProfile(demoProfile.id, [demoProfile.id])
           setSelectedProfileIds([demoProfile.id])
           setCurrentProfile({ ...demoProfile })
         }
@@ -1214,7 +1239,8 @@ export function App() {
     // Clear profile state and prompt login
     setIsAuthenticated(false)
     setCurrentProfile(null)
-    localStorage.removeItem('currentProfileId')
+    // No tab keeps an id of an account that is not signed in here (core/apiProfileScope.ts).
+    forgetProfile()
     startTabSync(onboardingOwnerFor(serverMode, null))
     // The session ended: waiting entries keep, for the sign-in this asks for (core/entryQueue.ts).
     setEntryQueueOwner(null)
@@ -1222,6 +1248,28 @@ export function App() {
   window.addEventListener('auth:required', handleAuthRequired)
   onCleanup(() => {
     window.removeEventListener('auth:required', handleAuthRequired)
+  })
+  // Another tab signed out, or signed another account in: every tab of the browser shares the one
+  // session cookie, so this tab's next request would go as whoever that is now, naming a profile
+  // of the account before. It asks who is signed in, and anyone but the account it opened with
+  // ends its session here, as a 401 does, profile and all.
+  const handleSessionNamedElsewhere = (event: StorageEvent) => {
+    if (event.key !== SESSION_ITEM || !serverMode || !isAuthenticated()) return
+    const mine = signedInAccountId
+    void api.sessionCheck().then(
+      (check) => {
+        if (disposed || !isAuthenticated()) return
+        const someoneElse = check.kind === 'signed-in' && mine !== null && check.account.id !== mine
+        if (check.kind === 'signed-out' || someoneElse) {
+          window.dispatchEvent(new Event('auth:required'))
+        }
+      },
+      () => undefined
+    )
+  }
+  window.addEventListener('storage', handleSessionNamedElsewhere)
+  onCleanup(() => {
+    window.removeEventListener('storage', handleSessionNamedElsewhere)
   })
   // Settings > Account > Sign out asks the same as the rail's Log out (core/signOutRequest.ts).
   const handleSignOutRequest = () => {

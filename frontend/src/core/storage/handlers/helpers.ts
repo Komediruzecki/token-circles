@@ -128,8 +128,9 @@ export async function rowWriteProfileId(headers?: HeadersInit): Promise<number |
  * is refused with PROFILE_GONE_REFUSAL (`profileGone`), never filed on the active profile instead.
  *
  * A request that names the active profile, or none, keeps `getCurrentProfileId`, which also makes
- * the first profile of an empty browser and moves off an active profile deleted in another tab:
- * strict here, the first account of a new browser would be refused.
+ * the first profile of an empty browser: strict here, the first account of a new browser would be
+ * refused. A tab whose open profile was deleted in another tab is refused there (idb.ts
+ * ProfileGoneError), never moved to another profile.
  */
 export async function createProfileId(headers?: HeadersInit): Promise<number | null> {
   const raw = headers ? new Headers(headers).get('x-profile-id') : null

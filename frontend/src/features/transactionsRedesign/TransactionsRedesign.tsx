@@ -443,7 +443,7 @@ export default function TransactionsRedesign() {
     revokePreviewUrl()
   })
 
-  const lastAccountKey = () => `lastAccountId:${localStorage.getItem('currentProfileId') || '1'}`
+  const lastAccountKey = () => `lastAccountId:${activeProfileId()}`
 
   const defaultAccountId = (): number | null => {
     const accs = formAccounts()

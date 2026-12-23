@@ -1,58 +1,288 @@
 export type ApiProfileScope = 'none' | 'active' | 'household'
 
+/**
+ * The profile this tab reads and writes, and the profiles its household reads cover.
+ *
+ * **What a tab shows is what it reads and writes.** Both used to live in localStorage only, which
+ * every tab of the browser shares, and every request built its headers from there. A switch in one
+ * tab so moved every other open tab's next write to the profile picked there, while those tabs
+ * still showed their own: an entry typed in tab A was saved to the profile tab B had opened, and
+ * A's next read filled its page with B's rows under A's profile's name.
+ *
+ * So this module keeps the tab's own two values in memory, and is the only code that changes them
+ * (`openProfile`, `setProfileSelection`, `forgetProfile`, `rememberProfile`, `dropProfiles`,
+ * `followProfileIds`).
+ * Each writes memory and localStorage together. localStorage keeps the last choice made in any
+ * tab: a new tab and a reload start from it. The reads below answer from memory once this tab has
+ * opened a profile, and from localStorage until then, which is how the many unit tests that set
+ * `localStorage.currentProfileId` themselves and never mount App keep working. A caller that hands
+ * in its own `storage` gets that storage's answer.
+ *
+ * A guard test (`__tests__/profileKeysOwnedHere.test.ts`) fails when code elsewhere names either
+ * key again.
+ */
 const CURRENT_PROFILE_ID_KEY = 'currentProfileId'
 const SELECTED_PROFILE_IDS_KEY = 'selectedProfileIds'
+
+/**
+ * The value a tab names when the profile it shows cannot be named here any more: the storage
+ * mode changed under it (`followStorageMode`). Neither runtime has a profile 0, and both refuse a
+ * write that names it (worker/src/profile.ts getProfileId, local-first's rowWriteProfileId), so a
+ * write cannot land on a profile of the other mode: local-first ids and account ids both start
+ * at 1.
+ */
+export const NO_PROFILE_HERE = 0
+
+/** This tab's own values: null until it opens a profile or sets a selection. */
+let openedId: number | null = null
+let openedSelection: number[] | null = null
+/** The storage mode the values above were set in, when one is followed. */
+let openedMode: string | null = null
+let modeNow: (() => string) | null = null
 
 function positiveInteger(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : Number.parseInt(String(value), 10)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null
 }
 
-export function activeProfileId(storage: Pick<Storage, 'getItem'> = localStorage): number {
-  return positiveInteger(storage.getItem(CURRENT_PROFILE_ID_KEY)) ?? 1
+function uniqueIds(ids: readonly unknown[]): number[] {
+  return [...new Set(ids.map(positiveInteger).filter((id): id is number => id !== null))]
+}
+
+function readSelection(storage: Pick<Storage, 'getItem'>): number[] {
+  let raw: string | null
+  try {
+    raw = storage.getItem(SELECTED_PROFILE_IDS_KEY)
+  } catch {
+    return []
+  }
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? uniqueIds(parsed) : []
+  } catch {
+    return []
+  }
+}
+
+function readActive(storage: Pick<Storage, 'getItem'>): number | null {
+  try {
+    return positiveInteger(storage.getItem(CURRENT_PROFILE_ID_KEY))
+  } catch {
+    return null
+  }
+}
+
+function write(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // Storage refused (private mode, full): this tab keeps its own values all the same.
+  }
+}
+
+function currentMode(): string | null {
+  if (!modeNow) return null
+  try {
+    return modeNow()
+  } catch {
+    return null
+  }
+}
+
+/** Whether this tab's own values were set in another storage mode than the one in use now. */
+function carriedAcrossModes(): boolean {
+  return openedMode !== null && currentMode() !== null && currentMode() !== openedMode
+}
+
+function stamp(): void {
+  if (openedId === null && openedSelection === null) openedMode = currentMode()
+}
+
+/**
+ * Bind this tab's values to the storage mode they were set in (storageFactory.ts hands in
+ * `getStorageMode`). The mode is kept in localStorage too, so a tab that moves to the other
+ * runtime in another tab sends its next request there: its profile then names
+ * `NO_PROFILE_HERE`, never an id of the other mode.
+ */
+export function followStorageMode(read: (() => string) | null): void {
+  modeNow = read
+}
+
+/** Whether this tab has opened a profile of its own (App's start-up does, and every switch). */
+export function profileOpenedHere(): boolean {
+  return openedId !== null
+}
+
+/** The profile the last choice in any tab opened, as localStorage keeps it, or null. */
+export function storedProfileId(storage: Pick<Storage, 'getItem'> = localStorage): number | null {
+  return readActive(storage)
+}
+
+export function activeProfileId(storage?: Pick<Storage, 'getItem'>): number {
+  if (storage !== undefined) return readActive(storage) ?? 1
+  if (openedId !== null) return carriedAcrossModes() ? NO_PROFILE_HERE : openedId
+  return readActive(localStorage) ?? 1
 }
 
 /**
  * The profiles a household-scoped read should cover.
  *
- * **The active profile is always included, whatever the stored selection says.** These two values
- * decide two different things — `currentProfileId` is where a write lands (`X-Profile-Id`), the
- * selection is what a read returns (`X-Profile-Ids`) — and about ten places across the app write
- * one or the other. When they diverged, everything the user created went to a profile no read
- * asked for: the row existed (a duplicate name was still rejected) but appeared nowhere, and a
- * browser reload could not help because both values are persisted. Unchecking your own profile in
+ * **The active profile is always included, whatever the selection says.** These two values
+ * decide two different things — the active profile is where a write lands (`X-Profile-Id`), the
+ * selection is what a read returns (`X-Profile-Ids`) — and several places across the app set one
+ * or the other. When they diverged, everything the user created went to a profile no read asked
+ * for: the row existed (a duplicate name was still rejected) but appeared nowhere, and a browser
+ * reload could not help because both values are persisted. Unchecking your own profile in
  * Settings > Household was enough to cause it.
  *
  * Enforcing it here rather than at each writer means a future writer that forgets cannot bring
  * the bug back. The user's own selection is preserved in full; the active profile is added to it.
  */
-export function householdProfileIds(storage: Pick<Storage, 'getItem'> = localStorage): number[] {
+export function householdProfileIds(storage?: Pick<Storage, 'getItem'>): number[] {
   const active = activeProfileId(storage)
+  if (active === NO_PROFILE_HERE) return [NO_PROFILE_HERE]
   const ids = storedProfileSelection(storage)
   if (ids.length === 0) return [active]
   return ids.includes(active) ? ids : [active, ...ids]
 }
 
 /**
- * The selection exactly as stored, without the active profile added: for code that rewrites the
- * stored value, such as the example profiles coming back under new ids. A read is scoped with
+ * The selection exactly as this tab keeps it, without the active profile added: for code that
+ * rewrites it, such as the example profiles coming back under new ids. A read is scoped with
  * `householdProfileIds`, never with this.
  */
-export function storedProfileSelection(storage: Pick<Storage, 'getItem'> = localStorage): number[] {
-  const raw = storage.getItem(SELECTED_PROFILE_IDS_KEY)
-  if (!raw) return []
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return [...new Set(parsed.map(positiveInteger).filter((id): id is number => id !== null))]
-  } catch {
-    return []
+export function storedProfileSelection(storage?: Pick<Storage, 'getItem'>): number[] {
+  if (storage !== undefined) return readSelection(storage)
+  if (openedSelection !== null) return carriedAcrossModes() ? [] : [...openedSelection]
+  return readSelection(localStorage)
+}
+
+/**
+ * Open `id` in this tab: where its writes land from now on. `selection` sets the household with
+ * it; left out, the tab keeps the one it has (the last choice's, read once, before it had one).
+ * The last choice is kept for a new tab and a reload.
+ */
+export function openProfile(id: number, selection?: readonly number[]): void {
+  const opened = positiveInteger(id)
+  if (opened === null) return
+  if (selection === undefined && openedSelection === null) {
+    openedSelection = readSelection(localStorage)
   }
+  if (carriedAcrossModes()) openedSelection = []
+  openedMode = currentMode()
+  openedId = opened
+  write(CURRENT_PROFILE_ID_KEY, String(opened))
+  if (selection !== undefined) setProfileSelection(selection)
+}
+
+/**
+ * `id` is the profile in use from now on, said by the storage layer rather than by a person's
+ * choice: a profile just created, the first one when the one kept is gone, the example profiles
+ * seeded, a backup restored. It is the last choice, for a new tab and a reload; and this tab's,
+ * when it has one of its own open. A tab that has none yet goes on reading the last choice, which
+ * is how code that never mounts App (and its tests) keeps choosing a profile through
+ * localStorage. App opens its profile with `openProfile`.
+ */
+export function rememberProfile(id: number, selection?: readonly number[]): void {
+  if (openedId !== null) {
+    openProfile(id, selection)
+    return
+  }
+  const remembered = positiveInteger(id)
+  if (remembered === null) return
+  write(CURRENT_PROFILE_ID_KEY, String(remembered))
+  if (selection !== undefined) write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(uniqueIds(selection)))
+}
+
+/**
+ * The profiles this tab's household reads cover, as picked in the profile menu or Settings >
+ * Household. Kept for a new tab and a reload as well. The active profile is added at read time
+ * (`householdProfileIds`).
+ */
+export function setProfileSelection(ids: readonly number[]): void {
+  stamp()
+  if (carriedAcrossModes()) openedMode = currentMode()
+  const next = uniqueIds(ids)
+  openedSelection = next
+  if (openedId === null) {
+    // A selection set before any profile opened here keeps the open profile it was set under, so
+    // the tab's two values come from one choice.
+    openedId = readActive(localStorage)
+  }
+  write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(next))
+}
+
+/**
+ * This tab and the browser keep no profile: sign-out, a session ended, the move to the other
+ * storage mode, everything erased. The next profile opened here comes from the profile list.
+ */
+export function forgetProfile(): void {
+  openedId = null
+  openedSelection = null
+  openedMode = null
+  write(CURRENT_PROFILE_ID_KEY, null)
+  write(SELECTED_PROFILE_IDS_KEY, null)
+}
+
+/**
+ * The profiles `ids` were deleted here: neither this tab nor the last choice names them any more.
+ * A tab whose open profile went opens another when its profile list comes in (App.tsx).
+ */
+export function dropProfiles(ids: readonly number[]): void {
+  const gone = new Set(uniqueIds(ids))
+  if (gone.size === 0) return
+  if (openedId !== null && gone.has(openedId)) openedId = null
+  if (openedSelection !== null) openedSelection = openedSelection.filter((id) => !gone.has(id))
+  const stored = readActive(localStorage)
+  if (stored !== null && gone.has(stored)) write(CURRENT_PROFILE_ID_KEY, null)
+  const storedSelection = readSelection(localStorage)
+  if (storedSelection.some((id) => gone.has(id))) {
+    const kept = storedSelection.filter((id) => !gone.has(id))
+    write(SELECTED_PROFILE_IDS_KEY, kept.length > 0 ? JSON.stringify(kept) : null)
+  }
+}
+
+/**
+ * The profiles in `moved` came back under new ids (`old id -> new id`), the example profiles a
+ * reseed made again: this tab and the last choice follow them.
+ */
+export function followProfileIds(moved: ReadonlyMap<number, number>): void {
+  if (moved.size === 0) return
+  const follow = (id: number) => moved.get(id) ?? id
+  if (openedId !== null) openedId = follow(openedId)
+  if (openedSelection !== null) openedSelection = uniqueIds(openedSelection.map(follow))
+  const stored = readActive(localStorage)
+  if (stored !== null && moved.has(stored)) write(CURRENT_PROFILE_ID_KEY, String(follow(stored)))
+  const storedSelection = readSelection(localStorage)
+  if (storedSelection.some((id) => moved.has(id))) {
+    write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(uniqueIds(storedSelection.map(follow))))
+  }
+}
+
+const testResets: Array<() => void> = []
+
+/** Test use: `reset` runs with `resetTabProfileForTests`, for another tab-own value (shownCurrency). */
+export function onTabResetForTests(reset: () => void): void {
+  testResets.push(reset)
+}
+
+/**
+ * Test use: this tab forgets its own values and reads localStorage again, as a new tab does. The
+ * shared test setup runs it before each test, so a profile App opened in one test is not the next
+ * test's.
+ */
+export function resetTabProfileForTests(): void {
+  openedId = null
+  openedSelection = null
+  openedMode = null
+  for (const reset of testResets) reset()
 }
 
 export function profileRequestHeaders(
   scope: ApiProfileScope,
-  storage: Pick<Storage, 'getItem'> = localStorage
+  storage?: Pick<Storage, 'getItem'>
 ): Record<string, string> {
   if (scope === 'none') return {}
 
@@ -81,7 +311,7 @@ export function profileRequestHeaders(
  */
 export function rowProfileId(
   profileId: number | null | undefined,
-  storage: Pick<Storage, 'getItem'> = localStorage
+  storage?: Pick<Storage, 'getItem'>
 ): number {
   return positiveInteger(profileId) ?? activeProfileId(storage)
 }
@@ -89,7 +319,7 @@ export function rowProfileId(
 /** The headers of a request about a row of `profileId`: X-Profile-Id names that row's profile. */
 export function rowProfileHeaders(
   profileId: number | null | undefined,
-  storage: Pick<Storage, 'getItem'> = localStorage
+  storage?: Pick<Storage, 'getItem'>
 ): Record<string, string> {
   return { 'X-Profile-Id': String(rowProfileId(profileId, storage)) }
 }
@@ -99,6 +329,6 @@ export function rowProfileHeaders(
  * key. A page that reloads a list on every write, switch and resume keeps it beside the list on
  * screen, to tell an answer for the profiles asked for now from one for those asked for before.
  */
-export function profileReadScope(storage: Pick<Storage, 'getItem'> = localStorage): string {
+export function profileReadScope(storage?: Pick<Storage, 'getItem'>): string {
   return JSON.stringify(profileRequestHeaders('household', storage))
 }

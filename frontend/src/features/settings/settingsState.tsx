@@ -6,7 +6,14 @@ import { formatMoment } from '../../../../shared/dateFormat'
 import { apiPut, getLocalCurrency, toast } from '../../core/api.js'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
-import { activeProfileId } from '../../core/apiProfileScope'
+import {
+  activeProfileId,
+  forgetProfile,
+  householdProfileIds,
+  openProfile,
+  setProfileSelection,
+  storedProfileSelection,
+} from '../../core/apiProfileScope'
 import {
   bumpProfileVersion,
   getProfileVersion,
@@ -17,7 +24,7 @@ import {
 import { confirmBillingActivation, hasManageableSubscription } from '../../core/billingActivation'
 import { setCurrentPlan } from '../../core/billingStore'
 import { showConfirm } from '../../core/confirmStore'
-import { entityVersion } from '../../core/dataVersions'
+import { deliverWrite, entityVersion } from '../../core/dataVersions'
 import { isExampleProfileName } from '../../core/demoMode'
 import { entryQueueWrites } from '../../core/entryQueue'
 import { eraseEverything } from '../../core/eraseEverything'
@@ -851,6 +858,9 @@ export function createSettingsState() {
     try {
       const adapter = await getStorageAdapter()
       const outcome = await adapter.importData(data, appState.currentProfile?.name)
+      // Every profile has a new id now: the app's other tabs hear of it, and move off the one they
+      // had open (core/tabSync.ts, App.tsx loadProfiles).
+      deliverWrite(['profiles'])
       // A shared profile whose household is gone came back private, and a receipt can come back
       // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
       // any toast shown now.
@@ -925,7 +935,9 @@ export function createSettingsState() {
   const renamingRow = (id: number) => renameForm.renaming()?.id === id
 
   const handleDeleteProfile = async (profileId?: string | number) => {
-    const pid = profileId ? profileId.toString() : localStorage.getItem('currentProfileId') || '1'
+    const pid = profileId ? profileId.toString() : String(activeProfileId())
+    // The profile this tab had open before the delete: local-first's delete forgets it here.
+    const wasOpen = String(activeProfileId())
     try {
       const res = await apiFetch(`/api/profiles/${pid}`, {
         method: 'DELETE',
@@ -950,30 +962,18 @@ export function createSettingsState() {
 
       // What follows only picks the profile to open next: a read that fails here is no failure of
       // the delete, and the reload's start picks one itself.
-      const currentProfileId = localStorage.getItem('currentProfileId') || '1'
       const profiles = (await apiFetch('/api/profiles', { credentials: 'include' })
         .then((answer) => (answer.ok ? answer.json() : []))
         .catch(() => [])) as Array<{ id: number }>
 
-      if (currentProfileId === pid) {
+      if (wasOpen === pid) {
         if (Array.isArray(profiles) && profiles.length > 0) {
-          localStorage.setItem('currentProfileId', profiles[0].id.toString())
-          localStorage.setItem('selectedProfileIds', JSON.stringify([profiles[0].id]))
+          openProfile(profiles[0].id, [profiles[0].id])
         } else {
-          localStorage.removeItem('currentProfileId')
-          localStorage.removeItem('selectedProfileIds')
+          forgetProfile()
         }
       } else {
-        const selected = localStorage.getItem('selectedProfileIds')
-        if (selected) {
-          try {
-            const ids = JSON.parse(selected) as number[]
-            const filtered = ids.filter((id) => id.toString() !== pid)
-            localStorage.setItem('selectedProfileIds', JSON.stringify(filtered))
-          } catch {
-            // Ignore JSON parsing issues
-          }
-        }
+        setProfileSelection(storedProfileSelection().filter((id) => id.toString() !== pid))
       }
       window.location.reload()
     } catch {
@@ -1003,11 +1003,10 @@ export function createSettingsState() {
       budget_count?: number
     }>
   >([])
+  // This tab's household (core/apiProfileScope.ts): the selection, or the open profile alone.
   const readStoredHouseholdIds = (): number[] => {
-    const stored = localStorage.getItem('selectedProfileIds')
-    return stored
-      ? (JSON.parse(stored) as number[])
-      : [parseInt(localStorage.getItem('currentProfileId') || '1', 10)]
+    const selected = storedProfileSelection()
+    return selected.length > 0 ? selected : householdProfileIds()
   }
   const [householdIds, setHouseholdIds] = createSignal<number[]>(readStoredHouseholdIds())
 
@@ -1071,21 +1070,21 @@ export function createSettingsState() {
       newIds = [activeId, ...newIds]
     }
     setHouseholdIds(newIds)
-    localStorage.setItem('selectedProfileIds', JSON.stringify(newIds))
+    setProfileSelection(newIds)
     bumpProfileVersion()
   }
 
   const selectAllHousehold = () => {
     const all = allProfiles()
     setHouseholdIds(all.map((p) => p.id))
-    localStorage.setItem('selectedProfileIds', JSON.stringify(all.map((p) => p.id)))
+    setProfileSelection(all.map((p) => p.id))
     bumpProfileVersion()
   }
 
   const clearHousehold = () => {
-    const currentId = parseInt(localStorage.getItem('currentProfileId') || '1')
+    const currentId = activeProfileId()
     setHouseholdIds([currentId])
-    localStorage.setItem('selectedProfileIds', JSON.stringify([currentId]))
+    setProfileSelection([currentId])
     bumpProfileVersion()
   }
 

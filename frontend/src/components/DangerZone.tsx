@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
+import { activeProfileId } from '../core/apiProfileScope'
 import {
   CLEAR_PROFILE_LINE,
   DELETE_ALL_LINE,
@@ -70,9 +71,7 @@ export default function DangerZone(props: DangerZoneProps) {
         })
     })
   )
-  const [chosenProfileId, setChosenProfileId] = createSignal<number>(
-    parseInt(localStorage.getItem('currentProfileId') || '1', 10)
-  )
+  const [chosenProfileId, setChosenProfileId] = createSignal<number>(activeProfileId())
 
   // Shared profiles are excluded defensively even if a caller passes the unfiltered list.
   const ownedProfiles = () => props.profiles.filter(isOwn)

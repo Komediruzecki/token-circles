@@ -9,6 +9,7 @@
  */
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
+import { profileRequestHeaders } from './apiProfileScope'
 import type { ImportValueType } from '../../../shared/importCategoryTypes'
 import type { ImportCheckReason } from '../../../shared/importChoices'
 
@@ -42,8 +43,7 @@ export type ImportSourceInput = Partial<
 >
 
 function profileHeaders(): Record<string, string> {
-  const pid = localStorage.getItem('currentProfileId') || '1'
-  return { 'X-Profile-Id': pid }
+  return profileRequestHeaders('active')
 }
 
 export async function listImportSources(): Promise<ImportSource[]> {

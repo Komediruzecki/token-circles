@@ -204,6 +204,26 @@ export function tagsForPath(path: string): string[] {
 const SETTINGS_ONLY_THEIR_STORE_READS: ReadonlySet<string> = new Set(['achievements'])
 
 /**
+ * Whether a write to `/api/settings` saves the base currency (`currency`), which the profile list
+ * carries for each profile (GET /api/profiles): its readers follow it, the tab that shows that
+ * profile in another tab among them (core/shownCurrency.ts). Local-first keeps one for the browser.
+ */
+function savesBaseCurrency(path: string, body: unknown): boolean {
+  if (!/^\/api\/settings(?:\?|$)/.test(path) || typeof body !== 'string') return false
+  try {
+    const written: unknown = JSON.parse(body)
+    return (
+      written !== null &&
+      typeof written === 'object' &&
+      !Array.isArray(written) &&
+      Object.prototype.hasOwnProperty.call(written, 'currency')
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
  * Whether a write to `/api/settings` saves only keys from the set above. A body this cannot read
  * as a JSON object with at least one key answers false, and the write bumps `settings` as before.
  */
@@ -250,6 +270,16 @@ function deliver(tags: readonly string[], profileIds: readonly number[]): void {
   if (tags.length > 0) writeListener?.(tags, profileIds)
 }
 
+/**
+ * A change made without a request through `apiFetch`, delivered as a write is: to this tab's
+ * readers and, through the write listener, to the app's other tabs. A restore is one: the storage
+ * adapter sends it itself (storageFactory.ts, idb.ts importData), and every profile comes back
+ * under a new id, which a tab that has one open must hear of (core/tabSync.ts).
+ */
+export function deliverWrite(tags: readonly string[]): void {
+  deliver(tags, [])
+}
+
 /** How many `asOneWrite` actions are running, and what their requests bumped meanwhile. */
 let actionsRunning = 0
 const heldTags = new Set<string>()
@@ -281,6 +311,7 @@ export function invalidateForRequest(
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return
   if (savesOnlySettingsNobodyFollows(path, body)) return
   const tags = tagsForPath(path)
+  if (savesBaseCurrency(path, body) && !tags.includes('profiles')) tags.push('profiles')
   const profiles = profileId === undefined ? [] : [profileId]
   // Part of a larger action: delivered with the rest of it, when it ends. See asOneWrite.
   if (actionsRunning > 0) {

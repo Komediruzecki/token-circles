@@ -17,6 +17,7 @@ import {
 } from 'solid-js'
 import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
+import { activeProfileId } from '../core/apiProfileScope'
 import { handFocusTo } from '../core/domFocus'
 import { parseEntry } from '../core/entry/parseEntry'
 import { saveQuickEntry } from '../core/entryQueue'
@@ -67,7 +68,7 @@ function RetryCategories(props: {
 }
 
 const todayIso = () => localToday()
-const lastAccountKey = () => `lastAccountId:${localStorage.getItem('currentProfileId') || '1'}`
+const lastAccountKey = () => `lastAccountId:${activeProfileId()}`
 
 export function CommandBar(props: CommandBarProps) {
   let inputRef: HTMLInputElement | undefined

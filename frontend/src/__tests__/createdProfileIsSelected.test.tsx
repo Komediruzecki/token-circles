@@ -19,6 +19,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { clashingProfileName, profileNameTaken } from '../../../shared/profileSchema'
 import { refusalOf } from '../../../shared/refusal'
 import { onboardingDecided } from '../../tests/onboarding-decided'
+import { setProfileSelection } from '../core/apiProfileScope'
 import {
   bumpProfileVersion,
   setCurrentProfile,
@@ -357,8 +358,9 @@ describe.each(['serverless', 'self-hosted'] as const)(
     it('shows in the rail, and a click outside the dropdown does not undo it', async () => {
       await mountApp(mode)
 
-      // What Settings > Household does when a profile is ticked: store the household, then bump.
-      localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+      // What Settings > Household does when a profile is ticked: set this tab's household (and the
+      // last choice), then bump.
+      setProfileSelection([1, 2])
       bumpProfileVersion()
       await settle()
 
