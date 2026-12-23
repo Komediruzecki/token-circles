@@ -11,6 +11,7 @@
   display: grid;
   grid-auto-rows: 1fr;
   flex: 1 1 auto;
+  container: summary-list / inline-size;
 }
 
 /* Net worth with a line of parts under its change: four equal tracks as before plus one of 20 px
@@ -289,6 +290,37 @@
   .traceBtn {
     width: var(--touch-target, 44px);
     height: var(--touch-target, 44px);
+  }
+}
+
+/* Larger text on a phone: `ch` grows with it, so the card is few characters wide. The figure and
+   its change go under the label, each on a line of its own. */
+@media (max-width: 768px) {
+  @container summary-list (width < 27ch) {
+    .row {
+      grid-template-rows: auto auto auto;
+    }
+
+    .labelCell,
+    .row > [data-info-tip],
+    .traceBtn {
+      grid-row: 1;
+    }
+
+    .selectBtn {
+      grid-column: 1 / -1;
+      grid-row: 2 / 4;
+    }
+
+    .figure,
+    .delta {
+      grid-column: 1 / -1;
+    }
+
+    .parts {
+      grid-column: 1 / -1;
+      grid-row: 4;
+    }
   }
 }
 

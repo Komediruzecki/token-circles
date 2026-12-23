@@ -635,33 +635,35 @@ export default function PortfolioRedesign() {
                             </span>
                           </div>
                         </div>
-                        <div class={styles.mobileAmountCol}>
-                          <span class={styles.mobileValue}>
-                            {wholePortfolioMoney(h.marketValue)}
-                          </span>
-                          <span
-                            class={styles.gainSub}
-                            classList={{
-                              [styles.toneIncome]: positive(),
-                              [styles.toneExpense]: !positive(),
-                            }}
-                          >
-                            {signedWholeMoney(h.gain)} ({formatSignedPct(h.gainPercent, 1)})
+                        <div class={styles.mobileEnd}>
+                          <div class={styles.mobileAmountCol}>
+                            <span class={styles.mobileValue}>
+                              {wholePortfolioMoney(h.marketValue)}
+                            </span>
+                            <span
+                              class={styles.gainSub}
+                              classList={{
+                                [styles.toneIncome]: positive(),
+                                [styles.toneExpense]: !positive(),
+                              }}
+                            >
+                              {signedWholeMoney(h.gain)} ({formatSignedPct(h.gainPercent, 1)})
+                            </span>
+                          </div>
+                          <span class={styles.chev} aria-hidden="true">
+                            <svg
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                            >
+                              <path d="M9 6l6 6-6 6" />
+                            </svg>
                           </span>
                         </div>
-                        <span class={styles.chev} aria-hidden="true">
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                          >
-                            <path d="M9 6l6 6-6 6" />
-                          </svg>
-                        </span>
                       </div>
                     )
                   }}

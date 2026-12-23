@@ -60,12 +60,38 @@ describe('the seven circles', () => {
     expect(at('HUF 1,450,000', 2).figurePx).toBeLessThan(31)
   })
 
+  // A phone set to larger text draws every word larger, and the circles hold the same words.
+  it('grow with larger text, so each circle still holds its own words', () => {
+    for (const width of [320, 390]) {
+      for (let current = 1; current <= 8; current++) {
+        const usual = growthOf(circles(current), { size: 'phone', width })
+        const large = growthOf(circles(current), { size: 'phone', width, text: 2 })
+        large.rings.forEach((ring, i) => {
+          const { height, pad } = usual.rings[i].label
+          expect(ring.label.height - ring.label.pad).toBeGreaterThanOrEqual((height - pad) * 2 - 6)
+          expect(ring.label.width).toBeLessThanOrEqual(width)
+        })
+      }
+    }
+    // The amount is drawn at twice this size, and stays inside its circle.
+    const making = (text: number) =>
+      growthOf(circles(5, { at: '€2,653,875' }), { size: 'phone', width: 320, text }).rings[4]
+    expect(making(1).figurePx).toBeNull()
+    expect(making(2).figurePx).toBeGreaterThanOrEqual(19)
+    expect(making(2).figurePx! * 2 * 0.55 * '€2,653,875'.length).toBeLessThanOrEqual(320 - 24)
+  })
+
   it('say what a circle took as far as it fits', () => {
     const { rings } = growthOf(circles(5), { size: 'phone', width: 390 })
     expect(tookThatFits('€800 left a month', rings[1], 'phone')).toBe('€800 left a month')
     expect(tookThatFits('HUF 1,250,000 left a month', rings[0], 'phone')).toBeNull()
     expect(tookThatFits('HUF 250,000 left a month', rings[1], 'phone')).toBe('HUF 250,000 left')
     expect(tookThatFits(null, rings[1], 'phone')).toBeNull()
+    const large = growthOf(circles(5), { size: 'phone', width: 390, text: 2 }).rings
+    expect(tookThatFits('€800 left a month', large[1], 'phone', 2)).toBe('€800 left a month')
+    expect(tookThatFits('HUF 11,250,000,000 left a month', large[3], 'phone', 2)).toBe(
+      'HUF 11,250,000,000 left'
+    )
   })
 })
 

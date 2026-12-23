@@ -51,6 +51,18 @@ const MODES = [
   ['advanced', 'Advanced'],
 ] as const
 
+/** The answer as one figure. Wider than the screen (larger text), it breaks before its cents. */
+function Figure(props: { text: string }) {
+  const cents = () => /[.,]\d{2}\D*$/.exec(props.text)?.[0] ?? ''
+  return (
+    <>
+      {props.text.slice(0, props.text.length - cents().length)}
+      <wbr />
+      {cents()}
+    </>
+  )
+}
+
 export default function GrossNet() {
   const active = usePageActive('grossNet')
   const today = useLocalDay(active)
@@ -406,7 +418,7 @@ export default function GrossNet() {
               classList={{ [styles.kept!]: fromGross() }}
               data-test-id="gross-net-answer"
             >
-              {euro(main() * times())}
+              <Figure text={euro(main() * times())} />
             </p>
             <Show
               when={advanced()}

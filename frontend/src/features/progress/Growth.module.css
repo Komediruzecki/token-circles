@@ -135,6 +135,14 @@
   }
 }
 
+/* One line of text, unseen: as tall as the browser draws 20 px of it. */
+.line {
+  position: absolute;
+  visibility: hidden;
+  font-size: 16px;
+  line-height: 20px;
+}
+
 /* What the drawing says with a line, said in a word. */
 .said {
   position: absolute;

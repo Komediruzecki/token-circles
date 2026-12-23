@@ -550,7 +550,10 @@ export default function GoalsRedesign() {
                   <span class={shell.kpiValue}>
                     {reachedGoals().length} of {goals().length}
                   </span>
-                  <span class={shell.kpiSub}>
+                  <span
+                    class={`${shell.kpiSub} ${styles.reachedName}`}
+                    data-test-id="goals-reached-name"
+                  >
                     {reachedGoals().length > 0
                       ? `${reachedGoals()[0]!.name} complete`
                       : 'None reached yet'}
