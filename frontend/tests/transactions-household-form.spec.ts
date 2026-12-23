@@ -49,6 +49,7 @@ async function householdView(page: Page, active: number, other: number): Promise
   await page.evaluate(
     ([a, o]) => {
       localStorage.setItem('currentProfileId', String(a))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([a, o]))
     },
     [active, other]

@@ -355,6 +355,7 @@ for (const mode of MODES) {
         ).id
         await page.addInitScript((id) => {
           localStorage.setItem('currentProfileId', String(id))
+          sessionStorage.removeItem('tc:tab-profile')
           localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
         }, profileId)
         await mode.open(page, 'settings', 'settings-currency-select')

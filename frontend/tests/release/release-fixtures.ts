@@ -239,6 +239,7 @@ export async function primeSelection(page: Page, current: number, selected: numb
   await page.evaluate(
     ([c, s]) => {
       localStorage.setItem('currentProfileId', String(c))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify(s))
     },
     [current, selected] as const

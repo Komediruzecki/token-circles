@@ -73,6 +73,7 @@ test('a transaction bound to a loan shows on Bills and Loans', async ({ page }) 
       localStorage.setItem('finance_storage_mode', 'self-hosted')
       localStorage.setItem('darkMode', 'false')
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
     },
     { pid: profile }

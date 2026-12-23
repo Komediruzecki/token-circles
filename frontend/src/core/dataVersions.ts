@@ -272,9 +272,10 @@ function deliver(tags: readonly string[], profileIds: readonly number[]): void {
 
 /**
  * A change made without a request through `apiFetch`, delivered as a write is: to this tab's
- * readers and, through the write listener, to the app's other tabs. A restore is one: the storage
- * adapter sends it itself (storageFactory.ts, idb.ts importData), and every profile comes back
- * under a new id, which a tab that has one open must hear of (core/tabSync.ts).
+ * readers and, through the write listener, to the app's other tabs. A restore is one: every profile
+ * comes back under a new id, which a tab that has one open must hear of (core/tabSync.ts). In the
+ * browser it sends no request at all (idb.ts importData), and in the account the import's own tags
+ * name what a statement changes, not the profiles.
  */
 export function deliverWrite(tags: readonly string[]): void {
   deliver(tags, [])

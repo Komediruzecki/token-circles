@@ -32,6 +32,7 @@ test("a loan's payments reviewed, press by press, against the Worker", async ({ 
       localStorage.setItem('finance_storage_mode', 'self-hosted')
       localStorage.setItem('darkMode', 'false')
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
     },
     { pid: profile }

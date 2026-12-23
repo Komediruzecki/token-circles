@@ -71,6 +71,7 @@ async function openImport(
     const { id } = (await res.json()) as StoredRow
     await page.addInitScript((profileId) => {
       localStorage.setItem('currentProfileId', String(profileId))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([profileId]))
     }, id)
   }

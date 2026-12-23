@@ -72,6 +72,7 @@ test.describe('subscription scan — server mode @smoke', () => {
         localStorage.setItem('finance_storage_mode', 'self-hosted')
         localStorage.setItem('darkMode', 'false')
         localStorage.setItem('currentProfileId', String(pid))
+        sessionStorage.removeItem('tc:tab-profile')
         localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
       },
       { pid: profile.id }
@@ -121,6 +122,7 @@ async function profileWith(
       localStorage.setItem('finance_storage_mode', 'self-hosted')
       localStorage.setItem('darkMode', 'false')
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
     },
     { pid: profile.id }

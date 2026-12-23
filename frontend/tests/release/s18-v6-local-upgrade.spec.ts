@@ -343,6 +343,7 @@ async function writeRichProfile(page: Page, old: string): Promise<void> {
   ids.profile = Number(created.id)
   await page.evaluate((pid) => {
     localStorage.setItem('currentProfileId', String(pid))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
   }, ids.profile)
 

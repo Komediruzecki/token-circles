@@ -47,7 +47,10 @@ export async function bootApp(context: BrowserContext, boot: Boot, email?: strin
   await context.addInitScript(
     ({ server, profile, decided }) => {
       if (server) localStorage.setItem('finance_storage_mode', 'self-hosted')
-      if (profile) localStorage.setItem('currentProfileId', profile)
+      if (profile) {
+        localStorage.setItem('currentProfileId', profile)
+        sessionStorage.removeItem('tc:tab-profile')
+      }
       localStorage.setItem('darkMode', 'false')
       for (const [key, value] of decided) localStorage.setItem(key, value)
     },

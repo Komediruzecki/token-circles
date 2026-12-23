@@ -131,6 +131,7 @@ test('a word taught on a sheet’s preview against the Worker, its card and the 
     ({ pid }) => {
       localStorage.setItem('finance_storage_mode', 'self-hosted')
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
     },
     { pid }

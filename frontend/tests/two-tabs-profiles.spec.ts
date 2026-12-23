@@ -5,8 +5,8 @@
  * which every tab of the browser shares, and every request used to build its headers from there.
  * A switch in tab B so moved tab A's next write to B's profile while A still showed its own, and
  * A's next read filled its page with B's rows under its own profile's name. A tab keeps its own
- * now (core/apiProfileScope.ts, core/shownCurrency.ts); localStorage keeps the last choice, for a
- * new tab and a reload.
+ * now (core/apiProfileScope.ts, core/shownCurrency.ts), over a reload too: the app reloads itself
+ * for an update. localStorage keeps the last choice, for a new tab.
  *
  * Signed in, on an account of the spec's own, and local-first, on the example profiles.
  */
@@ -333,11 +333,17 @@ test.describe('two tabs on two profiles, signed in', () => {
       expect(await scopeOf(tabB)).toEqual({ active: birch, household: [birch] })
       expect(await shownCurrency(tabB)).toBe('HUF')
 
-      // A reload of A opens the last choice, B's: shown and used alike.
+      // A reload of A stays on Pine, as an update's own reload does.
       await tabA.reload({ waitUntil: 'domcontentloaded' })
-      await expect(chip(tabA)).toHaveAccessibleName(/Birch Sample/, { timeout: 20_000 })
-      expect(await scopeOf(tabA)).toEqual({ active: birch, household: [birch] })
-      await expect.poll(() => shownCurrency(tabA)).toBe('HUF')
+      await expect(chip(tabA)).toHaveAccessibleName(/Pine Sample/, { timeout: 20_000 })
+      expect(await scopeOf(tabA)).toEqual({ active: pine, household: [pine] })
+      expect(await shownCurrency(tabA)).toBe('EUR')
+      // The last choice is still B's: a new tab opens it, shown and used alike.
+      const tabC = await ctx.newPage()
+      await tabC.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+      await expect(chip(tabC)).toHaveAccessibleName(/Birch Sample/, { timeout: 20_000 })
+      expect(await scopeOf(tabC)).toEqual({ active: birch, household: [birch] })
+      await expect.poll(() => shownCurrency(tabC)).toBe('HUF')
     } finally {
       await deleteAccount(ctx, account.email)
       await ctx.close()
@@ -670,10 +676,42 @@ test.describe('two tabs on two profiles, local-first', () => {
       expect(await scopeOf(tabA)).toEqual({ active: mine.id, household: [mine.id] })
       await expect(chip(tabA)).toHaveAccessibleName(new RegExp(mine.name))
 
-      // A reload of A opens B's choice, shown and used alike.
+      // A reload of A stays on its profile; a new tab opens B's, the last choice.
       await tabA.reload({ waitUntil: 'domcontentloaded' })
-      await expect(chip(tabA)).toHaveAccessibleName(new RegExp(theirs.name), { timeout: 30_000 })
-      expect(await scopeOf(tabA)).toEqual({ active: theirs.id, household: [theirs.id] })
+      await expect(chip(tabA)).toHaveAccessibleName(new RegExp(mine.name), { timeout: 30_000 })
+      expect(await scopeOf(tabA)).toEqual({ active: mine.id, household: [mine.id] })
+      const tabC = await ctx.newPage()
+      await openLocal(tabC)
+      await expect(chip(tabC)).toHaveAccessibleName(new RegExp(theirs.name), { timeout: 30_000 })
+      expect(await scopeOf(tabC)).toEqual({ active: theirs.id, household: [theirs.id] })
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  test('tab B leaves the example data for an account: tab A starts again there as well', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000)
+    const ctx = await localContext(browser)
+    try {
+      const tabA = await ctx.newPage()
+      await openLocal(tabA)
+      const tabB = await ctx.newPage()
+      await openLocal(tabB)
+      await tabB.evaluate(async () => {
+        const spec = '/src/core/demoMode.ts'
+        const mod = (await import(/* @vite-ignore */ spec)) as {
+          leaveExamplesForAccount: () => void
+        }
+        mod.leaveExamplesForAccount()
+      })
+      await expect(tabB.getByTestId('sign-in-screen')).toBeVisible({ timeout: 45_000 })
+      // The person comes back to A: Playwright gives no page the focus of its own accord.
+      await tabA.evaluate(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await expect(tabA.getByTestId('sign-in-screen')).toBeVisible({ timeout: 45_000 })
     } finally {
       await ctx.close()
     }

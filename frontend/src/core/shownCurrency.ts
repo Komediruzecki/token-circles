@@ -12,9 +12,9 @@
  * Each tab keeps its own, as it keeps its own open profile (core/apiProfileScope.ts). It used to
  * follow the `storage` event, so a profile in forints opened in another tab turned this tab's euro
  * amounts into forints, and an account made here was filed in forints. localStorage keeps the last
- * one shown, for the first screen of the next start. A base currency changed in another tab for
- * the profile open here still arrives: through the profile list, as any other write does
- * (core/tabSync.ts, `entityVersion('profiles')`, App.tsx).
+ * one shown, for the first screen of a new tab, and sessionStorage this tab's, for a reload of it.
+ * A base currency changed in another tab for the profile open here still arrives: through the
+ * profile list, as any other write does (core/tabSync.ts, `entityVersion('profiles')`, App.tsx).
  */
 import { createSignal } from 'solid-js'
 import { onTabResetForTests } from './apiProfileScope'
@@ -23,16 +23,24 @@ import { normalizeCurrencyCode } from './currencies'
 import { getStorageMode } from './storage/storageFactory'
 
 const KEY = 'localCurrency'
+/** sessionStorage: this tab's own, for a reload of it. */
+const TAB_KEY = 'tc:tab-currency'
 
 const [changes, setChanges] = createSignal(0)
 
-/** This tab's own, once it has shown one; the last one shown in any tab until then. */
+/**
+ * This tab's own, once it has shown one. Until then the one it showed before a reload, or the last
+ * one shown in any tab.
+ */
 let shown: string | null = null
 
 function kept(): string {
   if (shown !== null) return shown
   try {
-    return normalizeCurrencyCode(localStorage.getItem(KEY), 'EUR')
+    return normalizeCurrencyCode(
+      sessionStorage.getItem(TAB_KEY) ?? localStorage.getItem(KEY),
+      'EUR'
+    )
   } catch {
     return 'EUR'
   }
@@ -49,18 +57,20 @@ export function showCurrency(code: string): void {
   const next = normalizeCurrencyCode(code, before)
   // This tab's from now on, the one it showed already included: another tab's is that tab's.
   shown = next
-  if (next === before) return
   try {
-    localStorage.setItem(KEY, next)
+    sessionStorage.setItem(TAB_KEY, next)
+    if (next !== before) localStorage.setItem(KEY, next)
   } catch {
     // This tab shows it all the same; the next start shows the one kept before.
   }
+  if (next === before) return
   setChanges((n) => n + 1)
 }
 
 // A test starts as a new tab does: from what localStorage keeps (src/test-setup.ts).
 onTabResetForTests(() => {
   shown = null
+  sessionStorage.removeItem(TAB_KEY)
 })
 
 /**

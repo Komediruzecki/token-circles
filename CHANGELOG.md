@@ -8,10 +8,6 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Fixed
-
-- **Each tab keeps the profile it shows.** Switching profiles in one tab used to make your other open tabs save to the new profile, and fill their lists with its rows and its currency, while they still named the old one. A new tab or a reload opens the profile you picked last.
-
 ### Added
 
 - **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
@@ -34,6 +30,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Each tab keeps the profile it shows.** Switching profiles in one tab used to make your other open tabs save to the new profile, while they still named the old one.
 - **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
 - **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%.
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.

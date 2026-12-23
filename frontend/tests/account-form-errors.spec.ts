@@ -13,6 +13,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
+import { tabInAnotherCurrency } from './form-errors-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -138,18 +139,6 @@ async function viaApp<T = unknown>(
 }
 
 /**
- * The profile's base currency, written down (local-first's demo has none until the first account
- * is saved, and then takes whatever that account asks for), and another one for this browser to
- * ask for.
- */
-async function anotherCurrency(page: Page): Promise<{ configured: string; asked: string }> {
-  const settings = await viaApp<{ currency?: string }>(page, 'GET', '/api/settings')
-  const configured = settings.currency || 'EUR'
-  await viaApp(page, 'PUT', '/api/settings', { currency: configured })
-  return { configured, asked: configured === 'USD' ? 'EUR' : 'USD' }
-}
-
-/**
  * Takes out of the Worker's database the accounts a case made, whether or not the case got that
  * far: the fixture account is shared by every spec and outlives a local run. Local-first keeps
  * everything in the test's own browser, which goes with it.
@@ -194,9 +183,8 @@ for (const mode of MODES) {
     test('a different base currency is said in the dialog, adding and editing', async ({
       page,
     }) => {
-      const { configured, asked } = await anotherCurrency(page)
-      // This browser asks for another currency than the profile's: the runtimes answer 409.
-      await page.evaluate((code) => localStorage.setItem('localCurrency', code), asked)
+      // This tab asks for another currency than the profile's: the runtimes answer 409.
+      const { configured } = await tabInAnotherCurrency(page, mode)
       const existing = (await page.getByTestId('account-name').first().textContent())?.trim() ?? ''
 
       await openAdd(page)

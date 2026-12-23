@@ -90,6 +90,7 @@ async function withLine(
     }
     await page.addInitScript((pid) => {
       localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
       localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
       localStorage.setItem('dashboard_focus', 'subscriptions')
     }, profile)

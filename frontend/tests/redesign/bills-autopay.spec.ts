@@ -69,6 +69,7 @@ async function transactionIds(
 async function signInTo(page: Page, profile: number): Promise<void> {
   await page.addInitScript((pid) => {
     localStorage.setItem('currentProfileId', String(pid))
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
   }, profile)
   await login(page)

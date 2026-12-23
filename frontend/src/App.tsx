@@ -143,6 +143,7 @@ import {
   tourSteps,
 } from './core/spotlightStore'
 import { getStorageMode } from './core/storage/storageFactory'
+import { startAgainWhenStorageMoved } from './core/storageMovedElsewhere'
 import { startTabSync, stopTabSync } from './core/tabSync'
 import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
@@ -580,8 +581,8 @@ export function App() {
     })
     setProfiles(unique)
 
-    // The profile this tab opens: at the start of a session the last choice made in any tab
-    // (localStorage keeps it), and from then on its own (core/apiProfileScope.ts). One that is not
+    // The profile this tab opens: at the start of a session the one it had before a reload, or the
+    // last choice made in any tab, and from then on its own (core/apiProfileScope.ts). One that is not
     // in the list, deleted or given a new id in another tab, or no longer shared, gives way to the
     // first, and the header names it: the tab heard of the change when this list came in, and its
     // writes were refused until then.
@@ -596,19 +597,15 @@ export function App() {
       if (autoSelect || wanted !== null) {
         const open = unique.find((p) => p.id === wanted)
         const activeProfile = open ?? unique[0]
-        if (autoSelect) {
-          // The start of a session opens the last choice, or the first profile in its place.
-          openProfile(activeProfile.id)
-          setCurrentProfile(activeProfile)
-        } else if (!open) {
-          // A move, no choice: the last choice in localStorage stays another tab's if it still
-          // names a profile that exists (core/apiProfileScope.ts keepProfilesIn).
+        if (autoSelect || !open) {
+          // A start or a move, no choice: the last choice in localStorage stays another tab's if it
+          // still names a profile that exists (core/apiProfileScope.ts keepProfilesIn).
           keepProfilesIn(
             unique.map((p) => p.id),
             { open: activeProfile.id }
           )
           setCurrentProfile(activeProfile)
-          moved = true
+          moved = !autoSelect
         }
       }
     }
@@ -694,7 +691,7 @@ export function App() {
       // one store path as value at another path can cause spurious reactivity that briefly
       // corrupts the profiles list).
       const active = profiles().find((p) => p.id === ids[0])
-      // This tab's, and the last choice for a new tab and a reload (core/apiProfileScope.ts).
+      // This tab's, also after a reload, and the last choice, for a new tab (core/apiProfileScope.ts).
       openProfile(ids[0], ids)
       setCurrentProfile(active ? { ...active } : null)
     } else {
@@ -1286,6 +1283,9 @@ export function App() {
   onCleanup(() => {
     window.removeEventListener('storage', handleSessionNamedElsewhere)
   })
+  // Another tab moved the app's data to the other storage: this one starts again there when the
+  // person comes back to it.
+  onCleanup(startAgainWhenStorageMoved())
   // Settings > Account > Sign out asks the same as the rail's Log out (core/signOutRequest.ts).
   const handleSignOutRequest = () => {
     void signOutAsked()

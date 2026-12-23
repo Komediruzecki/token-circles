@@ -187,6 +187,7 @@ for (const theme of ['light', 'dark'] as const) {
         localStorage.setItem('finance_storage_mode', 'self-hosted')
         localStorage.setItem('finance-theme', dark ? 'dark' : 'light')
         localStorage.setItem('currentProfileId', String(pid))
+        sessionStorage.removeItem('tc:tab-profile')
         localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
       },
       { pid: profile, dark: theme === 'dark' }

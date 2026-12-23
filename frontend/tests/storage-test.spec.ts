@@ -4,6 +4,7 @@ test.beforeEach(async ({ page }) => {
   // Add localStorage data before page loads
   await page.addInitScript(() => {
     localStorage.setItem('currentProfileId', '1')
+    sessionStorage.removeItem('tc:tab-profile')
     localStorage.setItem('darkMode', 'false')
   })
   await page.goto('#dashboard', { waitUntil: 'networkidle' })
