@@ -3,7 +3,7 @@
  * "1,150", "1 150", "1'150", "1.150,50" and "€1,150.50" all mean what they look like.
  *
  * 1. Spaces of every kind and apostrophes group thousands and are dropped. A currency sign, a unit
- *    or a percent sign at either end is dropped (core/typedNumber.ts SHAPE has the units). A minus is "-" or "−"; a plus changes nothing.
+ *    or a percent sign at either end is dropped (FRONT and BACK below). A minus is "-" or "−"; a plus changes nothing.
  * 2. With both "." and ",", the last one is the decimal mark and the other groups. One kind several
  *    times groups.
  * 3. One mark once, with exactly three digits after it and one to three before that don't start
@@ -23,27 +23,45 @@ import { toCents } from '../../../shared/money'
 
 export type NumberKind = 'amount' | 'quantity'
 
+/** A sign: a minus, either kind, or a plus. */
+const SIGN = /^[-−+]/
+/** A currency in front: its sign or its code ("€", "EUR"). */
+const FRONT = /^(?:\p{Sc}|[A-Z]{3})/u
 /**
- * A sign, a currency in front (a sign or a code: "€", "EUR"), a sign again, the digits, and what can
- * follow them: a currency, a percent, or one of the units the app's fields write ("km", "kWh", "l").
- * Other words are no part of a number: "about 900" is refused, not read as 900.
+ * What can follow the digits: a currency, a percent, or one of the units the app's fields write
+ * ("km", "kWh", "l"). Other words are no part of a number: "about 900" is refused, not read as 900.
  */
-const SHAPE =
-  /^([-−+]?)(?:\p{Sc}|[A-Z]{3})?([-−+]?)([\d.,]+)(?:\p{Sc}|[A-Z]{3}|%|‰|km|kWh|kW|l|cc|g|kn)?$/u
+const BACK = /(?:\p{Sc}|[A-Z]{3}|%|‰|km|kWh|kW|l|cc|g|kn)$/u
 
-/** "1.250.000" with `mark` "." : one to three digits that don't start with 0, then threes. */
-const grouped = (text: string, mark: '.' | ','): boolean =>
-  new RegExp(`^[1-9]\\d{0,2}(?:\\${mark}\\d{3})+$`).test(text)
+/** One to three digits that don't start with 0, then threes, grouped by "." or by ",". */
+const GROUPED = { '.': /^[1-9]\d{0,2}(?:\.\d{3})+$/, ',': /^[1-9]\d{0,2}(?:,\d{3})+$/ }
+const grouped = (text: string, mark: '.' | ','): boolean => GROUPED[mark].test(text)
 
 const count = (text: string, mark: string): number => text.split(mark).length - 1
 
+/** A sign, then a currency in front, a sign again, the digits and marks, and what follows them. */
+function shapeOf(text: string): { minus: boolean; body: string } | null {
+  let rest = text.replace(/[\s'’ʼ]/g, '')
+  const signs: string[] = []
+  const takeSign = () => {
+    if (SIGN.test(rest)) {
+      signs.push(rest[0]!)
+      rest = rest.slice(1)
+    }
+  }
+  takeSign()
+  rest = rest.replace(FRONT, '')
+  takeSign()
+  rest = rest.replace(BACK, '')
+  if (signs.length > 1 || !/^[\d.,]+$/.test(rest)) return null
+  return { minus: signs[0] === '-' || signs[0] === '−', body: rest }
+}
+
 /** The number in `text`, or null when it is empty or no number. */
 export function readNumber(text: string, kind: NumberKind): number | null {
-  const shape = SHAPE.exec(text.replace(/[\s'’ʼ]/g, ''))
+  const shape = shapeOf(text)
   if (!shape) return null
-  const [, before, after, body] = shape as unknown as [string, string, string, string]
-  if (before && after) return null
-  const minus = /[-−]/.test(before + after)
+  const { minus, body } = shape
   const dots = count(body, '.')
   const commas = count(body, ',')
   let whole: string
@@ -108,17 +126,12 @@ export function readTyped(text: string, kind: NumberKind): number | null | strin
 /** A number written out in full: no exponent, every decimal it has. */
 function plain(value: number): string {
   const text = String(value)
-  const exponent = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
-  if (!exponent) return text
-  const [, sign, lead, rest = '', power] = exponent as unknown as [
-    string,
-    string,
-    string,
-    string,
-    string,
-  ]
+  if (!text.includes('e')) return text
+  const [mantissa = '', power = '0'] = text.split('e')
+  const sign = mantissa.startsWith('-') ? '-' : ''
+  const [lead = '', rest = ''] = mantissa.replace('-', '').split('.')
   const digits = lead + rest
-  const point = 1 + Number(power)
+  const point = lead.length + Number(power)
   if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
   if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}`
   return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`

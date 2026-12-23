@@ -2,6 +2,8 @@
  * The one reader for typed numbers: how "1.150", "1,150", "1 150" and "1.150,50" come out in an
  * amount and in a quantity, what is refused, and the writers a form opens a stored value with.
  */
+/* eslint-disable sonarjs/no-floating-point-equality -- a typed decimal must read as exactly the
+   double its digits name ("1,15" is 1.15, not a float a hair off it), so these compare exactly. */
 import { describe, expect, it } from 'vitest'
 import {
   readAmount,
@@ -180,7 +182,7 @@ function amounts(seed: number, count: number): number[] {
     // Every size from cents to a billion, evenly by the number of digits.
     const digits = 1 + Math.floor(next() * 12)
     const cents = Math.floor(next() * 10 ** digits)
-    out.push((next() < 0.15 ? -cents : cents) / 100)
+    out.push((next() < 0.15 ? -cents : cents) / 100 || 0)
   }
   return out
 }
@@ -206,7 +208,7 @@ describe('any amount to the cent, written any of the ways people write one', () 
   it.each(WAYS)('reads back as itself, written the %s way', (_way, write) => {
     const wrong = values
       .map((value) => ({ value, text: write(value) }))
-      .filter(({ value, text }) => readAmount(text) !== value)
+      .filter(({ value, text }) => !Object.is(readAmount(text), value))
     expect(wrong).toEqual([])
   })
 })
