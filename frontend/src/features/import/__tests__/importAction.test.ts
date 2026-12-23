@@ -30,6 +30,20 @@ describe("the import's one action", () => {
     })
   })
 
+  it('counts the transactions the rows changed in the sheet update', () => {
+    expect(importAction({ ...ready, newRows: 3, changedRows: 2 }).label).toBe(
+      'Import 3 new rows, update 2'
+    )
+    expect(importAction({ ...ready, newRows: 0, changedRows: 1 })).toEqual({
+      label: 'Update 1 transaction',
+      disabled: false,
+    })
+    expect(importAction({ ...ready, newRows: 0, changedRows: 1204, otherChanges: true })).toEqual({
+      label: 'Update 1,204 transactions',
+      disabled: false,
+    })
+  })
+
   it('waits for the first count', () => {
     expect(importAction({ ...ready, newRows: null })).toEqual({
       label: 'Counting new rows',

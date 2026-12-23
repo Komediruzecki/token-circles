@@ -57,6 +57,7 @@ import { moneyAccounts } from '../../core/moneyAccounts'
 import { dayText } from '../../utils/dayText'
 import { saveFile } from '../../utils/saveFile'
 import { createCategoryReview, pickName } from '../categoryReview/review'
+import { changeText } from './changeText'
 import { factsOf, filingByRow, NO_CATEGORY, NO_FACTS } from './filingRows'
 import { importAction as importActionOf } from './importAction'
 import {
@@ -66,6 +67,7 @@ import {
 import { keptBalances, sentBalances } from './typedBalances'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { EditedPart } from '../../../../shared/editedRows'
 import type { FilingReason } from '../../../../shared/filing/decide'
 import type { RowFiling } from '../../../../shared/filing/planFiling'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
@@ -295,6 +297,10 @@ export interface ImportSummary {
    * card is where this is said.
    */
   mirrored?: string
+  /** Transactions it changed, their rows changed in the sheet (shared/editedRows.ts). */
+  edited?: number
+  /** What it said of the ones that keep what they say though their rows changed. */
+  keptEdits?: string[]
   /**
    * After a Sync, what the import said about rows that look like a transaction already here
    * (shared/lookAlikes.ts); '' when there were none, and after an import whose preview said it.
@@ -360,6 +366,50 @@ export interface JoinPairView {
   }
   /** Why the import files the line where it does, as a filed row says it in the review. */
   reason?: FilingReason
+}
+
+/** What a line of the sheet says about its payment, before a change or after it. */
+export interface EditedLineView {
+  date: string
+  description: string
+  amount: number
+  currency: string
+  account: string
+}
+
+/** A row changed in the sheet since an import brought it in (shared/editedRows.ts). */
+export interface RowEditView {
+  /** The row, by index into the rows the dry run was sent. */
+  row: number
+  source_id: number
+  changed: EditedPart
+  was: EditedLineView
+  line: EditedLineView
+  /** Its transaction takes the change; not when it keeps what it says, or says the same already. */
+  applies: boolean
+}
+
+/** The changed rows of a dry run's answer (shared/editedRows.ts editOutcome), read leniently. */
+export function rowEditsOf(data: unknown): RowEditView[] {
+  const edits = (data as { edits?: unknown } | null)?.edits
+  if (!Array.isArray(edits)) return []
+  return edits.filter(
+    (edit): edit is RowEditView =>
+      typeof edit?.row === 'number' &&
+      typeof edit?.source_id === 'number' &&
+      typeof edit?.changed === 'string' &&
+      typeof edit?.was?.date === 'string' &&
+      typeof edit?.line?.date === 'string' &&
+      typeof edit?.applies === 'boolean'
+  )
+}
+
+/** What an import said of transactions that kept what they say though their rows changed. */
+export function keptEditsAfterImport(issues: unknown): string[] {
+  const kept = new Set(['edit_checked', 'edit_kept', 'edit_transfer'])
+  return (Array.isArray(issues) ? (issues as ImportIssue[]) : [])
+    .filter((issue) => kept.has(issue?.kind))
+    .map((issue) => issue.message)
 }
 
 /** The pairs of a dry run's answer (shared/joinedLines.ts joinOutcome), read leniently. */
@@ -875,6 +925,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // every row names them (shared/joinedLines.ts). Each starts as Same payment when nothing speaks
   // against it, and the person's choice is kept by row and payment while the preview is read again.
   const [joinPairs, setJoinPairs] = createSignal<JoinPairView[]>([])
+  // The rows changed in the sheet since an import brought them in, each with the line it replaced
+  // (shared/editedRows.ts). An import names them for the rows it sends; unticked, one stays out.
+  const [rowEdits, setRowEdits] = createSignal<RowEditView[]>([])
+  const changedRows = createMemo(
+    () => new Map(rowEdits().flatMap((edit) => (edit.applies ? [[edit.row, edit]] : [])))
+  )
   const [joinChoices, setJoinChoices] = createSignal<ReadonlyMap<string, boolean>>(new Map())
   const pairKey = (pair: JoinPairView) => `${pair.row}:${pair.transaction_id}`
   const joinsAsOne = (pair: JoinPairView): boolean => joinChoices().get(pairKey(pair)) ?? pair.sure
@@ -936,6 +992,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // The rows sent would still be linked into transfers, book pending ones or wait at a balance
   // check, so an import with no new rows still changes something.
   const [sendOtherChanges, setSendOtherChanges] = createSignal(false)
+  // How many transactions they change, their rows changed in the sheet.
+  const [changedCount, setChangedCount] = createSignal(0)
   // Of those, the ones at a balance check: said before the import, as its count leaves them out.
   const [rowsThatWait, setRowsThatWait] = createSignal<RowsThatWait | null>(null)
   // A recount is on its way (debounced, or asked and not answered yet).
@@ -1383,6 +1441,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setPreviewIssues([])
     setLinkedRows([])
     setJoinPairs([])
+    setRowEdits([])
     setFiling(new Map())
     try {
       // `dry_run` in the body is what the server reads. The same flag in the URL is for the
@@ -1403,6 +1462,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           defaultCurrency: getLocalCurrency(),
           handling: importHandling(),
           source: importSource(),
+          // The preview sends every row, so a line it has none of is gone from the sheet.
+          edits: 'sure',
           dry_run: true,
         }),
       })
@@ -1453,6 +1514,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       )
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
       setJoinPairs(joinPairsOf(data))
+      setRowEdits(rowEditsOf(data))
       setPreviewHandling(readImportHandling(data?.handling))
       setFiling(filingByRow(data, (index) => index))
       setFilingFacts(factsOf(data))
@@ -1486,6 +1548,20 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const pick = review.byRow().get(index)
     if (pick) return pickName(pick, pickable()) || NO_CATEGORY
     return row.filed?.category.name ?? row.given ?? NO_CATEGORY
+  }
+
+  /** The column of the sheet each thing that can change stands in. */
+  const editedColumn: Record<EditedPart, string> = {
+    date: 'date',
+    amount: 'amount',
+    description: 'description',
+    account: 'means_of_payment',
+  }
+  /** What the app has where the row's cell in that column changed in the sheet; else null. */
+  const cellWas = (index: number, column: number): string | null => {
+    const edit = changedRows().get(index)
+    if (!edit || columnMapping()[editedColumn[edit.changed]] !== column) return null
+    return changeText(edit).was
   }
 
   const categoryKey = (type: string | null, name: string) => `${type}|${name.trim().toLowerCase()}`
@@ -2761,6 +2837,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       waiting: [...invalidRowSet()],
       'read-differently': rowsOf((issue) => issue.group === 'read_differently'),
       mirrored: rowsOf((issue) => issue.kind === 'mirrored_move'),
+      changed: [...changedRows().keys()],
       existing: existingDuplicateIndices(),
       duplicates: duplicateIndices(),
     }
@@ -2822,7 +2899,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
   /**
    * The rows a Sync would bring in now: it sends every row of the sheet, and the import skips a
-   * row only for a transaction there before it, one for one (round 4). Asked of the import's own
+   * row only for a transaction there before it, one for one (round 4), joins the ones that surely
+   * are a payment the person added, and changes the ones whose rows changed. Asked of the import's own
    * dry run, so the count is the dedupe Sync goes through on either runtime: a copy of another
    * row that an import left out comes in with the first Sync, and the count said it would not.
    * 0 when the dry run cannot say: the card then says only what Sync does.
@@ -2842,6 +2920,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           categoryTypes: types,
           defaultCurrency: getLocalCurrency(),
           source: importSource(),
+          joins: 'sure',
+          edits: 'sure',
           dry_run: true,
         }),
       })
@@ -2893,6 +2973,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             const at = position.get(pair.row)
             return at === undefined ? [] : [{ row: at, transaction_id: pair.transaction_id }]
           })
+    // The rows changed in the sheet, named the same way: with some rows left out, a line that is
+    // not among those sent may still be in the sheet. A Sync sends it whole.
+    const edits =
+      mode === 'all' && sent.length === allRows.length
+        ? 'sure'
+        : rowEdits().flatMap((edit) => {
+            const at = position.get(edit.row)
+            return at === undefined ? [] : [{ row: at, source_id: edit.source_id }]
+          })
     const identities = rowIdentities()
     const picks = review.byRow()
     return {
@@ -2921,6 +3010,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       handling: importHandling(),
       source: importSource(),
       joins,
+      edits,
       ...(picks.size > 0 ? { categoryChoices: sent.map((i) => picks.get(i) ?? null) } : {}),
       // The words, Move from Other and Ask me, written after the rows (shared/filing/teach.ts).
       ...(review.teachRequest() ? { remember: review.teachRequest() } : {}),
@@ -2937,6 +3027,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setNewRowIndices([])
     setNewRowCount(null)
     setNewRowsUnknown(false)
+    setChangedCount(0)
     setSendOtherChanges(false)
     setRowsThatWait(null)
     setCountingNewRows(false)
@@ -2959,6 +3050,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const { sent } = rowsToSend('selected')
     let indices: number[] = []
     let others = false
+    let changed = 0
     let unknown = false
     let waits: RowsThatWait | null = null
     if (sent.length > 0) {
@@ -2988,6 +3080,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         // A row that joins a payment the person added is a change too: its line is kept.
         const joined = Array.isArray(data?.joined_indices) ? data.joined_indices.length : 0
         others = linked + booked + joined + (waiting?.total ?? 0) > 0
+        changed = Array.isArray(data?.edited_indices) ? data.edited_indices.length : 0
       } catch {
         if (asked !== newRowsAsked) return
         unknown = true
@@ -2999,6 +3092,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setNewRowIndices(indices)
     setNewRowCount(unknown ? null : indices.length)
     setNewRowsUnknown(unknown)
+    setChangedCount(changed)
     setSendOtherChanges(others)
     setRowsThatWait(waits)
     setCountingNewRows(false)
@@ -3008,6 +3102,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const importAction = () =>
     importActionOf({
       newRows: newRowCount(),
+      changedRows: changedCount(),
       countFailed: newRowsUnknown(),
       otherChanges: sendOtherChanges(),
       // The preview being asked again (Recalculate, a finding's action) is a recount too.
@@ -3109,9 +3204,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const joinedCount: number = Array.isArray(data.joined_indices)
         ? data.joined_indices.length
         : 0
+      // Transactions whose rows changed in the sheet: updated, none of them new.
+      const editedCount: number = Array.isArray(data.edited_indices)
+        ? data.edited_indices.length
+        : 0
       let text: string
-      if (joinedCount > 0) {
-        const parts = [`${importedCount} added`, `${joinedCount} joined`]
+      if (joinedCount > 0 || editedCount > 0) {
+        const parts: string[] = []
+        if (importedCount > 0 || joinedCount > 0) parts.push(`${importedCount} added`)
+        if (editedCount > 0) parts.push(`${editedCount} updated`)
+        if (joinedCount > 0) parts.push(`${joinedCount} joined`)
         if (alreadyExisted > 0) parts.push(`${alreadyExisted} already here`)
         if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
         if (linkedCount > 0) {
@@ -3184,6 +3286,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             skipped_rows: skippedRowsForLog(data.skipped_items, sent),
             rows_linked: linkedCount,
             rows_joined: joinedCount,
+            rows_edited: editedCount,
             transfers_to_check: toCheck,
             rows_without_category: withoutCategory,
             issues: issueMessagesForLog(data.issues),
@@ -3247,6 +3350,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         joined: joinedCount,
+        edited: editedCount,
+        keptEdits: keptEditsAfterImport(data.issues),
         lookAlike: mode === 'all' ? lookAlikesAfterImport(data.issues) : '',
         toCheck,
         withoutCategory,
@@ -3379,6 +3484,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     rowsThatWait,
     lookAlike,
     joinPairs,
+    changedRows,
+    cellWas,
     joinsAsOne,
     joinAsOne,
     joinAllAsOne,

@@ -144,6 +144,57 @@ All notable changes to Token Circles are documented here. The format is based on
   which knew only the id on screen, took the first of the list: it takes the one the restore opened
   (`src/__tests__/restoredProfileStaysOpen.test.tsx`).
 
+### A row changed in the sheet changes its transaction (`shared/editedRows.ts`)
+
+- **Why.** An import knows a row by its line, or by its date, words, account and amount. A date put
+  right in the sheet gave the next import a line it had never seen, so the payment came in a second
+  time beside the first, and only a balance check, where there was one, held it back.
+- **Which row is which line.** A row nothing was recognised as is a stored line, changed, when the
+  sheet no longer has that line and one thing differs between the two: the date (at most 5 days,
+  `EDIT_DAYS`), the amount, the words or the account. Type, Category, currency and sign must be
+  equal. Pairs go one for one: the row in the line's own place first, then by part and by the
+  nearest. That the line is gone, and not just left out of this read (another tab, last month's in a
+  sheet that starts over), is read from its company: the read that brought it in must be of this
+  sheet (`source_ref`, else its `import_id`), have lines here from its day or before, and at least
+  as many as are missing without a row to explain them, in the whole read and in the line's account.
+- **A place already taken.** A row deleted in the app, skipped at a check or still waiting there may
+  have taken a line's place before: its transaction is the line's. `editedRows` pairs those first
+  (`settled`), so a further row like it is a new payment and moves nothing.
+- **What an edit writes** (`importPlan.ts` step 4a, `PlannedRowEdit`). The source always takes the
+  row's cells, so the same change is not found again. The transaction takes the one thing that
+  changed, and only while it still says what the line said. It stays as it is, and the person is
+  told, when it was changed in the app too (`edit_kept`), when the change would move a balance check
+  as the same edit in the app would (`edit_checked`, `checkChangeRefusal`), and when two rows or
+  another profile's half record it (`edit_transfer`). A line joined to a row the person added gives
+  it no date or words, but the amount and the account follow. A rate given by hand stays, with
+  `amount_local` scaled. Edited transactions take no part in linking, joining or the look-alikes of
+  that import, which read them as they will be (`storedNow`).
+- **A cent.** A row within a cent of its line has always been known as that line, so 3.40 put right
+  to 3.41 was dropped without a word. It is an edit now, and a line goes to the row with its own
+  amount before one a cent apart: two of a day, a cent apart, could swap when their order in the
+  sheet did, and one of them went missing.
+- **Who decides.** `edits` on `POST /api/import/execute`: `"sure"` takes every pair (the daily sync,
+  the page's Sync and its import of every row), a list of `{ row, source_id }` from a dry run takes
+  those that still hold, absent takes none and the row comes in as before. Only sheets
+  (`source.kind` `sheet`): a file can be any part of a ledger. Every answer carries `edited`,
+  `edited_indices` and `edits` (each with `changed`, `was`, `line`, `kept`, `applies`), and an issue
+  per kind.
+- **Writes.** One guarded group an edit on the Worker (`storedGroups`, `shared/rowGuard.ts`), and the
+  same check inside local-first's one write: a transaction changed on another device since the plan
+  read it answers 409 and nothing of the import lands. Balances follow through the triggers and
+  `datedBalanceDeltas`. The source keeps its import, so Delete import takes the row as before; it
+  does not give the old date back, and its question says so.
+- **The page.** The list "Changed in your sheet" (`RowEdits.tsx`) with each change ("Bakery 3.40 EUR →
+  4.30 EUR", "Cinema 5 Oct → 4 Oct"), a filter and a figure "Changed", "was 5 Oct" under the cell, and
+  a button that says what it does ("Import 1 new row, update 2"). The result reads "1 added, 2
+  updated, 3 already here."; Recent Imports counts `rows_edited`; the daily sync logs a session when
+  one was taken or kept.
+- **Tests.** `editedRows.test.ts` (the pairing, 22), `editedRowsRandom.test.ts` (120 invented sheets
+  with random corrections, rows taken out and put in: every row of the sheet has its own transaction,
+  and a second read has nothing to do), 11 shared scenarios (`shared/contract/scenarios/editedRows.ts`,
+  both runtimes), `rowEdits.test.tsx`, `import-sync.test.ts` and `tests/import-changed-rows.spec.ts` at
+  390 and 1280 px.
+
 ### A bank line joins the payment the person added (`shared/joinedLines.ts`)
 
 - **What joins.** The look-alikes (`shared/lookAlikes.ts`, unchanged rule: same account, direction,

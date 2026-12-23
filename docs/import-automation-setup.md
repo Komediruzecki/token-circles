@@ -23,6 +23,9 @@ Zero setup, no credentials — it reuses a saved source.
    amount, at most 5 days apart, nothing in the person's categories speaking against it) joins
    that payment instead of coming in twice (`joins: "sure"`, shared/joinedLines.ts), and one that
    may be another payment comes in as its own row. The session's details count both.
+   A row put right in the sheet (its date by at most 5 days, its amount, words or account) changes
+   the transaction it became (`edits: "sure"`, shared/editedRows.ts). When that was changed in the
+   app too, or a balance check covers the days, it stays as it is and the session says so.
 
 Required columns must still resolve (date + amount); if the sheet owner renames/removes them, that
 source is skipped for the day (a manual **Fetch & preview** will surface the mismatch).

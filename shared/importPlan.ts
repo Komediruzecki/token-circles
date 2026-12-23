@@ -95,6 +95,8 @@ import {
 } from './joinedLines';
 import { nameReader } from './filing/words';
 import { otherAccounts } from './otherAccount';
+import { changedPart, editedRows, readEditsRequest } from './editedRows';
+import type { EditedPair, EditedPart, SettledRow, StoredLine, UnknownRow } from './editedRows';
 import { transactionInvariantError } from './transactionInvariant';
 import { accountNamesBank } from './bankImport/accountResolver';
 import {
@@ -139,7 +141,7 @@ import {
   storedSourceState,
   TOMBSTONE_CLEARED,
 } from './transactionSources';
-import { checkOfEffect, rowEffects } from './balanceAnchors';
+import { checkChangeRefusal, checkOfEffect, rowEffects } from './balanceAnchors';
 import {
   extractLoanPersonName,
   inferLoanRole,
@@ -190,6 +192,8 @@ export interface ExistingImportTransaction {
   date: unknown;
   description: unknown;
   amount: unknown;
+  /** In the profile's own currency, where it differs: what a balance check counts. */
+  amount_local?: unknown;
   type: unknown;
   currency: unknown;
   account_id: number | null | undefined;
@@ -241,6 +245,9 @@ export interface ExistingImportSource {
   raw_type?: unknown;
   raw_category?: unknown;
   raw_counterparty?: unknown;
+  /** The import that brought it in, and the row's place among those it sent, from 1. */
+  import_id?: unknown;
+  row_number?: unknown;
 }
 
 /** A stored decision or open item for a pair of rows (`transfer_reviews`), as linking reads it. */
@@ -416,6 +423,13 @@ export interface ImportPlanOptions {
    * still holds; `sure` for every pair nothing speaks against; absent, none.
    */
   joins?: unknown;
+  /**
+   * Which rows changed in the sheet since an import brought them in change the transaction that is
+   * there instead of coming in again (shared/editedRows.ts readEditsRequest): `sure` for every one
+   * the rows show, from a caller that sends the sheet whole; the pairs named by row and source id,
+   * while each still holds; absent, none.
+   */
+  edits?: unknown;
 }
 
 /**
@@ -793,6 +807,10 @@ export type ImportIssueKind =
   | 'look_alike'
   | 'joined'
   | 'join_lost'
+  | 'row_edited'
+  | 'edit_checked'
+  | 'edit_kept'
+  | 'edit_transfer'
   | 'other_account'
   | 'sub_account_move'
   | 'sub_account_held'
@@ -903,6 +921,52 @@ export interface PlannedCheckedRow {
   choice: CategoryChoice | null;
 }
 
+/** What a line of a sheet says, as a preview shows the line before and after a change. */
+export interface EditedLine {
+  date: string;
+  description: string;
+  amount: number;
+  currency: string;
+  account: string;
+}
+
+/** The columns an edited row can change in its transaction. */
+export interface RowEditChange {
+  date?: string;
+  description?: string;
+  amount?: number;
+  amount_local?: number;
+  exchange_rate?: number;
+  account_id?: number;
+  means_of_payment?: string | null;
+}
+
+/** Why a transaction keeps what it says though its row changed in the sheet. */
+export type EditKept =
+  /** A balance check covers its day, and the change would move the check. */
+  | 'check'
+  /** It says something else by now: the person changed it here. */
+  | 'here'
+  /** It is a transfer another row or another profile records as well. */
+  | 'transfer';
+
+/** A row changed in the sheet since an import brought it in (shared/editedRows.ts). */
+export interface PlannedRowEdit {
+  index: number;
+  sourceId: number;
+  transactionId: number;
+  /** The one thing that changed. */
+  changed: EditedPart;
+  was: EditedLine;
+  line: EditedLine;
+  /** The row's own cells, which its source takes in place of the line it replaced. */
+  source: PlannedSource;
+  /** What the transaction takes. Null when it keeps what it says. */
+  change: RowEditChange | null;
+  /** Why it keeps it; null when it takes the change, or says the same already. */
+  kept: EditKept | null;
+}
+
 /** A row that joins a transaction already here (shared/joinedLines.ts): not inserted. */
 export interface PlannedJoin {
   index: number;
@@ -996,6 +1060,11 @@ export interface ImportPlan {
   reviews: PlannedReview[];
   /** Sources the rows change instead of adding rows: pending rows that booked, reverted ones. */
   sourceUpdates: PlannedSourceUpdate[];
+  /**
+   * Rows changed in the sheet since an import brought them in: each is the transaction it became.
+   * One whose transaction keeps what it says is counted in `duplicates` too.
+   */
+  edits: PlannedRowEdit[];
   /** Rows that join a transaction the person added: each becomes one of its sources. */
   joins: PlannedJoin[];
   /** Every row that looks like a transaction here, with the one it looks like. */
@@ -1042,6 +1111,9 @@ const excludedFlag = (flag: unknown): boolean => flag === true || flag === 1 || 
 
 /** The worker's and the browser's normalizeCurrencyCode, which are the same function. */
 const currencyOf = sourceCurrencyOf;
+
+/** Two amounts, the same to the cent. */
+const sameCents = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
 
 const LEADING_DATE = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/;
 
@@ -1167,6 +1239,14 @@ export function importIssueMessage(
         : `${n} joined ${one ? 'a payment' : 'payments'} you added${names.length > 0 ? ` (${list})` : ''}.`;
     case 'join_lost':
       return `${n} ${preview ? (one ? 'comes' : 'come') : 'came'} in as ${its} own: the ${one ? 'payment it was' : 'payments they were'} to join changed or ${one ? 'is' : 'are'} gone.`;
+    case 'row_edited':
+      return `${n} changed in your sheet since ${one ? 'it was' : 'they were'} imported${names.length > 0 ? ` (${list})` : ''}: ${one ? 'its transaction' : 'their transactions'} ${preview ? (one ? 'takes' : 'take') : 'took'} the change.`;
+    case 'edit_checked':
+      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''} on days a balance check covers, so ${one ? 'its transaction stays' : 'their transactions stay'} as ${one ? 'it is' : 'they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
+    case 'edit_kept':
+      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''}, and ${one ? 'its transaction' : 'their transactions'} here changed too: ${one ? 'it stays as it is' : 'they stay as they are'}.`;
+    case 'edit_transfer':
+      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''}, and ${one ? 'is one side of a transfer, which stays as it is' : 'are sides of transfers, which stay as they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
     case 'other_account': {
       const [other, picked] = names;
       const what = `${rows} of the ${of} rows in a statement for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If it belongs to ${other},`;
@@ -1235,6 +1315,13 @@ export function importIssueMessage(
   }
 }
 
+/** What the person is told of a transaction that keeps what it says though its row changed. */
+const KEPT_NOTE: Record<EditKept, ImportIssueKind> = {
+  check: 'edit_checked',
+  here: 'edit_kept',
+  transfer: 'edit_transfer',
+};
+
 const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   expense_in_income_category: 'notes',
   expense_into_account: 'read_differently',
@@ -1253,6 +1340,10 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   look_alike: 'notes',
   joined: 'notes',
   join_lost: 'notes',
+  row_edited: 'notes',
+  edit_checked: 'notes',
+  edit_kept: 'notes',
+  edit_transfer: 'notes',
   other_account: 'notes',
   sub_account_move: 'read_differently',
   sub_account_held: 'read_differently',
@@ -1316,6 +1407,7 @@ interface Entry {
 /** A stored source, as duplicate matching reads it. */
 interface SourceEntry {
   id: number;
+  stored: ExistingImportSource;
   /** The transaction it names; null once deleted. */
   transactionId: number | null;
   /** That transaction, while it is in the app. */
@@ -1918,8 +2010,9 @@ export function planImport(
   // Sources first. A row's external id finds a source of the same connection; then its raw
   // fingerprint and occurrence find a source with the same, exactly; then its key finds any source
   // of the profile, active or deleted. In the key match every row tries a source whose
-  // transaction reads as the row does before any row takes one that reads differently, so a loose
-  // match never takes a source another row matches exactly. A booked or reverted row that matches
+  // transaction reads as the row does before any row takes one that reads differently, and one with
+  // its own amount before one a cent apart, so a loose match never takes a source another row
+  // matches exactly. A booked or reverted row that matches
   // no source tries the profile's pending sources last. Neither of those two takes a source whose
   // line is the row's own: only the raw match pairs those (sameLine).
   const transactionById = new Map<number, ExistingImportTransaction>();
@@ -1936,6 +2029,9 @@ export function planImport(
   const byRaw = new Map<string, SourceEntry[]>();
   const byKey = new Map<string, SourceEntry[]>();
   const pendingSources: SourceEntry[] = [];
+  const entries: SourceEntry[] = [];
+  /** How many lines of its own each transaction has. */
+  const linesOf = new Map<number, number>();
   // A line joined to a row the person added is no source of the row itself: the row is still
   // matched as it reads now, as before the line joined it (shared/joinedLines.ts).
   const joinedSources = joinedSourceIds(catalog.reviews ?? []);
@@ -1944,9 +2040,13 @@ export function planImport(
       source.status !== 'deleted' && typeof source.transaction_id === 'number'
         ? source.transaction_id
         : null;
-    if (transactionId !== null && !joinedSources.has(source.id)) sourced.add(transactionId);
+    if (transactionId !== null && !joinedSources.has(source.id)) {
+      sourced.add(transactionId);
+      linesOf.set(transactionId, (linesOf.get(transactionId) ?? 0) + 1);
+    }
     const entry: SourceEntry = {
       id: source.id,
+      stored: source,
       transactionId,
       transaction: transactionId === null ? null : (transactionById.get(transactionId) ?? null),
       deleted: source.status === 'deleted',
@@ -1978,6 +2078,7 @@ export function planImport(
       bucketPush(byRaw, `${entry.fingerprint}\x00${entry.occurrence}`, entry);
     }
     bucketPush(byKey, entry.key, entry);
+    entries.push(entry);
     if (entry.state === 'pending') pendingSources.push(entry);
   }
   const rowKey = (row: ResolvedRow, meansOfPayment: string) =>
@@ -2043,7 +2144,12 @@ export function planImport(
       matched.set(row.index, entry);
     }
   }
-  for (const exact of [true, false]) {
+  for (const [toTheCent, exact] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ]) {
     for (const row of resolved) {
       if (!open(row)) continue;
       // A source stored with no Means of Payment matches a row that has one, as before sources.
@@ -2056,7 +2162,9 @@ export function planImport(
             (e) =>
               !e.used &&
               !sameLine(e, row) &&
-              sourceAmountsMatch(e.amount, row.amount) &&
+              (toTheCent
+                ? sameCents(e.amount, row.amount)
+                : sourceAmountsMatch(e.amount, row.amount)) &&
               idsAgree(e, row) &&
               (!exact || readsAsStored(e, row))
           );
@@ -2269,7 +2377,230 @@ export function planImport(
       survivors.push(row);
     }
   }
+
+  // 4a. Rows changed in the sheet since an import brought them in (shared/editedRows.ts). The line
+  // each replaced takes its cells, and its transaction the one thing that changed, while it still
+  // says what the line said. A change that would move a balance check, as the same edit in the app
+  // would, stays out of the transaction, and so does one of a transfer that another row or another
+  // profile records as well: the person is told. None of these rows comes in.
+  const editing = new Set<number>();
+  const editOf = (
+    row: ResolvedRow,
+    entry: SourceEntry,
+    id: number,
+    stored: ExistingImportTransaction,
+    changed: EditedPart
+  ): Pick<PlannedRowEdit, 'change' | 'kept'> => {
+    const unchanged = { change: null, kept: null };
+    // A line joined to a row the person added never gave it its day, nor its words.
+    const joinedLine = joinedSources.has(entry.id);
+    let change: RowEditChange;
+    let asLine: boolean;
+    if (changed === 'date') {
+      const date = readImportDate(stored.date) || text(stored.date);
+      if (joinedLine || date === row.date) return unchanged;
+      change = { date: row.date };
+      asLine = date === entry.date && text(stored.transfer_date) === '';
+    } else if (changed === 'description') {
+      if (joinedLine || keyOf(stored.description) === keyOf(row.description)) return unchanged;
+      change = { description: row.description };
+      asLine = keyOf(stored.description) === entry.description;
+    } else if (changed === 'amount') {
+      const amount = Math.abs(Number(stored.amount));
+      if (sameCents(amount, row.amount)) return unchanged;
+      // A rate the person gave it here stays: the row names no amount in the profile's currency.
+      const local =
+        typeof stored.amount_local === 'number' ? Math.abs(stored.amount_local) : amount;
+      const theirRate = !sameCents(local, amount) && row.amountLocal === row.amount;
+      change = theirRate
+        ? {
+            amount: row.amount,
+            amount_local: Math.round((row.amount * local * 100) / amount) / 100,
+          }
+        : { amount: row.amount, amount_local: row.amountLocal, exchange_rate: row.exchangeRate };
+      asLine =
+        sameCents(amount, entry.amount) &&
+        currencyOf(stored.currency, defaultCurrency) === row.currency;
+    } else {
+      const accountId = stored.account_id ?? null;
+      if (accountId === row.accountId) return unchanged;
+      change = {
+        account_id: row.accountId as number,
+        means_of_payment: text(row.row.means_of_payment) || null,
+      };
+      asLine = accountId !== null && accountId === (idByKey.get(entry.mop) ?? null);
+    }
+    // Two rows made it, or its other half is another profile's; or a further line of it changed.
+    if ((linesOf.get(id) ?? 0) > 1 || text(stored.transfer_group_id) || editing.has(id)) {
+      return { change: null, kept: 'transfer' };
+    }
+    if (!asLine) return { change: null, kept: 'here' };
+    const reads = (now: ExistingImportTransaction) =>
+      rowEffects({
+        type: text(now.type),
+        amount: Number(now.amount),
+        amount_local: typeof now.amount_local === 'number' ? now.amount_local : null,
+        account_id: now.account_id ?? null,
+        transfer_account_id: now.transfer_account_id ?? null,
+        date: readImportDate(now.date) || text(now.date),
+        transfer_date: text(now.transfer_date) || null,
+      });
+    const moves =
+      options.checks &&
+      checkChangeRefusal(options.checks, reads(stored), reads({ ...stored, ...change }), false);
+    if (moves) return { change: null, kept: 'check' };
+    editing.add(id);
+    return { change, kept: null };
+  };
+  const edits: PlannedRowEdit[] = [];
+  const wantedEdits = readEditsRequest(options.edits);
+  if (wantedEdits !== null && connection.kind === 'sheet') {
+    const takes = (
+      row: ResolvedRow,
+      entry: SourceEntry,
+      changed: EditedPart
+    ): PlannedRowEdit | null => {
+      const { transactionId, transaction } = entry;
+      if (transactionId === null || transaction === null) return null;
+      const edit: PlannedRowEdit = {
+        index: row.index,
+        sourceId: entry.id,
+        transactionId,
+        changed,
+        was: {
+          date: entry.date,
+          description: text(entry.stored.raw_description).trim(),
+          amount: entry.amount,
+          currency: entry.currency,
+          account: text(entry.stored.raw_account).trim(),
+        },
+        line: {
+          date: row.date,
+          description: row.description,
+          amount: row.amount,
+          currency: row.currency,
+          account: text(row.row.means_of_payment).trim(),
+        },
+        source: sourceFor(row),
+        ...editOf(row, entry, transactionId, transaction, changed),
+      };
+      edits.push(edit);
+      return edit;
+    };
+    // A row a cent from its line is known as that line: the cent is a change like any other.
+    const known = new Set(duplicates);
+    for (const row of resolved) {
+      const entry = matched.get(row.index);
+      if (!entry || !known.has(row.index) || entry.held || entry.stored.kind !== 'sheet') continue;
+      if (sameCents(entry.amount, row.amount)) continue;
+      const named =
+        wantedEdits === 'sure' ||
+        wantedEdits.some(({ index, sourceId }) => index === row.index && sourceId === entry.id);
+      if (named && takes(row, entry, 'amount')?.change) known.delete(row.index);
+    }
+    duplicates.splice(0, duplicates.length, ...known);
+
+    const accountIds = new Set<number | null>(catalog.accounts.map(({ id }) => id));
+    const rowByIndex = new Map(survivors.map((row) => [row.index, row]));
+    const cellsOf = (row: ResolvedRow): UnknownRow => ({
+      index: row.index,
+      place: row.index + 1,
+      date: row.date,
+      description: keyOf(row.description),
+      currency: row.currency,
+      amount: row.amountRaw,
+      account: row.mop,
+      type: keyOf(row.row.type),
+      category: keyOf(row.row.category),
+      move: row.type === 'transfer',
+    });
+    const unknown = survivors.map(cellsOf);
+    const settled = resolved.flatMap((row): SettledRow[] => {
+      const entry = matched.get(row.index);
+      return entry && (entry.deleted || entry.held)
+        ? [{ ...cellsOf(row), id: entry.id, read: text(entry.stored.import_id) }]
+        : [];
+    });
+    const lineOfEntry = new Map<number, SourceEntry>();
+    const lines = entries.flatMap((entry): StoredLine[] => {
+      const { kind, source_ref, import_id, row_number, raw_amount, raw_type, raw_category } =
+        entry.stored;
+      const live =
+        entry.transaction !== null &&
+        !entry.held &&
+        entry.state !== 'pending' &&
+        entry.state !== 'reverted';
+      if (kind !== 'sheet' || (!entry.used && !live)) return [];
+      const group = text(source_ref) ? `sheet:${text(source_ref)}` : text(import_id);
+      if (group === '') return [];
+      lineOfEntry.set(entry.id, entry);
+      return [
+        {
+          id: entry.id,
+          group,
+          read: text(import_id),
+          place: typeof row_number === 'number' ? row_number : null,
+          seen: entry.used,
+          date: entry.date,
+          description: entry.description,
+          currency: entry.currency,
+          amount: Number(raw_amount),
+          account: entry.mop,
+          type: keyOf(raw_type),
+          category: keyOf(raw_category),
+          move: text(entry.transaction?.type) === 'transfer',
+        },
+      ];
+    });
+    const lineById = new Map(lines.map((line) => [line.id, line]));
+    const unknownByIndex = new Map(unknown.map((row) => [row.index, row]));
+    const pairs =
+      wantedEdits === 'sure'
+        ? editedRows(lines, unknown, settled)
+        : wantedEdits.flatMap(({ index, sourceId }): EditedPair[] => {
+            const line = lineById.get(sourceId);
+            const row = unknownByIndex.get(index);
+            const changed = line && !line.seen && row ? changedPart(line, row) : null;
+            return changed ? [{ id: sourceId, index, changed }] : [];
+          });
+    for (const { id, index, changed } of pairs) {
+      const row = rowByIndex.get(index);
+      const entry = lineOfEntry.get(id);
+      if (!row || !entry || entry.used || !idsAgree(entry, row)) continue;
+      // The row names no account, or one the import would make: nothing to move the payment to.
+      if (changed === 'account' && !accountIds.has(row.accountId)) continue;
+      const edit = takes(row, entry, changed);
+      if (!edit) continue;
+      rowByIndex.delete(index);
+      entry.used = true;
+      matched.set(index, entry);
+      if (edit.change === null) duplicates.push(index);
+    }
+    const left = survivors.filter((row) => rowByIndex.has(row.index));
+    survivors.splice(0, survivors.length, ...left);
+  }
   duplicates.sort((a, b) => a - b);
+  // From here on the changed transactions read as they will. None of the edited ones takes part in
+  // linking: the write of an edit and one that links its transaction would each find the row
+  // changed by the other.
+  const editedHere = new Set(edits.map(({ transactionId }) => transactionId));
+  const changedHere = new Map(
+    edits.flatMap(({ transactionId, change }) => (change ? [[transactionId, change]] : []))
+  );
+  const storedNow =
+    changedHere.size === 0
+      ? catalog.transactions
+      : catalog.transactions.map((stored) => {
+          const change = changedHere.get(stored.id ?? NaN);
+          return change ? { ...stored, ...change } : stored;
+        });
+  if (changedHere.size > 0) {
+    const byId = new Map(storedNow.map((stored) => [stored.id, stored]));
+    for (const { index, transactionId } of edits) {
+      const entry = matched.get(index);
+      if (entry) entry.transaction = byId.get(transactionId) ?? entry.transaction;
+    }
+  }
 
   // Rows that look like a transaction already here, added in the app or listed by another kind of
   // source in other words (shared/lookAlikes.ts): each may join it (step 4d), or come in and be
@@ -2301,19 +2632,17 @@ export function planImport(
       bucketPush(sourcesOf, source.transaction_id, source);
     }
   }
-  const storedLedger: StoredLedgerRow<ExistingImportTransaction>[] = catalog.transactions.flatMap(
-    (stored) => {
-      const sources = sourcesOf.get(stored.id ?? NaN) ?? [];
-      // Imported, by a runtime that has no source for it: where it came from is not known.
-      if (stored.imported && sources.length === 0) return [];
-      return {
-        ...ledgerRowOfStored(stored),
-        item: stored,
-        sources,
-        recognised: recognisedAs.get(stored) ?? [],
-      };
-    }
-  );
+  const storedLedger: StoredLedgerRow<ExistingImportTransaction>[] = storedNow.flatMap((stored) => {
+    const sources = sourcesOf.get(stored.id ?? NaN) ?? [];
+    // Imported, by a runtime that has no source for it: where it came from is not known.
+    if (stored.imported && sources.length === 0) return [];
+    return {
+      ...ledgerRowOfStored(stored),
+      item: stored,
+      sources,
+      recognised: recognisedAs.get(stored) ?? [],
+    };
+  });
   // A held sub-account row is one leg of a move, never a payment someone added.
   const lookAlikeRows = survivors.filter((row) => !row.held);
   const lookAlikeFound = lookAlikeCandidates(
@@ -2415,7 +2744,7 @@ export function planImport(
   // person's pick on the preview, what their earlier rows or a proven keyword say, or none. Here,
   // after the duplicates are out, so a row already in the app keeps what it has.
   const spentUnder = new Set<unknown>();
-  for (const { type, category_id: id } of catalog.transactions) {
+  for (const { type, category_id: id } of storedNow) {
     if (type === 'expense') spentUnder.add(id);
   }
   const categories = catalog.categories.map((category) => ({
@@ -2450,7 +2779,7 @@ export function planImport(
         account: accountNames.get(row.accountId) ?? row.mopRaw,
         categoryName: row.categoryName,
       })),
-    stored: catalog.transactions,
+    stored: storedNow,
     categories,
     rules: options.categoryRules ?? [],
     guesses: options.categoryGuesses ?? null,
@@ -2677,7 +3006,7 @@ export function planImport(
     };
   };
   const storedById = new Map<number, ExistingImportTransaction>();
-  for (const stored of catalog.transactions) {
+  for (const stored of storedNow) {
     if (typeof stored.id === 'number') storedById.set(stored.id, stored);
   }
   const asked = Array.isArray(joinRequest) ? joinRequest : [];
@@ -2775,8 +3104,8 @@ export function planImport(
     const windowDays = linkSettings.reviewWindowDays;
     const incomingDays = candidates.map((candidate) => dayNumber(candidate.date));
     const storedSet = storedLinkCandidates({
-      transactions: catalog.transactions.filter(
-        (stored) => typeof stored.id !== 'number' || !joinedRows.has(stored.id)
+      transactions: storedNow.filter(
+        ({ id }) => typeof id !== 'number' || !(joinedRows.has(id) || editedHere.has(id))
       ),
       sources: catalog.sources ?? [],
       categories: catalog.categories,
@@ -3137,7 +3466,7 @@ export function planImport(
     explicitRole: LoanRole | null;
   };
   const storedLoanTimeline = new Map<string, LoanTimelineEntry[]>();
-  for (const stored of catalog.transactions) {
+  for (const stored of storedNow) {
     if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
     if (typeof stored.person_id !== 'number') continue;
     if (typeof stored.category_id !== 'number') continue;
@@ -3309,7 +3638,7 @@ export function planImport(
           date: row.date,
           here: !notHere.has(row.index),
         })),
-        catalog.transactions.map(ledgerRowOfStored)
+        storedNow.map(ledgerRowOfStored)
       ).map((found) => ({ ...found, rows: found.rows.map((at) => resolved[at]!.index) }))
     : [];
 
@@ -3338,6 +3667,10 @@ export function planImport(
     note('joined', index, text(storedById.get(transactionId)?.description).trim());
   }
   for (const { index } of joinLost) note('join_lost', index, '');
+  for (const { index, line, change, kept } of edits) {
+    if (change) note('row_edited', index, line.description);
+    else if (kept) note(KEPT_NOTE[kept], index, line.description);
+  }
   const issues: ImportIssue[] = [];
   // First, a statement whose rows are in another account: everything below is about its rows.
   for (const { picked, other, rows: indices, of } of elsewhere) {
@@ -3543,6 +3876,7 @@ export function planImport(
     links,
     reviews,
     sourceUpdates,
+    edits,
     joins,
     joinPairs,
     joinLost,

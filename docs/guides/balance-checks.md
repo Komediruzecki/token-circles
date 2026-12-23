@@ -70,6 +70,10 @@ A waiting row is not a transaction yet: it moves no balance and shows up nowhere
 the same file again finds it waiting and doesn't hold it twice. Undoing its import, Delete all
 transactions, and clearing or deleting the profile remove it; a backup keeps it.
 
+A row you put right in your sheet after it came in changes the transaction it became. When that
+would change a check, the transaction stays as it is and the card after the import names it. To
+change it anyway, edit it in Transactions, which asks first.
+
 ## Holds and investment accounts
 
 - A check from your bank can carry holds: money set aside for card payments not booked yet. The

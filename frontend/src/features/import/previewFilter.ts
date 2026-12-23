@@ -1,13 +1,20 @@
 /**
  * The import preview's row filter. The table can be narrowed to the rows the import adds, or to
  * the rows behind one group of "What the import found": rows waiting for a fix, rows read
- * differently from their Type column, moves recorded from both accounts, rows already in the app,
- * and repeats within the import.
+ * differently from their Type column, moves recorded from both accounts, rows changed in the sheet
+ * since they came in, rows already in the app, and repeats within the import.
  * Framework-free, so it is testable without a reactive root.
  */
 
 export type PreviewFilter =
-  'all' | 'new' | 'waiting' | 'read-differently' | 'mirrored' | 'existing' | 'duplicates'
+  | 'all'
+  | 'new'
+  | 'changed'
+  | 'waiting'
+  | 'read-differently'
+  | 'mirrored'
+  | 'existing'
+  | 'duplicates'
 
 /**
  * The rows behind each filter but `all`, as indices into the preview's rows. `new` is the rows the
@@ -40,6 +47,7 @@ export function filterCounts(
   return {
     all: rowCount,
     new: count(sets.new),
+    changed: count(sets.changed),
     waiting: count(sets.waiting),
     'read-differently': count(sets['read-differently']),
     mirrored: count(sets.mirrored),

@@ -219,6 +219,13 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
   again, filed as the import would have filed it, and the two are never joined again; a dry run
   (`dry_run: true`) says what it would write. A transaction's details list its joined lines in
   `joined_lines`;
+- rows changed in a sheet (`kind: "row_edited"`): a row that reads as a line of the sheet an earlier
+  import brought in, with its date (at most 5 days), amount, words or account changed, when the sheet
+  no longer has that line. With `edits: "sure"` on the HTTP import, or a list of
+  `{ "row": n, "source_id": id }` from a dry run's `edits`, the transaction takes the change and no
+  second row is made; `edited` counts them. It stays as it is when it was changed in the app too
+  (`edit_kept`), when a balance check covers the days (`edit_checked`), or when it is one side of a
+  transfer two rows record (`edit_transfer`). Without `edits` the row comes in as its own;
 - notes (`group: "notes"`): rows skipped as imported before under an older reading, Means of
   Payment values that name no account, and rows that file under a category set to `excluded`
   that still counts in totals (`kind: "excluded_counted"`). That finding names the `category`

@@ -1,0 +1,24 @@
+/* A row changed in the sheet: what the app has, and what the sheet says now (RowEdits.tsx). */
+.edits > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.change {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.change svg {
+  align-self: center;
+  color: var(--text-secondary);
+}
+
+.was {
+  color: var(--text-secondary);
+}

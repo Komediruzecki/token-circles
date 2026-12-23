@@ -366,6 +366,60 @@ describe('daily sheet sync — importing', () => {
     expect(logs[0].import_id).not.toBe(logs[1].import_id);
   });
 
+  it('a row changed in the sheet changes its transaction, and the run says so', async () => {
+    const rest = ['2026-03-04,Groceries,52.10,Food', '2026-03-05,Cinema,9.00,Fun'];
+    await addSource({ sheetId: 'CORRECTED', body: csv(ROW_COFFEE, ROW_RENT, ...rest) });
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+
+    sheets.set(
+      'CORRECTED',
+      csv('2026-03-01,Coffee,5.40,Food', '2026-03-03,Rent,900.00,Housing', ...rest)
+    );
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+
+    expect(await txFor()).toMatchObject([
+      { date: '2026-03-01', description: 'Coffee', amount: 5.4 },
+      { date: '2026-03-03', description: 'Rent', amount: 900 },
+      { description: 'Groceries' },
+      { description: 'Cinema' },
+    ]);
+    const logs = await logsFor();
+    expect(logs).toHaveLength(2);
+    expect(logs[1]).toMatchObject({ imported: 0 });
+    expect(JSON.parse(logs[1].details)).toMatchObject({ rows_edited: 2 });
+
+    // The next morning the sheet reads as it did: nothing to do, and nothing to say.
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(await txFor()).toHaveLength(4);
+    expect(await logsFor()).toHaveLength(2);
+  });
+
+  it('a row changed in the sheet and in the app too keeps what the app says, and is told once', async () => {
+    await addSource({ sheetId: 'BOTH', body: csv(ROW_COFFEE, ROW_RENT) });
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    await env.DB.prepare(
+      "UPDATE transactions SET amount = 4.80, amount_local = 4.80 WHERE profile_id = ? AND description = 'Coffee'"
+    )
+      .bind(PROFILE_ID)
+      .run();
+
+    sheets.set('BOTH', csv('2026-03-01,Coffee,5.40,Food', ROW_RENT));
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(await txFor()).toMatchObject([{ amount: 4.8 }, { amount: 900 }]);
+    const logs = await logsFor();
+    expect(logs).toHaveLength(2);
+    expect(JSON.parse(logs[1].details)).toMatchObject({
+      rows_edited: 0,
+      issues: [
+        '1 row changed in your sheet (Coffee), and its transaction here changed too: it stays as it is.',
+      ],
+    });
+
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(await txFor()).toHaveLength(2);
+    expect(await logsFor()).toHaveLength(2);
+  });
+
   it('follows the saved header names after the sheet owner reorders the columns', async () => {
     // The mapping is persisted BY HEADER NAME precisely so this keeps working (migration 0020).
     await addSource({ sheetId: 'MOVED', body: csv(ROW_COFFEE) });

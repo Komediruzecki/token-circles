@@ -149,6 +149,7 @@ export default function Import() {
       leftOut: summary.leftOut,
       mirrored: summary.mirrored ?? '',
       lookAlike: summary.lookAlike ?? '',
+      keptEdits: summary.keptEdits ?? [],
       toCheck: summary.toCheck ?? 0,
       withoutCategory: summary.withoutCategory ?? 0,
       taught: summary.taught ?? null,
@@ -167,7 +168,8 @@ export default function Import() {
             addToast("Couldn't set your account's balance today. Accounts can set it.", 'warning')
           })
         : Promise.resolve()
-    if (summary.imported > 0 && before !== null) {
+    // An amount or an account put right in the sheet moves a balance with no row of its own.
+    if (summary.imported + (summary.edited ?? 0) > 0 && before !== null) {
       workedBack
         .then(() => storedAccounts())
         .then((after) => setTouched(touchedSince(before, after)))
@@ -511,6 +513,7 @@ export default function Import() {
                           rows_left_out_mirrored?: number
                           rows_linked?: number
                           rows_joined?: number
+                          rows_edited?: number
                           transfers_to_check?: number
                           rows_without_category?: number
                           issues?: string[]
@@ -557,6 +560,8 @@ export default function Import() {
                           {/* A count keeps its word on its line: "(6" and "imported)" broke apart. */}
                           ({log.imported}
                           {'\u00a0'}imported
+                          {(details?.rows_edited ?? 0) > 0 &&
+                            `, ${details!.rows_edited}\u00a0updated`}
                           {(details?.rows_joined ?? 0) > 0 &&
                             `, ${details!.rows_joined}\u00a0joined`}
                           {log.duplicates_skipped > 0 &&
@@ -576,6 +581,11 @@ export default function Import() {
                       }}
                     >
                       <span>Transactions imported: {log.imported}</span>
+                      <Show when={(details?.rows_edited ?? 0) > 0}>
+                        <span data-test-id="import-log-edited">
+                          Transactions updated from your sheet: {details!.rows_edited}
+                        </span>
+                      </Show>
                       <Show when={(details?.rows_joined ?? 0) > 0}>
                         <span data-test-id="import-log-joined">
                           Joined payments you added: {details!.rows_joined}
@@ -677,6 +687,13 @@ export default function Import() {
                           const ok = await showConfirm(
                             [
                               `This removes the ${log.imported} transaction${log.imported === 1 ? '' : 's'} it created and recomputes balances.`,
+                              ...((details?.rows_edited ?? 0) > 0
+                                ? [
+                                    details!.rows_edited === 1
+                                      ? 'The one it updated from your sheet keeps the change.'
+                                      : `The ${details!.rows_edited} it updated from your sheet keep their changes.`,
+                                  ]
+                                : []),
                               UNDO_IMPORT_LINE,
                             ],
                             {

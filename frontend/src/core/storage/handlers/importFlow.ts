@@ -19,6 +19,7 @@ import {
   previewWaitingList,
   readingOf,
 } from '../../../../../shared/checkedPeriod'
+import { changedColumns, editOutcome } from '../../../../../shared/editedRows'
 import { filedColumns, NOT_FILED } from '../../../../../shared/filedBy'
 import { chosenRow } from '../../../../../shared/filing/remembered'
 import { kindForName } from '../../../../../shared/guidance/kinds'
@@ -514,6 +515,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           notes: t.notes,
           transfer_date: t.transfer_date,
           transfer_group_id: t.transfer_group_id,
+          amount_local: t.amount_local,
           person_id: typeof t.person_id === 'number' ? t.person_id : null,
           loan_role: typeof t.loan_role === 'string' ? t.loan_role : null,
         })),
@@ -580,6 +582,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         subAccountPhrases: fromRules.subAccountPhrases,
         // Which look-alikes join the payment they look like (shared/joinedLines.ts).
         joins: data.joins,
+        // Which rows changed in the sheet change the transaction they became
+        // (shared/editedRows.ts).
+        edits: data.edits,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -853,6 +858,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         plan.sourceUpdates.length > 0 ||
         plan.links.length > 0 ||
         plan.joins.length > 0 ||
+        plan.edits.length > 0 ||
         plan.reviews.length > 0 ||
         plan.checkedPeriod.length > 0 ||
         released.size > 0
@@ -886,11 +892,12 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           }
         }
         // So is a row a line joins (shared/joinedLines.ts): nothing of it changes, and the line
-        // goes onto it only while it is as the plan read it.
-        for (const join of plan.joins) {
-          const read = readById.get(join.transactionId) as
+        // goes onto it only while it is as the plan read it. And one whose row changed in the
+        // sheet, which takes the change (shared/editedRows.ts).
+        for (const { transactionId } of [...plan.joins, ...plan.edits]) {
+          const read = readById.get(transactionId) as
             (Record<string, unknown> & { id: number }) | undefined
-          const again = (await txStore.get(join.transactionId)) as
+          const again = (await txStore.get(transactionId)) as
             (Record<string, unknown> & { id: number }) | undefined
           if (!read || !stillAsRead(rowAsRead(read), again)) {
             tx.abort()
@@ -932,6 +939,42 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             amount: update.transaction.amount,
             amount_local: update.transaction.amountLocal,
             exchange_rate: update.transaction.exchangeRate,
+          }
+          for (const adj of datedBalanceDeltas(old)) deltas.push({ ...adj, delta: -adj.delta })
+          deltas.push(...datedBalanceDeltas(next))
+          await txStore.put(next)
+        }
+
+        // A row changed in the sheet: its source takes the row's cells, and its transaction the
+        // one thing that changed, as on the Worker.
+        for (const edit of plan.edits) {
+          const stored = (await sourceStore.get(edit.sourceId)) as
+            Record<string, unknown> | undefined
+          if (!stored || stored.profile_id !== profileId) continue
+          await sourceStore.put({
+            ...stored,
+            posted_date: edit.source.postedDate,
+            raw_amount: edit.source.rawAmount,
+            raw_currency: edit.source.rawCurrency,
+            raw_description: edit.source.rawDescription,
+            raw_account: edit.source.rawAccount,
+            raw_counterparty: edit.source.rawCounterparty,
+            raw_type: edit.source.rawType,
+            raw_category: edit.source.rawCategory,
+            raw_row: edit.source.rawRow,
+            raw_fingerprint: edit.source.rawFingerprint,
+            occurrence: edit.source.occurrence,
+            external_id: stored.external_id ?? edit.source.externalId,
+            updated_at: now,
+          })
+          const old = edit.change ? await txStore.get(edit.transactionId) : undefined
+          if (!edit.change || !old || old.profile_id !== profileId) continue
+          const next = {
+            ...old,
+            ...Object.fromEntries(
+              changedColumns(edit.change).map(({ column, value }) => [column, value])
+            ),
+            updated_at: now,
           }
           for (const adj of datedBalanceDeltas(old)) deltas.push({ ...adj, delta: -adj.delta })
           deltas.push(...datedBalanceDeltas(next))
@@ -1368,6 +1411,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
       // The rows that joined a payment the person added, and every look-alike pair.
       ...joinOutcome(plan),
+      // The rows changed in the sheet since an import brought them in (shared/editedRows.ts).
+      ...editOutcome(plan),
       // The handling the rows were read with: the request's, the rule set's, then the defaults.
       handling: plan.handling,
       // Every category the import would make, approved or not (audit B5).
