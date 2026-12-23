@@ -2,10 +2,12 @@
  * WCAG 1.4.4 on a phone: the text twice as large (Safari's aA menu scales the text, not the layout)
  * and nothing lost. Every page of the example household at 390 px, three dialogs and a toast with
  * an action, as a guest: no figure cut by an ellipsis or a box, nothing off the right edge outside
- * a box that scrolls, a tab's words inside its pill (larger-text.ts says how each is measured).
+ * a box that scrolls, a tab's words inside its pill, nothing drawn over the words (larger-text.ts
+ * says how each is measured).
+ * And at the usual size, what the strips' new rule asks of a name of any length.
  */
 import { expect, test } from '@playwright/test'
-import { setTextSize, textLost } from './larger-text'
+import { setTextSize, textLost, wordsCovered } from './larger-text'
 import { E2E_BASE, openPageAdd, openQuickEntry } from './test-helpers'
 import type { Page } from '@playwright/test'
 
@@ -38,12 +40,13 @@ const WALKS: Record<string, string[]> = {
     'grossNet',
     'rentBuy',
   ],
-  'Compound, Emergency fund, Retirement, Portfolio, People, Progress': [
+  'Compound, Emergency fund, Retirement, Portfolio, People, Counterparties, Progress': [
     'compound',
     'emergency',
     'retirement',
     'portfolio',
     'people',
+    'counterparties',
     'progress',
   ],
   'Import, Tags, Household, Settings': [
@@ -56,14 +59,14 @@ const WALKS: Record<string, string[]> = {
   ],
 }
 
-/** A guest in the example household, the text at 200%, on a fixed day. */
-async function openExample(page: Page, route = 'dashboard') {
+/** A guest in the example household, the text at `size` percent, on a fixed day. */
+async function openExample(page: Page, route = 'dashboard', size = 200) {
   await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'))
   await page.addInitScript(() => {
     localStorage.setItem('finance_storage_mode', 'serverless')
     localStorage.setItem('finance_onboarding:local', 'skipped')
   })
-  await setTextSize(page, 200)
+  await setTextSize(page, size)
   await page.goto(`${E2E_BASE}/?demo=high#${route}`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('orbit-add-btn')).toBeVisible({ timeout: 60_000 })
 }
@@ -84,6 +87,30 @@ async function settle(page: Page) {
     .toBe(true)
 }
 
+/** At the usual size, a name of the person's own in a figures strip, as long as they like. */
+test('a long goal name wraps inside its half of the strip', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: PHONE,
+    isMobile: true,
+    hasTouch: true,
+    storageState: { cookies: [], origins: [] },
+  })
+  const page = await context.newPage()
+  await openExample(page, 'goals', 100)
+  const strip = page.getByTestId('goals-kpi-strip')
+  const name = page.getByTestId('goals-reached-name')
+  await expect(name).toBeVisible({ timeout: 30_000 })
+  const half = (await strip.boundingBox())!.width / 2
+  // The layout reads only the text: a longer one stands for a goal named that way.
+  await name.evaluate((el) => {
+    el.textContent = 'Family trip to Japan, Korea and Taiwan in the spring of 2028 complete'
+  })
+  const cell = (await name.locator('xpath=..').boundingBox())!
+  expect(Math.abs(cell.width - half)).toBeLessThanOrEqual(2)
+  expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await context.close()
+})
+
 test.describe('Text at 200% on a 390 px phone', () => {
   test.use({
     viewport: PHONE,
@@ -93,7 +120,7 @@ test.describe('Text at 200% on a 390 px phone', () => {
   })
 
   for (const [walk, routes] of Object.entries(WALKS)) {
-    test(`${walk}: no figure cut, nothing off the edge, tabs keep their words`, async ({
+    test(`${walk}: no figure cut, nothing off the edge, no words under others`, async ({
       page,
     }) => {
       test.setTimeout(120_000)
@@ -107,7 +134,10 @@ test.describe('Text at 200% on a 390 px phone', () => {
         // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the page swap starts on the next frame; settle() then waits for its rows
         await page.waitForTimeout(500)
         await settle(page)
-        const problems = await textLost(page, 'main', EXEMPT)
+        const problems = [
+          ...(await textLost(page, 'main', EXEMPT)),
+          ...(await wordsCovered(page, 'main')),
+        ]
         if (problems.length) lost[route] = problems
       }
       expect(lost).toEqual({})
