@@ -42,6 +42,7 @@ import {
   CHECKED_PERIOD_KIND,
   checkedPeriodPairKey,
   namesOneRow,
+  remapCheckedPeriodDetail,
 } from '../../../../shared/checkedPeriod'
 import { planCategoryReset, resetKeepsIcon } from '../../../../shared/defaultCategories'
 import { filedAfterMove, NOT_FILED } from '../../../../shared/filedBy'
@@ -4447,6 +4448,11 @@ export class IndexedDBAdapter implements StorageAdapter {
           if (joined && second === null) continue
           const row: Record<string, unknown> = {
             ...remap(review),
+            // A row waiting at a check names its twin by transaction id (6.1.0): it follows the
+            // transaction, or goes when the file lacks it. Account ids are kept here.
+            ...(review.kind === CHECKED_PERIOD_KIND
+              ? { detail: remapCheckedPeriodDetail(review.detail, null, transactionIdMap) }
+              : {}),
             first_transaction_id: transactionOf(review.first_transaction_id),
             second_transaction_id: transactionOf(review.second_transaction_id),
             first_source_id: first,

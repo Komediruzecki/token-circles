@@ -1,6 +1,6 @@
 // Rows waiting at a balance check (L4a, shared/checkedPeriod.ts), in local-first: the list, Import
 // anyway and Skip, as the Worker serves them (worker/src/checked-period.ts).
-import { ANCHOR_CHECK_CHANGES } from '../../../../../shared/balanceAnchors'
+import { ANCHOR_CHECK_CHANGES, CHECK_NOT_YOURS } from '../../../../../shared/balanceAnchors'
 import {
   CHECKED_PERIOD_KIND,
   CHECKED_PERIOD_MESSAGES,
@@ -9,6 +9,7 @@ import {
   countOutcomes,
   emptyCheckedPeriodResult,
   listForAccount,
+  NOT_WAITING,
   readCheckedPeriodDetail,
   readCheckedPeriodRequest,
   REPLAY_MAPPING,
@@ -21,7 +22,8 @@ import { minimalTombstone } from '../../../../../shared/transactionSources'
 import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { json, writeProfileIdFromHeaders } from './helpers'
 import { importExecute } from './importFlow'
-import type { AnchorChange } from '../../../../../shared/balanceAnchors'
+import { waitingLedger } from './waitingLedger'
+import type { AnchorChange, AnchorMove } from '../../../../../shared/balanceAnchors'
 import type {
   CheckedPeriodRequest,
   CheckedPeriodResult,
@@ -58,7 +60,8 @@ export async function checkedPeriodListHandler(
   if (accountId !== null && (!Number.isSafeInteger(accountId) || accountId <= 0)) {
     return json({ error: CHECKED_PERIOD_MESSAGES.account }, 400)
   }
-  const list = checkedPeriodList(await openItems(pid), await accountNames(pid))
+  const items = await openItems(pid)
+  const list = checkedPeriodList(items, await accountNames(pid), await waitingLedger(pid, items))
   return json(accountId === null ? list : listForAccount(list, accountId))
 }
 
@@ -98,7 +101,8 @@ async function heldSources(
 async function runGroup(
   group: readonly ReplayItem[],
   dryRun: boolean,
-  confirm: boolean
+  confirm: boolean,
+  check: CheckedPeriodRequest['check']
 ): Promise<{ status: number; body: Row }> {
   const rows = replayRows(group)
   const [first] = group
@@ -128,7 +132,7 @@ async function runGroup(
       account_id: reading.defaultAccountId,
       dry_run: dryRun,
     },
-    { sourceIds: group.map((item) => item.source.id), confirm }
+    { sourceIds: group.map((item) => item.source.id), confirm, check }
   )
   return { status: res.status, body: (await res.json()) as Row }
 }
@@ -156,12 +160,22 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
     ready.push({ review, source, detail: readCheckedPeriodDetail(review.detail) })
   }
   const groups = replayGroups(ready)
+  // Moving the checks with the rows, as on the Worker: refused as a whole, before anything is
+  // written, when a check that would move is not the person's own.
+  if (request.check === 'move') {
+    for (const group of groups) {
+      const preview = await runGroup(group, true, false, 'move')
+      if (preview.status === 409 && preview.body.code === CHECK_NOT_YOURS) {
+        return json(preview.body, 409)
+      }
+    }
+  }
   // The soft lock over the whole request first, as on the Worker: a dry run of every group.
-  if (!request.dryRun && !request.confirm) {
+  if (request.check !== 'move' && !request.dryRun && !request.confirm) {
     const changes: AnchorChange[] = []
     let message: string | null = null
     for (const group of groups) {
-      const preview = await runGroup(group, true, false)
+      const preview = await runGroup(group, true, false, 'keep')
       if (preview.status !== 200) continue
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []))
       if (message === null && typeof preview.body.check_message === 'string') {
@@ -173,17 +187,31 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
     }
   }
   const changes: AnchorChange[] = []
+  const moves: AnchorMove[] = []
   for (const group of groups) {
-    const ran = await runGroup(group, request.dryRun, request.confirm)
+    const ran = await runGroup(group, request.dryRun, request.confirm, request.check)
+    if (ran.status === 409 && ran.body.code === NOT_WAITING) {
+      // Another request ended their wait first: nothing of this group was written.
+      for (const item of group) {
+        result.refused.push({
+          id: item.review.id,
+          error: CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+        })
+      }
+      continue
+    }
     if (ran.status !== 200) {
       const error =
-        ran.status === 409 && ran.body.code !== ANCHOR_CHECK_CHANGES
+        ran.status === 409 &&
+        ran.body.code !== ANCHOR_CHECK_CHANGES &&
+        ran.body.code !== CHECK_NOT_YOURS
           ? ROWS_CHANGED
           : String(ran.body.error ?? ROWS_CHANGED)
       for (const item of group) result.refused.push({ id: item.review.id, error })
       continue
     }
     changes.push(...((ran.body.check_changes as AnchorChange[] | undefined) ?? []))
+    moves.push(...((ran.body.check_moves as AnchorMove[] | undefined) ?? []))
     const imported = indicesOf(ran.body.imported_indices)
     const linked = indicesOf(ran.body.linked_indices)
     // A row the app holds already, or one that booked a pending row it holds: its wait ends.
@@ -215,7 +243,32 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
   }
   const answer: CheckedPeriodResult & { check_changes?: AnchorChange[] } = countOutcomes(result)
   if (request.dryRun) answer.check_changes = changes
+  if (request.check === 'move') answer.check_moves = moves
+  answer.balances = await balancesOf(pid, items)
   return json(answer)
+}
+
+/** The balance of each account the items touch, as it is now, as on the Worker. */
+async function balancesOf(
+  pid: number,
+  items: readonly TransferReviewRow[]
+): Promise<NonNullable<CheckedPeriodResult['balances']>> {
+  const ids = new Set(
+    items.flatMap((item) =>
+      [item.proposed_from_account_id, item.proposed_to_account_id].filter(
+        (id): id is number => typeof id === 'number'
+      )
+    )
+  )
+  const accounts = (await (await getDB()).getAllFromIndex('accounts', 'by_profile', pid)) as Row[]
+  return accounts
+    .filter((a) => ids.has(a.id as number))
+    .sort((a, b) => (a.id as number) - (b.id as number))
+    .map((a) => ({
+      account_id: a.id as number,
+      account: String(a.name ?? ''),
+      balance: Math.round((Number(a.balance) || 0) * 100) / 100,
+    }))
 }
 
 // ── POST /transfer-reviews/checked-period/skip — Skip ──

@@ -17,10 +17,10 @@
  * "Waiting at a balance check" names these rows in the app and the API, apart from L2b's held
  * sub-account rows (Sub-account moves, review kind `waiting`), which are imported.
  */
-import { checkDayLabel, rowEffects } from './balanceAnchors';
+import { anchorsInOrder, checkDayLabel, rowEffects } from './balanceAnchors';
 import { readCategoryChoice } from './filing/planFiling';
 import { isCalendarDate } from './transactionSchema';
-import type { LedgerRow, RowEffect } from './balanceAnchors';
+import type { AnchorLike, AnchorMove, LedgerRow, RowEffect } from './balanceAnchors';
 import type {
   AccountRef,
   ImportHandling,
@@ -31,12 +31,17 @@ import type {
 import type { CategoryChoice } from './filing/planFiling';
 import type { Checked, FieldErrors } from './refusal';
 import type { TransferReviewRow } from './transferReviews';
+import { fallbackTwins, twinStillThere } from './waitingQuestion';
+import type { WaitingAccountView, WaitingStoredRow } from './waitingQuestion';
 
 /** The review kind of a row waiting at a balance check. */
 export const CHECKED_PERIOD_KIND = 'checked_period';
 
 /** The status of a waiting row's source: kept, with no transaction. */
 export const HELD_SOURCE_STATUS = 'held';
+
+/** The code Import anyway answers when another request ended the rows' wait first. */
+export const NOT_WAITING = 'not_waiting';
 
 /** How many items one request may name. */
 export const MAX_CHECKED_PERIOD_IDS = 500;
@@ -83,6 +88,16 @@ export interface CheckedPeriodDetail {
   /** The row's cells by field, as the mapping read them. */
   row: ImportRowFields;
   reading: CheckedPeriodReading;
+  /**
+   * The row's value in the profile's base currency, which every balance is kept in: null when the
+   * row is in another currency and gave no Amount (local). Items held by 6.0.x lack it.
+   */
+  amount_local?: number | null;
+  /**
+   * The transaction already in the app this row may be (shared/waitingQuestion.ts heldRowTwins),
+   * or null when the import found none. Items held by 6.0.x lack it.
+   */
+  twin?: number | null;
 }
 
 const IMPORT_FIELDS = [
@@ -212,7 +227,13 @@ export function checkedPeriodItemFields(
       : planned.type === 'transfer'
         ? planned.transferAccountId
         : null;
-  const detail: CheckedPeriodDetail = { checks: planned.checks, row: planned.row, reading };
+  const detail: CheckedPeriodDetail = {
+    checks: planned.checks,
+    row: planned.row,
+    reading,
+    amount_local: planned.amountLocal,
+    twin: planned.twin,
+  };
   return {
     kind: CHECKED_PERIOD_KIND,
     status: 'open',
@@ -254,7 +275,18 @@ export function readCheckedPeriodDetail(raw: unknown): CheckedPeriodDetail {
   const list = (value: unknown): string[] | null =>
     Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : null;
   const defaultAccountId = Number(reading.defaultAccountId);
+  const twinId = Number(given.twin);
   return {
+    ...(typeof given.amount_local === 'number' && Number.isFinite(given.amount_local)
+      ? { amount_local: given.amount_local }
+      : given.amount_local === null
+        ? { amount_local: null }
+        : {}),
+    ...(given.twin === null
+      ? { twin: null }
+      : Number.isSafeInteger(twinId) && twinId > 0
+        ? { twin: twinId }
+        : {}),
     checks,
     row: (asRecord(given.row) ?? {}) as ImportRowFields,
     reading: {
@@ -275,15 +307,25 @@ export function readCheckedPeriodDetail(raw: unknown): CheckedPeriodDetail {
   };
 }
 
-/** A restored item's detail, its accounts moved to the restored ids (Worker backups). */
-export function remapCheckedPeriodDetail(raw: unknown, accountMap: Map<number, number>): string {
+/**
+ * A restored item's detail, its accounts moved to the restored ids (Worker backups; local-first
+ * keeps its account ids, so `accountMap` is null there), and its twin to the restored transaction,
+ * or none when the file lacks it.
+ */
+export function remapCheckedPeriodDetail(
+  raw: unknown,
+  accountMap: Map<number, number> | null,
+  transactionMap: ReadonlyMap<number, number> = new Map()
+): string {
   const detail = readCheckedPeriodDetail(raw);
-  const moved = (id: number | null) => (id === null ? null : (accountMap.get(id) ?? null));
+  const moved = (id: number | null) =>
+    id === null ? null : accountMap === null ? id : (accountMap.get(id) ?? null);
   return JSON.stringify({
     ...detail,
+    ...(typeof detail.twin === 'number' ? { twin: transactionMap.get(detail.twin) ?? null } : {}),
     checks: detail.checks.flatMap((check) => {
-      const id = accountMap.get(check.account_id);
-      return id === undefined ? [] : [{ ...check, account_id: id }];
+      const id = moved(check.account_id);
+      return id === null ? [] : [{ ...check, account_id: id }];
     }),
     reading: { ...detail.reading, defaultAccountId: moved(detail.reading.defaultAccountId) },
   } satisfies CheckedPeriodDetail);
@@ -437,6 +479,13 @@ export interface CheckedPeriodRequest {
   asOfDate: string | null;
   dryRun: boolean;
   confirm: boolean;
+  /**
+   * What Import anyway does to the checks the rows are dated in: `keep` them as they are (the
+   * soft lock asks first, as an edit there would), or `move` them with the rows, so no
+   * difference changes (shared/balanceAnchors.ts planCheckMove). `keep` when the request sends
+   * none.
+   */
+  check: 'keep' | 'move';
 }
 
 export const CHECKED_PERIOD_MESSAGES = {
@@ -446,6 +495,7 @@ export const CHECKED_PERIOD_MESSAGES = {
   asOfDate: 'Give the check day as a real date, written like 2026-10-14, with its account_id.',
   notFound: (id: number) => `No row waits at a balance check with id ${id}.`,
   notOpen: (id: number) => `Row ${id} no longer waits at a balance check.`,
+  check: "Send check as 'keep' or 'move', or leave it out to keep the checks.",
   decideHere:
     'This row waits at a balance check: choose Import anyway or Skip for it, not a transfer decision.',
 } as const;
@@ -483,6 +533,11 @@ export function readCheckedPeriodRequest(body: unknown): Checked<CheckedPeriodRe
       asOfDate = rawDay;
     }
   }
+  let check: CheckedPeriodRequest['check'] = 'keep';
+  if (given.check !== undefined && given.check !== null && given.check !== '') {
+    if (given.check === 'keep' || given.check === 'move') check = given.check;
+    else fields.check = CHECKED_PERIOD_MESSAGES.check;
+  }
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   if ((ids === null) === (accountId === null)) {
     return { ok: false, fields: { ids: CHECKED_PERIOD_MESSAGES.choose } };
@@ -496,6 +551,7 @@ export function readCheckedPeriodRequest(body: unknown): Checked<CheckedPeriodRe
       asOfDate,
       dryRun: flag(given.dryRun ?? given.dry_run),
       confirm: flag(given.confirmCheckChange),
+      check,
     },
   };
 }
@@ -562,6 +618,16 @@ export interface CheckedPeriodItemView {
   reason: string;
   checks: Array<{ account_id: number; account: string | null; as_of_date: string }>;
   created_at: string;
+  /**
+   * A transaction already in the app this row may be (shared/waitingQuestion.ts), while it is
+   * still there with the row's amount. Null when there is none.
+   */
+  twin: { transaction_id: number; date: string; description: string } | null;
+  /**
+   * What the row does to the balance of the account it waits at, once in, in that account's
+   * money: null when it waits at the checks of two accounts, or its value there isn't known.
+   */
+  effect: number | null;
 }
 
 /** The rows that wait at one check, with the line that counts them. */
@@ -578,6 +644,107 @@ export interface CheckedPeriodList {
   total: number;
   items: CheckedPeriodItemView[];
   checks: CheckedPeriodGroup[];
+  /** Each account with rows waiting at its checks: what the question asks about it. */
+  accounts: WaitingAccountView[];
+}
+
+/** What a runtime reads beside the items, for the accounts' figures and the rows' twins. */
+export interface WaitingLedger {
+  accounts: ReadonlyArray<{
+    id: number;
+    name?: string | null;
+    type?: unknown;
+    balance?: number | null;
+    currency?: string | null;
+  }>;
+  /** The anchors of those accounts. */
+  anchors: readonly AnchorLike[];
+  /** The stored rows waitingReads names: the twins, and the rows near items held by 6.0.x. */
+  transactions: readonly WaitingStoredRow[];
+}
+
+/** What to read for a list's ledger: the twins by id, and the rows near items that kept none. */
+export interface WaitingReads {
+  twinIds: number[];
+  accountIds: number[];
+  /** The days the rows near 6.0.x items fall between, or null when none is needed. */
+  near: { from: string; to: string; accountIds: number[] } | null;
+}
+
+const NEAR_DAYS = 5;
+
+function shiftDay(date: string, days: number): string {
+  const at = Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)) - 1,
+    Number(date.slice(8, 10)) + days
+  );
+  return new Date(at).toISOString().slice(0, 10);
+}
+
+export function waitingReads(reviews: readonly TransferReviewRow[]): WaitingReads {
+  const twinIds = new Set<number>();
+  const accountIds = new Set<number>();
+  const nearAccounts = new Set<number>();
+  let from: string | null = null;
+  let to: string | null = null;
+  for (const review of reviews) {
+    if (review.kind !== CHECKED_PERIOD_KIND || review.status !== 'open') continue;
+    const detail = readCheckedPeriodDetail(review.detail);
+    for (const check of detail.checks) accountIds.add(check.account_id);
+    if (typeof detail.twin === 'number') twinIds.add(detail.twin);
+    if (detail.twin !== undefined) continue;
+    const day = String(review.proposed_date ?? '');
+    if (!isCalendarDate(day)) continue;
+    for (const id of [review.proposed_from_account_id, review.proposed_to_account_id]) {
+      if (typeof id === 'number') nearAccounts.add(id);
+    }
+    const low = shiftDay(day, -NEAR_DAYS);
+    const high = shiftDay(day, NEAR_DAYS);
+    if (from === null || low < from) from = low;
+    if (to === null || high > to) to = high;
+  }
+  return {
+    twinIds: [...twinIds],
+    accountIds: [...accountIds],
+    near:
+      from !== null && to !== null && nearAccounts.size > 0
+        ? { from, to, accountIds: [...nearAccounts] }
+        : null,
+  };
+}
+
+const blankCell = (value: unknown): boolean =>
+  value === undefined || value === null || String(value).trim() === '';
+
+/**
+ * What a waiting row does to the account it waits at, in that account's money: its base value
+ * when the row is in the account's currency, or when it gave its Amount (local). Null when it
+ * waits at two accounts, or neither holds.
+ */
+function effectOf(
+  review: TransferReviewRow,
+  detail: CheckedPeriodDetail,
+  accountCurrency: (id: number) => string
+): number | null {
+  const accounts = [...new Set(detail.checks.map((check) => check.account_id))];
+  if (accounts.length !== 1) return null;
+  const [account] = accounts as [number];
+  const sign =
+    review.proposed_from_account_id === account
+      ? -1
+      : review.proposed_to_account_id === account
+        ? 1
+        : 0;
+  if (sign === 0) return null;
+  const amount = Math.abs(Number(review.proposed_amount) || 0);
+  const currency = String(review.proposed_currency ?? '').toUpperCase();
+  const own = accountCurrency(account) || detail.reading.defaultCurrency.toUpperCase();
+  const local = typeof detail.amount_local === 'number' ? Math.abs(detail.amount_local) : null;
+  let value: number | null = null;
+  if (currency === own) value = local ?? amount;
+  else if (local !== null && !blankCell(detail.row.amount_local)) value = local;
+  return value === null ? null : Math.round(sign * value * 100) / 100;
 }
 
 /**
@@ -586,7 +753,8 @@ export interface CheckedPeriodList {
  */
 export function checkedPeriodList(
   reviews: readonly TransferReviewRow[],
-  accountName: (id: number | null) => string | null
+  accountName: (id: number | null) => string | null,
+  ledger: WaitingLedger | null = null
 ): CheckedPeriodList {
   const open = reviews
     .filter((review) => review.kind === CHECKED_PERIOD_KIND && review.status === 'open')
@@ -598,8 +766,38 @@ export function checkedPeriodList(
           : 1
     );
   const groups = new Map<string, CheckedPeriodGroup>();
+  const accountsById = new Map((ledger?.accounts ?? []).map((a) => [a.id, a]));
+  const accountCurrency = (id: number) =>
+    String(accountsById.get(id)?.currency ?? '')
+      .trim()
+      .toUpperCase();
+  const storedById = new Map((ledger?.transactions ?? []).map((row) => [row.id, row]));
+  const details = new Map(
+    open.map((review) => [review.id, readCheckedPeriodDetail(review.detail)])
+  );
+  // The twins items held by 6.0.x never kept: the same rule against the stored rows near them.
+  const named = new Set(
+    [...details.values()].flatMap((d) => (typeof d.twin === 'number' ? [d.twin] : []))
+  );
+  const older = open.filter((review) => details.get(review.id)!.twin === undefined);
+  const fallback =
+    ledger && older.length > 0
+      ? fallbackTwins(
+          older.map((review) => ({
+            id: review.id,
+            date: String(review.proposed_date ?? ''),
+            description: String(review.proposed_description ?? ''),
+            amount: Number(review.proposed_amount) || 0,
+            currency: String(review.proposed_currency ?? ''),
+            from_account_id: review.proposed_from_account_id,
+            to_account_id: review.proposed_to_account_id,
+          })),
+          ledger.transactions,
+          named
+        )
+      : new Map<number, WaitingStoredRow>();
   const items = open.map((review): CheckedPeriodItemView => {
-    const detail = readCheckedPeriodDetail(review.detail);
+    const detail = details.get(review.id)!;
     for (const check of detail.checks) {
       const key = `${check.account_id}\u0000${check.as_of_date}`;
       const group = groups.get(key) ?? {
@@ -630,6 +828,11 @@ export function checkedPeriodList(
       reason: String(review.reason ?? ''),
       checks: detail.checks.map((check) => ({ ...check, account: accountName(check.account_id) })),
       created_at: String(review.created_at ?? ''),
+      twin: twinView(
+        review,
+        typeof detail.twin === 'number' ? storedById.get(detail.twin) : fallback.get(review.id)
+      ),
+      effect: ledger ? effectOf(review, detail, accountCurrency) : null,
     };
   });
   const checks = [...groups.values()]
@@ -644,7 +847,59 @@ export function checkedPeriodList(
           ? -1
           : 1
     );
-  return { total: items.length, items, checks };
+  return { total: items.length, items, checks, accounts: waitingAccounts(items, ledger) };
+}
+
+function twinView(
+  review: TransferReviewRow,
+  row: WaitingStoredRow | undefined
+): CheckedPeriodItemView['twin'] {
+  if (!twinStillThere({ amount: Number(review.proposed_amount) || 0 }, row)) return null;
+  return { transaction_id: row.id, date: row.date, description: row.description };
+}
+
+/**
+ * Each account the rows wait at, with its balance now and its checks on or after its earliest
+ * waiting row's day. It asks only while every one of those checks is the person's own typed one.
+ */
+function waitingAccounts(
+  items: readonly CheckedPeriodItemView[],
+  ledger: WaitingLedger | null
+): WaitingAccountView[] {
+  if (!ledger) return [];
+  const earliest = new Map<number, string>();
+  for (const item of items) {
+    for (const check of item.checks) {
+      const day = earliest.get(check.account_id);
+      if (day === undefined || item.date < day) earliest.set(check.account_id, item.date);
+    }
+  }
+  const anchorsOf = new Map<number, AnchorLike[]>();
+  for (const anchor of ledger.anchors) {
+    const list = anchorsOf.get(anchor.account_id) ?? [];
+    list.push(anchor);
+    anchorsOf.set(anchor.account_id, list);
+  }
+  const out: WaitingAccountView[] = [];
+  for (const [accountId, day] of earliest) {
+    const account = ledger.accounts.find((a) => a.id === accountId);
+    const checks = anchorsInOrder(anchorsOf.get(accountId) ?? [])
+      .filter((anchor) => anchor.source !== 'migrated' && anchor.as_of_date >= day)
+      .map((anchor) => ({
+        as_of_date: anchor.as_of_date,
+        balance: Math.round((Number(anchor.balance) || 0) * 100) / 100,
+        source: anchor.source,
+      }));
+    out.push({
+      account_id: accountId,
+      account: account?.name ?? null,
+      type: typeof account?.type === 'string' ? account.type : null,
+      balance: Math.round((Number(account?.balance) || 0) * 100) / 100,
+      checks,
+      asks: checks.length > 0 && checks.every((check) => check.source === 'you'),
+    });
+  }
+  return out.sort((a, b) => a.account_id - b.account_id);
 }
 
 /**
@@ -683,7 +938,7 @@ export function previewWaitingList(
           ? -1
           : 1
     );
-  return { total: planned.length, items: [], checks };
+  return { total: planned.length, items: [], checks, accounts: [] };
 }
 
 /** The rows of one account's list: those that wait at one of its checks. */
@@ -693,6 +948,7 @@ export function listForAccount(list: CheckedPeriodList, accountId: number): Chec
     total: items.length,
     items,
     checks: list.checks.filter((group) => group.account_id === accountId),
+    accounts: list.accounts.filter((account) => account.account_id === accountId),
   };
 }
 
@@ -714,6 +970,10 @@ export interface CheckedPeriodResult {
   items: Array<{ id: number; outcome: CheckedPeriodOutcome }>;
   /** Rows left waiting, and why. */
   refused: Array<{ id: number; error: string }>;
+  /** The balance of each account the rows touch, after the request. */
+  balances?: Array<{ account_id: number; account: string | null; balance: number }>;
+  /** With `check: 'move'`: how each check moved, or would move on a dry run. */
+  check_moves?: AnchorMove[];
 }
 
 export function emptyCheckedPeriodResult(dryRun: boolean): CheckedPeriodResult {

@@ -9,9 +9,16 @@ import { profileList } from './profiles';
 // Invented accounts, dates and amounts only.
 
 /** Date, description, amount, category, means of payment, type. */
-const MAPPING = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 };
+export const MAPPING = {
+  date: 0,
+  description: 1,
+  amount: 2,
+  category: 3,
+  means_of_payment: 4,
+  type: 5,
+};
 
-const CATEGORY_TYPES = {
+export const CATEGORY_TYPES = {
   Food: 'expense',
   Gifts: 'income',
   Checking: 'account',
@@ -21,7 +28,7 @@ const CATEGORY_TYPES = {
 };
 
 /** An account whose rows start on 1 Oct 2026, so a check gives it an opening on that day. */
-async function account(
+export async function account(
   api: ContractApi,
   expect: Expect,
   name: string,
@@ -36,16 +43,18 @@ async function account(
 }
 
 /** A balance check the rows match, so it counts as a check from the day it is saved. */
-async function check(
+export async function check(
   api: ContractApi,
   expect: Expect,
   accountId: number,
   asOfDate: string,
-  balance = 1000
+  balance = 1000,
+  source = 'you'
 ): Promise<Json> {
   const reply = await api.post(`/api/accounts/${accountId}/anchors`, {
     as_of_date: asOfDate,
     balance,
+    source,
   });
   expectOk(expect, reply, `POST /api/accounts/${accountId}/anchors`);
   const saved = (reply.body.anchors as Json[]).find((a) => a.as_of_date === asOfDate)!;
@@ -53,7 +62,7 @@ async function check(
   return saved;
 }
 
-async function run(
+export async function run(
   api: ContractApi,
   expect: Expect,
   rows: string[][],
@@ -70,7 +79,7 @@ async function run(
   return reply.body;
 }
 
-async function waiting(api: ContractApi, expect: Expect, accountId?: number): Promise<Json> {
+export async function waiting(api: ContractApi, expect: Expect, accountId?: number): Promise<Json> {
   const path =
     accountId === undefined
       ? '/api/transfer-reviews/checked-period'
@@ -82,7 +91,7 @@ async function waiting(api: ContractApi, expect: Expect, accountId?: number): Pr
 
 const named = (list: Json) => (list.items as Json[]).map((item) => item.description);
 
-async function idOf(api: ContractApi, expect: Expect, description: string): Promise<number> {
+export async function idOf(api: ContractApi, expect: Expect, description: string): Promise<number> {
   const item = ((await waiting(api, expect)).items as Json[]).find(
     (row) => row.description === description
   );
@@ -90,7 +99,7 @@ async function idOf(api: ContractApi, expect: Expect, description: string): Prom
   return item!.id as number;
 }
 
-async function act(
+export async function act(
   api: ContractApi,
   expect: Expect,
   action: 'import' | 'skip',
@@ -102,23 +111,23 @@ async function act(
   return reply.body;
 }
 
-async function descriptions(api: ContractApi, expect: Expect): Promise<string[]> {
+export async function descriptions(api: ContractApi, expect: Expect): Promise<string[]> {
   return (await listTransactions(api, expect)).map((t) => String(t.description)).sort();
 }
 
-async function stored(api: ContractApi): Promise<{ sources: number; reviews: number }> {
+export async function stored(api: ContractApi): Promise<{ sources: number; reviews: number }> {
   const held = await api.stored(api.profile);
   return { sources: held['transaction sources'], reviews: held['transfer reviews'] };
 }
 
 /** Two rows inside the 30 Nov check of Everyday and one after it. */
-const FILE = [
+export const FILE = [
   ['2026-11-10', 'Market', '-10.25', 'Food', 'Everyday', 'expense'],
   ['2026-11-12', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
   ['2026-12-03', 'Cafe', '-4.75', 'Food', 'Everyday', 'expense'],
 ];
 
-async function everydayChecked(
+export async function everydayChecked(
   api: ContractApi,
   expect: Expect
 ): Promise<{ id: number; checkId: number }> {
@@ -144,7 +153,7 @@ async function anchorDays(api: ContractApi, expect: Expect, accountId: number): 
 }
 
 /** The drift account `accountId`'s check of `asOfDate` reads now. */
-async function driftOf(
+export async function driftOf(
   api: ContractApi,
   expect: Expect,
   accountId: number,
@@ -227,7 +236,12 @@ export const checkedPeriod = [
       expect(list.checks).toEqual(done.waiting_at_checks.checks);
       expect((await waiting(api, expect, id)).total).toBe(2);
       const other = await account(api, expect, 'Savings', 0);
-      expect(await waiting(api, expect, other)).toEqual({ total: 0, items: [], checks: [] });
+      expect(await waiting(api, expect, other)).toEqual({
+        total: 0,
+        items: [],
+        checks: [],
+        accounts: [],
+      });
       // They are not transfers to check.
       const transfers = await api.get('/api/transfer-reviews');
       expectOk(expect, transfers, 'GET /api/transfer-reviews');
@@ -259,6 +273,7 @@ export const checkedPeriod = [
           item_ids: [],
         },
       ],
+      accounts: [],
     });
     expect((await waiting(api, expect)).total).toBe(0);
     expect(await stored(api)).toEqual({ sources: 0, reviews: 0 });
@@ -302,6 +317,7 @@ export const checkedPeriod = [
         skipped: 0,
         items: [{ id: market, outcome: 'imported' }],
         refused: [],
+        balances: [{ account_id: id, account: 'Everyday', balance: 995.25 }],
       });
       expect(await descriptions(api, expect)).toEqual(['Cafe', 'Market']);
       expect(named(await waiting(api, expect))).toEqual(['Bakery']);

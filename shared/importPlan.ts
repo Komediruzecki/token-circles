@@ -94,6 +94,7 @@ import {
   readJoinsRequest,
 } from './joinedLines';
 import { nameReader } from './filing/words';
+import { heldRowTwins } from './waitingQuestion';
 import { otherAccounts } from './otherAccount';
 import { changedPart, editedRows, readEditsRequest } from './editedRows';
 import type { EditedPair, EditedPart, SettledRow, StoredLine, UnknownRow } from './editedRows';
@@ -919,6 +920,13 @@ export interface PlannedCheckedRow {
   description: string;
   /** The category the person picked for it, by name (`categoryChoices`). */
   choice: CategoryChoice | null;
+  /**
+   * Its value in the base currency: null when it is in another currency and gave no Amount
+   * (local), so its effect on the account's balance isn't known (shared/waitingQuestion.ts).
+   */
+  amountLocal: number | null;
+  /** The id of a transaction already here that it may be (heldRowTwins), or null for none. */
+  twin: number | null;
 }
 
 /** What a line of a sheet says, as a preview shows the line before and after a change. */
@@ -2660,6 +2668,7 @@ export function planImport(
   // before an account's first anchor, changes no check. A row that may join a transaction here
   // changes no balance when it does: it waits only once step 4d has kept it out of a join.
   const checkedPeriod: PlannedCheckedRow[] = [];
+  const heldRowOf = new Map<number, ResolvedRow>();
   const waitsUnlessJoined = new Map<number, PlannedCheckedRow>();
   if (options.checks) {
     const ledgers = options.checks;
@@ -2692,7 +2701,13 @@ export function planImport(
         date: row.date,
         description: row.description,
         choice: choiceByName(options.categoryChoices?.[row.index], catalog.categories),
+        amountLocal:
+          row.currency === defaultCurrency || text(row.row.amount_local).trim() !== ''
+            ? row.amountLocal
+            : null,
+        twin: null,
       };
+      heldRowOf.set(row.index, row);
       if (mayJoin.has(row.index)) {
         waitsUnlessJoined.set(row.index, held);
         continue;
@@ -3084,6 +3099,56 @@ export function planImport(
     if (at >= 0) survivors.splice(at, 1);
   }
   checkedPeriod.sort((a, b) => a.index - b.index);
+  // Each waiting row's twin: a transaction here that it may be, so the person can say whether it
+  // is the same payment (shared/waitingQuestion.ts). Not one a line joins or changes here.
+  if (checkedPeriod.length > 0) {
+    const spoken = new Set<number>([
+      ...joins.map(({ transactionId }) => transactionId),
+      ...editedHere,
+    ]);
+    const free = (stored: ExistingImportTransaction) =>
+      typeof stored.id === 'number' && !spoken.has(stored.id);
+    const recognisedHere = new Set(recognisedAs.keys());
+    const lines =
+      connection.kind === 'sheet'
+        ? entries.flatMap((entry) => {
+            const stored = entry.transaction;
+            if (
+              stored === null ||
+              entry.used ||
+              entry.held ||
+              entry.deleted ||
+              entry.connection !== ownConnection ||
+              entry.stored.kind !== 'sheet' ||
+              entry.state === 'pending' ||
+              entry.state === 'reverted' ||
+              recognisedHere.has(stored) ||
+              !free(stored)
+            ) {
+              return [];
+            }
+            return [
+              {
+                item: stored,
+                row: ledgerRowOfStored(stored),
+                texts: [text(entry.stored.raw_description), text(stored.description)],
+              },
+            ];
+          })
+        : [];
+    const twins = heldRowTwins(
+      checkedPeriod.flatMap((held) => {
+        const row = heldRowOf.get(held.index);
+        return row
+          ? [{ index: held.index, row: ledgerRowOf(row), description: row.description }]
+          : [];
+      }),
+      storedLedger.filter((entry) => free(entry.item)),
+      connection.statement ? 'statement' : 'ledger',
+      lines
+    );
+    for (const held of checkedPeriod) held.twin = twins.get(held.index)?.id ?? null;
+  }
   // The rows the person added that a line joins now, or before, take no part in linking moves.
   const joinedRows = joinedRowIds(catalog.reviews ?? []);
   for (const { transactionId } of joins) joinedRows.add(transactionId);

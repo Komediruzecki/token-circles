@@ -60,7 +60,14 @@ describe('a request for rows waiting at a check', () => {
   it('names its rows by id or by account, never both or neither', () => {
     expect(readCheckedPeriodRequest({ ids: [3, 3, 4] })).toEqual({
       ok: true,
-      value: { ids: [3, 4], accountId: null, asOfDate: null, dryRun: false, confirm: false },
+      value: {
+        ids: [3, 4],
+        accountId: null,
+        asOfDate: null,
+        dryRun: false,
+        confirm: false,
+        check: 'keep',
+      },
     })
     expect(
       readCheckedPeriodRequest({
@@ -77,6 +84,7 @@ describe('a request for rows waiting at a check', () => {
         asOfDate: '2026-11-30',
         dryRun: true,
         confirm: true,
+        check: 'keep',
       },
     })
     const choose = { ok: false, fields: { ids: CHECKED_PERIOD_MESSAGES.choose } }

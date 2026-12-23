@@ -84,6 +84,28 @@ export function dbWithStep(
   return { db: wrapped, ran: () => ran };
 }
 
+/**
+ * `dbWithStep` for the `nth` statement (from 1) whose SQL matches `after`: a request that reads
+ * the same thing twice, such as a dry run before the write, takes its step at the second.
+ */
+export function dbWithStepAt(
+  db: D1Database,
+  after: RegExp,
+  nth: number,
+  step: () => Promise<unknown>
+): DbWithStep {
+  let seen = 0;
+  let ran = false;
+  const wrapped = dbThatTells(db, async (sql) => {
+    if (ran || !after.test(sql)) return;
+    seen += 1;
+    if (seen < nth) return;
+    ran = true;
+    await step();
+  });
+  return { db: wrapped, ran: () => ran };
+}
+
 /** `db`, which notes in `statements` the SQL of each statement it runs, alone or in a batch. */
 export function dbThatNotes(db: D1Database): { db: D1Database; statements: string[] } {
   const statements: string[] = [];

@@ -63,6 +63,8 @@ describe('a waiting row as it reads', () => {
     reason: '',
     checks: [],
     created_at: '2026-12-01T08:00:00Z',
+    twin: null,
+    effect: null,
     ...over,
   })
 

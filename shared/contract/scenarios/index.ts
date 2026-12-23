@@ -13,6 +13,7 @@ import { calculators } from './calculators';
 import { carCosts } from './carCosts';
 import { categories } from './categories';
 import { checkedPeriod } from './checkedPeriod';
+import { waitingQuestion } from './waitingQuestion';
 import { counterparties } from './counterparties';
 import { dashboard } from './dashboard';
 import { filedBy } from './filedBy';
@@ -70,6 +71,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   carCosts,
   categories,
   checkedPeriod,
+  waitingQuestion,
   counterparties,
   dashboard,
   filedBy,
