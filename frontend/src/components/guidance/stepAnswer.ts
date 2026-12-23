@@ -10,7 +10,7 @@ import { createEffect, createSignal, on } from 'solid-js'
 import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
 import { freeMoneyQuestion, SAVE_FAILED } from '../../../../shared/guidance/questions'
 import { refreshAchievements } from '../../core/achievementsStore'
-import { takeAnswers } from '../../core/guidance'
+import { readInputsAgain, takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import type { AnswerChanges } from '../../../../shared/guidance/answers'
@@ -111,9 +111,10 @@ export function createStepAnswer(props: StepAnswerSource) {
   /** Read the numbers again, for a step that waits on a read that failed. */
   const readAgain = (): void => {
     setReloading(true)
-    refreshAchievements()
-      .catch(() => undefined)
-      .finally(() => setReloading(false))
+    // The accounts come with the badges' evaluation, the portfolio with the circles' own reads.
+    void Promise.allSettled([refreshAchievements(), readInputsAgain()]).then(() =>
+      setReloading(false)
+    )
   }
 
   return { question, reload, freeMoney, picked, answer, saving, problem, reloading, readAgain }

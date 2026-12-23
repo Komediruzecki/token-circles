@@ -13,7 +13,13 @@
  * - Nothing marked as needed every month (a cushion of Infinity) has words of its own.
  */
 import { DAYS_IN_A_MONTH } from '../orientation';
-import { CIRCLE_NAMES, FIRST_CUSHION_MONTHS, SORTED_SHARE, SOLID_CUSHION_MONTHS } from './circles';
+import {
+  CIRCLE_NAMES,
+  FIRST_CUSHION_MONTHS,
+  SOLID_CUSHION_MONTHS,
+  SORTED_SHARE,
+  unreadOf,
+} from './circles';
 import type { Check, CheckId, CircleNumber, CirclePlace, Placement } from './circles';
 import type { Debt, GuidanceFacts } from './facts';
 
@@ -133,15 +139,15 @@ export function debtName(debt: Debt): string {
   return debt.kind === 'loan' ? 'A loan' : debt.kind === 'card' ? 'A card' : 'An overdraft';
 }
 
-/** "Couldn't read your accounts", for a figure that reads them while they did not load. */
-const UNREAD = "Couldn't read your accounts";
+/** For a figure that reads the accounts or the portfolio while that did not load. */
+const unreadKey = (facts: GuidanceFacts): string => `Couldn't read your ${unreadOf(facts)}`;
 /** No savings, cash or current account on file. */
 const NO_ACCOUNT = 'No account to count yet';
 const NOTHING_NEEDED = 'Nothing is marked as needed every month';
 
 /** The cushion rows' figure when the cushion cannot be counted, or null when it can. */
 function cushionUnknown(facts: GuidanceFacts): string | null {
-  if (!facts.accountsKnown) return UNREAD;
+  if (!facts.accountsKnown) return unreadKey(facts);
   if (facts.liquid === null) return NO_ACCOUNT;
   return null;
 }
@@ -299,7 +305,7 @@ function towards(
 
 function roomToChoose(facts: GuidanceFacts, place: CirclePlace, words: LedgerWords) {
   const check = checkOf(place, 'two-years');
-  if (check?.unknown === 'unread') return { key: UNREAD, detail: null, measure: null };
+  if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
   const figure = towards(check, facts, words, (target) => `Two years of spending: ${target}`);
   return {
     key: figure?.key ?? null,
@@ -312,7 +318,7 @@ function roomToChoose(facts: GuidanceFacts, place: CirclePlace, words: LedgerWor
 
 function workOptional(facts: GuidanceFacts, place: CirclePlace, words: LedgerWords) {
   const check = checkOf(place, 'work-optional');
-  if (check?.unknown === 'unread') return { key: UNREAD, detail: null, measure: null };
+  if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
   const years = 100 / facts.withdrawalRatePct;
   const figure = towards(
     check,
@@ -346,7 +352,7 @@ function moreThanEnough(
       measure: null,
     };
   }
-  if (check?.unknown === 'unread') return { key: UNREAD, detail: null, measure: null };
+  if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
   const figure = towards(check, facts, words, (target) => `Your own number: ${target}`);
   return {
     key: figure?.key ?? null,
@@ -481,7 +487,9 @@ function subLine(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): 
   }
   const required = place.checks.filter((check) => check.required);
   if (required.some((check) => check.unknown === 'unread')) {
-    return "Your accounts didn't load, so the checks that read them are waiting. Reload to try again.";
+    return unreadOf(facts) === 'accounts'
+      ? "Your accounts didn't load, so the checks that read them are waiting. Reload to try again."
+      : "Your portfolio didn't load, so the checks that read it are waiting. Reload to try again.";
   }
   const answers = required.filter(waitsOnAnswer).length;
   if (answers === 1) return 'One check waits on your answer.';

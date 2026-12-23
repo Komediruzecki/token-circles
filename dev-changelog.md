@@ -1422,6 +1422,24 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 - **It follows what others wrote.** The evaluation ran after this tab's own writes (`DATA_CHANGED_EVENT`), so an entry added on a phone or in another tab reached every page but the circles, the savings rate and the next step. `followReads` watches the versions of what it reads (`READS`, by `entityVersion`) while a page that shows them is on screen, and evaluates once after a burst.
 - **Loans that can't be read are no settled debts.** `loadLoans` answered a failed list, or a failed read of one loan, with no loan at all, so the circle for debts was reached and the savings rate and the plan went on without them. Both now fail the evaluation, which then says so. Only a 404 on one loan, deleted between the list and its own read, is left out.
 
+### A portfolio that could not be read is not €0
+
+- `core/guidance.ts` `loadInputs` turned a failed `GET /api/portfolio/holdings` into `holdings: null`,
+  and `investedOf` counted null as nothing: circles 5 to 7 fell short, circle 2 could too (investments
+  that cover spending meet it), and Your next step said "You're at €0." It stayed so until a
+  portfolio write, a settings write or a switch of profile read it again. In every version since the
+  circles came; found by holding one read at a time on each page.
+- `GuidanceFacts.holdingsKnown` is the portfolio's `accountsKnown`: a check that counts investments and
+  falls short without the portfolio is `'unread'`, one that is met without it stays met
+  (`investedUnread` in `circles.ts`). `unreadOf` names what an unread check waits on, and the step, the
+  rows, the status line and "Invested" under Your numbers say "portfolio" where they said "accounts".
+- A later read that fails keeps the figure read before, as the settings do, unless the base currency
+  has changed since.
+- Reload on the step reads the settings and the holdings again too (`readInputsAgain`): it asked only
+  for the badges' evaluation, which brings the accounts.
+- Tests: `guidanceFacts`, `guidanceCircles`, `guidanceNextStep`, `guidanceLedger`,
+  `guidanceCircleView`, `guidanceStore`, `progressCircles`.
+
 ### Rent vs. Buy keeps its figures per profile
 
 - They were in one `localStorage` entry for the whole browser: a home price typed in one profile, or in an account signed out since, opened in every other. `features/calculatorsRedesign/rentBuySaved.ts` keeps them by `core/deviceOwner.ts` ("local" or "account", and the profile's id), which Gross to Net uses too (it was `payOwner`).

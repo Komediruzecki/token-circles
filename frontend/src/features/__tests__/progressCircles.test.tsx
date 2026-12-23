@@ -30,7 +30,11 @@ vi.mock('../../core/guidance', async () => {
     const [view, setView] = createSignal<unknown>(null)
     guidance.view = view
     guidance.set = (v) => setView(() => v)
-    return { useGuidance: () => view, takeAnswers: vi.fn() }
+    return {
+      useGuidance: () => view,
+      takeAnswers: vi.fn(),
+      readInputsAgain: vi.fn(async () => undefined),
+    }
   })
 })
 vi.mock('../../core/guidanceAnswers', () => ({
@@ -73,6 +77,7 @@ import { CircleAnswers } from '../../components/guidance/CircleAnswers'
 import { refreshAchievements } from '../../core/achievementsStore'
 import { apiPut } from '../../core/api'
 import { setCurrentProfile } from '../../core/appStore'
+import { readInputsAgain } from '../../core/guidance'
 import { takeAnswers } from '../../core/guidance'
 import {
   __resetExploreForTest,
@@ -109,6 +114,7 @@ beforeEach(() => {
   saves.calls = []
   vi.mocked(takeAnswers).mockClear()
   vi.mocked(refreshAchievements).mockClear()
+  vi.mocked(readInputsAgain).mockClear()
   vi.mocked(apiPut).mockClear()
   guidance.set!(null)
 })
@@ -422,6 +428,15 @@ describe('Your next step', () => {
     expect(button.textContent).toBe('Reload')
     button.click()
     expect(refreshAchievements).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the portfolio again when it did not load, and never calls it €0', () => {
+    guidance.set!(viewOf(facts({ holdingsKnown: false, liquid: 12000, cushionMonths: 6 })))
+    const c = mount(() => <Progress />)
+    expect(c.textContent).toContain('Reload your portfolio')
+    expect(c.textContent).not.toMatch(/€0\b/)
+    ;(q(c, 'button[data-test-id="next-step-action"]') as HTMLButtonElement).click()
+    expect(readInputsAgain).toHaveBeenCalledTimes(1)
   })
 })
 

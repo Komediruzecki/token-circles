@@ -50,6 +50,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Setting up again never adds a statement twice.** When its rows are in another account already, setup asks. A bank's line for a payment you added can join it there, as it does on Import.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
+- **Your circles say when your portfolio didn't load.** What you've invested counted as €0 until the next change, which could move you down a circle.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
