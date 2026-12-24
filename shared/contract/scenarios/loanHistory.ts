@@ -5,7 +5,10 @@
  * the four ways, on both runtimes with real dates. Invented bank, texts and amounts.
  */
 import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
+import { addCalendarMonths, addDays } from '../../calendarMonths';
 import { LOAN_HISTORY_MESSAGES } from '../../loanHistory/schema';
+import { amortizeLoan, roundToCent } from '../../loanSchedule';
+import { HOLDER } from '../holderProfile';
 import { auditLoan, LOAN_TEXT, monthsOf } from '../loanHistoryFixture';
 import { addTransaction, isoDay } from '../helpers';
 import { added, expectOk, scenario } from '../types';
@@ -478,6 +481,66 @@ export const loanHistory = [
     expect((await api.stored(api.profile))['bill payments']).toBe(1);
   }),
 
+  scenario(
+    "a loan learns no payee from the account holder's name, which a sheet writes on every row",
+    async (api, expect) => {
+      const now = today();
+      const start = addCalendarMonths(now, -10);
+      const form = { principal: 96000, interest_rate: 3.1, term_months: 240, start_date: start };
+      const loan = await added(api, expect, '/api/loans', loanForm({ ...form, name: 'Flat' }));
+      // A bill that learned the name before the rows said whose it is.
+      const bill = { name: 'Flat loan', dueDate: now, loan_id: loan, payee_pattern: 'ana primjer' };
+      await added(api, expect, '/api/bills', billForm(bill));
+      const everyday = await account(api, expect, 'Everyday', 0);
+      const add = (date: string, description: string, amount: number, type = 'expense') =>
+        addTransaction(api, expect, {
+          account_id: everyday,
+          beneficiary: HOLDER,
+          description,
+          amount,
+          date,
+          type,
+        });
+      const due = amortizeLoan(form).rows.filter((row) => row.date <= now);
+      const links: Json[] = [];
+      const things = ['Market', 'Bakery', 'Cinema', 'Books', 'Petrol', 'Pharmacy', 'Parking'];
+      for (const row of due) {
+        // One payment in three says nothing but the name.
+        const text = row.month % 3 === 0 ? '' : 'Flat credit';
+        const amount = roundToCent(row.payment);
+        links.push({
+          transaction_id: await add(row.date, text, amount),
+          due_date: row.date,
+          role: 'installment',
+          amount,
+        });
+        for (let i = 0; i < 4; i++) {
+          const day = addDays(row.date, -3 - i * 6);
+          await add(day, things[(row.month + i) % things.length]!, 12 + row.month * 3 + i);
+        }
+        await add(addDays(row.date, -9), 'Salary', 2000, 'income');
+      }
+      // One of the loan's own fees, in the payments' words.
+      const fee = await add(addDays(due[3]!.date, 4), 'Flat credit reminder', 24);
+      const offered = (proposal: Json) =>
+        [...proposal.found, ...proposal.questions.flatMap((q: Json) => q.links)].map(
+          (link: Json) => link.transaction_id
+        );
+      const own = links.map((link) => link.transaction_id);
+      const before = await history(api, expect, loan);
+      expect(before.counts.due).toBe(due.length);
+      expect(offered(before).filter((id) => !own.includes(id))).toEqual([]);
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${loan}/payments`, { links }),
+        'POST every payment'
+      );
+      const after = await history(api, expect, loan);
+      expect(after.counts).toMatchObject({ due: due.length, linked: due.length });
+      expect(offered(after)).toEqual([fee]);
+      expect(after.questions[0].links[0].role).toBe('fee');
+    }
+  ),
   scenario(
     "a loan's history comes back from a backup, and goes with its loan and its transactions",
     async (api, expect) => {

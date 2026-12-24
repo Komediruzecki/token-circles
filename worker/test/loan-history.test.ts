@@ -182,7 +182,7 @@ describe('loan history on the Worker', () => {
       .run();
     const times: number[] = [];
     let body: any = null;
-    // Alone it takes about 40 ms, and 135 with every core busy (the whole suite). The budget leaves
+    // Alone it takes about 50 ms, and 135 with every core busy (the whole suite). The budget leaves
     // room for that and still fails a matcher that got ten times slower. The fastest of nine, since
     // a busy machine only ever adds to a run.
     for (let i = 0; i < 9; i++) {

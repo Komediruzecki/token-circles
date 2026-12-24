@@ -34,6 +34,9 @@
  * that changed, so reading a bill reads no transaction. It only goes one way (nextVerdict), and
  * never for a bill with PROVEN_PAYMENTS payments the words did not make. Only the person saving
  * words, or forgetting them, sets it back.
+ *
+ * A loan's payment review (loanHistory/identity.ts) learns its payee from the linked payments, so
+ * the words it learned are weighed the same way (areManyPayees), over the whole history.
  */
 import { dayNumber } from './calendarMonths';
 import { categoryLookup, holdsTransfers } from './guidance/kinds';
@@ -90,7 +93,7 @@ export interface PayeeWordRow extends PayeeTexts {
 interface SampledRow {
   id: number | null;
   /** Each text's searchForms. */
-  forms: (readonly [string, string])[];
+  readonly forms: readonly (readonly [string, string])[];
   /** The pattern words of its texts, in order: beneficiary, description, payor. */
   words: string[];
   texts: PayeeTexts;
@@ -139,6 +142,43 @@ export function isTransferRow(
   return row.category_id !== null && Number.isInteger(id) && holdsTransfers(lookup(id), lookup);
 }
 
+/** Reads rows as the guard weighs them. A statement repeats its texts: each is read once. */
+function rowReader(
+  lookup: (id: number) => KindedCategory | undefined = () => undefined
+): (row: PayeeWordRow) => SampledRow {
+  const known = new Map<string, string[]>();
+  const wordsOf = (text: string): string[] => {
+    let words = known.get(text);
+    if (words === undefined) {
+      words = patternWords(text);
+      known.set(text, words);
+    }
+    return words;
+  };
+  return (row) => {
+    const texts = textsOf(row);
+    const day = dateOf(row).slice(0, 10);
+    let forms: SampledRow['forms'] | undefined;
+    return {
+      id: Number.isInteger(Number(row.id)) && row.id !== null ? Number(row.id) : null,
+      // Only a pattern looked for in the rows (carriers) reads them.
+      get forms() {
+        return (forms ??= texts.map(searchForms));
+      },
+      words: texts.flatMap(wordsOf),
+      texts: row,
+      type: typeof row.type === 'string' ? row.type : '',
+      category:
+        Number.isInteger(Number(row.category_id)) && row.category_id !== null
+          ? Number(row.category_id)
+          : null,
+      day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
+      amount: Math.abs(Number(row.amount)),
+      transfer: isTransferRow(row, lookup),
+    };
+  };
+}
+
 /**
  * What the guard reads of a profile: `rows` (payeeWordSample's) and its categories, which say which
  * rows are transfers.
@@ -148,49 +188,32 @@ export function payeeWordStats(
   categories: readonly KindedCategory[] = []
 ): PayeeWordStats {
   const lookup = categoryLookup(categories);
-  const sampled: SampledRow[] = [];
+  const read = rowReader(lookup);
+  const sampled = rows.map((row) => read(row));
   const carrying = new Map<string, number[]>();
-  for (const row of rows) {
-    const texts = textsOf(row);
-    const category =
-      Number.isInteger(Number(row.category_id)) && row.category_id !== null
-        ? Number(row.category_id)
-        : null;
-    const index = sampled.length;
-    const words = texts.flatMap(patternWords);
-    const day = dateOf(row).slice(0, 10);
-    sampled.push({
-      id: Number.isInteger(Number(row.id)) && row.id !== null ? Number(row.id) : null,
-      forms: texts.map(searchForms),
-      words,
-      texts: row,
-      type: typeof row.type === 'string' ? row.type : '',
-      category,
-      day: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '',
-      amount: Math.abs(Number(row.amount)),
-      transfer: isTransferRow(row, lookup),
-    });
-    for (const word of new Set(words)) {
+  sampled.forEach((row, index) => {
+    for (const word of new Set(row.words)) {
       const list = carrying.get(word) ?? [];
       list.push(index);
       carrying.set(word, list);
     }
-  }
+  });
   const holderWords = new Set<string>();
   const fewest = Math.max(HOLDER_FEWEST_ROWS, Math.ceil(sampled.length * HOLDER_SHARE));
   for (const [word, indexes] of carrying) {
     if (indexes.length < fewest) continue;
     const rowsOf = indexes.map((i) => sampled[i]!);
-    // A bill's charges are never the holder's name, however many and however written.
-    if (looksLikeOneBill(rowsOf)) continue;
-    const spread = spreadOf(rowsOf, new Set([word]));
-    if (spread.companions >= MANY_COMPANIONS && (spread.categories >= 3 || spread.types >= 2)) {
-      holderWords.add(word);
-    }
+    if (ofManyPayees(rowsOf, new Set([word]))) holderWords.add(word);
   }
+  const owned = new Map<string, boolean>();
   const owns = (text: string) => {
-    const words = patternWords(text);
-    return words.length > 0 && words.every((word) => holderWords.has(word));
+    let own = owned.get(text);
+    if (own === undefined) {
+      const words = patternWords(text);
+      own = words.length > 0 && words.every((word) => holderWords.has(word));
+      owned.set(text, own);
+    }
+    return own;
   };
   return {
     rows: sampled,
@@ -259,6 +282,68 @@ function spreadOf(
     types.add(row.type);
   }
   return { companions: companions.size, categories: categories.size, types: types.size };
+}
+
+/**
+ * Whether rows that share the words `shared` are many payees' charges rather than one's: they sit
+ * beside MANY_COMPANIONS other payees, in three categories or more or on two kinds of row, and do
+ * not look like one bill's. A bill's charges never are, however many and however written.
+ */
+function ofManyPayees(rows: readonly SampledRow[], shared: ReadonlySet<string>): boolean {
+  if (rows.length < HOLDER_FEWEST_ROWS || looksLikeOneBill(rows)) return false;
+  const spread = spreadOf(rows, shared);
+  return spread.companions >= MANY_COMPANIONS && (spread.categories >= 3 || spread.types >= 2);
+}
+
+/** How many of the rows that share words are weighed: enough to see whom they pay. */
+const WEIGHED_ROWS = 500;
+
+/**
+ * The guard's question for words another path learned (loanHistory/identity.ts): whether `rows`,
+ * every row of the profile that carries them, are many payees' charges. Whatever share of the
+ * profile's rows they are: a name an old sheet wrote on a twentieth of them names nobody still.
+ */
+export function areManyPayees(rows: readonly PayeeWordRow[]): boolean {
+  const read = rowReader();
+  return ofManyPayees(
+    sampleAcross(rows, WEIGHED_ROWS).map((row) => read(row)),
+    new Set()
+  );
+}
+
+/** How far charges that share words reach (spreadOf): those words are on every one of them. */
+export function spreadAcross(rows: readonly PayeeWordRow[]) {
+  const read = rowReader();
+  return spreadOf(
+    rows.map((row) => read(row)),
+    new Set()
+  );
+}
+
+/** How many rows next to one another sampleAcross keeps together. */
+const RUN_OF_ROWS = 100;
+
+/**
+ * At most `most` of a profile's rows from the whole of its history, by date and then id: a loan
+ * looks back years, where a bill's guard reads the newest rows (payeeWordSample). In runs of rows
+ * next to one another, spread evenly: every nth row of a name on two rows a week would be one a
+ * week, which looks like a bill (looksLikeOneBill).
+ */
+export function sampleAcross<Row extends PayeeWordRow>(
+  rows: readonly Row[],
+  most = PAYEE_WORD_SAMPLE
+): readonly Row[] {
+  if (rows.length <= most) return rows;
+  const byDay = [...rows].sort((a, b) => {
+    const [ad, bd] = [dateOf(a), dateOf(b)];
+    return (ad < bd ? -1 : ad > bd ? 1 : 0) || (Number(a.id) || 0) - (Number(b.id) || 0);
+  });
+  const runs = Math.floor(most / RUN_OF_ROWS);
+  const apart = (byDay.length - RUN_OF_ROWS) / (runs - 1);
+  return Array.from({ length: runs }, (_, i) => {
+    const from = Math.round(i * apart);
+    return byDay.slice(from, from + RUN_OF_ROWS);
+  }).flat();
 }
 
 /** Why `pattern` names no payee on the profile `stats` reads, or null when it names one. */
