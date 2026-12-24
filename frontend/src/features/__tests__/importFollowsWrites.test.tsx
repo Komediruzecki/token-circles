@@ -13,6 +13,7 @@ import { createRoot } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
+import { showConfirm } from '../../core/confirmStore'
 import {
   __resetDataVersionsForTest,
   invalidateAllEntities,
@@ -318,6 +319,9 @@ describe('writes made on the page', () => {
     await waitFor(() => historyEntries() === 0, 'the undone import to leave the history')
     await settle()
 
+    expect(vi.mocked(showConfirm).mock.lastCall?.[0]).toContain(
+      'Importing the file again brings them back, rows you deleted from it included.'
+    )
     expect(readsOf('/api/import-logs')).toBe(2)
     // The undo deletes transactions and recomputes balances (one reload per reader).
     expect(readsOf('/api/accounts')).toBe(4)
