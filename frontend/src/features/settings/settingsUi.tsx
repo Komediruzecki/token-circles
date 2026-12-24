@@ -187,16 +187,18 @@ export const IconX = () => (
 )
 
 /**
- * Shared card header: halo icon + title, an optional info tip after the title and an optional move
- * tag. There is no description line: a card's title and its controls say what it is for, and an
- * explanation that still matters goes in `info`. The tip overhangs because the title line is
- * centred against the 36 px halo, with the card's padding above and the head's margin below.
+ * Shared card header: halo icon + title, an optional info tip after the title, and an optional move
+ * tag or small button (`styles.iconAction`) at the right end. There is no description line: a card's
+ * title and its controls say what it is for, and an explanation that still matters goes in `info`.
+ * The tip overhangs because the title line is centred against the 36 px halo, with the card's
+ * padding above and the head's margin below.
  */
 export function CardHead(props: {
   icon: JSX.Element
   title: string
   info?: { text: string; testId: string }
   tag?: string
+  action?: JSX.Element
 }) {
   return (
     <div class={styles.cardHead}>
@@ -218,6 +220,9 @@ export function CardHead(props: {
       </div>
       <Show when={props.tag}>
         <span class={styles.moveTag}>{props.tag}</span>
+      </Show>
+      <Show when={props.action}>
+        {(action) => <div class={styles.cardHeadAction}>{action()}</div>}
       </Show>
     </div>
   )

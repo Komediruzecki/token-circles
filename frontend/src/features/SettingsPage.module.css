@@ -144,6 +144,15 @@
   font-size: 16px;
   font-weight: 600;
   margin: 0;
+  /* One long word breaks rather than run under the card's action. */
+  overflow-wrap: anywhere;
+}
+
+/* Its words stay on one line; the title beside them wraps on a narrow phone. */
+.card-head-action {
+  margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .move-tag {

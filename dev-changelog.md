@@ -9,6 +9,16 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Sign out stands in Account's first card (6.1.0)
+
+- **Where.** A small button at the top right of "Email and sign-in", in the look of that card's other
+  small buttons. It had a card of its own after Plan & billing, with nothing else in it.
+- **`CardHead` takes an `action`** (`settingsUi.tsx`), at the right end of a card's title. Its words stay
+  on one line, 44 px tall on a touch screen. The title beside it takes two lines at 320 px, and a word
+  too long for its place breaks.
+- What the press does is unchanged (`core/signOutRequest.ts`): it asks when entries still wait on the
+  device. Test: `settings-sections.spec.ts`, at 320 px, with longer words too.
+
 ### The app can be written in more than one language
 
 - **Why.** Croatian is wanted next to English, on the web and in the native app

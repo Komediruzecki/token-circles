@@ -7,6 +7,9 @@
  *   account was asked to sign in there before.
  * - A subview opens from its row, says which section it belongs to, takes Back, and opens from the
  *   address (`view`); the names links used before 6.0.1 (billing, api, exports) still open.
+ * - Sign out stands at the top right of Account's first card, a finger's size, beside its title at
+ *   320 px too. It is not pressed here: that would sign out the account every spec shares
+ *   (accountSection.test.tsx presses it).
  * - The Danger zone and Delete account read at 4.5:1 or more in both themes: in the light theme
  *   they were drawn in colours made for the dark one (1.86:1 to 2.32:1).
  */
@@ -189,6 +192,47 @@ test('Manage Account opens Account from the phone panel, never a sign-in', async
   await expect(section(page, 'account')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('settings-email-sign-in')).toBeVisible()
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
+})
+
+test.describe('Sign out on the smallest phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+
+  test('stands beside the title of the first Account card', async ({ page }) => {
+    await openSettings(page, '#settings?tab=account')
+    const card = page.getByTestId('settings-email-sign-in')
+    const button = card.getByTestId('settings-sign-out')
+    const title = card.getByRole('heading', { level: 2 })
+    await expect(button).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('settings-sign-out')).toHaveCount(1)
+
+    const fits = async () => {
+      // All three at once: something above the card may still load and move them.
+      const at = await card.evaluate((el) => {
+        const box = (target: Element) => {
+          const { left, right, top, bottom } = target.getBoundingClientRect()
+          return { left, right, height: bottom - top, middle: (top + bottom) / 2 }
+        }
+        return {
+          card: box(el),
+          button: box(el.querySelector('[data-test-id="settings-sign-out"]')!),
+          title: box(el.querySelector('h2')!),
+          page: document.documentElement.scrollWidth,
+        }
+      })
+      // A finger's size, with its words on one line, to the right of the title and in the card.
+      expect(at.button.height).toBeGreaterThanOrEqual(44)
+      expect(at.button.height).toBeLessThan(50)
+      expect(at.button.left).toBeGreaterThanOrEqual(at.title.right)
+      expect(at.button.right).toBeLessThanOrEqual(at.card.right)
+      expect(Math.abs(at.button.middle - at.title.middle)).toBeLessThan(2)
+      expect(at.page).toBeLessThanOrEqual(320)
+    }
+    await fits()
+    // Longer words, as a translation has them.
+    await title.evaluate((el) => (el.textContent = 'Elektronička pošta i prijava'))
+    await button.evaluate((el) => (el.lastChild!.textContent = 'Odjavite se'))
+    await fits()
+  })
 })
 
 for (const theme of ['light', 'dark'] as const) {
