@@ -1,5 +1,5 @@
-import { GENERIC_ERROR } from '../../../../shared/genericError'
 import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { FAILURE } from '../failures.messages'
 import { validateBody } from '../validation'
 import { AccountInUseError, databaseOpen, ProfileGoneError, ProfileOwnershipError } from './idb'
 import * as h from './localHandlers'
@@ -1248,14 +1248,15 @@ function extractParams(pattern: RegExp, path: string): Record<string, string> | 
 
 /**
  * A failure nobody wrote words for, answered as the Worker answers one (worker/src/error-response.ts):
- * the generic sentence, with the status kept, and what went wrong in the console with the method
- * and path. The words a handler had for it were an exception's ("Failed to execute 'transaction'
- * on 'IDBDatabase'..."), which name code a person cannot act on, and a toast showed them
- * (plainMessage in core/apiError.ts). A refusal meant for a person is a 4xx, and passes as it is.
+ * the generic sentence (FAILURE.onOurSide), with the status kept, and what went wrong in the
+ * console with the method and path. The words a handler had for it were an exception's ("Failed to
+ * execute 'transaction' on 'IDBDatabase'..."), which name code a person cannot act on, and a toast
+ * showed them (plainMessage in core/apiError.ts). A refusal meant for a person is a 4xx, and passes
+ * as it is.
  */
 function failed(method: string, path: string, status: number, what: unknown): Response {
   console.error('[routeApiRequest] Failed', { method, path, status }, what)
-  return json({ error: GENERIC_ERROR }, status)
+  return json({ error: FAILURE.onOurSide }, status)
 }
 
 export async function routeApiRequest(url: string, init?: RequestInit): Promise<Response> {
