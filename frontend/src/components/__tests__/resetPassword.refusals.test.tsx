@@ -215,23 +215,23 @@ describe('checking the link', () => {
     expect(button('Try again')).toBeUndefined()
   })
 
-  const FAILED: { what: string; answer: () => Response; says: () => Promise<string> }[] = [
+  const FAILED: { what: string; answer: () => Response; says: () => string }[] = [
     {
       what: 'an error on the Worker',
       answer: () => json({ error: GENERIC_ERROR }, 500),
-      says: async () => GENERIC_ERROR,
+      says: () => GENERIC_ERROR,
     },
     {
       what: 'no answer',
       answer: () => {
         throw new TypeError('Failed to fetch')
       },
-      says: async () => FAILURE.unreachable,
+      says: () => FAILURE.unreachable,
     },
     {
       what: 'an answer that does not say',
       answer: () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } }),
-      says: async () => (await import('../signInForm')).SIGN_IN_FAILED,
+      says: () => FAILURE.didNotWork,
     },
   ]
   for (const { what, answer, says } of FAILED) {
@@ -239,7 +239,7 @@ describe('checking the link', () => {
       await openChecked(answer)
 
       expect(host.textContent).toContain("Your reset link wasn't checked, so it may still work.")
-      expect(host.textContent).toContain(await says())
+      expect(host.textContent).toContain(says())
       expect(host.textContent).not.toContain('invalid or has expired')
       expect(host.querySelector('form')).toBeNull()
 
