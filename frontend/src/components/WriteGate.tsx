@@ -22,8 +22,8 @@ import {
   readOnlyReason,
   requestProfileSwitch,
   rowIsReadOnly,
-  VIEW_ONLY_REASON,
 } from '../core/profileAccess'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { addToast } from '../core/toastStore'
 import { SwitchToOwnProfile } from './TotalsOnlyPage'
 import pageStyles from './TotalsOnlyPage.module.css'
@@ -82,7 +82,7 @@ export function ViewOnlyBanner(): JSX.Element {
   return (
     <Show when={activeIsViewOnly()}>
       <section class={styles.banner} role="note" data-test-id="view-only-banner">
-        <p class={styles.reason}>{VIEW_ONLY_REASON}</p>
+        <p class={styles.reason}>{SHARED_PROFILE.viewOnly}</p>
         <SwitchToOwnProfile class={styles.switch} testId="view-only-switch" />
       </section>
     </Show>
@@ -92,15 +92,20 @@ export function ViewOnlyBanner(): JSX.Element {
 /** In place of a page made only of changes, on a profile the person may not change. */
 export function ReadOnlyPage(props: { what: string }): JSX.Element {
   const state = useAppState()
+  const name = () => state.currentProfile?.name
   return (
     <section class={pageStyles.page} data-test-id="read-only-page">
-      <h2 class={pageStyles.title}>View only for {state.currentProfile?.name ?? 'this profile'}</h2>
-      <p class={pageStyles.reason}>{VIEW_ONLY_REASON}</p>
+      <h2 class={pageStyles.title}>
+        {name() === undefined
+          ? SHARED_PROFILE.viewOnlyForThis
+          : SHARED_PROFILE.viewOnlyFor({ name: name()! })}
+      </h2>
+      <p class={pageStyles.reason}>{SHARED_PROFILE.viewOnly}</p>
       <p class={pageStyles.reason}>{props.what}</p>
       <div class={pageStyles.actions}>
         <SwitchToOwnProfile testId="read-only-switch" />
         <a class={pageStyles.secondary} href="#transactions" data-test-id="read-only-records">
-          Open Transactions
+          {SHARED_PROFILE.openTransactions}
         </a>
       </div>
     </section>
@@ -116,7 +121,7 @@ export function showReadOnlyNotice(): void {
     channel: 'read-only',
     action: own
       ? {
-          label: `Switch to ${own.name}`,
+          label: SHARED_PROFILE.switchTo({ name: own.name }),
           onClick: () => {
             requestProfileSwitch(own.id)
           },

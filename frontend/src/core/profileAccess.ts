@@ -17,10 +17,6 @@ import {
 import { getCurrentProfile, getProfiles } from './appStore'
 import type { Profile } from '../types/models'
 
-/** Why a profile shared as View only shows everything and changes nothing. */
-export const VIEW_ONLY_REASON =
-  'The owner shares this profile with you as View only, so you can see everything and change nothing.'
-
 /** Dispatched on window to make a profile the active one; App applies it. */
 export const PROFILE_SELECT_EVENT = 'profile:select'
 

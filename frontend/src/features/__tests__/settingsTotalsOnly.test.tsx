@@ -10,8 +10,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
-import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { setSettingsTab } from '../../core/settingsStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { urlOf } from './dashboardFixtures'
 import type { Profile } from '../../types/models'
 
@@ -118,7 +118,7 @@ describe('Settings on a profile shared as totals only', () => {
       expect(byTestId('export-totals-only')).not.toBeNull()
     })
 
-    expect(byTestId('export-totals-only')!.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(byTestId('export-totals-only')!.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(byTestId('export-totals-only-switch')!.textContent).toBe('Switch to Sam Sample')
     expect(host.textContent).not.toContain('Transactions (CSV)')
     expect(host.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)

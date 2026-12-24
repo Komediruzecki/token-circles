@@ -18,8 +18,9 @@ import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { formatAxisAmount } from '../../components/charts'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
-import { __setWidgetTimeoutForTest, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { __setWidgetTimeoutForTest } from '../../core/loadFailure'
 import { setPeriod } from '../../core/periodStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { FAILURE_MODES, KIND_FOR, RAW_TEXTS, urlOf, workerFetch } from './dashboardFixtures'
 import type { Profile } from '../../types/models'
 import type { FailureMode } from './dashboardFixtures'
@@ -318,7 +319,7 @@ describe('Analytics on a profile shared as totals only', () => {
     const dialog = await openTheDay()
     const note = dialog.querySelector('[data-widget-note="totals-only"]')
     expect(note, 'the day says nothing about totals only').not.toBeNull()
-    expect(note!.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(note!.textContent).toContain(SHARED_PROFILE.totalsOnly)
     // Said once: no second note under it in other words.
     expect(dialog.querySelector('[data-test-id="analytics-day-note"]')).toBeNull()
     expect(dialog.textContent).not.toContain('No expense entries recorded')
@@ -348,7 +349,7 @@ describe('Analytics on a profile shared as totals only', () => {
     const dialog = await openTheDay()
     expect(transactionReads()).toBe(1)
     const note = dialog.querySelector('[data-test-id="analytics-day-note"]')
-    expect(note?.textContent).toBe(TOTALS_ONLY_REASON)
+    expect(note?.textContent).toBe(SHARED_PROFILE.totalsOnly)
     expect(dialog.textContent).not.toContain('No expense entries recorded')
     for (const raw of RAW_TEXTS) expect(dialog.textContent).not.toContain(raw)
   })

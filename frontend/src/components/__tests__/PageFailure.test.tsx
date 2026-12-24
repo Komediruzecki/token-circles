@@ -16,8 +16,8 @@ import {
   __setConnectivityForTest,
   installConnectivity,
 } from '../../core/connectivity'
-import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import PageFailure from '../PageFailure'
 import TotalsOnlyPage from '../TotalsOnlyPage'
 import type { Profile } from '../../types/models'
@@ -114,7 +114,7 @@ describe('the totals-only page', () => {
 
     const page = byTestId('totals-only-page')!
     expect(page.textContent).toContain('Totals only for Robin Sample')
-    expect(page.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(page.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(byTestId('totals-only-dashboard')!.getAttribute('href')).toBe('#dashboard')
 
     const button = byTestId('totals-only-switch')!

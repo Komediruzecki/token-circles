@@ -10,13 +10,13 @@ import {
   failureFollowUp,
   isTotalsOnlyRefusal,
   LoadTimeoutError,
-  TOTALS_ONLY_REASON,
   withinTime,
 } from '../loadFailure'
+import { SHARED_PROFILE } from '../sharedProfile.messages'
 
 describe('describeFailure', () => {
   it.each([
-    [new ApiError(403, SUMMARY_ONLY_REFUSAL), 'totals-only', TOTALS_ONLY_REASON, false],
+    [new ApiError(403, SUMMARY_ONLY_REFUSAL), 'totals-only', SHARED_PROFILE.totalsOnly, false],
     [
       new ApiError(403, 'Profile does not belong to this user, or is invalid'),
       'no-access',
