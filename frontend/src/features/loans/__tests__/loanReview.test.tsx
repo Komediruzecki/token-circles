@@ -451,7 +451,7 @@ describe('the review card', () => {
     const [, , options] = lastToast()
     expect(options?.action?.label).toBe('Add to the plan')
     options!.action!.onClick()
-    expect(added).toHaveBeenCalledWith({ role: 'extra', date: '2024-09-16', amount: 2000 })
+    expect(added).toHaveBeenCalledWith(12, { role: 'extra', date: '2024-09-16', amount: 2000 })
   })
 
   it('says Not this loan for a question, with Undo', async () => {

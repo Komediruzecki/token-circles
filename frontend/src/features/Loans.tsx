@@ -48,6 +48,7 @@ import styles from './loans/Loans.module.css'
 import LoansOverview from './loans/LoansOverview'
 import type { ListedLoan, LoanRow } from './loans/loanData'
 import type { FormState } from './loans/LoanForm'
+import type { AddToPlan } from './loans/LoanReview'
 import type { LoansRoute } from './loans/loanRoute'
 import type { ListStatus } from './loans/LoansOverview'
 
@@ -62,6 +63,11 @@ export default function Loans() {
   const [pendingWhatIf, setPendingWhatIf] = createSignal<number | null>(null)
   /** Add an extra payment from a card's menu: the Extra payments tab focuses its amount box. */
   const [pendingExtra, setPendingExtra] = createSignal<number | null>(null)
+  /**
+   * "Add to the plan" from a loan's review, for the form of its extra payments or costs. Kept here
+   * with its loan, as the message it is pressed on outlives the loan's page.
+   */
+  const [planItem, setPlanItem] = createSignal<{ loanId: number; item: AddToPlan } | null>(null)
   const [form, setForm] = createSignal<FormState | null>(null)
   usePageAdds('loans', { loan: () => setForm({ loan: null }) })
   /**
@@ -230,6 +236,21 @@ export default function Loans() {
     return r.view === 'loan' ? r : null
   }
 
+  const planTab = (item: AddToPlan) => (item.role === 'fee' ? 'costs' : 'extras')
+  // Turned away before the form took it: it is not filled whenever that form is opened next.
+  createEffect(
+    on(loanRoute, (r) => {
+      const asked = planItem()
+      if (asked && (r?.loanId !== asked.loanId || r.tab !== planTab(asked.item))) setPlanItem(null)
+    })
+  )
+  const addToPlan = (loanId: number, item: AddToPlan) => {
+    setPlanItem({ loanId, item })
+    const here = loanRoute()
+    const { b, a } = here?.loanId === loanId ? here : { b: null, a: null }
+    navigate({ view: 'loan', loanId, tab: planTab(item), b, a })
+  }
+
   return (
     <div class={`page page-loans page-enter ${styles.loans}`}>
       <Show
@@ -285,6 +306,9 @@ export default function Loans() {
               onPendingDone={() => setPendingWhatIf(null)}
               pendingExtra={pendingExtra() === r().loanId}
               onPendingExtraDone={() => setPendingExtra(null)}
+              planItem={planItem()?.loanId === r().loanId ? planItem()!.item : null}
+              onPlanItemDone={() => setPlanItem(null)}
+              onAddToPlan={addToPlan}
               navigate={navigate}
               onEdit={(loan, focusRates) => setForm({ loan, focusRates })}
               onDelete={deleteLoan}

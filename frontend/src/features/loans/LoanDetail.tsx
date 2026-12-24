@@ -15,6 +15,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
+import { usePageActive } from '../../core/pageVisibility'
 import { localToday } from '../../utils/period'
 import { bringIntoView, landing } from './landing'
 import LoanCompare from './LoanCompare'
@@ -54,6 +55,10 @@ interface Props {
   /** A card's Add an extra payment was picked for this loan: focus the amount to add. */
   pendingExtra: boolean
   onPendingExtraDone: () => void
+  /** What "Add to the plan" was pressed for on this loan, until its form holds it. */
+  planItem: AddToPlan | null
+  onPlanItemDone: () => void
+  onAddToPlan: (loanId: number, item: AddToPlan) => void
   navigate: (route: LoansRoute, options?: { replace?: boolean }) => void
   onEdit: (row: LoanRow, focusRates?: boolean) => void
   onDelete: (row: LoanRow) => Promise<void>
@@ -136,20 +141,11 @@ export default function LoanDetail(props: Props) {
   const actions = createReviewActions(() => historyLoan() ?? { id: 0, profile_id: 0 }, history)
   // The Paid cell whose payment is open: its date, and its role (the interim interest has a row).
   const [paidOpen, setPaidOpen] = createSignal<{ date: string; role: LoanPaymentRole } | null>(null)
-  const paidCellEls = new Map<string, HTMLTableCellElement>()
+  const cellEls = new Map<HTMLTableCellElement, () => string>()
+  const paidCellAt = (key: string) => [...cellEls].find(([, at]) => at() === key)?.[0]
   let scheduleTable: HTMLDivElement | undefined
   const cellKey = (open: { date: string; role: LoanPaymentRole }) =>
     open.role === 'interim' ? `interim:${open.date}` : open.date
-  // "Add to the plan" from a link's toast: the form it opens, with the day and the amount in it.
-  const [prefill, setPrefill] = createSignal<AddToPlan | null>(null)
-  const addToPlan = (item: AddToPlan) => {
-    setPrefill(item)
-    props.navigate({
-      ...props.route,
-      tab: item.role === 'fee' ? 'costs' : 'extras',
-      review: undefined,
-    })
-  }
   // What a press is taking back shows as taken back at once.
   const takenBack = (l: LinkedPayment) =>
     actions.hidden().has(`l:${String(l.id)}`) ||
@@ -171,6 +167,10 @@ export default function LoanDetail(props: Props) {
     const p = history.latest()
     return interim && p ? interimCell(p, interim.to, today, takenBack) : undefined
   })
+  // A page left stays mounted, unseen, and hears the address before it is on the screen again:
+  // until then nothing in it takes focus or scrolls. What the address asks for waits for that.
+  const onScreen = usePageActive('loans')
+  const planItem = () => (onScreen() ? props.planItem : null)
   // "Show": the address names linked payments. Once an answer read after their link is there, the
   // rows they pay are marked and the first is brought into view, and the address goes back to Month
   // by month. The marks stay until another tab or loan. A run taken back since marks nothing.
@@ -180,15 +180,15 @@ export default function LoanDetail(props: Props) {
   createEffect(() => {
     const { show } = props.route
     const p = history.latest()
-    if (!show || !p || history.loading() || !plan()) return
+    if (!show || !p || history.loading() || !plan() || !onScreen()) return
     const at = placeOf(p, show)
     setShown(at)
     queueMicrotask(() => {
-      const cells = at
+      const keys = at
         ? [...at.dates, ...(at.interim ? [`interim:${explained()?.interim?.to ?? ''}`] : [])]
         : []
-      const cell = cells.map((key) => paidCellEls.get(key)).find((el) => el?.isConnected)
-      if (cell) bringIntoView(cell)
+      const first = keys.find(paidCellAt)
+      if (first !== undefined) bringIntoView(paidCellAt(first)!)
       props.navigate({ ...props.route, show: undefined }, { replace: true })
     })
   })
@@ -201,7 +201,7 @@ export default function LoanDetail(props: Props) {
   // The sheet's Take back: focus and the page stay on the cell it was opened from.
   const takeBackMonth = (rows: LinkedPayment[], open: { date: string; role: LoanPaymentRole }) => {
     const settle = landing(null, {
-      then: () => [paidCellEls.get(cellKey(open)), scheduleTable],
+      then: () => [paidCellAt(cellKey(open)), scheduleTable],
       keepPlace: true,
     })
     setPaidOpen(null)
@@ -439,11 +439,11 @@ export default function LoanDetail(props: Props) {
                         history={history}
                         actions={actions}
                         names={names}
-                        focusOnOpen={props.route.review === true}
+                        focusOnOpen={props.route.review === true && onScreen()}
                         onFocused={() => {
                           props.navigate({ ...props.route, review: undefined }, { replace: true })
                         }}
-                        onAddToPlan={addToPlan}
+                        onAddToPlan={props.onAddToPlan}
                         afterReview={() => scheduleTable}
                         shownRuns={shownRuns()}
                       />
@@ -461,7 +461,7 @@ export default function LoanDetail(props: Props) {
                         paid={paid()}
                         interimPaid={interimPaid()}
                         onOpenPaid={(date, role) => setPaidOpen({ date, role })}
-                        paidCellRef={(date, el) => paidCellEls.set(date, el)}
+                        paidCells={cellEls}
                         tableRef={(el) => (scheduleTable = el)}
                         shown={shown()}
                       />
@@ -478,7 +478,7 @@ export default function LoanDetail(props: Props) {
                             takeBackMonth(rows, open)
                           }}
                           onClose={() => setPaidOpen(null)}
-                          returnTo={() => paidCellEls.get(cellKey(open))}
+                          returnTo={() => paidCellAt(cellKey(open))}
                         />
                       )}
                     </Show>
@@ -496,8 +496,8 @@ export default function LoanDetail(props: Props) {
                       ownerName={props.ownerName}
                       formats={props.formats}
                       today={today}
-                      prefill={prefill()?.role === 'fee' ? prefill() : null}
-                      onPrefilled={() => setPrefill(null)}
+                      prefill={planItem()?.role === 'fee' ? planItem() : null}
+                      onPrefilled={props.onPlanItemDone}
                     />
                   </Match>
                   <Match when={props.route.tab === 'extras'}>
@@ -517,8 +517,8 @@ export default function LoanDetail(props: Props) {
                       followsBank={followsBank(input()!)}
                       focusAdd={props.pendingExtra}
                       onFocusAdd={props.onPendingExtraDone}
-                      prefill={prefill()?.role === 'extra' ? prefill() : null}
-                      onPrefilled={() => setPrefill(null)}
+                      prefill={planItem()?.role === 'extra' ? planItem() : null}
+                      onPrefilled={props.onPlanItemDone}
                       formats={props.formats}
                       onDelete={deleteExtra}
                       onEditRates={() => {

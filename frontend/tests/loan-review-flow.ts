@@ -128,6 +128,17 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await noSidewaysScroll(page)
   for (const button of await card.getByTestId('loan-review-link').all()) await fingertip(button)
 
+  // Opened again from another page, as "Review 9 payments" on a message does: the loan's page is
+  // still there, unseen, and the card's title takes focus once it is on the screen.
+  await page.evaluate(() => {
+    window.location.hash = 'transactions'
+  })
+  await expect(card).toBeHidden()
+  await page.evaluate((id) => {
+    window.location.hash = `loans/${id}/schedule?review=1`
+  }, String(loanId))
+  await expect(page.locator('#loan-review-head')).toBeFocused()
+
   // One press leaves out all it asks about, and Undo brings all of it back.
   const none = card.getByTestId('loan-review-rest')
   await expect(none).toHaveText('Not this loan: all 9 payments')
