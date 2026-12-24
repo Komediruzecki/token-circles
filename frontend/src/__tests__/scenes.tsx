@@ -26,6 +26,8 @@ let disposals: (() => void)[] = []
 export const files: Blob[] = []
 /** The language the page changes to once a card is drawn, null to stay in the one it opened in. */
 let turnsTo: 'en-XA' | null = null
+/** Whether the page changes at the end of the scene, when what it kept is of the language before. */
+let turnsLast = false
 
 /** The real one, also in a scene that holds time. */
 const soon = setTimeout
@@ -95,7 +97,7 @@ export function clipboard(how: 'works' | 'refused') {
 export function keep(selector?: string) {
   const now = (selector === undefined ? host : one(selector)).cloneNode(true)
   return () => {
-    host.append(now)
+    if (!turnsLast) host.append(now)
   }
 }
 
@@ -149,6 +151,7 @@ export function setTheStage({ now }: { now: Date }) {
     URL.revokeObjectURL = () => {}
     for (const toast of toasts()) removeToast(toast.id)
     turnsTo = null
+    turnsLast = false
     host = document.createElement('div')
     document.body.appendChild(host)
   })
@@ -179,6 +182,17 @@ export function noPlainWordIsLeft(scenes: readonly Scene[], theirs: readonly str
       serverSays(answers)
       turnsTo = 'en-XA'
       await act()
+      expect(unmovedTexts(await said(), theirs)).toEqual([])
+    })
+
+    it.each(scenes)('%s, changed at its end', async (_name, answers, act) => {
+      serverSays(answers)
+      turnsLast = true
+      await act()
+      for (const toast of toasts()) removeToast(toast.id)
+      files.length = 0
+      await openLanguage('en-XA')
+      await settle()
       expect(unmovedTexts(await said(), theirs)).toEqual([])
     })
   })

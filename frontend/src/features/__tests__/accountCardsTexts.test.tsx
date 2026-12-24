@@ -14,6 +14,7 @@ import {
   clipboard,
   draw,
   files,
+  keep,
   lines,
   noPlainWordIsLeft,
   one,
@@ -212,6 +213,15 @@ const SCENES: readonly Scene[] = [
     },
   ],
   [
+    'two-step sign-in, its code not pasted',
+    { 'GET /api/auth/2fa/status': { enabled: false }, 'POST /api/auth/2fa/setup': SETUP },
+    async () => {
+      clipboard('refused')
+      await enroll()
+      await press('twofa-enroll-paste')
+    },
+  ],
+  [
     'two-step sign-in, a clipboard that refuses',
     {
       'GET /api/auth/2fa/status': { enabled: false },
@@ -222,11 +232,11 @@ const SCENES: readonly Scene[] = [
       clipboard('refused')
       await enroll()
       await press('twofa-enroll-paste')
-      const note = one('[role="status"]').cloneNode(true)
+      const note = keep('[role="status"]')
       await type('[data-test-id="twofa-enroll-code"]', '123456')
       await press('twofa-enroll-confirm')
       await press('twofa-copy-codes')
-      stage().append(note)
+      note()
     },
   ],
   [
@@ -244,11 +254,12 @@ const SCENES: readonly Scene[] = [
     { 'GET /api/auth/2fa/status': { enabled: true, recoveryCodesLeft: left } },
     async () => {
       await open('twofa')
-      const before = stage().cloneNode(true)
+      const before = keep()
       await press('twofa-disable-btn')
-      const question = one('[role="alertdialog"]').cloneNode(true)
+      const question = keep('[role="alertdialog"]')
       await agree()
-      stage().append(before, question)
+      before()
+      question()
     },
   ]),
   ...([500, 'offline', 'lost', 'breaks'] as const).map((failure): Scene => [
@@ -279,9 +290,9 @@ const SCENES: readonly Scene[] = [
       await open('passkeys')
       await press('passkey-add')
       await press('passkey-delete', 1)
-      const question = one('[role="alertdialog"]').cloneNode(true)
+      const question = keep('[role="alertdialog"]')
       await agree()
-      stage().append(question)
+      question()
     },
   ]),
   ...(
@@ -320,11 +331,12 @@ const SCENES: readonly Scene[] = [
     { 'GET /api/auth/sessions': { sessions: DEVICES } },
     async () => {
       await open('devices')
-      const before = stage().cloneNode(true)
+      const before = keep()
       await press('device-signout', 1)
-      const question = one('[role="alertdialog"]').cloneNode(true)
+      const question = keep('[role="alertdialog"]')
       await agree()
-      stage().append(before, question)
+      before()
+      question()
     },
   ],
   ...([500, 'offline', 'lost', 'breaks'] as const).map((failure): Scene => [
@@ -337,12 +349,13 @@ const SCENES: readonly Scene[] = [
     async () => {
       await open('devices')
       await press('device-signout', 0)
-      const here = one('[role="alertdialog"]').cloneNode(true)
+      const here = keep('[role="alertdialog"]')
       await agree()
       await press('settings-logout-all')
-      const everywhere = one('[role="alertdialog"]').cloneNode(true)
+      const everywhere = keep('[role="alertdialog"]')
       await agree()
-      stage().append(here, everywhere)
+      here()
+      everywhere()
     },
   ]),
   ['devices, none to show', {}, () => open('devices')],
@@ -367,17 +380,20 @@ const SCENES: readonly Scene[] = [
     },
     async () => {
       await open('tokens')
-      const before = stage().cloneNode(true)
+      const before = keep()
       await type('#api-token-name', 'Tablet')
       await pressButton('[data-test-id="api-token-create"]', 1)
-      const reveal = byId('api-token-reveal').cloneNode(true)
+      const reveal = keep('[data-test-id="api-token-reveal"]')
       await pressButton('[data-test-id="api-token-reveal"]')
-      const copied = byId('api-token-reveal').cloneNode(true)
+      const copied = keep('[data-test-id="api-token-reveal"]')
       await press('api-token-ack')
       await pressButton('[data-test-id="api-token-list"]')
-      const question = one('[role="alertdialog"]').cloneNode(true)
+      const question = keep('[role="alertdialog"]')
       await agree()
-      stage().append(before, reveal, copied, question)
+      before()
+      reveal()
+      copied()
+      question()
     },
   ],
   [
@@ -408,10 +424,10 @@ const SCENES: readonly Scene[] = [
       await pressButton('[data-test-id="api-token-create"]', 1)
       await pressButton('[data-test-id="api-token-list"]')
       await agree()
-      const listed = stage().cloneNode(true)
+      const listed = keep()
       serverNowSays({ 'GET /api/account/api-tokens': 500 })
       await open('tokens')
-      stage().append(listed)
+      listed()
     },
   ],
   ...(
@@ -448,9 +464,9 @@ const SCENES: readonly Scene[] = [
     },
     async () => {
       await open('nudge')
-      const offer = stage().cloneNode(true)
+      const offer = keep()
       await press('passkey-nudge-add')
-      stage().append(offer)
+      offer()
     },
   ],
   ['a new profile', {}, () => open('profile')],
