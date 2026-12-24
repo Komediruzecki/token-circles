@@ -53,6 +53,7 @@ import { BILLS_CRON, BUDGET_CRON, DAILY_CRON, REPORT_CRON } from './mailHour';
 import { runScheduledSheetSyncs } from './import-sync';
 import { handleIngestEmail } from './import-email';
 import { sweepRateLimits } from './ratelimit';
+import { sweepAbandonedRestores } from './backup';
 import { sweepExpiredSessions } from './auth';
 import { sweepAuthLogs } from './authlog';
 import { errorResponse, rejectMalformedJson } from './error-response';
@@ -300,6 +301,7 @@ export default {
         sweepExpiredSessions(env),
         sweepAuthLogs(env),
         sweepExpiredHouseholdInvites(env),
+        sweepAbandonedRestores(env),
         runScheduledSheetSyncs(event.cron, env),
       ])
     );

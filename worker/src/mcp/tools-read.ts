@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineTool, guardSize, MAX_ROWS } from './registry';
+import { defineTool, guardSize, MAX_ROWS, NO_PROFILE } from './registry';
 import { HttpError } from '../http';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import * as db from '../db';
@@ -22,6 +22,7 @@ defineTool({
     'Identify the account this token belongs to: user id, plan, every profile (id, name, base currency), the scopes this token carries, and which profile calls default to. Call this first - every other tool takes an optional profileId, and this is where the ids come from.',
   scope: 'read',
   input: z.object({}).strict(),
+  needsProfile: false,
   handler: async (c, _args, profileId) => {
     const userId = c.get('userId');
     const user = await db.first<{ email: string; plan: string | null }>(
@@ -52,7 +53,8 @@ defineTool({
       email: user?.email ?? null,
       plan: user?.plan ?? 'free',
       scopes: c.get('token')?.scopes ?? [],
-      activeProfileId: profileId,
+      // Null once the token's default profile is deleted: every call then has to name one.
+      activeProfileId: profileId === NO_PROFILE ? null : profileId,
       profiles: profiles.map((p) => ({
         id: p.id,
         name: p.name,

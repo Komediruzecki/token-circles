@@ -46,7 +46,10 @@ claude mcp add --transport http token-circles https://api.tokencircles.com/mcp \
 ## Tools
 
 Call `whoami` first: it returns your profiles, their ids, and the scopes your token carries.
-Every tool takes an optional `profileId`, defaulting to the token's profile.
+Every tool takes an optional `profileId`, defaulting to the token's profile. Once that profile is
+deleted, a call has to name one: the refusal lists the profiles there are, and `whoami` answers
+`activeProfileId: null`. A token made with no default acts on the first profile. After a restore a
+token follows its profile by name, as every profile gets a new id.
 
 | Tool                            | Scope  | What it does                                                                     |
 | ------------------------------- | ------ | -------------------------------------------------------------------------------- |

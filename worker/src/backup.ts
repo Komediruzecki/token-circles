@@ -9,7 +9,7 @@ import {
   sourceJsonObject,
 } from '../../shared/importSourceSchema';
 import { IMPORT_CHOICE_FIELDS, storedImportChoices } from '../../shared/importChoices';
-import { distinctProfileNames } from '../../shared/profileSchema';
+import { distinctProfileNames, sameProfileName } from '../../shared/profileSchema';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
 import {
@@ -201,6 +201,8 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   carriesAnchors: boolean;
   /** The file carries bill payments (made after migration 0054), even if none. */
   carriesPayments: boolean;
+  /** Each profile's name as the file has it, before `withDistinctNames`. */
+  namesInFile: string[];
   userState: Row[];
 }
 
@@ -340,10 +342,39 @@ function withDistinctNames(profiles: Row[]): Row[] {
   );
 }
 
+/**
+ * The account's profile that each profile in the file takes the place of, by name: one of exactly
+ * that name before one that differs only in case, and each of the account's at most once. `names`
+ * are the file's own, `given` the ones they come back under.
+ */
+function replacedProfiles<T extends { name: string }>(
+  names: readonly string[],
+  given: readonly string[],
+  old: readonly T[]
+): (T | undefined)[] {
+  const free = new Set(old);
+  const found: (T | undefined)[] = names.map(() => undefined);
+  const exactly = (a: string, b: string) => a.trim() === b.trim();
+  for (const same of [exactly, sameProfileName]) {
+    for (const wanted of [names, given]) {
+      wanted.forEach((name, index) => {
+        const match = found[index]
+          ? undefined
+          : [...free].find((profile) => same(name, profile.name));
+        if (!match) return;
+        found[index] = match;
+        free.delete(match);
+      });
+    }
+  }
+  return found;
+}
+
 function normalizeBackup(input: unknown): NormalizedBackup {
   if (!input || typeof input !== 'object') throw new HttpError(400, 'Invalid backup payload');
   const data = input as Record<string, unknown>;
-  const profiles = withDistinctNames(rows(data.profiles, 'profiles'));
+  const profilesInFile = rows(data.profiles, 'profiles');
+  const profiles = withDistinctNames(profilesInFile);
   if (profiles.length === 0) throw new HttpError(422, 'A backup must contain at least one profile');
 
   const loans = rows(data.loans, 'loans');
@@ -432,6 +463,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     export_date: typeof data.export_date === 'string' ? data.export_date : new Date().toISOString(),
     storage_mode: data.storage_mode === 'serverless' ? 'serverless' : 'self-hosted',
     profiles,
+    namesInFile: profilesInFile.map((profile) => String(profile.name ?? '')),
     categories: rows(data.categories, 'categories'),
     people: rows(data.people, 'people'),
     transactions,
@@ -1105,46 +1137,59 @@ function mapped(
   return newId;
 }
 
-async function cleanupProfiles(DB: D1Database, profileIds: number[]): Promise<void> {
-  if (profileIds.length === 0) return;
-  const placeholders = db.inList(profileIds);
-  const statements: D1PreparedStatement[] = [
-    DB.prepare(
-      `DELETE FROM account_balance_history WHERE account_id IN
-       (SELECT id FROM accounts WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-    DB.prepare(
-      `DELETE FROM transaction_tags WHERE transaction_id IN
-       (SELECT id FROM transactions WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-    DB.prepare(
-      `DELETE FROM loan_rate_periods WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-    DB.prepare(
-      `DELETE FROM loan_prepayments WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-    DB.prepare(
-      `DELETE FROM loan_insurances WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-    DB.prepare(
-      `DELETE FROM loan_fees WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
-    ).bind(placeholders.param),
-  ];
-  for (const table of PROFILE_TABLES) {
-    statements.push(
-      DB.prepare(`DELETE FROM ${table} WHERE profile_id ${placeholders.sql}`).bind(
-        placeholders.param
-      )
-    );
-  }
-  statements.push(
-    DB.prepare(`DELETE FROM profiles WHERE id ${placeholders.sql}`).bind(placeholders.param)
-  );
-  await DB.batch(statements);
+/** How a staged profile's name starts, with the time it was staged after it, in milliseconds. */
+const STAGED_NAME = '__restore_';
+/** A restore takes minutes. What is staged for longer than twelve hours was left behind. */
+const STAGED_FOR_MS = 12 * 60 * 60 * 1000;
+
+/** Rows of a profile that hang on one of its rows and carry no profile of their own. */
+const PROFILE_CHILD_ROWS = [
+  { table: 'account_balance_history', column: 'account_id', parent: 'accounts' },
+  { table: 'transaction_tags', column: 'transaction_id', parent: 'transactions' },
+  { table: 'loan_rate_periods', column: 'loan_id', parent: 'loans' },
+  { table: 'loan_prepayments', column: 'loan_id', parent: 'loans' },
+  { table: 'loan_insurances', column: 'loan_id', parent: 'loans' },
+  { table: 'loan_fees', column: 'loan_id', parent: 'loans' },
+] as const;
+
+/**
+ * Removes what a restore staged, and answers how many of its profiles are left. Only profiles that
+ * are still staged go, the ones without an owner: the swap gives them to the person, and from then
+ * on they are the account. All in one batch, so a swap comes wholly before it or wholly after, and
+ * one that comes after finds nothing staged and fails (`stillStaged`). 0 left: the restore never
+ * happened and never will. Any left: it did.
+ */
+async function clearStaged(DB: D1Database, profileIds: number[]): Promise<number> {
+  if (profileIds.length === 0) return 0;
+  const list = db.inList(profileIds);
+  const staged = `IN (SELECT id FROM profiles WHERE id ${list.sql} AND user_id IS NULL)`;
+  const results = await DB.batch<{ n: number }>([
+    ...PROFILE_CHILD_ROWS.map(({ table, column, parent }) =>
+      DB.prepare(
+        `DELETE FROM ${table} WHERE ${column} IN
+         (SELECT id FROM ${parent} WHERE profile_id ${staged})`
+      ).bind(list.param)
+    ),
+    ...PROFILE_TABLES.map((table) =>
+      DB.prepare(`DELETE FROM ${table} WHERE profile_id ${staged}`).bind(list.param)
+    ),
+    DB.prepare(`DELETE FROM profiles WHERE id ${list.sql} AND user_id IS NULL`).bind(list.param),
+    DB.prepare(`SELECT COUNT(*) AS n FROM profiles WHERE id ${list.sql}`).bind(list.param),
+  ]);
+  return Number(results.at(-1)!.results[0]!.n);
+}
+
+/**
+ * Fails, and with it the batch it opens, unless every staged profile is still there and still
+ * nobody's: `json()` refuses the text. The swap deletes the old profiles before it hands over the
+ * staged ones, so without them it would leave an account with nothing in it.
+ */
+function stillStaged(DB: D1Database, profileIds: number[]): D1PreparedStatement {
+  const list = db.inList(profileIds);
+  return DB.prepare(
+    `SELECT CASE WHEN COUNT(*) = ? THEN 1 ELSE json('only ' || COUNT(*) || ' staged') END
+       FROM profiles WHERE id ${list.sql} AND user_id IS NULL`
+  ).bind(profileIds.length, list.param);
 }
 
 /** What a restore answers (POST /api/import); local-first answers the same. */
@@ -1154,16 +1199,17 @@ export interface RestoreSummary {
   /** The first restored profile, which the app makes the active one. */
   first_profile_id: number;
   /**
-   * The profiles the file shared with a household that came back private, by the names they came
-   * back under: the household is gone, or the person restoring is no longer in it.
+   * The profiles a household no longer sees, by the names they came back under: shared in the file
+   * of an account, or, for the file of a browser, in this account until now, and private since. The
+   * household is gone, the person restoring is no longer in it, or the file does not agree.
    */
   profiles_made_private: string[];
   /** The receipts whose file came back with no bytes, by their names: the file had none. */
   receipts_without_file: string[];
 }
 
-/** Whether a backup's profile was shared with a household: any visibility but private. */
-function sharedInFile(profile: Row): boolean {
+/** Whether a profile, a backup's or the account's own, is shared: any visibility but private. */
+function isShared(profile: Row): boolean {
   return (
     typeof profile.visibility === 'string' &&
     profile.visibility !== '' &&
@@ -1177,7 +1223,7 @@ function sharedInFile(profile: Row): boolean {
  * visibility it does not know).
  */
 function sharingOf(profile: Row): { visibility: string; householdId: number } | null {
-  if (!sharedInFile(profile) || !isProfileVisibility(profile.visibility)) return null;
+  if (!isShared(profile) || !isProfileVisibility(profile.visibility)) return null;
   const householdId = Number(profile.household_id);
   if (!Number.isSafeInteger(householdId) || householdId <= 0) return null;
   return { visibility: profile.visibility, householdId };
@@ -1229,6 +1275,103 @@ async function userStateStatements(
   return statements;
 }
 
+/** How long a restore waits before it looks again whether its swap went through. */
+const LOOK_AGAIN_MS = [250, 1000];
+
+/**
+ * Runs the batch that swaps the restored profiles in, and answers its results, or null when it went
+ * through and only its answer was lost. D1 can finish a batch and drop the connection before it
+ * says so, and then an error is no proof that nothing changed. Clearing what is still staged
+ * settles it either way. A connection that just dropped is often back a moment later, so it looks
+ * more than once before it says it cannot tell.
+ */
+async function swapIn(
+  DB: D1Database,
+  statements: D1PreparedStatement[],
+  profileIds: number[]
+): Promise<D1Result[] | null> {
+  try {
+    return await DB.batch(statements);
+  } catch (error) {
+    const look = () =>
+      clearStaged(DB, profileIds).catch((unreachable: unknown) => {
+        console.error('Whether a restore went through could not be read:', unreachable);
+        return null;
+      });
+    let left = await look();
+    for (const wait of LOOK_AGAIN_MS) {
+      if (left !== null) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      left = await look();
+    }
+    if (left === null) {
+      throw new HttpError(
+        503,
+        'The restore was cut off, and it may have gone through all the same. Look at your data before you try again.'
+      );
+    }
+    if (left === 0) throw error;
+    console.error('A restore went through and its answer was lost:', error);
+    return null;
+  }
+}
+
+/**
+ * The daily job: removes what a restore left staged when it was stopped halfway, by a Worker that
+ * ended in the middle of it or a database out of reach while it cleaned up. Such a profile has no
+ * owner, so nobody can see it and deleting the account does not reach it, and it holds the copy of
+ * somebody's data. Only a name that says when it was staged counts: a restore that is still running
+ * is never touched. It never fails the job it runs in, whose other half reads people's sheets: what
+ * it could not remove is there the next day.
+ */
+export async function sweepAbandonedRestores(env: Env, now = Date.now()): Promise<void> {
+  try {
+    await removeAbandonedRestores(env, now);
+  } catch (error) {
+    console.error('What stopped restores left could not be removed:', error);
+  }
+}
+
+async function removeAbandonedRestores(env: Env, now: number): Promise<void> {
+  const staged = await db.all<{ id: number; name: string }>(
+    env.DB,
+    `SELECT id, name FROM profiles WHERE user_id IS NULL AND name GLOB '${STAGED_NAME}*'`
+  );
+  const left = staged.filter(({ name }) => {
+    const at = Number(/^__restore_(\d{13})_/.exec(name)?.[1] ?? Number.NaN);
+    return at < now - STAGED_FOR_MS;
+  });
+  if (left.length === 0) return;
+  // A staged receipt's file is stored before its row, under the profile's id: the ids say all, and
+  // nothing else does, so the files go first and the profiles only once their files are gone.
+  for (const { id } of left) {
+    let cursor: string | undefined;
+    do {
+      const files = await env.RECEIPTS?.list({ prefix: `${id}/`, cursor });
+      if (files === undefined) break;
+      if (files.objects.length > 0) await env.RECEIPTS!.delete(files.objects.map(({ key }) => key));
+      cursor = files.truncated ? files.cursor : undefined;
+    } while (cursor !== undefined);
+  }
+  await clearStaged(
+    env.DB,
+    left.map(({ id }) => id)
+  );
+}
+
+/** Which of these profiles are shared with a household. Never fails: the restore is done by then. */
+async function sharedAmong(DB: D1Database, profileIds: number[]): Promise<Set<number>> {
+  const list = db.inList(profileIds);
+  const rows = await db
+    .all<{ id: number }>(
+      DB,
+      `SELECT id FROM profiles WHERE id ${list.sql} AND household_id IS NOT NULL`,
+      list.param
+    )
+    .catch(() => []);
+  return new Set(rows.map((row) => row.id));
+}
+
 export async function restoreBackup(
   env: Env,
   userId: number,
@@ -1243,14 +1386,14 @@ export async function restoreBackup(
   const DB = env.DB;
   const stagedProfileIds: number[] = [];
   const stagedReceiptKeys: string[] = [];
-  const token = crypto.randomUUID();
+  const token = `${Date.now()}_${crypto.randomUUID()}`;
   let rowsRestored = 0;
 
   try {
     const profileStatements = await Promise.all(
       data.profiles.map((profile, index) =>
         prepareInsert(DB, 'profiles', {
-          name: `__restore_${token}_${index}`,
+          name: `${STAGED_NAME}${token}_${index}`,
           user_id: null,
           created_at: profile.created_at ?? new Date().toISOString(),
         })
@@ -1821,9 +1964,9 @@ export async function restoreBackup(
       );
     await runChunks(DB, receiptUpdates);
 
-    const oldProfiles = await db.all<{ id: number }>(
+    const oldProfiles = await db.all<{ id: number; name: string; visibility: string }>(
       DB,
-      'SELECT id FROM profiles WHERE user_id = ?',
+      'SELECT id, name, visibility FROM profiles WHERE user_id = ?',
       userId
     );
     const oldProfileIds = oldProfiles.map((profile) => profile.id);
@@ -1837,7 +1980,48 @@ export async function restoreBackup(
             oldProfileList.param
           );
 
-    const finalStatements: D1PreparedStatement[] = [];
+    const finalStatements: D1PreparedStatement[] = [stillStaged(DB, stagedProfileIds)];
+    // Who sees a profile after the restore. A restore never makes a household, a member or an
+    // invite, and a profile goes back to one only while it exists and this person is in it, checked
+    // in the statement itself, as the share route checks it (routes/households.ts). Otherwise it
+    // stays private, as it was staged, and the answer names it.
+    //
+    // The file of a browser says who the account shared a profile with when it moved there
+    // (frontend/src/core/storage/idb.ts), and the account may say otherwise by now. So the two have
+    // to agree: a profile stays shared only while the account's own profile of that name still is,
+    // with the same household, and as far as it is now. A profile made private in the meantime
+    // stays private, and one that only ever lived in the browser is never shown to a household
+    // because the account shares one of the same name. It reads the account's profile, so it runs
+    // before that is deleted.
+    const fromBrowser = data.storage_mode === 'serverless';
+    const replacedBy = replacedProfiles(
+      data.namesInFile,
+      data.profiles.map((profile) => String(profile.name)),
+      oldProfiles
+    );
+    const sharingStatementOf = new Map<number, number>();
+    if (fromBrowser) {
+      data.profiles.forEach((profile, index) => {
+        const sharing = sharingOf(profile);
+        const old = replacedBy[index];
+        if (sharing === null || old === undefined) return;
+        sharingStatementOf.set(index, finalStatements.length);
+        finalStatements.push(
+          DB.prepare(
+            `UPDATE profiles SET (visibility, household_id) =
+                    (SELECT old.visibility, old.household_id FROM profiles old WHERE old.id = ?)
+              WHERE id = ? AND user_id IS NULL
+                AND EXISTS (
+                  SELECT 1 FROM profiles old
+                    JOIN households h ON h.id = old.household_id
+                    JOIN household_members hm ON hm.household_id = h.id AND hm.user_id = old.user_id
+                   WHERE old.id = ? AND old.user_id = ? AND old.household_id = ?
+                     AND old.visibility <> 'private'
+                )`
+          ).bind(old.id, stagedProfileIds[index], old.id, userId, sharing.householdId)
+        );
+      });
+    }
     if (oldProfileIds.length > 0) {
       const placeholders = db.inList(oldProfileIds);
       finalStatements.push(
@@ -1880,6 +2064,17 @@ export async function restoreBackup(
         DB.prepare(`DELETE FROM profiles WHERE id ${placeholders.sql}`).bind(placeholders.param)
       );
     }
+    // An API token acts on its default profile, and every profile gets a new id here: the token
+    // follows its profile by name. One whose name the file does not have keeps the old id, which
+    // names nothing now, and its calls are refused until they name a profile (mcp/rpc.ts).
+    replacedBy.forEach((old, index) => {
+      if (old === undefined) return;
+      finalStatements.push(
+        DB.prepare(
+          'UPDATE api_tokens SET default_profile_id = ? WHERE user_id = ? AND default_profile_id = ?'
+        ).bind(stagedProfileIds[index], userId, old.id)
+      );
+    });
     finalStatements.push(DB.prepare('DELETE FROM custom_reports WHERE user_id = ?').bind(userId));
     for (let index = 0; index < data.profiles.length; index++) {
       finalStatements.push(
@@ -1888,13 +2083,9 @@ export async function restoreBackup(
         ).bind(userId, String(data.profiles[index]!.name).trim(), stagedProfileIds[index])
       );
     }
-    // A profile the file shares goes back to its household only while that household exists and
-    // this person is in it, checked in the statement itself, as the share route checks it
-    // (routes/households.ts). Otherwise it stays private, as it was staged, and the answer names
-    // it. A restore never makes a household, a member or an invite.
-    const sharingStatementOf = new Map<number, number>();
+    // The file of an account shares a profile as it was shared then.
     data.profiles.forEach((profile, index) => {
-      const sharing = sharingOf(profile);
+      const sharing = fromBrowser ? null : sharingOf(profile);
       if (sharing === null) return;
       sharingStatementOf.set(index, finalStatements.length);
       finalStatements.push(
@@ -1921,13 +2112,17 @@ export async function restoreBackup(
         await prepareInsert(DB, 'custom_reports', { ...report, user_id: userId })
       );
     }
-    const finalResults = await DB.batch(finalStatements);
-    // Worked out from the batch's own answers: nothing after the swap may throw into the cleanup
-    // below, which would remove the profiles just restored.
+    const finalResults = await swapIn(DB, finalStatements, stagedProfileIds);
+    // Which profiles are shared again: the batch's own answers say, and without them the rows do.
+    const sharedNow = finalResults === null ? await sharedAmong(DB, stagedProfileIds) : null;
+    // A browser's file is named by what the account shared until now: nobody needs to hear that a
+    // profile they made private themselves is private.
     const madePrivate = data.profiles.flatMap((profile, index) => {
-      if (!sharedInFile(profile)) return [];
+      if (!isShared((fromBrowser ? replacedBy[index] : undefined) ?? profile)) return [];
       const statement = sharingStatementOf.get(index);
-      const shared = statement !== undefined && (finalResults[statement]?.meta.changes ?? 0) > 0;
+      const shared =
+        sharedNow?.has(stagedProfileIds[index]!) ??
+        (statement !== undefined && (finalResults?.[statement]?.meta.changes ?? 0) > 0);
       return shared ? [] : [String(profile.name).trim()];
     });
 
@@ -1948,10 +2143,13 @@ export async function restoreBackup(
       receipts_without_file: receiptsWithoutFile,
     };
   } catch (error) {
-    await cleanupProfiles(DB, stagedProfileIds).catch((cleanupError: unknown) => {
+    const left = await clearStaged(DB, stagedProfileIds).catch((cleanupError: unknown) => {
       console.error('Staged profile cleanup after failed restore failed:', cleanupError);
+      return null;
     });
-    if (env.RECEIPTS && stagedReceiptKeys.length > 0) {
+    // The files go only with the profiles they were staged for: once swapped in, or as long as
+    // nobody can say, they may be the account's.
+    if (left === 0 && env.RECEIPTS && stagedReceiptKeys.length > 0) {
       await env.RECEIPTS.delete(stagedReceiptKeys).catch((cleanupError: unknown) => {
         console.error('Staged receipt cleanup after failed restore failed:', cleanupError);
       });
