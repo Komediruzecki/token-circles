@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
+import { language } from '../../../shared/i18n/languages'
 import { supportProblems } from '../../../shared/signInSchema'
 import { apiErrorFrom, networkError } from '../core/apiError'
 import { withinTime } from '../core/loadFailure'
@@ -88,7 +89,7 @@ export default function SupportContact(props: {
           response = await withinTime(
             fetch(`${API}/api/support/contact`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'X-Language': language() },
               body: JSON.stringify({
                 email: values.email.trim(),
                 message: values.message.trim(),

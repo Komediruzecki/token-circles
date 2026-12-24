@@ -110,6 +110,8 @@ const PLANS = {
 let host: HTMLDivElement
 let disposals: (() => void)[] = []
 const files: Blob[] = []
+/** The language each request past apiFetch named, null for none. */
+const asked: (string | null)[] = []
 
 const cards = {
   twofa: () => import('../../components/TwofaSettings'),
@@ -551,6 +553,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(new Headers(init?.headers).get('X-Language'))
     return answer(init?.method ?? 'GET', url.replace(/^https?:\/\/[^/]+/u, ''))
   })
   passkey(made)
@@ -558,6 +561,7 @@ beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('currentProfileId', '1')
   files.length = 0
+  asked.length = 0
   URL.createObjectURL = (file) => {
     files.push(file as Blob)
     return 'blob:test'
@@ -702,5 +706,17 @@ describe('in another language, no plain word is left', () => {
     turnsTo = 'en-XA'
     await act()
     expect(unmovedTexts(await said(), THEIRS)).toEqual([])
+  })
+})
+
+describe('a request past apiFetch', () => {
+  it.each([
+    ['the plans', openPlans],
+    ['a message to support', typeSupport],
+  ])('names the language of the page: %s', async (_name, act) => {
+    server.answers = { 'GET /api/plans': PLANS }
+    await openLanguage('en-XA')
+    await act()
+    expect(asked).toEqual(['en-XA'])
   })
 })

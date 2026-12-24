@@ -16,6 +16,8 @@ All notable changes to Token Circles are documented here. The format is based on
   text: [docs/languages.md](docs/languages.md).
 - **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
   The names of currencies are the browser's own (`currencyName`), the same in English.
+- **The plans and a message to support name the page's language** (`X-Language`). They are asked for
+  without `apiFetch`, which names it for every other request.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
 import { formatMoney, formatNumber } from '../../../shared/i18n/format'
+import { language } from '../../../shared/i18n/languages'
 import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
 import { WORDS } from '../core/words.messages'
@@ -147,7 +148,9 @@ export default function BillingPlans(props: {
   const loadPlans = async (): Promise<void> => {
     setFailed(false)
     try {
-      const res = await withinTime(fetch(`${API}/api/plans`))
+      const res = await withinTime(
+        fetch(`${API}/api/plans`, { headers: { 'X-Language': language() } })
+      )
       if (!res.ok) throw new Error(String(res.status))
       const data = await res.json()
       setPlans(data.plans ?? [])
