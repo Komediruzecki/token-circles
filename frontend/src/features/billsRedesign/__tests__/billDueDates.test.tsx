@@ -320,8 +320,9 @@ describe('the calendar week', () => {
         ['DE', 2026, 10, 'November 2026', 6, 6], // ends on a Monday, the week's first day
         ['DE', 2026, 4, 'May 2026', 0, 5], // ends on a Sunday, the week's last day
         ['DE', 2027, 1, 'February 2027', 0, 4], // four whole weeks
-        ['US', 2026, 9, 'October 2026', 0, 5], // ends on a Saturday, the week's last day
+        // The same month, still open: on a first visit the region is worked out after the page is.
         ['US', 2027, 1, 'February 2027', 6, 5], // ends on a Sunday, the week's first day
+        ['US', 2026, 9, 'October 2026', 0, 5], // ends on a Saturday, the week's last day
       ] as const) {
         rememberWeekRegion(region)
         setPeriod({ mode: 'month', year, month })
