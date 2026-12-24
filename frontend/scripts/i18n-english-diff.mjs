@@ -170,7 +170,7 @@ export function readsAsCopy(text) {
     )
   }
   return (
-    /^\p{Lu}\p{Ll}+(?:['\u2019]\p{Ll}+)?[.!?\u2026]?$/u.test(s) ||
+    /^\p{Lu}\p{Ll}+(?:['\u2019]\p{Ll}+)?(?:\.{3}|[.!?\u2026])?$/u.test(s) ||
     /^\p{Lu}\p{Ll}+-\p{Ll}+$/u.test(s) ||
     /^(?:OK|Ok|On|Off|Go|Up|No|Yes)$/u.test(s)
   )

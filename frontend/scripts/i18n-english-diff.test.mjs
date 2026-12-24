@@ -75,7 +75,15 @@ test('compares strings with one space for white space and {} for every slot', ()
 })
 
 test('reads words a person is shown as copy, and keys, classes and code as not', () => {
-  const copy = ['Save', 'Delete account', 'On course to move up to {}', 'Español', 'OK']
+  const copy = [
+    'Save',
+    'Saving...',
+    'Saving…',
+    'Delete account',
+    'On course to move up to {}',
+    'Español',
+    'OK',
+  ]
   const code = [
     'mp:cloud-offer',
     'card mp-card__title',
