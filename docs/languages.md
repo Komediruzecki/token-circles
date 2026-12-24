@@ -32,8 +32,12 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   `get label() { return ENTRIES.title }` there. A `const title = ENTRIES.title` in a component is read
   once too, and so is a form's `failure: ENTRIES.notSaved`: write `failure: () => ENTRIES.notSaved`.
 - **An error that says a text of ours** takes what reads it: `new ApiError(0, () => FAILURE.unreachable)`.
-  What stays on the screen with its error then follows the language. Nothing asks an error what it is by
-  its words: a missing connection is an `OfflineError`.
+  What stays on the screen with its error asks `plainMessage(error, …)` or `error.says()`, which follow
+  the language; `error.message` is the sentence as it was then, for the logs. Ask an error what it is by
+  its class, its status or its `code`, never by its words: a missing connection is an `OfflineError`.
+- **What a component keeps to show later** is what reads the text, or which one it is, never the text:
+  `setProblem(() => () => ENTRIES.notSaved)`, `setNote('blocked')` with `CODE_ENTRY[note()]`. Only a notice
+  in the corner (`addToast`) keeps its words: it is gone within a minute.
 - **A sentence with a button, a link or a bold word in it** is one text too, with a place for the element
   ([core/richText.ts](../frontend/src/core/richText.ts)):
 

@@ -84,7 +84,7 @@ export interface FormOptions<T extends FormValues, R = unknown> {
   saved?: (result: R) => void
   /**
    * The notice when `send` throws something that is not an `ApiError`. A text from a messages file goes
-   * in as `() => X.failure`: read when it is said, it is in the language the page is in by then.
+   * in as `() => X.failure`: read while it shows, it is in the language the page is in by then.
    */
   failure: string | (() => string)
 }
@@ -193,7 +193,8 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   /** Every marked field's words, whether or not its field is on the page right now. */
   const [errors, setErrors] = createStore<Record<string, string | undefined>>({})
   /** What belongs to no field: a refusal without fields, offline, a failure with no words. */
-  const [said, setSaid] = createSignal<string>()
+  /** What reads the words that belong to no field: said in the language of the moment. */
+  const [said, setSaid] = createSignal<() => string>()
   const [submitting, setSubmitting] = createSignal(false)
 
   /** Field name -> the id of the control a `Field` rendered for it. */
@@ -218,7 +219,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const notice = (): string | undefined => {
     const onPage = shown()
     const parts = [
-      said(),
+      said()?.(),
       ...messages(errors)
         .filter(([name]) => !onPage.has(name))
         .map(([, m]) => m),
@@ -327,12 +328,13 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const refused = (error: unknown) => {
     if (!(error instanceof ApiError)) {
       console.error('[form] the save failed with no words for a person:', error)
-      setSaid(typeof options.failure === 'string' ? options.failure : options.failure())
+      const { failure } = options
+      setSaid(() => (typeof failure === 'string' ? () => failure : failure))
       return
     }
     const found = messages(error.fields)
     if (found.length === 0) {
-      setSaid(error.message)
+      setSaid(() => error.says)
       return
     }
     fromServer = new Set(found.map(([name]) => name))

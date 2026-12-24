@@ -12,7 +12,9 @@
 import { createSignal, Index, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../../../core/apiError'
+import { ApiError, networkError } from '../../../core/apiError'
+import { FAILURE } from '../../../core/failures.messages'
+import { openLanguage } from '../../../core/language'
 import { createForm, Field, FormNotice, NOT_SENT, SubmitButton } from '..'
 import type { FieldErrors } from '../../../../../shared/refusal'
 import type { Form } from '..'
@@ -42,6 +44,7 @@ afterEach(() => {
   host?.remove()
   host = undefined
   vi.restoreAllMocks()
+  return openLanguage('en')
 })
 
 /** A form with a text field, a number-ish text field and a group of swatches. */
@@ -602,17 +605,23 @@ describe('a refusal from the server', () => {
     expect(logged).toHaveBeenCalled()
   })
 
-  it('reads the failure sentence when it says it, in the language of then', async () => {
+  it.each([
+    ['the form has for it', () => new TypeError('Load failed'), () => FAILURE.didNotWork],
+    ['the app has for it', () => networkError(), () => FAILURE.unreachable],
+  ])('says the sentence %s in the language of the moment', async (_whose, refusal, words) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    let words = "Couldn't save it. Try again."
     const form = createForm<Values>({
       initial: INITIAL,
-      send: () => Promise.reject(new TypeError('Load failed')),
-      failure: () => words,
+      send: () => Promise.reject(refusal()),
+      failure: () => FAILURE.didNotWork,
     })
-    words = 'Spremanje nije uspjelo.'
     await form.submit()
-    expect(form.notice()).toBe('Spremanje nije uspjelo.')
+    const english = words()
+    expect(form.notice()).toBe(english)
+
+    await openLanguage('en-XA')
+    expect(words()).not.toBe(english)
+    expect(form.notice()).toBe(words())
   })
 
   it('clears the notice when the form is sent again', async () => {

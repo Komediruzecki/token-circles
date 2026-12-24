@@ -573,10 +573,11 @@ export function createSettingsState() {
   // "Send me reminders again": the one way to lift an unsubscribe by link. The Worker refuses it
   // while the saved switches would send nothing, and that refusal shows in the line.
   const [resubscribeBusy, setResubscribeBusy] = createSignal(false)
-  const [resubscribeError, setResubscribeError] = createSignal<string | null>(null)
+  const [resubscribeProblem, setResubscribeProblem] = createSignal<(() => string) | null>(null)
+  const resubscribeError = () => resubscribeProblem()?.() ?? null
   const resubscribe = async () => {
     setResubscribeBusy(true)
-    setResubscribeError(null)
+    setResubscribeProblem(null)
     try {
       const res = await apiFetch('/api/notifications/resubscribe', {
         method: 'POST',
@@ -586,7 +587,7 @@ export function createSettingsState() {
       setNotif((n) => (n ? { ...n, unsubscribed: false } : n))
       toast(GENERAL.remindersBack, 'success')
     } catch (e) {
-      setResubscribeError(plainMessage(e, GENERAL.remindersNotBack))
+      setResubscribeProblem(() => () => plainMessage(e, GENERAL.remindersNotBack))
     } finally {
       setResubscribeBusy(false)
     }
@@ -1221,7 +1222,6 @@ export function createSettingsState() {
     resubscribeBusy,
     setResubscribeBusy,
     resubscribeError,
-    setResubscribeError,
     resubscribe,
     cancelEmailChange,
     sendTestEmail,
