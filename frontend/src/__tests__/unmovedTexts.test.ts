@@ -12,6 +12,9 @@ describe('the texts outside the layer', () => {
   it.each([
     ['a line', '<p>⟦Ñéẋţ··⟧</p><p>Next</p>', ['Next']],
     ['what a screen reader says', '<button aria-label="Close">⟦Çļöšé··⟧</button>', ['Close']],
+    ['what a pointer brings up', '<button title="Close">⟦Çļöšé··⟧</button>', ['Close']],
+    ['the words in an empty field', '<input placeholder="A name">', ['A name']],
+    ['what a picture shows', '<img alt="Two circles">', ['Two circles']],
     ['a word beside a text', '<p>⟦Ñéẋţ··⟧ of <b>⟦ţĥŕéé··⟧</b></p>', ['of']],
     ['a word in a sentence that moved', '<p>⟦Ĝö ţö <b>Settings</b>··⟧</p>', ['Settings']],
     ['a word handed to a sentence', '<p>⟦Ĵàñûàŕý to Ḿàŕçĥ···⟧</p>', ['to']],
