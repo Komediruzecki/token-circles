@@ -29,6 +29,8 @@ import { isEditableTarget } from './domFocus'
 import { hasToastOnChannel, removeToastsByChannel, UPDATE_TOAST_CHANNEL } from './toastStore'
 import { formsHoldInput } from './unsavedInput'
 import { startUpdateReload } from './updateReload'
+import { UPDATING } from './updating.messages'
+import { WORDS } from './words.messages'
 import { writesInFlight } from './writesInFlight'
 
 export interface VersionInfo {
@@ -204,25 +206,21 @@ export function userIsMidEntry(doc: Document = document): boolean {
  */
 function announceUpdate(): void {
   const server = serverVersion()
-  toast(
-    server ? `Token Circles v${server} is ready.` : 'A new version of Token Circles is ready.',
-    'info',
-    {
-      title: 'Update',
-      channel: UPDATE_TOAST_CHANNEL,
-      durationMs: UPDATE_TOAST_DURATION_MS,
-      action: {
-        // `startUpdateReload` raises the "Updating" overlay at once and then runs the kit's
-        // `reloadToLatest` (see reloadForUpdate for why not `location.reload()`). A user click
-        // skips the auto-reload guards on purpose: an explicit request must always work, and the
-        // overlay's own state ignores a second tap or a racing hashchange reload.
-        onClick: () => {
-          startUpdateReload()
-        },
-        label: 'Reload',
+  toast(UPDATING.ready(server ? 'named' : 'unnamed', { version: server ?? '' }), 'info', {
+    title: UPDATING.notice,
+    channel: UPDATE_TOAST_CHANNEL,
+    durationMs: UPDATE_TOAST_DURATION_MS,
+    action: {
+      // `startUpdateReload` raises the "Updating" overlay at once and then runs the kit's
+      // `reloadToLatest` (see reloadForUpdate for why not `location.reload()`). A user click
+      // skips the auto-reload guards on purpose: an explicit request must always work, and the
+      // overlay's own state ignores a second tap or a racing hashchange reload.
+      onClick: () => {
+        startUpdateReload()
       },
-    }
-  )
+      label: WORDS.reload,
+    },
+  })
 }
 
 /** Reload to pick up `serverSha`; guarded against loops. */
