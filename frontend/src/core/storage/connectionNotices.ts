@@ -13,6 +13,8 @@ import {
   removeToastsByChannel,
   UPDATE_TOAST_CHANNEL,
 } from '../toastStore'
+import { WORDS } from '../words.messages'
+import { STORAGE } from './storageTrouble.messages'
 
 /** The waiting tab's notice. */
 export const UPGRADE_BLOCKED_CHANNEL = 'db-upgrade-blocked'
@@ -35,27 +37,19 @@ export function announceConnectionReleased(
   replace = false
 ): void {
   if (!replace && hasToastOnChannel(UPDATE_TOAST_CHANNEL)) return
-  addToast(
-    reason === 'upgrade'
-      ? 'A newer Token Circles is open in another tab. Reload this tab to keep working.'
-      : reason === 'examples'
-        ? 'The example profiles were reset in another tab. Reload this tab to keep working.'
-        : 'Token Circles data was reset. Reload this tab to keep working.',
-    'info',
-    {
-      title: reason === 'upgrade' ? 'Update' : undefined,
-      channel: UPDATE_TOAST_CHANNEL,
-      durationMs: NOTICE_DURATION_MS,
-      action: { label: 'Reload', onClick: () => void reloadToLatest() },
-    }
-  )
+  addToast(STORAGE.inAnotherTab(reason), 'info', {
+    title: reason === 'upgrade' ? STORAGE.update : undefined,
+    channel: UPDATE_TOAST_CHANNEL,
+    durationMs: NOTICE_DURATION_MS,
+    action: { label: WORDS.reload, onClick: () => void reloadToLatest() },
+  })
 }
 
 /** This tab's upgrade waits for another tab to let the database go. */
 export function announceUpgradeBlocked(): void {
   if (hasToastOnChannel(UPGRADE_BLOCKED_CHANNEL)) return
-  addToast('Close your other Token Circles tabs to finish updating this one.', 'warning', {
-    title: 'Update',
+  addToast(STORAGE.closeOthers, 'warning', {
+    title: STORAGE.update,
     channel: UPGRADE_BLOCKED_CHANNEL,
     durationMs: NOTICE_DURATION_MS,
   })
