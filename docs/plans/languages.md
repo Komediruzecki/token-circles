@@ -80,9 +80,10 @@ In the way:
 
 1. **The texts themselves.** `movedTexts.test.ts` lists the files that have moved. So far: Settings with
    its account cards (two-step sign-in, passkeys, devices, plans, API tokens, support, deleting the
-   account), a backup and its restore, the form kit and the question before something happens. Not yet in
-   Settings: the household's members, Danger Zone, the log, About this space, the install button, why a
-   part did not load, and the note for who sees totals only.
+   account), the household, Danger Zone, the log, the Home Screen, what a delete does to imported rows,
+   what a profile shared as Totals only or View only says, a backup and its restore, the form kit and the
+   question before something happens. Not yet in Settings: About this space, which has its questions from
+   setup, and why a part did not load.
    The cards that have moved still take some words from files that have not: what is wrong with a field
    (`shared/signInSchema.ts`, `profileSchema.ts`), why a request failed (`core/apiError.ts`) and why a
    sign-in did (`signInForm.ts`, `emailVerification.ts`, `shared/reauth.ts`).
@@ -106,6 +107,8 @@ In the way:
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
    - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
+   - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
+     (`shared/householdAccess.ts`), and `loadFailure.ts` a missing connection by its own.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
