@@ -4,7 +4,10 @@ import { isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { forgetProfile } from '../core/apiProfileScope'
 import { dropWaitingEntriesHere } from '../core/eraseEverything'
+import { slots, withSlots } from '../core/richText'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { ACCOUNT_DELETION } from './accountDeletion.messages'
 import styles from './DangerZone.module.css'
 
 /**
@@ -39,17 +42,17 @@ export default function AccountDeletion() {
       })
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
-        toast(data.error || 'Could not delete your account', 'error')
+        toast(data.error || ACCOUNT_DELETION.notDeleted, 'error')
         return
       }
       // Its entries waiting on this device can never go now (core/eraseEverything.ts).
       await dropWaitingEntriesHere()
       // Account + session are gone server-side; clear local selection and reload into sign-in.
       forgetProfile()
-      toast('Your account has been deleted', 'success')
+      toast(ACCOUNT_DELETION.deleted, 'success')
       window.location.href = '/'
     } catch (error) {
-      if (!isCancelled(error)) toast('Could not delete your account', 'error')
+      if (!isCancelled(error)) toast(ACCOUNT_DELETION.notDeleted, 'error')
     } finally {
       setLoading(false)
     }
@@ -62,17 +65,13 @@ export default function AccountDeletion() {
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
         </svg>
-        Delete account
+        {ACCOUNT_DELETION.title}
       </div>
 
       <div ref={deleteItem} class={styles['danger-zone-item']}>
         <div>
-          <div class={styles['danger-zone-item-title']}>Delete your account</div>
-          <div class={styles['danger-zone-item-desc']}>
-            Permanently deletes your account and every profile's data: transactions, accounts,
-            budgets, bills, goals, receipts, everything. It cancels your subscription too. This
-            cannot be undone.
-          </div>
+          <div class={styles['danger-zone-item-title']}>{ACCOUNT_DELETION.heading}</div>
+          <div class={styles['danger-zone-item-desc']}>{ACCOUNT_DELETION.means}</div>
         </div>
         <Show when={!confirming()}>
           <button
@@ -80,7 +79,7 @@ export default function AccountDeletion() {
             onClick={() => setConfirming(true)}
             disabled={loading()}
           >
-            Delete account
+            {ACCOUNT_DELETION.title}
           </button>
         </Show>
       </div>
@@ -99,9 +98,11 @@ export default function AccountDeletion() {
           class={styles['danger-zone-item']}
         >
           <div style="flex: 1;">
-            <div class={styles['danger-zone-item-title']}>Are you absolutely sure?</div>
+            <div class={styles['danger-zone-item-title']}>{ACCOUNT_DELETION.sure}</div>
             <div class={styles['danger-zone-item-desc']}>
-              Type your account email (or the word <strong>delete</strong>) to confirm.
+              {withSlots(ACCOUNT_DELETION.typeToConfirm(slots('word')), {
+                word: () => <strong>delete</strong>,
+              })}
             </div>
             <input
               type="text"
@@ -120,14 +121,14 @@ export default function AccountDeletion() {
                 disabled={loading()}
                 style="padding: 8px 14px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer;"
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 class={styles['danger-zone-button']}
                 onClick={() => void handleDelete()}
                 disabled={loading() || !confirmText().trim()}
               >
-                {loading() ? 'Deleting…' : 'Delete forever'}
+                {loading() ? ACCOUNT_DELETION.deleting : ACCOUNT_DELETION.deleteForever}
               </button>
             </div>
           </div>

@@ -40,6 +40,7 @@ import { createSignal, createUniqueId, onCleanup, onMount, Show } from 'solid-js
 import InfoTip from '../InfoTip'
 import ErrorGlyph from './ErrorGlyph'
 import EyeGlyph from './EyeGlyph'
+import { FORM } from './form.messages'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
 import type { FieldName, Form, FormValues } from './createForm'
@@ -229,7 +230,7 @@ export default function Field<T extends FormValues>(props: FieldProps<T>): JSX.E
             type="button"
             class={styles.reveal}
             aria-controls={controlId}
-            aria-label={shown() ? 'Hide password' : 'Show password'}
+            aria-label={shown() ? FORM.hidePassword : FORM.showPassword}
             // A press would take focus from the field, and the caret with it.
             onMouseDown={(event) => {
               event.preventDefault()

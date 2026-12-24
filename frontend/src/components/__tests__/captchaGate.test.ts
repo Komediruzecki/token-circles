@@ -52,8 +52,9 @@ async function makeGate(options?: { signingIn?: () => boolean }) {
     gate,
     widget,
     NOT_SENT,
-    CAPTCHA_REFUSED: gateModule.CAPTCHA_REFUSED,
-    CHECKING: gateModule.CHECKING_YOU_ARE_HUMAN,
+    CAPTCHA_REFUSED:
+      "Verification didn't go through. Try again, and complete the check if one appears.",
+    CHECKING: "Checking you're human…",
     captchaStatusMessage,
     resets: () => resets,
     answer,

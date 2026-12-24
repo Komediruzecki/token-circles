@@ -4,6 +4,7 @@ import { apiFetch } from '../core/apiFetch'
 import { orbitAddOpen } from '../core/orbitAdd'
 import { consumePasskeyNudge, passkeysSupported } from '../core/passkeyNudge'
 import layoutStyles from './Layout.module.css'
+import { PASSKEY_NUDGE } from './passkeyNudge.messages'
 import styles from './PasskeyNudge.module.css'
 
 /** The WebAuthn ceremonies, loaded once the nudge shows: the first screen does not need them. */
@@ -44,16 +45,14 @@ export default function PasskeyNudge() {
       const ceremonies = await webauthn().catch(() => null)
       if (ceremonies === null) {
         toast(
-          window.navigator.onLine
-            ? "Couldn't load passkeys. Reload Token Circles, then try again."
-            : "Adding a passkey needs a connection. Try again once you're back online.",
+          window.navigator.onLine ? PASSKEY_NUDGE.notLoaded : PASSKEY_NUDGE.needsConnection,
           'error'
         )
         return
       }
-      const result = await ceremonies.registerPasskey('This device')
+      const result = await ceremonies.registerPasskey(PASSKEY_NUDGE.thisDevice)
       if (result.ok) {
-        toast('Passkey added. Your next sign-in is one tap.', 'success')
+        toast(PASSKEY_NUDGE.added, 'success')
         setVisible(false)
       } else if (result.aborted) {
         setVisible(false)
@@ -69,10 +68,8 @@ export default function PasskeyNudge() {
     // Off the screen while the add fan is open: it sits just above the button, where the chips go.
     <Show when={visible() && !orbitAddOpen()}>
       <div data-test-id="passkey-nudge" class={styles.nudge}>
-        <div class={styles.title}>Sign in faster next time</div>
-        <p class={styles.text}>
-          This device supports passkeys. Add one and your screen lock signs you in, no password.
-        </p>
+        <div class={styles.title}>{PASSKEY_NUDGE.title}</div>
+        <p class={styles.text}>{PASSKEY_NUDGE.offer}</p>
         <div class={styles.actions}>
           <button
             data-test-id="passkey-nudge-add"
@@ -80,14 +77,14 @@ export default function PasskeyNudge() {
             disabled={busy()}
             onClick={() => void add()}
           >
-            {busy() ? 'Waiting…' : 'Add passkey'}
+            {busy() ? PASSKEY_NUDGE.waiting : PASSKEY_NUDGE.add}
           </button>
           <button
             data-test-id="passkey-nudge-dismiss"
             class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
             onClick={() => setVisible(false)}
           >
-            Not now
+            {PASSKEY_NUDGE.notNow}
           </button>
         </div>
       </div>

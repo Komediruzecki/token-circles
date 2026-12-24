@@ -18,6 +18,7 @@ import { createForm } from '../components/form'
 import { toast } from '../core/api'
 import { ApiError, apiErrorFrom } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
+import { NOTIFICATIONS } from './notifications.messages'
 import type { Form } from '../components/form'
 
 export interface NotificationValues {
@@ -35,12 +36,6 @@ export interface NotificationAnswer {
   /** Saved with its answer broken on the way: what it says is read again (Settings). */
   lost?: boolean
 }
-
-export const NOTIFICATIONS_SAVED = 'Notification settings saved.'
-
-/** The address saved, with an answer that broke on the way. */
-export const EMAIL_SAVED_ANSWER_LOST =
-  'If your address changed, open the link we sent to the new one to finish the change.'
 
 /** The values a loaded answer holds, for the form to start from. */
 export function notificationValues(loaded: Partial<NotificationValues> | null): NotificationValues {
@@ -81,18 +76,15 @@ export function createNotificationsForm(options: {
     initial: notificationValues(null),
     send: async (values) => {
       const answer = await put(values)
-      toast(NOTIFICATIONS_SAVED, 'success')
+      toast(NOTIFICATIONS.saved, 'success')
       return answer ?? { lost: true }
     },
     saved: (answer) => {
       options.onSaved(answer)
     },
-    failure: "Couldn't save your settings. Try again.",
+    failure: () => NOTIFICATIONS.notSaved,
   })
 }
-
-/** Said under the address when it is the account's already. */
-export const SAME_ADDRESS = 'That is your address now.'
 
 /**
  * The account's address. `current` is the address the account has; `onSaved` gets the answer once
@@ -106,25 +98,27 @@ export function createAccountEmailForm(options: {
     initial: { email: '' },
     check: (values): Record<string, string> => {
       const email = values.email.trim().toLowerCase()
-      if (email === '') return { email: 'Add an email address.' }
-      return email === options.current().trim().toLowerCase() ? { email: SAME_ADDRESS } : {}
+      if (email === '') return { email: NOTIFICATIONS.addAddress }
+      return email === options.current().trim().toLowerCase()
+        ? { email: NOTIFICATIONS.sameAddress }
+        : {}
     },
     send: async (values) => {
       const answer = await put({ email: values.email })
       // Saved, with its answer broken on the way: a changed address waits for its link, which that
       // answer named. Said, and the settings are read again to show it.
       if (answer === null) {
-        toast(EMAIL_SAVED_ANSWER_LOST, 'success')
+        toast(NOTIFICATIONS.answerLost, 'success')
         return { lost: true }
       }
       if (answer.pendingEmail) {
-        toast(`Open the link we sent to ${answer.pendingEmail} to finish the change.`, 'success')
+        toast(NOTIFICATIONS.linkSent({ email: answer.pendingEmail }), 'success')
       }
       return answer
     },
     saved: (answer) => {
       options.onSaved(answer)
     },
-    failure: "Couldn't change your address. Try again.",
+    failure: () => NOTIFICATIONS.addressNotChanged,
   })
 }

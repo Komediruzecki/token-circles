@@ -15,6 +15,7 @@
  * - 16 px text in every code field, so iOS does not zoom the page when one takes focus.
  */
 import { createSignal, Show } from 'solid-js'
+import { CODE_ENTRY } from './codeEntry.messages'
 import styles from './codeEntry.module.css'
 
 /**
@@ -95,13 +96,13 @@ export function PasteCodeButton(props: {
     try {
       text = await window.navigator.clipboard.readText()
     } catch {
-      setNote('Paste was blocked. Press and hold the field to paste instead.')
+      setNote(CODE_ENTRY.blocked)
       props.input()?.focus()
       return
     }
     const code = normalizeCode(text, props.kind)
     if (code === '') {
-      setNote('No code on the clipboard. Copy it from your app first.')
+      setNote(CODE_ENTRY.noCode)
       props.input()?.focus()
       return
     }
@@ -136,7 +137,7 @@ export function PasteCodeButton(props: {
           <rect x="8" y="3" width="8" height="4" rx="1" />
           <path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" />
         </svg>
-        Paste code
+        {CODE_ENTRY.paste}
       </button>
       <Show when={note()}>
         <p class={styles.note} role="status">

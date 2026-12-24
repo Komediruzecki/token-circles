@@ -9,6 +9,7 @@
  */
 import { onCleanup } from 'solid-js'
 import { handFocusTo } from '../../core/domFocus'
+import { WORDS } from '../../core/words.messages'
 import styles from './RedesignShell.module.css'
 import type { JSX } from 'solid-js'
 
@@ -36,7 +37,7 @@ export function DidNotLoad(props: {
           props.onRetry()
         }}
       >
-        Try again
+        {WORDS.tryAgain}
       </button>
     </div>
   )

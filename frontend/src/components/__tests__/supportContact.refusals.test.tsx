@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refusalOf } from '../../../../shared/refusal'
 import { SIGN_IN_MESSAGES as SAY } from '../../../../shared/signInSchema'
 import { UNREACHABLE } from '../../core/apiError'
-import { CAPTCHA_REFUSED } from '../captchaGate'
 import type * as TurnstileModule from '../Turnstile'
 import type { TurnstileStatus } from '../Turnstile'
 
@@ -231,7 +230,9 @@ describe('the captcha', () => {
     await open({ status: 'solved', token: 'turnstile-token' })
     await send('name@example.com', 'I cannot sign in.')
 
-    expect(notice()).toBe(CAPTCHA_REFUSED)
+    expect(notice()).toBe(
+      "Verification didn't go through. Try again, and complete the check if one appears."
+    )
     expect(marked(address())).toBe(false)
     expect(marked(message())).toBe(false)
   })

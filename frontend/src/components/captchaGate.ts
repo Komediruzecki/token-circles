@@ -5,7 +5,7 @@
  *
  * Cloudflare's siteverify takes each token once, so every request needs a fresh one:
  * - A send takes the token in hand, or holds until the widget hands one over. While it holds, the
- *   button says CHECKING_YOU_ARE_HUMAN, never "Signing in…": nothing has gone out yet.
+ *   button says "Checking you're human…", never "Signing in…": nothing has gone out yet.
  * - One send holds at a time. A newer one ends the older one without a word (NOT_SENT), and so do
  *   `cancel()` (the form switched to another mode, its widget still up) and the widget going away
  *   (a step or a dialog left behind): a hold that outlived its form would send what the person
@@ -43,6 +43,7 @@
  */
 import { createSignal, createUniqueId } from 'solid-js'
 import { ApiError } from '../core/apiError'
+import { CAPTCHA } from './captcha.messages'
 import { NOT_SENT } from './form'
 import {
   captchaIsStuck,
@@ -51,13 +52,6 @@ import {
   waitForTurnstileToken,
 } from './Turnstile'
 import type { TurnstileStatus } from './Turnstile'
-
-/** A request the captcha stopped, while the widget itself can run. */
-export const CAPTCHA_REFUSED =
-  "Verification didn't go through. Try again, and complete the check if one appears."
-
-/** What the submit button says while a send holds for its token. */
-export const CHECKING_YOU_ARE_HUMAN = "Checking you're human…"
 
 /** How long a send waits for a token before it says so. */
 const TOKEN_WAIT_MS = 20000
@@ -152,7 +146,7 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
   const lastTokenSpent = () => token() === '' && status() === 'solved'
 
   const refusal = () =>
-    new ApiError(403, captchaIsStuck(status()) ? captchaStatusMessage(status()) : CAPTCHA_REFUSED)
+    new ApiError(403, captchaIsStuck(status()) ? captchaStatusMessage(status()) : CAPTCHA.refused)
 
   /** Starts the widget's check over, for the next request's token. */
   const rearm = () => {
@@ -169,7 +163,7 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
     asking,
     holding,
     hintId: createUniqueId(),
-    busyLabel: (sending) => (holding() ? CHECKING_YOU_ARE_HUMAN : sending),
+    busyLabel: (sending) => (holding() ? CAPTCHA.checking : sending),
     onToken: setToken,
     onStatus: (next) => {
       setStatus(next)

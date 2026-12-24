@@ -1,5 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { connection } from '../core/connectivity'
+import { CAPTCHA } from './captcha.messages'
 import type { CaptchaAction } from '../../../shared/captchaActions'
 
 // Cloudflare Turnstile (CAPTCHA) widget for the public auth forms. Renders ONLY when
@@ -124,10 +125,6 @@ export function waitForTurnstileToken(
   })
 }
 
-/** What the stuck panel says offline, where the script cannot load for want of a connection. */
-export const CAPTCHA_OFFLINE =
-  "You're offline, so the verification step can't load. It loads by itself once you're back online."
-
 /**
  * What to tell the user, given where the captcha got stuck. Exported so the wording lives in one
  * place rather than in near-copies across the two auth forms — and so a test can assert it
@@ -140,14 +137,14 @@ export function captchaStatusMessage(
   switch (status) {
     case 'unreachable':
       // Offline is the reason, not a blocker: the connection notice above already says so.
-      if (offline) return CAPTCHA_OFFLINE
-      return `The verification step could not load. It comes from ${CHALLENGE_HOST}, and an ad blocker, a privacy extension or a network filter is almost always the reason. Allow that domain for this site, or try a different network, then retry.`
+      if (offline) return CAPTCHA.offline
+      return CAPTCHA.unreachable({ host: CHALLENGE_HOST })
     case 'failed':
-      return 'Verification could not run. That is usually a blocked third-party request, or a temporary problem at Cloudflare. Retry, or try a different network.'
+      return CAPTCHA.failed
     case 'unsupported':
-      return "This browser can't run Cloudflare's verification. Update it, or try another browser."
+      return CAPTCHA.unsupported
     case 'interactive':
-      return 'Tick the box above first.'
+      return CAPTCHA.tickFirst
     // The rest have nothing to say: the check is on its way, and a send that holds for it says
     // so on its button (captchaGate.ts).
     default:
@@ -397,7 +394,7 @@ export default function Turnstile(props: {
                   cursor: 'pointer',
                 }}
               >
-                Retry verification
+                {CAPTCHA.retry}
               </button>
             </Show>
           </div>
