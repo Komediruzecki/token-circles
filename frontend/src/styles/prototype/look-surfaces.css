@@ -609,13 +609,17 @@ html[data-look='dusk'] [class*='_heatLevel4_'] {
 [data-look='patina-light'] {
   accent-color: #b5683a;
 }
+/* The size gives way to a box that has its own: one laid over its whole row (Car costs' found
+   entries) must keep the row's size, or a press on the row's name ticks nothing. */
+:where([data-look]) input:where([type='checkbox']:not([role='switch'])) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
 [data-look] input[type='checkbox']:not([role='switch']) {
   appearance: none;
   display: inline-grid;
   place-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0;
   border: 1.5px solid var(--border-floating);
   border-radius: 4px;
   background: color-mix(in oklab, var(--card-bg) 70%, transparent);

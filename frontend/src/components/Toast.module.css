@@ -257,9 +257,12 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   }
 }
 
-/* Prototype: under a look a message stands under the header, clear of the cards' figures. */
-:global([data-look]) .toastContainer {
-  top: calc(88px + env(safe-area-inset-top, 0px));
-  bottom: auto;
-  right: 24px;
+/* Prototype: under a look a message stands under the header, clear of the cards' figures. Not on a
+   phone: there it reaches across the screen, and several would cover a list's first rows. */
+@media (min-width: 769px) {
+  :global([data-look]) .toastContainer {
+    top: calc(88px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    right: 24px;
+  }
 }
