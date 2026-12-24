@@ -78,11 +78,14 @@ Ready:
 
 In the way:
 
-1. **The texts themselves.** Moved so far: Settings, without the parts it takes from other folders. Those
-   are two-step sign-in, passkeys, the signed-in devices, deleting the account, support, the legal links,
-   "Resend", the plans, API tokens, the household's members, the danger zone, the week-one mails, About
-   this space, the log, the install button, what a part that did not load says, the note for who sees
-   totals only, and what its forms say (`baseCurrencyForm.ts`, `notificationsForm.ts`, `profileForm.ts`).
+1. **The texts themselves.** `movedTexts.test.ts` lists the files that have moved. So far: Settings with
+   its account cards (two-step sign-in, passkeys, devices, plans, API tokens, support, deleting the
+   account), a backup and its restore, the form kit and the question before something happens. Not yet in
+   Settings: the household's members, Danger Zone, the log, About this space, the install button, why a
+   part did not load, and the note for who sees totals only.
+   The cards that have moved still take some words from files that have not: what is wrong with a field
+   (`shared/signInSchema.ts`, `profileSchema.ts`), why a request failed (`core/apiError.ts`) and why a
+   sign-in did (`signInForm.ts`, `emailVerification.ts`, `shared/reauth.ts`).
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
@@ -93,6 +96,20 @@ In the way:
    `shared/` that repeat a query's order (`autoCategorize.ts`, `billSchedule.ts`, `householdOrder.ts`,
    `transactionPage.ts`), and two that only decide between equals (`cashFlow.ts`, and the alerts in
    `householdOrder.ts`).
+6. **Code that decides by an English text** does something else once the text is in another language. Each
+   of these gets a code, an id or a field of its own when its part moves:
+   - `ProfileModal.tsx` offers the bigger plan when the API's refusal says "Upgrade for more".
+   - `pageAdds.ts` reads what a page adds from its label ("Add bill"), and `NextStepCard.tsx` cuts "After
+     this: " off a sentence. `growthShape.ts` shortens one by its last words ("a month", "reached").
+   - `DashboardRedesign.tsx` and `AnalyticsRedesign.tsx` know a card by its title ("Net Worth") and a
+     filter by its label ("Tag:").
+   - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
+     `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
+   - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
+   - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
+     "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
+   - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
+     name stays in the language it was added in.
 
 ## How it works
 
