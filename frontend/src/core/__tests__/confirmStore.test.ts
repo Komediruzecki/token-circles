@@ -3,6 +3,7 @@ import {
   acceptConfirm,
   chooseAlternative,
   confirmRequests,
+  pageHeld,
   resolveConfirm,
   showChoice,
   showConfirm,
@@ -177,6 +178,37 @@ describe('confirmStore work mode', () => {
       expect(find(id)?.stalled).toBe(true)
       resolveConfirm(id, false)
       expect(find(id)).toBeUndefined()
+      await expect(p).resolves.toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('offers no way out of work that replaces everything, however long it takes', async () => {
+    vi.useFakeTimers()
+    try {
+      let fail!: (reason: Error) => void
+      const p = showConfirm('Replace everything?', {
+        holds: true,
+        onConfirm: () =>
+          new Promise<void>((_, reject) => {
+            fail = reject
+          }),
+      })
+      const id = lastId()
+      expect(pageHeld()).toBe(false)
+      const run = acceptConfirm(id)
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(find(id)).toMatchObject({ busy: true, stalled: true })
+      resolveConfirm(id, false)
+      expect(find(id)?.busy).toBe(true)
+      expect(pageHeld()).toBe(true)
+
+      // Once it failed, there is nothing to wait for.
+      fail(new Error('Nothing was moved.'))
+      await run
+      expect(pageHeld()).toBe(false)
+      resolveConfirm(id, false)
       await expect(p).resolves.toBe(false)
     } finally {
       vi.useRealTimers()

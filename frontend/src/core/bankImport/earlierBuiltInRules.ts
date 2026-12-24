@@ -14,6 +14,7 @@
  * Frozen: each is a group's built-in rules exactly as git has them at that version. The tests keep
  * their own copies (__tests__/fixtures), so a change here fails them.
  */
+import { sameJson } from '../../utils/sameJson'
 import type { CategoryRuleSet } from '../../../../shared/bankImport/types'
 
 /** DEFAULT_CATEGORY_RULES from the Bank Imports tab (5.3.0) through 5.17.3. */
@@ -1082,27 +1083,6 @@ const WORLDWIDE_6_0_0: CategoryRuleSet = [
 export const EARLIER_BUILT_IN_RULES: Readonly<Record<string, readonly CategoryRuleSet[]>> = {
   croatian: [CROATIAN_5_17_3, CROATIAN_671, CROATIAN_5_17_5, CROATIAN_6_0_0],
   worldwide: [WORLDWIDE_5_17_3, WORLDWIDE_5_17_5, WORLDWIDE_6_0_0],
-}
-
-/** Whether two JSON values are equal: arrays item by item, objects key by key in any order. */
-export function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, i) => sameJson(item, b[i]))
-    )
-  }
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
-  const left = a as Record<string, unknown>
-  const right = b as Record<string, unknown>
-  const keys = Object.keys(left)
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
-  )
 }
 
 /**

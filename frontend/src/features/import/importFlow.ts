@@ -54,12 +54,12 @@ import {
   saveTransferRules,
   toDetectInput,
 } from '../../core/bankImport'
-import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
 import { moneyAccounts } from '../../core/moneyAccounts'
 import { dayText } from '../../utils/dayText'
+import { sameJson } from '../../utils/sameJson'
 import { saveFile } from '../../utils/saveFile'
 import { createCategoryReview, pickName } from '../categoryReview/review'
 import { changeText } from './changeText'

@@ -11,8 +11,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { confirmRequests, resolveConfirm, showChoice, showConfirm } from '../../core/confirmStore'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  acceptConfirm,
+  confirmRequests,
+  resolveConfirm,
+  showChoice,
+  showConfirm,
+} from '../../core/confirmStore'
 import ConfirmDialog from '../ConfirmDialog'
 
 let host: HTMLDivElement
@@ -134,6 +140,38 @@ describe('the confirm dialog', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     )
     await expect(answer).resolves.toBe('cancel')
+  })
+
+  it.each([
+    ['may never settle: it can be closed', false, 'Close', false, 'You can close this'],
+    ['replaces everything: it cannot', true, 'Cancel', true, 'Keep this page open.'],
+  ])('after ten seconds of work that %s', async (_, holds, text, disabled, line) => {
+    vi.useFakeTimers()
+    let finish = () => {}
+    try {
+      void showConfirm('Replace everything?', {
+        holds,
+        onConfirm: () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      })
+      const { dialog } = shown()
+      const cancel = dialog.querySelector<HTMLButtonElement>('[data-test-id="confirm-cancel"]')!
+      const work = acceptConfirm(confirmRequests()[0]!.id)
+      expect(cancel.disabled).toBe(true)
+      expect(dialog.querySelector('[data-test-id="confirm-stalled"]')).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(dialog.querySelector('[data-test-id="confirm-stalled"]')?.textContent).toContain(line)
+      expect(cancel.textContent).toBe(text)
+      expect(cancel.disabled).toBe(disabled)
+      finish()
+      await work
+      expect(confirmRequests()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('makes its buttons 44px tall on a phone', () => {

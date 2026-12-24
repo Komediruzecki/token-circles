@@ -45,7 +45,7 @@
   max-width: 100%;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--border-field);
   background: var(--bg, #0b0e14);
   color: var(--text, #e6e8eb);
   font-size: 14px;

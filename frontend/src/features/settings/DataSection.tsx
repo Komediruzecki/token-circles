@@ -202,6 +202,7 @@ export function DataSection(props: { state: SettingsState }) {
           class={styles.formControl}
           value={storageMode()}
           onchange={handleStorageModeChange}
+          disabled={migrating()}
           style="max-width: 340px;"
         >
           <option value="self-hosted">Server (Cloud Database)</option>

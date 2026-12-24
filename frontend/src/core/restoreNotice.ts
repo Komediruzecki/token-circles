@@ -1,10 +1,10 @@
 /**
  * The notice after a restore that brought a shared profile back private (worker/src/backup.ts
  * RestoreSummary.profiles_made_private), or brought receipts back without their file
- * (RestoreSummary.receipts_without_file). A restore never makes a household, so a profile the
- * backup shared goes back to its household only while that household exists and the person
- * restoring is in it; otherwise it comes back private, and the person is told which. A receipt
- * whose file in the backup had no bytes comes back with none, and the notice says how many.
+ * (RestoreSummary.receipts_without_file). A restore never makes a household, so a shared profile
+ * goes back to its household only while that household exists and the person restoring is in it;
+ * otherwise it comes back private, and the person is told which. A receipt whose file in the backup
+ * had no bytes comes back with none, and the notice says how many.
  *
  * Settings reloads the page once a restore is done, so what it says crosses the reload in
  * sessionStorage, the way the notice after a sign-in does (accessCleared.ts), and Settings shows
@@ -22,13 +22,9 @@ function listed(names: readonly string[]): string {
 /** The notice for the profiles that came back private, or null when none did. */
 export function madePrivateNotice(names: readonly string[]): string | null {
   if (names.length === 0) return null
-  const one = names.length === 1
-  const where = one
-    ? 'the household it was shared with is'
-    : 'the households they were shared with are'
   return (
-    `${listed(names)} came back private: ${where} gone, or you're no longer a member. ` +
-    `You can share ${one ? 'it' : 'them'} again under Multi-user households & sharing.`
+    `${listed(names)} came back private. ` +
+    `You can share ${names.length === 1 ? 'it' : 'them'} again under Multi-user households & sharing.`
   )
 }
 

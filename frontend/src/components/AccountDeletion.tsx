@@ -112,7 +112,7 @@ export default function AccountDeletion() {
               }}
               placeholder="you@example.com"
               autocomplete="off"
-              style="margin-top: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); box-sizing: border-box;"
+              style="margin-top: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--border-field); border-radius: 6px; background: var(--bg); color: var(--text); box-sizing: border-box;"
             />
             <div style="display: flex; gap: 8px; margin-top: 10px;">
               <button

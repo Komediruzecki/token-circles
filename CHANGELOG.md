@@ -43,7 +43,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Another profile never opens with the last one's figures.** After a switch the old rows and totals stood under the new name until its own were read, and for good when that failed.
 - **An import stays with the profile you started it for.** Switch while it runs, or while Sync reads a sheet, and its rows, its History entry and its budgets still go where they belong.
 - **Adding an entry leaves the page as it was.** The + used to put back amounts you had typed on Emergency Fund, and to close the person you had open on Who owes whom.
-- **Restore backup works while you're signed in.** So does moving your data between this browser and your account. On the live site both stopped with an error before they changed anything.
+- **Restore backup works while you're signed in.** So does moving your data between this browser and your account. It asks first, because it replaces everything there, and switches only once the copy is complete. On the live site both stopped with an error before they changed anything.
 - **Amounts read the way you write them.** 1.150 is one thousand one hundred and fifty, with or without cents (1.150,50 or 1,150.50), and a rate typed as 3,875 is still 3.875%. Every window writes them the same way back.
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on, and an entry's form said USD for every entry.
 - **Your circles keep up with your other devices.** Entries added on your phone showed on the Dashboard while the circles, the savings rate and the next step stayed as they were until you reloaded. When they can't be worked out, the page says why and offers Try again.
@@ -56,6 +56,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
+- **You can see where to type.** Every box, menu and date you fill in has a clear outline now, in both themes.
 - **Small buttons take your whole fingertip, on a phone and a tablet.** And with the text twice as large (Safari's aA menu), nothing on a phone is cut off.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.

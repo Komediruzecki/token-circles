@@ -38,6 +38,8 @@
   --chart-legend-text: #231a13;
   --border: #e5d7c5;
   --border-color: #e5d7c5;
+  /* A form field's outline: 3.82:1 on --card-bg, 3.41:1 on --bg, 3.15:1 on --stat-bg. */
+  --border-field: #8f7d6b;
   --surface-floating: #ffffff;
   --border-floating: #ab9a86;
   --border-dialog: #d9b594;

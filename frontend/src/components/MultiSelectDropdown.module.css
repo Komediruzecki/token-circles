@@ -9,7 +9,7 @@
   height: 34px;
   max-width: 224px;
   padding: 0 10px 0 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--card-bg);
   color: var(--text-primary, var(--text));
@@ -26,7 +26,7 @@
 
 .trigger:hover {
   background: var(--surface-hover, var(--bg-secondary));
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border-field));
 }
 
 .trigger:focus-visible {
@@ -123,7 +123,7 @@
   box-sizing: border-box;
   height: 32px;
   padding: 0 28px 0 30px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text);

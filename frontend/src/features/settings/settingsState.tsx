@@ -32,6 +32,7 @@ import { takeHashParam } from '../../core/hashRoute'
 import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
   isTabVisible,
@@ -43,10 +44,11 @@ import {
 import { noteBaseCurrency, openProfileCurrency } from '../../core/shownCurrency'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { forgetProfileLocalKeys } from '../../core/storage/exampleProfiles'
+import { migrateData } from '../../core/storage/moveData'
+import { mayHaveLanded, restoreFailure } from '../../core/storage/restoreFailure'
 import {
   getStorageAdapter,
   getStorageMode,
-  migrateData,
   setStorageMode,
 } from '../../core/storage/storageFactory'
 import { theme } from '../../core/theme'
@@ -73,6 +75,7 @@ import {
 import type { JSX } from 'solid-js'
 import type { ReadState } from '../../components/Figure'
 import type { SettingsTab, SettingsView } from '../../core/settingsStore'
+import type { StorageMode } from '../../core/storage/storageFactory'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
@@ -718,33 +721,89 @@ export function createSettingsState() {
 
     setMigrateDataEnabled(false)
     setLocalStorageMode(newMode)
-    setShowStorageWarning(true)
+    // Back on the side in use, there is nothing to switch and nothing to take along.
+    setShowStorageWarning(newMode !== getStorageMode())
+  }
+
+  /**
+   * With a profile of the person's own in what was just put into this browser, the browser is asked
+   * to keep it now, before the reload: in a fresh Home Screen app this is the moment that matters
+   * most (core/keptInBrowser.ts). The reload waits for the answer a short while at most.
+   */
+  const askToKeepIt = async (profiles: readonly { name: string }[]) => {
+    if (profiles.every((profile) => isExampleProfileName(profile.name))) return
+    await Promise.race([
+      askAfterOwnEntry(undefined, { soon: true }).catch(() => false),
+      new Promise((resolve) => setTimeout(resolve, RESTORE_ASK_WAIT_MS)),
+    ])
+  }
+
+  /** Takes everything along to `target`, while the question that asked for it holds the page. */
+  const moveEverything = async (target: StorageMode, say: (doing: string) => void) => {
+    setMigrating(true)
+    try {
+      const moved = await migrateData(target, say)
+      if (!moved.success) throw new Error(moved.error)
+      keepRestoreNotice(
+        moved.outcome.profiles_made_private,
+        moved.outcome.receipts_without_file.length
+      )
+      if (target === 'serverless') {
+        // The last backup's date spoke of the data that was here before.
+        forgetLastBackup()
+        await askToKeepIt(moved.profiles)
+      }
+      setShowStorageWarning(false)
+      say('Opening your data...')
+      await reloadPage()
+    } finally {
+      setMigrating(false)
+    }
   }
 
   // Apply storage type with optional data migration
+  let asking = false
   const applyStorageMode = async () => {
+    const target = storageMode()
+    // Data taken along is restored at the other end, which replaces all that is there: ask first,
+    // as Restore backup does, and once, however often the button is pressed.
+    if (migrateDataEnabled()) {
+      if (asking) return
+      asking = true
+      const toAccount = target === 'self-hosted'
+      await showConfirm(
+        toAccount
+          ? "Every profile of yours there and everything in it is deleted, and this browser's data takes its place."
+          : "Every profile kept here and everything in it is deleted, and your account's data takes its place.",
+        {
+          title: toAccount
+            ? 'Replace everything in your account?'
+            : 'Replace everything in this browser?',
+          confirmText: 'Replace and switch',
+          danger: true,
+          holds: true,
+          onConfirm: (report) =>
+            moveEverything(target, (label) => {
+              report({ label })
+            }),
+        }
+      )
+      asking = false
+      return
+    }
     setMigrating(true)
     try {
-      if (migrateDataEnabled()) {
-        const result = await migrateData(storageMode())
-        if (!result.success) {
-          toast(`Migration failed: ${result.error || 'Unknown error'}`, 'error')
-          setMigrating(false)
-          return
-        }
-      } else {
-        await apiFetch('/api/storage-mode', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ mode: storageMode() }),
-        })
-        setStorageMode(storageMode())
-      }
+      await apiFetch('/api/storage-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ mode: target }),
+      })
+      setStorageMode(target)
 
       setShowStorageWarning(false)
       toast(
-        `Database switched to ${storageMode() === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
+        `Database switched to ${target === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
         'success'
       )
       window.location.reload()
@@ -859,52 +918,63 @@ export function createSettingsState() {
       return
     }
 
-    const confirmed = await showConfirm(
-      'Restore this backup? Every profile and all financial data in the current storage location will be replaced. Existing data remains unchanged if validation or restore fails.',
-      { confirmText: 'Restore backup', danger: true }
-    )
-    if (!confirmed) return
-
-    setRestoringBackup(true)
-    try {
-      const adapter = await getStorageAdapter()
-      const outcome = await adapter.importData(data, appState.currentProfile?.name)
-      // Every profile has a new id now: the app's other tabs hear of it, and move off the one they
-      // had open (core/tabSync.ts, App.tsx loadProfiles).
-      deliverWrite(['profiles'])
-      // A shared profile whose household is gone came back private, and a receipt can come back
-      // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
-      // any toast shown now.
-      keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
-      if (getStorageMode() === 'serverless') {
-        // The data here is now that backup's: its date is the last backup's. With a profile of the
-        // person's own in it, the browser is asked to keep it now, before the reload: in a fresh
-        // Home Screen app this is the moment that matters most (core/keptInBrowser.ts). The reload
-        // waits for the answer a short while at most.
-        recordBackup(data.export_date)
-        if ((data.profiles ?? []).some((profile) => !isExampleProfileName(profile.name))) {
-          await Promise.race([
-            askAfterOwnEntry(undefined, { soon: true }).catch(() => false),
-            new Promise((resolve) => setTimeout(resolve, RESTORE_ASK_WAIT_MS)),
-          ])
-        }
+    // Whether the account may hold the backup although it did not say so.
+    let mayBeDone = false
+    const restored = await showConfirm(
+      'Every profile and everything in it is deleted, and what the file holds takes its place.',
+      {
+        title: 'Restore this backup?',
+        confirmText: 'Restore backup',
+        danger: true,
+        holds: true,
+        onConfirm: async (report) => {
+          report({ label: 'Restoring your backup...' })
+          setRestoringBackup(true)
+          try {
+            await restoreBackup(data)
+            report({ label: 'Opening your data...' })
+            await reloadPage()
+          } catch (error) {
+            console.error('Backup restore failed:', error)
+            const unsure = mayHaveLanded(error)
+            mayBeDone ||= unsure
+            // The runtime's own words when it refused the file (the Worker says what is wrong with
+            // it); anything else, a reason the person can act on.
+            const why = restoreFailure(error, RESTORE_FAILED)
+            const certain = !unsure && why !== RESTORE_FAILED
+            throw new Error(certain ? `Nothing was replaced. ${why}` : why, { cause: error })
+          } finally {
+            setRestoringBackup(false)
+          }
+        },
       }
-      toast('Backup restored successfully.', 'success')
-      window.location.reload()
-    } catch (error) {
-      console.error('Backup restore failed:', error)
-      // The runtime's own words when it refused the file (the Worker says what is wrong with it);
-      // anything else, a reason the person can act on.
-      toast(plainMessage(error, RESTORE_FAILED), 'error')
-    } finally {
-      setRestoringBackup(false)
+    )
+    // What the page shows may be gone: it starts again on what the account holds.
+    if (!restored && mayBeDone) void reloadPage()
+  }
+
+  /** Puts a backup in place of all there is where the data is now. */
+  const restoreBackup = async (data: ExportData) => {
+    const adapter = await getStorageAdapter()
+    const outcome = await adapter.importData(data, appState.currentProfile?.name)
+    // Every profile has a new id now: the app's other tabs hear of it, and move off the one they
+    // had open (core/tabSync.ts, App.tsx loadProfiles).
+    deliverWrite(['profiles'])
+    // A shared profile whose household is gone came back private, and a receipt can come back
+    // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
+    // any toast shown now.
+    keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
+    if (getStorageMode() === 'serverless') {
+      // The data here is now that backup's: its date is the last backup's.
+      recordBackup(data.export_date)
+      await askToKeepIt(data.profiles ?? [])
     }
   }
 
-  // What a restore just brought back private or without a file, said once after its reload.
+  // What a restore or a move just brought back private or without a file, said once after its reload.
   onMount(() => {
     const notice = takeRestoreNotice()
-    if (notice) toast(notice, 'warning', { title: 'Backup restored' })
+    if (notice) toast(notice, 'warning', { title: 'Data restored' })
   })
 
   const handleReset = async () => {

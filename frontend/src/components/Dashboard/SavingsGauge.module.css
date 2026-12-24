@@ -227,7 +227,7 @@
   gap: 6px;
   min-height: 48px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 10px;
   background: var(--input-bg, var(--card-bg));
 }

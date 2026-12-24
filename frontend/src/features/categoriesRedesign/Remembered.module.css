@@ -25,7 +25,7 @@
   max-width: 360px;
   height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--card-bg);
   color: var(--text-secondary);
@@ -186,6 +186,11 @@
   color: var(--text-primary, var(--text));
   font: inherit;
   font-size: 14px;
+}
+
+/* With the menu in it the chip is a form field; without, it only names the category. */
+.chip:has(> .chipSelect) {
+  border-color: var(--border-field);
 }
 
 .chip:focus-within {

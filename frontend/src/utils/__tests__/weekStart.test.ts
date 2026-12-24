@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  cellsAfterMonth,
   rememberWeekRegion,
   weekdayColumn,
   weekdayNames,
@@ -40,5 +41,24 @@ describe('the week start', () => {
     expect(weekdayColumn(0, 0)).toBe(0)
     expect(weekdayNames(1)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
     expect(weekdayNames(0)).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+  })
+
+  it('fills the last week of every month, whichever day the week starts on', () => {
+    // 28 years, after which the calendar's weekdays repeat.
+    for (const start of [0, 1] as const) {
+      for (let month = 0; month < 28 * 12; month++) {
+        const last = new Date(2020, month + 1, 0)
+        const column = weekdayColumn(new Date(2020, month, 1).getDay(), start)
+        const after = cellsAfterMonth(column, last.getDate())
+        const named = `${last.getFullYear()}-${last.getMonth() + 1}, weeks from day ${start}`
+        expect((column + last.getDate() + after) % 7, named).toBe(0)
+        expect(after, named).toBe(6 - weekdayColumn(last.getDay(), start))
+      }
+    }
+  })
+
+  it('adds nothing to a month that ends with its week', () => {
+    // February 2027 is four whole weeks from Monday.
+    expect(cellsAfterMonth(0, 28)).toBe(0)
   })
 })

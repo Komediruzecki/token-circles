@@ -299,4 +299,42 @@ describe('the calendar week', () => {
       rememberWeekRegion(null)
     }
   })
+
+  // After the last day the grid's own ground stood there, one block in the colour of its lines.
+  it('ends on a whole week, whichever day the month ends on', async () => {
+    const { rememberWeekRegion } = await import('../../../utils/weekStart')
+    const title = () =>
+      host.querySelector('[data-test-id="bills-calendar-card"] h2')?.textContent?.trim()
+    const cells = () => Array.from(grid()!.children).slice(7)
+    /** The empty cells after the last day. */
+    const after = () =>
+      cells()
+        .reverse()
+        .findIndex((c) => (c.textContent ?? '').trim() !== '')
+
+    setPeriod({ mode: 'month', year: 2026, month: 9 })
+    await mountPage()
+    try {
+      for (const [region, year, month, name, empty, weeks] of [
+        ['DE', 2026, 9, 'October 2026', 1, 5], // ends on a Saturday
+        ['DE', 2026, 10, 'November 2026', 6, 6], // ends on a Monday, the week's first day
+        ['DE', 2026, 4, 'May 2026', 0, 5], // ends on a Sunday, the week's last day
+        ['DE', 2027, 1, 'February 2027', 0, 4], // four whole weeks
+        // The same month, still open: on a first visit the region is worked out after the page is.
+        ['US', 2027, 1, 'February 2027', 6, 5], // ends on a Sunday, the week's first day
+        ['US', 2026, 9, 'October 2026', 0, 5], // ends on a Saturday, the week's last day
+      ] as const) {
+        rememberWeekRegion(region)
+        setPeriod({ mode: 'month', year, month })
+        await vi.waitFor(() => {
+          expect(grid()).not.toBeNull()
+          expect(title()).toBe(name)
+        })
+        expect(after(), `${name}, ${region}`).toBe(empty)
+        expect(cells(), `${name}, ${region}`).toHaveLength(weeks * 7)
+      }
+    } finally {
+      rememberWeekRegion(null)
+    }
+  })
 })
