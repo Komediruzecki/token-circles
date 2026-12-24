@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from 
 import { FigureBar } from '../../components/Figure'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
-import { CARD_FAILURE } from '../../core/loadFailure'
+import { FAILURE } from '../../core/failures.messages'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
 
@@ -158,7 +158,7 @@ function CardFrame(props: DashboardCardProps) {
               <p class={styles.stateTitle}>Couldn't load this.</p>
               {/* A reason of its own. The plain "Couldn't load this. Try again." is the line above
                   and the button below. */}
-              <Show when={props.error !== CARD_FAILURE}>
+              <Show when={props.error !== FAILURE.card}>
                 <p class={styles.stateText}>{props.error}</p>
               </Show>
               <Show when={props.onRetry}>

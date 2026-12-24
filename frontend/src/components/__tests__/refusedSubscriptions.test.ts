@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, OFFLINE } from '../../core/apiError'
+import { ApiError, OfflineError } from '../../core/apiError'
+import { FAILURE } from '../../core/failures.messages'
 import { refusedMessages } from '../refusedSubscriptions'
 
 describe('refusedMessages', () => {
   it('says each reason once, with every subscription refused for it', () => {
-    const offline = () => new ApiError(0, OFFLINE)
+    const offline = () => new OfflineError()
     expect(
       refusedMessages([
         { name: 'Netflix', error: offline() },
@@ -13,7 +14,7 @@ describe('refusedMessages', () => {
         { name: 'Max', error: offline() },
       ])
     ).toEqual([
-      `Couldn't add "Netflix", "Disney+" or "Max". ${OFFLINE}`,
+      `Couldn't add "Netflix", "Disney+" or "Max". ${FAILURE.offline}`,
       `Couldn't add "Spotify". Enter an amount more than zero.`,
     ])
   })

@@ -3,7 +3,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
-import { ApiError, OFFLINE, UNREACHABLE } from '../apiError'
+import { ApiError, networkError, OfflineError } from '../apiError'
+import { FAILURE } from '../failures.messages'
 import {
   cardFailure,
   describeFailure,
@@ -42,8 +43,8 @@ describe('describeFailure', () => {
       "This didn't load. Try again in a moment.",
       true,
     ],
-    [new ApiError(0, OFFLINE), 'offline', OFFLINE, true],
-    [new ApiError(0, UNREACHABLE), 'unreachable', UNREACHABLE, true],
+    [new OfflineError(), 'offline', FAILURE.offline, true],
+    [networkError(), 'unreachable', FAILURE.unreachable, true],
     [new LoadTimeoutError(), 'timeout', 'This took too long to load. Try again.', true],
     [
       new SyntaxError('Unexpected end of JSON input'),
@@ -87,7 +88,7 @@ describe('describeFailure', () => {
         Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
         const offline = describeFailure(new TypeError(message))
         expect(offline.kind).toBe('offline')
-        expect(offline.message).toBe(OFFLINE)
+        expect(offline.message).toBe(FAILURE.offline)
         expect(offline.retry).toBe(true)
       } finally {
         Reflect.deleteProperty(window.navigator, 'onLine')
@@ -117,7 +118,7 @@ describe('describeFailure', () => {
         new TypeError('Failed to fetch dynamically imported module: https://x/assets/Card-a1.js')
       )
       expect(failure.kind).toBe('offline')
-      expect(failure.message).toBe(OFFLINE)
+      expect(failure.message).toBe(FAILURE.offline)
     } finally {
       Reflect.deleteProperty(window.navigator, 'onLine')
     }
@@ -169,7 +170,7 @@ describe('failureFollowUp', () => {
   })
 
   it('keeps the reason when the reason is news', () => {
-    expect(after(new ApiError(0, OFFLINE))).toBe(OFFLINE)
+    expect(after(new OfflineError())).toBe(FAILURE.offline)
     expect(after(new ApiError(401, 'no session'))).toBe(
       'Your session has ended. Sign in again to see this.'
     )
@@ -178,8 +179,8 @@ describe('failureFollowUp', () => {
 
 describe('cardFailure', () => {
   it("says the connection when that is why a card didn't load, and the card's words otherwise", () => {
-    expect(cardFailure(new ApiError(0, OFFLINE))).toBe(OFFLINE)
-    expect(cardFailure(new ApiError(0, UNREACHABLE))).toBe(UNREACHABLE)
+    expect(cardFailure(new OfflineError())).toBe(FAILURE.offline)
+    expect(cardFailure(networkError())).toBe(FAILURE.unreachable)
     expect(cardFailure(new ApiError(500, 'internal'))).toBe("Couldn't load this. Try again.")
     expect(cardFailure(new LoadTimeoutError(), 'Not this time.')).toBe('Not this time.')
   })

@@ -9,8 +9,10 @@
 import { createEffect, createSignal, on, onMount, Show } from 'solid-js'
 import { getProfileVersion } from '../core/appStore'
 import { connection } from '../core/connectivity'
+import { FAILURE } from '../core/failures.messages'
 import { describeFailure } from '../core/loadFailure'
 import { logger } from '../core/logger'
+import { WORDS } from '../core/words.messages'
 import styles from './PageFailure.module.css'
 import TotalsOnlyPage from './TotalsOnlyPage'
 import type { JSX } from 'solid-js'
@@ -43,7 +45,7 @@ export default function PageFailure(props: { error: unknown; onRetry: () => void
     <Show when={failure().kind !== 'totals-only'} fallback={<TotalsOnlyPage />}>
       <section class={styles.page} data-test-id="page-failure" aria-labelledby="page-failure-title">
         <h2 id="page-failure-title" class={styles.title}>
-          This page didn't load
+          {FAILURE.pageTitle}
         </h2>
         <p class={styles.message}>{failure().message}</p>
         <div class={styles.actions}>
@@ -56,11 +58,11 @@ export default function PageFailure(props: { error: unknown; onRetry: () => void
                 props.onRetry()
               }}
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
           </Show>
           <a class={styles.secondary} href="#dashboard">
-            Open the Dashboard
+            {FAILURE.openDashboard}
           </a>
         </div>
         <button
@@ -70,7 +72,7 @@ export default function PageFailure(props: { error: unknown; onRetry: () => void
           data-test-id="page-failure-details-toggle"
           onClick={() => setDetailsOpen((open) => !open)}
         >
-          {detailsOpen() ? 'Hide details' : 'Details'}
+          {detailsOpen() ? FAILURE.hideDetails : FAILURE.details}
         </button>
         <Show when={detailsOpen()}>
           <pre class={styles.details} data-test-id="page-failure-details">

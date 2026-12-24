@@ -24,6 +24,7 @@ import { describeFailure } from '../core/loadFailure'
 import { logger } from '../core/logger'
 import { activeIsTotalsOnly } from '../core/profileAccess'
 import { SHARED_PROFILE } from '../core/sharedProfile.messages'
+import { WORDS } from '../core/words.messages'
 import styles from './WidgetBoundary.module.css'
 import type { JSX } from 'solid-js'
 
@@ -131,7 +132,7 @@ export function WidgetFailure(props: WidgetFailureProps): JSX.Element {
           data-test-id={`widget-retry-${props.id}`}
           onClick={() => props.onRetry?.()}
         >
-          Try again
+          {WORDS.tryAgain}
         </button>
       </Show>
     </section>

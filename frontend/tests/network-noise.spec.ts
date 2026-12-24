@@ -6,7 +6,7 @@
  * connection does and reads the console through the filter the CRUD specs use.
  */
 import { expect, test } from '@playwright/test'
-import { UNREACHABLE } from '../src/core/apiError'
+import { FAILURE } from '../src/core/failures.messages'
 import { isNetworkNoise, login, navigateToRoute } from './test-helpers'
 
 // `@smoke`: a pull request runs only the smoke subset, and a change that breaks this filter
@@ -26,7 +26,7 @@ test('a request that gets no answer is noise to the CRUD specs, not an error @sm
 
   // The kind of line this is about: the app's sentence, in a line with "Error" in it.
   await expect
-    .poll(() => errors.some((msg) => msg.includes('Error') && msg.includes(UNREACHABLE)))
+    .poll(() => errors.some((msg) => msg.includes('Error') && msg.includes(FAILURE.unreachable)))
     .toBe(true)
   expect(errors.filter((msg) => msg.includes('Error') && !isNetworkNoise(msg))).toEqual([])
 })

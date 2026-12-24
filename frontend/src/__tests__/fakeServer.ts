@@ -4,16 +4,7 @@
  *
  *   vi.mock('../../core/apiFetch', async () => (await import('../../__tests__/fakeServer')).apiFetchModule)
  */
-import { GENERIC_ERROR } from '../../../shared/genericError'
-import { ApiError, OFFLINE, UNREACHABLE, WriteUnconfirmedError } from '../core/apiError'
-
-/** Why a request failed, as core/apiError.ts says it. Its words have not moved yet, so they stay English. */
-export const NOT_MOVED_YET = [
-  GENERIC_ERROR,
-  OFFLINE,
-  UNREACHABLE,
-  new WriteUnconfirmedError().message,
-] as const
+import { networkError, OfflineError, WriteUnconfirmedError } from '../core/apiError'
 
 /**
  * What a request gets: a body, a refusal's status, or no answer, which core/apiFetch turns into an
@@ -57,9 +48,9 @@ export const apiFetchModule = {
   apiFetch: async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const said = answers[`${method} ${url}`]
-    if (said === 'offline') throw new ApiError(0, OFFLINE)
+    if (said === 'offline') throw new OfflineError()
     if (said === 'lost') {
-      throw method === 'GET' ? new ApiError(0, UNREACHABLE) : new WriteUnconfirmedError()
+      throw method === 'GET' ? networkError() : new WriteUnconfirmedError()
     }
     return answer(method, url)
   },
