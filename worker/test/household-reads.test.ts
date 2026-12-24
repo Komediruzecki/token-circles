@@ -61,7 +61,10 @@ interface Household {
   householdId: number;
 }
 
-/** The owner's household with the member in it. */
+/**
+ * The owner's household with the member in it. Added directly, not by an invite: an invite ends by
+ * the database's own clock, which these tests' date does not move.
+ */
 async function household(): Promise<Household> {
   const ownerCookie = await signIn(OWNER.email);
   const memberCookie = await signIn(MEMBER.email);
@@ -70,14 +73,11 @@ async function household(): Promise<Household> {
   });
   expect(created.status).toBe(201);
   const householdId = ((await created.json()) as { id: number }).id;
-  const invite = await req(ownerCookie, 'POST', `/api/households/${householdId}/invites`, {
-    body: { email: MEMBER.email, role: 'member' },
-  });
-  expect(invite.status).toBe(201);
-  const inviteId = ((await invite.json()) as { id: number }).id;
-  expect(
-    (await req(memberCookie, 'POST', `/api/households/invites/${inviteId}/accept`)).status
-  ).toBe(200);
+  await env.DB.prepare(
+    "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'member')"
+  )
+    .bind(householdId, MEMBER.id)
+    .run();
   return { ownerCookie, memberCookie, householdId };
 }
 
