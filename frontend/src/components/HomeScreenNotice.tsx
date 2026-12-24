@@ -18,7 +18,9 @@ import { onboardingOpen } from '../core/onboardingStore'
 import { orbitAddOpen } from '../core/orbitAdd'
 import { closeHomeScreenNotice } from '../core/ownEntries'
 import { showTourSelection, spotlightActive } from '../core/spotlightStore'
+import { WORDS } from '../core/words.messages'
 import styles from './HomeScreenNotice.module.css'
+import { INSTALL } from './installApp.messages'
 import layoutStyles from './Layout.module.css'
 
 /** How often the notice looks again for a dialog to wait behind. */
@@ -72,12 +74,12 @@ export default function HomeScreenNotice() {
       >
         <div class={styles.head}>
           <h2 id="home-screen-notice-title" class={styles.title}>
-            Keep it on your Home Screen
+            {INSTALL.noticeTitle}
           </h2>
           <button
             type="button"
             class={styles.close}
-            aria-label="Close"
+            aria-label={WORDS.close}
             data-test-id="home-screen-notice-close"
             onClick={closeHomeScreenNotice}
           >
@@ -95,17 +97,14 @@ export default function HomeScreenNotice() {
             </svg>
           </button>
         </div>
-        <p class={styles.text}>
-          Safari deletes this data after seven days of use without a visit here. The Home Screen app
-          keeps it.
-        </p>
+        <p class={styles.text}>{INSTALL.noticeWhy}</p>
         <button
           type="button"
           class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.action}`}
           data-test-id="home-screen-notice-steps"
           onClick={openSteps}
         >
-          Add to Home Screen
+          {INSTALL.addToHomeScreen}
         </button>
       </section>
     </Show>
