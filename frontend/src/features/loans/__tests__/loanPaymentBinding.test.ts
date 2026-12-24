@@ -222,6 +222,28 @@ describe('binding a payment to a loan', () => {
     )
   })
 
+  it('counts a charge the runtime put on the bill by itself before Mark paid came', async () => {
+    refusals = {
+      40: new ApiError(409, 'Bill already paid for current period'),
+      41: new ApiError(409, 'Bill already paid for current period'),
+    }
+    payments = { 90: [{ id: 7, occurrence: '2026-12-10', kind: 'matched', transaction_id: 41 }] }
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 40, date: '2026-11-10' })],
+    })
+    expect(result).toEqual({
+      billId: 90,
+      linked: 1,
+      leftOut: 1,
+      toCheck: 0,
+      early: 0,
+      done: [41],
+      left: [40],
+    })
+  })
+
   it("never binds a charge of another profile, nor to another profile's loan", async () => {
     await bindLoanPayment({
       loan: LOAN,

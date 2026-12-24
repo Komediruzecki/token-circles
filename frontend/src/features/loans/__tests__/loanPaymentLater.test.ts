@@ -4,11 +4,13 @@
  * that would start years late; anything that is no month's payment is asked about; the newest
  * month still gets the loan its bill. Invented names and amounts. Today is 18 December 2026.
  */
+import { createEffect, createRoot, on } from 'solid-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../../../core/api'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
-import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { __resetDataVersionsForTest, entityVersion } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
 import * as historyApi from '../loanHistoryApi'
 import { readHistory, takeBackRun } from '../loanHistoryApi'
@@ -1157,6 +1159,75 @@ describe('a payment of another profile', () => {
     const home = await loan()
     const theirs = { ...(await charge('2025-03-10')), profile_id: 2 }
     await expect(press(home, [theirs])).rejects.toThrow('The loan is of another profile.')
+  })
+})
+
+describe('while bills are read by something else, which links payments by itself', () => {
+  /** Has `read` happen right before each Mark paid. */
+  const beforeEachMarkPaid = (read: () => Promise<unknown>) => {
+    const real = api.apiPost
+    vi.spyOn(api, 'apiPost').mockImplementation(async (path: string, ...rest) => {
+      if (path.endsWith('/mark-paid')) await read()
+      return real(path, ...rest)
+    })
+  }
+
+  it('the payment linked that way counts as linked', async () => {
+    const home = await loan()
+    const one = await charge('2026-12-10')
+    beforeEachMarkPaid(bills)
+    const result = await linked(home, [one])
+    expect(result).toMatchObject({ linked: 1, leftOut: 0, show: { charge: one.id } })
+    expect(await linkOf(home, one.id)).toEqual([['bill', 'installment', '2026-12-10', 500]])
+  })
+
+  it('a month its double took is asked about, not paid twice', async () => {
+    const home = await loan()
+    await charge('2026-12-10')
+    const double = await charge('2026-12-10')
+    beforeEachMarkPaid(bills)
+    const ask = await asked(home, double)
+    expect(ask.dues[0]).toMatchObject({ due_date: '2026-12-10', paid: { by: 'bill' } })
+    expect(await linkOf(home, double.id)).toEqual([])
+  })
+
+  it('and that read is never one of our own pages: they hear of one write, at the end', async () => {
+    const home = await loan()
+    const all = [await charge('2026-11-10'), await charge('2026-12-10')]
+    let heard = 0
+    const stop = createRoot((dispose) => {
+      createEffect(
+        on(
+          () => entityVersion('bills'),
+          () => {
+            heard += 1
+          },
+          { defer: true }
+        )
+      )
+      return dispose
+    })
+    const heardBefore: number[] = []
+    beforeEachMarkPaid(async () => {
+      heardBefore.push(heard)
+    })
+    expect(await linked(home, all)).toMatchObject({ linked: 2 })
+    expect(heardBefore).toEqual([0, 0])
+    expect(heard).toBe(1)
+    stop()
+  })
+
+  it('it counts too when the look for it on the bill fails', async () => {
+    const home = await loan()
+    const one = await charge('2026-12-10')
+    beforeEachMarkPaid(bills)
+    const real = api.apiGet
+    vi.spyOn(api, 'apiGet').mockImplementation(async (path: string, ...rest) => {
+      if (path.endsWith('/payments')) throw new ApiError(500, 'Broken')
+      return real(path, ...rest)
+    })
+    expect(await linked(home, [one])).toMatchObject({ linked: 1, leftOut: 0 })
+    expect(await linkOf(home, one.id)).toEqual([['bill', 'installment', '2026-12-10', 500]])
   })
 })
 

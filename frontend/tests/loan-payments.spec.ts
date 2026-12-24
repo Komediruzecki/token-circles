@@ -5,6 +5,9 @@
  * - #transactions: the charge's drawer offers "This is a loan payment"; picking the loan binds it;
  * - #bills: the payment is listed under "Loan payments" with a Loan badge;
  * - #loans: the loan's card says "Paid this month".
+ * The press adds the loan's bill, and the app then reads its bills again, a read that has the Worker
+ * link the charge by itself (worker/src/billMatching.ts). Here that read always comes before Mark
+ * paid: the press says the payment is linked all the same.
  * No sideways scroll on any of the three, and every button tapped is at least 44 px tall.
  * Invented names and amounts.
  */
@@ -101,8 +104,14 @@ test('a transaction bound to a loan shows on Bills and Loans', async ({ page }) 
   await fingertip(choice)
   await fingertip(picker.getByTestId('loan-payment-new'))
   await noSidewaysScroll(page)
+  await page.route('**/api/bills/*/mark-paid', async (route) => {
+    const bills = await ctx.request.get(`${E2E_BASE}/api/bills`, { headers })
+    expect(bills.ok()).toBeTruthy()
+    await route.continue()
+  })
   await choice.tap()
   await expect(picker).toHaveCount(0)
+  await expect(page.getByText('Its payments show on the Loans page.')).toBeVisible()
 
   // Bills: under "Loan payments", with a Loan badge.
   await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded', timeout: 30000 })
