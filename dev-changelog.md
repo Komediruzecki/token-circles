@@ -1807,6 +1807,9 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
   kept beside the rows (`givenSettings`), so a profile in another currency keeps its own when the first one is deleted
   here or left out of the file. A profile without parked rows takes the browser's settings, but no `email_*` row. After
   a restore by an older version, which kept no such record, its rows stand and only what they do not name is added.
+- **An account whose first profile never stored a currency** gives the browser EUR, which is what the account counts it
+  in (`importData`, `core/storage/idb.ts`). Without one, the next thing that needed a currency stored this device's own
+  and gave it to every account (`persistBaseCurrency`): 100 dollars in a second profile became 100 euros.
 - `settings.theme` in the file is the theme on screen. It always said dark.
 - **A restore opens the profile that was open**, found by its name since every id is new, or the first
   (`core/storage/restoredProfile.ts`). It holds for a restore in Settings and for moving between the browser and the

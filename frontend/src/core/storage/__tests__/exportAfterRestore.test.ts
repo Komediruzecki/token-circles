@@ -8,8 +8,10 @@
  * euros whatever they had been.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
+import { showCurrency } from '../../shownCurrency'
 import { theme } from '../../theme'
 import { BACKUP_EXTENSION_SETTINGS_KEY } from '../backup'
+import { ensureBaseCurrency } from '../baseCurrency'
 import { settingsUpdate } from '../handlers/settings'
 import { getDB, IndexedDBAdapter } from '../idb'
 import type { ExportData } from '../../../types/storage'
@@ -119,6 +121,28 @@ describe('a backup taken after a cloud backup was restored here', () => {
     await adapter.importData(file)
     expect((await adapter.getSettings()).currency).toBe('USD')
     expect((await exported()).Home).toMatchObject({ currency: 'USD', onboarding: 'completed' })
+  })
+})
+
+// The next thing that needs a currency stored this device's own, and gave it to every account.
+describe('an account whose first profile never stored a currency', () => {
+  it.each(['EUR', 'USD'])('leaves every account in its own, on a device in %s', async (device) => {
+    const { currency: _none, ...first } = HOME
+    const file = cloudFile({ Home: first, 'Lake house': LAKE })
+    const account = { type: 'checking', balance: 100 }
+    await adapter.importData({
+      ...file,
+      accounts: [
+        { ...account, id: 1, profile_id: 41, name: 'Purse', currency: 'EUR' },
+        { ...account, id: 2, profile_id: 42, name: 'Till', currency: 'USD' },
+      ],
+    } as unknown as ExportData)
+    showCurrency(device)
+
+    expect(await ensureBaseCurrency()).toBe('EUR')
+    const { accounts } = await adapter.exportData()
+    expect(accounts.map((a) => `${a.name} ${a.currency}`)).toEqual(['Purse EUR', 'Till USD'])
+    expect(await exported()).toEqual({ Home: first, 'Lake house': LAKE })
   })
 })
 
