@@ -18,9 +18,11 @@ All notable changes to Token Circles are documented here. The format is based on
   The names of currencies are the browser's own (`currencyName`), the same in English.
 - **Why something failed** is read when it is shown: an `ApiError` takes a function for a text of the
   app's own (`core/failures.messages.ts`), and `describeFailure` gives one, so a page that stays on the
-  screen with its failure follows the language. A missing connection is an `OfflineError`, where
-  `describeFailure` compared a sentence. One wording changed: a wait of one second says "1 second", where
-  a page, a card and the boot screen's line for a screen reader said "1 seconds".
+  screen with its failure follows the language. Its `message` stays the plain sentence of the moment it was
+  made, for the console and the log; `says()` reads it again. A missing connection is an `OfflineError`,
+  where `describeFailure` compared a sentence, and the crash details and the log call it that. One wording
+  changed: a wait of one second says "1 second", where a page, a card and the boot screen's line for a
+  screen reader said "1 seconds".
 - **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
   (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
 - **A plan's card names the tier below from the list the API sends**, not from a table of its own.
