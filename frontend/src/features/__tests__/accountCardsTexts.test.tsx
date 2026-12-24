@@ -7,7 +7,7 @@
  * one written into the page would stay English in every language (__tests__/unmovedTexts.ts).
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { answer, NOT_MOVED_YET, serverNowSays, serverSays } from '../../__tests__/fakeServer'
+import { answer, serverNowSays, serverSays } from '../../__tests__/fakeServer'
 import {
   agree,
   byId,
@@ -469,7 +469,6 @@ const THEIRS = [
   'Tablet',
   'TC-1',
   'you@example.com',
-  ...NOT_MOVED_YET,
   // The word a person types to delete the account: the server knows this one.
   'delete',
   // A token as code writes it, and what a client is set up with.

@@ -20,11 +20,12 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_ERROR } from '../../../../shared/genericError'
-import { networkError, statusMessage, UNREACHABLE } from '../../core/apiError'
+import { networkError, statusMessage } from '../../core/apiError'
 import * as fetching from '../../core/apiFetch'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { FAILURE } from '../../core/failures.messages'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import * as localHandlers from '../../core/storage/localHandlers'
@@ -509,7 +510,7 @@ describe('Budgets, when an action fails', () => {
     answerInstead('POST', '/api/budgets/from-expenses', unreachable)
     await buildFromSpending()
 
-    await saidOnly(UNREACHABLE)
+    await saidOnly(FAILURE.unreachable)
   })
 
   it('says a plain sentence when building from spending fails with no words of its own', async () => {

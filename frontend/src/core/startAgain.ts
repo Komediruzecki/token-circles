@@ -15,7 +15,9 @@
 import { api, toast } from './api.js'
 import { userIsMidEntry } from './appVersion'
 import { noteServerTrouble, whenReachable } from './connectivity'
+import { FAILURE } from './failures.messages'
 import { formsHoldInput } from './unsavedInput'
+import { WORDS } from './words.messages'
 import { writesInFlight } from './writesInFlight'
 
 /** When this tab last reloaded for an answer, so a flapping Worker cannot loop it. */
@@ -54,10 +56,10 @@ export async function startAgainOnceAnswered(inApp: boolean, closed: () => boole
     window.location.reload()
     return
   }
-  toast('Token Circles is answering again. Reload to load your account.', 'info', {
+  toast(FAILURE.answersAgain, 'info', {
     durationMs: 60_000,
     action: {
-      label: 'Reload',
+      label: WORDS.reload,
       onClick: () => {
         window.location.reload()
       },

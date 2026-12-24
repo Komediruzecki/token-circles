@@ -9,13 +9,14 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
-import { ApiError, OFFLINE } from '../../core/apiError'
+import { ApiError, OfflineError } from '../../core/apiError'
 import { bumpProfileVersion, setCurrentProfile, setProfiles } from '../../core/appStore'
 import {
   __resetConnectivityForTest,
   __setConnectivityForTest,
   installConnectivity,
 } from '../../core/connectivity'
+import { FAILURE } from '../../core/failures.messages'
 import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
 import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import PageFailure from '../PageFailure'
@@ -150,8 +151,8 @@ describe('a page that did not load offline', () => {
 
   it('says offline and loads again by itself once the connection is back', async () => {
     const onRetry = vi.fn()
-    dispose = render(() => <PageFailure error={new ApiError(0, OFFLINE)} onRetry={onRetry} />, host)
-    expect(byTestId('page-failure')!.textContent).toContain(OFFLINE)
+    dispose = render(() => <PageFailure error={new OfflineError()} onRetry={onRetry} />, host)
+    expect(byTestId('page-failure')!.textContent).toContain(FAILURE.offline)
 
     online = true
     window.dispatchEvent(new Event('online'))

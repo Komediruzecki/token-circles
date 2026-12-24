@@ -9,7 +9,7 @@
 import { For } from 'solid-js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
-import { NOT_MOVED_YET, serverSays } from '../../__tests__/fakeServer'
+import { serverSays } from '../../__tests__/fakeServer'
 import {
   agree,
   byId,
@@ -565,7 +565,6 @@ const THEIRS = [
   ...HOUSEHOLDS.map(({ name }) => name),
   ...['Oak House', 'elm house', 'Everyday', 'Savings', 'Rent share', 'robin', 'WHAT-IT-IS'],
   ...['me@example.com', 'kim@example.com', 'sam@example.com', 'partner@example.com'],
-  ...NOT_MOVED_YET,
   // The Worker's own words.
   VIEW_ONLY_REFUSAL,
   TOTALS_ONLY_WRITE_REFUSAL,
