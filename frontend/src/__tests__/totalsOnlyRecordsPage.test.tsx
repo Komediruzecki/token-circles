@@ -22,7 +22,7 @@ import {
   setShowDropdown,
   useAppState,
 } from '../core/appStore'
-import { TOTALS_ONLY_REASON } from '../core/loadFailure'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { urlOf } from '../features/__tests__/dashboardFixtures'
 
 const pageThrows = vi.hoisted(() => ({ error: null as unknown }))
@@ -143,7 +143,7 @@ describe('a records page on a profile shared as totals only', () => {
     const page = byTestId('totals-only-page')
     expect(page).not.toBeNull()
     expect(page!.textContent).toContain('Totals only for Robin Sample')
-    expect(page!.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(page!.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(byTestId('stub-transactions')).toBeNull()
     expect(document.body.textContent).not.toContain('Summary-only')
     expect(document.body.textContent).not.toContain('Page Error')

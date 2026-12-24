@@ -9,6 +9,7 @@
 import { SUMMARY_ONLY_REFUSAL } from '../../../shared/householdAccess'
 import { ApiError, OFFLINE, statusMessage, UNREACHABLE } from './apiError'
 import { isChunkLoadError } from './bootRecovery'
+import { SHARED_PROFILE } from './sharedProfile.messages'
 
 export type FailureKind =
   | 'totals-only'
@@ -45,10 +46,6 @@ export const DEFAULT_RETRY_AFTER_S = 30
 function waitWords(seconds: number): string {
   return seconds <= 90 ? `${seconds} seconds` : `about ${Math.round(seconds / 60)} minutes`
 }
-
-/** Why a profile shared as totals only shows no single records. */
-export const TOTALS_ONLY_REASON =
-  'The owner shares totals only for this profile, so single transactions stay with them.'
 
 /** How long a dashboard card waits for its data before it says so. */
 export const WIDGET_TIMEOUT_MS = 20_000
@@ -146,7 +143,7 @@ export function describeFailure(error: unknown): Failure {
     }
     // A write with no answer may have landed: its own words, and no Try again that sends it twice.
     if (error.name === 'WriteUnconfirmedError') return failure('unconfirmed', error.message, false)
-    if (isTotalsOnlyRefusal(error)) return failure('totals-only', TOTALS_ONLY_REASON, false)
+    if (isTotalsOnlyRefusal(error)) return failure('totals-only', SHARED_PROFILE.totalsOnly, false)
     if (error.status === 429) {
       const seconds = error.retryAfter ?? DEFAULT_RETRY_AFTER_S
       return {

@@ -6,8 +6,8 @@
  */
 import { Show } from 'solid-js'
 import { useAppState } from '../core/appStore'
-import { TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { firstOwnProfile, requestProfileSwitch } from '../core/profileAccess'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import styles from './TotalsOnlyPage.module.css'
 import type { JSX } from 'solid-js'
 
@@ -26,7 +26,7 @@ export function SwitchToOwnProfile(props: { testId?: string; class?: string }): 
             requestProfileSwitch(profile().id)
           }}
         >
-          Switch to {profile().name}
+          {SHARED_PROFILE.switchTo({ name: profile().name })}
         </button>
       )}
     </Show>
@@ -35,6 +35,7 @@ export function SwitchToOwnProfile(props: { testId?: string; class?: string }): 
 
 export default function TotalsOnlyPage(): JSX.Element {
   const state = useAppState()
+  const name = () => state.currentProfile?.name
   return (
     <section
       class={styles.page}
@@ -42,14 +43,16 @@ export default function TotalsOnlyPage(): JSX.Element {
       aria-labelledby="totals-only-title"
     >
       <h2 id="totals-only-title" class={styles.title}>
-        Totals only for {state.currentProfile?.name ?? 'this profile'}
+        {name() === undefined
+          ? SHARED_PROFILE.totalsOnlyForThis
+          : SHARED_PROFILE.totalsOnlyFor({ name: name()! })}
       </h2>
-      <p class={styles.reason}>{TOTALS_ONLY_REASON}</p>
-      <p class={styles.reason}>Its totals and charts are on the Dashboard and in Analytics.</p>
+      <p class={styles.reason}>{SHARED_PROFILE.totalsOnly}</p>
+      <p class={styles.reason}>{SHARED_PROFILE.totalsAreOn}</p>
       <div class={styles.actions}>
         <SwitchToOwnProfile />
         <a class={styles.secondary} href="#dashboard" data-test-id="totals-only-dashboard">
-          Open the Dashboard
+          {SHARED_PROFILE.openDashboard}
         </a>
       </div>
     </section>

@@ -31,7 +31,7 @@ import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
 import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
-import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { isTotalsOnlyRefusal } from '../../core/loadFailure'
 import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
@@ -41,6 +41,7 @@ import {
   setSettingsTab,
   settingsTab,
 } from '../../core/settingsStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { noteBaseCurrency, openProfileCurrency } from '../../core/shownCurrency'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { forgetProfileLocalKeys } from '../../core/storage/exampleProfiles'
@@ -888,7 +889,7 @@ export function createSettingsState() {
       saveFile(blob, `${type}-${profileFileLabel()}-${localToday()}.${fmt}`)
     } catch (error) {
       // A selection that takes in a profile shared as totals only: say why, not just that it failed.
-      if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
+      if (isTotalsOnlyRefusal(error)) toast(SHARED_PROFILE.totalsOnly, 'info')
       else toast(DATA.notExported(type), 'error')
     } finally {
       setCsvExporting(null)

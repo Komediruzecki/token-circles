@@ -25,7 +25,8 @@ import {
   useAppState,
 } from '../core/appStore'
 import { ORBIT_ADD_BUTTON_ID } from '../core/orbitAdd'
-import { requestProfileSwitch, VIEW_ONLY_REASON } from '../core/profileAccess'
+import { requestProfileSwitch } from '../core/profileAccess'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { removeToast, toasts } from '../core/toastStore'
 import { urlOf } from '../features/__tests__/dashboardFixtures'
 
@@ -163,7 +164,7 @@ describe('a profile shared as View only', () => {
     expect(byTestId('stub-transactions')).not.toBeNull()
     const banner = byTestId('view-only-banner')
     expect(banner).not.toBeNull()
-    expect(banner!.textContent).toContain(VIEW_ONLY_REASON)
+    expect(banner!.textContent).toContain(SHARED_PROFILE.viewOnly)
     expect(byTestId('view-only-switch')!.textContent).toBe('Switch to Sam Sample')
   })
 
@@ -189,7 +190,7 @@ describe('a profile shared as View only', () => {
     const page = byTestId('read-only-page')
     expect(page).not.toBeNull()
     expect(page!.textContent).toContain('View only for Robin Sample')
-    expect(page!.textContent).toContain(VIEW_ONLY_REASON)
+    expect(page!.textContent).toContain(SHARED_PROFILE.viewOnly)
     expect(page!.textContent).toContain('An import adds records')
     expect(byTestId('read-only-switch')!.textContent).toBe('Switch to Sam Sample')
   })
