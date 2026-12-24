@@ -1914,6 +1914,13 @@ mailed code.
   where it said what the bank takes a month.
 - **An older server**, which has no such route and answers 404, still gets the bill's way. A loan deleted
   meanwhile answers 404 too, with its own words, and those are shown.
+- **The Worker may link the payment first.** Every read of the bills links charges by itself
+  (`billMatching.ts`), and a new bill had the app read its bills again in the middle of the action. Mark
+  paid then answered 409 for a payment that was on the bill, and the dialog said it already pays a bill.
+  The action is one write to the rest of the app now (`bindPayments` in `asOneWrite`), so no page reads in
+  between. Another tab or device still can: a refused payment is looked up on the bill and counts as
+  linked, and a month another payment took meanwhile is asked about. `loan-payments.spec.ts` always has
+  such a read come first.
 - **Undo in the subscription scan** offers the find again (`onUnbound`): it stayed "Tracked as".
 - Tests: `loanPaymentPlace.test.ts`, `loanPaymentLater.test.ts`, `loanPaymentPicker.test.tsx`,
   `SubscriptionScan.test.tsx`, and in the browser `loan-review-flow.ts` `linkLater`, on both runtimes.

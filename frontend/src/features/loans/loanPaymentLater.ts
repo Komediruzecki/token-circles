@@ -17,6 +17,7 @@
 import { LOAN_HISTORY_MESSAGES } from '../../../../shared/loanHistory/schema'
 import { paymentBillOf } from '../../../../shared/loanPayments'
 import { ApiError } from '../../core/apiError'
+import { asOneWrite } from '../../core/dataVersions'
 import { isProposal, linkRun, readHistory } from './loanHistoryApi'
 import {
   bindLoanPayment,
@@ -60,6 +61,7 @@ const settled = (r: BindResult) => r.linked + r.toCheck + r.early > 0
 
 /** What a payment counts toward the loan: a kuna one its euros. */
 const counted = (charge: PaymentCharge) => charge.counts ?? charge.amount
+const counting = (charge: PaymentCharge) => ({ ...charge, amount: counted(charge) })
 
 /** Links `links` to the loan itself, in one run. */
 async function linkItself(loan: PickedLoan, links: LinkRequest[]): Promise<BindResult> {
@@ -83,7 +85,7 @@ async function bindOne(
   history: LoanHistoryProposal
 ): Promise<BindResult | PaymentQuestion> {
   const { loan, charge } = request
-  const standing = standingOf(history, { ...charge, amount: counted(charge) })
+  const standing = standingOf(history, counting(charge))
   const billFits = billFitting(history, charge)
   if (standing.linked) {
     const rows = history.linked.filter((l) => l.transaction_id === charge.id)
@@ -133,8 +135,15 @@ async function bindOne(
       }
       const result = await toBill()
       if (settled(result)) return result
-      // That bill is the loan's now, which Undo wouldn't take back.
-      if (own === null) return { ...(await toLoan('installment', due)), runId: undefined }
+      if (own === null) {
+        // That bill is the loan's now, and may have the month from another payment since.
+        const history = await historyOf(loan)
+        const now = history ? standingOf(history, counting(charge)) : standing
+        if (now.linked) return { ...result, linked: 1, leftOut: 0, show: { charge: charge.id } }
+        if (!now.open && !answer) return { ask: { dues: now.dues, before: now.before } }
+        // Undo wouldn't take the bill back.
+        return { ...(await toLoan('installment', due)), runId: undefined }
+      }
     }
     return toLoan('installment', due)
   }
@@ -189,7 +198,7 @@ async function bindSeveral(
 ): Promise<BindResult> {
   const own = paymentBillOf(paying.bills, loan.id)
   const placed: Placed[] = charges.map((one) => {
-    const standing = standingOf(history, { ...one, amount: counted(one) })
+    const standing = standingOf(history, counting(one))
     return { one, standing, due: standing.dues.at(0)?.due_date ?? '' }
   })
   const there = placed.filter(({ standing }) => standing.linked)
@@ -245,7 +254,7 @@ async function bindSeveral(
   const brought = own === null && bill.billId !== null
   const now = brought && rest.length > 0 ? ((await historyOf(loan)) ?? history) : history
   const links = rest
-    .filter(({ one }) => standingOf(now, { ...one, amount: counted(one) }).open)
+    .filter(({ one }) => standingOf(now, counting(one)).open)
     .map(({ one, due }) => linkOf(one, 'installment', due))
   const itself = links.length > 0 ? await linkItself(loan, links) : NOTHING
   // Those already on the plain bill that is the loan's now are linked, with no new link.
@@ -291,8 +300,16 @@ async function historyOf(loan: HistoryLoan): Promise<LoanHistoryProposal | null>
   }
 }
 
-/** Binds what the source brings to `loan`, or answers what to ask about a single payment. */
-export async function bindPayments(
+/**
+ * Binds what the source brings to `loan`, or answers what to ask about a single payment. One write to
+ * the rest of the app: read again in the middle, the bills would link payments by themselves.
+ */
+export const bindPayments = (
+  request: BindRequest,
+  answer?: PaymentAnswer
+): Promise<BindResult | PaymentQuestion> => asOneWrite(() => bindNow(request, answer))
+
+async function bindNow(
   request: BindRequest,
   answer?: PaymentAnswer
 ): Promise<BindResult | PaymentQuestion> {

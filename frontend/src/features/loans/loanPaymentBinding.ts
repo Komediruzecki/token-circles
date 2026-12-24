@@ -25,7 +25,7 @@
  * Then each charge on no bill yet is linked with POST /api/bills/:id/mark-paid { transactionId },
  * each date's charge nearest the bill's amount first (linkOrder). A 409 (the date is paid, the
  * charge pays another bill, or it is too far from any date) or a 404 (not the bill's profile's)
- * leaves that charge out; anything else is the binding's failure.
+ * leaves that charge out, unless it is on this bill by then; anything else is the binding's failure.
  */
 import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
 import { occurrenceNear } from '../../../../shared/billSchedule'
@@ -332,7 +332,16 @@ async function linkCharges(
       throw err
     }
   }
-  return { ...counts, ...(done.length > 0 && { done }), ...(left.length > 0 && { left }) }
+  // Every read of the bills links charges by itself (worker/src/billMatching.ts), another tab's or
+  // device's too. One refused above may be on this bill since, which is what was asked. Not known
+  // when the read fails: the charge counts as left out.
+  const now = left.length > 0 ? await paymentsOnBill(bill).catch(() => []) : []
+  const matched = left.filter((id) => now.some((p) => p.transaction_id === id))
+  counts.linked += matched.length
+  counts.leftOut -= matched.length
+  done.push(...matched)
+  const open = left.filter((id) => !matched.includes(id))
+  return { ...counts, ...(done.length > 0 && { done }), ...(open.length > 0 && { left: open }) }
 }
 
 const timingOf = (bill: Parameters<typeof linkOrder>[0]) => ({
