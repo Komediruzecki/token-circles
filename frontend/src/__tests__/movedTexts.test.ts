@@ -16,17 +16,59 @@ const SRC = join(import.meta.dirname, '..')
 
 /** Folders, and single files, from src/. */
 const MOVED = [
+  'components/AccountDeletion.tsx',
+  'components/BillingPlans.tsx',
+  'components/CaptchaCheck.tsx',
+  'components/captchaGate.ts',
+  'components/codeEntry.tsx',
+  'components/ConfirmDialog.tsx',
+  'components/form',
+  'components/LegalLinks.tsx',
+  'components/PasskeyNudge.tsx',
+  'components/PasskeySettings.tsx',
+  'components/ProfileModal.tsx',
+  'components/ResendVerification.tsx',
+  'components/SignedInDevices.tsx',
+  'components/SupportContact.tsx',
+  'components/Turnstile.tsx',
+  'components/TwofaSettings.tsx',
+  'core/afterLostAnswer.ts',
+  'core/confirmStore.ts',
   'core/lastBackup.ts',
   'core/restoreNotice.ts',
   'core/storage/moveData.ts',
   'core/storage/restoreFailure.ts',
-  'features/Settings.tsx',
+  'core/webauthn.ts',
+  'features/ApiAccess.tsx',
+  'features/baseCurrencyForm.ts',
+  'features/notificationsForm.ts',
+  'features/profileForm.ts',
+  'features/redesignShell/DidNotLoad.tsx',
   'features/settings',
+  'features/Settings.tsx',
+  'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
 ]
 
 /** What is no text of the app's: a name, and what nobody is shown. */
 const STAYS: Record<string, readonly string[]> = {
+  // The word to type, which the server checks for, and an example of an address.
+  'components/AccountDeletion.tsx': ['delete', 'you@example.com'],
+  // Styles.
+  'components/BillingPlans.tsx': ['8px 12px', '1px solid var(--border, rgba(255,255,255,0.16))'],
+  // Thrown, for the console and the code that waits for a token: the form says why in its own words.
+  'components/Turnstile.tsx': [
+    'Turnstile did not load within {}ms',
+    'Failed to load Turnstile',
+    'Verification wait stopped',
+    'Verification timed out',
+  ],
+  // A selector.
+  'components/form/createForm.ts': [
+    'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  ],
+  // What a client is set up with, and a token as code writes it.
+  'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
   // The names of the two kinds of file.
   'features/settings/DataSection.tsx': ['CSV', 'JSON'],
   // Thrown, and caught by the same function, which says why itself.
