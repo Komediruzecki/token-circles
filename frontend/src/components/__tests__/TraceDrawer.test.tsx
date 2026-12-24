@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { getDB } from '../../core/storage/idb'
 import { TRACE_LONG_PRESS_MS, useTraceTrigger } from '../../utils/useTraceTrigger'
 import TraceDrawer from '../TraceDrawer'
@@ -102,6 +103,7 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -193,6 +195,27 @@ describe('TraceDrawer', () => {
       expect(
         host.querySelector('[data-test-id="trace-drawer-open-transactions"]')?.textContent
       ).toBe('Open in Transactions (2 entries)')
+    })
+  })
+
+  it('says why there are no entries behind a figure of a profile shared as Totals only', async () => {
+    localStorage.setItem('finance_storage_mode', 'self-hosted')
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ error: SUMMARY_ONLY_REFUSAL }, { status: 403 })
+    )
+    const trace: CalcTrace = {
+      title: 'Spent',
+      formula: 'Sum of expenses = 165.00',
+      inputs: [],
+      filter: { type: 'expense' },
+    }
+
+    dispose = render(() => <TraceDrawer trace={trace} onClose={() => {}} />, host)
+
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain(
+        'The owner shares totals only for this profile, so single transactions stay with them.'
+      )
     })
   })
 

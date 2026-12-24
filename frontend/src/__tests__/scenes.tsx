@@ -115,6 +115,12 @@ export async function play(scenes: readonly Scene[], name: string) {
 export const lines = (selector: string) =>
   [...host.querySelectorAll(selector)].map((line) => line.textContent.trim())
 
+/** What each button, link and named field is called, in order. */
+export const controls = () =>
+  [...host.querySelectorAll('button, a, input[aria-label], select[aria-label]')].map(
+    (control) => control.getAttribute('aria-label') ?? control.textContent.trim()
+  )
+
 /** Sets the stage before each test of a file, and clears it after. */
 export function setTheStage({ now }: { now: Date }) {
   beforeEach(() => {

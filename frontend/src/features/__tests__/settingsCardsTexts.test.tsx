@@ -1,18 +1,22 @@
 /**
  * The last cards Settings takes from other folders: the household, Danger Zone, the log and putting the
  * app on the Home Screen, and what a profile shared as Totals only or View only says instead of its
- * records. Each is brought to every state a person can bring it to (__tests__/scenes.tsx).
+ * records. Each is brought to its states as a person would (__tests__/scenes.tsx).
  *
- * What was put together from pieces reads as it did, and in the test language no plain word is left.
+ * What was put together from pieces reads as it did, each button asks and says what is its own, and
+ * in the test language no plain word is left.
  */
+import { For } from 'solid-js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { NOT_MOVED_YET, serverSays } from '../../__tests__/fakeServer'
 import {
   agree,
+  byId,
   choose,
   click,
   clipboard,
+  controls,
   draw,
   keep,
   lines,
@@ -24,8 +28,10 @@ import {
   stage,
   type,
 } from '../../__tests__/scenes'
+import { unmovedTexts } from '../../__tests__/unmovedTexts'
 import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { transactionDeleteLine } from '../../core/deleteDisclosure'
+import { openLanguage } from '../../core/language'
 import { logger } from '../../core/logger'
 import { toasts } from '../../core/toastStore'
 import type { Answer } from '../../__tests__/fakeServer'
@@ -183,6 +189,15 @@ const HOUSEHOLD_SCENES: readonly Scene[] = [
   ['the household of one profile', {}, () => openHousehold(PROFILES.slice(0, 1))],
   ['the household, all settled', {}, () => openHousehold()],
   ['the household, not loaded', { 'GET /api/transfers/balances': 500 }, () => openHousehold()],
+  [
+    'the household, with a role this build does not know',
+    {
+      'GET /api/households': [
+        { ...HOUSEHOLDS[1], members: [member(5, 'ROLE', { username: 'robin' })] },
+      ],
+    },
+    () => openHousehold(),
+  ],
   [
     'the household on an example profile',
     {},
@@ -344,6 +359,14 @@ const DANGER_SCENES: readonly Scene[] = [
     },
   ],
   ['a reseed of one example', {}, () => reseed(ALL_THREE)],
+  [
+    'a reseed of one example of two',
+    {},
+    () => {
+      const old = { ...HIGH, transaction_count: 1 }
+      return reseed(preview({ examples: [old, MID] }), [old, MID])
+    },
+  ],
   ['a reseed of all three', {}, () => reseed(ALL_THREE, undefined, true)],
   ['a reseed with a second copy', {}, () => reseed(TWICE, undefined, true)],
   [
@@ -388,8 +411,8 @@ const DANGER_SCENES: readonly Scene[] = [
 
 // ── The log ──────────────────────────────────────────────────────────
 
-async function openLog(entries = true) {
-  logger.clear()
+async function openLog(entries: boolean | null = true) {
+  if (entries !== null) logger.clear()
   if (entries) {
     logger.error('LOG-A', { status: 500 }, 'Net')
     logger.error('LOG-B')
@@ -424,6 +447,15 @@ const LOG_SCENES: readonly Scene[] = [
       await sure('button', CLEAR)
     },
   ],
+  [
+    'the log, longer than a page of it',
+    {},
+    async () => {
+      logger.clear()
+      for (let entry = 0; entry < 12; entry++) logger.error(`LOG-${entry}`)
+      await openLog(null)
+    },
+  ],
   ...(['works', 'refused'] as const).map((how): Scene => [
     `the log, copied: ${how}`,
     {},
@@ -452,7 +484,27 @@ function on(active: Profile | null) {
   setCurrentProfile(active)
 }
 
+/** Transactions to delete, and how many of them were imported. */
+const DELETES = [
+  [1, 0],
+  [3, 0],
+  [1, 1],
+  [3, 3],
+  [3, 1],
+  [3, 2],
+] as const
+
 const OTHER_SCENES: readonly Scene[] = [
+  [
+    'what deleting transactions does',
+    {},
+    () =>
+      draw(() => (
+        <For each={DELETES}>
+          {([count, imported]) => <p>{transactionDeleteLine(count, imported)}</p>}
+        </For>
+      )),
+  ],
   ...['accepted', 'unavailable'].map((outcome): Scene => [
     `an app to install: ${outcome}`,
     {},
@@ -518,8 +570,10 @@ const THEIRS = [
   VIEW_ONLY_REFUSAL,
   TOTALS_ONLY_WRITE_REFUSAL,
   // What the app wrote down, as it wrote it, and the device's own way to write an hour.
-  ...['LOG-A', 'LOG-B', 'LOG-C', 'Net', '"status": 500', '"status":500'],
+  ...['LOG-A', 'LOG-B', 'LOG-C', 'LOG', 'Net', '"status": 500', '"status":500'],
   ...['ERROR', 'AM', 'PM', NOW.toISOString()],
+  // A member's role this build does not know.
+  'ROLE',
 ]
 
 beforeAll(async () => {
@@ -595,6 +649,16 @@ describe('a sentence that was put together from pieces reads as it did', () => {
       ],
     ],
     [
+      'a reseed of one example of two',
+      [
+        'Deletes everything in it and fills it with fresh sample data:',
+        'Example High Income, date not recorded, 1 transaction',
+        'Leaves Example Mid Income as it is.',
+        'You have no profiles of your own yet, so nothing of yours is touched.',
+        "This can't be undone.",
+      ],
+    ],
+    [
       'a reseed of all three',
       [
         'Deletes everything in them and fills them with fresh sample data:',
@@ -657,21 +721,29 @@ describe('a sentence that was put together from pieces reads as it did', () => {
     ])
   })
 
+  it('has a name for a profile when there is none', async () => {
+    await play('Danger Zone with no profile')
+    expect(new Set(lines('[class*="danger-zone-item-desc"] strong'))).toEqual(
+      new Set(['Selected Profile'])
+    )
+  })
+
   it('asks which examples to reseed', async () => {
     await play('a reseed of one example')
     expect(lines('label:has(input)')).toEqual(['Only Example Low Income', 'All example profiles'])
   })
 
-  const LIFT = 'use Import again under Deleted rows your imports skip, on the Import page.'
-  it.each([
-    [1, 0, 'It was typed in the app, so nothing about it is kept.'],
-    [3, 0, 'They were typed in the app, so nothing about them is kept.'],
-    [1, 1, `The next import skips this row. To let it import again, ${LIFT}`],
-    [3, 3, `The next import skips these 3 rows. To let them import again, ${LIFT}`],
-    [3, 1, `The next import skips the imported one. To let it import again, ${LIFT}`],
-    [3, 2, `The next import skips the 2 imported ones. To let them import again, ${LIFT}`],
-  ])('of %i transactions to delete, %i imported', (count, imported, words) => {
-    expect(transactionDeleteLine(count, imported)).toBe(words)
+  it('says what deleting transactions does, typed in the app, imported and some of each', async () => {
+    await play('what deleting transactions does')
+    const lift = 'use Import again under Deleted rows your imports skip, on the Import page.'
+    expect(lines('p')).toEqual([
+      'It was typed in the app, so nothing about it is kept.',
+      'They were typed in the app, so nothing about them is kept.',
+      `The next import skips this row. To let it import again, ${lift}`,
+      `The next import skips these 3 rows. To let them import again, ${lift}`,
+      `The next import skips the imported one. To let it import again, ${lift}`,
+      `The next import skips the 2 imported ones. To let them import again, ${lift}`,
+    ])
   })
 
   it.each([
@@ -699,8 +771,8 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('counts the lines of the log', async () => {
-    await play('the log, copied: works')
-    expect(stage().textContent).toContain('Showing 3 of 3 logs')
+    await play('the log, longer than a page of it')
+    expect(lines('[class*="count"]')).toEqual(['Showing 10 of 12 logs'])
   })
 
   it.each([
@@ -711,6 +783,215 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   ])('names the profile shared as %s', async (scene, words) => {
     await play(`a page of a profile shared as ${scene}`)
     expect(lines('h2')).toEqual([words])
+  })
+})
+
+describe('each button asks and says what is its own', () => {
+  const HOUSE = 'the household, '
+  const ZONE = 'Danger Zone, '
+
+  it.each([
+    [
+      `${HOUSE}left: {}`,
+      'Leave household "Elm House"? Your shared profiles in this household will become private.',
+      'Leave',
+      'Household membership updated',
+    ],
+    [
+      `${HOUSE}somebody removed: {}`,
+      'Remove robin from "Elm House"? They will lose access to shared household profiles.',
+      'Remove',
+      'Household membership updated',
+    ],
+    [
+      `${HOUSE}an invite taken back: {}`,
+      'Revoke the pending invite for kim@example.com to join "Elm House"?',
+      'Revoke',
+      'Revoked invite for kim@example.com',
+    ],
+    [
+      `${HOUSE}a transfer reversed: {}`,
+      'Reverse "Rent share" (€40.00 from Flat to Studio)? Both transfer legs and account balance changes will be undone.',
+      'Reverse transfer',
+      'Cross-profile transfer reversed',
+    ],
+    [
+      `${ZONE}all transactions: {}`,
+      'Delete all transactions for "Flat"?',
+      'Yes, Delete Transactions',
+      'All transactions deleted',
+    ],
+    [
+      `${ZONE}categories: {}`,
+      'Reset all categories for "Flat"?',
+      'Yes, Reset Categories',
+      'Categories reset to defaults',
+    ],
+    [
+      `${ZONE}a profile's data: {}`,
+      'Clear all data for "Flat"?',
+      'Yes, Clear Profile Data',
+      'Profile data cleared',
+    ],
+  ])('%s', async (scene, question, yes, said) => {
+    await play(scene)
+    expect(lines('[role="alertdialog"] p, [class*="danger-confirm-title"]')).toEqual([question])
+    expect(
+      lines('[role="alertdialog"] button:last-child, [class*="danger-zone-confirm-button"]')
+    ).toEqual([yes])
+    expect(messages()).toEqual([said])
+  })
+
+  it.each([
+    [`${ZONE}a profile`, 'Delete profile "Flat"?', 'Yes, Delete Profile'],
+    [`${ZONE}everything`, 'Are you absolutely sure?', 'Yes, Delete Everything'],
+  ])('%s', async (scene, question, yes) => {
+    await play(scene)
+    expect(new Set(lines('[class*="danger-confirm-title"]'))).toEqual(new Set([question]))
+    expect(new Set(lines('[class*="danger-zone-confirm-button"]'))).toEqual(new Set([yes]))
+  })
+
+  it.each([
+    [`${ZONE}all transactions`, 'Deleting...'],
+    [`${ZONE}categories`, 'Resetting...'],
+    [`${ZONE}a profile's data`, 'Clearing...'],
+  ])('%s, while it works', async (what, words) => {
+    await play(`${what}: "waits"`)
+    expect(lines('[class*="danger-zone-confirm-button"]')[0]).toBe(words)
+  })
+
+  it.each([
+    [`${HOUSE}a new one: {}`, 'Household "Oak House" created'],
+    [`${HOUSE}a new one: 500`, 'Could not create household'],
+    [`${HOUSE}an invite: {"email_sent":true}`, 'Invite emailed to kim@example.com'],
+    [`${HOUSE}an invite: 500`, 'Could not send invite'],
+    [`${HOUSE}an invite taken back: 500`, 'Could not revoke invite'],
+    [`${HOUSE}an invite accepted: {}`, 'Joined "Oak House"'],
+    [`${HOUSE}an invite declined: {}`, 'Declined invite to "Oak House"'],
+    [`${HOUSE}somebody removed: 500`, 'Could not remove member'],
+    [`${HOUSE}a profile closed to it: {}`, 'Profile visibility updated'],
+    [`${HOUSE}a profile closed to it: 500`, 'Could not update profile visibility'],
+    [`${HOUSE}a transfer: {}`, 'Cross-profile transfer recorded'],
+    [`${HOUSE}a transfer reversed: 500`, 'Could not reverse cross-profile transfer'],
+    [
+      'a reseed that cannot read the profiles',
+      "Couldn't read the profiles in this browser. Try again.",
+    ],
+    [
+      'a reseed of one, done: {"reset":[]}',
+      'There were no example profiles to reseed. Nothing changed.',
+    ],
+    ['a reseed of one, done: 500', "Couldn't reseed the demo data. Nothing changed. Try again."],
+    ['the log, copied: works', 'Logs copied to clipboard'],
+    [
+      'the log, copied: refused',
+      'The clipboard is blocked, so the logs were downloaded as a file.',
+    ],
+  ])('says after %s', async (scene, words) => {
+    await play(scene)
+    expect(messages()).toEqual([words])
+  })
+
+  it.each([
+    [
+      'the household',
+      [
+        ...['About Who owes whom', 'Open Who owes whom', 'Record cross-profile transfer'],
+        ...['Reverse transfer Rent share', 'Reverse transfer Rent share'],
+        ...['Accept invite to Oak House', 'Decline invite to Oak House'],
+        ...['New household name', 'Create household'],
+        ...['Leave Elm House', 'Remove robin from Elm House', 'Remove User #7 from Elm House'],
+        ...['About Invite member', 'Invite email for Elm House', 'Invite role for Elm House'],
+        ...['Send invite', 'Revoke invite for kim@example.com', 'Leave Sea House'],
+        ...['About Profile visibility', 'Visibility for Flat', 'Household for Flat'],
+        'Visibility for Studio',
+      ],
+    ],
+    [
+      'the log, empty',
+      [
+        ...['Refresh', 'Export', 'Copy', 'Clear logs', 'Debug: OFF'],
+        ...['Error', 'Warning', 'Info', 'Debug', 'Show more'],
+      ],
+    ],
+    ['the Home Screen notice', ['Close', 'Add to Home Screen']],
+    // Before the press, while the browser's own sheet is open, and after it.
+    ['an app to install: accepted', ['Install', 'Opening...', 'Install']],
+    ['an app to install on an iPhone, with a backup', ['Back up']],
+    ['a page of a profile shared as Totals only: Cabin', ['Switch to Flat', 'Open the Dashboard']],
+    [
+      'a page of a profile shared as View only: Cabin',
+      ['Switch to Flat', 'Switch to Flat', 'Open Transactions'],
+    ],
+  ])('calls the buttons and fields of %s', async (scene, names) => {
+    await play(scene)
+    expect(controls()).toEqual(names)
+  })
+
+  it('names the buttons of a household as they are shown', async () => {
+    await play('the household')
+    expect(lines(`${ELM} button:not([aria-label^="About"])`)).toEqual([
+      ...['Leave', 'Remove', 'Remove', 'Send invite', 'Revoke'],
+    ])
+  })
+
+  it('names the roles an invite can give', async () => {
+    await play('the household')
+    expect(lines('[aria-label="Invite role for Elm House"] option')).toEqual(['Member', 'Admin'])
+  })
+
+  it('names the fields of a transfer, and what it can be', async () => {
+    await play('the household, a transfer with no amount')
+    expect(lines('form select:has([value="borrowed"]) option')).toEqual([
+      ...['Borrowed (creates IOU)', 'Reimbursement (settles IOU)', 'Standard transfer (no IOU)'],
+    ])
+    expect(lines('form label > span:first-child')).toEqual([
+      ...['From profile', 'From account', 'To profile', 'To account'],
+      ...['Amount', 'Date', 'Transfer type', 'Description'],
+    ])
+  })
+
+  it('says why a transfer was not recorded', async () => {
+    await play('the household, a transfer: 500')
+    expect(lines('[data-test-id="cross-transfer-error"]')).toEqual([
+      'Could not record cross-profile transfer.',
+    ])
+  })
+
+  it.each([
+    ['a transfer with no amount', 'cross-transfer-amount-error'],
+    ['a transfer: 500', 'cross-transfer-error'],
+  ])('says it again when the language turns: %s', async (scene, error) => {
+    await play(HOUSE + scene)
+    await openLanguage('en-XA')
+    expect(unmovedTexts(byId(error))).toEqual([])
+  })
+
+  it('says why the app belongs on the Home Screen', async () => {
+    await play('the Home Screen notice')
+    expect(lines('h2, h3, p')).toEqual([
+      'Keep it on your Home Screen',
+      'Safari deletes this data after seven days of use without a visit here. The Home Screen app keeps it.',
+    ])
+  })
+
+  it('shows a role this build does not know as it came', async () => {
+    await play('the household, with a role this build does not know')
+    expect(stage().textContent).toContain('robin (ROLE)')
+  })
+
+  it('names the parts of the log', async () => {
+    await play('the log, read again, with its errors alone, their details, and in debug mode')
+    expect(lines('[class*="stats"] > div').slice(0, 5)).toEqual([
+      ...['Total3', 'Errors3', 'Warnings0', 'Last 24h3', 'Last 7d3'],
+    ])
+    expect(lines('[class*="tableHeader"] div').slice(0, 4)).toEqual([
+      ...['Time', 'Level', 'Component', 'Message'],
+    ])
+    expect(controls().slice(4, 10)).toEqual([
+      ...['Debug: ON', 'Error(3)', 'Warning', 'Info', 'Debug', 'Hide'],
+    ])
+    expect(controls()).toContain('Details')
   })
 })
 
