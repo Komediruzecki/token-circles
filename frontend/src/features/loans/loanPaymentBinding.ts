@@ -41,7 +41,10 @@ import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
+import type { LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { PaymentCharge } from './loanPaymentCharges'
+import type { PaymentAnswer, PaymentQuestion } from './loanPaymentLater'
+import type { ShownPayments } from './loanRoute'
 
 export type { PaymentCharge } from './loanPaymentCharges'
 export { bulkCharges, chargeOfTransaction } from './loanPaymentCharges'
@@ -76,11 +79,14 @@ export interface BindRequest {
   charge: PaymentCharge
   /** The same payment's other charges (the scan's evidence), linked too. */
   others?: readonly PaymentCharge[]
+  /** Whether a plain bill of this amount can be the loan's payment; any can when not said. */
+  billFits?: (amount: number) => boolean
 }
 
 export interface BindResult {
-  billId: number
-  /** The charges linked to it now. */
+  /** The bill the charges are on; null when they went to the loan itself (loanPaymentLater.ts). */
+  billId: number | null
+  /** The charges linked now. */
   linked: number
   /** Charges not linked: on another bill, a date paid already, or too far from any date. */
   leftOut: number
@@ -91,6 +97,21 @@ export interface BindResult {
    * chargeTooEarly): one can be linked once that period starts.
    */
   early: number
+  /** The charges linked now, and those left out that the bill has no open date for, by id. */
+  done?: number[]
+  left?: number[]
+  /** The run they were linked in on the loan itself, for Undo. */
+  runId?: string
+  /** What the one payment linked to the loan itself was taken for. */
+  as?: { role: LoanPaymentRole; due_date: string }
+  /** The loan had the payment already: nothing was written. */
+  already?: boolean
+  /** Of several, those that are plainly no month's payment, left for their own details. */
+  unclear?: number
+  /** Of several, those another loan or bill has. */
+  taken?: number
+  /** What "Show" opens on the loan's Month by month. */
+  show?: ShownPayments
 }
 
 /** A payment of the bill, as GET /api/bills/:id/payments answers it. */
@@ -186,14 +207,31 @@ async function billsOf(profileId: number): Promise<BindableBill[]> {
   return rows.filter((bill) => bill.profile_id === undefined || bill.profile_id === profileId)
 }
 
-/** Every charge that pays a bill in `profileId`: charge id to bill id. */
-async function linksOf(profileId: number): Promise<Map<number, number>> {
-  const reply = await apiGet<{ links?: { bill_id: number; transaction_id: number }[] }>(
-    '/api/bills/linked-transactions',
-    'active',
-    { profileId }
-  )
-  return new Map((reply.links ?? []).map((link) => [link.transaction_id, link.bill_id]))
+/** What the charges of a profile pay. */
+export interface Paying {
+  bills: BindableBill[]
+  /** Each charge that pays a bill, and that bill's id. */
+  bill: ReadonlyMap<number, number>
+  /** Each charge linked to a loan itself, and that loan. */
+  loan: ReadonlyMap<number, { id: number; name: string }>
+}
+
+/** The bills of `profileId` and what each of its charges pays, read there. */
+export async function payingOf(profileId: number): Promise<Paying> {
+  const [bills, reply] = await Promise.all([
+    billsOf(profileId),
+    apiGet<{
+      links?: { bill_id: number; transaction_id: number }[]
+      loans?: { loan_id: number; name: string; transaction_id: number }[]
+    }>('/api/bills/linked-transactions', 'active', { profileId }),
+  ])
+  return {
+    bills,
+    bill: new Map((reply.links ?? []).map((link) => [link.transaction_id, link.bill_id])),
+    loan: new Map(
+      (reply.loans ?? []).map((l) => [l.transaction_id, { id: l.loan_id, name: l.name }])
+    ),
+  }
 }
 
 /**
@@ -212,14 +250,16 @@ const isActive = (bill: BindableBill) => bill.is_active !== 0 && bill.is_active 
  * The bill already there that the charges belong to, or null when there is none and a new bill is
  * added. The bills the charges pay come first: the one bill they are on is converted (the charge
  * picked may pay none, its waiting in Payments to check). With none, the one active bill whose
- * payee words find the charges. Charges on two bills, or two bills whose words find them, stop
+ * payee words find the charges and whose amount `fits`: a bank writes its fee and the installment in
+ * the same words. Charges on two bills, or two bills whose words find them, stop
  * the binding: which one is the person's call. A link to a bill the list lacks means the bills
  * did not load in full, never that there are none.
  */
 export function existingBillOf(
   bills: readonly BindableBill[],
   paidBy: ReadonlyMap<number, number>,
-  charges: readonly PaymentCharge[]
+  charges: readonly PaymentCharge[],
+  fits: (amount: number) => boolean = () => true
 ): BindableBill | null {
   const byId = new Map(bills.map((bill) => [bill.id, bill]))
   const paying = new Set<number>()
@@ -237,6 +277,7 @@ export function existingBillOf(
       isActive(bill) &&
       (bill.loan_id ?? null) === null &&
       keptPattern(bill) !== '' &&
+      fits(bill.amount) &&
       charges.some((charge) => matchesPayeePattern(keptPattern(bill), charge))
   )
   if (finding.length > 1) throw new BindRefusal(onManyBillsLine(finding.map((b) => b.name)))
@@ -253,15 +294,12 @@ async function linkCharges(
   bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0],
   charges: readonly PaymentCharge[],
   existing: readonly PaymentOnBill[]
-): Promise<Pick<BindResult, 'linked' | 'leftOut' | 'toCheck' | 'early'>> {
-  const timing = {
-    frequency: bill.frequency ?? 'monthly',
-    due_date: bill.due_date,
-    day_of_month: bill.day_of_month,
-  }
+): Promise<Pick<BindResult, 'linked' | 'leftOut' | 'toCheck' | 'early' | 'done' | 'left'>> {
+  const timing = timingOf(bill)
   const byDate = new Map(existing.map((p) => [p.occurrence, p]))
   const replaced = new Set<number>()
   const counts = { linked: 0, leftOut: 0, toCheck: 0, early: 0 }
+  const [done, left]: [number[], number[]] = [[], []]
   for (const charge of linkOrder(bill, charges)) {
     const occurrence = occurrenceNear(timing, charge.date)
     const there = occurrence === null ? undefined : byDate.get(occurrence)
@@ -283,16 +321,40 @@ async function linkCharges(
       )
       if (takesPlace) replaced.add(there.id)
       counts.linked += 1
+      done.push(charge.id)
     } catch (err) {
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
         counts.leftOut += 1
         if (err.message === BILL_PAYMENT_MESSAGES.chargeTooEarly) counts.early += 1
+        else left.push(charge.id)
         continue
       }
       throw err
     }
   }
-  return counts
+  return { ...counts, ...(done.length > 0 && { done }), ...(left.length > 0 && { left }) }
+}
+
+const timingOf = (bill: Parameters<typeof linkOrder>[0]) => ({
+  frequency: bill.frequency ?? 'monthly',
+  due_date: bill.due_date,
+  day_of_month: bill.day_of_month,
+})
+
+/** What gives way to the bank's own payment, or is asked about under Payments to check. */
+const GIVES_WAY: readonly string[] = ['autopay', 'outside', 'recorded']
+
+/** Whether the plain bill `charge` would go to has its date from another of the bank's payments. */
+export async function plainBillHasDate(
+  { bills, bill }: Paying,
+  charge: PaymentCharge,
+  fits: (amount: number) => boolean
+): Promise<boolean> {
+  const plain = existingBillOf(bills, bill, [charge], fits)
+  if (!plain) return false
+  const date = occurrenceNear(timingOf(plain), charge.date)
+  const payments = await paymentsOnBill(plain)
+  return payments.some((p) => p.occurrence === date && !GIVES_WAY.includes(p.kind))
 }
 
 /** The bill's payments, read in its profile. */
@@ -359,15 +421,15 @@ async function sendKeepingWordsIfNamed<T>(
   }
 }
 
-/** Bind the charges to `loan`: the bill it pays, then each charge linked to it. */
-export async function bindLoanPayment(request: BindRequest): Promise<BindResult> {
+/** Bind the charges to `loan`'s bill: the bill first, then each charge linked to it. */
+export async function bindLoanPayment(request: BindRequest, known?: Paying): Promise<BindResult> {
   const { loan, charge } = request
   if (charge.profile_id !== loan.profile_id) throw new Error('The loan is of another profile.')
   const charges = chargesOfLoan(loan, [charge, ...(request.others ?? [])])
   const payee = payeeWordsOf(charges)
   const profileId = loan.profile_id
 
-  const [bills, paidBy] = await Promise.all([billsOf(profileId), linksOf(profileId)])
+  const { bills, bill: paidBy } = known ?? (await payingOf(profileId))
   const byId = new Map(bills.map((b) => [b.id, b]))
   const paying = charges.flatMap((c) => {
     const billId = paidBy.get(c.id)
@@ -388,7 +450,7 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   /** The payments the bill has, which the links take the place of or leave to check. */
   let existing: PaymentOnBill[] = []
   const own = paymentBillOf(bills, loan.id)
-  const converted = own ? null : existingBillOf(bills, paidBy, charges)
+  const converted = own ? null : existingBillOf(bills, paidBy, charges, request.billFits)
   if (own) {
     // The loan's bill only gains links: its amount, day and history stay as they are.
     bill = own
@@ -454,27 +516,18 @@ export interface LoanPaymentSource {
   firstDate: string
   /** The profile the payment is in: where the loans are read and the binding goes. */
   profileId: number
-  /** Bind the payment to the loan picked or added. */
-  bind: (loan: PickedLoan) => Promise<BindResult>
+  /** The day it was paid, when it is one payment: the picker names it by its day and amount. */
+  on?: string
+  /**
+   * Bind the payment to the loan picked or added; or answer what to ask about it first
+   * (loanPaymentLater.ts), and bind it with the person's answer.
+   */
+  bind: (loan: PickedLoan, answer?: PaymentAnswer) => Promise<BindResult | PaymentQuestion>
 }
 
-/**
- * The picker's source for charges: `charge` the one picked, `others` the same payment's earlier
- * ones. The payee is `payee` when given (the scan's name for the find), else the charge's own text.
- */
-export function chargesSource(
-  charge: PaymentCharge,
-  others: readonly PaymentCharge[] = [],
-  payee?: string
-): LoanPaymentSource {
-  const all = chargesOfLoan({ id: 0, name: '', profile_id: charge.profile_id }, [charge, ...others])
-  return {
-    payee: payee?.trim() || payeeText(charge) || 'Loan',
-    amount: paymentShapeOf(all).amount,
-    firstDate: all[0]?.date ?? charge.date,
-    profileId: charge.profile_id,
-    bind: (loan) => bindLoanPayment({ loan, charge, others }),
-  }
+/** The payee a charge names, or `known`, the scan's name for the find: a new loan's name. */
+export function payeeOf(charge: PaymentCharge, known?: string): string {
+  return known?.trim() || payeeText(charge) || 'Loan'
 }
 
 /** The picker's source for an existing bill (the bill editor): converting it binds it. */

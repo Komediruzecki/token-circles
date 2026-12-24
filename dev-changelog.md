@@ -1868,6 +1868,46 @@ prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx`,
 `tests/ask-again.spec.ts` changes an address with a password, a passkey (virtual authenticator) and a
 mailed code.
 
+### Loan history, part 5: link one payment later, from its own details (6.1.0)
+
+- **What went wrong.** "This is a loan payment", in a transaction's details, in Select and in the
+  subscription scan, knew only the loan's bill. A payment from two years ago added a monthly bill that
+  starts back then, with every month since unpaid; a fee of 15.00 added a monthly bill of 15.00. On a
+  loan whose bill had no open date for it, nothing was linked at all.
+- **The month it paid** (`loanPaymentPlace.ts` `standingOf`). The loan's history answers its due dates,
+  what pays them, and now the plan's next one (`next`, null once the plan has ended). A payment within 15
+  days of one that nothing pays, and within a quarter of its installment, is that month's. The review's own
+  range is wider (a quarter to one and a half times, now in `shared/loanHistory/types.ts`): it asks, while
+  this links at once. A kuna payment counts in euros.
+- **"What was it?"** (`LoanPaymentPicker.tsx`). Any other is asked about before anything is written: the two
+  nearest months with what pays them, an extra payment, a fee, insurance, and interim interest when it is
+  from before the first due date. A payment from before the plan, or from after its end, is offered the
+  months around it.
+- **Bill or loan** (`loanPaymentLater.ts` `bindPayments`). The loan's bill takes a month it has an open date
+  for. A loan without one gets it only from a payment of the last 62 days that is newer than every month
+  linked, while the plan goes on (`billMonths`). Every other goes to the loan itself, as the review links:
+  one run, with Undo. A plain bill that has the payment, or whose words find it, becomes the loan's,
+  unless the payment's amount or the bill's is no installment's (`billFits`): an "Account fee" bill stays
+  what it is, also when the bank writes the fee and the installment in the same words. When it has the
+  month from another payment, the one pressed is asked about first (`plainBillHasDate`). A part of a month, answered as that month, starts
+  no bill of its amount.
+- **After "Not this loan".** Linking by hand clears that answer, as it did before for Pick a payment. The
+  message offers Show, which opens the month, or the line of Linked for one that pays no month.
+- **Several at once** (`bindSeveral`). Each that plainly paid a month goes to it, one a month: the one
+  nearest its amount, then its day. A plain bill that becomes the loan's brings its own payments, so the
+  history is read again before anything goes to the loan itself, and no month is paid twice. Three or more of one amount, at least half the installment, are months at
+  that amount, though the schedule says another, and so is any amount for a loan just added from them. The bill gets those it has a date for, the loan itself the older ones.
+  A new bill starts at the first of the months in a row up to now, so none of its months is missing. The
+  message says how many weren't linked, and how many another bill or loan has. A plain bill's own payments
+  count as linked when it becomes the loan's. Undo is there when all of it went to the loan itself.
+- **Which payment is asked about** is named by its amount and day ("414.20 on 10 Dec 2026") in the dialog,
+  where it said what the bank takes a month.
+- **An older server**, which has no such route and answers 404, still gets the bill's way. A loan deleted
+  meanwhile answers 404 too, with its own words, and those are shown.
+- **Undo in the subscription scan** offers the find again (`onUnbound`): it stayed "Tracked as".
+- Tests: `loanPaymentPlace.test.ts`, `loanPaymentLater.test.ts`, `loanPaymentPicker.test.tsx`,
+  `SubscriptionScan.test.tsx`, and in the browser `loan-review-flow.ts` `linkLater`, on both runtimes.
+
 ### Loan history, part 4: one press for the rest, and where a payment went (6.1.0)
 
 - **One press for the rest** (`LoanReview.tsx`). "Not this loan: all 25 payments" at the card's foot

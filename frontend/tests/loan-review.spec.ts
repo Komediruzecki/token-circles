@@ -1,11 +1,11 @@
 /**
  * The review of a loan's payments against the Worker, on a 390 px phone with touch: link a
  * question, undo it, say "Not this loan", pick a payment, mark a month as paid another way, take a
- * run back, and read the schedule's Paid column (tests/loan-review-flow.ts). Invented names and
- * amounts.
+ * run back, read the schedule's Paid column, then link payments from their own details
+ * (tests/loan-review-flow.ts). Invented names and amounts.
  */
 import { expect, test } from '@playwright/test'
-import { seedReview, walkReview } from './loan-review-flow'
+import { linkLater, seedReview, walkReview } from './loan-review-flow'
 import { E2E_BASE, firstProfileId } from './test-helpers'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
@@ -38,4 +38,5 @@ test("a loan's payments reviewed, press by press, against the Worker", async ({ 
     { pid: profile }
   )
   await walkReview(page, loanId, E2E_BASE)
+  await linkLater(page)
 })

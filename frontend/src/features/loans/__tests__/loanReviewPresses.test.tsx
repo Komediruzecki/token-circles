@@ -139,6 +139,7 @@ function proposal(extra: Partial<LoanHistoryProposal> = {}): LoanHistoryProposal
   return {
     loan_id: LOAN.id,
     today: '2026-12-22',
+    next: { due_date: '2027-01-05', expected: PLAN },
     due: months('2024-06', 31).map((d, i) => ({
       due_date: d,
       month: i + 1,

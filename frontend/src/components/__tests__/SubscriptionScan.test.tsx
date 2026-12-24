@@ -23,6 +23,7 @@ const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPut: vi.fn(),
+  apiDelete: vi.fn(),
   showToast: vi.fn(),
 }))
 
@@ -37,9 +38,11 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 /** A charge `days` ago, as the transactions list answers one. */
+const isoDaysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+
 function charge(description: string, amount: number, days: number) {
-  const date = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
-  return { description, amount, date, type: 'expense', currency: 'EUR' }
+  return { description, amount, date: isoDaysAgo(days), type: 'expense', currency: 'EUR' }
 }
 
 beforeEach(() => {
@@ -1616,6 +1619,126 @@ describe('a find that pays a loan', () => {
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Car loan')
     })
+  })
+
+  /** Presses "This is a loan payment" on the find, then the one loan there. */
+  async function linkToTheLoan(): Promise<HTMLElement> {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanPanel active={() => true} />, host)
+    const find = (id: string) =>
+      vi.waitFor(() => {
+        const found = document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+        expect(found).not.toBeNull()
+        return found!
+      })
+    ;(await find('sub-scan-loan-payment')).click()
+    ;(await find('loan-payment-choice')).click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test-id="loan-payment-picker"]')).toBeNull()
+    })
+    return host
+  }
+  /** The loan's history, whose months of `linked` other payments pay. */
+  const historyWith = (due: string[], linked: string[]) => ({
+    loan_id: 3,
+    today: isoDaysAgo(0),
+    due: due.map((due_date, i) => ({
+      due_date,
+      month: i + 1,
+      expected: 640,
+      before_history: false,
+    })),
+    next: null,
+    linked: linked.map((due_date, i) => ({
+      source: 'loan',
+      id: 200 + i,
+      transaction_id: 300 + i,
+      due_date,
+      stored_due_date: due_date,
+      role: 'installment',
+      amount: 640,
+      charge: null,
+      run_id: 'run-1',
+      created_at: null,
+      add_to_plan: false,
+    })),
+    found: [],
+    questions: [],
+    not_found: [],
+    counts: { due: due.length, linked: linked.length, found: 0, asked: 0, not_found: 0 },
+  })
+  const answerWith = (history: unknown) => {
+    const base = apiMocks.apiGet.getMockImplementation()!
+    apiMocks.apiGet.mockImplementation(async (url: string, ...rest: unknown[]) =>
+      url === '/api/loans/3/history' ? history : base(url, ...rest)
+    )
+    apiMocks.apiPost.mockImplementation(async () => ({ run_id: 'run-9' }))
+  }
+
+  it("says the find is the loan's once its months took the charges, with no bill", async () => {
+    const due = [95, 65, 35, 5].map((days) => isoDaysAgo(days))
+    // The newest month is paid already, so the others go to the loan itself.
+    answerWith(historyWith(due, due.slice(-1)))
+    const panel = await linkToTheLoan()
+    const [url, body] = apiMocks.apiPost.mock.calls.at(-1)! as [string, { links: unknown[] }]
+    expect(url).toBe('/api/loans/3/payments')
+    expect(body.links).toHaveLength(3)
+    await vi.waitFor(() => {
+      expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).toBeNull()
+    })
+    expect(panel.textContent).toContain('Car loan')
+  })
+
+  it('offers the find again once Undo took its months back', async () => {
+    const due = [95, 65, 35, 5].map((days) => isoDaysAgo(days))
+    answerWith(historyWith(due, due.slice(-1)))
+    const panel = await linkToTheLoan()
+    const action = () => panel.querySelector('[data-test-id="sub-scan-loan-payment"]')
+    await vi.waitFor(() => {
+      expect(action()).toBeNull()
+    })
+    apiMocks.apiDelete.mockResolvedValue({ ok: true })
+    apiMocks.showToast.mock.calls.at(-1)![2].action.onClick()
+    await vi.waitFor(() => {
+      expect(action()).not.toBeNull()
+    })
+  })
+
+  it('leaves the find as it is when none of its charges could be linked', async () => {
+    const due = [95, 65, 35, 5].map((days) => isoDaysAgo(days))
+    answerWith(historyWith(due, due))
+    const panel = await linkToTheLoan()
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+    expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).not.toBeNull()
+    expect(panel.textContent).not.toContain('Car loan')
+  })
+
+  it('leaves the find as it is when another loan took all of its charges meanwhile', async () => {
+    const due = [95, 65, 35, 5].map((days) => isoDaysAgo(days))
+    answerWith(historyWith(due, []))
+    const base = apiMocks.apiGet.getMockImplementation()!
+    let opened = false
+    apiMocks.apiGet.mockImplementation(async (url: string, ...rest: unknown[]) => {
+      // The scan reads them first, with nothing linked yet; the press reads them again.
+      if (url === '/api/loans') opened = true
+      if (url !== '/api/bills/linked-transactions' || !opened) return base(url, ...rest)
+      const rows = await base('/api/transactions')
+      return {
+        links: [],
+        loans: rows.map((row: { id: number }) => ({
+          loan_id: 4,
+          name: 'Boat loan',
+          transaction_id: row.id,
+        })),
+      }
+    })
+    const panel = await linkToTheLoan()
+    expect(apiMocks.showToast.mock.calls.at(-1)![0]).toContain(
+      'are on another bill or loan already'
+    )
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+    expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).not.toBeNull()
   })
 
   it("isn't offered on a find in another currency: the bill would take the foreign amount", async () => {

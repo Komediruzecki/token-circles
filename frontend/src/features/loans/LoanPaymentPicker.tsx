@@ -8,6 +8,9 @@
  * payment's date are the person's to fill in (decision D5). Saving it binds the payment to the new
  * loan.
  *
+ * One payment that is not plainly a month's is asked about once its loan is picked: "What was it?"
+ * (loanPaymentLater.ts), the months it can have paid, then an extra payment, a fee or insurance.
+ *
  * The loans listed, the loan added and the binding are all in the payment's own profile
  * (`source.profileId`), never the active one: a household view can show another profile's charge.
  */
@@ -19,26 +22,33 @@ import { hasToastOnChannel } from '../../core/toastStore'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
-import { readHistory } from './loanHistoryApi'
+import { readHistory, takeBackRun } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
 import styles from './LoanPayment.module.css'
-import { chargesSource, loansOf, paymentBillNames } from './loanPaymentBinding'
+import { loansOf, paymentBillNames } from './loanPaymentBinding'
 import {
   ADD_NEW_LOAN,
+  ANOTHER_LOAN,
+  answerChoices,
   bankTakesLine,
   BIND_FAILED,
   boundToast,
   LOAN_PAYMENT_ACTION,
   loanHasBillLine,
   LOANS_FAILED,
+  paymentLine,
+  WHAT_WAS_IT,
   WHICH_LOAN,
 } from './loanPaymentCopy'
+import { chargesSource } from './loanPaymentLater'
 import { reviewCount, reviewLabel } from './loanReview'
-import { loanReviewHash } from './loanRoute'
+import { loanReviewHash, showPayments } from './loanRoute'
+import type { ToastAction } from '../../core/toastStore'
 import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
 import type { ChargesPick } from './loanPaymentCharges'
+import type { PaymentAnswer, PaymentQuestion } from './loanPaymentLater'
 
-/** The toast after a loan is linked to its bill: the second one, with Review, takes its place. */
+/** The toast after a payment is linked: the second one, with Review, takes its place. */
 const BOUND_CHANNEL = 'loan-bound'
 
 export { LoanIcon } from './LoanIcon'
@@ -47,16 +57,44 @@ export interface LoanPaymentPickerProps {
   source: LoanPaymentSource
   onClose: () => void
   onBound?: (loan: PickedLoan, result: BindResult) => void
+  /** Undo took back what `onBound` told of. */
+  onUnbound?: () => void
 }
 
-type View = 'loading' | 'failed' | 'list' | 'form'
+type View = 'loading' | 'failed' | 'list' | 'what' | 'form'
+
+/** Undo for `n` payments linked to `loan` itself in run `runId`; `done` once they are back. */
+function undoing(loan: PickedLoan, runId: string, n: number, done?: () => void): ToastAction {
+  return {
+    label: 'Undo',
+    onClick: () => {
+      void takeBackRun(loan, runId)
+        .then(() => {
+          done?.()
+          showToast(n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`, 'success', {
+            channel: BOUND_CHANNEL,
+          })
+        })
+        .catch((err: unknown) => {
+          console.error('Failed to take the loan payment back', loan.id, err)
+          showToast(plainMessage(err, "Couldn't undo that. Try again."), 'error', {
+            channel: BOUND_CHANNEL,
+          })
+        })
+    },
+  }
+}
 
 export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   const [view, setView] = createSignal<View>('loading')
   const [loans, setLoans] = createSignal<PickedLoan[]>([])
   const [billNames, setBillNames] = createSignal<Map<number, string>>(new Map())
+  /** The loan or the answer whose press is being written, by its place in its list. */
   const [busy, setBusy] = createSignal<number | null>(null)
   const [error, setError] = createSignal('')
+  /** The loan picked and what its payment has to be asked about. */
+  const [asking, setAsking] = createSignal<{ loan: PickedLoan; ask: PaymentQuestion['ask'] }>()
+  let title: HTMLHeadingElement | undefined
 
   const load = async () => {
     setView('loading')
@@ -79,37 +117,67 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   }
   onMount(() => void load())
 
-  // Once the loan has its bill, the toast says so at once. When the history answers with older
-  // payments to review and the toast is still there, the same toast comes again with "Review 21
-  // payments", which opens the review; a failed read or one after the toast went changes nothing.
+  // The dialog's other step: the button pressed is gone, so its title takes focus and is read out.
+  const step = (to: 'list' | 'what') => {
+    setError('')
+    setView(to)
+    queueMicrotask(() => title?.focus())
+  }
+
+  // The toast says it at once, with "Show" for where the payment stands now, and "Undo" for one
+  // linked to the loan itself. Once a bill has it, and the history answers with older payments to
+  // review while the toast is still there, the same toast comes again with "Review 21 payments",
+  // which opens the review; a failed read or one after the toast went changes nothing.
   const bound = (loan: PickedLoan, result: BindResult) => {
     const said = boundToast(loan.name, result)
+    const { onUnbound } = props
     props.onBound?.(loan, result)
     props.onClose()
-    showToast(said.message, said.kind, { channel: BOUND_CHANNEL })
+    const { show, runId } = result
+    const shows: ToastAction | undefined = show && {
+      label: 'Show',
+      onClick: () => {
+        showPayments(loan.id, show)
+      },
+    }
+    const say = (action?: ToastAction) => {
+      showToast(said.message, said.kind, {
+        channel: BOUND_CHANNEL,
+        ...(action ? { also: shows, action } : { action: shows }),
+      })
+    }
+    if (runId !== undefined) {
+      say(undoing(loan, runId, result.linked, onUnbound))
+      return
+    }
+    say()
     void readHistory(loan)
       .then((p) => reviewCount(p))
       .catch(() => 0)
       .then((n) => {
         if (n === 0 || !hasToastOnChannel(BOUND_CHANNEL)) return
-        showToast(said.message, said.kind, {
-          channel: BOUND_CHANNEL,
-          action: {
-            label: reviewLabel(n),
-            onClick: () => {
-              window.location.hash = loanReviewHash(loan.id)
-            },
+        say({
+          label: reviewLabel(n),
+          onClick: () => {
+            window.location.hash = loanReviewHash(loan.id)
           },
         })
       })
   }
 
-  const pick = async (loan: PickedLoan) => {
+  /** Binds the payment to `loan`, or puts the question it answers with. `at` is what was pressed. */
+  const bind = async (at: number, loan: PickedLoan, answer?: PaymentAnswer) => {
     if (busy() !== null) return
-    setBusy(loan.id)
+    setBusy(at)
     setError('')
     try {
-      bound(loan, await props.source.bind(loan))
+      const result = await (answer ? props.source.bind(loan, answer) : props.source.bind(loan))
+      if ('ask' in result) {
+        setAsking({ loan, ask: result.ask })
+        step('what')
+      } else {
+        bound(loan, result)
+      }
     } catch (err) {
       console.error('Failed to bind the loan payment', loan.id, err)
       setError(plainMessage(err, BIND_FAILED))
@@ -123,7 +191,9 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   const created = async (added: { id: number; name: string }) => {
     const loan: PickedLoan = { ...added, profile_id: props.source.profileId }
     try {
-      bound(loan, await props.source.bind(loan))
+      // The loan was added from this payment: it is one of its months, whatever its amount.
+      const result = await props.source.bind(loan, { role: 'installment' })
+      if (!('ask' in result)) bound(loan, result)
     } catch (err) {
       console.error('Added the loan, but failed to bind its payment', loan.id, err)
       showToast(
@@ -131,6 +201,13 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
         'error'
       )
     }
+  }
+
+  /** One payment by its amount and day, with its loan once picked; several by what a month takes. */
+  const facts = () => {
+    const { amount, on } = props.source
+    const line = on === undefined ? bankTakesLine(amount) : paymentLine(amount, on)
+    return view() === 'what' ? `${asking()!.loan.name} · ${line}` : line
   }
 
   return (
@@ -164,8 +241,13 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
         >
           <div class={pageStyles.modal}>
             <div class={pageStyles.modalHeader}>
-              <h3 class={pageStyles.modalTitle} id="loan-payment-title">
-                {WHICH_LOAN}
+              <h3
+                ref={title}
+                class={`${pageStyles.modalTitle} ${styles.title}`}
+                id="loan-payment-title"
+                tabIndex={-1}
+              >
+                {view() === 'what' ? WHAT_WAS_IT : WHICH_LOAN}
               </h3>
               <button
                 type="button"
@@ -190,7 +272,9 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
               </button>
             </div>
             <div class={pageStyles.modalBody}>
-              <p class={styles.message}>{bankTakesLine(props.source.amount)}</p>
+              <p class={styles.message} data-test-id="loan-payment-facts">
+                {facts()}
+              </p>
               <Switch>
                 <Match when={view() === 'loading'}>
                   <p class={styles.message} aria-busy="true">
@@ -208,14 +292,14 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                 <Match when={view() === 'list'}>
                   <ul class={styles.choices}>
                     <For each={loans()}>
-                      {(loan) => (
+                      {(loan, at) => (
                         <li>
                           <button
                             type="button"
                             class={styles.choice}
                             data-test-id="loan-payment-choice"
                             disabled={busy() !== null}
-                            onClick={() => void pick(loan)}
+                            onClick={() => void bind(at(), loan)}
                           >
                             <span class={styles.choiceName}>
                               <span>{loan.name}</span>
@@ -230,7 +314,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                                 )}
                               </Show>
                             </span>
-                            <Show when={busy() === loan.id}>
+                            <Show when={busy() === at()}>
                               <span class={styles.message}>Linking…</span>
                             </Show>
                           </button>
@@ -249,13 +333,55 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                       </button>
                     </li>
                   </ul>
-                  <Show when={error()}>
-                    <p class={styles.error} role="alert" data-test-id="loan-payment-error">
-                      {error()}
-                    </p>
-                  </Show>
+                </Match>
+                <Match when={view() === 'what' && asking()}>
+                  {(asked) => (
+                    <ul class={styles.choices}>
+                      <For each={answerChoices(asked().ask)}>
+                        {(choice, at) => (
+                          <li>
+                            <button
+                              type="button"
+                              class={styles.choice}
+                              data-test-id="loan-payment-answer"
+                              disabled={busy() !== null}
+                              onClick={() => void bind(at(), asked().loan, choice.answer)}
+                            >
+                              <span class={styles.choiceName}>
+                                <span>{choice.label}</span>
+                                <Show when={choice.line}>
+                                  {(line) => <span class={styles.choiceBill}>{line()}</span>}
+                                </Show>
+                              </span>
+                              <Show when={busy() === at()}>
+                                <span class={styles.message}>Linking…</span>
+                              </Show>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                      <li>
+                        <button
+                          type="button"
+                          class={`${styles.choice} ${styles.choiceNew}`}
+                          data-test-id="loan-payment-other"
+                          disabled={busy() !== null}
+                          onClick={() => {
+                            step('list')
+                          }}
+                        >
+                          {ANOTHER_LOAN}
+                        </button>
+                      </li>
+                    </ul>
+                  )}
                 </Match>
               </Switch>
+              <Show when={error()}>
+                <p class={styles.error} role="alert" data-test-id="loan-payment-error">
+                  {error()}
+                </p>
+              </Show>
             </div>
           </div>
         </div>
@@ -278,6 +404,7 @@ export interface LoanPaymentButtonProps {
   labelClass?: string
   testId?: string
   onBound?: (loan: PickedLoan, result: BindResult) => void
+  onUnbound?: () => void
 }
 
 /** "This is a loan payment", and the picker it opens. */
@@ -314,6 +441,7 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
                   source={picked}
                   onClose={() => setOpen(null)}
                   onBound={props.onBound}
+                  onUnbound={props.onUnbound}
                 />
               </Portal>
             )}

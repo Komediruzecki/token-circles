@@ -523,6 +523,41 @@ export const loanHistory = [
     }
   ),
   scenario(
+    "a loan's history names the plan's next installment, and none once the plan has ended",
+    async (api, expect) => {
+      const start = addCalendarMonths(today(), -2);
+      const add = async (term_months: number) => {
+        const form = {
+          name: `Plan of ${term_months}`,
+          principal: 1200,
+          interest_rate: 0,
+          term_months,
+        };
+        const loan = await added(
+          api,
+          expect,
+          '/api/loans',
+          loanForm({ ...form, start_date: start })
+        );
+        const { due, next } = await history(api, expect, loan);
+        return { due: due.length, next };
+      };
+      expect(await add(4)).toEqual({
+        due: 3,
+        next: {
+          due_date: amortizeLoan({
+            principal: 1200,
+            interest_rate: 0,
+            term_months: 4,
+            start_date: start,
+          }).rows[3]!.date,
+          expected: 300,
+        },
+      });
+      expect(await add(3)).toEqual({ due: 3, next: null });
+    }
+  ),
+  scenario(
     "a loan learns no payee from the account holder's name, which a sheet writes on every row",
     async (api, expect) => {
       const now = today();

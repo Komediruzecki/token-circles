@@ -32,6 +32,17 @@ export type LoanPaymentRole = (typeof LOAN_PAYMENT_ROLES)[number];
 export const LOAN_PAYMENT_FINDERS = ['matcher', 'person'] as const;
 export type LoanPaymentFinder = (typeof LOAN_PAYMENT_FINDERS)[number];
 
+/** How far from a due date a payment to the loan's payee can pay it. */
+export const PAYEE_WINDOW_DAYS = 15;
+/** How late a payment to the loan's payee can be for an open due date before it. */
+export const LATE_DAYS = 62;
+/** Under this share of an installment a payment is none of it (a fee). */
+export const INSTALLMENT_LEAST = 0.25;
+/** Over this share of an installment a payment is more than it (an extra payment). */
+export const INSTALLMENT_MOST = 1.5;
+/** Kuna to the euro, the fixed conversion rate of 1 January 2023. */
+export const KUNA_PER_EURO = 7.5345;
+
 /** A loan_payments row as both runtimes store and answer it. */
 export interface LoanPaymentRecord {
   id: number;
@@ -209,6 +220,8 @@ export interface LoanHistoryProposal {
   today: string;
   /** Every installment due so far, oldest first. */
   due: DueInstallment[];
+  /** The plan's first installment after today; null once the plan has ended. */
+  next: { due_date: string; expected: number } | null;
   /** What is linked already, in either table. */
   linked: LinkedPayment[];
   /** Tier A: ticked, linked with one press. */

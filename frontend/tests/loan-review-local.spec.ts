@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
-import { seedReview, walkReview } from './loan-review-flow'
+import { linkLater, seedReview, walkReview } from './loan-review-flow'
 import { onboardingDecided } from './onboarding-decided'
 
 /** The app's API module as the dev server serves it. */
@@ -56,4 +56,5 @@ test("a loan's payments reviewed, press by press, in local-first", async ({ page
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('loans-header')).toBeVisible({ timeout: 60_000 })
   await walkReview(page, loanId, E2E_BASE)
+  await linkLater(page)
 })

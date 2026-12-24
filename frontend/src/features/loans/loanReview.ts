@@ -25,7 +25,8 @@ export interface ReviewNames {
   category: (id: number | null) => string | null
 }
 
-const ROLE_TITLES: Record<LoanPaymentRole, string> = {
+/** What each linked payment is called: in Linked, in a question, among the answers to one. */
+export const ROLE_TITLES: Record<LoanPaymentRole, string> = {
   installment: 'Installment',
   extra: 'Extra payment',
   fee: 'Fee',
