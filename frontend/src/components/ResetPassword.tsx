@@ -3,12 +3,14 @@ import { resetPasswordProblems, SIGN_IN_MESSAGES } from '../../../shared/signInS
 import { markAccessCleared } from '../core/accessCleared'
 import { api } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
+import { FAILURE } from '../core/failures.messages'
 import { setStorageMode } from '../core/storage/storageFactory'
+import { WORDS } from '../core/words.messages'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
 import signIn from './LoginScreen.module.css'
 import { LogoMark } from './Logo'
-import { SIGN_IN_FAILED } from './signInForm'
+import { RESET_PASSWORD } from './resetPassword.messages'
 import styles from './SignInSteps.module.css'
 import SupportContact from './SupportContact'
 import type { FieldErrors } from '../../../shared/refusal'
@@ -47,15 +49,15 @@ export default function ResetPassword() {
   const [status, setStatus] = createSignal<'checking' | 'ready' | 'invalid' | 'unchecked' | 'done'>(
     'checking'
   )
-  // Why the last check of the link failed, in the kit's words.
-  const [checkFailed, setCheckFailed] = createSignal('')
+  // Why the last check of the link failed: the kit's words for it are read where they are drawn.
+  const [checkFailed, setCheckFailed] = createSignal<unknown>()
 
   const checkLink = async () => {
     setStatus('checking')
     try {
       setStatus((await api.validateResetToken(token)) ? 'ready' : 'invalid')
     } catch (error) {
-      setCheckFailed(plainMessage(error, SIGN_IN_FAILED))
+      setCheckFailed(error)
       setStatus('unchecked')
     }
   }
@@ -108,7 +110,7 @@ export default function ResetPassword() {
         window.location.reload()
       }, 1200)
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   const goToLogin = () => {
@@ -151,13 +153,13 @@ export default function ResetPassword() {
 
         <Show when={status() === 'checking'}>
           <p style={{ color: 'var(--text-secondary)', 'font-size': '14px' }}>
-            Checking your reset link…
+            {RESET_PASSWORD.checking}
           </p>
         </Show>
 
         <Show when={status() === 'invalid'}>
           <p style={{ color: 'var(--text-secondary)', 'font-size': '14px', margin: '0 0 16px' }}>
-            This reset link is invalid or has expired. Request a new one from the sign-in screen.
+            {RESET_PASSWORD.gone}
           </p>
           <button
             class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
@@ -165,19 +167,19 @@ export default function ResetPassword() {
             onClick={goToLogin}
             type="button"
           >
-            Back to sign in
+            {RESET_PASSWORD.backToSignIn}
           </button>
         </Show>
 
         <Show when={status() === 'unchecked'}>
           <p style={{ color: 'var(--text-secondary)', 'font-size': '14px', margin: '0 0 8px' }}>
-            Your reset link wasn't checked, so it may still work.
+            {RESET_PASSWORD.unchecked}
           </p>
           <p
             data-test-id="reset-check-failed"
             style={{ color: 'var(--text-secondary)', 'font-size': '14px', margin: '0 0 16px' }}
           >
-            {checkFailed()}
+            {plainMessage(checkFailed(), FAILURE.didNotWork)}
           </p>
           <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
             <button
@@ -186,7 +188,7 @@ export default function ResetPassword() {
               onClick={() => void checkLink()}
               type="button"
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
             <button
               class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
@@ -194,27 +196,27 @@ export default function ResetPassword() {
               onClick={goToLogin}
               type="button"
             >
-              Back to sign in
+              {RESET_PASSWORD.backToSignIn}
             </button>
           </div>
         </Show>
 
         <Show when={status() === 'done'}>
           <p style={{ color: 'var(--text-secondary)', 'font-size': '14px' }}>
-            Password updated. Redirecting to sign in…
+            {RESET_PASSWORD.done}
           </p>
         </Show>
 
         <Show when={status() === 'ready'}>
           <p style={{ margin: '0 0 20px', color: 'var(--text-secondary)', 'font-size': '14px' }}>
-            Choose a new password.
+            {RESET_PASSWORD.lead}
           </p>
           <FormNotice form={form} testId="reset-error" />
           <form {...form.attrs}>
             <Field
               form={form}
               name="password"
-              label="New password"
+              label={RESET_PASSWORD.password}
               class={styles.field}
               floating
               reveal
@@ -232,7 +234,7 @@ export default function ResetPassword() {
             <Field
               form={form}
               name="confirm"
-              label="Confirm new password"
+              label={RESET_PASSWORD.confirm}
               class={styles.field}
               floating
               reveal
@@ -249,10 +251,10 @@ export default function ResetPassword() {
             </Field>
             <SubmitButton
               busy={form.submitting()}
-              busyLabel="Setting your password…"
+              busyLabel={RESET_PASSWORD.setting}
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
             >
-              Set new password
+              {RESET_PASSWORD.set}
             </SubmitButton>
           </form>
           <button
@@ -269,12 +271,12 @@ export default function ResetPassword() {
               'margin-top': '12px',
             }}
           >
-            Back to sign in
+            {RESET_PASSWORD.backToSignIn}
           </button>
         </Show>
 
         <div style={{ 'margin-top': '18px', 'text-align': 'center' }}>
-          <SupportContact label="Didn't get the email? Contact support" />
+          <SupportContact label={RESET_PASSWORD.support} />
         </div>
       </div>
     </div>
