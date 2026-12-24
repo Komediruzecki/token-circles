@@ -71,11 +71,11 @@ A waiting row is one of three things, and each wants a different answer:
    double.
 
 So the block asks **What does your bank show now?** (for a cash account, **How much is in it
-now?**) and offers two balances, for example **€28.50** and **€93.20**. One is the balance now:
+now?**) and offers two balances, for example **€161.00** and **€225.00**. One is the balance now:
 the rows come in and the check stays, so its difference changes by them. The other is that
 balance plus the rows: every check on or after their day moves with them, and no difference
-changes. The line under them says what happens, such as "21 Dec check €108.50 →
-€43.80" or "21 Dec check stays €108.50". Choose one, then **Import 3 rows**.
+changes. The line under them says what happens, such as "12 Oct check €240.00 →
+€176.00" or "12 Oct check stays €240.00". Choose one, then **Import 3 rows**.
 
 **Another amount** takes a balance you type. The rows come in with whichever of the two figures
 is nearer, and what you typed is saved as today's balance, as **Enter today's balance** saves it.
@@ -83,7 +83,7 @@ What is left over is that check's difference, under **Balance checks** when it i
 account allows.
 
 A row that looks like a transaction already in the app says so: "Already in: Croissants,
-17 Dec". **Same payment** skips the row; **Another payment** counts it with the others. Until you
+8 Oct". **Same payment** skips the row; **Another payment** counts it with the others. Until you
 say, it is in neither figure and nothing imports it.
 
 **Skip** on a row keeps it out, and later imports skip it too. It is listed under **Deleted rows

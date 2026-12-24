@@ -283,15 +283,15 @@ export function waitingFigures(
   };
 }
 
-/** "21 Dec" for a check this year, "21 Dec 2025" for one of another. */
+/** "12 Oct" for a check this year, "21 Dec 2025" for one of another. */
 export function checkShortLabel(date: string, today: string): string {
   const label = checkDayLabel(date);
   return date.slice(0, 4) === today.slice(0, 4) ? label.replace(/ \d{4}$/, '') : label;
 }
 
 /**
- * The line under the figures for one check: "21 Dec check €108.50 → €43.80" when it moves with
- * the rows, "21 Dec check stays €108.50" when it is kept.
+ * The line under the figures for one check: "12 Oct check €240.00 → €176.00" when it moves with
+ * the rows, "12 Oct check stays €240.00" when it is kept.
  */
 export function waitingCheckLine(
   line: WaitingCheckLine,

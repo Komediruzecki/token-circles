@@ -34,11 +34,11 @@ beforeAll(async () => {
 async function setUp(options: { source?: string; type?: string } = {}) {
   const db = await getDB()
   account = (await db.add('accounts', {
-    name: 'Example joint',
+    name: 'Example everyday',
     type: options.type ?? 'giro',
     balance: 1000,
     starting_balance: 1000,
-    starting_date: '2026-10-01',
+    starting_date: '2026-07-23',
     currency: 'EUR',
     drift_check: 1,
     drift_tolerance: null,
@@ -51,29 +51,29 @@ async function setUp(options: { source?: string; type?: string } = {}) {
     holds: null,
     note: '',
     accepted_at: null,
-    created_at: '2026-12-01T08:00:00.000Z',
-    updated_at: '2026-12-01T08:00:00.000Z',
+    created_at: '2026-09-22T08:00:00.000Z',
+    updated_at: '2026-09-22T08:00:00.000Z',
     ...fields,
   })
   await db.add(
     'account_anchors',
-    anchor({ as_of_date: '2026-10-01', balance: 1000, source: 'migrated', drift_at_save: null })
+    anchor({ as_of_date: '2026-07-23', balance: 1000, source: 'migrated', drift_at_save: null })
   )
   await db.add(
     'account_anchors',
     anchor({
-      as_of_date: '2026-12-21',
+      as_of_date: '2026-10-12',
       balance: 1000,
       source: options.source ?? 'you',
       drift_at_save: 0,
       rows_at_save: 0,
-      rows_from: '2026-10-01',
+      rows_from: '2026-07-23',
     })
   )
 }
 
 beforeEach(async () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 30), toFake: ['Date'] })
+  vi.useFakeTimers({ now: new Date(2026, 9, 22, 23, 30), toFake: ['Date'] })
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
@@ -95,8 +95,8 @@ afterEach(() => {
 })
 
 const ROWS = [
-  ['2026-12-16', 'Market', '-17.90', 'Food', 'Example joint', 'expense'],
-  ['2026-12-18', 'Bakery', '-27.90', 'Food', 'Example joint', 'expense'],
+  ['2026-10-07', 'Market', '-12.40', 'Food', 'Example everyday', 'expense'],
+  ['2026-10-09', 'Bakery', '-31.50', 'Food', 'Example everyday', 'expense'],
 ]
 
 async function importRows(rows: string[][], fields: Record<string, unknown> = {}) {
@@ -111,7 +111,7 @@ async function importRows(rows: string[][], fields: Record<string, unknown> = {}
       type: 5,
       currency: 6,
     },
-    categoryTypes: { Food: 'expense', 'Example joint': 'account' },
+    categoryTypes: { Food: 'expense', 'Example everyday': 'account' },
     defaultCurrency: 'EUR',
     ...fields,
   })
@@ -159,7 +159,7 @@ const lines = (root: ParentNode) =>
 async function anchorBalance(): Promise<number> {
   const db = await getDB()
   const all = (await db.getAll('account_anchors')) as Row[]
-  return all.find((a) => a.as_of_date === '2026-12-21')!.balance
+  return all.find((a) => a.as_of_date === '2026-10-12')!.balance
 }
 
 describe('the question', () => {
@@ -170,11 +170,11 @@ describe('the question', () => {
     expect(root.textContent).toContain('What does your bank show now?')
     // Lower first; nothing picked; the line keeps its place, hidden.
     expect(figures(root)).toEqual([
-      ['€954.20', 'false'],
+      ['€956.10', 'false'],
       ['€1,000.00', 'false'],
       ['Another amount', 'false'],
     ])
-    expect(lines(root)).toEqual([['21 Dec check €1,000.00 → €954.20', 'true']])
+    expect(lines(root)).toEqual([['12 Oct check €1,000.00 → €956.10', 'true']])
     expect(q(root, 'waiting-import-answer')!.disabled).toBe(true)
     expect(q(root, 'waiting-import-answer')!.textContent).toBe('Import 2 rows')
     expect(q(root, 'waiting-row-import')).toBeNull()
@@ -184,13 +184,13 @@ describe('the question', () => {
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1])
     radios[0]!.focus()
     group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    expect(figures(root)[0]).toEqual(['€954.20', 'true'])
+    expect(figures(root)[0]).toEqual(['€956.10', 'true'])
     group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     expect(figures(root)[1]).toEqual(['€1,000.00', 'true'])
     expect(document.activeElement).toBe(radios[1])
-    expect(lines(root)).toEqual([['21 Dec check stays €1,000.00', null]])
+    expect(lines(root)).toEqual([['12 Oct check stays €1,000.00', null]])
     group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
-    expect(lines(root)).toEqual([['21 Dec check €1,000.00 → €954.20', null]])
+    expect(lines(root)).toEqual([['12 Oct check €1,000.00 → €956.10', null]])
     expect(q(root, 'waiting-import-answer')!.disabled).toBe(false)
   })
 
@@ -203,11 +203,11 @@ describe('the question', () => {
     await vi.waitFor(() => {
       expect(root.querySelector('[data-test-id="block"]')).toBeNull()
     })
-    expect(await anchorBalance()).toBeCloseTo(954.2, 2)
+    expect(await anchorBalance()).toBeCloseTo(956.1, 2)
     const db = await getDB()
-    expect(((await db.get('accounts', account)) as Row).balance).toBeCloseTo(954.2, 2)
+    expect(((await db.get('accounts', account)) as Row).balance).toBeCloseTo(956.1, 2)
     expect(toastSpy).toHaveBeenCalledWith(
-      '2 rows imported. Example joint is €954.20 now.',
+      '2 rows imported. Example everyday is €956.10 now.',
       'success'
     )
     // The block emptied: focus is on the section's heading, not lost.
@@ -220,7 +220,7 @@ describe('the question', () => {
     const root = await show()
     q(root.querySelectorAll('[data-test-id="waiting-row"]')[1]!, 'waiting-row-skip')!.click()
     await vi.waitFor(() => {
-      expect(figures(root)[0]).toEqual(['€982.10', 'false'])
+      expect(figures(root)[0]).toEqual(['€987.60', 'false'])
     })
     expect(q(root, 'waiting-import-answer')!.textContent).toBe('Import 1 row')
   })
@@ -236,15 +236,15 @@ describe('the question', () => {
     )
     input.value = '950'
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    expect(lines(root)).toEqual([['21 Dec check €1,000.00 → €954.20', null]])
+    expect(lines(root)).toEqual([['12 Oct check €1,000.00 → €956.10', null]])
     q(root, 'waiting-import-answer')!.click()
     await vi.waitFor(() => {
-      expect(toastSpy).toHaveBeenCalledWith("Today's balance saved. Difference -€4.20.", 'success')
+      expect(toastSpy).toHaveBeenCalledWith("Today's balance saved. Difference -€6.10.", 'success')
     })
-    expect(await anchorBalance()).toBeCloseTo(954.2, 2)
+    expect(await anchorBalance()).toBeCloseTo(956.1, 2)
     const db = await getDB()
     const today = ((await db.getAll('account_anchors')) as Row[]).find(
-      (a) => a.as_of_date === '2026-12-31'
+      (a) => a.as_of_date === '2026-10-22'
     )
     expect(today).toMatchObject({ balance: 950, source: 'you' })
   })
@@ -272,19 +272,19 @@ describe('no question where it could not be true or helps nobody', () => {
     await setUp()
     await importRows([
       ...ROWS,
-      ['2026-12-19', 'Bookshop', '-20.00', 'Food', 'Example joint', 'expense', 'USD'],
+      ['2026-10-10', 'Bookshop', '-20.00', 'Food', 'Example everyday', 'expense', 'USD'],
     ])
     const root = await show()
     const rows = [...root.querySelectorAll('[data-test-id="waiting-row"]')]
     expect(rows.map((row) => !!q(row, 'waiting-row-import'))).toEqual([false, false, true])
-    expect(figures(root)[0]).toEqual(['€954.20', 'false'])
+    expect(figures(root)[0]).toEqual(['€956.10', 'false'])
   })
 
   it('just imports rows that cancel out', async () => {
     await setUp()
     await importRows([
-      ['2026-12-16', 'Market', '-10.00', 'Food', 'Example joint', 'expense'],
-      ['2026-12-17', 'Market refund', '10.00', 'Food', 'Example joint', 'income'],
+      ['2026-10-07', 'Market', '-10.00', 'Food', 'Example everyday', 'expense'],
+      ['2026-10-08', 'Market refund', '10.00', 'Food', 'Example everyday', 'income'],
     ])
     const root = await show()
     expect(root.querySelector('[role="radiogroup"]')).toBeNull()
@@ -305,9 +305,9 @@ describe('a row that may be in the app already', () => {
     // Typed by hand the day before the bank booked it.
     await db.add('transactions', {
       description: 'Bakery',
-      amount: 27.9,
+      amount: 31.5,
       currency: 'EUR',
-      date: '2026-12-17',
+      date: '2026-10-08',
       type: 'expense',
       account_id: account,
       transfer_account_id: null,
@@ -321,12 +321,12 @@ describe('a row that may be in the app already', () => {
     await withTwin()
     const root = await show()
     const twin = root.querySelector('[data-test-id="waiting-twin"]')!
-    expect(twin.textContent).toContain('Already in: Bakery, 17 Dec')
-    expect(figures(root)[0]).toEqual(['€982.10', 'false'])
+    expect(twin.textContent).toContain('Already in: Bakery, 8 Oct')
+    expect(figures(root)[0]).toEqual(['€987.60', 'false'])
     expect(q(root, 'waiting-import-answer')!.textContent).toBe('Import 1 row')
     q(twin, 'waiting-twin-another')!.click()
     expect(root.querySelector('[data-test-id="waiting-twin"]')).toBeNull()
-    expect(figures(root)[0]).toEqual(['€954.20', 'false'])
+    expect(figures(root)[0]).toEqual(['€956.10', 'false'])
     expect(q(root, 'waiting-import-answer')!.textContent).toBe('Import 2 rows')
   })
 

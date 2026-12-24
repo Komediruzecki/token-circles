@@ -25,33 +25,33 @@ import type { CheckedPeriodDetail, WaitingLedger } from '../../../../shared/chec
 import type { TransferReviewRow } from '../../../../shared/transferReviews'
 import type { WaitingAccountView, WaitingStoredRow } from '../../../../shared/waitingQuestion'
 
-const JOINT = 4
+const EVERYDAY = 4
 const JAR = 5
 const euros = (amount: number) => `€${amount.toFixed(2)}`
 
 const account = (over: Partial<WaitingAccountView> = {}): WaitingAccountView => ({
-  account_id: JOINT,
-  account: 'Example joint',
+  account_id: EVERYDAY,
+  account: 'Example everyday',
   type: 'checking',
-  balance: 93.2,
-  checks: [{ as_of_date: '2026-12-21', balance: 108.5, source: 'you' }],
+  balance: 225,
+  checks: [{ as_of_date: '2026-10-12', balance: 240, source: 'you' }],
   asks: true,
   ...over,
 })
 
 describe('the two figures', () => {
   const rows = [
-    { id: 1, date: '2026-12-16', effect: -17.9 },
-    { id: 2, date: '2026-12-18', effect: -27.9 },
-    { id: 3, date: '2026-12-19', effect: -18.9 },
+    { id: 1, date: '2026-10-07', effect: -12.4 },
+    { id: 2, date: '2026-10-09', effect: -31.5 },
+    { id: 3, date: '2026-10-10', effect: -20.1 },
   ]
 
   it('keeps the balance now, and moves it by the rows', () => {
     expect(waitingFigures(account(), rows)).toEqual({
-      keep: 93.2,
-      move: 28.5,
+      keep: 225,
+      move: 161,
       counted: [1, 2, 3],
-      checks: [{ as_of_date: '2026-12-21', from: 108.5, to: 43.8 }],
+      checks: [{ as_of_date: '2026-10-12', from: 240, to: 176 }],
       same: false,
     })
   })
@@ -60,76 +60,76 @@ describe('the two figures', () => {
     const figures = waitingFigures(
       account({
         checks: [
-          { as_of_date: '2026-12-17', balance: 120, source: 'you' },
-          { as_of_date: '2026-12-21', balance: 108.5, source: 'you' },
+          { as_of_date: '2026-10-08', balance: 250, source: 'you' },
+          { as_of_date: '2026-10-12', balance: 240, source: 'you' },
         ],
       }),
       rows
     )
     expect(figures?.checks).toEqual([
-      { as_of_date: '2026-12-17', from: 120, to: 102.1 },
-      { as_of_date: '2026-12-21', from: 108.5, to: 43.8 },
+      { as_of_date: '2026-10-08', from: 250, to: 237.6 },
+      { as_of_date: '2026-10-12', from: 240, to: 176 },
     ])
   })
 
   it('follows the rows: one skipped changes both at once', () => {
-    expect(waitingFigures(account(), rows.slice(1))).toMatchObject({ keep: 93.2, move: 46.4 })
+    expect(waitingFigures(account(), rows.slice(1))).toMatchObject({ keep: 225, move: 173.4 })
   })
 
   it('counts an income up, and leaves out a row whose effect is not known', () => {
     const figures = waitingFigures(account(), [
-      { id: 1, date: '2026-12-16', effect: 40 },
-      { id: 2, date: '2026-12-17', effect: null },
+      { id: 1, date: '2026-10-07', effect: 40 },
+      { id: 2, date: '2026-10-08', effect: null },
     ])
-    expect(figures).toMatchObject({ move: 133.2, counted: [1] })
+    expect(figures).toMatchObject({ move: 265, counted: [1] })
   })
 
   it('asks nothing at a check that is not the person’s own, or with nothing to count', () => {
     for (const source of ['statement', 'bank_api', 'migrated']) {
-      const checks = [{ as_of_date: '2026-12-21', balance: 108.5, source }]
+      const checks = [{ as_of_date: '2026-10-12', balance: 240, source }]
       expect(waitingFigures(account({ checks }), rows), source).toBeNull()
     }
-    expect(waitingFigures(account(), [{ id: 9, date: '2026-12-16', effect: null }])).toBeNull()
+    expect(waitingFigures(account(), [{ id: 9, date: '2026-10-07', effect: null }])).toBeNull()
   })
 
   it('goes by the rows it is given: one from before a statement leaves nothing to ask', () => {
     const checks = [
-      { as_of_date: '2026-11-30', balance: 90, source: 'statement' },
-      { as_of_date: '2026-12-21', balance: 108.5, source: 'you' },
+      { as_of_date: '2026-09-21', balance: 90, source: 'statement' },
+      { as_of_date: '2026-10-12', balance: 240, source: 'you' },
     ]
-    const older = { id: 9, date: '2026-11-20', effect: -5 }
+    const older = { id: 9, date: '2026-09-11', effect: -5 }
     const both = account({ checks, asks: false })
     expect(waitingFigures(both, [older, ...rows])).toBeNull()
     // With the older row skipped, every check left to move is the person's own.
     expect(waitingFigures(both, rows)?.checks.map((check) => check.as_of_date)).toEqual([
-      '2026-12-21',
+      '2026-10-12',
     ])
   })
 
   it('says when the rows cancel out', () => {
     const figures = waitingFigures(account(), [
-      { id: 1, date: '2026-12-16', effect: -10 },
-      { id: 2, date: '2026-12-17', effect: 10 },
+      { id: 1, date: '2026-10-07', effect: -10 },
+      { id: 2, date: '2026-10-08', effect: 10 },
     ])
-    expect(figures).toMatchObject({ keep: 93.2, move: 93.2, same: true })
+    expect(figures).toMatchObject({ keep: 225, move: 225, same: true })
   })
 
   it('writes each check line as values', () => {
-    const line = { as_of_date: '2026-12-21', from: 108.5, to: 43.8 }
-    expect(waitingCheckLine(line, 'move', euros, '2026-12-23')).toBe(
-      '21 Dec check €108.50 → €43.80'
+    const line = { as_of_date: '2026-10-12', from: 240, to: 176 }
+    expect(waitingCheckLine(line, 'move', euros, '2026-10-14')).toBe(
+      '12 Oct check €240.00 → €176.00'
     )
-    expect(waitingCheckLine(line, 'keep', euros, '2026-12-23')).toBe('21 Dec check stays €108.50')
+    expect(waitingCheckLine(line, 'keep', euros, '2026-10-14')).toBe('12 Oct check stays €240.00')
     expect(waitingCheckLine(line, 'keep', euros, '2027-01-01')).toBe(
-      '21 Dec 2026 check stays €108.50'
+      '12 Oct 2026 check stays €240.00'
     )
   })
 
   it('takes the nearer figure for another amount', () => {
-    const figures = { keep: 93.2, move: 28.5 }
-    expect(nearerFigure(figures, 30)).toBe('move')
-    expect(nearerFigure(figures, 80)).toBe('keep')
-    expect(nearerFigure(figures, 60.85)).toBe('keep')
+    const figures = { keep: 225, move: 161 }
+    expect(nearerFigure(figures, 170)).toBe('move')
+    expect(nearerFigure(figures, 210)).toBe('keep')
+    expect(nearerFigure(figures, 193)).toBe('keep')
   })
 
   it('asks a cash account what is in it', () => {
@@ -141,7 +141,7 @@ describe('the two figures', () => {
 describe('the twin', () => {
   const coffee = (date: string) => ({
     type: 'expense',
-    account: JOINT,
+    account: EVERYDAY,
     transferAccount: null,
     currency: 'EUR',
     amount: 3.2,
@@ -155,13 +155,13 @@ describe('the twin', () => {
 
   it('finds a look-alike typed by hand, one for one, the nearest first', () => {
     const stored = [
-      { ...coffee('2026-12-10'), item: 'typed-10', sources: [], recognised: [] },
-      { ...coffee('2026-12-14'), item: 'typed-14', sources: [], recognised: [] },
+      { ...coffee('2026-10-01'), item: 'typed-10', sources: [], recognised: [] },
+      { ...coffee('2026-10-05'), item: 'typed-14', sources: [], recognised: [] },
     ]
     const found = heldRowTwins(
       [
-        { index: 0, row: coffee('2026-12-13'), description: 'Example Coffee' },
-        { index: 1, row: coffee('2026-12-12'), description: 'Example Coffee' },
+        { index: 0, row: coffee('2026-10-04'), description: 'Example Coffee' },
+        { index: 1, row: coffee('2026-10-03'), description: 'Example Coffee' },
       ],
       stored,
       'statement',
@@ -175,19 +175,19 @@ describe('the twin', () => {
 
   it('finds none further than five days, in another amount or recognised as a row here', () => {
     const stored = [
-      { ...coffee('2026-12-01'), item: 'far', sources: [], recognised: [] },
-      { ...coffee('2026-12-12'), amount: 3.21, item: 'cent', sources: [], recognised: [] },
-      { ...coffee('2026-12-12'), item: 'seen', sources: [], recognised: [coffee('2026-12-12')] },
+      { ...coffee('2026-09-22'), item: 'far', sources: [], recognised: [] },
+      { ...coffee('2026-10-03'), amount: 3.21, item: 'cent', sources: [], recognised: [] },
+      { ...coffee('2026-10-03'), item: 'seen', sources: [], recognised: [coffee('2026-10-03')] },
     ]
-    const held = [{ index: 0, row: coffee('2026-12-12'), description: 'Example Coffee' }]
+    const held = [{ index: 0, row: coffee('2026-10-03'), description: 'Example Coffee' }]
     expect(heldRowTwins(held, stored, 'statement', []).size).toBe(0)
   })
 
   it('takes a line of the same sheet the read no longer has, with a payee word in common', () => {
-    const held = [{ index: 3, row: coffee('2026-12-12'), description: 'Example Coffee' }]
-    const gone = { item: 'line', row: coffee('2026-12-11'), texts: ['Coffee, Example'] }
+    const held = [{ index: 3, row: coffee('2026-10-03'), description: 'Example Coffee' }]
+    const gone = { item: 'line', row: coffee('2026-10-02'), texts: ['Coffee, Example'] }
     expect(heldRowTwins(held, [], 'ledger', [gone]).get(3)).toBe('line')
-    const other = { item: 'line', row: coffee('2026-12-11'), texts: ['Bakery'] }
+    const other = { item: 'line', row: coffee('2026-10-02'), texts: ['Bakery'] }
     expect(heldRowTwins(held, [], 'ledger', [other]).size).toBe(0)
   })
 
@@ -195,32 +195,32 @@ describe('the twin', () => {
     const stored: WaitingStoredRow[] = [
       {
         id: 70,
-        date: '2026-12-11',
+        date: '2026-10-02',
         description: 'Example Coffee',
         amount: 3.2,
         currency: 'EUR',
         type: 'expense',
-        account_id: JOINT,
+        account_id: EVERYDAY,
         transfer_account_id: null,
       },
       {
         id: 71,
-        date: '2026-12-12',
+        date: '2026-10-03',
         description: 'Kiosk',
         amount: 3.2,
         currency: 'EUR',
         type: 'expense',
-        account_id: JOINT,
+        account_id: EVERYDAY,
         transfer_account_id: null,
       },
     ]
     const item = {
       id: 9,
-      date: '2026-12-12',
+      date: '2026-10-03',
       description: 'EXAMPLE COFFEE 0042',
       amount: 3.2,
       currency: 'EUR',
-      from_account_id: JOINT,
+      from_account_id: EVERYDAY,
       to_account_id: null,
     }
     expect(fallbackTwins([item], stored).get(9)?.id).toBe(70)
@@ -231,10 +231,10 @@ describe('the twin', () => {
 describe('the list says what the question needs', () => {
   const detail = (over: Partial<CheckedPeriodDetail> = {}): string =>
     JSON.stringify({
-      checks: [{ account_id: JOINT, as_of_date: '2026-12-21' }],
-      row: { amount: '-17.90' },
+      checks: [{ account_id: EVERYDAY, as_of_date: '2026-10-12' }],
+      row: { amount: '-12.40' },
       reading: { defaultCurrency: 'EUR' },
-      amount_local: 17.9,
+      amount_local: 12.4,
       twin: null,
       ...over,
     })
@@ -249,46 +249,47 @@ describe('the list says what the question needs', () => {
       second_transaction_id: null,
       second_source_id: null,
       pair_key: `checked:${100 + id}`,
-      proposed_from_account_id: JOINT,
+      proposed_from_account_id: EVERYDAY,
       proposed_to_account_id: null,
-      proposed_amount: 17.9,
+      proposed_amount: 12.4,
       proposed_currency: 'EUR',
-      proposed_date: '2026-12-16',
+      proposed_date: '2026-10-07',
       proposed_transfer_date: null,
       proposed_description: 'Market',
       reason: '',
       detail: detail(),
-      created_at: '2026-12-22T08:00:00Z',
+      created_at: '2026-10-13T08:00:00Z',
       ...over,
     }) as TransferReviewRow
   const ledger = (over: Partial<WaitingLedger> = {}): WaitingLedger => ({
     accounts: [
-      { id: JOINT, name: 'Example joint', type: 'checking', balance: 93.2, currency: 'EUR' },
+      { id: EVERYDAY, name: 'Example everyday', type: 'checking', balance: 225, currency: 'EUR' },
       { id: JAR, name: 'Jar', type: 'savings', balance: 10, currency: 'EUR' },
     ],
     anchors: [
-      { id: 1, account_id: JOINT, as_of_date: '2026-11-01', balance: 0, source: 'migrated' },
-      { id: 2, account_id: JOINT, as_of_date: '2026-12-01', balance: 140, source: 'you' },
-      { id: 3, account_id: JOINT, as_of_date: '2026-12-21', balance: 108.5, source: 'you' },
+      { id: 1, account_id: EVERYDAY, as_of_date: '2026-08-23', balance: 0, source: 'migrated' },
+      { id: 2, account_id: EVERYDAY, as_of_date: '2026-09-22', balance: 260, source: 'you' },
+      { id: 3, account_id: EVERYDAY, as_of_date: '2026-10-12', balance: 240, source: 'you' },
     ],
     transactions: [],
     ...over,
   })
-  const name = (id: number | null) => (id === JOINT ? 'Example joint' : id === JAR ? 'Jar' : null)
+  const name = (id: number | null) =>
+    id === EVERYDAY ? 'Example everyday' : id === JAR ? 'Jar' : null
 
   it('gives each account its balance, its checks from the earliest row, and asks', () => {
     const list = checkedPeriodList([review(1)], name, ledger())
     expect(list.accounts).toEqual([
       {
-        account_id: JOINT,
-        account: 'Example joint',
+        account_id: EVERYDAY,
+        account: 'Example everyday',
         type: 'checking',
-        balance: 93.2,
-        checks: [{ as_of_date: '2026-12-21', balance: 108.5, source: 'you' }],
+        balance: 225,
+        checks: [{ as_of_date: '2026-10-12', balance: 240, source: 'you' }],
         asks: true,
       },
     ])
-    expect(list.items[0]).toMatchObject({ effect: -17.9, twin: null })
+    expect(list.items[0]).toMatchObject({ effect: -12.4, twin: null })
   })
 
   it("asks nothing when a check on or after the rows is a statement's", () => {
@@ -300,7 +301,7 @@ describe('the list says what the question needs', () => {
   it('counts an income up, and knows no value in another currency without Amount (local)', () => {
     const list = checkedPeriodList(
       [
-        review(1, { proposed_from_account_id: null, proposed_to_account_id: JOINT }),
+        review(1, { proposed_from_account_id: null, proposed_to_account_id: EVERYDAY }),
         review(2, {
           proposed_currency: 'USD',
           proposed_amount: 20,
@@ -315,7 +316,7 @@ describe('the list says what the question needs', () => {
       name,
       ledger()
     )
-    expect(list.items.map((item) => item.effect)).toEqual([17.9, null, -18.4])
+    expect(list.items.map((item) => item.effect)).toEqual([12.4, null, -18.4])
   })
 
   it('leaves out a move between two accounts that both wait', () => {
@@ -325,8 +326,8 @@ describe('the list says what the question needs', () => {
           proposed_to_account_id: JAR,
           detail: detail({
             checks: [
-              { account_id: JOINT, as_of_date: '2026-12-21' },
-              { account_id: JAR, as_of_date: '2026-12-21' },
+              { account_id: EVERYDAY, as_of_date: '2026-10-12' },
+              { account_id: JAR, as_of_date: '2026-10-12' },
             ],
           }),
         }),
@@ -340,19 +341,19 @@ describe('the list says what the question needs', () => {
   it('shows a twin only while it is there with the row’s amount', () => {
     const twin: WaitingStoredRow = {
       id: 70,
-      date: '2026-12-15',
+      date: '2026-10-06',
       description: 'Market',
-      amount: 17.9,
+      amount: 12.4,
       currency: 'EUR',
       type: 'expense',
-      account_id: JOINT,
+      account_id: EVERYDAY,
       transfer_account_id: null,
     }
     const items = [review(1, { detail: detail({ twin: 70 }) })]
     expect(checkedPeriodList(items, name, ledger({ transactions: [twin] })).items[0]?.twin).toEqual(
-      { transaction_id: 70, date: '2026-12-15', description: 'Market' }
+      { transaction_id: 70, date: '2026-10-06', description: 'Market' }
     )
-    const changed = { ...twin, amount: 18.9 }
+    const changed = { ...twin, amount: 13.4 }
     expect(
       checkedPeriodList(items, name, ledger({ transactions: [changed] })).items[0]?.twin
     ).toBeNull()
@@ -361,27 +362,27 @@ describe('the list says what the question needs', () => {
 
   it('reads what to load: the twins, and the days near rows that kept none', () => {
     const older = review(2, {
-      proposed_date: '2026-12-01',
-      detail: JSON.stringify({ checks: [{ account_id: JOINT, as_of_date: '2026-12-21' }] }),
+      proposed_date: '2026-09-22',
+      detail: JSON.stringify({ checks: [{ account_id: EVERYDAY, as_of_date: '2026-10-12' }] }),
     })
     expect(waitingReads([review(1, { detail: detail({ twin: 70 }) }), older])).toEqual({
       twinIds: [70],
-      accountIds: [JOINT],
-      near: { from: '2026-11-26', to: '2026-12-06', accountIds: [JOINT] },
+      accountIds: [EVERYDAY],
+      near: { from: '2026-09-17', to: '2026-09-27', accountIds: [EVERYDAY] },
     })
   })
 })
 
 describe('the detail keeps the twin and the base value', () => {
   it('reads them, and an item held by 6.0.x has neither', () => {
-    const read = readCheckedPeriodDetail(JSON.stringify({ amount_local: 17.9, twin: 70 }))
-    expect(read).toMatchObject({ amount_local: 17.9, twin: 70 })
+    const read = readCheckedPeriodDetail(JSON.stringify({ amount_local: 12.4, twin: 70 }))
+    expect(read).toMatchObject({ amount_local: 12.4, twin: 70 })
     const older = readCheckedPeriodDetail(JSON.stringify({ checks: [] }))
     expect('twin' in older || 'amount_local' in older).toBe(false)
   })
 
   it('moves the twin to the restored transaction, or drops it', () => {
-    const raw = JSON.stringify({ checks: [{ account_id: 1, as_of_date: '2026-12-21' }], twin: 70 })
+    const raw = JSON.stringify({ checks: [{ account_id: 1, as_of_date: '2026-10-12' }], twin: 70 })
     const moved = JSON.parse(remapCheckedPeriodDetail(raw, new Map([[1, 8]]), new Map([[70, 700]])))
     expect(moved).toMatchObject({ twin: 700, checks: [{ account_id: 8 }] })
     const dropped = JSON.parse(remapCheckedPeriodDetail(raw, null, new Map()))
