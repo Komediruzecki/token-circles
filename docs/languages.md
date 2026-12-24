@@ -36,8 +36,9 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   the language; `error.message` is the sentence as it was then, for the logs. Ask an error what it is by
   its class, its status or its `code`, never by its words: a missing connection is an `OfflineError`.
 - **What a component keeps to show later** is what reads the text, or which one it is, never the text:
-  `setProblem(() => () => ENTRIES.notSaved)`, `setNote('blocked')` with `CODE_ENTRY[note()]`. Only a notice
-  in the corner (`addToast`) keeps its words: it is gone within a minute.
+  `setProblem(() => () => ENTRIES.notSaved)`, `setNote('blocked')` with `CODE_ENTRY[note()]`. Two keep their
+  words: a notice in the corner (`addToast`), which is gone within a minute, and an open question
+  (`showConfirm`), which nobody can leave for the language in Settings before it is answered.
 - **A sentence with a button, a link or a bold word in it** is one text too, with a place for the element
   ([core/richText.ts](../frontend/src/core/richText.ts)):
 

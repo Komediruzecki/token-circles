@@ -155,7 +155,9 @@ describe('local-first start-up, blocked, then upgrading', () => {
       { timeout: 60_000 }
     )
     const seen = during as unknown as { text: string; reload: boolean }
-    expect(seen.text).toContain('Updating the data on this device for the new version.')
+    expect(seen.text).toContain(
+      'Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself.'
+    )
     expect(seen.reload, 'a Reload while it upgrades starts the upgrade over').toBe(false)
 
     // And then it carries on by itself.

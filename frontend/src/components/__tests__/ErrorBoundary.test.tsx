@@ -8,6 +8,7 @@
  * `reloadToLatest`, because a plain reload would be re-served the same dead build by the
  * service worker's precache.
  */
+import { openDB } from 'idb'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JSX } from 'solid-js'
@@ -347,6 +348,29 @@ describe('every button does something you can see', () => {
 
     expect(navigate).not.toHaveBeenCalled()
     expect(button('Waiting for a connection…')).toBeDefined()
+  })
+
+  it.each([
+    ['Clear cache & reload', { storage: true, database: true }],
+    ['Clear Local Storage & Reload', { storage: false, database: true }],
+    ['Clear IndexedDB & Reload', { storage: true, database: false }],
+  ])('erases what it names and nothing else: %s', async (label, left) => {
+    localStorage.setItem('k', 'v')
+    ;(await openDB('kept', 1)).close()
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+    await settle()
+
+    button(label)!.click()
+    await vi.waitFor(() => {
+      expect(navigate).toHaveBeenCalledTimes(1)
+    })
+    await settle()
+    const databases = await window.indexedDB.databases()
+    expect({
+      storage: localStorage.getItem('k') === 'v',
+      database: databases.some(({ name }) => name === 'kept'),
+    }).toEqual(left)
   })
 
   it('erases local storage and then navigates fresh, rather than reload', async () => {
