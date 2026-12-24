@@ -156,4 +156,19 @@ describe('the Paste code button', () => {
     expect(second.host.textContent).toContain('Paste was blocked')
     expect(document.activeElement).toBe(second.input())
   })
+
+  it('takes the line away once a code is pasted', async () => {
+    const readText = vi.fn(() => Promise.resolve('lunch at noon'))
+    vi.stubGlobal('navigator', { clipboard: { readText } })
+    const { host: root, value } = mountField()
+    button(root)!.click()
+    await flush()
+    expect(root.textContent).toContain('No code on the clipboard')
+
+    readText.mockResolvedValue('123 456')
+    button(root)!.click()
+    await flush()
+    expect(value()).toBe('123456')
+    expect(root.textContent).not.toContain('No code on the clipboard')
+  })
 })
