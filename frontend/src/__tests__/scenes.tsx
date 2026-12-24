@@ -27,8 +27,20 @@ export const files: Blob[] = []
 /** The language the page changes to once a card is drawn, null to stay in the one it opened in. */
 let turnsTo: 'en-XA' | null = null
 
+/** The real one, also in a scene that holds time. */
+const soon = setTimeout
+
 export const settle = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 0))
+  for (let i = 0; i < 6; i++) await new Promise((done) => soon(done, 0))
+}
+
+/** From here on, time passes only as `later` lets it. */
+export const holdTime = () => vi.useFakeTimers({ toFake: [...TIMERS, 'Date'], now: Date.now() })
+const TIMERS = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] as const
+
+export async function later(ms: number) {
+  await vi.advanceTimersByTimeAsync(ms)
+  await settle()
 }
 
 /** Draws a card, with the dialog that asks its questions. */
