@@ -23,6 +23,11 @@ All notable changes to Token Circles are documented here. The format is based on
   where `describeFailure` compared a sentence, and the crash details and the log call it that. One wording
   changed: a wait of one second says "1 second", where a page, a card and the boot screen's line for a
   screen reader said "1 seconds".
+- **The sign-in screen knows what happened, not its sentence.** It offers the confirm link again while
+  its form says that the sign-in was refused (`refused()`, `components/signInForm.ts`), where it compared
+  two texts, and a link that did nothing is `'expired'` or `'gone'` (`core/emailVerification.ts`).
+- **A form asks its check for a marked field's words again** each time they are shown
+  (`components/form/createForm.ts`), so they follow the language. A server's words stay as they came.
 - **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
   (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
 - **A plan's card names the tier below from the list the API sends**, not from a table of its own.
