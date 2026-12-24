@@ -23,6 +23,8 @@
  * while the work runs: what a person could enter behind it would be about data that is gone.
  */
 import { createRoot, createSignal } from 'solid-js'
+import { CONFIRM } from './confirm.messages'
+import { WORDS } from './words.messages'
 
 /** What the running work is doing right now, for the dialog to display. */
 export interface ConfirmProgress {
@@ -132,8 +134,8 @@ function ask(
       id,
       title: options?.title ?? null,
       message,
-      confirmText: options?.confirmText ?? 'Confirm',
-      cancelText: options?.cancelText ?? 'Cancel',
+      confirmText: options?.confirmText ?? CONFIRM.confirm,
+      cancelText: options?.cancelText ?? WORDS.cancel,
       alternativeText: options?.alternativeText ?? null,
       danger: options?.danger ?? false,
       work: options?.onConfirm ?? null,
@@ -197,7 +199,7 @@ export async function acceptConfirm(id: number): Promise<void> {
       busy: false,
       stalled: false,
       progress: null,
-      error: message ?? 'Something went wrong. Please try again.',
+      error: message ?? CONFIRM.wentWrong,
     })
   } finally {
     clearTimeout(stallTimer)

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, Show } from 'solid-js'
+import { CONFIRM } from '../core/confirm.messages'
 import {
   acceptConfirm,
   chooseAlternative,
@@ -6,6 +7,7 @@ import {
   resolveConfirm,
 } from '../core/confirmStore'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ConfirmDialog.module.css'
 import { OrbitSpinner } from './OrbitSpinner'
@@ -31,7 +33,7 @@ export default function ConfirmDialog() {
           if (!p || p.done === undefined || p.total === undefined || p.total <= 0) return null
           return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 100)))
         }
-        const busyLabel = () => progress()?.label ?? 'Working…'
+        const busyLabel = () => progress()?.label ?? CONFIRM.working
         const lines = () => {
           const message = req().message
           return typeof message === 'string' ? [message] : message
@@ -113,9 +115,7 @@ export default function ConfirmDialog() {
                   </Show>
                   <Show when={req().stalled}>
                     <p class={styles.progressLabel} data-test-id="confirm-stalled">
-                      {mayLeave()
-                        ? 'This is taking longer than usual. You can close this: the action may still finish on its own.'
-                        : 'This can take a few minutes. Keep this page open.'}
+                      {mayLeave() ? CONFIRM.mayClose : CONFIRM.keepOpen}
                     </p>
                   </Show>
                 </div>
@@ -136,7 +136,7 @@ export default function ConfirmDialog() {
                     resolveConfirm(req().id, false)
                   }}
                 >
-                  {req().error || mayLeave() ? 'Close' : req().cancelText}
+                  {req().error || mayLeave() ? WORDS.close : req().cancelText}
                 </button>
                 <Show when={req().alternativeText}>
                   {(text) => (
@@ -163,7 +163,7 @@ export default function ConfirmDialog() {
                     void acceptConfirm(req().id)
                   }}
                 >
-                  {req().busy ? 'Working…' : req().error ? 'Try again' : req().confirmText}
+                  {req().busy ? CONFIRM.working : req().error ? WORDS.tryAgain : req().confirmText}
                 </button>
               </div>
             </div>
