@@ -20,17 +20,17 @@ import { activeProfileId } from '../core/apiProfileScope'
 import { getProfileVersion } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { API_ACCESS } from './apiAccess.messages'
 import styles from './ApiAccess.module.css'
 
 /** The scopes the worker accepts; `VALID_SCOPES` in worker/src/routes/api-tokens.ts. */
-const SCOPES = [
-  { id: 'read', label: 'Read', hint: 'Transactions, budgets, reference data, snapshots' },
-  { id: 'write', label: 'Write', hint: 'Add transactions, categorize, tag rules, budgets' },
-  { id: 'import', label: 'Import', hint: 'Upload statements and undo import batches' },
-] as const
 
-type ScopeId = (typeof SCOPES)[number]['id']
+const SCOPES = ['read', 'write', 'import'] as const
+
+type ScopeId = (typeof SCOPES)[number]
+const isScope = (scope: string): scope is ScopeId => (SCOPES as readonly string[]).includes(scope)
 
 interface ApiToken {
   id: string
@@ -49,10 +49,6 @@ interface Profile {
   name: string
 }
 
-/** A token made whose answer, and so its one-time secret, never arrived whole. */
-const TOKEN_SECRET_LOST =
-  "The token was made, but Token Circles didn't send its secret back, so it can't be shown. Delete it in the list below and make another."
-
 interface MintedToken {
   id: string
   secret: string
@@ -68,9 +64,9 @@ function shortDate(value: string | null): string {
 function ListLoadFailed(props: { onRetry: () => void }) {
   return (
     <p class={styles.empty} data-test-id="api-token-list-error">
-      Could not load your tokens.{' '}
+      {API_ACCESS.notLoaded}{' '}
       <button type="button" class={styles.copyBtn} onClick={props.onRetry}>
-        Try again
+        {WORDS.tryAgain}
       </button>
     </p>
   )
@@ -98,14 +94,16 @@ export default function ApiAccess() {
 
   /** Whose data a token acts on. Its profile may be deleted: its calls are refused then. */
   const profileName = (id: number | null): string => {
-    if (id === null) return 'First profile'
+    if (id === null) return API_ACCESS.firstProfile
     const name = profiles().find((p) => p.id === id)?.name
-    return name ?? (profiles().length > 0 ? 'Its profile was deleted' : `Profile ${id}`)
+    return (
+      name ?? (profiles().length > 0 ? API_ACCESS.profileDeleted : API_ACCESS.profileNumber({ id }))
+    )
   }
 
   async function loadTokens(): Promise<void> {
     const res = await apiFetch('/api/account/api-tokens', { credentials: 'include' })
-    if (!res.ok) throw new Error('Could not load tokens')
+    if (!res.ok) throw new Error(String(res.status))
     const body = (await res.json()) as { tokens: ApiToken[] }
     setTokens(body.tokens ?? [])
   }
@@ -120,7 +118,7 @@ export default function ApiAccess() {
     const res = await apiFetch('/api/profiles', { credentials: 'include' })
     // A non-ok response is not a thrown error: without this the pin would silently fall back
     // to "no default", and the token would act on whichever profile sorts first.
-    if (!res.ok) throw new Error('Could not load profiles')
+    if (!res.ok) throw new Error(String(res.status))
     const rows = (await res.json()) as Profile[]
     setProfiles(rows)
     seedProfilePin(rows)
@@ -173,14 +171,14 @@ export default function ApiAccess() {
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string }
-        toast(body.error ?? 'Could not create the token', 'error')
+        toast(body.error ?? API_ACCESS.notCreated, 'error')
         return
       }
       // Made: a body that broke on the way is no failure, which would invite a second token. But
       // its one-time secret is in that body, so without it there is nothing to show.
       const minted = (await res.json().catch(() => null)) as MintedToken | null
       if (minted === null || typeof minted.secret !== 'string') {
-        toast(TOKEN_SECRET_LOST, 'warning')
+        toast(API_ACCESS.secretLost, 'warning')
       } else {
         setMinted(minted)
         setCopied(false)
@@ -188,7 +186,7 @@ export default function ApiAccess() {
       setName('')
       setScopes(['read'])
     } catch (error) {
-      if (!isCancelled(error)) toast('Could not create the token', 'error')
+      if (!isCancelled(error)) toast(API_ACCESS.notCreated, 'error')
       return
     } finally {
       setCreating(false)
@@ -201,10 +199,10 @@ export default function ApiAccess() {
 
   async function revokeToken(token: ApiToken): Promise<void> {
     // Named, not just confirmed: the rows differ only by an eight-character hint.
-    const ok = await showConfirm(
-      `Revoke "${token.name}"? Anything still using this token stops working immediately.`,
-      { confirmText: 'Revoke', danger: true }
-    )
+    const ok = await showConfirm(API_ACCESS.revokeSure({ name: token.name }), {
+      confirmText: API_ACCESS.revoke,
+      danger: true,
+    })
     if (!ok) return
     try {
       const res = await apiFetch(`/api/account/api-tokens/${token.id}`, {
@@ -212,16 +210,16 @@ export default function ApiAccess() {
         credentials: 'include',
       })
       if (!res.ok) {
-        toast('Could not revoke the token', 'error')
+        toast(API_ACCESS.notRevoked, 'error')
         return
       }
     } catch {
-      toast('Could not revoke the token', 'error')
+      toast(API_ACCESS.notRevoked, 'error')
       return
     }
     // Revoked. As with create, a failed refresh afterwards must not read as a failed revoke —
     // that sends the user retrying against a token that is already dead.
-    toast(`"${token.name}" revoked`, 'success')
+    toast(API_ACCESS.tokenRevoked({ name: token.name }), 'success')
     await loadTokens().catch(() => setLoadFailed(true))
   }
 
@@ -238,7 +236,7 @@ export default function ApiAccess() {
     } catch {
       // Clipboard is unavailable over plain HTTP and when permission is refused. The secret is
       // on screen and selectable, so say so rather than implying the token failed to create.
-      toast("Couldn't copy. Select the token and copy it by hand.", 'error')
+      toast(API_ACCESS.notCopied, 'error')
     }
   }
 
@@ -248,14 +246,14 @@ export default function ApiAccess() {
       <div class={styles.createForm} data-test-id="api-token-create">
         <div class={styles.field}>
           <label class={styles.label} for="api-token-name">
-            Token name
+            {API_ACCESS.name}
           </label>
           <input
             ref={nameField}
             id="api-token-name"
             class={styles.input}
             type="text"
-            placeholder="e.g. Claude on my laptop"
+            placeholder={API_ACCESS.nameExample}
             maxlength="100"
             value={name()}
             onInput={(e) => {
@@ -265,20 +263,20 @@ export default function ApiAccess() {
         </div>
 
         <div class={styles.field}>
-          <span class={styles.label}>Scopes</span>
+          <span class={styles.label}>{API_ACCESS.scopes}</span>
           <For each={SCOPES}>
             {(scope) => (
               <label class={styles.scope}>
                 <input
                   type="checkbox"
-                  checked={scopes().includes(scope.id)}
+                  checked={scopes().includes(scope)}
                   onChange={() => {
-                    toggleScope(scope.id)
+                    toggleScope(scope)
                   }}
                 />
                 <span>
-                  <strong>{scope.label}</strong>
-                  <span class={styles.hint}>{scope.hint}</span>
+                  <strong>{API_ACCESS.scope(scope)}</strong>
+                  <span class={styles.hint}>{API_ACCESS.scopeMeans(scope)}</span>
                 </span>
               </label>
             )}
@@ -289,11 +287,11 @@ export default function ApiAccess() {
           {/* The label and its tip on one line: a button inside the label would join its name. */}
           <div style={{ display: 'flex', 'align-items': 'center' }}>
             <label class={styles.label} for="api-token-profile">
-              Default profile
+              {API_ACCESS.defaultProfile}
             </label>
             <InfoTip
-              text="Which profile a request acts on when it does not name one. Worth setting if you have more than one, so a client cannot write into the wrong ledger."
-              label="About Default profile"
+              text={API_ACCESS.defaultProfileInfo}
+              label={API_ACCESS.aboutDefaultProfile}
               testId="api-token-profile-info"
             />
           </div>
@@ -305,7 +303,7 @@ export default function ApiAccess() {
               setProfileId(e.currentTarget.value === '' ? null : Number(e.currentTarget.value))
             }}
           >
-            <option value="">No default: use the first profile</option>
+            <option value="">{API_ACCESS.noDefault}</option>
             <For each={profiles()}>
               {(profile) => (
                 <option value={String(profile.id)} selected={profile.id === profileId()}>
@@ -324,18 +322,18 @@ export default function ApiAccess() {
             void createToken()
           }}
         >
-          {creating() ? 'Creating…' : 'Create token'}
+          {creating() ? API_ACCESS.creating : API_ACCESS.create}
         </button>
       </div>
 
-      <Show when={!loading()} fallback={<p class={styles.empty}>Loading…</p>}>
+      <Show when={!loading()} fallback={<p class={styles.empty}>{API_ACCESS.loading}</p>}>
         <Show
           when={tokens().length > 0}
           fallback={
             // "No tokens yet." to someone who came here to revoke a leaked token would be a
             // lie with consequences, so a failed load says so and offers a retry instead.
             <Show when={!loadFailed()} fallback={<ListLoadFailed onRetry={() => void refresh()} />}>
-              <p class={styles.empty}>No tokens yet.</p>
+              <p class={styles.empty}>{API_ACCESS.none}</p>
             </Show>
           }
         >
@@ -347,24 +345,28 @@ export default function ApiAccess() {
                     <span class={styles.rowName}>{token.name}</span>
                     <code class={styles.hintCode}>tc_pat_{token.hint}…</code>
                     <Show when={token.revoked_at}>
-                      <span class={styles.badgeRevoked}>Revoked</span>
+                      <span class={styles.badgeRevoked}>{API_ACCESS.revoked}</span>
                     </Show>
                   </div>
                   <div class={styles.rowScopes}>
                     <For each={token.scopes}>
-                      {(scope) => <span class={styles.badge}>{scope}</span>}
+                      {(scope) => (
+                        <span class={styles.badge}>
+                          {isScope(scope) ? API_ACCESS.scopeOnToken(scope) : scope}
+                        </span>
+                      )}
                     </For>
                     <span class={styles.rowMeta}>{profileName(token.default_profile_id)}</span>
                   </div>
                   <div class={styles.rowMeta}>
-                    Created {shortDate(token.created_at)}
+                    {API_ACCESS.created({ date: shortDate(token.created_at) })}
                     {' · '}
                     {token.last_used_at ? (
-                      `Last used ${shortDate(token.last_used_at)}`
+                      API_ACCESS.lastUsed({ date: shortDate(token.last_used_at) })
                     ) : (
                       // Worth calling out: a token that never reported use is usually one that
                       // was pasted somewhere it never worked.
-                      <span class={styles.neverUsed}>Never used</span>
+                      <span class={styles.neverUsed}>{API_ACCESS.neverUsed}</span>
                     )}
                   </div>
                   <Show when={!token.revoked_at}>
@@ -375,7 +377,7 @@ export default function ApiAccess() {
                         void revokeToken(token)
                       }}
                     >
-                      Revoke
+                      {API_ACCESS.revoke}
                     </button>
                   </Show>
                 </li>
@@ -407,12 +409,9 @@ export default function ApiAccess() {
                 aria-labelledby="api-token-reveal-title"
               >
                 <h3 class={styles.dialogTitle} id="api-token-reveal-title">
-                  Copy your token now
+                  {API_ACCESS.copyNow}
                 </h3>
-                <p class={styles.dialogBody}>
-                  This is the only time it can be shown. We store only a hash of it, so if you lose
-                  it you will need to revoke this token and create another.
-                </p>
+                <p class={styles.dialogBody}>{API_ACCESS.shownOnce}</p>
                 <code class={styles.secret}>{token().secret}</code>
                 <button
                   type="button"
@@ -421,10 +420,10 @@ export default function ApiAccess() {
                     void copySecret()
                   }}
                 >
-                  {copied() ? 'Copied' : 'Copy token'}
+                  {copied() ? API_ACCESS.copied : API_ACCESS.copyToken}
                 </button>
 
-                <p class={styles.dialogBody}>Point an MCP client at:</p>
+                <p class={styles.dialogBody}>{API_ACCESS.pointClientAt}</p>
                 <code class={styles.config}>
                   {mcpUrl()}
                   {'\n'}Authorization: Bearer {token().secret}
@@ -439,7 +438,7 @@ export default function ApiAccess() {
                     setMinted(null)
                   }}
                 >
-                  I&rsquo;ve saved it
+                  {API_ACCESS.savedIt}
                 </button>
               </div>
             </div>
