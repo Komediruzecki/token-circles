@@ -121,6 +121,7 @@ function proposal(extra: Partial<LoanHistoryProposal> = {}): LoanHistoryProposal
     loan_id: LOAN.id,
     today: '2026-12-22',
     due,
+    next: { due_date: '2027-01-05', expected: 812.35 },
     linked: [],
     found: [],
     questions: [],

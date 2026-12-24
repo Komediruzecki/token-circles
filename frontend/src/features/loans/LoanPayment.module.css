@@ -53,6 +53,11 @@
   text-align: left;
 }
 
+/* The dialog's title takes focus as its step changes; it is no control, so it draws no ring. */
+.title:focus {
+  outline: none;
+}
+
 .choices {
   list-style: none;
   margin: 0;

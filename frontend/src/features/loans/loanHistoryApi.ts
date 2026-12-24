@@ -95,7 +95,8 @@ export interface LoanHistory {
   reload: () => void
 }
 
-function isProposal(value: unknown): value is LoanHistoryProposal {
+/** Whether an answer is a history: an older server, without the route, answers something else. */
+export function isProposal(value: unknown): value is LoanHistoryProposal {
   const p = value as Partial<LoanHistoryProposal> | null
   return (
     typeof p === 'object' &&

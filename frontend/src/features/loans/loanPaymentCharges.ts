@@ -3,6 +3,7 @@
  * from the binding (loanPaymentBinding.ts), which the button loads on demand, so the pages that
  * offer the action carry only this.
  */
+import { KUNA_PER_EURO } from '../../../../shared/loanHistory/types'
 
 /** A charge the bank took for the loan, as the binding reads it. */
 export interface PaymentCharge {
@@ -10,6 +11,8 @@ export interface PaymentCharge {
   date: string
   /** What it took, a positive amount. */
   amount: number
+  /** What it counts toward the loan, where that is not `amount`: a kuna charge in euros. */
+  counts?: number
   profile_id: number
   account_id?: number | null
   category_id?: number | null
@@ -33,6 +36,7 @@ export function chargeOfTransaction(tx: {
   date: string
   amount: number
   amount_local?: number | null
+  currency?: string | null
   profile_id: number
   account_id?: number | null
   category_id?: number | null
@@ -45,6 +49,9 @@ export function chargeOfTransaction(tx: {
     id: tx.id,
     date: tx.date.slice(0, 10),
     amount: Math.abs(tx.amount_local ?? tx.amount),
+    ...(tx.currency?.toUpperCase() === 'HRK'
+      ? { counts: Math.round((Math.abs(tx.amount) / KUNA_PER_EURO) * 100) / 100 }
+      : {}),
     profile_id: tx.profile_id,
     account_id: tx.account_id ?? null,
     category_id: tx.category_id ?? null,

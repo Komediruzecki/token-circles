@@ -253,8 +253,13 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [added, setAdded] = createSignal<Set<string>>(new Set())
   /** The profile the last scan read, where its adds go. */
   const [scannedProfile, setScannedProfile] = createSignal(activeProfileId())
-  /** The rows linked to the bill they looked like, since the last scan, by row key. */
-  const [linkedTo, setLinkedTo] = createSignal<Record<string, BillRef>>({})
+  /**
+   * The rows linked since the last scan, by row key: to the bill they looked like, or to a loan,
+   * whose charges are on its bill or, with no bill id, on the loan itself.
+   */
+  const [linkedTo, setLinkedTo] = createSignal<Record<string, { id: number | null; name: string }>>(
+    {}
+  )
   /** The rows whose link is on its way. */
   const [linking, setLinking] = createSignal<ReadonlySet<string>>(new Set())
   /** Why a row's link failed, by row key. */
@@ -839,7 +844,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     const correctable = () => {
       const by = trackedAs()
       if (!by || (d.nameTrackedBy?.length ?? 0) > 0 || d.key in linkedTo()) return undefined
-      return d.trackedHow !== undefined ? by : undefined
+      return d.trackedHow !== undefined ? d.trackedBy : undefined
     }
     /** The other bills the row could be, while "Link to a bill" shows them. */
     const pickable = () =>
@@ -1075,10 +1080,15 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
               testId="sub-scan-loan-payment"
               pick={() => loanSourceOf(d)}
               onBound={(loan, result) => {
+                // Payments that all have to be asked about are linked from their own details.
+                if (result.linked === 0 && (result.unclear ?? 0) + (result.taken ?? 0) > 0) return
                 setLinkedTo((prev) => ({
                   ...prev,
                   [d.key]: { id: result.billId, name: loan.name },
                 }))
+              }}
+              onUnbound={() => {
+                setLinkedTo(({ [d.key]: _undone, ...rest }) => rest)
               }}
             />
           </div>

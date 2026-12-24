@@ -8,13 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BILL_PAYMENT_MESSAGES } from '../../../../../shared/billPayments'
 import { apiGet, apiPost, apiPut } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
-import {
-  bindLoanPayment,
-  bulkCharges,
-  chargesSource,
-  convertBill,
-  unbindBill,
-} from '../loanPaymentBinding'
+import { bindLoanPayment, bulkCharges, convertBill, unbindBill } from '../loanPaymentBinding'
+import { chargesSource } from '../loanPaymentLater'
 import type { BindableBill, PaymentCharge } from '../loanPaymentBinding'
 
 vi.mock('../../../core/api', async (importOriginal) => {
@@ -103,7 +98,14 @@ describe('binding a payment to a loan', () => {
       others: [charge({ id: 39, date: '2026-10-09' }), charge({ id: 40, date: '2026-11-10' })],
     })
 
-    expect(result).toEqual({ billId: 90, linked: 3, leftOut: 0, toCheck: 0, early: 0 })
+    expect(result).toEqual({
+      billId: 90,
+      linked: 3,
+      leftOut: 0,
+      toCheck: 0,
+      early: 0,
+      done: [39, 40, 41],
+    })
     expect(writes()).toEqual([
       {
         method: 'POST',
@@ -567,7 +569,15 @@ describe('what a binding says it did', () => {
       charge: charge(),
       others: [charge({ id: 39, date: '2026-10-10' }), charge({ id: 40, date: '2026-11-10' })],
     })
-    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 2, toCheck: 0, early: 0 })
+    expect(result).toEqual({
+      billId: 70,
+      linked: 1,
+      leftOut: 2,
+      toCheck: 0,
+      early: 0,
+      done: [41],
+      left: [40],
+    })
   })
 })
 
@@ -649,6 +659,13 @@ describe('a charge for a date whose period has not begun', () => {
       charge: charge({ id: 42, date: '2027-01-02' }),
       others: [charge({ id: 41, date: '2026-12-10' })],
     })
-    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 1, toCheck: 0, early: 1 })
+    expect(result).toEqual({
+      billId: 70,
+      linked: 1,
+      leftOut: 1,
+      toCheck: 0,
+      early: 1,
+      done: [41],
+    })
   })
 })

@@ -67,6 +67,13 @@ import { areManyPayees, payeeWordStats, sampleAcross } from '../payeeWords';
 import { bankTextOf, learnIdentity, marksOf } from './identity';
 import { mayBeTheLoans } from './leftOver';
 import { partsByMonth } from './pairing';
+import {
+  INSTALLMENT_LEAST,
+  INSTALLMENT_MOST,
+  KUNA_PER_EURO,
+  LATE_DAYS,
+  PAYEE_WINDOW_DAYS,
+} from './types';
 import type { InsurancePolicy, LoanCostFee } from '../loanCosts';
 import type { LoanInput } from '../loanSchedule';
 import type { Identity } from './identity';
@@ -84,18 +91,12 @@ import type {
   QuestionKind,
 } from './types';
 
-/** Kuna to the euro, the fixed conversion rate of 1 January 2023. */
-export const KUNA_PER_EURO = 7.5345;
 /** The first day of the euro in Croatia: a kuna charge before it is read at KUNA_PER_EURO. */
 export const EURO_DAY = '2023-01-01';
-/** How far from a due date a charge of the loan's payee can pay it. */
-export const PAYEE_WINDOW_DAYS = 15;
 /** How far from a due date a charge of another payee can fit the plan. */
 export const SCHEDULE_WINDOW_DAYS = 10;
 /** Months a text or a category's parts must fit the plan in before they are trusted further. */
 export const RUN_LENGTH = 3;
-/** How late a payment of the loan's payee can be for an open due date before it. */
-export const LATE_DAYS = 62;
 /**
  * How far the category's parts of one installment, or a payment in words many payees share, can be
  * from the plan: a sheet a little under.
@@ -529,6 +530,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
 
   // ── The installments due so far ──
   const planDue = rows.filter((row) => row.date <= today);
+  const ahead = rows.find((row) => row.date > today);
   const payee = candidates.filter((c) => c.identity === 'full' && c.outflow);
   const dueList: DueInstallment[] = planDue.map((row) => ({
     due_date: row.date,
@@ -807,7 +809,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   // a fee): those go to the last pass.
   const installmentSized = (amount: number, due: Due): boolean => {
     const ref = reference(due);
-    return ref === null || (amount <= ref * 1.5 && amount >= ref * 0.25);
+    return ref === null || (amount <= ref * INSTALLMENT_MOST && amount >= ref * INSTALLMENT_LEAST);
   };
 
   // ── The parts of one month ──
@@ -1344,7 +1346,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     }
     const installment = nearest ? reference(nearest) : null;
     if (installment === null) continue;
-    if (c.amount > installment * 1.5 || c.amount < installment * 0.25) {
+    if (c.amount > installment * INSTALLMENT_MOST || c.amount < installment * INSTALLMENT_LEAST) {
       // An extra payment or a fee the plan does not have. In only some of the payee's words it is
       // one from the loan's start on: another loan at the same bank paid before it.
       if (c.identity === 'partial' && !(loanStartDay !== null && c.day >= loanStartDay)) continue;
@@ -1427,6 +1429,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       expected: amount,
       before_history,
     })),
+    next: ahead ? { due_date: ahead.date, expected: ahead.payment } : null,
     linked: linked.sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id),
     found,
     questions,

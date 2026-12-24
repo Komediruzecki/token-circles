@@ -50,6 +50,7 @@ export async function seedReview(post: Post, pid: number): Promise<number> {
     await charge(monthDay(-back + m, 6), 'NORTHWIND BANK LOAN 0091', 375)
   }
   await charge(monthDay(-back + 4, 9), 'Sample transfer to savings', 120)
+  await charge(monthDay(-back + 8, 17), 'Sample reminder', 15)
   return loan.id
 }
 
@@ -250,4 +251,73 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await expect
     .poll(async () => Math.abs((await topOf(cells.nth(4))) - cellTop))
     .toBeLessThanOrEqual(2)
+}
+
+/**
+ * After the review: payments it doesn't ask about, linked from their own details. The bank's
+ * payments were all answered "Not this loan"; one of them is the loan's after all. Then a fee,
+ * which has to be asked about.
+ */
+export async function linkLater(page: Page): Promise<void> {
+  const back = new Date().getDate() >= 6 ? 11 : 12
+  const marked = page.locator('[data-test-id="loans-schedule-row"][data-shown]')
+  const picker = page.getByTestId('loan-payment-picker')
+  /** Opens the details of the one entry `text` in the month of `date`, and picks the loan for it. */
+  const pickLoan = async (date: string, text: string) => {
+    await page.evaluate(
+      (month) => {
+        window.location.hash = `transactions?period=${month}`
+      },
+      date.slice(0, 7)
+    )
+    const row = page.getByTestId('transactions-row').filter({ hasText: text })
+    await expect(row).toHaveCount(1, { timeout: 20_000 })
+    await row.getByTestId('transactions-cell-description').click()
+    const action = page.getByTestId('tx-loan-payment')
+    await action.scrollIntoViewIfNeeded()
+    await fingertip(action)
+    await action.click()
+    await expect(picker.locator('h3')).toHaveText('Which loan does it pay?')
+    await picker.getByTestId('loan-payment-choice').click()
+  }
+
+  // The eighth payment: its day and its amount say which one it is.
+  await pickLoan(monthDay(-back + 7, 6), 'NORTHWIND BANK LOAN 0091')
+  await expect(picker).toHaveCount(0)
+  await expect(
+    page.getByText(/^Linked to "Sample car loan" for [A-Z][a-z]{2,3} \d{4}\.$/).last()
+  ).toBeVisible()
+  await toastAction(page, 'Show')
+  const cell = page.getByTestId('loans-schedule-paid').nth(7)
+  await expect(marked).toHaveCount(1, { timeout: 20_000 })
+  await expect(cell.locator('[data-paid="paid"]')).toBeVisible()
+  await expect(cell).toBeFocused()
+  await expect(cell).toBeInViewport({ ratio: 1 })
+
+  // Its details are open on Transactions as they were left.
+  await page.evaluate(() => {
+    window.location.hash = 'transactions'
+  })
+  await page.getByTestId('tx-drawer-close').click()
+  await expect(page.getByTestId('tx-modal')).toBeHidden()
+
+  // The reminder's fee: neither its day nor its amount says what it was.
+  await pickLoan(monthDay(-back + 8, 17), 'Sample reminder')
+  await expect(picker.locator('h3')).toHaveText('What was it?')
+  await expect(picker.locator('h3')).toBeFocused()
+  await expect(picker.getByTestId('loan-payment-facts')).toHaveText(
+    /^Sample car loan · 15\.00 on 17 [A-Z][a-z]{2,3} \d{4}$/
+  )
+  const answers = picker.getByTestId('loan-payment-answer')
+  await expect(answers).toHaveCount(5)
+  for (const answer of await answers.all()) await fingertip(answer)
+  await noSidewaysScroll(page)
+  await answers.filter({ hasText: /^Fee$/ }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByText('Linked to "Sample car loan" as a fee.').last()).toBeVisible()
+  // It pays no month, so Show opens what was linked, at its own line.
+  await toastAction(page, 'Show')
+  const run = page.getByTestId('loan-review-run').filter({ hasText: 'Fee' })
+  await expect(run).toHaveCount(1, { timeout: 20_000 })
+  await expect(run).toBeInViewport({ ratio: 1 })
 }

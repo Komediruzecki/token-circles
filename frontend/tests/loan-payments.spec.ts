@@ -93,7 +93,9 @@ test('a transaction bound to a loan shows on Bills and Loans', async ({ page }) 
 
   const picker = page.getByTestId('loan-payment-picker')
   await expect(picker).toContainText('Which loan does it pay?')
-  await expect(picker).toContainText('Your bank takes 414.20 a month.')
+  await expect(picker.getByTestId('loan-payment-facts')).toHaveText(
+    /^414\.20 on \d{1,2} [A-Z][a-z]{2,3} \d{4}$/
+  )
   const choice = picker.getByTestId('loan-payment-choice')
   await expect(choice).toHaveText(['Sample car loan'])
   await fingertip(choice)
