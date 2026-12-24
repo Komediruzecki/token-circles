@@ -14,8 +14,11 @@ import PasskeySettings from '../../components/PasskeySettings'
 import SignedInDevices from '../../components/SignedInDevices'
 import TwofaSettings from '../../components/TwofaSettings'
 import { api } from '../../core/api'
+import { slots, withSlots } from '../../core/richText'
 import { requestSignOut } from '../../core/signOutRequest'
 import styles from '../SettingsPage.module.css'
+import { ACCOUNT } from './account.messages'
+import { SETTINGS } from './settings.messages'
 import {
   ACCOUNT_DELETION_ENABLED,
   CardHead,
@@ -53,7 +56,7 @@ function NewPasswordLink(props: { email: string; hasPassword: boolean }) {
       }
     },
     saved: () => setSent(true),
-    failure: "Couldn't send the link. Try again.",
+    failure: () => ACCOUNT.linkNotSent,
   })
   return (
     <form {...form.attrs} class={styles.formGroup} data-test-id="settings-new-password">
@@ -66,16 +69,16 @@ function NewPasswordLink(props: { email: string; hasPassword: boolean }) {
           busy={form.submitting()}
           blocked={captcha.asking()}
           aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-          busyLabel={captcha.busyLabel('Sending…')}
+          busyLabel={captcha.busyLabel(ACCOUNT.sending)}
         >
-          {props.hasPassword
-            ? 'Send a link to set a new password'
-            : 'Send a link to set a password'}
+          {props.hasPassword ? ACCOUNT.sendLinkForNewPassword : ACCOUNT.sendLinkForPassword}
         </SubmitButton>
       </div>
       <Show when={sent()}>
         <p class={styles.mailsGoTo} role="status" data-test-id="settings-new-password-sent">
-          We sent a link to <strong>{props.email}</strong>.
+          {withSlots(ACCOUNT.linkSent(slots('email')), {
+            email: () => <strong>{props.email}</strong>,
+          })}
         </p>
       </Show>
     </form>
@@ -101,7 +104,7 @@ export function AccountSection(props: { state: SettingsState }) {
       <div class={styles.card} data-test-id="settings-email-sign-in">
         <CardHead
           icon={<IconAccount />}
-          title="Email and sign-in"
+          title={ACCOUNT.emailAndSignIn}
           action={
             <button
               type="button"
@@ -112,7 +115,7 @@ export function AccountSection(props: { state: SettingsState }) {
               }}
             >
               <IconSignOut />
-              Sign out
+              {ACCOUNT.signOut}
             </button>
           }
         />
@@ -122,7 +125,7 @@ export function AccountSection(props: { state: SettingsState }) {
             <Field
               form={emailForm}
               name="email"
-              label="Email address"
+              label={ACCOUNT.emailAddress}
               labelClass={styles.formLabel}
             >
               {(control) => (
@@ -145,14 +148,16 @@ export function AccountSection(props: { state: SettingsState }) {
                     when={!pendingTaken()}
                     fallback={
                       <p>
-                        Another account uses <strong>{pending()}</strong> now, so this change can't
-                        finish. Cancel it, or save a different address.
+                        {withSlots(ACCOUNT.addressTaken(slots('email')), {
+                          email: () => <strong>{pending()}</strong>,
+                        })}
                       </p>
                     }
                   >
                     <p>
-                      We sent a link to <strong>{pending()}</strong>. Your sign-in address changes
-                      when you open it.
+                      {withSlots(ACCOUNT.linkSentToNew(slots('email')), {
+                        email: () => <strong>{pending()}</strong>,
+                      })}
                     </p>
                   </Show>
                   <div class={styles.pendingEmailActions}>
@@ -163,10 +168,10 @@ export function AccountSection(props: { state: SettingsState }) {
                         data-test-id="settings-email-resend"
                         onclick={() => void resendEmailChange()}
                         disabled={emailChangeBusy()}
-                        title={`Send the link to ${pending()} again`}
+                        title={ACCOUNT.sendLinkAgain({ email: pending() })}
                       >
                         <IconSend />
-                        Send again
+                        {ACCOUNT.sendAgain}
                       </button>
                     </Show>
                     <button
@@ -175,10 +180,10 @@ export function AccountSection(props: { state: SettingsState }) {
                       data-test-id="settings-email-cancel"
                       onclick={() => void cancelEmailChange()}
                       disabled={emailChangeBusy()}
-                      title="Keep your current address and stop the link from working"
+                      title={ACCOUNT.cancelChangeHint}
                     >
                       <IconX />
-                      Cancel change
+                      {ACCOUNT.cancelChange}
                     </button>
                   </div>
                 </div>
@@ -190,10 +195,10 @@ export function AccountSection(props: { state: SettingsState }) {
               class={styles.btnSecondary}
               data-test-id="settings-email-save"
               busy={emailForm.submitting()}
-              busyLabel="Saving…"
+              busyLabel={ACCOUNT.saving}
             >
               <IconCheck />
-              Change address
+              {ACCOUNT.changeAddress}
             </SubmitButton>
           </div>
         </form>
@@ -202,7 +207,7 @@ export function AccountSection(props: { state: SettingsState }) {
           {(method) => (
             <>
               <div class={styles.row} data-test-id="settings-sign-in-method">
-                <span class={styles.rowLabel}>Signs in with</span>
+                <span class={styles.rowLabel}>{ACCOUNT.signsInWith}</span>
                 <span class={styles.rowValue}>{method().words}</span>
               </div>
               <Show when={accountEmail()}>
@@ -214,7 +219,7 @@ export function AccountSection(props: { state: SettingsState }) {
       </div>
 
       <div class={styles.card} data-test-id="settings-security">
-        <CardHead icon={<IconShield />} title="Security" />
+        <CardHead icon={<IconShield />} title={ACCOUNT.security} />
         <TwofaSettings />
         <PasskeySettings />
         <SignedInDevices />
@@ -222,7 +227,7 @@ export function AccountSection(props: { state: SettingsState }) {
 
       <SubviewRow
         icon={<IconBilling />}
-        title="Plan & billing"
+        title={SETTINGS.planAndBilling}
         state={billing() ? planLabel(billing()?.plan) : null}
         testId="settings-row-billing"
         onOpen={(from) => {

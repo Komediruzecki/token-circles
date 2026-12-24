@@ -6,6 +6,8 @@
  * also answers `has_password`. A Worker from before it sends none: then a Google account counts as
  * having none, as it did.
  */
+import { ACCOUNT } from './account.messages'
+
 export interface SignInFacts {
   auth_provider?: string
   has_password?: number | boolean
@@ -23,6 +25,10 @@ export function signInMethod(facts: SignInFacts | null | undefined): SignInMetho
   if (facts === null || facts === undefined) return null
   const google = facts.auth_provider === 'google'
   const hasPassword = facts.has_password === undefined ? !google : Boolean(facts.has_password)
-  const words = google ? (hasPassword ? 'Google or password' : 'Google') : 'Email and password'
+  const words = google
+    ? hasPassword
+      ? ACCOUNT.googleOrPassword
+      : 'Google'
+    : ACCOUNT.emailAndPassword
   return { words, hasPassword }
 }

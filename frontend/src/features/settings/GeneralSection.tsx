@@ -13,13 +13,16 @@ import { SwitchToOwnProfile } from '../../components/TotalsOnlyPage'
 import { emailAlertsLocked } from '../../core/billingStore'
 import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { activeIsTotalsOnly, activeIsViewOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { theme } from '../../core/theme'
 import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
+import { WORDS } from '../../core/words.messages'
 import styles from '../SettingsPage.module.css'
 import WeekOneMails from '../WeekOneMails'
 import { APPEARANCE } from './appearance.messages'
+import { GENERAL } from './general.messages'
 import {
   CardHead,
   IconBell,
@@ -59,7 +62,7 @@ export function GeneralSection(props: { state: SettingsState }) {
           renders nothing rather than offering a button that could not work. */}
       <Show when={canOfferInstall()}>
         <div class={styles.card} data-test-id="settings-install">
-          <CardHead icon={<IconInstall />} title="Install as an app" />
+          <CardHead icon={<IconInstall />} title={GENERAL.install} />
           {/* In local-first a Home Screen app starts without this browser's data: its steps take a
               backup along (InstallAppButton). */}
           <InstallAppButton
@@ -123,13 +126,13 @@ export function GeneralSection(props: { state: SettingsState }) {
       </div>
 
       <div class={styles.card} data-tour="settings-currency">
-        <CardHead icon={<IconCoin />} title="Base currency" />
+        <CardHead icon={<IconCoin />} title={GENERAL.baseCurrency} />
         <form class={styles.currencyForm} {...currencyForm.attrs}>
           <FormNotice form={currencyForm} />
           <Field
             form={currencyForm}
             name="currency"
-            label="Base currency"
+            label={GENERAL.baseCurrency}
             labelClass={styles.visuallyHidden}
           >
             {(control) => (
@@ -163,9 +166,9 @@ export function GeneralSection(props: { state: SettingsState }) {
       <div class={styles.card} data-test-id="settings-about-space">
         <CardHead
           icon={<IconPin />}
-          title="About this space"
+          title={GENERAL.aboutSpace}
           info={{
-            text: 'Each space keeps its own answers.',
+            text: GENERAL.aboutSpaceInfo,
             testId: 'settings-about-space-info',
           }}
         />
@@ -179,7 +182,7 @@ export function GeneralSection(props: { state: SettingsState }) {
               data-test-id="about-space-totals-only"
             >
               <span style="font-size: 13px; color: var(--text-secondary);">
-                The owner shares totals only for this profile, so its answers stay with them.
+                {GENERAL.answersTotalsOnly}
               </span>
               <SwitchToOwnProfile
                 class={styles.btnSecondary}
@@ -195,7 +198,7 @@ export function GeneralSection(props: { state: SettingsState }) {
               data-test-id="about-space-view-only"
             >
               <span style="font-size: 13px; color: var(--text-secondary);">
-                The owner shares this profile as View only, so its answers are theirs to change.
+                {GENERAL.answersViewOnly}
               </span>
               <SwitchToOwnProfile
                 class={styles.btnSecondary}
@@ -209,21 +212,23 @@ export function GeneralSection(props: { state: SettingsState }) {
 
       <Show when={storageMode() === 'self-hosted' && notif()}>
         <div class={styles.card}>
-          <CardHead icon={<IconMail />} title="Email reminders" />
+          <CardHead icon={<IconMail />} title={GENERAL.reminders} />
           {/* Said only on a plan without email alerts: it said "Requires a paid plan." on every plan
               that has them. */}
           <Show when={emailAlertsLocked()}>
             <p style="margin: 0 0 12px; color: var(--text-secondary); font-size: 13px;">
-              Email alerts are a Premium feature.{' '}
-              <button
-                onclick={(event) => {
-                  openView('billing', event.currentTarget)
-                }}
-                style="background:none; border:none; padding:0; color:var(--primary-text); cursor:pointer; text-decoration:underline; font:inherit;"
-              >
-                See plans
-              </button>{' '}
-              to enable budget alerts and spending reports.
+              {withSlots(GENERAL.alertsArePremium(slots('plans')), {
+                plans: () => (
+                  <button
+                    onclick={(event) => {
+                      openView('billing', event.currentTarget)
+                    }}
+                    style="background:none; border:none; padding:0; color:var(--primary-text); cursor:pointer; text-decoration:underline; font:inherit;"
+                  >
+                    {GENERAL.seePlans}
+                  </button>
+                ),
+              })}
             </p>
           </Show>
           <form
@@ -237,7 +242,9 @@ export function GeneralSection(props: { state: SettingsState }) {
           >
             <FormNotice form={notifForm} />
             <p class={styles.mailsGoTo} data-test-id="settings-reminders-address">
-              Mails go to <strong>{accountEmail()}</strong>
+              {withSlots(GENERAL.mailsGoTo(slots('email')), {
+                email: () => <strong>{accountEmail()}</strong>,
+              })}
               <button
                 type="button"
                 class={styles.inlineLink}
@@ -246,7 +253,7 @@ export function GeneralSection(props: { state: SettingsState }) {
                   pickTab('account')
                 }}
               >
-                Change
+                {GENERAL.change}
               </button>
             </p>
             <Show when={notif()?.unsubscribed && !emailAlertsLocked()}>
@@ -254,7 +261,7 @@ export function GeneralSection(props: { state: SettingsState }) {
                 class={styles.remindersUnsubscribed}
                 data-test-id="settings-reminders-unsubscribed"
               >
-                <p>You turned reminder mails off with the unsubscribe link in one of them.</p>
+                <p>{GENERAL.unsubscribed}</p>
                 <Show when={resubscribeError()}>
                   {(message) => <p role="alert">{message()}</p>}
                 </Show>
@@ -265,10 +272,10 @@ export function GeneralSection(props: { state: SettingsState }) {
                     data-test-id="settings-reminders-resubscribe"
                     onclick={() => void resubscribe()}
                     disabled={resubscribeBusy()}
-                    title="Start budget alerts, spending reports and bill reminders again, as your switches are saved"
+                    title={GENERAL.resubscribeHint}
                   >
                     <IconMail />
-                    Send me reminders again
+                    {GENERAL.resubscribe}
                   </button>
                 </div>
               </div>
@@ -279,57 +286,55 @@ export function GeneralSection(props: { state: SettingsState }) {
               onSaved={(on) => setNotif((n) => (n ? { ...n, weekOneMails: on } : n))}
             />
             <div class={styles.row}>
-              <span class={styles.rowLabel}>Enable email notifications</span>
+              <span class={styles.rowLabel}>{GENERAL.notifications}</span>
               <Toggle
                 checked={() => notifForm.values.emailNotifications}
                 disabled={emailAlertsLocked()}
                 onChange={(v) => notifForm.set('emailNotifications', v)}
-                aria-label="Enable email notifications"
+                aria-label={GENERAL.notifications}
               />
             </div>
             <div
               class={`${styles.row} ${styles.rowSub}`}
               style={`opacity:${notifForm.values.emailNotifications ? 1 : 0.5};`}
             >
-              <span class={styles.rowLabel}>Budget alerts (weekly)</span>
+              <span class={styles.rowLabel}>{GENERAL.budgetAlerts}</span>
               <Toggle
                 checked={() => notifForm.values.budgetAlerts}
                 disabled={!notifForm.values.emailNotifications || emailAlertsLocked()}
                 onChange={(v) => notifForm.set('budgetAlerts', v)}
-                aria-label="Budget alerts (weekly)"
+                aria-label={GENERAL.budgetAlerts}
               />
             </div>
             <div
               class={`${styles.row} ${styles.rowSub}`}
               style={`opacity:${notifForm.values.emailNotifications ? 1 : 0.5};`}
             >
-              <span class={styles.rowLabel}>Spending report (biweekly)</span>
+              <span class={styles.rowLabel}>{GENERAL.spendingReport}</span>
               <Toggle
                 checked={() => notifForm.values.spendingReport}
                 disabled={!notifForm.values.emailNotifications || emailAlertsLocked()}
                 onChange={(v) => notifForm.set('spendingReport', v)}
-                aria-label="Spending report (biweekly)"
+                aria-label={GENERAL.spendingReport}
               />
             </div>
             <div
               class={`${styles.row} ${styles.rowSub}`}
               style={`opacity:${notifForm.values.emailNotifications ? 1 : 0.5};`}
             >
-              <span class={styles.rowLabel}>Upcoming bills (daily)</span>
+              <span class={styles.rowLabel}>{GENERAL.upcomingBills}</span>
               <Toggle
                 checked={() => notifForm.values.billsReminders}
                 disabled={!notifForm.values.emailNotifications || emailAlertsLocked()}
                 onChange={(v) => notifForm.set('billsReminders', v)}
-                aria-label="Upcoming bills (daily)"
+                aria-label={GENERAL.upcomingBills}
               />
             </div>
             <div
               class={`${styles.row} ${styles.rowSub}`}
               style={`opacity:${notifForm.values.emailNotifications && notifForm.values.billsReminders ? 1 : 0.5};`}
             >
-              <span class={styles.rowLabel}>
-                Subscriptions too, and ask when one stops charging
-              </span>
+              <span class={styles.rowLabel}>{GENERAL.withSubscriptions}</span>
               <Toggle
                 checked={() => notifForm.values.billsSubscriptions}
                 disabled={
@@ -338,7 +343,7 @@ export function GeneralSection(props: { state: SettingsState }) {
                   emailAlertsLocked()
                 }
                 onChange={(v) => notifForm.set('billsSubscriptions', v)}
-                aria-label="Subscriptions in the bills email"
+                aria-label={GENERAL.subscriptionsInMail}
                 data-test-id="settings-bills-subscriptions"
               />
             </div>
@@ -350,54 +355,54 @@ export function GeneralSection(props: { state: SettingsState }) {
                 class={`${styles.iconAction} ${styles.iconActionPrimary}`}
                 busy={notifForm.submitting()}
                 data-test-id="settings-notifications-save"
-                title="Save notification settings"
+                title={GENERAL.saveNotifications}
               >
                 <IconCheck />
-                Save
+                {WORDS.save}
               </SubmitButton>
               <button
                 type="button"
                 class={styles.iconAction}
                 onclick={() => void sendTestEmail()}
                 disabled={notifBusy() || notifForm.submitting()}
-                title="Send a test email to check delivery"
-                aria-label="Send a test email to check delivery"
+                title={GENERAL.testMailHint}
+                aria-label={GENERAL.testMailHint}
               >
                 <IconSend />
-                Test
+                {GENERAL.testMail}
               </button>
               <button
                 type="button"
                 class={styles.iconAction}
                 onclick={() => void sendTestEmail('spending')}
                 disabled={notifBusy() || notifForm.submitting()}
-                title="Emails you the real spending report, built from your data, right now"
-                aria-label="Emails you the real spending report, built from your data, right now"
+                title={GENERAL.testSpendingHint}
+                aria-label={GENERAL.testSpendingHint}
               >
                 <IconFileText />
-                Spending
+                {GENERAL.testSpending}
               </button>
               <button
                 type="button"
                 class={styles.iconAction}
                 onclick={() => void sendTestEmail('budget')}
                 disabled={notifBusy() || notifForm.submitting()}
-                title="Emails you the real budget alert, built from your data, right now"
-                aria-label="Emails you the real budget alert, built from your data, right now"
+                title={GENERAL.testBudgetHint}
+                aria-label={GENERAL.testBudgetHint}
               >
                 <IconBell />
-                Budget
+                {GENERAL.testBudget}
               </button>
               <button
                 type="button"
                 class={styles.iconAction}
                 onclick={() => void sendTestEmail('bills')}
                 disabled={notifBusy() || notifForm.submitting()}
-                title="Emails you the real upcoming-bills reminder, built from your data, right now"
-                aria-label="Emails you the real upcoming-bills reminder, built from your data, right now"
+                title={GENERAL.testBillsHint}
+                aria-label={GENERAL.testBillsHint}
               >
                 <IconFileText />
-                Bills
+                {GENERAL.testBills}
               </button>
             </div>
           </form>

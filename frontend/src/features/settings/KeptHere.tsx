@@ -8,11 +8,8 @@ import { toast } from '../../core/api'
 import { askToKeep, readKept } from '../../core/keptInBrowser'
 import { lastBackup, lastBackupText } from '../../core/lastBackup'
 import styles from '../SettingsPage.module.css'
+import { DATA } from './data.messages'
 import type { KeptAnswer } from '../../core/keptInBrowser'
-
-/** The Backup card's "i" says it, in local-first: one "i" per card keeps the rows on one line at 320 px. */
-export const KEPT_INFO =
-  "Browsers may clear a site's data when space runs low, and Safari after seven days of use without a visit, unless the app is on the Home Screen. Protected means this browser has agreed to keep it until you clear it yourself."
 
 export function KeptHere() {
   // Null until the browser answers; it always answers, so the row never waits on the page.
@@ -28,7 +25,7 @@ export function KeptHere() {
     try {
       const after = await askToKeep()
       setAnswer(after)
-      if (!after.kept) toast("The browser declined. A backup is a copy it can't clear.", 'info')
+      if (!after.kept) toast(DATA.keepDeclined, 'info')
     } finally {
       setAsking(false)
     }
@@ -37,14 +34,14 @@ export function KeptHere() {
   const state = () => {
     const now = answer()
     if (now === null) return ''
-    return now.kept ? 'Protected' : 'The browser may clear it'
+    return now.kept ? DATA.kept : DATA.mayBeCleared
   }
 
   return (
     <div class={styles.keptRows} data-test-id="settings-kept-here">
       <div class={styles.keptRow}>
         <div class={styles.keptText}>
-          <span class={styles.rowLabel}>Kept in this browser</span>
+          <span class={styles.rowLabel}>{DATA.keptHere}</span>
           <span class={styles.keptValue} data-test-id="settings-kept-state">
             {state()}
           </span>
@@ -57,13 +54,13 @@ export function KeptHere() {
             disabled={asking()}
             data-test-id="settings-kept-ask"
           >
-            {asking() ? 'Asking...' : 'Protect'}
+            {asking() ? DATA.asking : DATA.protect}
           </button>
         </Show>
       </div>
       <div class={styles.keptRow}>
         <div class={styles.keptText}>
-          <span class={styles.rowLabel}>Last backup</span>
+          <span class={styles.rowLabel}>{DATA.lastBackup}</span>
           <span class={styles.keptValue} data-test-id="settings-last-backup">
             {lastBackupText(lastBackup())}
           </span>

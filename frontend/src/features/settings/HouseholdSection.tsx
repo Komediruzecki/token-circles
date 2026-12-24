@@ -5,9 +5,12 @@
 import { For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import HouseholdManager from '../../components/HouseholdManager'
+import { PAGES } from '../../core/pages.messages'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import styles from '../SettingsPage.module.css'
-import { CardHead, HOUSEHOLD_LOCKED_HINT, IconUsers } from './settingsUi'
+import { HOUSEHOLD } from './household.messages'
+import { CardHead, IconUsers } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
 export function HouseholdSection(props: { state: SettingsState }) {
@@ -29,9 +32,9 @@ export function HouseholdSection(props: { state: SettingsState }) {
       <div class={styles.card}>
         <CardHead
           icon={<IconUsers />}
-          title="Profiles"
+          title={HOUSEHOLD.profiles}
           info={{
-            text: 'The profiles you tick show together, in every page and total.',
+            text: HOUSEHOLD.profilesInfo,
             testId: 'settings-household-view-info',
           }}
         />
@@ -39,7 +42,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
           when={allProfiles().length > 0}
           fallback={
             <button class={styles.btnSecondary} onclick={loadHouseholdProfiles}>
-              Load Profiles
+              {HOUSEHOLD.loadProfiles}
             </button>
           }
         >
@@ -49,25 +52,25 @@ export function HouseholdSection(props: { state: SettingsState }) {
               style="padding: 4px 12px; font-size: 13px;"
               onclick={selectAllHousehold}
             >
-              Select all
+              {HOUSEHOLD.selectAll}
             </button>
             <button
               class={styles.btnSecondary}
               style="padding: 4px 12px; font-size: 13px;"
               onclick={clearHousehold}
             >
-              Clear
+              {HOUSEHOLD.clearSelection}
             </button>
           </div>
           <div style="max-height: 200px; overflow-y: auto;">
             <span id="household-locked-hint" hidden>
-              {HOUSEHOLD_LOCKED_HINT}
+              {HOUSEHOLD.lockedHint}
             </span>
             <For each={allProfiles()}>
               {(profile) => (
                 <div
                   data-test-id={`household-profile-${profile.id}`}
-                  title={profile.id === lockedProfileId() ? HOUSEHOLD_LOCKED_HINT : undefined}
+                  title={profile.id === lockedProfileId() ? HOUSEHOLD.lockedHint : undefined}
                   style={{
                     display: 'flex',
                     'flex-wrap': 'wrap',
@@ -109,10 +112,10 @@ export function HouseholdSection(props: { state: SettingsState }) {
                           onclick={() => {
                             renameForm.open(profile)
                           }}
-                          title="Rename profile"
+                          title={HOUSEHOLD.renameProfile}
                           style="margin-left: auto; padding: 2px 10px; font-size: 13px;"
                         >
-                          Edit
+                          {WORDS.edit}
                         </button>
                         <Show when={profile.id === lockedProfileId()}>
                           <span
@@ -131,7 +134,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                               <rect x="5" y="11" width="14" height="10" rx="2" />
                               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                             </svg>
-                            Active
+                            {HOUSEHOLD.active}
                           </span>
                         </Show>
                       </>
@@ -155,7 +158,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                         <Field
                           form={renameForm}
                           name="name"
-                          label={`New name for ${profile.name}`}
+                          label={HOUSEHOLD.newNameFor({ name: profile.name })}
                           labelClass={styles.visuallyHidden}
                           class={styles.householdRenameField}
                         >
@@ -175,7 +178,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                           unchanged={renameForm.unchanged()}
                           style="padding: 2px 6px; font-size: 11px; color: var(--primary-text);"
                         >
-                          Save
+                          {WORDS.save}
                         </SubmitButton>
                         <button
                           type="button"
@@ -185,7 +188,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                           }}
                           style="padding: 2px 6px; font-size: 11px; opacity: 0.6;"
                         >
-                          Cancel
+                          {WORDS.cancel}
                         </button>
                       </div>
                     </form>
@@ -198,22 +201,22 @@ export function HouseholdSection(props: { state: SettingsState }) {
         <Show when={allProfiles().length > 0}>
           <div style="margin-top: 16px;">
             <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">
-              Household Overview
+              {HOUSEHOLD.overview}
             </div>
             <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
               <thead>
                 <tr style="border-bottom: 2px solid var(--border);">
                   <th style="text-align: left; padding: 6px 8px; color: var(--text-secondary); font-weight: 600;">
-                    Profile
+                    {HOUSEHOLD.profile}
                   </th>
                   <th style="text-align: right; padding: 6px 8px; color: var(--text-secondary); font-weight: 600;">
-                    Txns
+                    {HOUSEHOLD.entries}
                   </th>
                   <th style="text-align: right; padding: 6px 8px; color: var(--text-secondary); font-weight: 600;">
-                    Accts
+                    {HOUSEHOLD.accounts}
                   </th>
                   <th style="text-align: right; padding: 6px 8px; color: var(--text-secondary); font-weight: 600;">
-                    Budgets
+                    {PAGES.budgets}
                   </th>
                 </tr>
               </thead>
@@ -237,7 +240,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
               </tbody>
               <tfoot>
                 <tr style="border-top: 2px solid var(--border); font-weight: 600;">
-                  <td style="padding: 6px 8px; color: var(--text);">Total</td>
+                  <td style="padding: 6px 8px; color: var(--text);">{HOUSEHOLD.total}</td>
                   <td style="padding: 6px 8px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums;">
                     {allProfiles()
                       .filter((p) => householdIds().includes(p.id))

@@ -1,9 +1,10 @@
 /**
- * Settings, its shared icons, card head and words: moved out of features/Settings.tsx as it was (no change in behaviour).
+ * Settings, its shared icons and card head: moved out of features/Settings.tsx as it was (no change in behaviour).
  */
 import { onMount, Show } from 'solid-js'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import styles from '../SettingsPage.module.css'
+import { SETTINGS } from './settings.messages'
 import type { JSX } from 'solid-js'
 
 // Account self-deletion is dev-only for now: visible on the dev domain + local builds, hidden on the
@@ -210,7 +211,7 @@ export function CardHead(props: {
             {(info) => (
               <InfoTip
                 text={info().text}
-                label={`About ${props.title}`}
+                label={SETTINGS.aboutCard({ title: props.title })}
                 testId={info().testId}
                 overhang
               />
@@ -227,18 +228,6 @@ export function CardHead(props: {
     </div>
   )
 }
-
-/** What a failed checkout or test email says when the answer brought no words of its own. */
-export const CHECKOUT_FAILED = "Couldn't start checkout. Try again."
-export const TEST_EMAIL_FAILED = "Couldn't send the test email. Try again."
-
-/** Why the active profile's household checkbox cannot be cleared. Shown on hover and read by screen readers. */
-export const HOUSEHOLD_LOCKED_HINT =
-  'This is your active profile, so it is always included: new transactions, categories and accounts are saved to it. To change it, switch profiles in the profile menu.'
-
-/** Said when a backup was not restored and the runtime gave no words of its own. */
-export const RESTORE_FAILED =
-  "Couldn't restore that backup. Check it's a backup file Token Circles saved. Your data is as it was."
 
 /**
  * A subview's row in its section (Plan & billing in Account, API access in Data): the subview's
