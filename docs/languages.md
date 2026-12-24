@@ -31,6 +31,9 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   (`const TABS = [{ label: ENTRIES.title }]`) reads it once, in English, for good. Write
   `get label() { return ENTRIES.title }` there. A `const title = ENTRIES.title` in a component is read
   once too, and so is a form's `failure: ENTRIES.notSaved`: write `failure: () => ENTRIES.notSaved`.
+- **An error that says a text of ours** takes what reads it: `new ApiError(0, () => FAILURE.unreachable)`.
+  What stays on the screen with its error then follows the language. Nothing asks an error what it is by
+  its words: a missing connection is an `OfflineError`.
 - **A sentence with a button, a link or a bold word in it** is one text too, with a place for the element
   ([core/richText.ts](../frontend/src/core/richText.ts)):
 

@@ -81,12 +81,14 @@ In the way:
 1. **The texts themselves.** `movedTexts.test.ts` lists the files that have moved. So far: Settings with
    its account cards (two-step sign-in, passkeys, devices, plans, API tokens, support, deleting the
    account), the household, Danger Zone, the log, the Home Screen, what a delete does to imported rows,
-   what a profile shared as Totals only or View only says, a backup and its restore, the form kit and the
-   question before something happens. Not yet in Settings: About this space, which has its questions from
-   setup, and why a part did not load.
+   what a profile shared as Totals only or View only says, a backup and its restore, the form kit, the
+   question before something happens, and what the app says of itself: while it starts, why something did
+   not load or was not saved, when a part of it broke, when the connection went and while a new version
+   takes over. Not yet in Settings: About this space, which has its questions from setup.
    The cards that have moved still take some words from files that have not: what is wrong with a field
-   (`shared/signInSchema.ts`, `profileSchema.ts`), why a request failed (`core/apiError.ts`) and why a
-   sign-in did (`signInForm.ts`, `emailVerification.ts`, `shared/reauth.ts`).
+   (`shared/signInSchema.ts`, `profileSchema.ts`) and why a sign-in failed (`signInForm.ts`,
+   `emailVerification.ts`, `shared/reauth.ts`). A refusal the API words itself is in English until the
+   API's own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
@@ -108,7 +110,7 @@ In the way:
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
    - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
    - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
-     (`shared/householdAccess.ts`), and `loadFailure.ts` a missing connection by its own.
+     (`shared/householdAccess.ts`).
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
