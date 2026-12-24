@@ -55,7 +55,7 @@ export function importAnswered(
   })
 }
 
-/** "Example joint is €28.50 now.", from an Import anyway's answer, or null when it has none. */
+/** "Example everyday is €161.00 now.", from an Import anyway's answer, or null when it has none. */
 export function balanceNowLine(result: CheckedPeriodResult, accountId: number): string | null {
   const found = result.balances?.find((b) => b.account_id === accountId)
   if (!found) return null

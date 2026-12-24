@@ -11,20 +11,20 @@ import { expect, test } from '@playwright/test'
 import { gotoServerlessZeroState } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
-const ACCOUNT = 'Example joint'
+const ACCOUNT = 'Example everyday'
 
-// Three rows inside the 21 Dec check, one after it.
+// Three rows inside the 12 Oct check, one after it.
 const CSV = [
   'Date,Description,Amount,Category,Means of Payment,Type',
-  `2026-12-16,Example market,-17.90,Food,${ACCOUNT},expense`,
-  `2026-12-18,Example bakery,-27.90,Food,${ACCOUNT},expense`,
-  `2026-12-19,Example kiosk,-18.90,Food,${ACCOUNT},expense`,
-  `2026-12-22,Example cafe,-4.75,Food,${ACCOUNT},expense`,
+  `2026-10-07,Example market,-12.40,Food,${ACCOUNT},expense`,
+  `2026-10-09,Example bakery,-31.50,Food,${ACCOUNT},expense`,
+  `2026-10-10,Example kiosk,-20.10,Food,${ACCOUNT},expense`,
+  `2026-10-13,Example cafe,-15.20,Food,${ACCOUNT},expense`,
 ].join('\n')
 
 /**
- * An account opened on 1 Nov with 250.00, a rent and croissants typed by hand, and a 21 Dec check
- * of 108.50 its rows matched: it counts. The croissants are the bakery's payment in the person's
+ * An account opened on 23 Aug with 400.00, a rent and croissants typed by hand, and a 12 Oct check
+ * of 240.00 its rows matched: it counts. The croissants are the bakery's payment in the person's
  * words and their own category, so nothing joins them and the bakery's row names them as its twin.
  */
 async function seed(page: Page): Promise<void> {
@@ -49,14 +49,14 @@ async function seed(page: Page): Promise<void> {
           const add = tx.objectStore('accounts').add({
             name,
             type: 'giro',
-            balance: 108.5,
-            starting_balance: 250,
-            starting_date: '2026-11-01',
+            balance: 240,
+            starting_balance: 400,
+            starting_date: '2026-08-23',
             currency: 'EUR',
             drift_tolerance: null,
             drift_check: 1,
             profile_id: profileId,
-            created_at: '2026-11-01T08:00:00.000Z',
+            created_at: '2026-08-23T08:00:00.000Z',
           })
           add.onsuccess = () => {
             const accountId = add.result as number
@@ -68,26 +68,26 @@ async function seed(page: Page): Promise<void> {
               note: '',
               drift_at_save: null,
               accepted_at: null,
-              created_at: '2026-12-21T08:00:00.000Z',
-              updated_at: '2026-12-21T08:00:00.000Z',
+              created_at: '2026-10-12T08:00:00.000Z',
+              updated_at: '2026-10-12T08:00:00.000Z',
               ...fields,
             })
             tx.objectStore('account_anchors').add(
-              anchor({ as_of_date: '2026-11-01', balance: 250, source: 'migrated' })
+              anchor({ as_of_date: '2026-08-23', balance: 400, source: 'migrated' })
             )
             tx.objectStore('account_anchors').add(
               anchor({
-                as_of_date: '2026-12-21',
-                balance: 108.5,
+                as_of_date: '2026-10-12',
+                balance: 240,
                 source: 'you',
                 drift_at_save: 0,
                 rows_at_save: 2,
-                rows_from: '2026-11-01',
+                rows_from: '2026-08-23',
               })
             )
             for (const [description, amount, date, categoryId] of [
-              ['Example rent', 113.6, '2026-11-03', null],
-              ['Croissants', 27.9, '2026-12-17', category.result],
+              ['Example rent', 128.5, '2026-08-25', null],
+              ['Croissants', 31.5, '2026-10-08', category.result],
             ] as const) {
               tx.objectStore('transactions').add({
                 description,
@@ -183,7 +183,7 @@ async function expectFingertips(root: Locator): Promise<void> {
   }
 }
 
-/** The account's balance and its 21 Dec check, as this browser's store holds them. */
+/** The account's balance and its 12 Oct check, as this browser's store holds them. */
 async function stored(page: Page): Promise<{ balance: number; check: number }> {
   return page.evaluate(
     () =>
@@ -197,10 +197,10 @@ async function stored(page: Page): Promise<{ balance: number; check: number }> {
           tx.oncomplete = () => {
             db.close()
             const account = (accounts.result as Array<{ name: string; balance: number }>).find(
-              (a) => a.name === 'Example joint'
+              (a) => a.name === 'Example everyday'
             )!
             const check = (anchors.result as Array<{ as_of_date: string; balance: number }>).find(
-              (a) => a.as_of_date === '2026-12-21'
+              (a) => a.as_of_date === '2026-10-12'
             )!
             resolve({
               balance: Math.round(account.balance * 100) / 100,
@@ -228,10 +228,10 @@ for (const width of [360, 390, 820, 1280]) {
     test('the lower figure moves the check, and a twin is Same payment', async ({ page }) => {
       const card = await importRows(page)
       await expect(card).toContainText('What does your bank show now?')
-      await expect(card.getByTestId('waiting-twin')).toContainText(/Already in: Croissants, 17 Dec/)
+      await expect(card.getByTestId('waiting-twin')).toContainText(/Already in: Croissants, 8 Oct/)
       // The bakery is in no sum until it is told apart.
       await expect(card.getByTestId('waiting-import-answer')).toHaveText('Import 2 rows')
-      await expect(figures(card)).toHaveText(['€66.95', '€103.75', 'Another amount'])
+      await expect(figures(card)).toHaveText(['€192.30', '€224.80', 'Another amount'])
       await expect(card.getByTestId('waiting-import-answer')).toBeDisabled()
       await expectFits(card, width)
       await expectFingertips(card)
@@ -239,22 +239,24 @@ for (const width of [360, 390, 820, 1280]) {
       // Same payment: the bakery is skipped, the figures stay.
       await card.getByTestId('waiting-twin-same').click()
       await expect(card.getByTestId('waiting-row')).toHaveCount(2)
-      await expect(figures(card).first()).toHaveText('€66.95')
+      await expect(figures(card).first()).toHaveText('€192.30')
 
       // Pick the lower figure: the line under it says what the check becomes, in place.
       const before = await card.getByTestId('waiting-check-lines').boundingBox()
       await figures(card).first().click()
       await expect(figures(card).first()).toHaveAttribute('aria-checked', 'true')
       await expect(card.getByTestId('waiting-check-lines')).toHaveText(
-        /^21 Dec( 2026)? check €108\.50 → €71\.70$/
+        /^12 Oct( 2026)? check €240\.00 → €207\.50$/
       )
       expect((await card.getByTestId('waiting-check-lines').boundingBox())?.height).toBe(
         before?.height
       )
       await card.getByTestId('waiting-import-answer').click()
-      await expect(page.getByText('2 rows imported. Example joint is €66.95 now.')).toBeVisible()
+      await expect(
+        page.getByText('2 rows imported. Example everyday is €192.30 now.')
+      ).toBeVisible()
       // The card's own balance list follows.
-      await expect(page.getByTestId('import-balance-today')).toHaveText('€66.95')
+      await expect(page.getByTestId('import-balance-today')).toHaveText('€192.30')
       await expect(card.getByTestId('import-after-waiting-done')).toBeVisible()
       await expect(card.getByTestId('import-after-waiting-done')).toBeFocused()
 
@@ -263,11 +265,11 @@ for (const width of [360, 390, 820, 1280]) {
         window.location.hash = 'accounts'
       })
       // The card writes whole units; the Balance check writes the cents.
-      await expect(page.getByTestId('account-balance').first()).toHaveText('€67', {
+      await expect(page.getByTestId('account-balance').first()).toHaveText('€192', {
         timeout: 30_000,
       })
       await expectFits(page.getByTestId('account-card').first(), width)
-      expect(await stored(page)).toEqual({ balance: 66.95, check: 71.7 })
+      expect(await stored(page)).toEqual({ balance: 192.3, check: 207.5 })
     })
 
     test('another amount takes the nearer figure and leaves the difference in Balance checks', async ({
@@ -283,18 +285,18 @@ for (const width of [360, 390, 820, 1280]) {
       const waiting = page.getByTestId('balance-check-waiting')
       await expect(waiting).toContainText('What does your bank show now?')
       await waiting.getByTestId('waiting-twin-another').click()
-      await expect(figures(waiting)).toHaveText(['€39.05', '€103.75', 'Another amount'])
+      await expect(figures(waiting)).toHaveText(['€160.80', '€224.80', 'Another amount'])
       await waiting.getByTestId('waiting-figure-other').click()
-      await waiting.getByTestId('waiting-other-amount').fill('41.05')
+      await waiting.getByTestId('waiting-other-amount').fill('162.80')
       await expect(waiting.getByTestId('waiting-check-lines')).toHaveText(
-        /^21 Dec( 2026)? check €108\.50 → €43\.80$/
+        /^12 Oct( 2026)? check €240\.00 → €176\.00$/
       )
       await expectFits(page.getByTestId('balance-check'), width)
       await expectFingertips(waiting)
       await waiting.getByTestId('waiting-import-answer').click()
       await expect(page.getByText("Today's balance saved. Difference +€2.00.")).toBeVisible()
       await expect(waiting).toHaveCount(0)
-      await expect(page.getByTestId('balance-check-now')).toHaveText('€41.05')
+      await expect(page.getByTestId('balance-check-now')).toHaveText('€162.80')
       await page.getByTestId('balance-check-close').click()
 
       // The difference waits in Balance checks, at the top of Accounts.
