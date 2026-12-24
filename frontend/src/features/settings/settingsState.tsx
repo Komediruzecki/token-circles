@@ -936,13 +936,19 @@ export function createSettingsState() {
             await reloadPage()
           } catch (error) {
             console.error('Backup restore failed:', error)
-            const unsure = mayHaveLanded(error)
-            mayBeDone ||= unsure
             // The runtime's own words when it refused the file (the Worker says what is wrong with
             // it); anything else, a reason the person can act on.
             const why = restoreFailure(error, RESTORE_FAILED)
-            const certain = !unsure && why !== RESTORE_FAILED
-            throw new Error(certain ? `Nothing was replaced. ${why}` : why, { cause: error })
+            const unsure = mayHaveLanded(error)
+            const said = unsure
+              ? why
+              : mayBeDone
+                ? `An earlier try may have gone through. Close this to see. ${why === RESTORE_FAILED ? '' : why}`
+                : why === RESTORE_FAILED
+                  ? why
+                  : `Nothing was replaced. ${why}`
+            mayBeDone ||= unsure
+            throw new Error(said.trim(), { cause: error })
           } finally {
             setRestoringBackup(false)
           }

@@ -110,4 +110,46 @@ describe('an API token over a restore', () => {
       { name: 'no default', default_profile_id: null },
     ]);
   });
+
+  // The Worker took both names before they were unique without regard to case. The token on the
+  // second one was moved to the first, and wrote there.
+  it('stays with its own profile when two names differ only in case, however often', async () => {
+    await env.DB.prepare('DELETE FROM profiles WHERE user_id = ?').bind(USER_ID).run();
+    const add = (id: number, name: string) =>
+      env.DB.prepare('INSERT INTO profiles (id, user_id, name) VALUES (?, ?, ?)')
+        .bind(id, USER_ID, name)
+        .run();
+    await add(CURRENT, 'Home');
+    await add(CURRENT + 1, 'home');
+    await mintApiToken(env.DB, USER_ID, {
+      name: 'second',
+      scopes: ['read'],
+      defaultProfileId: CURRENT + 1,
+    });
+    const actsOn = async () =>
+      (
+        await env.DB.prepare(
+          "SELECT p.name FROM api_tokens t JOIN profiles p ON p.id = t.default_profile_id WHERE t.user_id = ? AND t.name = 'second'"
+        )
+          .bind(USER_ID)
+          .first<{ name: string }>()
+      )?.name;
+    const file = [
+      { id: 1, name: 'Home' },
+      { id: 2, name: 'home' },
+    ];
+
+    expect((await restore(file)).status).toBe(200);
+    expect(await actsOn()).toBe('home (2)');
+    // The same file once more, now over the names the first restore gave.
+    expect((await restore(file)).status).toBe(200);
+    expect(await actsOn()).toBe('home (2)');
+    // A file without it leaves the token on nothing.
+    const without = [
+      { id: 1, name: 'Home' },
+      { id: 2, name: 'Lake house' },
+    ];
+    expect((await restore(without)).status).toBe(200);
+    expect(await actsOn()).toBeUndefined();
+  });
 });
