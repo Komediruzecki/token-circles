@@ -166,13 +166,24 @@ describe('a backup that is not restored, in Settings', () => {
 
   // Every profile has a new id if it did, so nothing on the page may be used as it stands.
   it('may be restored without an answer: it says so, and closing it starts the page again', async () => {
-    signedIn(
-      () => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } })
-    )
+    let tries = 0
+    signedIn(() => {
+      tries += 1
+      return tries === 1
+        ? new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } })
+        : Response.json({ error: 'Too many attempts.' }, { status: 429 })
+    })
     await restore({ profiles: [{ id: 1, name: 'Household' }] })
     await vi.waitFor(() => {
       expect(failure()).toBe(
         "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again."
+      )
+    })
+    // Tried again and refused: that says nothing about the first try.
+    void acceptConfirm(confirmRequests()[0]!.id)
+    await vi.waitFor(() => {
+      expect(failure()).toBe(
+        'An earlier try may have gone through. Close this to see. Too many attempts.'
       )
     })
     expect(reloadPage).not.toHaveBeenCalled()

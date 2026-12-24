@@ -229,6 +229,8 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   carriesAnchors: boolean;
   /** The file carries bill payments (made after migration 0054), even if none. */
   carriesPayments: boolean;
+  /** Each profile's name as the file has it, before `withDistinctNames`. */
+  namesInFile: string[];
   userState: Row[];
 }
 
@@ -372,10 +374,39 @@ function withDistinctNames(profiles: Row[]): Row[] {
   );
 }
 
+/**
+ * The account's profile that each profile in the file takes the place of, by name: one of exactly
+ * that name before one that differs only in case, and each of the account's at most once. `names`
+ * are the file's own, `given` the ones they come back under.
+ */
+function replacedProfiles<T extends { name: string }>(
+  names: readonly string[],
+  given: readonly string[],
+  old: readonly T[]
+): (T | undefined)[] {
+  const free = new Set(old);
+  const found: (T | undefined)[] = names.map(() => undefined);
+  const exactly = (a: string, b: string) => a.trim() === b.trim();
+  for (const same of [exactly, sameProfileName]) {
+    for (const wanted of [names, given]) {
+      wanted.forEach((name, index) => {
+        const match = found[index]
+          ? undefined
+          : [...free].find((profile) => same(name, profile.name));
+        if (!match) return;
+        found[index] = match;
+        free.delete(match);
+      });
+    }
+  }
+  return found;
+}
+
 function normalizeBackup(input: unknown): NormalizedBackup {
   if (!input || typeof input !== 'object') throw new HttpError(400, 'Invalid backup payload');
   const data = input as Record<string, unknown>;
-  const profiles = withDistinctNames(rows(data.profiles, 'profiles'));
+  const profilesInFile = rows(data.profiles, 'profiles');
+  const profiles = withDistinctNames(profilesInFile);
   if (profiles.length === 0) throw new HttpError(422, 'A backup must contain at least one profile');
 
   const loans = rows(data.loans, 'loans');
@@ -464,6 +495,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     export_date: typeof data.export_date === 'string' ? data.export_date : new Date().toISOString(),
     storage_mode: data.storage_mode === 'serverless' ? 'serverless' : 'self-hosted',
     profiles,
+    namesInFile: profilesInFile.map((profile) => String(profile.name ?? '')),
     categories: rows(data.categories, 'categories'),
     people: rows(data.people, 'people'),
     transactions,
@@ -2130,8 +2162,10 @@ export async function restoreBackup(
     // because the account shares one of the same name. It reads the account's profile, so it runs
     // before that is deleted.
     const fromBrowser = data.storage_mode === 'serverless';
-    const replacedBy = data.profiles.map((profile) =>
-      oldProfiles.find((old) => sameProfileName(String(profile.name), old.name))
+    const replacedBy = replacedProfiles(
+      data.namesInFile,
+      data.profiles.map((profile) => String(profile.name)),
+      oldProfiles
     );
     const sharingStatementOf = new Map<number, number>();
     if (fromBrowser) {
@@ -2201,17 +2235,14 @@ export async function restoreBackup(
     // An API token acts on its default profile, and every profile gets a new id here: the token
     // follows its profile by name. One whose name the file does not have keeps the old id, which
     // names nothing now, and its calls are refused until they name a profile (mcp/rpc.ts).
-    for (const old of oldProfiles) {
-      const index = data.profiles.findIndex((profile) =>
-        sameProfileName(String(profile.name), old.name)
-      );
-      if (index === -1) continue;
+    replacedBy.forEach((old, index) => {
+      if (old === undefined) return;
       finalStatements.push(
         DB.prepare(
           'UPDATE api_tokens SET default_profile_id = ? WHERE user_id = ? AND default_profile_id = ?'
         ).bind(stagedProfileIds[index], userId, old.id)
       );
-    }
+    });
     finalStatements.push(DB.prepare('DELETE FROM custom_reports WHERE user_id = ?').bind(userId));
     for (let index = 0; index < data.profiles.length; index++) {
       finalStatements.push(
