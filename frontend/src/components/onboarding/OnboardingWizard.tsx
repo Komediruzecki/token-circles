@@ -29,7 +29,8 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
-import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { createdRow } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { api, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import {
@@ -383,7 +384,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           () => api.getProfiles(),
           (p) => p.name === name
         )
-        if (created === null) throw new ApiError(0, savedButNotShown(`The space "${name}"`))
+        if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.space({ name }))
         setProfiles([...getProfiles().filter((p) => p.id !== created.id), created])
         props.selectProfiles([created.id])
         if (leaving.length > 0) await removeExamples(leaving)

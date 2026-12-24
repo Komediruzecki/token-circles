@@ -37,7 +37,8 @@ import {
 } from '../../../../shared/loanPayments'
 import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
 import { keptPattern } from '../../../../shared/payeeWords'
-import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { createdRow } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
@@ -497,7 +498,7 @@ export async function bindLoanPayment(request: BindRequest, known?: Paying): Pro
       async () => listRows<BindableBill>(await apiGet('/api/bills', 'active', { profileId })),
       (row) => (row as { loan_id?: unknown }).loan_id === loan.id
     )
-    if (created === null) throw new ApiError(0, savedButNotShown(`The bill for "${loan.name}"`))
+    if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.loanBill({ loan: loan.name }))
     bill = {
       id: created.id,
       profile_id: profileId,
