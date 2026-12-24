@@ -57,10 +57,20 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
   return sh
 }
 
+/** What draws in software calls itself: Chromium's, Mesa's and Windows' renderers. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software/i
+
+function drawsInSoftware(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  return SOFTWARE.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+}
+
 /**
  * Starts the loop on a canvas. Returns null when there is no WebGL2 to draw with, or only one that
- * draws in software: a frame of the ground takes about a second there, and the page's own frames
- * wait for it (on a machine without a graphics chip the first one came after seven seconds).
+ * draws in software. There the page's own frames wait for the ground's: with four processor threads
+ * the pointer stood still for three seconds after the page opened, and a press in that time was
+ * lost. failIfMajorPerformanceCaveat asks for the same, but SwiftShader started by a flag, as in
+ * the browser tests, passes it, so the renderer's name decides.
  */
 export function createGroundLoop(
   canvas: AnyCanvas,
@@ -76,6 +86,10 @@ export function createGroundLoop(
     failIfMajorPerformanceCaveat: true,
   }) as WebGL2RenderingContext | null
   if (!gl) return null
+  if (drawsInSoftware(gl)) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return null
+  }
   const vs = compile(gl, gl.VERTEX_SHADER, GROUND_VERTEX)
   const fs = compile(gl, gl.FRAGMENT_SHADER, GROUND_FRAGMENT)
   const prog = gl.createProgram()

@@ -24,9 +24,13 @@ export default function LookGround() {
     onCleanup(installDialogLight())
     const root = document.documentElement
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // Nothing draws the ground here: its still picture stands, through a change of look too.
+    let still = false
     const fallback = () => {
+      still = true
       root.setAttribute('data-lit', '')
       canvas.style.display = 'none'
+      canvas2.style.display = 'none'
     }
     const shown = () => {
       canvas.classList.add(styles.shown)
@@ -36,8 +40,9 @@ export default function LookGround() {
     const readLook = () => {
       const id = root.getAttribute('data-look')
       const look = id && id in LOOK_INDEX ? LOOK_INDEX[id]! : -1
-      canvas.style.display = look < 0 ? 'none' : ''
-      canvas2.style.display = look < 0 ? 'none' : ''
+      const hidden = still || look < 0
+      canvas.style.display = hidden ? 'none' : ''
+      canvas2.style.display = hidden ? 'none' : ''
       return look
     }
     const readSize = () => {
