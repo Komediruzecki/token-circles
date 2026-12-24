@@ -6,6 +6,7 @@ const EN = {
   edit: 'Edit',
   cancel: 'Cancel',
   close: 'Close',
+  tryAgain: 'Try again',
 } as const
 
 export type WordsMessages = typeof EN
