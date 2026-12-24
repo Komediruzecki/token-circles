@@ -5,19 +5,21 @@
  * again. Nothing waits for a Save, so leaving halfway loses nothing.
  *
  * Only for someone who may change the loan. The card shows while something is left to answer; the
- * months nothing pays and the runs linked so far stay below it as two folded lines.
+ * months nothing pays and the runs linked so far stay below it as two folded lines. After a link the
+ * toast's "Show", and later the run's own in Linked, opens where the payments stand (loanRoute.ts
+ * showPayments): the schedule's Paid cells, or for a payment that pays no month its line in Linked.
  *
  * No list draws more than it shows: the found payments and the months nothing pays open a year at
  * a time, and a question's payments open with its chevron. Rows are kept from one read to the next
  * by their keys (keyedRows.ts), so focus and an open year stay where they are; where a press leaves
  * focus and the page is landing.ts.
  */
-import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { answered } from '../../core/answered'
 import { apiGet, listRows } from '../../core/api'
 import { keyedRows } from './keyedRows'
-import { foldsAround, landing, nextRowButton } from './landing'
+import { bringIntoView, foldsAround, landing, nextRowButton } from './landing'
 import { linkRun, markNotThisLoan, takeBackRun, undoNotThisLoan } from './loanHistoryApi'
 import { LoanPickPayment } from './LoanPickPayment'
 import {
@@ -25,6 +27,7 @@ import {
   byYear,
   chargeText,
   foundLine,
+  hasPaidCell,
   hasWork,
   linkedCount,
   linkedLine,
@@ -43,6 +46,7 @@ import {
   transactionsOf,
 } from './loanReview'
 import styles from './LoanReview.module.css'
+import { showPayments } from './loanRoute'
 import type { Accessor, JSX } from 'solid-js'
 import type { MatchQuestion, ProposedLink } from '../../../../shared/loanHistory/types'
 import type { Formats } from './loanCopy'
@@ -79,6 +83,8 @@ interface Props {
   onAddToPlan: (item: AddToPlan) => void
   /** Where focus goes when nothing of the review is left: the schedule's heading. */
   afterReview?: () => HTMLElement | null | undefined
+  /** The runs "Show" asked for whose payments pay no month: Linked opens at the first. */
+  shownRuns?: readonly string[]
 }
 
 function Chevron(props: { open: boolean }) {
@@ -202,6 +208,9 @@ function Payments(props: {
   )
 }
 
+/** A title that wraps after its dash, dot or comma only: never inside "Nov 2026" or "13 payments". */
+const whole = (title: string) => title.replace(/([^·,]) /g, '$1\u00a0')
+
 /**
  * Items a year at a time: a year's worth or less is shown as it is, more fold by year, one open at
  * a time. The years are kept by their number, so the open one stays open after a read.
@@ -266,8 +275,8 @@ export default function LoanReview(props: Props) {
   const questions = createMemo(() =>
     (proposal()?.questions ?? []).filter((q) => !hidden().has(`q:${q.key}`))
   )
-  // More questions than SHOWN_WHOLE are drawn SHOWN_FIRST at first, with "Show N more": the rest of the
-  // card, and the schedule under it, stay within reach.
+  // Of more questions than SHOWN_WHOLE, the first SHOWN_FIRST are drawn, then "Show N more": the rest
+  // of the card, and the schedule under it, stay within reach.
   const [allShown, setAllShown] = createSignal(false)
   const drawn = createMemo(() =>
     allShown() || questions().length <= SHOWN_WHOLE
@@ -317,6 +326,21 @@ export default function LoanReview(props: Props) {
     })
   })
 
+  createEffect(
+    on(
+      () => props.shownRuns,
+      (shown) => {
+        if (!shown?.length) return
+        setRunsOpen(true)
+        queueMicrotask(() => {
+          const line = folded?.querySelector<HTMLElement>('[data-shown]')
+          const title = line?.querySelector<HTMLElement>('[data-test-id="loan-review-run-title"]')
+          if (line && title) bringIntoView(line, title)
+        })
+      }
+    )
+  )
+
   /** Where focus goes when the press's own row and list are gone, in order. */
   const rest = () => [
     foundHead,
@@ -346,6 +370,7 @@ export default function LoanReview(props: Props) {
   const unlinked = (n: number) => (n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`)
 
   const answer = (q: MatchQuestion, index: number) => {
+    const { loan } = props
     const role = addToPlanRole(q)
     const n = transactionsOf(q.links).length
     void act({
@@ -353,11 +378,12 @@ export default function LoanReview(props: Props) {
       settle: afterQuestion(index),
       failure: "Couldn't link the payments. Try again.",
       write: async () => {
-        const run = await linkRun(props.loan, linksOf(q.links))
+        const { run_id: run } = await linkRun(loan, linksOf(q.links))
         const first = q.links[0]
         if (role && first) {
           return {
             message: linked(n),
+            run,
             action: {
               label: 'Add to the plan',
               onClick: () => {
@@ -368,7 +394,8 @@ export default function LoanReview(props: Props) {
         }
         return {
           message: linked(n),
-          undo: () => takeBackRun(props.loan, run.run_id),
+          run,
+          undo: () => takeBackRun(loan, run),
           undone: unlinked(n),
         }
       },
@@ -385,18 +412,19 @@ export default function LoanReview(props: Props) {
   }
 
   const notThis = (ids: number[], hide: string[], settle: () => void, durationMs?: number) => {
+    const { loan } = props
     void act({
       hide,
       settle,
       failure: "Couldn't leave them out. Try again.",
       write: async () => {
-        await markNotThisLoan(props.loan, ids)
+        await markNotThisLoan(loan, ids)
         return {
           message:
             ids.length === 1
               ? 'Left out: not this loan.'
               : `Left out ${String(ids.length)} payments: not this loan.`,
-          undo: () => undoNotThisLoan(props.loan, ids),
+          undo: () => undoNotThisLoan(loan, ids),
           undone:
             ids.length === 1 ? 'Back in the review.' : `${String(ids.length)} back in the review.`,
           durationMs,
@@ -805,7 +833,11 @@ export default function LoanReview(props: Props) {
                           return (
                             <RunRow
                               run={run()}
+                              shown={props.shownRuns?.includes(key) ?? false}
                               busy={busy()}
+                              onShow={() => {
+                                showPayments(props.loan.id, { run: key })
+                              }}
                               onTakeBack={(button) => {
                                 props.actions.takeBack(key, afterRow(button, true))
                               }}
@@ -848,24 +880,48 @@ export default function LoanReview(props: Props) {
   )
 }
 
-/** One run in Linked: what it holds, when it was linked, Take back, and Add to the plan. */
+/**
+ * One run in Linked: what it holds, when it was linked, Take back, and Show for the months it pays,
+ * or Add to the plan.
+ */
 function RunRow(props: {
   run: LinkedRun
+  /** "Show" asked for it: it stands here, with no month of its own. */
+  shown: boolean
   busy: boolean
+  onShow: () => void
   onTakeBack: (button: HTMLElement) => void
   onAddToPlan: (item: AddToPlan) => void
 }) {
   return (
-    <div class={`${styles.month} ${styles.run}`} data-row data-test-id="loan-review-run">
+    <div
+      class={`${styles.month} ${styles.run}`}
+      classList={{ [styles.shown]: props.shown }}
+      data-row
+      data-shown={props.shown ? '' : undefined}
+      data-test-id="loan-review-run"
+    >
       <span class={styles.runText}>
-        <span class={styles.monthName} data-test-id="loan-review-run-title">
-          {props.run.title}
+        <span class={styles.monthName} tabIndex={-1} data-test-id="loan-review-run-title">
+          {whole(props.run.title)}
         </span>
         <Show when={runLinkedLine(props.run)}>
           {(line) => <span class={styles.runDay}>{line()}</span>}
         </Show>
       </span>
       <span class={styles.monthActions}>
+        <Show when={hasPaidCell(props.run)}>
+          <button
+            type="button"
+            class={styles.quiet}
+            data-test-id="loan-review-run-show"
+            onClick={() => {
+              props.onShow()
+            }}
+          >
+            Show
+          </button>
+        </Show>
         <Show when={props.run.addToPlan}>
           {(item) => (
             <button

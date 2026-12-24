@@ -346,6 +346,12 @@
   border-top: 1px solid var(--border);
 }
 
+/* As far from the buttons above as a list without years is. */
+.actions + .year,
+.actions + div > .year:first-child {
+  margin-top: 8px;
+}
+
 .month {
   display: flex;
   align-items: center;
@@ -360,6 +366,7 @@
 
 .monthName {
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 /* A sheet's title with the facts to compare with under it. */
@@ -434,7 +441,9 @@
 }
 
 .cellButton {
-  display: inline-flex;
+  /* Not inline: its baseline would be the check mark's foot, and the day 2 px above its row. */
+  display: flex;
+  width: max-content;
   align-items: center;
   gap: 6px;
   min-height: 32px;
@@ -456,6 +465,22 @@
 
 .paid {
   color: var(--success-text);
+}
+
+/* What "Show" asked for: the months its payments pay, or the line of Linked where one that pays no
+   month stands. */
+.shown {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.shown > td:first-child,
+.run.shown {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.run.shown {
+  margin: 0 -8px;
+  padding-inline: 8px;
 }
 
 /* It holds its hidden words: without a place of their own they stay put while the table scrolls

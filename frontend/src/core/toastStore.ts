@@ -27,11 +27,13 @@ export interface ToastItem {
   title?: string
   /** Optional action button (e.g. "Reload") rendered in the toast. */
   action?: ToastAction
+  /** A second button, before `action`: "Show" beside "Undo". */
+  also?: ToastAction
   /** See module docs — showing a toast on a channel evicts the previous one on that channel. */
   channel?: string
 }
 
-export type ToastOptions = Pick<ToastItem, 'title' | 'action' | 'channel'> & {
+export type ToastOptions = Pick<ToastItem, 'title' | 'action' | 'also' | 'channel'> & {
   /** Override how long the toast stays visible. Non-finite or non-positive values fall back
    *  to the type's default — there is deliberately no "sticky" toast. */
   durationMs?: number
@@ -75,6 +77,7 @@ export function addToast(
     type,
     title: opts?.title,
     action: opts?.action,
+    also: opts?.also,
     channel: opts?.channel,
   }
   const dropped: ToastItem[] = []

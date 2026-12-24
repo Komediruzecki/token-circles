@@ -496,7 +496,7 @@ describe('the review card', () => {
     )
     expect(lastToast()[0]).toBe('Jun 2024 paid another way.')
     q('loan-review-runs-open')!.click()
-    expect(q('loan-review-run')?.textContent).toContain('Dec 2026Linked 22 Dec 2026')
+    expect(q('loan-review-run')?.textContent).toContain('Dec\u00a02026Linked 22 Dec 2026')
     q('loan-review-take-back')!.click()
     await flush()
     expect(vi.mocked(apiDelete)).toHaveBeenCalledWith('/api/loans/12/payments/runs/r1', {

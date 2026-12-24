@@ -41,6 +41,7 @@ import type {
 import type { ScheduleRow } from '../../../../../shared/loanSchedule'
 import type { LoanHistory } from '../loanHistoryApi'
 import type { ReviewNames } from '../loanReview'
+import type { ReviewActions } from '../loanReviewActions'
 
 vi.mock('../../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -157,6 +158,8 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const all = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-test-id="${id}"]`)]
+/** What an element says, with the spaces that don't wrap as plain ones. */
+const words = (el: Element | null) => el?.textContent?.replace(/\u00a0/g, ' ')
 const flush = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve()
 }
@@ -436,6 +439,152 @@ describe('Not this loan for everything left', () => {
     expect(all('loan-review-question')).toHaveLength(3)
     expect(lastToast().slice(0, 2)).toEqual(["Couldn't leave them out. Try again.", 'error'])
     expect(fake.reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Show, where linked payments stand', () => {
+  const extra = question('role', [
+    link(900, '2026-02-17', 1500, { role: 'extra', date: '2026-02-17' }),
+  ])
+
+  afterEach(() => {
+    history.replaceState(null, '', '#')
+  })
+
+  it('is beside Undo after a link, and opens the run on Month by month', async () => {
+    const fake = fakeHistory(busy)
+    mount(fake.history)
+    const at = (press: () => void) => async () => {
+      press()
+      await flush()
+      const { also, action } = lastToast()[2]!
+      expect([also?.label, action?.label]).toEqual(['Show', 'Undo'])
+      also!.onClick()
+      const { hash } = window.location
+      history.replaceState(null, '', '#')
+      return hash
+    }
+    const shown = '#loans/21/schedule?show=run-9'
+    expect(
+      await at(() => {
+        all('loan-review-link')[0]!.click()
+      })()
+    ).toBe(shown)
+    expect(
+      await at(() => {
+        q('loan-review-found-link')!.click()
+      })()
+    ).toBe(shown)
+    q('loan-review-missing-open')!.click()
+    expect(
+      await at(() => {
+        all('loan-review-outside')[0]!.click()
+      })()
+    ).toBe(shown)
+  })
+
+  it('is beside Add to the plan, and not there when nothing was linked', async () => {
+    const fake = fakeHistory({
+      ...busy,
+      questions: [{ ...extra, add_to_plan: true }, three[0]!],
+    })
+    mount(fake.history)
+    all('loan-review-link')[0]!.click()
+    await flush()
+    const { also, action } = lastToast()[2]!
+    expect([also?.label, action?.label]).toEqual(['Show', 'Add to the plan'])
+    all('loan-review-not')[0]!.click()
+    await flush()
+    expect(lastToast()[2]?.also).toBeUndefined()
+  })
+
+  it('stands on each line of Linked that pays a month', () => {
+    const fee = row(9, '2026-06-12', 'run-f', { role: 'fee' })
+    const interim = row(8, '2024-05-31', 'run-i', { role: 'interim' })
+    mount(fakeHistory({ ...busy, linked: [...busy.linked, fee, interim] }).history)
+    q('loan-review-runs-open')!.click()
+    const lines = all('loan-review-run').map((line) => [
+      words(line.querySelector('[data-test-id="loan-review-run-title"]')),
+      line.querySelector('[data-test-id="loan-review-run-show"]')?.textContent,
+    ])
+    expect(lines).toEqual([
+      ['Fee, 12 Jun 2026', undefined],
+      ['Interim interest, 31 May 2024', 'Show'],
+      ['Oct 2026', 'Show'],
+      ['Nov 2026', 'Show'],
+      ['Dec 2026', 'Show'],
+    ])
+    all('loan-review-run-show')[2]!.click()
+    expect(window.location.hash).toBe('#loans/21/schedule?show=run-b')
+  })
+})
+
+describe('a toast that outlives its loan', () => {
+  it('undoes the press on the loan it was made on', async () => {
+    const other = { id: 44, profile_id: 3, name: 'Sample boat loan' }
+    const [loan, setLoan] = createSignal(LOAN)
+    const fake = fakeHistory(busy)
+    let actions!: ReviewActions
+    dispose = render(() => {
+      actions = createReviewActions(loan, fake.history)
+      return (
+        <LoanReview
+          loan={loan()}
+          history={fake.history}
+          actions={actions}
+          names={names}
+          onAddToPlan={() => {}}
+        />
+      )
+    }, host)
+    const presses: [() => void, string][] = [
+      [
+        () => {
+          all('loan-review-link')[0]!.click()
+        },
+        'DELETE payments/runs/run-9',
+      ],
+      [
+        () => {
+          q('loan-review-found-link')!.click()
+        },
+        'DELETE payments/runs/run-9',
+      ],
+      [
+        () => {
+          all('loan-review-not')[0]!.click()
+        },
+        'DELETE not-this-loan',
+      ],
+      [
+        () => {
+          actions.takeBack('run-a')
+        },
+        'POST payments',
+      ],
+      [
+        () => {
+          actions.takeBackRows([busy.linked[1]!], 'Nov 2026 taken back.')
+        },
+        'POST payments',
+      ],
+    ]
+    for (const [press, undoes] of presses) {
+      press()
+      await flush()
+      const undo = lastToast()[2]!.action!
+      setLoan(other)
+      vi.mocked(apiPost).mockClear()
+      vi.mocked(apiDelete).mockClear()
+      undo.onClick()
+      await flush()
+      const sent = [
+        ...vi.mocked(apiPost).mock.calls.map(([path, , of]) => [`POST ${path}`, of]),
+        ...vi.mocked(apiDelete).mock.calls.map(([path, of]) => [`DELETE ${path}`, of]),
+      ]
+      expect(sent).toEqual([[undoes.replace(' ', ' /api/loans/21/'), { profileId: 2 }]])
+      setLoan(LOAN)
+    }
   })
 })
 
@@ -748,9 +897,9 @@ describe('Linked says what each run holds', () => {
     q('loan-review-runs-open')!.click()
     const runs = all('loan-review-run')
     expect(
-      runs.map((r) => r.querySelector('[data-test-id="loan-review-run-title"]')!.textContent)
+      runs.map((r) => words(r.querySelector('[data-test-id="loan-review-run-title"]')))
     ).toEqual(['Extra payment, 17 Feb 2026', 'Extra payment, 17 Feb 2026'])
-    expect(runs.map((r) => r.textContent)).toEqual([
+    expect(runs.map(words)).toEqual([
       'Extra payment, 17 Feb 2026Linked 22 Dec 2026Take back',
       'Extra payment, 17 Feb 2026Linked 21 Dec 2026Add to the planTake back',
     ])

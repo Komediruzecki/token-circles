@@ -5,7 +5,8 @@
  * be bookmarked: `#loans/12/compare?b=one-payment.10000.12.lower&a=more-each-month.100.shorten`.
  * `b` is the what-if being looked at; `a`, when present, is one pinned with "Use as A" to compare
  * against instead of the loan as planned. `review=1` opens Month by month at the review of the
- * loan's payments: `#loans/12/schedule?review=1`.
+ * loan's payments: `#loans/12/schedule?review=1`; `show` opens it at payments already linked, by the
+ * run they were linked in or one transaction's id: `#loans/12/schedule?show=340`.
  *
  * A pick is written `<template>.<value>…[.<mode>]`, its values in the order of FIELDS and every
  * one a whole number: the presets always are. The parser is defensive, because a URL is typed,
@@ -27,6 +28,9 @@ export interface ScenarioPick {
   mode: ScenarioMode
 }
 
+/** Payments linked to a loan: those of one run of the review, or one transaction. */
+export type ShownPayments = { run: string } | { charge: number }
+
 export type LoansRoute =
   | { view: 'overview' }
   | {
@@ -38,6 +42,8 @@ export type LoansRoute =
       a: ScenarioPick | null
       /** Month by month opened at the review of its payments (`?review=1`). */
       review?: boolean
+      /** Month by month opened where these payments stand (`?show=…`). */
+      show?: ShownPayments
     }
 
 /** Each template's values, in the order the address writes them, with the range each may take. */
@@ -98,6 +104,14 @@ export function parsePick(text: string | null | undefined): ScenarioPick | null 
   return { choice: choice as unknown as WhatIfChoice, mode }
 }
 
+/** What `show` names: digits are a transaction, anything else a run (a UUID, loanHistory.ts). */
+function parseShown(text: string | null): ShownPayments | null {
+  if (!text || !/^[\w-]{1,64}$/.test(text)) return null
+  if (!/^\d+$/.test(text)) return { run: text }
+  const charge = Number(text)
+  return charge > 0 && Number.isSafeInteger(charge) ? { charge } : null
+}
+
 /** The route a fragment names: null for a fragment that is not the Loans page's. */
 export function parseLoansHash(hash: string): LoansRoute | null {
   const raw = hash.replace(/^#/, '')
@@ -111,6 +125,7 @@ export function parseLoansHash(hash: string): LoansRoute | null {
   const loanId = /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : 0
   const b = parsePick(params.get('b'))
   const a = parsePick(params.get('a'))
+  const show = parseShown(params.get('show'))
   return {
     view: 'loan',
     loanId,
@@ -119,6 +134,7 @@ export function parseLoansHash(hash: string): LoansRoute | null {
     // A pinned pick is one scenario, never both modes at once.
     a: a && a.mode === 'both' ? { ...a, mode: 'shorten' } : a,
     ...(params.get('review') === '1' ? { review: true } : {}),
+    ...(show ? { show } : {}),
   }
 }
 
@@ -135,6 +151,8 @@ export function loansHash(route: LoansRoute, keep?: URLSearchParams): string {
   if (route.b) params.set('b', formatPick(route.b))
   if (route.a) params.set('a', formatPick(route.a))
   if (route.review) params.set('review', '1')
+  if (route.show)
+    params.set('show', String('run' in route.show ? route.show.run : route.show.charge))
   const rest = withoutPicks(keep)
   const query = [params.toString(), rest].filter(Boolean).join('&')
   return `#loans/${route.loanId}/${route.tab}${query ? `?${query}` : ''}`
@@ -146,6 +164,7 @@ function withoutPicks(keep: URLSearchParams | undefined): string {
   rest.delete('a')
   rest.delete('b')
   rest.delete('review')
+  rest.delete('show')
   return rest.toString()
 }
 
@@ -158,4 +177,35 @@ export function currentQuery(hash: string = window.location.hash): URLSearchPara
 /** The address of a loan's payment review: Month by month, at the review. */
 export function loanReviewHash(loanId: number): string {
   return loansHash({ view: 'loan', loanId, tab: 'schedule', b: null, a: null, review: true })
+}
+
+/**
+ * The address of the payments `show` names, on the Month by month of their loan. From that loan's own
+ * page (`at`) it keeps the comparison.
+ */
+export function loanShownHash(
+  loanId: number,
+  show: ShownPayments,
+  at: string = window.location.hash
+): string {
+  const here = parseLoansHash(at)
+  const own = here?.view === 'loan' && here.loanId === loanId ? here : { b: null, a: null }
+  return loansHash(
+    { view: 'loan', loanId, tab: 'schedule', b: own.b, a: own.a, show },
+    currentQuery(at)
+  )
+}
+
+/**
+ * Opens it, from any page: a toast outlives the page it came from. On that Month by month already it
+ * takes the place of the address, so Back still leaves the page.
+ */
+export function showPayments(loanId: number, show: ShownPayments): void {
+  const here = parseLoansHash(window.location.hash)
+  const target = loanShownHash(loanId, show)
+  if (here?.view === 'loan' && here.loanId === loanId && here.tab === 'schedule') {
+    window.location.replace(target)
+  } else {
+    window.location.hash = target
+  }
 }

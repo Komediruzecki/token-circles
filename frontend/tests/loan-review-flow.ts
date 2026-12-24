@@ -128,6 +128,17 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await noSidewaysScroll(page)
   for (const button of await card.getByTestId('loan-review-link').all()) await fingertip(button)
 
+  // One press leaves out all it asks about, and Undo brings all of it back.
+  const none = card.getByTestId('loan-review-rest')
+  await expect(none).toHaveText('Not this loan: all 9 payments')
+  await fingertip(none)
+  await none.click()
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Left out 9 payments: not this loan.')).toBeVisible()
+  await toastAction(page, 'Undo')
+  await expect(titles).toHaveCount(2)
+  await expect(count).toHaveText('0 of 12 linked')
+
   // Link the first question: focus is on the next title, and stays there after the read.
   await card.getByTestId('loan-review-link').first().click()
   await expect(titles).toHaveText(['6 payments to NORTHWIND BANK LOAN 0091'])
@@ -162,6 +173,17 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await expect(months).toHaveCount(8)
   // The next month's Pick a payment took the picked one's place, and has focus.
   await expect(months.nth(1).getByTestId('loan-review-pick')).toBeFocused()
+  // Show, on its message: the month it pays is on the screen, marked, and has focus.
+  const cells = page.getByTestId('loans-schedule-paid')
+  const marked = page.locator('[data-test-id="loans-schedule-row"][data-shown]')
+  await toastAction(page, 'Show')
+  await expect(marked).toHaveCount(1)
+  await expect(cells.nth(4)).toBeFocused()
+  await expect(cells.nth(4)).toBeInViewport({ ratio: 1 })
+  // Once there, the address asks for it no more. The month every page keeps stays in it.
+  await expect
+    .poll(() => new URL(page.url()).hash)
+    .toMatch(new RegExp(`^#loans/${String(loanId)}/schedule(\\?period=[\\d-]+)?$`))
   await months.first().getByTestId('loan-review-outside').click()
   await expect(months).toHaveCount(7)
   await expect(months.first().getByTestId('loan-review-outside')).toBeFocused()
@@ -171,10 +193,18 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   const runs = page.getByTestId('loan-review-run')
   await expect(runs).toHaveCount(3)
   const runTitles = page.getByTestId('loan-review-run-title')
-  await expect(runTitles.nth(0)).toHaveText(/^[A-Z][a-z]{2,3} \d{4}, paid another way$/)
-  await expect(runTitles.nth(1)).toHaveText(/^[A-Z][a-z]{2,3} \d{4}$/)
-  await expect(runTitles.nth(2)).toHaveText(/–.* · 3 payments$/)
+  await expect(runTitles.nth(0)).toHaveText(/^[A-Z][a-z]{2,3}\s\d{4}, paid\sanother\sway$/)
+  await expect(runTitles.nth(1)).toHaveText(/^[A-Z][a-z]{2,3}\s\d{4}$/)
+  await expect(runTitles.nth(2)).toHaveText(/–.*\s· 3\spayments$/)
   await expect(runs.first()).toContainText(/Linked \d{1,2} [A-Z][a-z]{2,3} \d{4}/)
+  // Show, on a run: its three months, the first of them in view.
+  const showRun = runs.nth(2).getByTestId('loan-review-run-show')
+  await fingertip(showRun)
+  await showRun.click()
+  await expect(marked).toHaveCount(3)
+  await expect(cells.nth(0)).toBeFocused()
+  await expect(cells.nth(0)).toBeInViewport({ ratio: 1 })
+  await noSidewaysScroll(page)
 
   // Take back the run of the first question: its question comes back in the card above, and the
   // page keeps its place, measured on the Linked line focus goes to.
@@ -188,7 +218,6 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await expect(months).toHaveCount(7)
 
   // The schedule's Paid column: month 4 another way, month 5 paid, the rest open, later empty.
-  const cells = page.getByTestId('loans-schedule-paid')
   await expect(cells.nth(0).locator('[data-paid="open"]')).toBeVisible()
   await expect(cells.nth(3).locator('[data-paid="outside"]')).toBeVisible()
   await expect(cells.nth(4).locator('[data-paid="paid"]')).toBeVisible()

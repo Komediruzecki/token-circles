@@ -75,6 +75,14 @@ describe('toastStore', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
+  it('carries a second action beside the first', async () => {
+    const store = await freshStore()
+    const action = { label: 'Undo', onClick: vi.fn() }
+    const also = { label: 'Show', onClick: vi.fn() }
+    store.addToast('Linked 3 payments.', 'success', { action, also })
+    expect(store.toasts()[0]).toMatchObject({ action, also })
+  })
+
   it('removes a toast on demand and cancels its pending timer', async () => {
     const store = await freshStore()
     store.addToast('closable', 'info')

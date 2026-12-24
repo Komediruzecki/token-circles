@@ -1868,6 +1868,32 @@ prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx`,
 `tests/ask-again.spec.ts` changes an address with a password, a passkey (virtual authenticator) and a
 mailed code.
 
+### Loan history, part 4: one press for the rest, and where a payment went (6.1.0)
+
+- **One press for the rest** (`LoanReview.tsx`). "Not this loan: all 25 payments" at the card's foot
+  answers every question and the found payments at once, in requests of 1,000 (`loanHistoryApi.ts`
+  `inParts`). Its toast stays ten seconds, as only Undo takes it back whole. With one question left its
+  own Not this loan does the same, so the button is gone. The scenario '"Not this loan" for all the
+  review offers' holds that nothing else is asked about after it, on both runtimes.
+- **More than ten questions are drawn eight at first** ("Show 6 more"), so the end of the card and the
+  schedule under it are never a hundred fees away.
+- **Show, beside Undo** (`loanRoute.ts` `showPayments`). After a link nobody could tell where the payments
+  had gone: the Paid column is a screen or more below the card. The toast now opens them:
+  `#loans/12/schedule?show=<run>`, or `show=<transaction id>` from another page. `LoanDetail` waits for an
+  answer read after the link, marks the rows (`placeOf`), scrolls to the first Paid cell and puts focus on
+  it, then takes `show` out of the address. A fee or an extra payment pays no month: Linked opens at its
+  line. A run in Linked that pays a month has the same button.
+- **A toast can carry a second button** (`toastStore.ts` `also`), before its action. The buttons and the
+  cross wrap under the words together.
+- **The Paid day stands on its row's line.** It was 2 px above it: a button that is `inline-flex` takes
+  its baseline from what comes first in it, here the check mark.
+- **Undo names the loan of its press.** The loan page lives on when the address moves to another loan, and
+  a toast outlives both: Undo pressed there went to the other loan, which had nothing to undo, and said it
+  was done.
+- Tests: `loanReviewPresses.test.tsx`, `loanShown.test.tsx`, `toastActions.test.tsx`, the contract scenario
+  above, and in the browser `loan-review-flow.ts` with `loan-review-layout.spec.ts`: a loan of fifteen
+  years on a phone, a tablet and a desktop, in light and dark.
+
 ### Loan history, part 3: words that name nobody make no payee (6.1.0)
 
 - **What went wrong.** The review learns the loan's payee from its linked payments. A sheet that writes
@@ -1936,13 +1962,6 @@ mailed code.
 - Tests: `loanHistoryWords.test.ts`, `loanHistoryLeftOver.test.ts` (their invented accounts are in
   `loanHistoryAccounts.ts`) and the contract scenario "a loan learns no payee from the account holder's
   name, which a sheet writes on every row", on both runtimes.
-- **One press for the rest** (`LoanReview.tsx`). "Not this loan: all 25 payments" at the card's foot
-  answers every question and the found payments at once, in requests of 1,000 (`loanHistoryApi.ts`
-  `inParts`). Its toast stays ten seconds, as only Undo takes it back whole. With one question left its
-  own Not this loan does the same, so the button is gone. The scenario '"Not this loan" for all the
-  review offers' holds that nothing else is asked about after it, on both runtimes.
-- **More than ten questions are drawn eight at first** ("Show 6 more"), so the end of the card and the
-  schedule under it are never a hundred fees away.
 
 ### Loan history, part 2: the review on Month by month (6.1.0)
 

@@ -8,7 +8,7 @@
  * calculate route returns. Local-first rows carry their rate periods and extra payments; the
  * Worker's list does not, so in cloud mode the loan's own read supplies them.
  */
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from 'solid-js'
 import { nextPaymentMonth, runScenario, templateOptions } from '../../../../shared/loanScenarios'
 import { amortizeLoan, followsBank } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -16,7 +16,7 @@ import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/ap
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { localToday } from '../../utils/period'
-import { landing } from './landing'
+import { bringIntoView, landing } from './landing'
 import LoanCompare from './LoanCompare'
 import { monthLong } from './loanCopy'
 import LoanCosts from './LoanCosts'
@@ -27,7 +27,7 @@ import { LoanPaidSheet } from './LoanPaidSheet'
 import { LoanPaymentPanel } from './LoanPaymentPanel'
 import { createLoanRecord } from './loanRecord'
 import LoanReview, { createNames } from './LoanReview'
-import { interimCell, paidCells, takenBackLine } from './loanReview'
+import { interimCell, paidCells, placeOf, takenBackLine } from './loanReview'
 import { createReviewActions } from './loanReviewActions'
 import { LOAN_TABS, loansHash } from './loanRoute'
 import styles from './Loans.module.css'
@@ -36,6 +36,7 @@ import type { LinkedPayment, LoanPaymentRole } from '../../../../shared/loanHist
 import type { Formats } from './loanCopy'
 import type { LoanRow, SavedExtra } from './loanData'
 import type { AddToPlan } from './LoanReview'
+import type { ShownPlace } from './loanReview'
 import type { LoansRoute, LoanTab, ScenarioPick } from './loanRoute'
 import type { ListStatus } from './LoansOverview'
 
@@ -121,7 +122,7 @@ export default function LoanDetail(props: Props) {
   })
 
   const go = (tab: LoanTab) => {
-    props.navigate({ ...props.route, tab, review: undefined })
+    props.navigate({ ...props.route, tab, review: undefined, show: undefined })
   }
 
   // The loan's payment history, read on its page only: the panel's line and the review share it.
@@ -169,6 +170,33 @@ export default function LoanDetail(props: Props) {
     const interim = explained()?.interim
     const p = history.latest()
     return interim && p ? interimCell(p, interim.to, today, takenBack) : undefined
+  })
+  // "Show": the address names linked payments. Once an answer read after their link is there, the
+  // rows they pay are marked and the first is brought into view, and the address goes back to Month
+  // by month. The marks stay until another tab or loan. A run taken back since marks nothing.
+  const [shown, setShown] = createSignal<ShownPlace | null>(null)
+  const place = createMemo(() => `${String(props.route.loanId)}/${props.route.tab}`)
+  createEffect(on(place, () => setShown(null), { defer: true }))
+  createEffect(() => {
+    const { show } = props.route
+    const p = history.latest()
+    if (!show || !p || history.loading() || !plan()) return
+    const at = placeOf(p, show)
+    setShown(at)
+    queueMicrotask(() => {
+      const cells = at
+        ? [...at.dates, ...(at.interim ? [`interim:${explained()?.interim?.to ?? ''}`] : [])]
+        : []
+      const cell = cells.map((key) => paidCellEls.get(key)).find((el) => el?.isConnected)
+      if (cell) bringIntoView(cell)
+      props.navigate({ ...props.route, show: undefined }, { replace: true })
+    })
+  })
+  /** The runs asked for that have no row of the schedule: Linked opens at the first (LoanReview.tsx). */
+  const shownRuns = createMemo(() => {
+    const at = shown()
+    const onSchedule = at?.dates.some((date) => paid()?.has(date)) || (at?.interim && interimPaid())
+    return onSchedule ? undefined : at?.runs
   })
   // The sheet's Take back: focus and the page stay on the cell it was opened from.
   const takeBackMonth = (rows: LinkedPayment[], open: { date: string; role: LoanPaymentRole }) => {
@@ -417,6 +445,7 @@ export default function LoanDetail(props: Props) {
                         }}
                         onAddToPlan={addToPlan}
                         afterReview={() => scheduleTable}
+                        shownRuns={shownRuns()}
                       />
                     </Show>
                     <div data-test-id="loans-amortization">
@@ -434,6 +463,7 @@ export default function LoanDetail(props: Props) {
                         onOpenPaid={(date, role) => setPaidOpen({ date, role })}
                         paidCellRef={(date, el) => paidCellEls.set(date, el)}
                         tableRef={(el) => (scheduleTable = el)}
+                        shown={shown()}
                       />
                     </div>
                     <Show when={history.latest() ? paidOpen() : null} keyed>

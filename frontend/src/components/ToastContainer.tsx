@@ -5,7 +5,8 @@
  *
  * Deliberately plain: the icon, the message, and a border tinted by severity are what carry
  * information. A `title` renders as a coloured prefix on the message (not a heading above it),
- * an `action` is one bordered button, and every toast can be dismissed by hand.
+ * an `action` is one bordered button (`also` a second before it), and every toast can be dismissed
+ * by hand.
  */
 import { For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
@@ -124,38 +125,40 @@ export default function ToastContainer() {
               </Show>
               <span class={styles.text}>{toast.message}</span>
             </span>
-            <Show when={toast.action}>
-              {(action) => (
-                <button
-                  type="button"
-                  class={styles.actionBtn}
-                  onClick={() => {
-                    action().onClick()
-                    removeToast(toast.id)
-                  }}
-                >
-                  {action().label}
-                </button>
-              )}
-            </Show>
-            <button
-              type="button"
-              class={styles.closeBtn}
-              onClick={() => {
-                removeToast(toast.id)
-              }}
-              aria-label="Dismiss notification"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  d="M6 6l12 12M18 6L6 18"
-                />
-              </svg>
-            </button>
+            <span class={styles.buttons}>
+              <For each={[toast.also, toast.action].filter((action) => action !== undefined)}>
+                {(action) => (
+                  <button
+                    type="button"
+                    class={styles.actionBtn}
+                    onClick={() => {
+                      action.onClick()
+                      removeToast(toast.id)
+                    }}
+                  >
+                    {action.label}
+                  </button>
+                )}
+              </For>
+              <button
+                type="button"
+                class={styles.closeBtn}
+                onClick={() => {
+                  removeToast(toast.id)
+                }}
+                aria-label="Dismiss notification"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    d="M6 6l12 12M18 6L6 18"
+                  />
+                </svg>
+              </button>
+            </span>
           </div>
         )}
       </For>
