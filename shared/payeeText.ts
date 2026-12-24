@@ -96,6 +96,31 @@ const HOW_IT_MOVED = new Set([
   'zahlung',
 ]);
 
+/** Words for paying more than the plan asks, or sooner: such a payment is an extra one. */
+export const EXTRA_PAYMENT_WORDS = new Set([
+  'prijevremena',
+  'prijevremene',
+  'prijevremenu',
+  'prijevremeno',
+  'overpayment',
+  'prepayment',
+  'sondertilgung',
+]);
+
+/**
+ * What a loan's own charges are called, folded, in Croatian, English and German: beside a payee that
+ * is one everyday word, one of them says the charge is a loan's ("Stan uplata glavnice").
+ */
+export const LOAN_WORDS = new Set([
+  ...EXTRA_PAYMENT_WORDS,
+  ...(
+    'kredit kredita kreditu kreditom zajam zajma zajmu hipoteka hipoteke hipotekarni ' +
+    'hipotekarnog rata rate ratu anuitet anuiteta glavnica glavnice glavnicu otplata otplate ' +
+    'otplatu kamata kamate kamatu loan mortgage repayment principal installment instalment ' +
+    'interest darlehen darlehens hypothek hypothekendarlehen baufinanzierung tilgung annuitat zinsen'
+  ).split(' '),
+]);
+
 /** How many words a payee pattern keeps: enough to tell payees apart, few enough to survive a bank's trailing references. */
 const PATTERN_WORDS = 2;
 

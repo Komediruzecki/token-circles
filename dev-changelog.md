@@ -1868,6 +1868,75 @@ prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx`,
 `tests/ask-again.spec.ts` changes an address with a password, a passkey (virtual authenticator) and a
 mailed code.
 
+### Loan history, part 3: words that name nobody make no payee (6.1.0)
+
+- **What went wrong.** The review learns the loan's payee from its linked payments. A sheet that writes
+  the account holder on every row gives a payment without a description no other words, so the name
+  became the payee, and each row that carries it was the loan's: a review of a few dozen payments
+  turned into one question per purchase after the first Link. "Trajni nalog" (standing order), or one
+  everyday word on its own, did the same. The questions came from the matcher's last pass, which asks
+  about what is left of the payee one row at a time.
+- **What teaches** (`identity.ts` `learnIdentity`). A group's shared words are left out when none of
+  them says who was paid (the holder's own, or how the money moved), or when the rows that carry them
+  are many payees' charges: beside five other payees or more, in three categories or two kinds of row,
+  and not one bill's charges (`shared/payeeWords.ts` `areManyPayees`, the first rule for a bill's payee
+  words, without its share of the rows). Not when a number of the loan's is among them. The bill's
+  payee words are weighed the same way.
+- **A number is the loan's** when it has a digit, or one letter for its last part ("TEST-A"), and is on
+  no more than 2.25 rows a month: the account's own number, or the card's, is on everybody's.
+- **What is left of the payee** (`leftOver.ts` `mayBeTheLoans`). A fee or an extra payment the plan
+  doesn't have must name the loan (`namingOf`): by its number, by two of the payee's words, by a loan's
+  own word beside one of them ("Stan glavnica"), or by nothing else in the text. "Stan struja" does not.
+  From eight on, the rows in the same words are weighed together: five other things beside them, three
+  categories, or more of them than every other due date (five in four, in the payments' very words),
+  and none is asked about. With the loan's number, each is, and so is each that says it is an extra
+  payment ("Mortgage overpayment", "Kredit prijevremena otplata"): some people pay one a month.
+- **Payments whose words were left out are still found.** A row that says nothing but such words is
+  offered at the plan's amount as any text is, and within a tenth of it or of what a linked month came
+  to (`sharesWords`). So is a row the bill's left-out words find, whatever else it says. The other way
+  round, one everyday word beside something else ("Stan namjestaj") pays an unpaid month only within
+  that tenth.
+- **A month paid in two parts** counts as what the two came to, and a payment for two months as each
+  one's share. Two charges are a month's parts (`match.ts` `areParts`) when they make the plan's
+  installment to the cent and are of one day, in the same words, in the loan's category, in texts that
+  linked payments have, or in one payee's name where one says a loan's word and neither is within a
+  tenth of the installment. In texts that linked payments have they also are when they make what a month
+  linked with more than one payment came to (270 and 270 for a plan of 537), up to 1.5 times the
+  installment. Of rows in nothing but the holder's name, many come to a round sum by chance: those must
+  be of one day, or one of them at an amount that is linked. A pair in linked payments' texts goes
+  before a nearer one in others. They are asked about together, before the payee's own pass could take
+  the one that says "Rata kredita" and leave the one that says nothing, and also where both say it and
+  one is kept as a transfer.
+- **A payment in the payee's shared words** is looked for within 15 days of its due date, as the
+  payee's own are, and not only within the 10 days of any other text.
+- **One text, one question.** The text a row goes by is the holder's name only where the row says nothing
+  else (`payeeText` with the profile's `HolderTexts`, as the scan reads it), so three rows near the
+  installment by chance are not "3 payments to" that name.
+- **A payment and a fee beside it.** A payment short of the plan was paired with a small charge of the
+  bank's as "one month in two parts" when the sum was as near to the month before as the payment. A
+  second part is now only looked for where the first is not that amount already.
+- **What it reads.** The holder's words come from 2,000 rows of the whole history, in runs of 100 next to
+  one another (`sampleAcross`), not from the newest 2,000: a loan's sheet is often older than the bank
+  import. Every nth row would make a name on two rows a week look like a weekly bill. The route answers
+  over 6,000 rows in 44 to 54 ms, from 37 to 41 (the fastest of nine, `worker/test/loan-history.test.ts`).
+- **What it still gets wrong**, on invented accounts: a payee of one everyday word asks nothing about
+  its own fee when no loan's word stands beside it ("Stan trosak obrade"). Where the payee's words
+  are on many payees' rows, payments more than a tenth off the plan are found only once one of about
+  their amount is linked, and a payment for two months isn't found at all. While nothing is linked,
+  two parts in one payee's name, in different words and on different days, are only found where one
+  says a loan's word and neither is within a tenth of the installment, and a row that says nothing but
+  the holder's name only within 10 days of its due date. Two parts that don't come to the plan's
+  installment are found together once a month is linked with both, but where they say nothing but the
+  holder's name only when they are of one day or one is at an amount that is linked. Three parts, of
+  which only one says what it is, are offered as that one alone from the second linked month on. A
+  number on two rows a month is taken for the loan's, also where one of the two is another standing
+  order; on three it isn't, so a loan whose bank books three charges a month with its number gets no
+  question about the other two. And a fee from before the plan's first month, on a loan whose months
+  are all linked, is asked about as a payment, as it was before.
+- Tests: `loanHistoryWords.test.ts`, `loanHistoryLeftOver.test.ts` (their invented accounts are in
+  `loanHistoryAccounts.ts`) and the contract scenario "a loan learns no payee from the account holder's
+  name, which a sheet writes on every row", on both runtimes.
+
 ### Loan history, part 2: the review on Month by month (6.1.0)
 
 - **The review** (`frontend/src/features/loans/LoanReview.tsx`, `loanReview.ts`,
@@ -2049,7 +2118,7 @@ mailed code.
   hand, made the matcher forget them, and nothing was found any more.
 - **A fee or an extra payment the plan doesn't have**, in only some of the payee's words, needs two
   of its distinctive marks or one like a contract number (a digit in it, or parts joined by a
-  hyphen or a slash: `match.ts` `namesTheLoan`). One shared word made a grocery row a fee.
+  hyphen or a slash: `namesTheLoan`). One shared word made a grocery row a fee.
 
 ### Remembered words and payees: storage, the two sources, and the Remembered tab (6.1.0, PR 1)
 

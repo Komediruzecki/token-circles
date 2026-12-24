@@ -22,26 +22,34 @@
  *      offered the only charge of any payee at its amount to the cent within OTHER_TEXT_DAYS (a
  *      premium from PREMIUM_EARLY_DAYS before it renews to PAYEE_WINDOW_DAYS after).
  *   B  the payee: two charges that add up to one installment, one charge for two in a row, then a
- *      charge at another amount. A transfer, another account or only part of the payee's words
- *      are asked as tier C. More than 1.5 times or under a quarter of an installment is none.
+ *      charge at another amount, with a second one only where that makes an installment the first
+ *      is not. A transfer, another account or only part of the payee's words are asked as tier C,
+ *      and so is a charge with one of another text that is the month's other part (below).
+ *      More than 1.5 times or under a quarter of an installment is none, and nor is a charge in one
+ *      everyday word of the payee's and something else ("Stan namjestaj"), unless it is within a
+ *      tenth of an installment.
  *   C  another text that fits the plan within SCHEDULE_WINDOW_DAYS: asked once per text, so a
  *      sheet kept before the bank import is one question ("31 payments to Rata za auto"). A text
  *      that fits in RUN_LENGTH months or more is asked about at its other amounts, splits and
  *      doubles too. One that comes near fewer due dates is asked about only when it is the
  *      installment to the cent, or when no more than RUN_LENGTH are unpaid: over years of entries,
- *      something is always within 1% by chance.
+ *      something is always within 1% by chance. A charge in words of the payee's that many payees
+ *      share (identity.ts sharesWords) fits from a tenth off the plan, or off what a linked
+ *      payment paid, and within PAYEE_WINDOW_DAYS.
  *   C  two or three charges that are one installment together, all months weighed at once
  *      (pairing.ts): the category's within CATEGORY_PARTS_SHARE of the plan or of what was paid
  *      either side, then each text's own to the cent. Then, a month at a time, what is left to
- *      the cent of the plan from one day, one payee or the category.
+ *      the cent of the plan of one day, one text, the category or texts that linked payments have
+ *      or, for two, one payee's where one says a loan's word. In texts that linked payments have,
+ *      two can also make what a month linked in parts came to.
  *   C  the category four in five of three or more linked payments share (not a catch-all), near
  *      a due date; a charge short of an installment that another of the category completes within
  *      10% is asked about with it, never alone.
  *   D  what is left of the payee: much more than an installment is an extra payment, much less a
- *      fee (of the payee's full words, or, from the loan's start on, of two distinctive ones or
- *      one like a contract number: namesTheLoan), money in a payout, each with "Add it to the
- *      plan?"; the rest is offered for the nearest unpaid due date before it, up to LATE_DAYS back
- *      (a late payment), else after it.
+ *      fee, where its words name the loan (identity.ts namingOf; only part of the payee's words, only
+ *      from the loan's start on) and the charges in the same words are few enough (leftOver.ts);
+ *      money in is a payout. Each asks "Add it to the plan?". The rest is offered for the nearest
+ *      unpaid due date before it, up to LATE_DAYS back (a late payment), else after it.
  *
  * Every kind but a split, a double and a role is one question per group: due dates in a row of one
  * kind and one text, whatever the amounts, with no unpaid due date between them. Categories and
@@ -54,12 +62,15 @@
 import { addCalendarMonths, dayNumber } from '../calendarMonths';
 import { insurancePremiums } from '../loanCosts';
 import { amortizeLoan, followsBank, roundToCent } from '../loanSchedule';
-import { payeeKey, payeeText } from '../payeeText';
+import { LOAN_WORDS, matchesPayeePattern, payeeKey, payeeText } from '../payeeText';
+import { areManyPayees, payeeWordStats, sampleAcross } from '../payeeWords';
 import { bankTextOf, learnIdentity, marksOf } from './identity';
+import { mayBeTheLoans } from './leftOver';
 import { partsByMonth } from './pairing';
 import type { InsurancePolicy, LoanCostFee } from '../loanCosts';
 import type { LoanInput } from '../loanSchedule';
 import type { Identity } from './identity';
+import type { LeftOver } from './leftOver';
 import type {
   DueInstallment,
   HistoryBillPayment,
@@ -85,7 +96,10 @@ export const SCHEDULE_WINDOW_DAYS = 10;
 export const RUN_LENGTH = 3;
 /** How late a payment of the loan's payee can be for an open due date before it. */
 export const LATE_DAYS = 62;
-/** How far the category's parts of one installment can be from the plan: a sheet a little under. */
+/**
+ * How far the category's parts of one installment, or a payment in words many payees share, can be
+ * from the plan: a sheet a little under.
+ */
 export const CATEGORY_PARTS_SHARE = 0.1;
 /** How long before the loan's payout date a charge can still be the loan's (a fee paid ahead). */
 export const PAYOUT_LEAD_DAYS = 5;
@@ -153,6 +167,8 @@ interface Candidate {
   amount: number;
   kuna: boolean;
   identity: Identity;
+  /** It goes by words of the payee's that many payees share (identity.ts sharesWords). */
+  shared: boolean;
   /** The text its payee goes by (payeeText.ts payeeKey). */
   key: string;
   category: number | null;
@@ -280,28 +296,6 @@ function linkOf(
   };
 }
 
-/** A mark like a contract number: a digit in it, or parts joined by a hyphen or a slash. */
-const CONTRACT_LIKE = /[^a-z]/;
-
-/**
- * Whether a charge in only some of the payee's words names this loan well enough to be offered as
- * a fee or an extra payment the plan does not have: two of the payee's distinctive marks, or one
- * like a contract number. One shared word ("weekly" in the bank's text and in a grocery row's) is
- * not enough.
- */
-export function namesTheLoan(
-  marks: ReadonlySet<string> | undefined,
-  distinctive: ReadonlySet<string>
-): boolean {
-  let named = 0;
-  for (const mark of marks ?? []) {
-    if (!distinctive.has(mark)) continue;
-    if (CONTRACT_LIKE.test(mark)) return true;
-    named += 1;
-  }
-  return named >= 2;
-}
-
 /**
  * Whether a charge is at the plan's installment for a due date within PAYEE_WINDOW_DAYS of it, by
  * id: for a loan with no bill, three of them in a lone linked payment's words show it is the bank's
@@ -366,11 +360,25 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   for (const row of input.billPayments)
     if (row.transaction_id != null) installmentIds.add(Number(row.transaction_id));
   const seeds = input.charges.filter((charge) => installmentIds.has(charge.id));
+  const chargeById = new Map(input.charges.map((charge) => [charge.id, charge]));
+  // What the rows say about words that name nobody: the holder's own name, on every row of a sheet.
+  const rowWords = payeeWordStats(sampleAcross(input.charges));
   const identity = learnIdentity(
     seeds,
     marksById,
     input.payeePattern,
-    fitsPlanOf(input.charges, rows, bank)
+    fitsPlanOf(input.charges, rows, bank),
+    {
+      holderWords: rowWords.holderWords,
+      manyPayees: (ids) => areManyPayees(ids.map((id) => chargeById.get(id)!)),
+      foundBy: (pattern) =>
+        new Set(
+          input.charges
+            .filter((charge) => matchesPayeePattern(pattern, charge))
+            .map((charge) => charge.id)
+        ),
+      monthOf: (id) => String(chargeById.get(id)?.date ?? '').slice(0, 7),
+    }
   );
   const linkedAccounts = new Set(
     seeds
@@ -395,15 +403,23 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     }
     return verdict;
   };
-  // The text a charge's payee goes by, for asking once per text.
+  // The text a charge's payee goes by, for asking once per text. The account holder's own name only
+  // where a row says nothing else: a sheet that writes it on every row would be one text, and any
+  // row near the installment by chance would vouch for the next.
   const keys = new Map<string, string>();
-  const keyOf = (charge: HistoryCharge): string => {
-    const text = payeeText(charge);
+  const nameOnly = new Set<string>();
+  const keyOfText = (text: string): string => {
     let key = keys.get(text);
     if (key === undefined) {
       key = payeeKey(text) || text.trim().toLowerCase();
       keys.set(text, key);
     }
+    return key;
+  };
+  const keyOf = (charge: HistoryCharge): string => {
+    const named = payeeText(charge, rowWords);
+    const key = keyOfText(named || payeeText(charge));
+    if (named === '') nameOnly.add(key);
     return key;
   };
   // The linked payments' category, when three or more are linked and four in five share it: one
@@ -436,6 +452,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     const kuna = charge.currency === 'HRK' || charge.currency === 'hrk';
     const amount = chargeAmountOf(charge, kuna);
     if (!(amount > 0)) continue;
+    const known = identityOf(charge);
     candidates.push({
       charge,
       id: charge.id,
@@ -443,7 +460,8 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       day,
       amount,
       kuna,
-      identity: identityOf(charge),
+      identity: known,
+      shared: identity.sharesWords(charge, marksById.get(charge.id) ?? new Set()),
       key: keyOf(charge),
       category: charge.category_id ?? null,
       outflow: charge.type === 'expense' || charge.type === 'transfer',
@@ -455,6 +473,60 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   const fits = (actual: number, expected: number, due: string, candidate?: Candidate) =>
     amountFits(actual, expected, due, { bank, kuna: candidate?.kuna ?? false });
 
+  // A linked transaction answers as it stands: its own amount and date, read now, so an edit since
+  // shows. A share of one charge for two installments keeps the share that was linked.
+  const rowsOf = new Map<number, number>();
+  for (const row of input.loanPayments) {
+    if (row.transaction_id != null)
+      rowsOf.set(row.transaction_id, (rowsOf.get(row.transaction_id) ?? 0) + 1);
+  }
+  const live = (transactionId: number | null | undefined, stored: number) => {
+    const charge = transactionId == null ? undefined : chargeById.get(Number(transactionId));
+    if (!charge) return { amount: Number(stored), charge: null };
+    const shared = (rowsOf.get(charge.id) ?? 0) > 1;
+    return {
+      amount: shared ? Number(stored) : chargeAmountOf(charge),
+      charge: {
+        date: charge.date.slice(0, 10),
+        amount: chargeAmountOf(charge),
+        text: bankTextOf(charge),
+        type: charge.type,
+        account_id: charge.account_id ?? null,
+        category_id: charge.category_id ?? null,
+      },
+    };
+  };
+  // What was paid for each month linked so far, together and part by part, each with its text: a
+  // charge that pays two months counts in both with its share.
+  const paidFor = new Map<string, { amount: number; parts: { key: string; amount: number }[] }>();
+  for (const [date, row] of [
+    ...input.loanPayments
+      .filter((row) => row.role === 'installment')
+      .map((row) => [row.due_date, row] as const),
+    ...input.billPayments.map((row) => [row.occurrence, row] as const),
+  ]) {
+    const charge = chargeById.get(Number(row.transaction_id));
+    if (!charge) continue;
+    const paid = paidFor.get(date) ?? { amount: 0, parts: [] };
+    const { amount } = live(charge.id, Number(row.amount));
+    paidFor.set(date, {
+      amount: roundToCent(paid.amount + amount),
+      parts: [...paid.parts, { key: keyOf(charge), amount }],
+    });
+  }
+
+  // Within a tenth of the plan's installment or of what was paid for one.
+  const paidAmounts = [...new Set([...paidFor.values()].map((paid) => paid.amount))];
+  const withinATenth = (amount: number, ref: number | null) =>
+    ref !== null && Math.abs(amount - ref) <= ref * CATEGORY_PARTS_SHARE;
+  const about = (amount: number, plans: readonly (number | null)[]) =>
+    [...plans, ...paidAmounts].some((ref) => withinATenth(amount, ref));
+  // One everyday word of the payee's beside something else ("Stan namjestaj") says little: such a
+  // charge is an installment only at about its amount.
+  const saysLittle = (c: Candidate) =>
+    c.identity === 'full' &&
+    identity.namingOf(c.charge, marksById.get(c.id) ?? new Set<string>()) === null;
+
   // ── The installments due so far ──
   const planDue = rows.filter((row) => row.date <= today);
   const payee = candidates.filter((c) => c.identity === 'full' && c.outflow);
@@ -464,9 +536,11 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     expected: row.payment,
     before_history: false,
   }));
-  if (loanDay >= 1 && loanDay <= 31 && payee.length > 0) {
+  const plans = [...new Set(rows.map((row) => row.payment))];
+  const paying = payee.filter((c) => about(c.amount, plans) || !saysLittle(c));
+  if (loanDay >= 1 && loanDay <= 31 && paying.length > 0) {
     const first = rows[0]?.date ?? String(loan.start_date).slice(0, 10);
-    const earliest = payee[0]!.day;
+    const earliest = paying[0]!.day;
     for (let k = 1; k <= 1200 && payoutDay === null; k++) {
       const date = addCalendarMonths(first, -k, loanDay);
       if (date === '' || dayNumber(date) + PAYEE_WINDOW_DAYS < earliest) break;
@@ -474,7 +548,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         dueList.unshift({ due_date: date, month: null, expected: null, before_history: false });
     }
     const last = rows[rows.length - 1]?.date;
-    const latest = payee[payee.length - 1]!.day;
+    const latest = paying[paying.length - 1]!.day;
     if (last) {
       for (let k = 1; k <= 1200; k++) {
         const date = addCalendarMonths(last, k, loanDay);
@@ -529,30 +603,6 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     // Two rows on one stored date (a split) move together.
     placedOn.set(row.due_date, due?.due_date ?? row.due_date);
   }
-  // A linked transaction answers as it stands: its own amount and date, read now, so an edit since
-  // shows. A share of one charge for two installments keeps the share that was linked.
-  const chargeById = new Map(input.charges.map((charge) => [charge.id, charge]));
-  const rowsOf = new Map<number, number>();
-  for (const row of input.loanPayments) {
-    if (row.transaction_id != null)
-      rowsOf.set(row.transaction_id, (rowsOf.get(row.transaction_id) ?? 0) + 1);
-  }
-  const live = (transactionId: number | null | undefined, stored: number) => {
-    const charge = transactionId == null ? undefined : chargeById.get(Number(transactionId));
-    if (!charge) return { amount: Number(stored), charge: null };
-    const shared = (rowsOf.get(charge.id) ?? 0) > 1;
-    return {
-      amount: shared ? Number(stored) : chargeAmountOf(charge),
-      charge: {
-        date: charge.date.slice(0, 10),
-        amount: chargeAmountOf(charge),
-        text: bankTextOf(charge),
-        type: charge.type,
-        account_id: charge.account_id ?? null,
-        category_id: charge.category_id ?? null,
-      },
-    };
-  };
   for (const row of input.loanPayments) {
     const placed =
       row.role === 'installment' ? (placedOn.get(row.due_date) ?? row.due_date) : row.due_date;
@@ -755,9 +805,98 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   };
   // More than 1.5 times or under a quarter of an installment is no installment (an extra payment,
   // a fee): those go to the last pass.
-  const installmentSized = (c: Candidate, due: Due): boolean => {
+  const installmentSized = (amount: number, due: Due): boolean => {
     const ref = reference(due);
-    return ref === null || (c.amount <= ref * 1.5 && c.amount >= ref * 0.25);
+    return ref === null || (amount <= ref * 1.5 && amount >= ref * 0.25);
+  };
+
+  // ── The parts of one month ──
+  const inCategory = (c: Candidate) => category !== null && c.category === category;
+  const linkedParts = [...paidFor.values()].flatMap((paid) => paid.parts);
+  const linkedKeys = new Set(linkedParts.map((part) => part.key));
+  const inLinkedTexts = (group: readonly Candidate[]) => group.every((c) => linkedKeys.has(c.key));
+  // Charges near one due date go together when they are of one day, in one text, in the category, or
+  // all in texts that linked payments have.
+  const together = (group: readonly Candidate[]) =>
+    group.every((c) => c.day === group[0]!.day) ||
+    group.every((c) => c.key === group[0]!.key) ||
+    group.every(inCategory) ||
+    inLinkedTexts(group);
+  // Two in one payee's name, the holder's own too, go together when one says a loan's word ("Rata
+  // kredita") and neither is about the plan's installment by itself.
+  const saysALoansWord = (c: Candidate) =>
+    [...(marksById.get(c.id) ?? [])].some((mark) => LOAN_WORDS.has(mark));
+  const inOneName = (due: Due, a: Candidate, b: Candidate) =>
+    (saysALoansWord(a) || saysALoansWord(b)) &&
+    keyOfText(payeeText(a.charge)) === keyOfText(payeeText(b.charge)) &&
+    !withinATenth(a.amount, due.expected) &&
+    !withinATenth(b.amount, due.expected);
+  const linkedAmounts = new Set(linkedParts.map((part) => cents(part.amount)));
+  const sumsInParts = new Set(
+    [...paidFor.values()].filter((paid) => paid.parts.length > 1).map((paid) => cents(paid.amount))
+  );
+  /** Whether `a` and `b` are the parts of the month `due`. */
+  const areParts = (due: Due, a: Candidate, b: Candidate) => {
+    const sum = cents(a.amount) + cents(b.amount);
+    // The plan's installment to the cent.
+    if (due.expected !== null && sum === cents(due.expected))
+      return together([a, b]) || inOneName(due, a, b);
+    // What a month linked in parts came to, in linked payments' texts. Of rows in nothing but the
+    // holder's name many come to a round sum: those are of one day, or at an amount that is linked.
+    return (
+      sumsInParts.has(sum) &&
+      installmentSized(sum / 100, due) &&
+      inLinkedTexts([a, b]) &&
+      (a.day === b.day ||
+        linkedAmounts.has(cents(a.amount)) ||
+        ![a, b].every((c) => nameOnly.has(c.key)))
+    );
+  };
+  /**
+   * The parts of the month `due`, one of `first` and one of `second`: two in linked payments' texts
+   * before any others, and of those the two nearest each other.
+   */
+  const partsOf = (due: Due, first: readonly Candidate[], second: readonly Candidate[]) => {
+    const seconds = near(second, due.day, PAYEE_WINDOW_DAYS);
+    let best: { parts: [Candidate, Candidate]; rank: number } | null = null;
+    for (const a of near(first, due.day, PAYEE_WINDOW_DAYS)) {
+      if (a.used) continue;
+      for (const b of seconds) {
+        if (b === a || b.used || !areParts(due, a, b)) continue;
+        const apart = Math.abs(a.day - b.day);
+        const rank = inLinkedTexts([a, b]) ? apart : apart + 2 * PAYEE_WINDOW_DAYS + 1;
+        if (best === null || rank < best.rank) best = { parts: [a, b], rank };
+      }
+    }
+    return best?.parts ?? null;
+  };
+  const signature = (group: readonly Candidate[]) =>
+    group
+      .map((c) => c.key)
+      .sort()
+      .join(' + ');
+  const askTogether = (due: Due, group: readonly Candidate[]) => {
+    for (const c of group) c.used = true;
+    due.taken = true;
+    due.pairedAmount = roundToCent(group.reduce((n, c) => n + c.amount, 0));
+    ask(
+      'C',
+      'sum',
+      group.map((c) => linkOf(c, due.due_date, 'installment', c.amount)),
+      { expected: due.expected, due },
+      `sum:${signature(group)}`
+    );
+  };
+  const others = candidates.filter((c) => c.identity === 'none' && c.outflow);
+  /**
+   * The open months with a part in `first` and the other in `second`, the rows without identity:
+   * both are asked about together, before a step below takes one of them alone.
+   */
+  const askAboutParts = (first: readonly Candidate[], second: readonly Candidate[] = others) => {
+    for (const due of open()) {
+      const parts = partsOf(due, first, second);
+      if (parts !== null) askTogether(due, parts);
+    }
   };
 
   // ── Two charges for one installment, then one charge for two ──
@@ -848,7 +987,8 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     const pairs: { due: Due; c: Candidate; rank: number; apart: number; off: number }[] = [];
     for (const due of open()) {
       for (const c of near(pool, due.day, PAYEE_WINDOW_DAYS)) {
-        if (c.used || !c.outflow || !installmentSized(c, due)) continue;
+        if (c.used || !c.outflow || !installmentSized(c.amount, due)) continue;
+        if (!about(c.amount, [due.expected]) && saysLittle(c)) continue;
         const rank = (c.identity === 'partial' ? 2 : 0) + (c.charge.type === 'expense' ? 0 : 1);
         const off = due.expected === null ? 0 : Math.abs(cents(c.amount) - cents(due.expected));
         pairs.push({ due, c, rank, apart: Math.abs(c.day - due.day), off });
@@ -904,14 +1044,15 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       const large = [
         ...near(pool, second.day, PAYEE_WINDOW_DAYS),
         ...near(pool, first.day, PAYEE_WINDOW_DAYS),
-      ].filter((c) => !c.used && c.outflow && !installmentSized(c, first));
+      ].filter((c) => !c.used && c.outflow && !installmentSized(c.amount, first));
       double(first, second, shares, large, tier);
     }
     // Two charges for one: a pending charge and one left over near the same date, together one
     // installment around it.
     for (const entry of [...pending]) {
       const { due, c } = entry;
-      const references = beside(due);
+      // Only for an amount it does not have already: a fee of the bank's beside it is not its part.
+      const references = beside(due).filter((ref) => !fits(c.amount, ref, due.due_date, c));
       const partner = near(pool, due.day, PAYEE_WINDOW_DAYS).find(
         (other) =>
           !other.used &&
@@ -936,11 +1077,12 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   };
 
   // ── B: the loan's payee ──
+  const inPayeesWords = candidates.filter((c) => c.identity !== 'none' && c.outflow);
+  askAboutParts(inPayeesWords);
   splitsAndDoubles(payee, 'B');
-  for (const { due, c } of anotherAmount(
-    candidates.filter((c) => c.identity !== 'none'),
-    'B'
-  )) {
+  // Both in the payee's words, where the splits don't look: a transfer, or only part of the words.
+  askAboutParts(inPayeesWords, inPayeesWords);
+  for (const { due, c } of anotherAmount(inPayeesWords, 'B')) {
     const link = linkOf(c, due.due_date, 'installment', c.amount);
     const extra = { expected: due.expected, due };
     if (c.charge.type === 'transfer') ask('C', 'transfer', [link], extra, `transfer:${c.key}`);
@@ -951,18 +1093,25 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
 
   // ── C: another text that fits the plan, asked once per text ──
   {
-    const others = candidates.filter((c) => c.identity === 'none' && c.outflow);
+    // One of a month's two parts: they are asked about below, never one of them alone.
+    const isPart = (c: Candidate, due: Due) => partsOf(due, [c], others) !== null;
     const unpaid = open();
-    const close: { due: Due; c: Candidate; apart: number; off: number }[] = [];
+    const close: { due: Due; c: Candidate; exact: boolean; apart: number; off: number }[] = [];
     const duesOf = new Map<string, Set<Due>>();
     for (const due of unpaid) {
       if (due.expected === null) continue;
-      for (const c of near(others, due.day, SCHEDULE_WINDOW_DAYS)) {
-        if (c.used || !fits(c.amount, due.expected, due.due_date, c)) continue;
+      // In words of the payee's that many payees share, the payee's days count, and about the
+      // installment is near enough.
+      for (const c of near(others, due.day, PAYEE_WINDOW_DAYS)) {
+        const apart = Math.abs(c.day - due.day);
+        if (c.used || (apart > SCHEDULE_WINDOW_DAYS && !c.shared)) continue;
+        const exact = fits(c.amount, due.expected, due.due_date, c);
+        if (!exact && !(c.shared && about(c.amount, [due.expected]) && !isPart(c, due))) continue;
         close.push({
           due,
           c,
-          apart: Math.abs(c.day - due.day),
+          exact,
+          apart,
           off: Math.abs(cents(c.amount) - cents(due.expected)),
         });
         if (c.key !== '') duesOf.set(c.key, (duesOf.get(c.key) ?? new Set()).add(due));
@@ -974,7 +1123,10 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         (duesOf.get(c.key)?.size ?? 0) >= RUN_LENGTH ||
         beside(due).some((paid) => cents(paid) === cents(c.amount))
     );
-    pairs.sort((a, b) => a.apart - b.apart || a.off - b.off || a.c.id - b.c.id);
+    pairs.sort(
+      (a, b) =>
+        Number(b.exact) - Number(a.exact) || a.apart - b.apart || a.off - b.off || a.c.id - b.c.id
+    );
     const fitsOf = new Map<string, number>();
     for (const { due, c } of pairs) {
       if (due.taken || c.used) continue;
@@ -994,12 +1146,16 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       );
     }
     // A text that fits the plan three times or more is the loan's in other words: its splits,
-    // doubles and other amounts are asked about too, with it.
+    // doubles and other amounts are asked about too, with it. Not other amounts of the holder's own
+    // name, or of words many payees share: any of their rows would do.
     for (const [key, n] of fitsOf) {
       if (n < RUN_LENGTH || key === '') continue;
       const pool = others.filter((c) => c.key === key);
+      askAboutParts(pool);
       splitsAndDoubles(pool, 'C');
-      for (const { due, c } of anotherAmount(pool, 'C')) {
+      if (nameOnly.has(key)) continue;
+      const own = pool.filter((c) => !c.shared);
+      for (const { due, c } of anotherAmount(own, 'C')) {
         ask(
           'C',
           'schedule-only',
@@ -1044,66 +1200,26 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   };
 
   // ── C: two or three charges that together are one installment ──
-  const inCategory = (c: Candidate) => category !== null && c.category === category;
   {
-    const parts = candidates.filter((c) => c.identity === 'none' && c.outflow);
-    const sumOf = (group: readonly Candidate[]) =>
-      roundToCent(group.reduce((n, c) => n + c.amount, 0));
-    const signature = (group: readonly Candidate[]) =>
-      group
-        .map((c) => c.key)
-        .sort()
-        .join(' + ');
-    const commit = (due: Due, group: readonly Candidate[]) => {
-      for (const c of group) c.used = true;
-      due.taken = true;
-      due.pairedAmount = sumOf(group);
-      ask(
-        'C',
-        'sum',
-        group.map((c) => linkOf(c, due.due_date, 'installment', c.amount)),
-        { expected: due.expected, due },
-        `sum:${signature(group)}`
-      );
-    };
     // The category's parts within 10% of the plan (a sheet a little under it), then each text's own
     // parts to the cent: two entries a month that only their text ties together. A text needs two
     // entries a month for RUN_LENGTH months to be looked at.
-    if (category !== null) partsOfMonths(parts.filter(inCategory), CATEGORY_PARTS_SHARE, commit);
+    if (category !== null)
+      partsOfMonths(others.filter(inCategory), CATEGORY_PARTS_SHARE, askTogether);
     const byText = new Map<string, Candidate[]>();
-    for (const c of parts)
+    for (const c of others)
       if (!c.used && c.key !== '') byText.set(c.key, [...(byText.get(c.key) ?? []), c]);
     for (const list of byText.values())
-      if (list.length >= 2 * RUN_LENGTH) partsOfMonths(list, 0, commit);
-    // To the cent of the plan, from any payee on one day, or from one payee or the category on
-    // any days near the due date.
-    const together = (group: readonly Candidate[]) =>
-      group.every((c) => c.day === group[0]!.day) ||
-      group.every((c) => c.key === group[0]!.key && c.key !== '') ||
-      group.every(inCategory);
+      if (list.length >= 2 * RUN_LENGTH) partsOfMonths(list, 0, askTogether);
+    // Two that are a month's parts, else three that go together and make the plan's to the cent.
     for (const due of open()) {
-      if (due.expected === null) continue;
-      const target = cents(due.expected);
-      const options = near(parts, due.day, PAYEE_WINDOW_DAYS).filter(
-        (c) => !c.used && cents(c.amount) < target
-      );
-      let best: Candidate[] | null = null;
-      const byCents = new Map<number, Candidate[]>();
-      for (const c of options) {
-        const list = byCents.get(cents(c.amount)) ?? [];
-        list.push(c);
-        byCents.set(cents(c.amount), list);
-      }
-      for (const a of options) {
-        for (const b of byCents.get(target - cents(a.amount)) ?? []) {
-          if (b.id <= a.id || !together([a, b])) continue;
-          if (best === null || Math.abs(a.day - b.day) < Math.abs(best[0]!.day - best[1]!.day)) {
-            best = [a, b];
-          }
-        }
-      }
-      if (best === null) {
-        // Three parts: only among one day's charges, one payee's or the category's.
+      let best: Candidate[] | null = partsOf(due, others, others);
+      if (best === null && due.expected !== null) {
+        const target = cents(due.expected);
+        const options = near(others, due.day, PAYEE_WINDOW_DAYS).filter(
+          (c) => !c.used && cents(c.amount) < target
+        );
+        // Three parts: only among one day's charges, one text's, the category's or linked texts'.
         const small = options.filter(inCategory).slice(0, 40);
         const days = new Map<number, Candidate[]>();
         for (const c of options) days.set(c.day, [...(days.get(c.day) ?? []), c]);
@@ -1127,7 +1243,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
           if (best !== null) break;
         }
       }
-      if (best !== null) commit(due, best);
+      if (best !== null) askTogether(due, best);
     }
   }
 
@@ -1137,7 +1253,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     const pairs: { due: Due; c: Candidate; apart: number }[] = [];
     for (const due of open()) {
       for (const c of near(members, due.day, PAYEE_WINDOW_DAYS)) {
-        if (!c.used && installmentSized(c, due))
+        if (!c.used && installmentSized(c.amount, due))
           pairs.push({ due, c, apart: Math.abs(c.day - due.day) });
       }
     }
@@ -1189,6 +1305,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   }
 
   // ── D: what is left of the loan's payee ──
+  const left: (LeftOver & { c: Candidate; role: 'extra' | 'fee' })[] = [];
   for (const c of candidates) {
     if (c.used || c.identity === 'none') continue;
     if (c.inflow) {
@@ -1227,29 +1344,28 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     }
     const installment = nearest ? reference(nearest) : null;
     if (installment === null) continue;
-    // An extra payment or a fee the plan does not have: of the payee's full words, or of enough
-    // of its distinctive ones (namesTheLoan) from the loan's start on (another loan at the same
-    // bank paid before it).
-    const oneOff =
-      c.identity === 'full' ||
-      (namesTheLoan(marksById.get(c.id), identity.distinctive) &&
-        loanStartDay !== null &&
-        c.day >= loanStartDay);
-    if (c.amount > installment * 1.5) {
-      if (!oneOff) continue;
-      c.used = true;
-      ask('D', 'role', [linkOf(c, c.date, 'extra', c.amount)], { add_to_plan: true });
-    } else if (c.amount < installment * 0.25) {
-      if (!oneOff) continue;
-      c.used = true;
-      ask('D', 'role', [linkOf(c, c.date, 'fee', c.amount)], { add_to_plan: true });
+    if (c.amount > installment * 1.5 || c.amount < installment * 0.25) {
+      // An extra payment or a fee the plan does not have. In only some of the payee's words it is
+      // one from the loan's start on: another loan at the same bank paid before it.
+      if (c.identity === 'partial' && !(loanStartDay !== null && c.day >= loanStartDay)) continue;
+      const naming = identity.namingOf(c.charge, marksById.get(c.id) ?? new Set<string>());
+      if (naming === null) continue;
+      const extra = naming.by === 'extra' || c.amount > installment;
+      left.push({ c, charge: c.charge, naming, role: extra ? 'extra' : 'fee' });
     } else if (pays !== null) {
+      if (!about(c.amount, [pays.expected]) && saysLittle(c)) continue;
       c.used = true;
       pays.taken = true;
       ask('B', 'unplaced', [linkOf(c, pays.due_date, 'installment', c.amount)], {
         expected: pays.expected,
       });
     }
+  }
+  const oneOffs = mayBeTheLoans(left, dues.length);
+  for (const { c, role } of left) {
+    if (!oneOffs.has(c.id)) continue;
+    c.used = true;
+    ask('D', 'role', [linkOf(c, c.date, role, c.amount)], { add_to_plan: true });
   }
 
   // ── One question per group: due dates in a row of one kind and one text ──
