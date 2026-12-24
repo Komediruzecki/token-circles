@@ -13,112 +13,112 @@ The Loans module provides a complete interface for managing loans including view
 
 ### 2.1. Loan List
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-001 | Loan list must display all loans | Must |
-| LO-002 | List must show name, remaining balance, monthly payment | Must |
-| LO-003 | List must show interest rate | Must |
-| LO-004 | List must show total payments made | Must |
-| LO-005 | List must show total payments remaining | Must |
-| LO-006 | List must support filtering | Should |
-| LO-007 | Loading state must display while fetching | Must |
-| LO-008 | Empty state must display when no loans exist | Must |
+| ID     | Description                                             | Type   |
+| ------ | ------------------------------------------------------- | ------ |
+| LO-001 | Loan list must display all loans                        | Must   |
+| LO-002 | List must show name, remaining balance, monthly payment | Must   |
+| LO-003 | List must show interest rate                            | Must   |
+| LO-004 | List must show total payments made                      | Must   |
+| LO-005 | List must show total payments remaining                 | Must   |
+| LO-006 | List must support filtering                             | Should |
+| LO-007 | Loading state must display while fetching               | Must   |
+| LO-008 | Empty state must display when no loans exist            | Must   |
 
 ### 2.2. Loan Display
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-010 | Each loan must show name, remaining balance, monthly payment | Must |
-| LO-011 | Loan must show interest rate | Must |
-| LO-012 | Loan must show status (active, paid off) | Must |
-| LO-013 | Loan must show term | Should |
-| LO-014 | Loan must show account | Should |
-| LO-015 | Loan must show icon | Should |
+| ID     | Description                                                  | Type   |
+| ------ | ------------------------------------------------------------ | ------ |
+| LO-010 | Each loan must show name, remaining balance, monthly payment | Must   |
+| LO-011 | Loan must show interest rate                                 | Must   |
+| LO-012 | Loan must show status (active, paid off)                     | Must   |
+| LO-013 | Loan must show term                                          | Should |
+| LO-014 | Loan must show account                                       | Should |
+| LO-015 | Loan must show icon                                          | Should |
 
 ### 2.3. Create Loan
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-020 | Add loan button must be visible | Must |
-| LO-021 | Create loan form must accept all fields | Must |
-| LO-022 | Form must include name, principal, annual rate, monthly payment, term | Must |
-| LO-023 | Form must support account | Should |
-| LO-024 | Form must support icon | Should |
-| LO-025 | Form must support notes | Should |
-| LO-026 | Form validation must prevent errors | Must |
-| LO-027 | Loan must be created successfully | Must |
-| LO-028 | Success message must display after creation | Must |
-| LO-029 | Amortization must be calculated automatically | Must |
+| ID     | Description                                                           | Type   |
+| ------ | --------------------------------------------------------------------- | ------ |
+| LO-020 | Add loan button must be visible                                       | Must   |
+| LO-021 | Create loan form must accept all fields                               | Must   |
+| LO-022 | Form must include name, principal, annual rate, monthly payment, term | Must   |
+| LO-023 | Form must support account                                             | Should |
+| LO-024 | Form must support icon                                                | Should |
+| LO-025 | Form must support notes                                               | Should |
+| LO-026 | Form validation must prevent errors                                   | Must   |
+| LO-027 | Loan must be created successfully                                     | Must   |
+| LO-028 | Success message must display after creation                           | Must   |
+| LO-029 | Amortization must be calculated automatically                         | Must   |
 
 ### 2.4. Edit Loan
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-030 | Loan must be editable | Must |
-| LO-031 | Edit button must be visible on each loan | Must |
-| LO-032 | Edit form must pre-fill existing values | Must |
-| LO-033 | Changes must update the loan | Must |
+| ID     | Description                               | Type |
+| ------ | ----------------------------------------- | ---- |
+| LO-030 | Loan must be editable                     | Must |
+| LO-031 | Edit button must be visible on each loan  | Must |
+| LO-032 | Edit form must pre-fill existing values   | Must |
+| LO-033 | Changes must update the loan              | Must |
 | LO-034 | Success message must display after update | Must |
 
 ### 2.5. Make Loan Payment
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-040 | Add payment button must be visible | Must |
-| LO-041 | Payment must reduce remaining balance | Must |
+| ID     | Description                                       | Type |
+| ------ | ------------------------------------------------- | ---- |
+| LO-040 | Add payment button must be visible                | Must |
+| LO-041 | Payment must reduce remaining balance             | Must |
 | LO-042 | Payment must show principal vs interest breakdown | Must |
-| LO-043 | Payment must be recorded in history | Must |
-| LO-044 | Success message must display | Must |
+| LO-043 | Payment must be recorded in history               | Must |
+| LO-044 | Success message must display                      | Must |
 
 ### 2.6. View Loan Details
 
-| ID | Description | Type |
-|----|-------------|------|
+| ID     | Description                           | Type |
+| ------ | ------------------------------------- | ---- |
 | LO-050 | Clicking loan must open details modal | Must |
-| LO-051 | Details must show loan info | Must |
-| LO-052 | Details must show amortization table | Must |
-| LO-053 | Details must show payment history | Must |
-| LO-054 | Details must show summary statistics | Must |
+| LO-051 | Details must show loan info           | Must |
+| LO-052 | Details must show amortization table  | Must |
+| LO-053 | Details must show payment history     | Must |
+| LO-054 | Details must show summary statistics  | Must |
 
 ### 2.7. Amortization Table
 
-| ID | Description | Type |
-|----|-------------|------|
+| ID     | Description                                                               | Type |
+| ------ | ------------------------------------------------------------------------- | ---- |
 | LO-060 | Amortization table must show month, payment, interest, principal, balance | Must |
-| LO-061 | Table must be scrollable | Must |
-| LO-062 | Table must support viewing all months | Must |
+| LO-061 | Table must be scrollable                                                  | Must |
+| LO-062 | Table must support viewing all months                                     | Must |
 
 ### 2.8. Navigation
 
-| ID | Description | Type |
-|----|-------------|------|
-| LO-080 | Loan list must be accessible from sidebar | Must |
-| LO-081 | Navigation must update URL hash | Must |
-| LO-082 | Browser back/forward must work | Should |
+| ID     | Description                               | Type   |
+| ------ | ----------------------------------------- | ------ |
+| LO-080 | Loan list must be accessible from sidebar | Must   |
+| LO-081 | Navigation must update URL hash           | Must   |
+| LO-082 | Browser back/forward must work            | Should |
 
 ## 3. Non-Functional Requirements
 
 ### 3.1. Performance
 
-| ID | Description | Target |
-|----|-------------|--------|
-| NFR-001 | List load must complete within 100ms | 100ms |
-| NFR-002 | Amortization calculation must complete within 200ms | 200ms |
+| ID      | Description                                         | Target |
+| ------- | --------------------------------------------------- | ------ |
+| NFR-001 | List load must complete within 100ms                | 100ms  |
+| NFR-002 | Amortization calculation must complete within 200ms | 200ms  |
 
 ### 3.2. Usability
 
-| ID | Description | Requirement |
-|----|-------------|-------------|
-| NFR-003 | Form must be mobile-responsive | Always |
-| NFR-004 | Amortization table must be readable | Always |
-| NFR-005 | Summary stats must be prominent | Should |
+| ID      | Description                         | Requirement |
+| ------- | ----------------------------------- | ----------- |
+| NFR-003 | Form must be mobile-responsive      | Always      |
+| NFR-004 | Amortization table must be readable | Always      |
+| NFR-005 | Summary stats must be prominent     | Should      |
 
 ### 3.3. Accessibility
 
-| ID | Description | Requirement |
-|----|-------------|-------------|
-| NFR-006 | Tables must have accessible labels | Should |
-| NFR-007 | Keyboard navigation must be supported | Always |
+| ID      | Description                           | Requirement |
+| ------- | ------------------------------------- | ----------- |
+| NFR-006 | Tables must have accessible labels    | Should      |
+| NFR-007 | Keyboard navigation must be supported | Always      |
 
 ## 4. UI Components
 
@@ -207,13 +207,13 @@ The Loans module provides a complete interface for managing loans including view
 
 ## 6. Exceptional Conditions
 
-| Condition | Behavior |
-|-----------|----------|
-| API returns error | System shows error message |
-| Form validation fails | System highlights errors |
-| API is unavailable | System shows offline message |
-| No loans exist | System shows empty state with create button |
-| Payment exceeds balance | System shows error message |
+| Condition               | Behavior                                    |
+| ----------------------- | ------------------------------------------- |
+| API returns error       | System shows error message                  |
+| Form validation fails   | System highlights errors                    |
+| API is unavailable      | System shows offline message                |
+| No loans exist          | System shows empty state with create button |
+| Payment exceeds balance | System shows error message                  |
 
 ## 7. Open/Closed Questions
 
@@ -236,9 +236,9 @@ The Loans module provides a complete interface for managing loans including view
 
 ## 9. Integration Points
 
-| Module | Purpose |
-|--------|---------|
-| Backend /api/loans | Data source |
+| Module                | Purpose          |
+| --------------------- | ---------------- |
+| Backend /api/loans    | Data source      |
 | Backend /api/accounts | Account dropdown |
 
 ## 10. Loan Status Types
