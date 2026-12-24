@@ -58,6 +58,7 @@ import { runScheduledSheetSyncs } from './import-sync';
 import { handleIngestEmail } from './import-email';
 import { sweepRateLimits } from './ratelimit';
 import { sweepOnceKeys } from './once';
+import { sweepAbandonedRestores } from './backup';
 import { REPLAYED_HEADER } from '../../shared/once';
 import { sweepExpiredSessions } from './auth';
 import { sweepAuthLogs } from './authlog';
@@ -319,6 +320,7 @@ export default {
         sweepAuthLogs(env),
         sweepExpiredHouseholdInvites(env),
         sweepOnceKeys(env),
+        sweepAbandonedRestores(env),
         runScheduledSheetSyncs(event.cron, env),
       ])
     );
