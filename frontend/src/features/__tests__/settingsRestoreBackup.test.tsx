@@ -157,7 +157,7 @@ describe('a backup that is not restored, in Settings', () => {
     )
     await restore({ profiles: [] })
     await vi.waitFor(() => {
-      expect(failure()).toBe('A backup must contain at least one profile')
+      expect(failure()).toBe('Nothing was replaced. A backup must contain at least one profile')
     })
     resolveConfirm(confirmRequests()[0]!.id, false)
     await Promise.resolve()
