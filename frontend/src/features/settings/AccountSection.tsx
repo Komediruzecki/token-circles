@@ -1,8 +1,8 @@
 /**
- * Settings, Account (a cloud account only): email and sign-in, security, Plan & billing (a
- * subview), signing out and, where it is offered, deleting the account. Laid out as Notion,
- * Linear and Google lay out an account: the address and how you sign in first, then security,
- * then the plan, and the way out last.
+ * Settings, Account (a cloud account only): email and sign-in with Sign out at its top right,
+ * security, Plan & billing (a subview) and, where it is offered, deleting the account. Laid out as
+ * Notion, Linear and Google lay out an account: the address and how you sign in first, then
+ * security, then the plan.
  */
 import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../../shared/captchaActions'
@@ -99,7 +99,23 @@ export function AccountSection(props: { state: SettingsState }) {
   return (
     <>
       <div class={styles.card} data-test-id="settings-email-sign-in">
-        <CardHead icon={<IconAccount />} title="Email and sign-in" />
+        <CardHead
+          icon={<IconAccount />}
+          title="Email and sign-in"
+          action={
+            <button
+              type="button"
+              class={styles.iconAction}
+              data-test-id="settings-sign-out"
+              onclick={() => {
+                requestSignOut()
+              }}
+            >
+              <IconSignOut />
+              Sign out
+            </button>
+          }
+        />
         <form {...emailForm.attrs} data-test-id="settings-email-form">
           <FormNotice form={emailForm} />
           <div class={styles.formGroup}>
@@ -213,22 +229,6 @@ export function AccountSection(props: { state: SettingsState }) {
           openView('billing', from)
         }}
       />
-
-      <div class={styles.card}>
-        <div class={styles.actionsRow}>
-          <button
-            type="button"
-            class={styles.btnSecondary}
-            data-test-id="settings-sign-out"
-            onclick={() => {
-              requestSignOut()
-            }}
-          >
-            <IconSignOut />
-            Sign out
-          </button>
-        </div>
-      </div>
 
       <Show when={ACCOUNT_DELETION_ENABLED}>
         <AccountDeletion />
