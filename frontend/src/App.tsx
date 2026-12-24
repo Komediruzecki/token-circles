@@ -18,6 +18,7 @@ import {
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import AchievementsHost from './components/AchievementsHost'
+import { BOOT } from './components/boot.messages'
 import { ChunkBoundary } from './components/ChunkBoundary'
 import ConfirmDialog from './components/ConfirmDialog'
 import { CaughtBoundary } from './components/ErrorBoundary'
@@ -168,14 +169,8 @@ import type { Profile } from './types/models'
  */
 const SCREEN_CODE_DEADLINE_MS = 30_000
 
-/** What start-up waits for, as the boot screen says once it has waited a while (OrbitBootScreen). */
-const BOOT_WAITING = {
-  session: 'Checking your sign-in with Token Circles.',
-  profiles: 'Loading your profiles from Token Circles.',
-  device: 'Opening the data saved on this device.',
-  upgrading:
-    'Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself.',
-} as const
+/** What start-up waits for, as the boot screen says once it has waited a while (BOOT.waiting). */
+type BootStep = 'session' | 'profiles' | 'device' | 'upgrading'
 
 /**
  * The failures of the profile read that hold start-up on the boot screen, saying why (BootFailure).
@@ -195,7 +190,7 @@ function PageLoading() {
   const slow = stillLoading()
   return (
     <div class={layoutStyles.pageLoader} data-page-loader="true" role="status">
-      {slow() ? 'Still loading this page.' : 'Loading...'}
+      {slow() ? BOOT.pageStill : BOOT.page}
     </div>
   )
 }
@@ -377,9 +372,7 @@ export function App() {
   })
   // What the boot screen waits for, and the start-up step that failed with its Try again
   // (startProfiles in onMount).
-  const [bootStep, setBootStep] = createSignal<keyof typeof BOOT_WAITING>(
-    serverMode ? 'session' : 'device'
-  )
+  const [bootStep, setBootStep] = createSignal<BootStep>(serverMode ? 'session' : 'device')
   // This tab upgrading its local data (core/storage/idb.ts): the boot screen says so at once, and
   // waits for it with no deadline. A reload would start the upgrade over.
   /** Start-up's step again once the database opens, after an upgrade that was held up. */
@@ -1535,7 +1528,7 @@ export function App() {
             keyed
             fallback={
               <OrbitBootScreen
-                waiting={BOOT_WAITING[bootStep()]}
+                waiting={BOOT.waiting(bootStep())}
                 now={bootStep() === 'upgrading'}
               />
             }
@@ -1567,9 +1560,7 @@ export function App() {
             </OnDemand>
           }
         >
-          <Suspense
-            fallback={<OrbitBootScreen label="Loading…" waiting="Loading part of Token Circles." />}
-          >
+          <Suspense fallback={<OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />}>
             {/* The shell. While the setup wizard covers the screen it is inert and unpainted
                 (see .shell in Layout.module.css); the wizard and the confirm dialog it asks
                 through sit outside it. */}
