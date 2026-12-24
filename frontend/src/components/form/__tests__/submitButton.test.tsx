@@ -73,16 +73,24 @@ describe('the forms of the app', () => {
   const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter(
     (file) => file.endsWith('.tsx') && !file.includes('__tests__')
   )
-  /** `busyLabel="…"`, and `busyLabel={…}` up to a brace inside it. */
-  const LABEL = /\bbusyLabel=(?:"[^"]*"|\{[^{}]*)/gu
+  /** Every `busyLabel="…"`, or `busyLabel={…}` up to a brace inside it, and the same of savingLabel. */
+  const given = (label: RegExp) =>
+    files.flatMap((file) =>
+      [...readFileSync(join(SRC, file), 'utf8').matchAll(label)].map(([text]) => ({ file, text }))
+    )
+  /** The words of a save, or the name of the text they are in (`ACCOUNT.saving`). */
+  const isOfASave = ({ text }: { text: string }) =>
+    /[^\w](?:saving|adding|creating|updating)/iu.test(text)
 
   it('call the label of a save `savingLabel`', () => {
-    const labels = files.flatMap((file) =>
-      [...readFileSync(join(SRC, file), 'utf8').matchAll(LABEL)].map(([label]) => ({ file, label }))
-    )
+    const labels = given(/\bbusyLabel=(?:"[^"]*"|\{[^{}]*)/gu)
     expect(labels.length).toBeGreaterThan(5)
-    expect(
-      labels.filter(({ label }) => /\b(?:saving|adding|creating|updating)/iu.test(label))
-    ).toEqual([])
+    expect(labels.filter(isOfASave)).toEqual([])
+  })
+
+  it('call nothing else `savingLabel`: after half a minute it says "Still saving…"', () => {
+    const labels = given(/\bsavingLabel=(?:"[^"]*"|\{[^{}]*)/gu)
+    expect(labels.length).toBeGreaterThan(5)
+    expect(labels.filter((label) => !isOfASave(label))).toEqual([])
   })
 })
