@@ -134,7 +134,7 @@ describe('storage-mode migration uses the complete backup contract', () => {
 })
 
 /**
- * The app switched to the other side first and copied afterwards until 6.1.0. A page that closed
+ * The app switched to the other side first and copied afterwards until 6.0.3. A page that closed
  * in between, as a phone closes a tab, opened next on the other side, with nothing moved and
  * nothing said: on the account as it was, or on the examples of a browser never used before.
  */

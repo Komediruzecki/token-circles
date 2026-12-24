@@ -5,7 +5,7 @@
  * own address answers 404 for /api. A relative path given to `fetch` therefore works wherever both
  * share one address, which is every test and every local run, and fails for everybody else. That is
  * how "Restore backup" while signed in, and moving data between this browser and the account, came
- * to fail on every deployed build until 6.1.0. apiFetch puts the API's address in front, and also
+ * to fail on every deployed build until 6.0.3. apiFetch puts the API's address in front, and also
  * gives a request its deadline, the time zone, and the local database in this browser's mode.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from src/, not

@@ -1,7 +1,7 @@
 /**
  * The signed-in side of a backup, on a deployed site: the API has an address of its own, and the
  * page's address answers 404 for it. A restore, and moving data between this browser and the
- * account, asked the page's until 6.1.0, so neither ever worked there.
+ * account, asked the page's until 6.0.3, so neither ever worked there.
  *
  * Every value here is invented.
  */

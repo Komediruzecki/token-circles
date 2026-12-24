@@ -2,7 +2,7 @@
  * Settings, Data, signed in: a backup restored into the account, and data moved between this
  * browser and the account, by the buttons a person presses.
  *
- * Until 6.1.0 both asked the page's own address for the API, which answers 404 on a deployed site,
+ * Until 6.0.3 both asked the page's own address for the API, which answers 404 on a deployed site,
  * so neither ever worked there. The browser tests serve both on one address, so the wrong one
  * worked here too: every request the page makes for the API is therefore held against the address
  * the rest of the app asks (src/__tests__/apiAddress.test.ts guards the code itself). A run with
@@ -299,7 +299,7 @@ test.describe('the account in Settings, Data', () => {
     await showsTheRow(page)
   })
 
-  // A phone closes a tab whenever it likes. The app switched first and copied after until 6.1.0, so
+  // A phone closes a tab whenever it likes. The app switched first and copied after until 6.0.3, so
   // it opened next on the other side, on data that was not the person's or not their latest.
   test('a tab closed halfway through the move opens on the side the data is on', async ({
     page: first,
