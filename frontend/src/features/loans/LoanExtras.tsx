@@ -8,7 +8,7 @@
  * above the fields. Saving goes through apiFetch, which bumps the `loans` data version, so the page
  * reloads the loan on its own.
  */
-import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js'
 import { daysBetween } from '../../../../shared/calendarMonths'
 import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -178,8 +178,7 @@ export default function LoanExtras(props: Props) {
 
   // "Add to the plan" from the review: the form holds the payment's day and amount, and waits for
   // the person's Add.
-  onMount(() => {
-    const item = props.prefill
+  const fillFrom = (item: Props['prefill']) => {
     if (!item) return
     const month = paymentsDueBy(props.startDate, item.date) || props.nextMonth
     addForm.reset({
@@ -192,7 +191,8 @@ export default function LoanExtras(props: Props) {
     amount?.scrollIntoView?.({ block: 'center' })
     if (amount && !isTouchPrimary()) amount.focus({ preventScroll: true })
     props.onPrefilled?.()
-  })
+  }
+  createEffect(on(() => props.prefill, fillFrom))
 
   const focusIn = (selector: string) => {
     if (isTouchPrimary()) return

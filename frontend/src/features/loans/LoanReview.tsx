@@ -80,7 +80,7 @@ interface Props {
   /** Opened by "Review N payments": the card is brought into view and its head takes focus. */
   focusOnOpen?: boolean
   onFocused?: () => void
-  onAddToPlan: (item: AddToPlan) => void
+  onAddToPlan: (loanId: number, item: AddToPlan) => void
   /** Where focus goes when nothing of the review is left: the schedule's heading. */
   afterReview?: () => HTMLElement | null | undefined
   /** The runs "Show" asked for whose payments pay no month: Linked opens at the first. */
@@ -370,6 +370,7 @@ export default function LoanReview(props: Props) {
   const unlinked = (n: number) => (n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`)
 
   const answer = (q: MatchQuestion, index: number) => {
+    // The toast outlives this page: what it opens or undoes is of the loan of the press.
     const { loan } = props
     const role = addToPlanRole(q)
     const n = transactionsOf(q.links).length
@@ -387,7 +388,8 @@ export default function LoanReview(props: Props) {
             action: {
               label: 'Add to the plan',
               onClick: () => {
-                props.onAddToPlan({ role, date: first.charge.date, amount: first.charge.amount })
+                const { date, amount } = first.charge
+                props.onAddToPlan(loan.id, { role, date, amount })
               },
             },
           }
@@ -841,7 +843,9 @@ export default function LoanReview(props: Props) {
                               onTakeBack={(button) => {
                                 props.actions.takeBack(key, afterRow(button, true))
                               }}
-                              onAddToPlan={props.onAddToPlan}
+                              onAddToPlan={(item) => {
+                                props.onAddToPlan(props.loan.id, item)
+                              }}
                             />
                           )
                         }}

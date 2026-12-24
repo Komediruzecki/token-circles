@@ -482,7 +482,7 @@ export const loanHistory = [
   }),
 
   scenario(
-    '"Not this loan" for all the review offers leaves nothing to ask, and each can be linked by hand',
+    '"Not this loan" for all the review offers leaves nothing to ask, and one can be linked by hand',
     async (api, expect) => {
       const { fixture, seed } = await charges(api, expect);
       const loan = await exactLoan(api, expect, fixture);

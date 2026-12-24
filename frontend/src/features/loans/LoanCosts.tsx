@@ -10,7 +10,7 @@
  * added and changed with costForms.ts on the form kit, and saved through apiFetch, which bumps the
  * `loans` data version, so the page reads the loan again on its own.
  */
-import { createMemo, For, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, For, on, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
 import { extraPaymentSavings, loanCosts } from '../../../../shared/loanCosts'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -106,8 +106,7 @@ export default function LoanCosts(props: Props) {
   const feeForm = createFeeForm(options)
   // "Add to the plan" from the review: the fee form holds its day and amount, and waits for Add.
   let feeAmount: HTMLInputElement | undefined
-  onMount(() => {
-    const item = props.prefill
+  const fillFrom = (item: Props['prefill']) => {
     if (!item) return
     feeForm.set('date', item.date)
     feeForm.set('amount', writeAmount(item.amount))
@@ -116,7 +115,8 @@ export default function LoanCosts(props: Props) {
       feeAmount?.focus({ preventScroll: true })
     })
     props.onPrefilled?.()
-  })
+  }
+  createEffect(on(() => props.prefill, fillFrom))
 
   /** Removes one, or says another tab already did and reads the loan again. */
   const remove = async (path: string, what: string, gone: string) => {

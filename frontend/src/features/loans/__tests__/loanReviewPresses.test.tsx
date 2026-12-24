@@ -410,6 +410,29 @@ describe('Not this loan for everything left', () => {
     expect(q('loan-review-rest')!.textContent).toBe('Not this loan')
   })
 
+  it('waits, and says so, while another press is written', async () => {
+    vi.mocked(apiPost).mockReturnValue(new Promise(() => {}))
+    mount(fakeHistory(busy).history)
+    expect(q('loan-review-rest')!.getAttribute('aria-disabled')).toBeNull()
+    all('loan-review-link')[0]!.click()
+    await flush()
+    expect(q('loan-review-rest')!.getAttribute('aria-disabled')).toBe('true')
+    q('loan-review-rest')!.click()
+    await flush()
+    expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1)
+  })
+
+  it("puts focus on the schedule's heading when nothing is folded under the card", async () => {
+    const heading = document.createElement('div')
+    heading.tabIndex = -1
+    document.body.appendChild(heading)
+    const fake = fakeHistory({ ...busy, linked: [], not_found: [] })
+    mount(fake.history, { afterReview: () => heading })
+    q('loan-review-rest')!.click()
+    await flush()
+    expect(document.activeElement).toBe(heading)
+  })
+
   it('counts one payment for two months once', () => {
     const both = question('double', [link(700, '2025-06-05'), link(700, '2025-07-05')])
     mount(fakeHistory({ ...busy, found: [], questions: [three[1]!, both] }).history)
@@ -520,7 +543,11 @@ describe('Show, where linked payments stand', () => {
 })
 
 describe('a toast that outlives its loan', () => {
-  it('undoes the press on the loan it was made on', async () => {
+  afterEach(() => {
+    history.replaceState(null, '', '#')
+  })
+
+  it('undoes the press on the loan it was made on, and shows its payments there', async () => {
     const other = { id: 44, profile_id: 3, name: 'Sample boat loan' }
     const [loan, setLoan] = createSignal(LOAN)
     const fake = fakeHistory(busy)
@@ -572,8 +599,11 @@ describe('a toast that outlives its loan', () => {
     for (const [press, undoes] of presses) {
       press()
       await flush()
-      const undo = lastToast()[2]!.action!
+      const { also: show, action } = lastToast()[2]!
+      const undo = action!
       setLoan(other)
+      show?.onClick()
+      if (show) expect(window.location.hash).toBe('#loans/21/schedule?show=run-9')
       vi.mocked(apiPost).mockClear()
       vi.mocked(apiDelete).mockClear()
       undo.onClick()
@@ -606,6 +636,15 @@ describe('many questions', () => {
     expect(all('loan-review-question')).toHaveLength(14)
     expect(q('loan-review-more')).toBeNull()
     expect(document.activeElement).toBe(all('loan-review-question-title')[8])
+  })
+
+  it('hides all of them at the press that answers them, drawn or not', async () => {
+    vi.mocked(apiPost).mockReturnValue(new Promise(() => {}))
+    mount(asked(14).history)
+    q('loan-review-rest')!.click()
+    await flush()
+    expect(all('loan-review-question')).toHaveLength(0)
+    expect(q('loan-review-card')).toBeNull()
   })
 
   it('brings in the next one as one is answered', async () => {
@@ -904,7 +943,7 @@ describe('Linked says what each run holds', () => {
       'Extra payment, 17 Feb 2026Linked 21 Dec 2026Add to the planTake back',
     ])
     q('loan-review-run-add')!.click()
-    expect(added).toHaveBeenCalledWith({ role: 'extra', date: '2026-02-17', amount: 1500 })
+    expect(added).toHaveBeenCalledWith(21, { role: 'extra', date: '2026-02-17', amount: 1500 })
     expect(linkedRuns(p).map((r) => r.addToPlan?.role ?? null)).toEqual([null, 'extra'])
   })
 })

@@ -7,7 +7,7 @@
  * installment and last payment before and after (loanEventCopy.ts). Interim interest, when the
  * loan has some, is a row of its own before the first payment.
  */
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, For, onCleanup, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
 import { formatAmount } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
@@ -47,8 +47,11 @@ interface Props {
   interimPaid?: PaidCell
   /** A Paid cell was pressed: the payment it names opens, an installment or the interim interest. */
   onOpenPaid?: (date: string, role: LoanPaymentRole) => void
-  /** Each Paid cell as it is drawn, by its date: where focus goes back after its sheet. */
-  paidCellRef?: (date: string, el: HTMLTableCellElement) => void
+  /**
+   * Where the table keeps its Paid cells, for focus to go to: each with the date it stands at now,
+   * as a row stays when the loan's dates change.
+   */
+  paidCells?: Map<HTMLTableCellElement, () => string>
   /** The table, a region with the schedule's name: where focus goes when the review is gone. */
   tableRef?: (el: HTMLDivElement) => void
   /** The rows "Show" asked for, tinted: the due dates its payments pay, or the interim interest. */
@@ -177,6 +180,12 @@ export default function LoanSchedule(props: Props) {
     () => props.rows,
     (r) => String(r.month)
   )
+  /** Puts a Paid cell into `paidCells` for as long as its row is there. */
+  const keepCell = (key: () => string, el: HTMLTableCellElement) => {
+    const cells = props.paidCells
+    cells?.set(el, key)
+    onCleanup(() => cells?.delete(el))
+  }
   const totalInterest = createMemo(
     () => props.rows.reduce((sum, r) => sum + r.interest, 0) + (props.interim?.amount ?? 0)
   )
@@ -321,7 +330,9 @@ export default function LoanSchedule(props: Props) {
                       <td class={styles.text}>{dayLabel(interim().to)}</td>
                       <Show when={props.paid}>
                         <td
-                          ref={(el) => props.paidCellRef?.(`interim:${interim().to}`, el)}
+                          ref={(el) => {
+                            keepCell(() => `interim:${interim().to}`, el)
+                          }}
                           class={`${styles.text} ${reviewStyles.cell}`}
                           tabIndex={-1}
                           data-test-id="loans-schedule-interim-paid"
@@ -375,7 +386,9 @@ export default function LoanSchedule(props: Props) {
                       <Show when={props.paid}>
                         {(paid) => (
                           <td
-                            ref={(el) => props.paidCellRef?.(row().date, el)}
+                            ref={(el) => {
+                              keepCell(() => row().date, el)
+                            }}
                             class={`${styles.text} ${reviewStyles.cell}`}
                             tabIndex={-1}
                             data-test-id="loans-schedule-paid"

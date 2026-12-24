@@ -1285,3 +1285,45 @@ describe('the card menu', () => {
     expect(window.location.hash).toBe('#loans/2/schedule')
   })
 })
+
+describe('Show, while the loan itself is still on its way', () => {
+  // The Worker's list holds no rate periods, so the schedule waits for the loan's own read, and the
+  // payments' history can be there first.
+  it('waits for the schedule, then goes to the month', async () => {
+    const row: Record<string, unknown> = structuredClone(LOAN)
+    delete row.rate_periods
+    delete row.prepayments
+    listed = [row]
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    nextReadsOf('/api/loans/1', [
+      async () => {
+        await held
+        return structuredClone(LOAN)
+      },
+    ])
+    const charge = { date: '2026-02-02', amount: 1060.66, text: 'SAMPLE BANK', type: 'expense' }
+    const paid = { id: 5, transaction_id: 9, due_date: '2026-02-01', role: 'installment' }
+    nextReadsOf('/api/loans/1/history', [
+      async () => ({
+        today: '2025-12-15',
+        due: [],
+        linked: [{ ...paid, amount: 1060.66, source: 'loan', run_id: 'run-a', charge }],
+        found: [],
+        questions: [],
+        not_found: [],
+        counts: { due: 0, linked: 1, found: 0, asked: 0, not_found: 0 },
+      }),
+    ])
+    const root = await mount('#loans/1/schedule?show=run-a')
+    expect(el(root, 'loans-schedule-row')).toBeNull()
+    expect(window.location.hash).toBe('#loans/1/schedule?show=run-a')
+    release()
+    await settle()
+    expect(window.location.hash).toBe('#loans/1/schedule')
+    const cells = root.querySelectorAll('[data-test-id="loans-schedule-paid"]')
+    expect(document.activeElement).toBe(cells[1])
+  })
+})

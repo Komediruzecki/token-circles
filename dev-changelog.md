@@ -1873,8 +1873,9 @@ mailed code.
 - **One press for the rest** (`LoanReview.tsx`). "Not this loan: all 25 payments" at the card's foot
   answers every question and the found payments at once, in requests of 1,000 (`loanHistoryApi.ts`
   `inParts`). Its toast stays ten seconds, as only Undo takes it back whole. With one question left its
-  own Not this loan does the same, so the button is gone. The scenario '"Not this loan" for all the
-  review offers' holds that nothing else is asked about after it, on both runtimes.
+  own Not this loan does the same, so the button is gone. The card comes back only when other payments
+  fit the plan now that these are out (a sheet beside the bank, another charge of a planned fee's
+  amount): they weren't on the card, so they are asked about, not left out unseen.
 - **More than ten questions are drawn eight at first** ("Show 6 more"), so the end of the card and the
   schedule under it are never a hundred fees away.
 - **Show, beside Undo** (`loanRoute.ts` `showPayments`). After a link nobody could tell where the payments
@@ -1883,13 +1884,23 @@ mailed code.
   answer read after the link, marks the rows (`placeOf`), scrolls to the first Paid cell and puts focus on
   it, then takes `show` out of the address. A fee or an extra payment pays no month: Linked opens at its
   line. A run in Linked that pays a month has the same button.
+- **Pressed on another page, it waits until the Loans page is on the screen** (`usePageActive`). A page left
+  stays mounted, unseen, and hears the address first: focus and scroll came to nothing. The review opened
+  by "Review 21 payments" had the same fault.
+- **Each Paid cell answers the date it stands at now** (`LoanSchedule.tsx` `keepCell`). They were kept by
+  the date they were drawn with, while a row stays when the loan's dates change: Show, and the focus after
+  a sheet, went to a row a month off.
 - **A toast can carry a second button** (`toastStore.ts` `also`), before its action. The buttons and the
   cross wrap under the words together.
 - **The Paid day stands on its row's line.** It was 2 px above it: a button that is `inline-flex` takes
   its baseline from what comes first in it, here the check mark.
 - **Undo names the loan of its press.** The loan page lives on when the address moves to another loan, and
-  a toast outlives both: Undo pressed there went to the other loan, which had nothing to undo, and said it
-  was done.
+  a toast outlives both: Undo pressed there went to the other loan. After "Not this loan" it said it was
+  done, with nothing undone; after a link it was refused; after a Take back it would have linked the
+  payments to the other loan.
+- **"Add to the plan" too.** The Loans page keeps what it was pressed for with its loan (`Loans.tsx`
+  `addToPlan`), until the form takes it or another page of the loans is opened. It opened the other loan's
+  form, and from the list of loans it failed.
 - Tests: `loanReviewPresses.test.tsx`, `loanShown.test.tsx`, `toastActions.test.tsx`, the contract scenario
   above, and in the browser `loan-review-flow.ts` with `loan-review-layout.spec.ts`: a loan of fifteen
   years on a phone, a tablet and a desktop, in light and dark.
