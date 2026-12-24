@@ -6,7 +6,10 @@
  *
  * The loan has its bill ("NORTHWIND BANK"): the bank's payments on the plan are found, an older
  * text, another amount and an extra payment are asked about, and two months are paid by nothing.
- * Invented names and amounts.
+ *
+ * A second loan is fifteen years old, with twelve reminders of the bank's to ask about: its card
+ * draws eight, its message after a link holds Show and Undo, and Show brings the first month into
+ * view from the end of a long card. Invented names and amounts.
  */
 import { expect, test } from '@playwright/test'
 import { monthDay } from './loan-review-flow'
@@ -17,11 +20,8 @@ const EVIDENCE_DIR = process.env.EVIDENCE_DIR
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-async function seed(
-  request: APIRequestContext,
-  home: number,
-  tag: string
-): Promise<{ profile: number; loan: number }> {
+/** A profile of its own, and how to put a row into it. */
+async function newProfile(request: APIRequestContext, home: number, tag: string) {
   const created = await request.post(`${E2E_BASE}/api/profiles`, {
     headers: { 'Content-Type': 'application/json', 'X-Profile-Id': String(home) },
     data: { name: `Loan Review Layout ${tag} ${String(Date.now())}` },
@@ -36,6 +36,43 @@ async function seed(
     expect(res.ok(), await res.text()).toBeTruthy()
     return (await res.json()) as { id: number }
   }
+  return { profile, post }
+}
+
+/** The second loan: 180 payments, one a month, and a reminder in every fifteenth month. */
+async function seedLong(
+  request: APIRequestContext,
+  home: number,
+  tag: string
+): Promise<{ profile: number; loan: number }> {
+  const { profile, post } = await newProfile(request, home, `long ${tag}`)
+  const back = new Date().getDate() >= 6 ? 179 : 180
+  const loan = await post('/api/loans', {
+    name: 'Sample home loan',
+    principal: 90000,
+    interest_rate: 0,
+    term_months: 300,
+    start_date: monthDay(-back, 6),
+    rate_periods: [],
+  })
+  for (let m = 0; m < 180; m++) {
+    const date = monthDay(-back + m, 6)
+    const text = 'NORTHWIND BANK LOAN 0091'
+    await post('/api/transactions', { date, description: text, amount: 300, type: 'expense' })
+    if (m % 15 === 7) {
+      const reminder = { description: `${text} REMINDER`, amount: 12.5, type: 'expense' }
+      await post('/api/transactions', { date: monthDay(-back + m, 20), ...reminder })
+    }
+  }
+  return { profile, loan: loan.id }
+}
+
+async function seed(
+  request: APIRequestContext,
+  home: number,
+  tag: string
+): Promise<{ profile: number; loan: number }> {
+  const { profile, post } = await newProfile(request, home, tag)
   const back = new Date().getDate() >= 6 ? 23 : 24
   const loan = await post('/api/loans', {
     name: 'Sample car loan',
@@ -182,20 +219,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const home = await firstProfileId(context)
     const { profile, loan } = await seed(context.request, home, theme)
-    await context.addInitScript(
-      ({ pid, dark }) => {
-        localStorage.setItem('finance_storage_mode', 'self-hosted')
-        localStorage.setItem('finance-theme', dark ? 'dark' : 'light')
-        localStorage.setItem('currentProfileId', String(pid))
-        sessionStorage.removeItem('tc:tab-profile')
-        localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
-      },
-      { pid: profile, dark: theme === 'dark' }
-    )
-    await page.goto(`${E2E_BASE}/#loans/${String(loan)}/schedule?review=1`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await expect(page.getByTestId('loan-review-card')).toBeVisible({ timeout: 30_000 })
+    await openReview(page, profile, loan, theme)
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
     await expect(page.getByTestId('loan-review-question')).toHaveCount(3)
     for (const width of [390, 360, 320, 768, 1280]) {
@@ -215,6 +239,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('loan-review-found-open').click()
     await page.getByTestId('loan-review-missing-open').click()
     expect(await faults(page, 0), `opened, ${theme}`).toEqual([])
+    expect(await touchingLists(page), `opened, ${theme}`).toEqual([])
     if (EVIDENCE_DIR) {
       await shoot(page, {
         path: `${EVIDENCE_DIR}/loan-review-390-${theme}-open.png`,
@@ -247,6 +272,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(level, `Take back beside the run at ${String(width)} px, ${theme}`).not.toContain(
         false
       )
+      expect(await splitWords(page), `Linked at ${String(width)} px, ${theme}`).toEqual([])
       if (EVIDENCE_DIR) {
         await shoot(page, { path: `${EVIDENCE_DIR}/loan-linked-${String(width)}-${theme}.png` })
       }
@@ -280,6 +306,222 @@ for (const theme of ['light', 'dark'] as const) {
           height: Math.min(box.height + 32, 640),
         },
       })
+    }
+  })
+}
+
+/** The lists that open right under their group's buttons with less than 8 px between. */
+async function touchingLists(page: Page): Promise<string[]> {
+  return page.getByTestId('loan-review-link').evaluateAll((links) =>
+    [...links, ...document.querySelectorAll('[data-test-id="loan-review-found-link"]')].flatMap(
+      (link) => {
+        const actions = link.parentElement!
+        const list = actions.nextElementSibling
+        const top = (
+          list?.matches('[data-fold-group]') ? list : list?.firstElementChild
+        )?.getBoundingClientRect().top
+        const gap = top === undefined ? 8 : top - actions.getBoundingClientRect().bottom
+        return gap < 8 ? [`${String(gap)} px under "${link.textContent ?? ''}"`] : []
+      }
+    )
+  )
+}
+
+/** The months and counts in the titles of Linked that are split over two lines. */
+async function splitWords(page: Page): Promise<string[]> {
+  return page.getByTestId('loan-review-run-title').evaluateAll((titles) =>
+    titles.flatMap((title) => {
+      const node = title.firstChild!
+      const text = node.textContent ?? ''
+      return [...text.matchAll(/[A-Z][a-z]{2,3}\s\d{4}|\d+\spayments?/g)].flatMap((found) => {
+        const range = document.createRange()
+        range.setStart(node, found.index)
+        range.setEnd(node, found.index + found[0].length)
+        return range.getClientRects().length === 1 ? [] : [`"${found[0]}" of "${text}"`]
+      })
+    })
+  )
+}
+
+/** What is wrong with the first marked month's row: its Paid date off its line, or a faint text. */
+async function markedRowFaults(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-test-id="loans-schedule-row"][data-shown]')
+    .first()
+    .evaluate((row) => {
+      const out: string[] = []
+      const words = [...row.querySelectorAll('td')].flatMap((cell) => {
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+        const node = walker.nextNode()
+        if (!node?.textContent?.trim()) return []
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const box = range.getBoundingClientRect()
+        return [
+          {
+            text: node.textContent.trim(),
+            el: node.parentElement!,
+            middle: box.top + box.height / 2,
+          },
+        ]
+      })
+      const middles = words.map((word) => word.middle)
+      const apart = Math.max(...middles) - Math.min(...middles)
+      if (apart > 1) out.push(`its texts are ${apart.toFixed(1)} px apart in height`)
+      // Its colors as they are painted: the tint lies on what is behind the row.
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const paint = canvas.getContext('2d', { willReadFrequently: true })!
+      const luminance = (colors: readonly string[]) => {
+        for (const color of colors) {
+          paint.fillStyle = color
+          paint.fillRect(0, 0, 1, 1)
+        }
+        const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
+          const s = value / 255
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+      }
+      const behind = (el: Element): string[] => {
+        const under = el.parentElement ? behind(el.parentElement) : []
+        return [...under, getComputedStyle(el).backgroundColor]
+      }
+      for (const { text, el } of words) {
+        const back = behind(el)
+        const [a, b] = [luminance([...back, getComputedStyle(el).color]), luminance(back)]
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        if (ratio < 4.5) out.push(`"${text}" is ${ratio.toFixed(2)}:1`)
+      }
+      return out
+    })
+}
+
+/** Opens the review of `loan` in `profile`. */
+async function openReview(page: Page, profile: number, loan: number, theme: string): Promise<void> {
+  await page.context().addInitScript(
+    ({ pid, dark }) => {
+      localStorage.setItem('finance_storage_mode', 'self-hosted')
+      localStorage.setItem('finance-theme', dark ? 'dark' : 'light')
+      localStorage.setItem('currentProfileId', String(pid))
+      sessionStorage.removeItem('tc:tab-profile')
+      localStorage.setItem('selectedProfileIds', JSON.stringify([pid]))
+    },
+    { pid: profile, dark: theme === 'dark' }
+  )
+  await page.goto(`${E2E_BASE}/#loans/${String(loan)}/schedule?review=1`, {
+    waitUntil: 'domcontentloaded',
+  })
+  await expect(page.getByTestId('loan-review-card')).toBeVisible({ timeout: 30_000 })
+}
+
+/** What the message `said`, with two buttons, does wrong at this width. */
+async function messageFaults(page: Page, said: string): Promise<string[]> {
+  return page
+    .locator('[data-toast-container] [role="status"]')
+    .filter({ hasText: said })
+    .evaluate((toast) => {
+      const out: string[] = []
+      const box = toast.getBoundingClientRect()
+      if (box.left < 0 || box.right > window.innerWidth) out.push('the message leaves the screen')
+      const buttons = [...toast.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
+      if (buttons.length !== 3) out.push(`${String(buttons.length)} buttons`)
+      const middles = buttons.map((b) => b.top + b.height / 2)
+      if (Math.max(...middles) - Math.min(...middles) > 1) out.push('its buttons are on two lines')
+      if (buttons.some((b) => b.left < box.left || b.right > box.right)) out.push('a button is cut')
+      const words = toast.querySelector('span:nth-of-type(2)')!.getBoundingClientRect()
+      if (words.width < 110) out.push(`its words have ${words.width.toFixed(0)} px`)
+      if (buttons.some((b) => b.left < words.right && b.top < words.bottom && b.bottom > words.top))
+        out.push('a button lies on its words')
+      return out
+    })
+}
+
+/** Whether the middle of the first marked month's Paid cell can be seen: nothing lies over it. */
+async function firstShownIsClear(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const cell = document.querySelector(
+      '[data-test-id="loans-schedule-row"][data-shown] [data-test-id="loans-schedule-paid"]'
+    )
+    if (!cell) return 'no month is marked'
+    const box = cell.getBoundingClientRect()
+    const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    if (at === null) return 'the first marked month is off the screen'
+    return cell.contains(at) ? 'clear' : `under ${at.tagName} ${at.className}`
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the review of a loan of fifteen years, ${theme}`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const home = await firstProfileId(page.context())
+    const { profile, loan } = await seedLong(page.context().request, home, theme)
+    await openReview(page, profile, loan, theme)
+    const card = page.getByTestId('loan-review-card')
+    const questions = page.getByTestId('loan-review-question')
+    const linkAll = page.getByTestId('loan-review-link').first()
+    const evidence = async (name: string, width: number) => {
+      if (!EVIDENCE_DIR) return
+      // The badges a new history of fifteen years earns are another message.
+      const badges = page
+        .locator('[data-toast-container] [role="status"]')
+        .filter({ hasText: 'badge' })
+      if ((await badges.count()) > 0) await badges.first().getByLabel('Dismiss').click()
+      const path = `${EVIDENCE_DIR}/loan-long-${name}-${String(width)}-${theme}.png`
+      await page.screenshot({ path })
+    }
+    for (const [width, height] of [
+      [390, 844],
+      [820, 1180],
+      [1280, 900],
+    ] as const) {
+      const at = `at ${String(width)} px, ${theme}`
+      await page.setViewportSize({ width, height })
+      await expect(questions).toHaveCount(1)
+      await linkAll.click()
+      // The twelve reminders, eight of them drawn, and one answer for all.
+      await expect(questions).toHaveCount(8)
+      const toast = page.locator('[data-toast-container]')
+      const said = 'Linked 180 payments.'
+      await expect(toast).toContainText(said)
+      for (const narrow of width === 390 ? [390, 360, 320] : [width]) {
+        await page.setViewportSize({ width: narrow, height })
+        expect(await messageFaults(page, said), `the message at ${String(narrow)} px`).toEqual([])
+      }
+      await page.setViewportSize({ width, height })
+      await evidence('linked', width)
+      // From the end of the card, Show goes back up or down to the first month.
+      await toast.getByRole('button', { name: 'Show', exact: true }).click()
+      await expect(page.locator('[data-test-id="loans-schedule-row"][data-shown]')).toHaveCount(180)
+      await expect.poll(() => firstShownIsClear(page), at).toBe('clear')
+      await expect(page.getByTestId('loans-schedule-paid').first()).toBeFocused()
+      expect(await markedRowFaults(page), at).toEqual([])
+      await evidence('shown', width)
+
+      const more = page.getByTestId('loan-review-more')
+      await expect(more).toHaveText('Show 4 more')
+      const none = page.getByTestId('loan-review-rest')
+      await expect(none).toHaveText('Not this loan: all 12 payments')
+      expect(await faults(page, width), at).toEqual([])
+      await none.click()
+      await expect(card).toHaveCount(0)
+      await expect(toast).toContainText('Left out 12 payments: not this loan.')
+      await evidence('left-out', width)
+      await toast.getByRole('button', { name: 'Undo', exact: true }).click()
+      await expect(questions).toHaveCount(8)
+      await more.click()
+      await expect(questions).toHaveCount(12)
+      await expect(more).toHaveCount(0)
+      await none.scrollIntoViewIfNeeded()
+      await evidence('all', width)
+
+      // Back to the start for the next width.
+      await page.getByTestId('loan-review-runs-open').click()
+      await page.getByTestId('loan-review-take-back').click()
+      await expect(questions).toHaveCount(1)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(card).toBeVisible({ timeout: 30_000 })
     }
   })
 }

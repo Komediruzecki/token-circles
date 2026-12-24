@@ -118,9 +118,9 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
 }
 
 /* The message keeps 12 characters beside the action (120 px, within the room the longest action
-   leaves on a 360 px phone). With larger text the action and the cross go under the words
-   instead of squeezing them into a word a line: ch grows with the text in Chromium, where em
-   and px don't. */
+   leaves on a 360 px phone). With larger text, or two actions of which one is long, the buttons go
+   under the words together instead of squeezing them into a word a line: ch grows with the text in
+   Chromium, where em and px don't. */
 .body {
   flex: 1 1 12ch;
   min-width: 0;
@@ -140,6 +140,16 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   font-size: 0.82rem;
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+/* The actions and the cross, on one line. */
+.buttons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .actionBtn {

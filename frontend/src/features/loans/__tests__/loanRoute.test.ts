@@ -3,7 +3,14 @@
  * carry it there and back exactly, and survive being edited by hand.
  */
 import { describe, expect, it } from 'vitest'
-import { formatPick, loanReviewHash, loansHash, parseLoansHash, parsePick } from '../loanRoute'
+import {
+  formatPick,
+  loanReviewHash,
+  loansHash,
+  loanShownHash,
+  parseLoansHash,
+  parsePick,
+} from '../loanRoute'
 import type { LoansRoute, ScenarioPick } from '../loanRoute'
 
 const PICKS: [ScenarioPick, string][] = [
@@ -202,5 +209,39 @@ describe("the review of a loan's payments", () => {
       review: true,
     })
     expect(parseLoansHash('#loans/12/schedule')).not.toHaveProperty('review')
+  })
+})
+
+describe('payments already linked', () => {
+  const RUN = '6f1c2d3e-0000-4000-8000-00000000000a'
+
+  it('are Month by month with show, a run or one transaction, read back as written', () => {
+    expect(loanShownHash(12, { run: RUN }, '#transactions')).toBe(`#loans/12/schedule?show=${RUN}`)
+    expect(loanShownHash(12, { charge: 340 }, '#transactions')).toBe('#loans/12/schedule?show=340')
+    expect(parseLoansHash(`#loans/12/schedule?show=${RUN}`)).toMatchObject({
+      loanId: 12,
+      tab: 'schedule',
+      show: { run: RUN },
+    })
+    expect(parseLoansHash('#loans/12/schedule?show=340')).toMatchObject({ show: { charge: 340 } })
+    for (const nothing of ['', '?show=', '?show=0', '?show=a%20b', `?show=${'9'.repeat(40)}`]) {
+      expect(parseLoansHash(`#loans/12/schedule${nothing}`)).not.toHaveProperty('show')
+    }
+  })
+
+  it("keep the loan's own comparison and the page's period, never another loan's", () => {
+    const at = '#loans/12/compare?b=round-up.1100&period=2026-04&review=1'
+    expect(loanShownHash(12, { charge: 340 }, at)).toBe(
+      '#loans/12/schedule?b=round-up.1100&show=340&period=2026-04'
+    )
+    expect(loanShownHash(7, { charge: 340 }, at)).toBe('#loans/7/schedule?show=340&period=2026-04')
+    // Once shown, the address is written without it.
+    const route = parseLoansHash('#loans/12/schedule?show=340&period=2026-04')!
+    expect(
+      loansHash(
+        { ...route, show: undefined } as typeof route,
+        new URLSearchParams('show=340&period=2026-04')
+      )
+    ).toBe('#loans/12/schedule?period=2026-04')
   })
 })

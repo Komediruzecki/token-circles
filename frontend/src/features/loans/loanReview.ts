@@ -16,6 +16,7 @@ import type {
   ProposedLink,
 } from '../../../../shared/loanHistory/types'
 import type { LinkRequest } from './loanHistoryApi'
+import type { ShownPayments } from './loanRoute'
 
 /** Names the review shows for what the proposal gives as ids. */
 export interface ReviewNames {
@@ -357,6 +358,35 @@ export function linkedRuns(p: LoanHistoryProposal): LinkedRun[] {
             : null,
       }
     })
+}
+
+/** Where linked payments stand on Month by month. */
+export interface ShownPlace {
+  /** The due dates they pay, oldest first: their Paid cells. */
+  dates: string[]
+  /** They pay the interim interest, which has a row of its own. */
+  interim: boolean
+  /** Their runs: where a payment stands that pays neither (a fee), as a line of Linked. */
+  runs: string[]
+}
+
+/** Where the payments `show` names stand, or null when none of them is linked. */
+export function placeOf(p: LoanHistoryProposal, show: ShownPayments): ShownPlace | null {
+  const rows = p.linked.filter((l) =>
+    'run' in show ? l.run_id === show.run : l.transaction_id === show.charge
+  )
+  if (rows.length === 0) return null
+  const dates = rows.filter((l) => l.role === 'installment').map((l) => l.due_date)
+  return {
+    dates: [...new Set(dates)].sort(),
+    interim: rows.some((l) => l.role === 'interim'),
+    runs: [...new Set(rows.map((l) => l.run_id).filter((id) => id !== null))],
+  }
+}
+
+/** Whether a run pays a month or the interim interest, whose Paid cell "Show" opens. */
+export function hasPaidCell(run: LinkedRun): boolean {
+  return run.rows.some((l) => l.role === 'installment' || l.role === 'interim')
 }
 
 /** The run's second line: "Linked 22 Dec 2026". */

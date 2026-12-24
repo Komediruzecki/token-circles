@@ -22,7 +22,7 @@ import type { LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { InterimInterest, LoanEvent, ScheduleRow } from '../../../../shared/loanSchedule'
 import type { Formats } from './loanCopy'
 import type { EventCopy } from './loanEventCopy'
-import type { PaidCell } from './loanReview'
+import type { PaidCell, ShownPlace } from './loanReview'
 
 interface Props {
   rows: ScheduleRow[]
@@ -51,6 +51,8 @@ interface Props {
   paidCellRef?: (date: string, el: HTMLTableCellElement) => void
   /** The table, a region with the schedule's name: where focus goes when the review is gone. */
   tableRef?: (el: HTMLDivElement) => void
+  /** The rows "Show" asked for, tinted: the due dates its payments pay, or the interim interest. */
+  shown?: Pick<ShownPlace, 'dates' | 'interim'> | null
 }
 
 function Check() {
@@ -310,7 +312,11 @@ export default function LoanSchedule(props: Props) {
                 {(interim) => {
                   const copy = () => interimCopy(interim(), props.formats)
                   return (
-                    <tr data-test-id="loans-schedule-interim">
+                    <tr
+                      class={props.shown?.interim ? reviewStyles.shown : undefined}
+                      data-shown={props.shown?.interim ? '' : undefined}
+                      data-test-id="loans-schedule-interim"
+                    >
                       <td>–</td>
                       <td class={styles.text}>{dayLabel(interim().to)}</td>
                       <Show when={props.paid}>
@@ -354,9 +360,14 @@ export default function LoanSchedule(props: Props) {
                   const row = scheduleRows.row(key)
                   const rateChanged = () => i() > 0 && props.rows[i() - 1]?.rate !== row().rate
                   const tip = () => tips().get(row().month)
+                  const isShown = () => props.shown?.dates.includes(row().date) ?? false
                   return (
                     <tr
-                      class={row().month % 12 === 0 ? styles.yearEnd : undefined}
+                      classList={{
+                        [styles.yearEnd]: row().month % 12 === 0,
+                        [reviewStyles.shown]: isShown(),
+                      }}
+                      data-shown={isShown() ? '' : undefined}
                       data-test-id="loans-schedule-row"
                     >
                       <td>{row().month}</td>

@@ -22,6 +22,16 @@ export interface LandingOptions {
   keepPlace?: boolean
 }
 
+/**
+ * Scrolls `el` to the middle of the screen, smoothly unless the person asked for less motion, and puts
+ * focus on it or on `focus` inside it: where "Show" goes.
+ */
+export function bringIntoView(el: HTMLElement, focus: HTMLElement = el): void {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  focus.focus({ preventScroll: true })
+}
+
 const top = (el: Element) => el.getBoundingClientRect().top
 
 /** Whether focus is nowhere a person can see: on the page itself, or on a node that is gone. */

@@ -8,12 +8,16 @@
  * What a press hid stays hidden until an answer arrives whose read began after the write bumped
  * `loans` (loanHistoryApi.ts loansCounter): an answer read before it still has what was answered,
  * and would bring it back while the next press is being written.
+ *
+ * A toast can outlive its loan's page (the page lives on when the address moves to another loan), so
+ * what it undoes or shows names the loan of the press.
  */
 import { createEffect, createSignal, on } from 'solid-js'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { lingering, stopLingering } from './landing'
 import { linkRun, loansCounter, takeBackPayments, takeBackRun } from './loanHistoryApi'
+import { showPayments } from './loanRoute'
 import type { LinkedPayment } from '../../../../shared/loanHistory/types'
 import type { ToastAction } from '../../core/toastStore'
 import type { HistoryLoan, LinkRequest, LoanHistory } from './loanHistoryApi'
@@ -27,6 +31,8 @@ export interface Done {
   undo?: () => Promise<unknown>
   /** What the toast says once Undo is done ("12 payments unlinked."). */
   undone?: string
+  /** The run just linked: the toast's "Show" opens where its payments stand. */
+  run?: string
   /** A toast action in place of Undo ("Add to the plan"). */
   action?: ToastAction
   /** How long the toast stays, when not as long as any other. */
@@ -123,6 +129,7 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
     if (busy()) return
     setBusy(true)
     const at = loansCounter()
+    const loanId = loan().id
     setHiddenAt((was) => new Map([...was, ...hide.map((key) => [key, at] as const)]))
     const keeping = settle ? { settle, at } : null
     if (keeping) {
@@ -133,8 +140,18 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
     }
     try {
       const done = await write()
+      const { run } = done
       showToast(done.message, 'success', {
         channel: REVIEW_CHANNEL,
+        also:
+          run === undefined
+            ? undefined
+            : {
+                label: 'Show',
+                onClick: () => {
+                  showPayments(loanId, { run })
+                },
+              },
         action:
           done.action ?? (done.undo ? undoing(done.undo, done.undone ?? 'Undone.') : undefined),
         durationMs: done.durationMs,
@@ -152,16 +169,19 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
   }
 
   const link: ReviewActions['link'] = async (links, message) => {
-    const run = await linkRun(loan(), links)
+    const own = loan()
+    const run = await linkRun(own, links)
     const n = new Set(links.map((l) => l.transaction_id ?? `${l.due_date}|${l.role}`)).size
     return {
       message,
-      undo: () => takeBackRun(loan(), run.run_id),
+      run: run.run_id,
+      undo: () => takeBackRun(own, run.run_id),
       undone: n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`,
     }
   }
 
   const takeBack: ReviewActions['takeBack'] = (runId, settle) => {
+    const own = loan()
     const rows = (history.latest()?.linked ?? []).filter(
       (l) => l.source === 'loan' && l.run_id === runId
     )
@@ -170,10 +190,10 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
       failure: "Couldn't take them back. Try again.",
       settle,
       write: async () => {
-        await takeBackRun(loan(), runId)
+        await takeBackRun(own, runId)
         return {
           message: `Took back ${count(rows.length)}.`,
-          undo: () => linkRun(loan(), relinks(rows)),
+          undo: () => linkRun(own, relinks(rows)),
           undone: `${count(rows.length)} linked again.`,
         }
       },
@@ -181,18 +201,19 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
   }
 
   const takeBackRows: ReviewActions['takeBackRows'] = (rows, message, settle) => {
+    const own = loan()
     void act({
       hide: rows.map((l) => `l:${String(l.id)}`),
       failure: "Couldn't take it back. Try again.",
       settle,
       write: async () => {
         await takeBackPayments(
-          loan(),
+          own,
           rows.map((l) => l.id)
         )
         return {
           message,
-          undo: () => linkRun(loan(), relinks(rows)),
+          undo: () => linkRun(own, relinks(rows)),
           undone: `${count(rows.length)} linked again.`,
         }
       },
