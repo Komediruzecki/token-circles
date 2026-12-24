@@ -298,6 +298,8 @@ test('the sheets hold their targets and text on a phone', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(byId(page, 'town')).toBeFocused()
   await byId(page, 'sources-open').click()
+  // Standing still: on its way in, 44 px measures as 43.999996.
+  await expect(byId(page, 'sources')).toHaveCSS('opacity', '1')
   expect(await phoneFloors(page, ['[data-test-id="gross-net-sources"]'], 44)).toEqual({
     targets: [],
     text: [],
