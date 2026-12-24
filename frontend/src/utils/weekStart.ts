@@ -55,6 +55,14 @@ export function weekdayColumn(weekday: number, start: WeekStart = weekStart()): 
   return (((weekday - start) % 7) + 7) % 7
 }
 
+/**
+ * How many empty cells a month needs after its last day, 0 to 6, so its grid ends on a whole week:
+ * for a month of `days` days with the 1st in `column` (weekdayColumn).
+ */
+export function cellsAfterMonth(column: number, days: number): number {
+  return (7 - ((column + days) % 7)) % 7
+}
+
 const SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 /** The seven weekday names in the order a week starting `start` shows them. */

@@ -499,6 +499,12 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Daily spending across a year** (`charts.module.css`): the grid needs 717 px at 10 px a week, and a tablet held upright has about 650 beside the rail, so November and December lay behind a sideways scroll. Between 505 and 717 px the weeks narrow, to 7 px at least. A phone's card is narrower than that and scrolls as before. The rule asks the grid's own box (a container query), so it holds on the Dashboard and on Analytics.
 - **Tests:** `recurringItemActions.test.tsx`; `tests/bills-amounts-line-up.spec.ts` at 834 and 1280 px; `tests/year-grid-fits.spec.ts` at 834 and 1194 px, and at 390 px on Analytics.
 
+### The Bills calendar ends on a whole week
+
+- **Why it matters:** only the days before the 1st had their empty cells. After the last day the grid's own ground stood there, one block in the colour of its lines and up to six cells wide.
+- **Fix** (`RecurringCalendar.tsx`): the same empty cells follow the last day, as many as `cellsAfterMonth` (`utils/weekStart.ts`) counts, for weeks from Monday and from Sunday. A month that ends with its week gets none.
+- **Tests:** `weekStart.test.ts` counts every month of 28 years for both week starts; `billDueDates.test.tsx` reads the page's grid for months that end on their week's last day, on its first and in between.
+
 ### One reader for typed amounts
 
 - **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16
