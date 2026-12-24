@@ -62,6 +62,7 @@ import {
   isChunkRecoveryInFlight,
   recoverFromChunkError,
 } from './core/bootRecovery'
+import { pageHeld } from './core/confirmStore'
 import { noteServerTrouble } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
@@ -129,6 +130,7 @@ import {
   tourSteps,
 } from './core/spotlightStore'
 import { getStorageMode } from './core/storage/storageFactory'
+import { startAgainWhenStorageMoved } from './core/storageMovedElsewhere'
 import { startTabSync, stopTabSync } from './core/tabSync'
 import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
@@ -919,7 +921,8 @@ export function App() {
         const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
         if (openK || openT) {
           e.preventDefault()
-          openQuickAdd()
+          // Not behind the question that holds the page while everything on it is replaced.
+          if (!pageHeld()) openQuickAdd()
         }
       }
       document.addEventListener('keydown', handleQuickAddKey)
@@ -1188,6 +1191,9 @@ export function App() {
   onCleanup(() => {
     window.removeEventListener('auth:required', handleAuthRequired)
   })
+  // Another tab moved the app's data to the other storage: this one starts again there when the
+  // person comes back to it.
+  onCleanup(startAgainWhenStorageMoved())
   // Settings > Account > Sign out asks the same as the rail's Log out (core/signOutRequest.ts).
   const handleSignOutRequest = () => {
     void signOutAsked()

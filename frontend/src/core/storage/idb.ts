@@ -66,7 +66,6 @@ import {
 } from '../../../../shared/peopleLedger'
 import { clashingProfileName, distinctProfileNames } from '../../../../shared/profileSchema'
 import {
-  belongsToOneProfile,
   isProfileSettingKey,
   localProfileSettingKey,
   PROFILE_SETTING_KEYS,
@@ -91,6 +90,7 @@ import {
   STORAGE_UPGRADING_EVENT,
 } from '../apiError'
 import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
+import { theme } from '../theme'
 import {
   ANCHORS_STORE,
   anchorsOfAccount,
@@ -105,6 +105,7 @@ import {
   BACKUP_EXTENSION_SETTINGS_KEY,
   BACKUP_VERSION,
   backupExtensionsFrom,
+  backupSettingsRows,
   decodeBase64,
   exportReceiptFiles,
   readBackupExtensions,
@@ -125,6 +126,7 @@ import {
   localDay,
   planExampleProfiles,
 } from './exampleSeed'
+import { openRestoredProfile } from './restoredProfile'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { StorageBlockedError } from './storageTrouble'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
@@ -161,6 +163,7 @@ import type {
   Budget,
   Category,
   ExportData,
+  ExportProfile,
   Goal,
   Loan,
   LogEntry,
@@ -1629,6 +1632,31 @@ async function unlinkTransferHalvesOutside(
       await store.put({ ...row, transfer_group_id: null, transfer_role: null })
     }
   }
+}
+
+/** Who the account shares a profile with, kept on its row under a name nothing here reads. */
+interface SharedInAccount {
+  visibility: string
+  household_id: number | null
+}
+
+/**
+ * A browser shares nothing, but a profile that came from an account may go back to it. Without
+ * this it came back private, and the household it was shared with lost it without a word. The
+ * account decides: it keeps the profile shared only while it still shares it itself.
+ */
+function sharedInAccount(profile: ExportProfile): { shared_in_account?: SharedInAccount } {
+  const { visibility, household_id: household } = profile
+  if (typeof visibility !== 'string' || visibility === '' || visibility === 'private') return {}
+  return { shared_in_account: { visibility, household_id: household ?? null } }
+}
+
+/** A stored profile as a backup has it: who it is shared with, where an account's file says it. */
+function withItsSharing(
+  profile: ExportProfile & { shared_in_account?: SharedInAccount }
+): ExportProfile {
+  const { shared_in_account: sharing, ...row } = profile
+  return { ...row, ...sharing }
 }
 
 export class IndexedDBAdapter implements StorageAdapter {
@@ -3861,7 +3889,6 @@ export class IndexedDBAdapter implements StorageAdapter {
     )
     const filterExtensionByProfile = (source: Record<string, unknown>[]) =>
       pids ? source.filter((row) => pids.has(Number(row.profile_id))) : source
-    const extensionSettingsRows = filterExtensionByProfile(extensions.settingsRows)
     // A setting of one profile carries it in its key (`retirement_settings:<id>`,
     // `achievements:<id>`): it goes in the file only with its profile, and only under it. Every
     // other setting is the whole browser's, so every exported profile's.
@@ -3871,32 +3898,14 @@ export class IndexedDBAdapter implements StorageAdapter {
         return owner === null || !pids || pids.has(owner)
       })
     ) as typeof settings
-    const settingRow = (key: string, value: unknown, profileId: number) => ({
-      key,
-      value: typeof value === 'string' ? value : JSON.stringify(value),
-      profile_id: profileId,
-    })
-    const settingsRows =
-      extensionSettingsRows.length > 0
-        ? [
-            // A cloud backup's rows, kept since its restore, carry the settings the Worker keeps
-            // per profile and this browser does not. A profile's plan and badges are this
-            // browser's own and kept current here; the copy in those rows is as old as the restore.
-            ...extensionSettingsRows.filter((row) => !belongsToOneProfile(String(row.key))),
-            ...exportedProfiles.flatMap((profile) =>
-              Object.entries(exportedSettings)
-                .filter(([key]) => profileOfSettingKey(key) === profile.id)
-                .map(([key, value]) => settingRow(key, value, profile.id))
-            ),
-          ]
-        : exportedProfiles.flatMap((profile) =>
-            Object.entries(exportedSettings)
-              .filter(([key]) => {
-                const owner = profileOfSettingKey(key)
-                return owner === null || owner === profile.id
-              })
-              .map(([key, value]) => settingRow(key, value, profile.id))
-          )
+    // The app keeps the theme beside the settings, which answer a fixed one.
+    exportedSettings.theme = theme.isDark() ? 'dark' : 'light'
+    const settingsRows = backupSettingsRows(
+      exportedProfiles.map((profile) => profile.id),
+      exportedSettings,
+      new Set(rawSettings.map((row) => String(row.key))),
+      extensions
+    )
     const loanRatePeriods = exportedLoans.flatMap((loan) =>
       Array.isArray(loan.rate_periods)
         ? loan.rate_periods.map((period: Record<string, unknown>) => ({
@@ -3958,7 +3967,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       version: BACKUP_VERSION,
       export_date: new Date().toISOString(),
       storage_mode: 'serverless',
-      profiles: exportedProfiles,
+      profiles: exportedProfiles.map(withItsSharing),
       categories: filterByProfile(categories),
       people: filterByProfile(people),
       transactions: exportedTransactions,
@@ -4006,7 +4015,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
   }
 
-  async importData(data: ExportData): Promise<RestoreOutcome> {
+  async importData(data: ExportData, open?: null): Promise<RestoreOutcome> {
     validateBackupForLocalRestore(data)
     const db = await getDB()
     /** The receipts whose file in the backup had no bytes, by name (RestoreOutcome). */
@@ -4106,6 +4115,7 @@ export class IndexedDBAdapter implements StorageAdapter {
               ? { created_at: p.created_at }
               : {}),
             ...(mark === 'low' || mark === 'mid' || mark === 'high' ? { example_tier: mark } : {}),
+            ...sharedInAccount(p),
           })) as number
           profileIdMap.set(oldId, newId)
         }
@@ -4490,7 +4500,13 @@ export class IndexedDBAdapter implements StorageAdapter {
           await putProfileSetting(String(row.key), Number(row.profile_id), row.value)
         }
       }
-      for (const [key, value] of Object.entries(data.settings)) {
+      // An account's profile that never stored a currency is a euro one there. Left unsaid, the next
+      // screen took this device's own currency, and gave it to every account here (baseCurrency.ts).
+      const settings =
+        data.storage_mode === 'serverless' || 'currency' in data.settings
+          ? data.settings
+          : { ...(data.settings as object), currency: 'EUR' }
+      for (const [key, value] of Object.entries(settings)) {
         const local = splitLocalProfileSettingKey(key)
         if (local) {
           await putProfileSetting(local.key, local.profileId, value)
@@ -4543,7 +4559,7 @@ export class IndexedDBAdapter implements StorageAdapter {
 
       const remapExtensionRows = (source: Record<string, unknown>[]) =>
         source.map((row) => remap(row))
-      const extensions = backupExtensionsFrom(data)
+      const extensions = backupExtensionsFrom({ ...data, settings } as ExportData)
       await tx.objectStore('settings').put({
         key: BACKUP_EXTENSION_SETTINGS_KEY,
         value: {
@@ -4553,6 +4569,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           emergencyFundConfig: remapExtensionRows(extensions.emergencyFundConfig),
           customReports: extensions.customReports,
           settingsRows: remapExtensionRows(extensions.settingsRows),
+          givenSettings: extensions.givenSettings,
         },
       })
 
@@ -4566,9 +4583,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       await tx.done.catch(() => undefined)
       throw error
     }
-    if (firstProfileId) localStorage.setItem('currentProfileId', String(firstProfileId))
+    if (open !== null) openRestoredProfile(firstProfileId)
     // Local-first has no households, so no profile here is shared, and none comes back private.
-    return { profiles_made_private: [], receipts_without_file: receiptsWithoutFile }
+    return {
+      first_profile_id: firstProfileId,
+      profiles_made_private: [],
+      receipts_without_file: receiptsWithoutFile,
+    }
   }
 
   // ---- Cleanup ----
@@ -4829,7 +4850,13 @@ export interface ExampleSeedRecord {
   seeded_at: string
 }
 
-type ProfileRecord = { id: number; name: string; created_at?: string; example_tier?: unknown }
+type ProfileRecord = {
+  id: number
+  name: string
+  created_at?: string
+  example_tier?: unknown
+  shared_in_account?: SharedInAccount
+}
 
 /** The example profiles in this browser (exampleProfiles.ts says which they are), with their tier. */
 async function exampleProfilesIn(

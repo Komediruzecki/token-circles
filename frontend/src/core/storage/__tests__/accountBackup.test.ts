@@ -69,7 +69,11 @@ describe("the account's backup, where the API has its own address", () => {
     expect(init?.credentials).toBe('include')
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
     expect(JSON.parse(init?.body as string)).toEqual(file)
-    expect(outcome).toEqual({ profiles_made_private: [], receipts_without_file: ['till.png'] })
+    expect(outcome).toEqual({
+      first_profile_id: 71,
+      profiles_made_private: [],
+      receipts_without_file: ['till.png'],
+    })
     expect(localStorage.getItem('currentProfileId')).toBe('71')
   })
 
@@ -89,7 +93,63 @@ describe("the account's backup, where the API has its own address", () => {
     expect(localStorage.getItem('currentProfileId')).toBe('42')
   })
 
-  it("passes on the Worker's words when it refuses", async () => {
+  it('opens nothing when it is restored on the side the app is not on', async () => {
+    const { getStorageAdapter } = await load(async () => Response.json({ first_profile_id: 71 }))
+    const outcome = await (await getStorageAdapter()).importData(file, null)
+    expect(outcome.first_profile_id).toBe(71)
+    expect(localStorage.getItem('currentProfileId')).toBe('42')
+  })
+
+  // A 2xx is a restore that is done: only what it says is lost with the end of its answer.
+  it('is restored when its answer is cut, and opens what the app finds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { getStorageAdapter } = await load(
+      async () =>
+        new Response('{"profiles_restored":2,"first_prof', {
+          headers: { 'content-type': 'application/json' },
+        })
+    )
+    await expect((await getStorageAdapter()).importData(file)).resolves.toEqual({
+      first_profile_id: undefined,
+      profiles_made_private: [],
+      receipts_without_file: [],
+    })
+    expect(localStorage.getItem('currentProfileId')).toBe('42')
+  })
+
+  it.each([
+    ['the server broke off', 502],
+    ['nobody knows who answered', 200],
+  ])('may still go through when a page comes back: %s', async (_, status) => {
+    const { getStorageAdapter, WriteUnconfirmedError } = await load(
+      async () =>
+        new Response('<!doctype html><title>Error</title>', {
+          status,
+          headers: { 'content-type': 'text/html' },
+        })
+    )
+    const lost = await (await getStorageAdapter()).importData(file).catch((e: unknown) => e)
+    expect(lost).toBeInstanceOf(WriteUnconfirmedError)
+  })
+
+  it("passes on the Worker's words when it fails, and when it refuses", async () => {
+    const answers = [
+      Response.json({ error: 'Receipt storage is unavailable' }, { status: 503 }),
+      new Response('<title>Blocked</title>', {
+        status: 403,
+        headers: { 'content-type': 'text/html' },
+      }),
+    ]
+    const { getStorageAdapter } = await load(async () => answers.shift()!)
+    const adapter = await getStorageAdapter()
+    await expect(adapter.importData(file)).rejects.toMatchObject({
+      status: 503,
+      message: 'Receipt storage is unavailable',
+    })
+    await expect(adapter.importData(file)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it("passes on the Worker's words when there is nothing to back up", async () => {
     const { getStorageAdapter } = await load(async () =>
       Response.json({ error: 'There is nothing to back up yet' }, { status: 404 })
     )

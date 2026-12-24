@@ -21,6 +21,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
   isTabVisible,
@@ -30,10 +31,11 @@ import {
   settingsTab,
 } from '../../core/settingsStore'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import { migrateData } from '../../core/storage/moveData'
+import { mayHaveLanded, restoreFailure } from '../../core/storage/restoreFailure'
 import {
   getStorageAdapter,
   getStorageMode,
-  migrateData,
   setStorageMode,
 } from '../../core/storage/storageFactory'
 import { theme } from '../../core/theme'
@@ -59,6 +61,7 @@ import {
 } from './settingsUi'
 import type { JSX } from 'solid-js'
 import type { SettingsTab, SettingsView } from '../../core/settingsStore'
+import type { StorageMode } from '../../core/storage/storageFactory'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
@@ -700,18 +703,41 @@ export function createSettingsState() {
 
     setMigrateDataEnabled(false)
     setLocalStorageMode(newMode)
-    setShowStorageWarning(true)
+    // Back on the side in use, there is nothing to switch and nothing to take along.
+    setShowStorageWarning(newMode !== getStorageMode())
+  }
+
+  /** Takes everything along to `target`, while the question that asked for it holds the page. */
+  const moveEverything = async (target: StorageMode, say: (doing: string) => void) => {
+    setMigrating(true)
+    try {
+      const moved = await migrateData(target, say)
+      if (!moved.success) throw new Error(moved.error)
+      keepRestoreNotice(
+        moved.outcome.profiles_made_private,
+        moved.outcome.receipts_without_file.length
+      )
+      setShowStorageWarning(false)
+      say('Opening your data...')
+      await reloadPage()
+    } finally {
+      setMigrating(false)
+    }
   }
 
   // Apply storage type with optional data migration
+  let asking = false
   const applyStorageMode = async () => {
+    const target = storageMode()
     // Data taken along is restored at the other end, which replaces all that is there: ask first,
-    // as Restore backup does.
+    // as Restore backup does, and once, however often the button is pressed.
     if (migrateDataEnabled()) {
-      const toAccount = storageMode() === 'self-hosted'
-      const confirmed = await showConfirm(
+      if (asking) return
+      asking = true
+      const toAccount = target === 'self-hosted'
+      await showConfirm(
         toAccount
-          ? "Every profile there and everything in it is deleted, and this browser's data takes its place."
+          ? "Every profile of yours there and everything in it is deleted, and this browser's data takes its place."
           : "Every profile kept here and everything in it is deleted, and your account's data takes its place.",
         {
           title: toAccount
@@ -719,32 +745,29 @@ export function createSettingsState() {
             : 'Replace everything in this browser?',
           confirmText: 'Replace and switch',
           danger: true,
+          holds: true,
+          onConfirm: (report) =>
+            moveEverything(target, (label) => {
+              report({ label })
+            }),
         }
       )
-      if (!confirmed) return
+      asking = false
+      return
     }
     setMigrating(true)
     try {
-      if (migrateDataEnabled()) {
-        const result = await migrateData(storageMode())
-        if (!result.success) {
-          toast(`Migration failed: ${result.error || 'Unknown error'}`, 'error')
-          setMigrating(false)
-          return
-        }
-      } else {
-        await apiFetch('/api/storage-mode', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ mode: storageMode() }),
-        })
-        setStorageMode(storageMode())
-      }
+      await apiFetch('/api/storage-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ mode: target }),
+      })
+      setStorageMode(target)
 
       setShowStorageWarning(false)
       toast(
-        `Database switched to ${storageMode() === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
+        `Database switched to ${target === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
         'success'
       )
       window.location.reload()
@@ -848,36 +871,61 @@ export function createSettingsState() {
       return
     }
 
-    const confirmed = await showConfirm(
-      'Restore this backup? Every profile and all financial data in the current storage location will be replaced. Existing data remains unchanged if validation or restore fails.',
-      { confirmText: 'Restore backup', danger: true }
+    // Whether the account may hold the backup although it did not say so.
+    let mayBeDone = false
+    const restored = await showConfirm(
+      'Every profile and everything in it is deleted, and what the file holds takes its place.',
+      {
+        title: 'Restore this backup?',
+        confirmText: 'Restore backup',
+        danger: true,
+        holds: true,
+        onConfirm: async (report) => {
+          report({ label: 'Restoring your backup...' })
+          setRestoringBackup(true)
+          try {
+            await restoreBackup(data)
+            report({ label: 'Opening your data...' })
+            await reloadPage()
+          } catch (error) {
+            console.error('Backup restore failed:', error)
+            // The runtime's own words when it refused the file (the Worker says what is wrong with
+            // it); anything else, a reason the person can act on.
+            const why = restoreFailure(error, RESTORE_FAILED)
+            const unsure = mayHaveLanded(error)
+            const said = unsure
+              ? why
+              : mayBeDone
+                ? `An earlier try may have gone through. Close this to see. ${why === RESTORE_FAILED ? '' : why}`
+                : why === RESTORE_FAILED
+                  ? why
+                  : `Nothing was replaced. ${why}`
+            mayBeDone ||= unsure
+            throw new Error(said.trim(), { cause: error })
+          } finally {
+            setRestoringBackup(false)
+          }
+        },
+      }
     )
-    if (!confirmed) return
-
-    setRestoringBackup(true)
-    try {
-      const adapter = await getStorageAdapter()
-      const outcome = await adapter.importData(data)
-      // A shared profile whose household is gone came back private, and a receipt can come back
-      // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
-      // any toast shown now.
-      keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
-      toast('Backup restored successfully.', 'success')
-      window.location.reload()
-    } catch (error) {
-      console.error('Backup restore failed:', error)
-      // The runtime's own words when it refused the file (the Worker says what is wrong with it);
-      // anything else, a reason the person can act on.
-      toast(plainMessage(error, RESTORE_FAILED), 'error')
-    } finally {
-      setRestoringBackup(false)
-    }
+    // What the page shows may be gone: it starts again on what the account holds.
+    if (!restored && mayBeDone) void reloadPage()
   }
 
-  // What a restore just brought back private or without a file, said once after its reload.
+  /** Puts a backup in place of all there is where the data is now. */
+  const restoreBackup = async (data: ExportData) => {
+    const adapter = await getStorageAdapter()
+    const outcome = await adapter.importData(data)
+    // A shared profile whose household is gone came back private, and a receipt can come back
+    // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
+    // any toast shown now.
+    keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
+  }
+
+  // What a restore or a move just brought back private or without a file, said once after its reload.
   onMount(() => {
     const notice = takeRestoreNotice()
-    if (notice) toast(notice, 'warning', { title: 'Backup restored' })
+    if (notice) toast(notice, 'warning', { title: 'Data restored' })
   })
 
   const handleReset = async () => {

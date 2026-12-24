@@ -9,9 +9,10 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-## [6.0.3] — 2026-12-23
+## [6.0.3] — 2026-12-24
 
-The frontend alone changes: no migration, and the local database stays at version 25.
+No migration, and the local database stays at version 25. The Worker changes in two places: the restore's
+last step and the profile an API token acts on.
 
 ### A backup restores into the account on a deployed site
 
@@ -34,9 +35,41 @@ The frontend alone changes: no migration, and the local database stays at versio
 
 ### Moving data between the browser and the account asks before it replaces
 
-- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/storageFactory.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
+- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/moveData.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
 - **Fix** (`features/settings/settingsState.tsx`, `applyStorageMode`): with the switch for taking the data along on, a dialog asks first, "Replace everything in your account?" or "Replace everything in this browser?", and says what is deleted, before anything is read, sent or switched. Cancel leaves the storage mode, the account and the browser as they were. Restore backup asked already.
 - **Test:** `tests/restore-in-account.spec.ts`. No, in both directions, sends no request and keeps an entry another device added to the account meanwhile. Yes replaces it.
+
+### A restore or a move that breaks off leaves the data whole
+
+- **The restore's last step, when its answer is lost.** `restoreBackup` stages the copy under profiles nobody owns and swaps it in with one D1 batch, which deletes the old profiles and gives the staged ones to the person. D1 can finish a batch and lose the connection before it answers. Any error made the restore clean up what it had staged, by id, and after a swap those ids were the account: nothing was left of the old data or the new. Now (`worker/src/backup.ts`):
+  - `clearStaged` (was `cleanupProfiles`) deletes only profiles that are still nobody's, their rows with them, in one batch, and answers how many are left. Staged receipt files go only when none are.
+  - `stillStaged` opens the swap: the batch fails whole unless every staged profile is still there and still nobody's. A swap that D1 runs after the cleanup would otherwise delete the old profiles and hand over nothing.
+  - `swapIn` looks a failed swap up. Nothing left: it never ran, and the error comes out as before. Something left: it ran, and the restore answers as usual, with the shared profiles read from their rows. Database out of reach: it looks again after a quarter of a second and after one second, then a 503 that says it may have gone through, and nothing is deleted.
+- **A Worker stopped halfway** left its staged copy in D1 for good, out of everyone's reach and of an account deletion. The names now carry the time (`__restore_<ms>_<uuid>_<n>`), and the daily job removes what is older than twelve hours, files included (`sweepAbandonedRestores`). Files go before the profiles that name them, so what could not be deleted is tried again the next day, and a sweep that fails never stops the sheet syncs that share its job.
+- **A move switched first and copied after.** A page closed in between, as a phone closes a tab, opened next on the other side with nothing moved and nothing said. `migrateData` (now in `core/storage/moveData.ts`) now copies first and switches when the copy is whole. `apiFetch` takes the side to ask as a third argument, so the account can be read or restored while the app still runs on the browser.
+- **What is saved while it is copied goes along.** The app could be used until the account had answered, and so can its other tabs and other devices. An entry made then stayed on the side the app left, and the next move back deleted it. The question now holds the page (`ConfirmOptions.holds`: no way out while the work runs, and `pageHeld()` keeps Ctrl/Cmd+K shut), and `migrateData` reads the side in use once more after the copy. If anything was saved it waits two seconds and copies once more; if the side changed again, the app stays where it is and says why. Two copies leave the person one of the account's three restores an hour to try again with. Badges counted and tours shown are not a difference (`whatWasSaved`), since the app stores them by itself in its first seconds, and neither is the order of the settings, which changes when one is stored again as it was. A profile that came back private with either copy is named. An example household of 3,187 entries goes in one copy each way, in about 3 seconds.
+- **The move opens no profile before it switches** (`importData(data, null)`). A restore opens a profile by its new id, and until the switch those ids are the other side's.
+- **Other tabs start again after a move** (`core/storageMovedElsewhere.ts`), once somebody is back on them. One left open kept showing the side the app had left, while its requests went to the other one, where the number of a row on the page can be another row's.
+- **Restore backup holds the page too**, and says what went wrong in the question, with Try again. When nobody can tell whether the account took the backup, closing the question starts the page again on what the account holds: every profile may have a new id.
+- **The side in use, picked again.** Choosing the other side and then this one kept the box and its switch, and Migrate & Switch then said it had switched, with nothing moved. The box goes now, and `migrateData` answers that nothing was moved.
+- **What an answer means** (`accountBackup.ts`, `restoreFailure.ts`). The Worker always answers in JSON, so a page with a 2xx or a 5xx comes from what stands before it and says nothing about the restore: it may have gone through. A 2xx whose body is cut on the way is a restore that is done. A browser with no room left is named as that, with what to do.
+- **Words.** "Nothing was moved." is said only when that is certain. Otherwise the app says that the account may have the copy already, that something was saved meanwhile and the copy lacks it, or that an earlier copy may be there. A restore the Worker refused says "Nothing was replaced." before the reason, unless an earlier try may have gone through, which it says then; and the question no longer promises it beforehand, since an answer that never came leaves it open. What came back private or without its file after a move is named after the reload, as after a restore.
+- **A backup taken after a restore holds today's settings** (`backupSettingsRows`, `core/storage/backup.ts`). A restore of an account's backup in a browser parks the settings rows of its profiles, and every later backup carried those alone. A profile made in the browser since had none, so in the account it was a euro one whatever its amounts were in, and Settings then named its accounts euro ones too. Parked rows stand until their setting is changed here, measured against what the restore gave the browser (`givenSettings`), and a profile without any takes the browser's settings. `exportAfterRestore.test.ts`. An account whose first profile never stored a currency gives the browser EUR, which is what the account counts it in (`importData`): without one, the next thing that needed a currency stored this device's own and gave it to every account (`persistBaseCurrency`), and 100 dollars in a second profile became 100 euros.
+- **Sharing** survives a stay in the browser: `importData` keeps who the account shares a profile with (`shared_in_account`, read by nothing in local-first) and the next backup carries it. The profile came back private before, and its household lost it. For the file of a browser (`storage_mode: 'serverless'`) the account has the last word: a profile stays shared only while the account's own profile of that name still is, with the same household and as far as it is now, checked inside the swap. One made private meanwhile stays private, and a profile that only ever lived in the browser is not shown to a household because the account shares one of the same name. The notice after a restore gives no reason any more, since there are several.
+- **Tests:** `worker/test/restore-keeps-account.test.ts` (a lost answer, a refused swap, a database out of reach, a late swap, the sweep), `backup-sharing-and-state.test.ts`, `storageFactory.migration.test.ts`, `accountBackup.test.ts`, `settingsMove.test.tsx`, `settingsRestoreBackup.test.tsx`, `storageMovedElsewhere.test.ts`, `confirmStore.test.ts`, and `tests/restore-in-account.spec.ts` with a tab closed halfway in both directions, an entry saved in another tab during the copy, a restore whose answer is lost, and a profile made private during a stay in the browser.
+
+### An API token keeps to its own profile
+
+- **A token whose default profile was gone acted on the first profile**, writes included. `resolveProfile`
+  (`worker/src/mcp/rpc.ts`) fell through to `ensureProfile` when the default named no profile of the user's. It answers
+  409 now, with the profiles there are ("This token's default profile was deleted. Pass profileId: 3 (Home), 5 (Work).").
+  `whoami` still answers (`needsProfile: false` in the registry), with `activeProfileId: null`. A token made with no
+  default acts on the first profile, as before.
+- **A restore gives every profile a new id**, so it orphaned every token's default. The swap (`worker/src/backup.ts`)
+  moves a default to the restored profile of the same name, in the same batch as the rest: one of exactly that name
+  before one that differs only in case, and each restored profile for one token's profile at most (`replacedProfiles`).
+  An old account can hold "Home" and "home", and a token on the second was moved to the first. A token whose profile the
+  file lacks keeps the old id, which names nothing, and is refused until its calls name a profile.
 
 ### A saved file keeps its address for a minute
 

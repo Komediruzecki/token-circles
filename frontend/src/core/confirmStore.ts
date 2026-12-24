@@ -18,6 +18,9 @@
  *   delete that closes instantly and then spends seconds on the network reads as "nothing
  *   happened", and a failure reported only to the console leaves rows on screen with no
  *   explanation (reported from production).
+ *
+ * With `holds` as well, for work that replaces everything the page shows, it never offers a way out
+ * while the work runs: what a person could enter behind it would be about data that is gone.
  */
 import { createRoot, createSignal } from 'solid-js'
 
@@ -46,6 +49,11 @@ export interface ConfirmOptions {
   danger?: boolean
   /** See the module docs: supplying this keeps the dialog open until the work settles. */
   onConfirm?: ConfirmWork
+  /**
+   * The dialog stays until `onConfirm` settles, however long that takes: only for work that settles
+   * by itself and that nothing may be entered behind (a restore, a move of all data).
+   */
+  holds?: boolean
 }
 
 export interface ConfirmRequest {
@@ -60,10 +68,12 @@ export interface ConfirmRequest {
   danger: boolean
   /** null for the plain close-on-confirm mode. */
   work: ConfirmWork | null
+  /** No way out while `work` runs, also when it takes long (`ConfirmOptions.holds`). */
+  holds: boolean
   /** True while `work` is running: the dialog is not dismissable and the buttons are held. */
   busy: boolean
   /** True once the work has been running long enough that it may never settle — see
-   *  STALL_GRACE_MS. Re-opens the escape hatch that `busy` closes. */
+   *  STALL_GRACE_MS. Re-opens the escape hatch that `busy` closes, unless the dialog `holds`. */
   stalled: boolean
   progress: ConfirmProgress | null
   /** Set when `work` rejected — the dialog stays up and offers a retry. */
@@ -93,6 +103,9 @@ const { confirmRequests, setConfirmRequests } = createRoot(() => {
 })
 
 export { confirmRequests }
+
+/** Whether a question holds the page while everything on it is replaced (`ConfirmOptions.holds`). */
+export const pageHeld = (): boolean => confirmRequests().some((r) => r.busy && r.holds)
 
 function patch(id: number, fields: Partial<ConfirmRequest>): void {
   setConfirmRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)))
@@ -124,6 +137,7 @@ function ask(
       alternativeText: options?.alternativeText ?? null,
       danger: options?.danger ?? false,
       work: options?.onConfirm ?? null,
+      holds: options?.holds ?? false,
       busy: false,
       stalled: false,
       progress: null,
@@ -192,10 +206,11 @@ export async function acceptConfirm(id: number): Promise<void> {
 
 /** Dismiss the dialog with `value`. Ignored while work is running — that would resolve the
  *  caller's promise while its own work is still in flight — unless it has been running long
- *  enough to look stuck, at which point escaping beats being trapped. */
+ *  enough to look stuck, at which point escaping beats being trapped. A dialog that `holds` has
+ *  no such exit. */
 export function resolveConfirm(id: number, value: boolean): void {
   const req = confirmRequests().find((r) => r.id === id)
-  if (!req || (req.busy && !req.stalled)) return
+  if (!req || (req.busy && (req.holds || !req.stalled))) return
   finish(id, value ? 'confirm' : 'cancel')
 }
 

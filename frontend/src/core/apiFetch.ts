@@ -545,9 +545,15 @@ async function writeAnswer(
  * so do both client surfaces (the typed `api.*` client and the raw `apiPost`/`apiPut`/`apiDelete`
  * helpers). One call site therefore covers the whole app and cannot be forgotten by a new
  * feature. See core/dataVersions.ts and core/dataChangedEvent.ts for why each matters.
+ *
+ * `mode` is the side that answers: the one in use, unless a caller names it. A move asks the
+ * account while the app still runs on this browser's data (core/storage/accountBackup.ts).
  */
-export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
-  const mode: StorageMode = getStorageMode()
+export async function apiFetch(
+  url: string,
+  init?: RequestInit,
+  mode: StorageMode = getStorageMode()
+): Promise<Response> {
   const apiPath = toApiPath(url)
 
   // Self-hosted: real fetch. Resolve app-API paths against VITE_API_URL — in deployed

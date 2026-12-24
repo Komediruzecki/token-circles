@@ -1,4 +1,8 @@
 import { personNameKey, readLoanRole } from '../../../../shared/peopleLedger'
+import {
+  belongsToOneProfile,
+  splitLocalProfileSettingKey,
+} from '../../../../shared/profileSettings'
 import type { ExportData, ExportReceiptFile } from '../../types/storage'
 
 export const BACKUP_VERSION = '3.0.0'
@@ -10,6 +14,8 @@ export interface BackupExtensions {
   emergencyFundConfig: Record<string, unknown>[]
   customReports: Record<string, unknown>[]
   settingsRows: Record<string, unknown>[]
+  /** What the restore gave this browser, by key, as text. Null after a restore that did not say. */
+  givenSettings: Record<string, string> | null
 }
 
 export function receiptBytesFrom(value: unknown): Uint8Array | null {
@@ -81,16 +87,22 @@ export function exportReceiptFiles(receipts: Record<string, unknown>[]): {
   return { metadata, files }
 }
 
+/** A setting as the Worker stores one: text. */
+const settingText = (value: unknown): string =>
+  typeof value === 'string' ? value : JSON.stringify(value)
+
 export function readBackupExtensions(value: unknown): BackupExtensions {
   const source = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
   const list = (key: keyof BackupExtensions): Record<string, unknown>[] =>
     Array.isArray(source[key]) ? (source[key] as Record<string, unknown>[]) : []
+  const given = source.givenSettings
   return {
     budgetsZeroBased: list('budgetsZeroBased'),
     retirementGoals: list('retirementGoals'),
     emergencyFundConfig: list('emergencyFundConfig'),
     customReports: list('customReports'),
     settingsRows: list('settingsRows'),
+    givenSettings: given && typeof given === 'object' ? (given as Record<string, string>) : null,
   }
 }
 
@@ -101,7 +113,56 @@ export function backupExtensionsFrom(data: ExportData): BackupExtensions {
     emergencyFundConfig: data.emergencyFundConfig ?? [],
     customReports: data.customReports ?? [],
     settingsRows: data.settingsRows ?? [],
+    givenSettings: Object.fromEntries(
+      Object.entries(data.settings)
+        .filter(([key]) => !belongsToOneProfile(key))
+        .map(([key, value]) => [key, settingText(value)])
+    ),
   }
+}
+
+/**
+ * A backup's settings as the Worker has them: a row for each setting of each profile.
+ *
+ * The cloud keeps a currency, the mail choices and whether setup is done for each profile, and this
+ * browser one value for all of its profiles. A restore of a cloud backup gives the browser the first
+ * profile's settings and parks every profile's rows, so that the next backup carries them on. Until
+ * a setting is changed here, its parked rows stand. From then on this browser's value, the only one
+ * the person sees, is every profile's. A profile made here since has no parked rows and takes all of
+ * the browser's settings, but no choice about mail: the browser sends none and asks about none.
+ *
+ * What belongs to one profile (its plan, its badges) is kept current here, under its own key.
+ *
+ * `settings` are the browser's as the app reads them, `stored` the keys it holds: any other is a
+ * default nobody chose.
+ */
+export function backupSettingsRows(
+  profileIds: readonly number[],
+  settings: Readonly<Record<string, unknown>>,
+  stored: ReadonlySet<string>,
+  { settingsRows, givenSettings }: Pick<BackupExtensions, 'settingsRows' | 'givenSettings'>
+): Record<string, unknown>[] {
+  const parked = settingsRows.filter((row) => !belongsToOneProfile(String(row.key)))
+  const parkedKeys = new Set(parked.map((row) => String(row.key)))
+  const changedHere = ([key, value]: [string, unknown]) => {
+    if (!stored.has(key)) return false
+    return givenSettings ? givenSettings[key] !== settingText(value) : !parkedKeys.has(key)
+  }
+  const browsers = Object.entries(settings).filter(([key]) => !splitLocalProfileSettingKey(key))
+  return profileIds.flatMap((id) => {
+    const rows = parked.filter((row) => Number(row.profile_id) === id)
+    const taken = rows.length > 0 ? browsers.filter(changedHere) : browsers
+    const mailToo = parked.length === 0
+    const own = Object.entries(settings).filter(
+      ([key]) => splitLocalProfileSettingKey(key)?.profileId === id
+    )
+    const here = [...taken.filter(([key]) => mailToo || !key.startsWith('email_')), ...own]
+    const keys = new Set(here.map(([key]) => key))
+    return [
+      ...rows.filter((row) => !keys.has(String(row.key))),
+      ...here.map(([key, value]) => ({ key, value: settingText(value), profile_id: id })),
+    ]
+  })
 }
 
 const REQUIRED_ARRAYS = [
