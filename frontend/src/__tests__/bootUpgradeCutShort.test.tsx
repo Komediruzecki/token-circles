@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import { setCurrentProfile, setPage, setProfiles } from '../core/appStore'
 import { createV12Schema } from '../core/storage/__tests__/v12Schema'
-import { STORAGE_WORDS } from '../core/storage/storageTrouble'
+import { STORAGE } from '../core/storage/storageTrouble.messages'
 import type { IDBPDatabase } from 'idb'
 
 vi.mock('../router', () => ({
@@ -164,7 +164,7 @@ describe('local-first start-up, held up, then an upgrade that is cut short', () 
     } finally {
       storeProto.add = realAdd
     }
-    expect(host.textContent).toContain(STORAGE_WORDS.unfinished)
+    expect(host.textContent).toContain(STORAGE.why('unfinished'))
     expect(host.textContent).not.toContain('it finishes by itself')
     expect(byTestId('crash-modal'), 'no crash screen').toBeNull()
 

@@ -31,11 +31,11 @@ async function loadTab() {
   ;(idb.__setOpenDeadlineForTest as (ms: number | null) => void)(30)
   const { routeApiRequest } = await import('../localApiRouter')
   const { describeFailure } = await import('../../loadFailure')
-  const { STORAGE_WORDS } = await import('../storageTrouble')
+  const { STORAGE } = await import('../storageTrouble.messages')
   return {
     routeApiRequest,
     describeFailure,
-    STORAGE_WORDS,
+    STORAGE,
     getDB: idb.getDB as () => Promise<IDBPDatabase>,
   }
 }
@@ -84,7 +84,7 @@ describe('this tab upgrading a large local workspace, nobody blocking', () => {
     }
     const said = failure === undefined ? '(answered)' : tab.describeFailure(failure).message
     opened.push(await tab.getDB())
-    expect(said).not.toBe(tab.STORAGE_WORDS.stalled)
+    expect(said).not.toBe(tab.STORAGE.why('stalled'))
     // It waited for the upgrade, past the 30 ms deadline, and was answered.
     expect(failure).toBeUndefined()
   }, 120_000)

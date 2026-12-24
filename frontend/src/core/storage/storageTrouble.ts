@@ -21,24 +21,15 @@
  * database's chunk instead of the entry.
  */
 import { ApiError } from '../apiError'
+import { STORAGE } from './storageTrouble.messages'
 
 export type StorageTrouble = 'blocked' | 'released' | 'stalled' | 'unfinished'
-
-export const STORAGE_WORDS: Readonly<Record<StorageTrouble, string>> = {
-  blocked:
-    'Another Token Circles tab or window is holding this update up. Close Token Circles everywhere else on this device, the installed app too, and this one carries on by itself.',
-  released: 'A newer Token Circles updated the data on this device. Reload to keep working.',
-  stalled:
-    "The browser didn't open it. Reload Token Circles. If that doesn't help, close all its tabs and windows and open it again.",
-  unfinished:
-    'Updating the data on this device stopped partway, so your data is unchanged. Try again.',
-}
 
 export class StorageBlockedError extends ApiError {
   readonly reason: StorageTrouble
 
   constructor(reason: StorageTrouble, cause?: unknown) {
-    super(0, STORAGE_WORDS[reason], {}, cause)
+    super(0, () => STORAGE.why(reason), {}, cause)
     this.name = 'StorageBlockedError'
     this.reason = reason
   }
