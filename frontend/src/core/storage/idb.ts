@@ -4721,7 +4721,13 @@ export class IndexedDBAdapter implements StorageAdapter {
           await putProfileSetting(String(row.key), Number(row.profile_id), row.value)
         }
       }
-      for (const [key, value] of Object.entries(data.settings)) {
+      // An account's profile that never stored a currency is a euro one there. Left unsaid, the next
+      // screen took this device's own currency, and gave it to every account here (baseCurrency.ts).
+      const settings =
+        data.storage_mode === 'serverless' || 'currency' in data.settings
+          ? data.settings
+          : { ...(data.settings as object), currency: 'EUR' }
+      for (const [key, value] of Object.entries(settings)) {
         const local = splitLocalProfileSettingKey(key)
         if (local) {
           await putProfileSetting(local.key, local.profileId, value)
@@ -4774,7 +4780,7 @@ export class IndexedDBAdapter implements StorageAdapter {
 
       const remapExtensionRows = (source: Record<string, unknown>[]) =>
         source.map((row) => remap(row))
-      const extensions = backupExtensionsFrom(data)
+      const extensions = backupExtensionsFrom({ ...data, settings } as ExportData)
       await tx.objectStore('settings').put({
         key: BACKUP_EXTENSION_SETTINGS_KEY,
         value: {
