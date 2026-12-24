@@ -6,32 +6,33 @@
  * What was put together from pieces reads as it did. And in the test language no plain word is left:
  * one written into the page would stay English in every language (__tests__/unmovedTexts.ts).
  */
-import { render } from 'solid-js/web'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GENERIC_ERROR } from '../../../../shared/genericError'
-import { unmovedTexts } from '../../__tests__/unmovedTexts'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { answer, NOT_MOVED_YET, serverNowSays, serverSays } from '../../__tests__/fakeServer'
+import {
+  agree,
+  byId,
+  clipboard,
+  draw,
+  files,
+  lines,
+  noPlainWordIsLeft,
+  one,
+  play as playOf,
+  press,
+  pressButton,
+  setTheStage,
+  settle,
+  stage,
+  type,
+} from '../../__tests__/scenes'
 import { openLanguage } from '../../core/language'
-import { removeToast, toasts } from '../../core/toastStore'
-import type { Component, JSX } from 'solid-js'
+import type { Component } from 'solid-js'
+import type { Scene } from '../../__tests__/scenes'
 
-/** What the server answers, by method and path: a body, a refusal's status, or no answer at all. */
-type Answer = object | number | 'offline'
-const server = vi.hoisted(() => ({ answers: {} as Record<string, unknown> }))
-
-const answer = (method: string, url: string): Response => {
-  const said = server.answers[`${method} ${url}`] as Answer | undefined
-  if (said === 'offline') throw new TypeError('Failed to fetch')
-  const [body, status] = typeof said === 'number' ? [{}, said] : [said ?? {}, 200]
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
-
-vi.mock('../../core/apiFetch', () => ({
-  API_ORIGIN: 'https://api.example.test',
-  apiFetch: vi.fn(async (url: string, init?: RequestInit) => answer(init?.method ?? 'GET', url)),
-}))
+vi.mock(
+  '../../core/apiFetch',
+  async () => (await import('../../__tests__/fakeServer')).apiFetchModule
+)
 vi.mock('../../core/passkeyNudge', () => ({
   consumePasskeyNudge: () => true,
   passkeysSupported: () => true,
@@ -107,9 +108,6 @@ const PLANS = {
   notices: { beta: 'BETA-NOTE', fairUse: 'FAIR-NOTE' },
 }
 
-let host: HTMLDivElement
-let disposals: (() => void)[] = []
-const files: Blob[] = []
 /** The language each request past apiFetch named, null for none. */
 const asked: (string | null)[] = []
 
@@ -126,25 +124,6 @@ const cards = {
   }),
   nudge: () => import('../../components/PasskeyNudge'),
   profile: () => import('../../components/ProfileModal'),
-}
-
-const settle = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 0))
-}
-
-/** The language the page changes to once a card is drawn, null to stay in the one it opened in. */
-let turnsTo: 'en-XA' | null = null
-
-async function draw(card: () => JSX.Element) {
-  const { default: ConfirmDialog } = await import('../../components/ConfirmDialog')
-  disposals.push(
-    render(card, host),
-    render(() => <ConfirmDialog />, host)
-  )
-  await settle()
-  if (turnsTo === null) return
-  for (const toast of toasts()) removeToast(toast.id)
-  await openLanguage(turnsTo)
 }
 
 async function open(name: keyof typeof cards) {
@@ -178,42 +157,6 @@ async function openPlans(at: PlansAt = {}) {
   ))
 }
 
-const one = (selector: string) => document.body.querySelector<HTMLElement>(selector)!
-const byId = (id: string) => one(`[data-test-id="${id}"]`)
-
-async function press(id: string, at = 0) {
-  document.body.querySelectorAll<HTMLElement>(`[data-test-id="${id}"]`)[at].click()
-  await settle()
-}
-
-async function pressButton(selector: string, at = 0) {
-  document.body.querySelectorAll<HTMLElement>(`${selector} button`)[at].click()
-  await settle()
-}
-
-async function type(selector: string, value: string) {
-  const field = one(selector) as HTMLInputElement
-  field.value = value
-  field.dispatchEvent(new Event('input', { bubbles: true }))
-  await settle()
-}
-/** Answers the question on the screen with yes: a red one takes no tap at once, but a key it does. */
-const agree = () => press('confirm-accept')
-
-/** Everything a scene has said: what is on the page, with each tip opened, and every message. */
-async function said(): Promise<HTMLElement> {
-  for (const tip of document.body.querySelectorAll<HTMLElement>('[data-test-id$="-info"]')) {
-    tip.click()
-    await settle()
-    host.append(document.querySelector('[role="tooltip"]')!.cloneNode(true))
-  }
-  for (const { message } of toasts())
-    host.append(Object.assign(document.createElement('p'), { textContent: message }))
-  for (const file of files)
-    host.append(Object.assign(document.createElement('pre'), { textContent: await file.text() }))
-  return document.body
-}
-
 const passkey = (create: () => Promise<unknown>) => {
   Object.defineProperty(window.navigator, 'credentials', { configurable: true, value: { create } })
 }
@@ -221,14 +164,6 @@ const made = async () => ({
   rawId: new ArrayBuffer(4),
   response: { clientDataJSON: new ArrayBuffer(4), attestationObject: new ArrayBuffer(4) },
 })
-const clipboard = (how: 'works' | 'refused') => {
-  const answers = how === 'works' ? async () => '' : () => Promise.reject(new Error('no'))
-  Object.defineProperty(window.navigator, 'clipboard', {
-    configurable: true,
-    value: { writeText: answers, readText: answers },
-  })
-}
-
 const SETUP = { secret: 'GEZDGNBV', otpauthUri: 'otpauth://totp/x' }
 const CODES = { recoveryCodes: ['AAAA1-BBBB1', 'AAAA2-BBBB2'] }
 const enroll = async () => {
@@ -249,7 +184,6 @@ const typeSupport = async () => {
   await settle()
 }
 
-type Scene = readonly [name: string, answers: Record<string, Answer>, act: () => Promise<unknown>]
 const SCENES: readonly Scene[] = [
   [
     'two-step sign-in, off',
@@ -292,7 +226,7 @@ const SCENES: readonly Scene[] = [
       await type('[data-test-id="twofa-enroll-code"]', '123456')
       await press('twofa-enroll-confirm')
       await press('twofa-copy-codes')
-      host.append(note)
+      stage().append(note)
     },
   ],
   [
@@ -300,7 +234,7 @@ const SCENES: readonly Scene[] = [
     { 'GET /api/auth/2fa/status': { enabled: false }, 'POST /api/auth/2fa/setup': SETUP },
     enable,
   ],
-  ...([500, 'offline', {}] as const).map((failure): Scene => [
+  ...([500, 'offline', 'lost', 'breaks', {}] as const).map((failure): Scene => [
     `two-step sign-in, a start that fails: ${JSON.stringify(failure)}`,
     { 'GET /api/auth/2fa/status': { enabled: false }, 'POST /api/auth/2fa/setup': failure },
     enroll,
@@ -310,14 +244,14 @@ const SCENES: readonly Scene[] = [
     { 'GET /api/auth/2fa/status': { enabled: true, recoveryCodesLeft: left } },
     async () => {
       await open('twofa')
-      const before = host.cloneNode(true)
+      const before = stage().cloneNode(true)
       await press('twofa-disable-btn')
       const question = one('[role="alertdialog"]').cloneNode(true)
       await agree()
-      host.append(before, question)
+      stage().append(before, question)
     },
   ]),
-  ...([500, 'offline'] as const).map((failure): Scene => [
+  ...([500, 'offline', 'lost', 'breaks'] as const).map((failure): Scene => [
     `two-step sign-in, not turned off: ${failure}`,
     {
       'GET /api/auth/2fa/status': { enabled: true, recoveryCodesLeft: 5 },
@@ -329,8 +263,8 @@ const SCENES: readonly Scene[] = [
       await agree()
     },
   ]),
-  [
-    'passkeys, one added and one removed',
+  ...([{}, 500, 'offline', 'lost', 'breaks'] as const).map((answer): Scene => [
+    `passkeys, one added and one removed: ${JSON.stringify(answer)}`,
     {
       'GET /api/auth/passkeys': {
         passkeys: [
@@ -339,7 +273,7 @@ const SCENES: readonly Scene[] = [
         ],
       },
       'POST /api/auth/passkeys/register/options': { challenge: 'Y2g' },
-      'DELETE /api/auth/passkeys/2': 'offline',
+      'DELETE /api/auth/passkeys/2': answer,
     },
     async () => {
       await open('passkeys')
@@ -347,13 +281,15 @@ const SCENES: readonly Scene[] = [
       await press('passkey-delete', 1)
       const question = one('[role="alertdialog"]').cloneNode(true)
       await agree()
-      host.append(question)
+      stage().append(question)
     },
-  ],
+  ]),
   ...(
     [
       ['the server refuses', { 'POST /api/auth/passkeys/register/options': 500 }, made],
       ['no connection', { 'POST /api/auth/passkeys/register/options': 'offline' }, made],
+      ['an answer that got lost', { 'POST /api/auth/passkeys/register/options': 'lost' }, made],
+      ['nobody foresaw it', { 'POST /api/auth/passkeys/register/options': 'breaks' }, made],
       ['an answer that broke', {}, made],
       ['no passkey', { 'POST /api/auth/passkeys/register/options': { challenge: 'Y2g' } }, null],
       [
@@ -384,19 +320,19 @@ const SCENES: readonly Scene[] = [
     { 'GET /api/auth/sessions': { sessions: DEVICES } },
     async () => {
       await open('devices')
-      const before = host.cloneNode(true)
+      const before = stage().cloneNode(true)
       await press('device-signout', 1)
       const question = one('[role="alertdialog"]').cloneNode(true)
       await agree()
-      host.append(before, question)
+      stage().append(before, question)
     },
   ],
-  [
-    'devices, signing out that fails',
+  ...([500, 'offline', 'lost', 'breaks'] as const).map((failure): Scene => [
+    `devices, signing out that fails: ${failure}`,
     {
       'GET /api/auth/sessions': { sessions: DEVICES },
-      'DELETE /api/auth/sessions/device-0': 500,
-      'POST /api/auth/logout-all': 'offline',
+      'DELETE /api/auth/sessions/device-0': failure,
+      'POST /api/auth/logout-all': failure,
     },
     async () => {
       await open('devices')
@@ -406,9 +342,9 @@ const SCENES: readonly Scene[] = [
       await press('settings-logout-all')
       const everywhere = one('[role="alertdialog"]').cloneNode(true)
       await agree()
-      host.append(here, everywhere)
+      stage().append(here, everywhere)
     },
-  ],
+  ]),
   ['devices, none to show', {}, () => open('devices')],
   ['devices, not loaded', { 'GET /api/auth/sessions': 500 }, () => open('devices')],
   ['deleting the account', {}, () => open('deletion')],
@@ -431,7 +367,7 @@ const SCENES: readonly Scene[] = [
     },
     async () => {
       await open('tokens')
-      const before = host.cloneNode(true)
+      const before = stage().cloneNode(true)
       await type('#api-token-name', 'Tablet')
       await pressButton('[data-test-id="api-token-create"]', 1)
       const reveal = byId('api-token-reveal').cloneNode(true)
@@ -441,7 +377,7 @@ const SCENES: readonly Scene[] = [
       await pressButton('[data-test-id="api-token-list"]')
       const question = one('[role="alertdialog"]').cloneNode(true)
       await agree()
-      host.append(before, reveal, copied, question)
+      stage().append(before, reveal, copied, question)
     },
   ],
   [
@@ -452,7 +388,7 @@ const SCENES: readonly Scene[] = [
       await open('tokens')
       await type('#api-token-name', 'Tablet')
       await pressButton('[data-test-id="api-token-create"]', 1)
-      server.answers['POST /api/account/api-tokens'] = { id: 'new', secret: 'tc_pat_SECRET' }
+      serverNowSays({ 'POST /api/account/api-tokens': { id: 'new', secret: 'tc_pat_SECRET' } })
       await type('#api-token-name', 'Tablet')
       await pressButton('[data-test-id="api-token-create"]', 1)
       await pressButton('[data-test-id="api-token-reveal"]')
@@ -472,10 +408,10 @@ const SCENES: readonly Scene[] = [
       await pressButton('[data-test-id="api-token-create"]', 1)
       await pressButton('[data-test-id="api-token-list"]')
       await agree()
-      const listed = host.cloneNode(true)
-      server.answers['GET /api/account/api-tokens'] = 500
+      const listed = stage().cloneNode(true)
+      serverNowSays({ 'GET /api/account/api-tokens': 500 })
       await open('tokens')
-      host.append(listed)
+      stage().append(listed)
     },
   ],
   ...(
@@ -512,9 +448,9 @@ const SCENES: readonly Scene[] = [
     },
     async () => {
       await open('nudge')
-      const offer = host.cloneNode(true)
+      const offer = stage().cloneNode(true)
       await press('passkey-nudge-add')
-      host.append(offer)
+      stage().append(offer)
     },
   ],
   ['a new profile', {}, () => open('profile')],
@@ -533,8 +469,7 @@ const THEIRS = [
   'Tablet',
   'TC-1',
   'you@example.com',
-  // The server's own words.
-  GENERIC_ERROR,
+  ...NOT_MOVED_YET,
   // The word a person types to delete the account: the server knows this one.
   'delete',
   // A token as code writes it, and what a client is set up with.
@@ -548,59 +483,35 @@ beforeAll(async () => {
   await Promise.all(Object.values(cards).map((load) => load()))
 }, 120_000)
 
+setTheStage({ now: NOW })
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {})
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push(new Headers(init?.headers).get('X-Language'))
     return answer(init?.method ?? 'GET', url.replace(/^https?:\/\/[^/]+/u, ''))
   })
   passkey(made)
-  clipboard('works')
-  localStorage.clear()
-  localStorage.setItem('currentProfileId', '1')
-  files.length = 0
   asked.length = 0
-  URL.createObjectURL = (file) => {
-    files.push(file as Blob)
-    return 'blob:test'
-  }
-  URL.revokeObjectURL = () => {}
-  for (const toast of toasts()) removeToast(toast.id)
-  turnsTo = null
-  host = document.createElement('div')
-  document.body.appendChild(host)
 })
 
-afterEach(async () => {
-  for (const dispose of disposals) dispose()
-  disposals = []
-  document.body.replaceChildren()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-  await openLanguage('en')
-})
-
-/** A scene of SCENES, played in English. */
-async function play(name: string) {
-  const [, answers, act] = SCENES.find((scene) => scene[0] === name)!
-  server.answers = { ...answers }
-  await act()
-}
-const lines = (selector: string) =>
-  [...host.querySelectorAll(selector)].map((line) => line.textContent!.trim())
+const play = (name: string) => playOf(SCENES, name)
 
 describe('a sentence that was put together from pieces reads as it did', () => {
   it.each([
-    [0, '0 recovery codes remain.'],
-    [1, '1 recovery code remains.'],
-    [5, '5 recovery codes remain.'],
-  ])('with %i recovery codes left', async (left, words) => {
-    server.answers = { 'GET /api/auth/2fa/status': { enabled: true, recoveryCodesLeft: left } }
+    [
+      0,
+      '0 recovery codes remain.',
+      'No recovery codes left. If you lose the authenticator now, this account cannot be recovered.',
+    ],
+    [1, '1 recovery code remains.', 'Recovery codes are running low.'],
+    [5, '5 recovery codes remain.', null],
+  ])('with %i recovery codes left', async (left, words, warning) => {
+    serverSays({ 'GET /api/auth/2fa/status': { enabled: true, recoveryCodesLeft: left } })
     await open('twofa')
-    expect(host.textContent).toContain(`Signing in asks for an authenticator code. ${words}`)
+    const page = stage().textContent
+    expect(page).toContain(`Signing in asks for an authenticator code. ${words}`)
+    if (warning !== null) expect(page).toContain(warning)
+    expect(/no recovery codes left|running low/iu.test(page)).toBe(warning !== null)
   })
 
   it('around the link that opens the authenticator', async () => {
@@ -613,7 +524,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
 
   it('around the recovery codes, on the page and in their file', async () => {
     await play('two-step sign-in, turned on')
-    expect(host.textContent).toContain(
+    expect(stage().textContent).toContain(
       'Two-factor authentication is on. Save these recovery codes somewhere safe. Each signs you in once if you lose the authenticator, and they will not be shown again.'
     )
     expect(await files[0].text()).toBe(
@@ -622,14 +533,14 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('beside a passkey', async () => {
-    server.answers = {
+    serverSays({
       'GET /api/auth/passkeys': {
         passkeys: [
           { id: 1, name: 'Work laptop', backed_up: 1 },
           { id: 2, name: null, backed_up: 0 },
         ],
       },
-    }
+    })
     await open('passkeys')
     expect(lines('[data-test-id="passkey-row"]')).toEqual([
       'Work laptop · syncedRemove',
@@ -638,7 +549,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('beside a device', async () => {
-    server.answers = { 'GET /api/auth/sessions': { sessions: DEVICES } }
+    serverSays({ 'GET /api/auth/sessions': { sessions: DEVICES } })
     await open('devices')
     expect(lines('[data-test-id="device-row"]')).toEqual([
       'Chrome on LinuxThis deviceGoogle account · 203.0.113.7 · last active just nowSign out',
@@ -653,8 +564,24 @@ describe('a sentence that was put together from pieces reads as it did', () => {
     ])
   })
 
+  it.each([
+    [
+      0,
+      'Sign out of this device? You will need to sign in again here. Your other devices stay signed in.',
+    ],
+    [
+      1,
+      'Sign out of Safari on iPhone? That device will need to sign in again. Nothing else changes.',
+    ],
+  ])('before signing out of device %i', async (at, words) => {
+    serverSays({ 'GET /api/auth/sessions': { sessions: DEVICES } })
+    await open('devices')
+    await press('device-signout', at)
+    expect(one('[role="alertdialog"]').textContent).toContain(words)
+  })
+
   it('beside a token', async () => {
-    server.answers = { 'GET /api/profiles': [], 'GET /api/account/api-tokens': { tokens: TOKENS } }
+    serverSays({ 'GET /api/profiles': [], 'GET /api/account/api-tokens': { tokens: TOKENS } })
     await open('tokens')
     const list = byId('api-token-list').textContent
     expect(list).toContain('Created 1 Nov 2026 · Last used 12 Nov 2026')
@@ -662,7 +589,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('on the cards of the plans', async () => {
-    server.answers = { 'GET /api/plans': PLANS }
+    serverSays({ 'GET /api/plans': PLANS })
     await openPlans({ on: 'basic', interval: 'monthly' })
     expect(lines('[data-plan-card] svg + span')).toEqual([
       '1 profile',
@@ -689,32 +616,18 @@ describe('a sentence that was put together from pieces reads as it did', () => {
       'Everything in Advanced, plus',
       '€3/mo',
     ])
-      expect(host.textContent).toContain(words)
+      expect(stage().textContent).toContain(words)
   })
 })
 
-describe('in another language, no plain word is left', () => {
-  it.each(SCENES)('%s', async (_name, answers, act) => {
-    server.answers = { ...answers }
-    await openLanguage('en-XA')
-    await act()
-    expect(unmovedTexts(await said(), THEIRS)).toEqual([])
-  })
-
-  it.each(SCENES)('%s, changed while it was open', async (_name, answers, act) => {
-    server.answers = { ...answers }
-    turnsTo = 'en-XA'
-    await act()
-    expect(unmovedTexts(await said(), THEIRS)).toEqual([])
-  })
-})
+noPlainWordIsLeft(SCENES, THEIRS)
 
 describe('a request past apiFetch', () => {
   it.each([
     ['the plans', openPlans],
     ['a message to support', typeSupport],
   ])('names the language of the page: %s', async (_name, act) => {
-    server.answers = { 'GET /api/plans': PLANS }
+    serverSays({ 'GET /api/plans': PLANS })
     await openLanguage('en-XA')
     await act()
     expect(asked).toEqual(['en-XA'])
