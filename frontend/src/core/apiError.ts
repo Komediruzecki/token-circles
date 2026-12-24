@@ -8,7 +8,8 @@
  *
  * It extends Error, so code that reads `.message` keeps working, and `.message` is always a
  * sentence a person can act on: the answer's own `error`, or one of ours for its status
- * (failures.messages.ts).
+ * (failures.messages.ts). It is the sentence as it was when the error was made, as a log wants it.
+ * What stays on a screen asks `says()` (plainMessage), which reads it in the language of the moment.
  */
 import { FAILURE } from './failures.messages'
 import type { FieldErrors } from '../../../shared/refusal'
@@ -49,9 +50,13 @@ export class ApiError extends Error {
   __handled?: boolean
 
   /**
-   * @param message the sentence, or what reads it when it is one of ours: a page that stays on the
-   * screen with its failure then says it in the language of the moment
+   * The sentence, in the language of the moment when it is one of ours. Beside `message` and not a
+   * getter in its place: a browser's console prints an error whose `message` is read each time
+   * without any words, and every "Failed to load goals: ApiError: ..." would lose its reason.
    */
+  readonly says: () => string
+
+  /** @param message the sentence, or what reads it when it is one of ours */
   constructor(
     status: number,
     message: string | (() => string),
@@ -62,9 +67,7 @@ export class ApiError extends Error {
       typeof message === 'string' ? message : message(),
       cause === undefined ? undefined : { cause }
     )
-    if (typeof message === 'function') {
-      Object.defineProperty(this, 'message', { get: message, configurable: true })
-    }
+    this.says = typeof message === 'string' ? () => message : message
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
@@ -247,5 +250,5 @@ export function networkError(cause?: unknown): ApiError {
  * a toast. Every failure toast goes through here (src/__tests__/toastErrorMessages.test.ts).
  */
 export function plainMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback
+  return error instanceof ApiError ? error.says() : fallback
 }

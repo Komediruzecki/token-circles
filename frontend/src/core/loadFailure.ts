@@ -140,11 +140,11 @@ export function describeFailure(error: unknown): Failure {
     if (error.name === 'StorageBlockedError') {
       // `released`: a newer build moved the data on, and only a reload gets that build.
       const { reason } = error as { reason?: unknown }
-      return failure('storage', () => error.message, reason !== 'released')
+      return failure('storage', error.says, reason !== 'released')
     }
     // A write with no answer may have landed: its own words, and no Try again that sends it twice.
     if (error.name === 'WriteUnconfirmedError') {
-      return failure('unconfirmed', () => error.message, false)
+      return failure('unconfirmed', error.says, false)
     }
     if (isTotalsOnlyRefusal(error)) {
       return failure('totals-only', () => SHARED_PROFILE.totalsOnly, false)
