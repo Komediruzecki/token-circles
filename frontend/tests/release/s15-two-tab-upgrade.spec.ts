@@ -90,9 +90,12 @@ async function counts(page: Page): Promise<{ version: number; rows: Record<strin
           const rows: Record<string, number> = {}
           let left = names.length
           for (const name of names) {
-            const c = tx.objectStore(name).count()
+            const c = tx.objectStore(name).getAllKeys()
             c.onsuccess = () => {
-              rows[name] = c.result
+              // The app stores the badges it has counted some seconds after it opens, by itself.
+              rows[name] = c.result.filter(
+                (key) => !(typeof key === 'string' && key.startsWith('achievements'))
+              ).length
               left -= 1
               if (left === 0) {
                 const version = db.version
