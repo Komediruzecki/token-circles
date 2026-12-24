@@ -7,6 +7,9 @@
  * makes a household, a member or an invite, so a file cannot attach a profile to a household its
  * owner does not belong to.
  *
+ * Data that stayed in a browser for a while comes back with a file that says who the account shared
+ * each profile with when it left. The account may have changed since, so the two have to agree.
+ *
  * The account's state (user_state: the setup wizard's record, the tours seen, the Getting started
  * card) travels in the file and is merged over what the account holds, taking nothing back
  * (shared/accountState.ts restoredUserStateValue).
@@ -274,6 +277,115 @@ describe('a backup and who its profiles are shared with', () => {
 
     expect(answer.profiles_made_private).toEqual([]);
     expect((await sharing()).map((p) => p.visibility)).toEqual(['private', 'private', 'private']);
+  });
+});
+
+describe('what comes back from a browser, and who its profiles are shared with', () => {
+  /** The account as a browser sends it back: the same data, and who shared what when it left. */
+  async function fromBrowser(): Promise<Record<string, any>> {
+    return { ...(await backup()), storage_mode: 'serverless' };
+  }
+  const share = (name: string, visibility: string, household: number | null) =>
+    env.DB.prepare(
+      'UPDATE profiles SET visibility = ?, household_id = ? WHERE user_id = ? AND name = ?'
+    )
+      .bind(visibility, household, USER, name)
+      .run();
+
+  it('stays shared while the account still shares it with the same household', async () => {
+    const answer = await restore(await fromBrowser());
+
+    expect(answer.profiles_made_private).toEqual([]);
+    expect(await sharing()).toEqual([
+      { name: 'Joint', visibility: 'household_shared', household_id: JOINT },
+      { name: 'Kids', visibility: 'household_view', household_id: SECOND },
+      { name: 'Me', visibility: 'private', household_id: null },
+    ]);
+  });
+
+  it('a profile made private meanwhile stays private, and nobody is told what they did', async () => {
+    const file = await fromBrowser();
+    await share('Joint', 'private', null);
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual([]);
+    expect(await sharing()).toEqual([
+      { name: 'Joint', visibility: 'private', household_id: null },
+      { name: 'Kids', visibility: 'household_view', household_id: SECOND },
+      { name: 'Me', visibility: 'private', household_id: null },
+    ]);
+  });
+
+  it('is shared as far as the account shares it now, not as far as it did', async () => {
+    const file = await fromBrowser();
+    await share('Joint', 'household_summary', JOINT);
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual([]);
+    expect((await sharing())[0]).toEqual({
+      name: 'Joint',
+      visibility: 'household_summary',
+      household_id: JOINT,
+    });
+  });
+
+  it('comes back private, and is named, when the account shares it with another household now', async () => {
+    const file = await fromBrowser();
+    await share('Joint', 'household_shared', SECOND);
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual(['Joint']);
+    expect((await sharing())[0]).toEqual({
+      name: 'Joint',
+      visibility: 'private',
+      household_id: null,
+    });
+  });
+
+  it('comes back private, and is named, when the account has no profile of that name now', async () => {
+    const file = await fromBrowser();
+    file.profiles[0].name = 'Quay';
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual(['Quay']);
+    expect((await sharing()).map((p) => [p.name, p.visibility])).toEqual([
+      ['Kids', 'household_view'],
+      ['Me', 'private'],
+      ['Quay', 'private'],
+    ]);
+  });
+
+  it("a browser's own profile is never shown to a household for its name, and the loss is said", async () => {
+    const file = await fromBrowser();
+    for (const profile of file.profiles) {
+      delete profile.visibility;
+      delete profile.household_id;
+    }
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual(['Joint', 'Kids']);
+    expect((await sharing()).map((p) => p.visibility)).toEqual(['private', 'private', 'private']);
+  });
+
+  it('never keeps a household the person has left, whatever the account row still says', async () => {
+    const file = await fromBrowser();
+    await env.DB.prepare('DELETE FROM household_members WHERE household_id = ? AND user_id = ?')
+      .bind(JOINT, USER)
+      .run();
+
+    const answer = await restore(file);
+
+    expect(answer.profiles_made_private).toEqual(['Joint']);
+    expect((await sharing())[0]).toEqual({
+      name: 'Joint',
+      visibility: 'private',
+      household_id: null,
+    });
   });
 });
 

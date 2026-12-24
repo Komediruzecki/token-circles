@@ -268,6 +268,54 @@ export function dbThatRefuses(
   return { db: refusing, refused: () => refused };
 }
 
+/**
+ * `db`, which holds back the first batch with a statement that matches `matching`: the caller gets
+ * an error, and `run` sends the batch later, as a write D1 still finishes after its caller was told
+ * it failed.
+ */
+export function dbThatHolds(
+  db: D1Database,
+  matching: RegExp
+): { db: D1Database; run: () => Promise<unknown> } {
+  let held: D1PreparedStatement[] | null = null;
+  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
+    const proxy = new Proxy(statement, {
+      get(target, prop) {
+        if (prop === 'bind') return (...values: unknown[]) => wrap(target.bind(...values), sql);
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? (value as Function).bind(target) : value;
+      },
+    });
+    unwrapped.set(proxy, statement);
+    sqlOf.set(proxy, sql);
+    return proxy;
+  };
+  const holding = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => wrap(target.prepare(sql), sql);
+      if (prop === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          const plain = statements.map((s) => unwrapped.get(s) ?? s);
+          if (held === null && statements.some((s) => matching.test(sqlOf.get(s) ?? ''))) {
+            held = plain;
+            throw new Error('held for the test');
+          }
+          return target.batch(plain);
+        };
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? (value as Function).bind(target) : value;
+    },
+  });
+  return {
+    db: holding,
+    run: async () => {
+      if (held === null) throw new Error('no batch was held');
+      return db.batch(held);
+    },
+  };
+}
+
 /** Run `request` with `db` as the Worker's database, then put the real one back. */
 export async function withDb<T>(db: D1Database, request: () => Promise<T>): Promise<T> {
   const vars = env as unknown as { DB: D1Database };
