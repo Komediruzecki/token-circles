@@ -10,30 +10,21 @@
  * sessionStorage, the way the notice after a sign-in does (accessCleared.ts), and Settings shows
  * the notice once when it opens again.
  */
+import { formatList } from '../../../shared/i18n/format'
+import { BACKUP } from './backup.messages'
 
 const KEY = 'tc:restore-made-private'
-
-/** "a", "a and b", "a, b and c". */
-function listed(names: readonly string[]): string {
-  if (names.length < 2) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
 
 /** The notice for the profiles that came back private, or null when none did. */
 export function madePrivateNotice(names: readonly string[]): string | null {
   if (names.length === 0) return null
-  return (
-    `${listed(names)} came back private. ` +
-    `You can share ${names.length === 1 ? 'it' : 'them'} again under Multi-user households & sharing.`
-  )
+  return BACKUP.madePrivate(names.length, { names: formatList(names) })
 }
 
 /** The line for the receipts that came back without their file, or null when none did. */
 export function receiptsWithoutFileNotice(count: number): string | null {
   if (!Number.isInteger(count) || count < 1) return null
-  return count === 1
-    ? '1 receipt came back without its file.'
-    : `${count} receipts came back without their file.`
+  return BACKUP.withoutFile(count)
 }
 
 /** What a restore leaves for Settings to say after the reload. */

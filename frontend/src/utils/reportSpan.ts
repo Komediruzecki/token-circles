@@ -7,6 +7,7 @@
  * them. A later year is only reachable through future-dated entries and is shown whole.
  */
 import { monthName } from '../../../shared/dateFormat'
+import { REPORT_SPAN } from './reportSpan.messages'
 
 export interface AnnualSpan {
   /** ISO `YYYY-MM-DD`, inclusive. */
@@ -38,5 +39,6 @@ export function annualSpan(year: number, now: Date = new Date()): AnnualSpan {
 /** The months a span covers, in words: "January to November", or "January". */
 export function spanMonths(span: AnnualSpan): string {
   const first = monthName(1, 'long')
-  return span.months === 1 ? first : `${first} to ${monthName(span.months, 'long')}`
+  if (span.months === 1) return first
+  return REPORT_SPAN.months({ first, last: monthName(span.months, 'long') })
 }

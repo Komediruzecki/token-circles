@@ -3,19 +3,24 @@
  */
 import ApiAccess from '../ApiAccess'
 import styles from '../SettingsPage.module.css'
+import { SETTINGS } from './settings.messages'
 import { CardHead, IconApi, SubviewHead } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
 export function ApiView(props: { state: SettingsState }) {
   return (
     <>
-      <SubviewHead section="Data" title="API access" onBack={props.state.closeView} />
+      <SubviewHead
+        section={SETTINGS.data}
+        title={SETTINGS.apiAccess}
+        onBack={props.state.closeView}
+      />
       <div class={styles.card}>
         <CardHead
           icon={<IconApi />}
-          title="Personal access tokens"
+          title={SETTINGS.apiTokens}
           info={{
-            text: 'Connect Claude or another MCP client to this account. A token carries only the scopes you grant, and you can revoke it at any time.',
+            text: SETTINGS.apiTokensInfo,
             testId: 'settings-api-tokens-info',
           }}
         />

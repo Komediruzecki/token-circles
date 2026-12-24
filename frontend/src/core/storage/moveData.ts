@@ -15,6 +15,7 @@
 import { splitLocalProfileSettingKey } from '../../../../shared/profileSettings'
 import { sameJson } from '../../utils/sameJson'
 import { activeProfileId } from '../apiProfileScope'
+import { BACKUP } from '../backup.messages'
 import { openRestoredProfile } from './restoredProfile'
 import { mayHaveLanded, restoreFailure } from './restoreFailure'
 import { adapterOf, getStorageMode, setStorageMode } from './storageFactory'
@@ -47,13 +48,6 @@ export function __resetMoveForTest(ms: number): void {
   settleMs = ms
   copiedTo.clear()
 }
-
-const NOT_CONFIRMED =
-  "Token Circles hasn't confirmed the copy, so the app stays here. Your account may have it already. You can try again: it replaces everything there once more."
-const NOT_CHECKED =
-  "Your data was copied, but Token Circles couldn't check that nothing is missing, so the app stays here."
-const BEHIND =
-  "Something was saved while your data was being copied, and the copy doesn't have it, so the app stays here."
 
 /** This side changed each time it was copied. */
 class KeepsChanging extends Error {}
@@ -91,26 +85,23 @@ export async function migrateData(
 ): Promise<MoveResult> {
   const originalMode = getStorageMode()
   if (originalMode === targetMode) {
-    return { success: false, error: 'Nothing was moved. Your data is there already.' }
+    return { success: false, error: BACKUP.thereAlready }
   }
 
   let doing: 'read' | 'copy' | 'check' = 'read'
   let copies = 0
   const madePrivate = new Set<string>()
   const whyNot = (error: unknown): string => {
-    const why = restoreFailure(error, 'Try again.')
-    if (error instanceof KeepsChanging) {
-      return `${BEHIND} Close Token Circles in your other tabs and on your other devices, then try again.`
-    }
-    if (doing === 'check') return `${NOT_CHECKED} ${why}`
+    const why = restoreFailure(error, BACKUP.tryAgain)
+    if (error instanceof KeepsChanging) return `${BACKUP.behind} ${BACKUP.closeOthers}`
+    if (doing === 'check') return `${BACKUP.notChecked} ${why}`
     if (doing === 'copy' && mayHaveLanded(error)) {
       copiedTo.add(targetMode)
-      return NOT_CONFIRMED
+      return BACKUP.notConfirmed
     }
-    if (copies > 0) return `${BEHIND} ${why}`
-    if (!copiedTo.has(targetMode)) return `Nothing was moved. ${why}`
-    const there = targetMode === 'self-hosted' ? 'your account' : 'this browser'
-    return `The app stays here, and ${there} may have an earlier copy of your data. ${why}`
+    if (copies > 0) return `${BACKUP.behind} ${why}`
+    if (!copiedTo.has(targetMode)) return BACKUP.notMoved({ why })
+    return BACKUP.earlierCopy(targetMode, { why })
   }
 
   try {
@@ -120,18 +111,14 @@ export async function migrateData(
     let data = await source.exportData()
     for (;;) {
       doing = 'copy'
-      say(
-        targetMode === 'self-hosted'
-          ? 'Copying your data to your account...'
-          : 'Copying your data to this browser...'
-      )
+      say(BACKUP.copying(targetMode))
       const outcome = await target.importData(data, null)
       copies += 1
       copiedTo.add(targetMode)
       // The first copy may have taken a profile from its household, and the next finds it private.
       for (const name of outcome.profiles_made_private) madePrivate.add(name)
       doing = 'check'
-      say('Checking the copy...')
+      say(BACKUP.checking)
       if (sameData(data, await source.exportData())) {
         const { profiles } = data
         copiedTo.delete(targetMode)

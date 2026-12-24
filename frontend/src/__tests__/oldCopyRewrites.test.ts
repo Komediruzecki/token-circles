@@ -42,7 +42,7 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
   },
   {
     where: 'Settings in Local mode',
-    file: 'features/settings/DataSection.tsx',
+    file: 'features/settings/data.messages.ts',
     old: 'Running in Local mode — data stays in this browser, fully offline.',
     now: 'Local mode: your data stays in this browser and works offline.',
   },

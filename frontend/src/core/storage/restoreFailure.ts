@@ -3,6 +3,7 @@
  * (moveData.ts).
  */
 import { ApiError, plainMessage, WriteUnconfirmedError } from '../apiError'
+import { BACKUP } from '../backup.messages'
 
 /**
  * Whether the account may hold the restored data although it did not say so: its answer never came,
@@ -14,12 +15,11 @@ export function mayHaveLanded(error: unknown): boolean {
   )
 }
 
-/** This browser ran out of room, which only the person can do something about. */
-export const NO_ROOM =
-  'This browser has no room left for your data. Free up some space on this device, then try again.'
-
-/** The runtime's own words, that this browser is full, or `fallback`. */
+/**
+ * The runtime's own words, that this browser ran out of room, which only the person can do something
+ * about, or `fallback`.
+ */
 export function restoreFailure(error: unknown, fallback: string): string {
-  if (error instanceof DOMException && error.name === 'QuotaExceededError') return NO_ROOM
+  if (error instanceof DOMException && error.name === 'QuotaExceededError') return BACKUP.noRoom
   return plainMessage(error, fallback)
 }

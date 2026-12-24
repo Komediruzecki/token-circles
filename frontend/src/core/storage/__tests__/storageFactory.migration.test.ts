@@ -395,6 +395,16 @@ describe('something is saved on the side in use while it is copied', () => {
     expect(reads).toBe(4)
     expect(nextOpensOn()).toBe('self-hosted')
     expect(localStorage.getItem('currentProfileId')).toBe('11')
+
+    // Tried again too soon: what this browser held is gone all the same.
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({ error: 'Too many exports.' }, { status: 429 })
+    ) as typeof fetch
+    await expect(migrateData('serverless')).resolves.toEqual({
+      success: false,
+      error:
+        'The app stays here, and this browser may have an earlier copy of your data. Too many exports.',
+    })
   })
 
   it('and the second copy is refused: it stays, and does not say that nothing moved', async () => {
