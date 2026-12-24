@@ -16,6 +16,9 @@ All notable changes to Token Circles are documented here. The format is based on
   text: [docs/languages.md](docs/languages.md).
 - **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
   The names of currencies are the browser's own (`currencyName`), the same in English.
+- **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
+  (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
+- **A plan's card names the tier below from the list the API sends**, not from a table of its own.
 - **The plans and a message to support name the page's language** (`X-Language`). They are asked for
   without `apiFetch`, which names it for every other request.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
