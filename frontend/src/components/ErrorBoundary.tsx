@@ -6,7 +6,10 @@ import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
 import { boundedWait } from '../core/boundedWait'
 import { reachableNow, whenReachable } from '../core/connectivity'
 import { crashCause, immediateCause, isConnectionCause } from '../core/crashCause'
+import { FAILURE } from '../core/failures.messages'
 import { describeFailure, LoadTimeoutError } from '../core/loadFailure'
+import { WORDS } from '../core/words.messages'
+import { CRASH } from './crash.messages'
 import type { Component, JSX } from 'solid-js'
 import type { CrashCause } from '../core/crashCause'
 
@@ -281,7 +284,7 @@ async function copyText(text: string): Promise<boolean> {
 /** What the crash screen says first: what went wrong, in plain words, never the error itself. */
 function crashSentence(error: Error): string {
   const failure = describeFailure(error)
-  return failure.kind === 'broken' ? 'The app hit a problem on this screen.' : failure.message
+  return failure.kind === 'broken' ? CRASH.onThisScreen : failure.message
 }
 
 export interface CrashWords {
@@ -301,55 +304,15 @@ export interface CrashWords {
  * the buttons that clear the cache or erase data are no answer to a missing connection.
  */
 export function crashWords(cause: CrashCause | null, error: Error): CrashWords {
-  switch (cause) {
-    case null:
-      return {
-        title: "Part of Token Circles didn't load",
-        body: 'Checking your connection…',
-        reload: 'Reload',
-        clearing: false,
-        tone: 'info',
-      }
-    case 'offline':
-      return {
-        title: "You're offline",
-        body: "Part of Token Circles isn't on this device yet and needs a connection to load. It loads by itself once you're back online.",
-        reload: 'Reload',
-        clearing: false,
-        tone: 'info',
-      }
-    case 'unreachable':
-      return {
-        title: "Can't reach Token Circles",
-        body: 'Part of the app needs a connection to load, and Token Circles is not answering. Check your connection: it loads by itself once the connection works again.',
-        reload: 'Reload',
-        clearing: false,
-        tone: 'info',
-      }
-    case 'update':
-      return {
-        title: 'Update available',
-        body: 'A new version came out and part of the app failed to load. Reload to get it. If that does not help, clear the app cache: your data stays.',
-        reload: 'Reload',
-        clearing: true,
-        tone: 'info',
-      }
-    case 'hiccup':
-      return {
-        title: "Part of Token Circles didn't load",
-        body: 'Reload to try again. If that does not help, clear the app cache: your data stays.',
-        reload: 'Reload',
-        clearing: true,
-        tone: 'info',
-      }
-    case 'broken':
-      return {
-        title: 'Something went wrong',
-        body: `${crashSentence(error)} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.`,
-        reload: 'Reload App',
-        clearing: true,
-        tone: 'danger',
-      }
+  const broken = cause === 'broken'
+  return {
+    title: CRASH.title(cause ?? 'checking'),
+    body: broken
+      ? CRASH.brokenBody({ what: crashSentence(error) })
+      : CRASH.body(cause ?? 'checking'),
+    reload: broken ? CRASH.reloadApp : WORDS.reload,
+    clearing: cause === 'update' || cause === 'hiccup' || broken,
+    tone: broken ? 'danger' : 'info',
   }
 }
 
@@ -603,9 +566,9 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
   const reloadLabel = () => {
     switch (busy()) {
       case 'reloading':
-        return 'Reloading…'
+        return CRASH.reloading
       case 'waiting':
-        return 'Waiting for a connection…'
+        return CRASH.waiting
       default:
         return words().reload
     }
@@ -613,9 +576,9 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
   const statusLine = () => {
     switch (busy()) {
       case 'waiting':
-        return "It reloads by itself once you're back online."
+        return CRASH.waitingNote
       case 'stuck':
-        return "Token Circles didn't reload. Close it and open it again."
+        return CRASH.stuckNote
       default:
         return ''
     }
@@ -706,7 +669,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
             cursor: 'pointer',
           }}
         >
-          {detailsOpen() ? 'Hide details' : 'Details'}
+          {detailsOpen() ? FAILURE.hideDetails : FAILURE.details}
         </button>
         {/* A phone has no console: one tap puts what a crash report needs on the clipboard. */}
         <button
@@ -726,11 +689,11 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
             cursor: 'pointer',
           }}
         >
-          {copied() === 'copied' ? 'Copied' : 'Copy details'}
+          {copied() === 'copied' ? CRASH.copied : CRASH.copy}
         </button>
         <Show when={copied() === 'failed'}>
           <p role="status" style={{ margin: '0 0 0.75rem', 'font-size': '0.85rem' }}>
-            Couldn't copy. Select the details below.
+            {CRASH.notCopied}
           </p>
         </Show>
         <Show when={detailsOpen()}>
@@ -779,7 +742,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
             margin: '0 0 1.25rem',
           }}
         >
-          Version: {displayVersion()}
+          {CRASH.version({ version: displayVersion() })}
           {' · '}
           <a
             href="https://github.com/Komediruzecki/token-circles/issues/new"
@@ -787,7 +750,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
             rel="noopener noreferrer"
             style={{ color: 'var(--primary-text, #6e9bff)', 'text-decoration': 'underline' }}
           >
-            Report on GitHub
+            {CRASH.report}
           </a>
         </p>
 
@@ -841,7 +804,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
                 border: '1px solid var(--primary, #6e9bff)',
               }}
             >
-              {busy() === 'clearing' ? 'Clearing…' : 'Clear cache & reload'}
+              {busy() === 'clearing' ? CRASH.clearing : CRASH.clearCache}
             </button>
 
             <p
@@ -852,7 +815,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
                 margin: '0.5rem 0 0',
               }}
             >
-              Still stuck? These erase local accounts &amp; transactions on this device:
+              {CRASH.stillStuck}
             </p>
             <button
               type="button"
@@ -865,7 +828,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
                 border: '1px solid var(--danger-outline, #ff9d9d)',
               }}
             >
-              Clear Local Storage &amp; Reload
+              {CRASH.clearLocalStorage}
             </button>
             <button
               type="button"
@@ -878,7 +841,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
                 border: '1px solid var(--danger-outline, #ff9d9d)',
               }}
             >
-              Clear IndexedDB &amp; Reload
+              {CRASH.clearDatabase}
             </button>
           </Show>
           <button
@@ -894,7 +857,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
               border: '1px solid var(--border, #26324f)',
             }}
           >
-            Dismiss &amp; Continue
+            {CRASH.dismiss}
           </button>
         </div>
       </div>
