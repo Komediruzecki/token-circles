@@ -43,6 +43,8 @@ const EN = {
   billsSent: 'Bills-reminder preview sent. Check your inbox.',
   testSent: 'Test email sent. Check your inbox.',
   testMailFailed: "Couldn't send the test email. Try again.",
+  currencySet: 'Base currency set to {code}.',
+  currencyNotChanged: "Couldn't change the base currency. Try again.",
 } as const
 
 export type GeneralMessages = typeof EN

@@ -14,18 +14,13 @@ import ToggleField from '../components/ToggleField'
 import { toast } from '../core/api.js'
 import { apiErrorFrom, plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
+import { WEEK_ONE } from './weekOne.messages'
 
 export interface WeekOneSettings {
   weekOneMails?: boolean
   weekOneAhead?: boolean
   unsubscribed?: boolean
 }
-
-export const WEEK_ONE_TITLE = 'First-week mails'
-export const WEEK_ONE_DESCRIPTION =
-  'Up to two in your first week: how to export statements from your bank, and what your first import found.'
-export const WEEK_ONE_UNSUBSCRIBED =
-  'You unsubscribed from reminder mails with a link in one of them, which stops these two as well. Sign-in and billing mail still arrive.'
 
 export default function WeekOneMails(props: {
   loaded: WeekOneSettings
@@ -45,9 +40,9 @@ export default function WeekOneMails(props: {
       })
       if (!res.ok) throw await apiErrorFrom(res)
       props.onSaved(on)
-      toast(on ? 'First-week mails are on.' : 'First-week mails are off.', 'success')
+      toast(on ? WEEK_ONE.turnedOn : WEEK_ONE.turnedOff, 'success')
     } catch (e) {
-      toast(plainMessage(e, "Couldn't save that. Try again."), 'error')
+      toast(plainMessage(e, WEEK_ONE.notSaved), 'error')
     } finally {
       setBusy(false)
     }
@@ -57,8 +52,8 @@ export default function WeekOneMails(props: {
     <Show when={props.loaded.weekOneAhead === true}>
       <div data-test-id="settings-week-one">
         <ToggleField
-          title={WEEK_ONE_TITLE}
-          description={unsubscribed() ? WEEK_ONE_UNSUBSCRIBED : WEEK_ONE_DESCRIPTION}
+          title={WEEK_ONE.title}
+          description={unsubscribed() ? WEEK_ONE.unsubscribed : WEEK_ONE.description}
           checked={() => props.loaded.weekOneMails !== false && !unsubscribed()}
           disabled={busy() || unsubscribed()}
           onChange={(on) => void save(on)}

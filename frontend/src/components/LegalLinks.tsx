@@ -7,6 +7,7 @@
  * post gets. Same origin as the landing, so the links are absolute on purpose.
  */
 import { aboutOrigin } from '../core/aboutSite'
+import { LEGAL } from './legal.messages'
 import styles from './LegalLinks.module.css'
 
 /** The marketing site, which the articles linked from the app are on too (core/aboutSite.ts). */
@@ -16,13 +17,13 @@ export const TERMS_URL = `${MARKETING_SITE}/terms`
 
 export default function LegalLinks() {
   return (
-    <nav class={styles.legal} aria-label="Legal">
+    <nav class={styles.legal} aria-label={LEGAL.legal}>
       <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-        Privacy
+        {LEGAL.privacy}
       </a>
       <span aria-hidden="true">·</span>
       <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-        Terms
+        {LEGAL.terms}
       </a>
     </nav>
   )

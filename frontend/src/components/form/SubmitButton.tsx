@@ -24,6 +24,7 @@
  */
 import { createEffect, createSignal, onCleanup, splitProps } from 'solid-js'
 import { stillSavingMs, writesWaitingSince } from '../../core/writesInFlight'
+import { FORM } from './form.messages'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
 
@@ -43,10 +44,6 @@ export interface SubmitButtonProps extends Omit<
   blocked?: boolean
   children: JSX.Element
 }
-
-export const SAVING = 'Saving…'
-export const STILL_SAVING = 'Still saving…'
-export const WAITING_FOR_EARLIER = 'Waiting for your earlier change…'
 
 export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   const [local, button] = splitProps(props, [
@@ -87,9 +84,9 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   })
   const busyText = () => {
     if (local.busyLabel !== undefined) return local.busyLabel
-    if (writesWaitingSince(busySince())) return WAITING_FOR_EARLIER
-    if (slowHere()) return STILL_SAVING
-    return local.savingLabel ?? SAVING
+    if (writesWaitingSince(busySince())) return FORM.waitingForEarlier
+    if (slowHere()) return FORM.stillSaving
+    return local.savingLabel ?? FORM.saving
   }
   return (
     <button

@@ -13,6 +13,7 @@ import { fieldErrorsOf } from '../../../shared/refusal'
 import { checkSettingsUpdate, readCurrencyCode } from '../../../shared/settingsSchema'
 import { createForm } from '../components/form'
 import { apiPut, showToast } from '../core/api'
+import { GENERAL } from './settings/general.messages'
 import type { Form } from '../components/form'
 
 export interface BaseCurrencyValues {
@@ -41,13 +42,13 @@ export function createBaseCurrencyForm(options: {
         throw error
       }
       const code = readCurrencyCode(values.currency) ?? values.currency
-      showToast(`Base currency set to ${code}.`, 'success')
+      showToast(GENERAL.currencySet({ code }), 'success')
       return code
     },
     saved: (code) => {
       options.onChanged(code)
     },
-    failure: "Couldn't change the base currency. Try again.",
+    failure: () => GENERAL.currencyNotChanged,
   })
 
   const choose = (code: string) => {

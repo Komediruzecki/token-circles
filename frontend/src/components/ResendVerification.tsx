@@ -9,6 +9,7 @@ import { Show } from 'solid-js'
 import { createSignal } from 'solid-js'
 import { toast } from '../core/api'
 import { resendVerificationEmail } from '../core/emailVerification'
+import { RESEND } from './resendVerification.messages'
 import styles from './ResendVerification.module.css'
 import type { Component } from 'solid-js'
 
@@ -34,14 +35,14 @@ export const ResendVerification: Component<ResendVerificationProps> = (props) =>
     } catch (err) {
       // Back to idle: a failed send that leaves its own button disabled has no way forward.
       setState('idle')
-      toast(err instanceof Error ? err.message : 'Could not resend the email', 'error')
+      toast(err instanceof Error ? err.message : RESEND.notSent, 'error')
     }
   }
 
   return (
     <Show
       when={state() !== 'sent'}
-      fallback={<span class={styles.sent}>{props.sentLabel ?? 'Sent. Check your inbox.'}</span>}
+      fallback={<span class={styles.sent}>{props.sentLabel ?? RESEND.sent}</span>}
     >
       <button
         type="button"
@@ -50,7 +51,7 @@ export const ResendVerification: Component<ResendVerificationProps> = (props) =>
         disabled={state() === 'sending'}
         data-testid={props['data-testid'] ?? 'resend-verification'}
       >
-        {state() === 'sending' ? 'Sending...' : (props.label ?? 'Resend')}
+        {state() === 'sending' ? RESEND.sending : (props.label ?? RESEND.resend)}
       </button>
     </Show>
   )
