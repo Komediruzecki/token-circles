@@ -11,8 +11,9 @@
  *
  * One payment that is not about a month's amount, whose month is paid, or that is from before the
  * plan or after its end, is asked about: "What was it?" (LoanPaymentPicker). Nothing is written
- * until the answer. Of several at once, each that plainly is a month goes to it, the bill's or the
- * loan's own; the others are left for their own details.
+ * until the answer, except the new bill when another payment takes the month at that very moment. Of
+ * several at once, each that plainly is a month goes to it, the bill's or the loan's own; the others
+ * are left for their own details.
  */
 import { LOAN_HISTORY_MESSAGES } from '../../../../shared/loanHistory/schema'
 import { paymentBillOf } from '../../../../shared/loanPayments'
