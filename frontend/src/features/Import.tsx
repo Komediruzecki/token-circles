@@ -47,7 +47,7 @@ import { useAppState } from '../core/appStore'
 import { storedAccounts } from '../core/balanceToday'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
-import { UNDO_IMPORT_LINE } from '../core/deleteDisclosure'
+import { DELETE_LINES } from '../core/deleteDisclosure.messages'
 import { takeHashParam } from '../core/hashRoute'
 import { mappingToHeaderNames } from '../core/importMapping'
 import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore'
@@ -704,7 +704,7 @@ export default function Import() {
                                       : `The ${details!.rows_edited} it updated from your sheet keep their changes.`,
                                   ]
                                 : []),
-                              UNDO_IMPORT_LINE,
+                              DELETE_LINES.undoImport,
                             ],
                             {
                               title: `Delete this import: "${log.source || 'Import'}"?`,

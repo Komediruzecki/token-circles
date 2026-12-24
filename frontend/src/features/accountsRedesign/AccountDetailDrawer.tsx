@@ -26,7 +26,7 @@ import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { waitingBlocks } from '../../core/checkedPeriod'
 import { entityVersion } from '../../core/dataVersions'
-import { ACCOUNT_DELETE_LINE } from '../../core/deleteDisclosure'
+import { DELETE_LINES } from '../../core/deleteDisclosure.messages'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -511,7 +511,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
               data-test-id="account-delete-btn"
               aria-label={`Delete ${props.account.name}`}
               title="Delete this account?"
-              message={ACCOUNT_DELETE_LINE}
+              message={DELETE_LINES.account}
               label="Delete"
               onConfirm={() => props.onDelete(props.account)}
             />

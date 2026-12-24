@@ -7,12 +7,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  CLEAR_PROFILE_LINE,
-  DELETE_ALL_LINE,
-  DELETE_PROFILE_LINE,
-  RESET_ALL_LINE,
-} from '../../core/deleteDisclosure'
+import { DELETE_LINES } from '../../core/deleteDisclosure.messages'
 import DangerZone from '../DangerZone'
 
 vi.mock('../../core/api', () => ({ toast: vi.fn() }))
@@ -49,10 +44,10 @@ afterEach(() => {
 
 describe('what each Danger Zone delete says it does with the records of deleted rows', () => {
   it.each([
-    ['Delete Transactions', 'danger-delete-all-line', DELETE_ALL_LINE],
-    ['Clear Profile Data', 'danger-clear-line', CLEAR_PROFILE_LINE],
-    ['Delete Profile', 'danger-delete-profile-line', DELETE_PROFILE_LINE],
-    ['Reset All Data', 'danger-reset-line', RESET_ALL_LINE],
+    ['Delete Transactions', 'danger-delete-all-line', DELETE_LINES.allTransactions],
+    ['Clear Profile Data', 'danger-clear-line', DELETE_LINES.clearProfile],
+    ['Delete Profile', 'danger-delete-profile-line', DELETE_LINES.profile],
+    ['Reset All Data', 'danger-reset-line', DELETE_LINES.everything],
   ])('%s', (open, testId, line) => {
     mount()
     button(open)!.click()
@@ -60,15 +55,15 @@ describe('what each Danger Zone delete says it does with the records of deleted 
   })
 
   it('names the next import for Delete all, and the records and decisions for the rest', () => {
-    expect(DELETE_ALL_LINE).toContain('The next import brings imported rows back')
+    expect(DELETE_LINES.allTransactions).toContain('The next import brings imported rows back')
     // B1: the checks stay, and the rows they counted no longer wait at them. The contract
     // scenario "Delete all transactions keeps the checks, and importing the same file again holds
     // nothing" proves it in both runtimes.
-    expect(DELETE_ALL_LINE).toContain(
+    expect(DELETE_LINES.allTransactions).toContain(
       'Your balance checks stay, and the rows they counted come back without waiting at them.'
     )
-    expect(DELETE_ALL_LINE).not.toMatch(/—/)
-    for (const line of [CLEAR_PROFILE_LINE, DELETE_PROFILE_LINE, RESET_ALL_LINE]) {
+    expect(DELETE_LINES.allTransactions).not.toMatch(/—/)
+    for (const line of [DELETE_LINES.clearProfile, DELETE_LINES.profile, DELETE_LINES.everything]) {
       expect(line).toContain('permanently')
       expect(line).toContain('the records of deleted imported rows')
       expect(line).toContain('transfer decision')
@@ -80,22 +75,22 @@ describe('what each Danger Zone delete says it does with the records of deleted 
   // The contract scenario "Clear Profile Data keeps the import rules and the choices and deletes
   // the saved sheets; Delete Profile deletes all three" proves both lines in both runtimes.
   it('says what clearing a profile deletes and keeps, and what deleting it takes with it', () => {
-    expect(CLEAR_PROFILE_LINE).toContain('account and saved sheet in this profile')
-    expect(CLEAR_PROFILE_LINE).toContain(
+    expect(DELETE_LINES.clearProfile).toContain('account and saved sheet in this profile')
+    expect(DELETE_LINES.clearProfile).toContain(
       'The profile keeps its settings, its import rules and the import choices it remembers for each sheet.'
     )
     for (const part of ['saved sheets', 'import rules', 'remembered import choices', 'settings'])
-      expect(DELETE_PROFILE_LINE).toContain(part)
+      expect(DELETE_LINES.profile).toContain(part)
   })
 
   // F4 review, round 1: both deletes mark each remembered sheet's choices to check, and the sheet's
   // next import opens Map columns first. The contract scenario "Delete all and Clear Profile Data
   // mark every remembered sheet to check" proves it in both runtimes.
   it('says a sheet imported before opens Map columns at its next import after either delete', () => {
-    expect(DELETE_ALL_LINE).toContain(
+    expect(DELETE_LINES.allTransactions).toContain(
       "A Google Sheet's next import opens Map columns first, so you can check its choices."
     )
-    expect(CLEAR_PROFILE_LINE).toContain(
+    expect(DELETE_LINES.clearProfile).toContain(
       "Each sheet's next import opens Map columns first, so you can check them."
     )
   })
