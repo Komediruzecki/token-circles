@@ -35,7 +35,7 @@ const TOTP_ISSUER = 'Token Circles';
  * A code that does not match, signing in, where an authenticator code or a recovery code would
  * do: at the code field, in the words the form uses.
  */
-const SECOND_FACTOR_REFUSED = refusalOf({ code: SIGN_IN_MESSAGES.secondFactorRefused });
+const secondFactorRefused = () => refusalOf({ code: SIGN_IN_MESSAGES.secondFactorRefused });
 
 /**
  * Attempt budget per user: enough for fat fingers, useless for guessing 1e6 codes. One bucket for
@@ -138,7 +138,7 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   const factor = await matchSecondFactor(c.env, userId, code ?? '');
   if (!(await factor?.spend())) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'bad_code', userId });
-    return c.json(SECOND_FACTOR_REFUSED, 401);
+    return c.json(secondFactorRefused(), 401);
   }
   await clearRateLimit(c.env, bucket);
   const user = await c.env.DB.prepare('SELECT email FROM users WHERE id = ?')

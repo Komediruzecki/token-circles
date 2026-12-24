@@ -6,7 +6,7 @@ import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
 import { PROFILE_GONE_REFUSAL } from '../../../shared/householdAccess'
 import { language } from '../../../shared/i18n/languages'
 import { ONCE_HEADER, REPLAYED_HEADER } from '../../../shared/once'
-import { REAUTH_REQUIRED } from '../../../shared/reauth'
+import { REAUTH_REQUIRED_CODE } from '../../../shared/reauth'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
@@ -481,7 +481,7 @@ const PROOF_PATH = /^\/api\/auth\/reauth(?:[/?]|$)/
  */
 async function sendProved(apiPath: string, send: () => Promise<Response>): Promise<Response> {
   const response = await send()
-  if (PROOF_PATH.test(apiPath) || (await refusalCode(response)) !== REAUTH_REQUIRED.code) {
+  if (PROOF_PATH.test(apiPath) || (await refusalCode(response)) !== REAUTH_REQUIRED_CODE) {
     return response
   }
   noteAnswer()
