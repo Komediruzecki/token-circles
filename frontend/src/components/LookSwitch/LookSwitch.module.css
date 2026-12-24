@@ -36,6 +36,12 @@
   width: 30px;
   height: 30px;
 }
+/* A fingertip's 44 px round the small disc, reaching left, where nothing else takes a tap. */
+:global(body:has([data-rail='drawer'])) .hub::after {
+  content: '';
+  position: absolute;
+  inset: -8px -5px -8px -11px;
+}
 :global(body:has([data-rail='drawer'])) .hub .disc {
   width: 22px;
   height: 22px;
@@ -62,6 +68,7 @@
 }
 
 .hub {
+  position: relative;
   display: grid;
   place-items: center;
   width: 46px;
