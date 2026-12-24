@@ -414,6 +414,15 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - The method tabs run Google Sheets, Bank Imports, File Upload, Paste CSV (`ImportDataEntry.tsx`): the two sources people come back to every month first. At 390 px Bank Imports was the one cut off by the strip's edge; it is in full view now. Ids, addresses and the tab the page opens on are as they were.
 
+### A double tap is not a yes to a red question
+
+- **What happened.** A confirm comes up in the middle of the screen, over what was tapped. On a phone its red button could lie under the finger, so the second tap of a double tap on Delete, or on Migrate & Switch, confirmed it unread.
+- **Now** (`components/ConfirmDialog.tsx`) a red question's own button takes no tap in its first 350 ms (`SECOND_TAP_MS`), and says so with `aria-disabled`, which Playwright waits for. A question that follows another starts its own 350 ms. The keyboard is as before: it starts on Cancel.
+
+### One sweep that fails leaves the rest of the daily job alone
+
+- The daily job (`worker/src/index.ts`, `scheduled`) handed one `Promise.all` to `ctx.waitUntil`. The first of its seven parts to fail settled the whole, and the Worker could be stopped with the others halfway: the sheets that sync by themselves are one of them. Each part is waited for on its own now, and one that fails still marks the run as failed. `worker/test/daily-job.test.ts`.
+
 ### Figures wait for their data
 
 - **Why it matters:** until a page's first answer arrived it stated zeros and absences as facts. Held every read (signed in, 390 px): Transactions said Income +€0.00, "0 entries" and Recurring "0 active"; Accounts €0 four times, "0 active accounts" and "No credit debt"; Portfolio €0 three times and "0 positions"; Housing €0.00, 0, 0; Categories "Expenses (0)"; Emergency Fund "From profile · No full month yet"; Import "No saved sheets yet"; Plan & billing "You're on the Free plan" and "Billing isn't configured"; Household "All settled between profiles" or "Add or join a second profile"; the Dashboard "You kept €0 of €0", a 0 months streak and "See all (0/34)", and Wealth "Current net worth stands at €0.00". On a slow phone that stood for a second or more, and after a failed read it stayed.

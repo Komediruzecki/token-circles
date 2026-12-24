@@ -1,4 +1,4 @@
-import { For, Index, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, Show } from 'solid-js'
 import {
   acceptConfirm,
   chooseAlternative,
@@ -9,6 +9,13 @@ import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ConfirmDialog.module.css'
 import { OrbitSpinner } from './OrbitSpinner'
+
+/**
+ * How long a red question is up before a tap on its red button counts. The second tap of a double
+ * tap comes within that time, and on a phone it can land right there: the dialog comes up in the
+ * middle of the screen, over what was tapped.
+ */
+const SECOND_TAP_MS = 350
 
 export default function ConfirmDialog() {
   useSheetViewport(() => confirmRequests().length > 0)
@@ -31,6 +38,22 @@ export default function ConfirmDialog() {
         }
         /** The work takes long, and may never settle: there is a way out. */
         const mayLeave = () => req().stalled && !req().holds
+        const [justOpened, setJustOpened] = createSignal(true)
+        // By the question's id: one that follows another takes its place in the same dialog. What
+        // the work reports leaves the id as it is, so "Try again" takes a tap at once.
+        const id = createMemo(() => req().id)
+        createEffect(
+          on(id, () => {
+            setJustOpened(true)
+            const timer = setTimeout(() => {
+              setJustOpened(false)
+            }, SECOND_TAP_MS)
+            onCleanup(() => {
+              clearTimeout(timer)
+            })
+          })
+        )
+        const tooSoon = () => req().danger && justOpened()
         const titleId = () => `confirm-title-${String(req().id)}`
         const bodyId = () => `confirm-body-${String(req().id)}`
         return (
@@ -133,7 +156,10 @@ export default function ConfirmDialog() {
                   class={`${styles.btnConfirm} ${req().danger ? styles.btnDanger : ''}`}
                   data-test-id="confirm-accept"
                   disabled={req().busy}
-                  onClick={() => {
+                  aria-disabled={tooSoon() || undefined}
+                  onClick={(e) => {
+                    // `detail` counts a pointer's presses; a keyboard's is 0, and it starts on Cancel.
+                    if (tooSoon() && e.detail > 0) return
                     void acceptConfirm(req().id)
                   }}
                 >
