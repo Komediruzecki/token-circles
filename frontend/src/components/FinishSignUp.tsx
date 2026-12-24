@@ -3,22 +3,17 @@ import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { api } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { clearLinkWaiting, linkWaiting, noteAddressConfirmed } from '../core/emailVerification'
+import { FAILURE } from '../core/failures.messages'
+import { slots, withSlots } from '../core/richText'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, NOT_SENT, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
-import { reloadIntoTheApp, SIGN_IN_FAILED, signInChecks } from './signInForm'
+import { SIGN_IN } from './signIn.messages'
+import { reloadIntoTheApp, signInChecks } from './signInForm'
 import styles from './SignInSteps.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { SignInMode } from './signInForm'
-
-/** Said when the address and password typed sign in to no account while the link still waits. */
-export const FINISH_REFUSED =
-  "That email and password don't match. Try again, or reset your password."
-
-/** Said when nothing waits for this page anymore: the link was used, replaced, or ran out here. */
-export const FINISH_GONE =
-  "This link can't finish here anymore. Open the newest link in your email, or send a fresh one."
 
 /**
  * Finish signing up: the sign-in screen's step for a confirm link opened signed out, in a browser
@@ -105,13 +100,14 @@ export default function FinishSignUp(props: {
           nothingWaits()
           throw NOT_SENT
         }
-        throw new ApiError(401, FINISH_REFUSED)
+        // The address and password typed sign in to no account, and the link still waits.
+        throw new ApiError(401, () => SIGN_IN.finishRefused)
       }
     },
     saved: () => {
       props.onTwofa()
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   // Which address the link waits for, if it still waits.
@@ -136,12 +132,12 @@ export default function FinishSignUp(props: {
       <Switch>
         <Match when={state() === 'checking'}>
           <p class={styles.lead} role="status" data-test-id="finish-signup-checking">
-            Checking the link…
+            {SIGN_IN.checkingLink}
           </p>
         </Match>
         <Match when={state() === 'gone'}>
           <p class={styles.lead} role="status" data-test-id="finish-signup-gone">
-            {FINISH_GONE}
+            {SIGN_IN.finishGone}
           </p>
           <p class={styles.links}>
             <button
@@ -152,7 +148,7 @@ export default function FinishSignUp(props: {
                 props.onLeave('confirm')
               }}
             >
-              Send the link again
+              {SIGN_IN.sendLinkAgain}
             </button>
           </p>
           <p class={styles.links}>
@@ -164,14 +160,15 @@ export default function FinishSignUp(props: {
                 props.onLeave('login')
               }}
             >
-              Back to sign in
+              {SIGN_IN.backToSignIn}
             </button>
           </p>
         </Match>
         <Match when={state() === 'ready'}>
           <p class={styles.lead} data-test-id="finish-signup-lead">
-            This link is for <strong data-test-id="finish-signup-address">{masked()}</strong>. Enter
-            that address and its password to confirm it and sign in.
+            {withSlots(SIGN_IN.finishLead(slots('email')), {
+              email: () => <strong data-test-id="finish-signup-address">{masked()}</strong>,
+            })}
           </p>
           <FormNotice form={form} testId="finish-signup-error" />
           <form
@@ -189,7 +186,7 @@ export default function FinishSignUp(props: {
               form={form}
               name="email"
               id="finish-signup-email"
-              label="Email address"
+              label={SIGN_IN.email}
               class={styles.field}
               floating
             >
@@ -213,7 +210,7 @@ export default function FinishSignUp(props: {
               form={form}
               name="password"
               id="finish-signup-password"
-              label="Password"
+              label={SIGN_IN.password}
               class={styles.field}
               floating
               reveal
@@ -235,10 +232,10 @@ export default function FinishSignUp(props: {
               busy={form.submitting()}
               blocked={captcha.asking()}
               aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-              busyLabel={captcha.busyLabel('Signing in…')}
+              busyLabel={captcha.busyLabel(SIGN_IN.signingIn)}
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
             >
-              Confirm and sign in
+              {SIGN_IN.confirmAndSignIn}
             </SubmitButton>
           </form>
           <p class={styles.links}>
@@ -250,11 +247,11 @@ export default function FinishSignUp(props: {
                 props.onLeave('forgot')
               }}
             >
-              Forgot your password?
+              {SIGN_IN.forgotYourPassword}
             </button>
           </p>
           <p class={styles.hint} data-test-id="finish-signup-not-you">
-            Not your sign-up? Close this page and nothing changes.
+            {SIGN_IN.notYourSignUp}
           </p>
         </Match>
       </Switch>

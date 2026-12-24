@@ -225,9 +225,9 @@ describe('a confirm link that did not confirm, opened in a fresh browser', () =>
     localStorage.clear()
   })
 
-  for (const [error, words] of [
-    ['expired', 'That link has expired. Send the link again for a fresh one.'],
-    ['invalid_or_used', "That link doesn't work anymore. Send the link again for a fresh one."],
+  for (const [error, problem] of [
+    ['expired', 'expired'],
+    ['invalid_or_used', 'gone'],
   ] as const) {
     it(`moves the device to account mode, and keeps why for the sign-in screen (${error})`, async () => {
       // frontend/.env, which the tests read, sets VITE_DEFAULT_STORAGE=dexie, as production does.
@@ -241,7 +241,7 @@ describe('a confirm link that did not confirm, opened in a fresh browser', () =>
 
       expect(localStorage.getItem('finance_storage_mode')).toBe('self-hosted')
       expect(linkWaiting()).toBeNull()
-      expect(takeConfirmLinkProblem()).toBe(words)
+      expect(takeConfirmLinkProblem()).toBe(problem)
     })
   }
 })

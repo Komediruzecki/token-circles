@@ -5,6 +5,7 @@ import { toast } from '../core/api'
 import { apiErrorFrom, isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import { FAILURE } from '../core/failures.messages'
 import { slots, withSlots } from '../core/richText'
 import { WORDS } from '../core/words.messages'
 import { saveFile } from '../utils/saveFile'
@@ -12,7 +13,6 @@ import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import InfoTip from './InfoTip'
 import layoutStyles from './Layout.module.css'
-import { SIGN_IN_FAILED } from './signInForm'
 import { TWOFA } from './twofa.messages'
 import styles from './TwofaSettings.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
@@ -96,7 +96,7 @@ export default function TwofaSettings() {
       setRecoveryCodes(codes)
       setView('codes')
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   let enrollInput: HTMLInputElement | undefined

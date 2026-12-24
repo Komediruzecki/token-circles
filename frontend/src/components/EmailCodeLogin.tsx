@@ -3,12 +3,15 @@ import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { addressProblems, SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { markAccessCleared } from '../core/accessCleared'
 import { api } from '../core/api'
+import { FAILURE } from '../core/failures.messages'
+import { slots, withSlots } from '../core/richText'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
-import { reloadIntoTheApp, SIGN_IN_FAILED } from './signInForm'
+import { SIGN_IN } from './signIn.messages'
+import { reloadIntoTheApp } from './signInForm'
 import styles from './SignInSteps.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
 
@@ -51,7 +54,7 @@ export default function EmailCodeLogin(props: {
       code.reset()
       setStep('verify')
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   const code = createForm<{ code: string }, 'second-factor'>({
@@ -69,7 +72,7 @@ export default function EmailCodeLogin(props: {
     saved: () => {
       props.onTwofa()
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   // The verify form replaces the request form wholesale, dropping focus on <body>; put it on
@@ -87,12 +90,10 @@ export default function EmailCodeLogin(props: {
       when={step() === 'verify'}
       fallback={
         <>
-          <p class={styles.lead}>
-            No password needed. We'll email you a 6-digit code that signs you in.
-          </p>
+          <p class={styles.lead}>{SIGN_IN.emailCodeLead}</p>
           <FormNotice form={request} testId="emailcode-error" />
           <form {...request.attrs}>
-            <Field form={request} name="email" label="Email address" class={styles.field} floating>
+            <Field form={request} name="email" label={SIGN_IN.email} class={styles.field} floating>
               {(control) => (
                 <input
                   {...control}
@@ -115,10 +116,10 @@ export default function EmailCodeLogin(props: {
               busy={request.submitting()}
               blocked={captcha.asking()}
               aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-              busyLabel={captcha.busyLabel('Sending…')}
+              busyLabel={captcha.busyLabel(SIGN_IN.sending)}
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
             >
-              Email me a code
+              {SIGN_IN.emailMeACode}
             </SubmitButton>
             <p class={styles.links}>
               <button
@@ -129,7 +130,7 @@ export default function EmailCodeLogin(props: {
                   props.onBack()
                 }}
               >
-                Back to sign in
+                {SIGN_IN.backToSignIn}
               </button>
             </p>
           </form>
@@ -137,15 +138,16 @@ export default function EmailCodeLogin(props: {
       }
     >
       <p class={styles.lead}>
-        If <strong>{request.values.email.trim()}</strong> has an account, a 6-digit code is on its
-        way. Enter it below. It expires in 10 minutes.
+        {withSlots(SIGN_IN.emailCodeSent(slots('email')), {
+          email: () => <strong>{request.values.email.trim()}</strong>,
+        })}
       </p>
       <FormNotice form={code} testId="emailcode-error" />
       <form {...code.attrs}>
         <Field
           form={code}
           name="code"
-          label="Code from the email"
+          label={SIGN_IN.codeFromEmail}
           class={styles.field}
           labelClass={styles.label}
         >
@@ -170,24 +172,27 @@ export default function EmailCodeLogin(props: {
         <SubmitButton
           data-test-id="emailcode-verify"
           busy={code.submitting()}
-          busyLabel="Checking…"
+          busyLabel={SIGN_IN.checking}
           class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
         >
-          Sign in
+          {SIGN_IN.signIn}
         </SubmitButton>
         <p class={styles.links}>
-          Nothing arrived?{' '}
-          <button
-            type="button"
-            data-test-id="emailcode-resend"
-            class={styles.link}
-            onClick={() => {
-              request.reset({ ...request.values })
-              setStep('request')
-            }}
-          >
-            Send another
-          </button>
+          {withSlots(SIGN_IN.nothingArrived(slots('again')), {
+            again: () => (
+              <button
+                type="button"
+                data-test-id="emailcode-resend"
+                class={styles.link}
+                onClick={() => {
+                  request.reset({ ...request.values })
+                  setStep('request')
+                }}
+              >
+                {SIGN_IN.sendAnother}
+              </button>
+            ),
+          })}
         </p>
         <p class={styles.links}>
           <button
@@ -198,7 +203,7 @@ export default function EmailCodeLogin(props: {
               props.onBack()
             }}
           >
-            Back to sign in
+            {SIGN_IN.backToSignIn}
           </button>
         </p>
       </form>

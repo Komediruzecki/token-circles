@@ -8,12 +8,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLEARED_KINDS, readClearedKinds } from '../../../../shared/accessCleared'
 import {
-  accessClearedNotice,
-  CLEARED_NAMES,
   consumeAccessClearedRedirect,
   markAccessCleared,
   takeAccessCleared,
 } from '../accessCleared'
+import { CLEARED } from '../accessCleared.messages'
+import { accessClearedNotice } from '../accessClearedNotice'
 import type { ClearedBy, ClearedKind } from '../accessCleared'
 
 beforeEach(() => {
@@ -200,9 +200,8 @@ describe('the words', () => {
         // What went is named after the step that removed it.
         const went = happened.slice(happened.indexOf(', so ') + ', so '.length)
         for (const kind of CLEARED_KINDS) {
-          expect(went.includes(CLEARED_NAMES[kind]), `${kind} in "${words}"`).toBe(
-            named.includes(kind)
-          )
+          const name = kind === 'two-factor' ? 'two-factor authentication' : CLEARED.names(kind)
+          expect(went.includes(name), `${kind} in "${words}"`).toBe(named.includes(kind))
         }
         // Forgot password is the next step only when the password went, and only signed in.
         expect(next.includes('Forgot password'), words!).toBe(named.includes('password'))
