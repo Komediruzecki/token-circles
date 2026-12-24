@@ -46,7 +46,8 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
-import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { createdRow } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { api, apiPost, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
 import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
@@ -811,7 +812,7 @@ export default function PeoplePage() {
       () => api.getCategories(),
       (c) => c.name === name && c.type === type && Boolean(c.holds_loans)
     )
-    if (created === null) throw new ApiError(0, savedButNotShown(`The category "${name}"`))
+    if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.category({ name }))
     return created.id
   }
 

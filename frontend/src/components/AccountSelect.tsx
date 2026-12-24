@@ -7,7 +7,8 @@
  * survives balance recomputes).
  */
 import { createSignal, For, Show } from 'solid-js'
-import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
+import { createdRow } from '../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
 import { apiGet, apiPost, getLocalCurrency, toast } from '../core/api'
 import { readAmount } from '../core/typedNumber'
 import styles from './AccountSelect.module.css'
@@ -91,7 +92,7 @@ export function AccountSelect(props: AccountSelectProps) {
         () => apiGet<Array<{ id: number; name: string }>>('/api/accounts'),
         (a) => a.name === trimmed
       )
-      if (created === null) toast(savedButNotShown(`The account "${trimmed}"`), 'warning')
+      if (created === null) toast(SAVED_NOT_SHOWN.account({ name: trimmed }), 'warning')
       else {
         toast(`Account "${trimmed}" created`, 'success')
         await props.onCreated?.({ id: created.id, name: trimmed })

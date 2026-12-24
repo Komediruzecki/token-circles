@@ -53,7 +53,8 @@ import PeriodOrbit from '../../components/PeriodOrbit'
 import ReconciliationModal from '../../components/ReconciliationModal'
 import { showReadOnlyNotice, Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
-import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { createdRow } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { api, apiPut, errorStatus, formatCurrency, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../../core/apiProfileScope'
@@ -563,7 +564,8 @@ export default function TransactionsRedesign() {
               async () => (await api.getPeople()).people,
               (p) => personNameKey(p.name) === personNameKey(typedName)
             )
-            if (createdPerson === null) throw new ApiError(0, savedButNotShown(`"${typedName}"`))
+            if (createdPerson === null)
+              throw new ApiError(0, SAVED_NOT_SHOWN.person({ name: typedName }))
             body.person_id = createdPerson.id
             setPeople((prev) =>
               prev.some((p) => p.id === createdPerson.id)
@@ -2316,7 +2318,7 @@ export default function TransactionsRedesign() {
         (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
       )
       if (created === null) {
-        toast(savedButNotShown(`The tag "${name}"`), 'warning')
+        toast(SAVED_NOT_SHOWN.tag({ name }), 'warning')
         bumpTagsVersion()
         return null
       }
@@ -2365,7 +2367,7 @@ export default function TransactionsRedesign() {
         (a) => a.name === 'Cash' && a.type === 'cash'
       )
       if (acc === null) {
-        txForm.mark('account_id', savedButNotShown('The Cash account'))
+        txForm.mark('account_id', SAVED_NOT_SHOWN.cashAccount)
         return
       }
       accountToPreselect = false

@@ -1,7 +1,8 @@
 /**
  * What a caller does when a create it needs the answer of was saved but its answer was lost
- * (core/apiError.ts `isAnswerLost`): find the row again, or say what is not known. Never act on an
- * id that is not there (round 3 of #894, R3-2).
+ * (core/apiError.ts `isAnswerLost`): find the row again, or say what is not known
+ * (SAVED_NOT_SHOWN, afterLostAnswer.messages.ts). Never act on an id that is not there (round 3 of
+ * #894, R3-2).
  *
  * Outside the entry chunk: the screens that create things import it.
  */
@@ -25,9 +26,4 @@ export async function createdRow<A extends { id: number }, R extends { id: numbe
     if (matches(row) && (newest === null || row.id > newest.id)) newest = row
   }
   return newest
-}
-
-/** What a screen says when `thing` was saved but can't be shown: the answer and the list failed. */
-export function savedButNotShown(thing: string): string {
-  return `${thing} was saved, but Token Circles didn't send it back, so this screen can't show it yet. Reload to see it.`
 }

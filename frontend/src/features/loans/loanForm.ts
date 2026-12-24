@@ -25,7 +25,8 @@ import { addCalendarMonths, MAX_TERM_MONTHS } from '../../../../shared/loanSched
 import { checkLoanCreate, checkLoanEdit } from '../../../../shared/loanSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
-import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { createdRow } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { apiGet, apiPost, apiPut, listRows, showToast } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import {
@@ -356,7 +357,7 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             ),
           (loan) => loan.name === name
         )
-        if (created === null) throw new ApiError(0, savedButNotShown(`The loan "${name}"`))
+        if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.loan({ name }))
         await options.onCreated({ id: created.id, name })
         return
       }
