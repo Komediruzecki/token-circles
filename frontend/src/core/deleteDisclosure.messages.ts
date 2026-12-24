@@ -1,11 +1,12 @@
 /** What each delete does to the record of where its rows came from (deleteDisclosure.ts says how). */
-import { defineCopy, plural } from '../../../shared/i18n/copy'
+import { defineCopy, plural, select } from '../../../shared/i18n/copy'
 
 const EN = {
   // Deleting transactions: ones typed in the app, imported ones, and some of each.
-  typed: plural({
+  // It says no number, so it is no plural: Croatian has one form for 1, 21 and 31.
+  typed: select({
     one: 'It was typed in the app, so nothing about it is kept.',
-    other: 'They were typed in the app, so nothing about them is kept.',
+    more: 'They were typed in the app, so nothing about them is kept.',
   }),
   imported: plural({
     one: 'The next import skips this row. To let it import again, use Import again under {list}, on the Import page.',

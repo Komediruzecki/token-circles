@@ -10,6 +10,7 @@ const EN = {
   viewOnlyForThis: 'View only for this profile',
   viewOnly:
     'The owner shares this profile with you as View only, so you can see everything and change nothing.',
+  importAdds: 'An import adds records, so it needs a profile you can change.',
   switchTo: 'Switch to {name}',
   totalsAreOn: 'Its totals and charts are on the Dashboard and in Analytics.',
   openDashboard: 'Open the Dashboard',

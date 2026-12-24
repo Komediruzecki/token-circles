@@ -511,12 +511,6 @@ export function readDeletedSourcesPage(
 }
 
 /**
- * The name of the Import page's list of deleted rows (frontend/src/features/import/DeletedRows.tsx),
- * where Import again lets a row back in. Every message that points to it uses this name.
- */
-export const DELETED_ROWS_LIST = 'Deleted rows your imports skip';
-
-/**
  * A deleted row's source as the list shows it, the same in both runtimes. Only columns a
  * tombstone keeps (TOMBSTONE_CLEARED): the other party the row named is cleared when the row is
  * deleted, so the list no longer carries it.
