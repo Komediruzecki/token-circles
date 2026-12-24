@@ -110,7 +110,9 @@ In the way:
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
    - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
    - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
-     (`shared/householdAccess.ts`).
+     (`shared/householdAccess.ts`), and `SubscriptionScan.tsx` and `loanPaymentBinding.ts` two more
+     (`shared/billPayments.ts`). `DashboardCard.tsx` knows "no reason of its own" by the sentence that
+     says so.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
