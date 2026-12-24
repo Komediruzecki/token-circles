@@ -2341,6 +2341,12 @@ at a time, and the next import filing by Always.
 - `transactions.spec.ts` waits for the longer list before it scrolls to the end: a scroll made on the
   month's own rows was undone when the new list came in.
 
+### The household reads' test no longer runs out on a day
+
+- `worker/test/household-reads.test.ts` set the app's date to 22 December 2026 and let the member join
+  by an invite, good for 48 hours. SQLite's `datetime('now')` stays the real clock, so from 12:00 UTC on
+  24 December the invite had ended and all five tests failed with 410. The member is now added directly.
+
 ## [6.0.3] — 2026-12-24
 
 No migration, and the local database stays at version 25. The Worker changes in two places: the restore's
