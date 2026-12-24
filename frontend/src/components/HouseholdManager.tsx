@@ -178,8 +178,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [date, setDate] = createSignal(localToday())
   const [role, setRole] = createSignal<CrossProfileTransferRole>('borrowed')
   const [description, setDescription] = createSignal('')
-  const [amountError, setAmountError] = createSignal<string | null>(null)
-  const [transferError, setTransferError] = createSignal<string | null>(null)
+  const [noAmount, setNoAmount] = createSignal(false)
+  /** Why the transfer was not recorded, read where it is drawn. */
+  const [transferError, setTransferError] = createSignal<(() => string) | null>(null)
 
   const householdReads = inTurn()
   const inviteReads = inTurn()
@@ -357,7 +358,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     setDate(localToday())
     setRole('borrowed')
     setDescription('')
-    setAmountError(null)
+    setNoAmount(false)
     setTransferError(null)
     setShowTransferModal(true)
   }
@@ -570,11 +571,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleSubmitTransfer = async (e: Event) => {
     e.preventDefault()
-    setAmountError(null)
+    setNoAmount(false)
     setTransferError(null)
     const numericAmount = readAmount(amount()) ?? Number.NaN
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setAmountError(SHARING.amountNeeded)
+      setNoAmount(true)
       return
     }
     setBusy(true)
@@ -596,7 +597,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        setTransferError(data.error || SHARING.transferNotRecorded)
+        setTransferError(() => () => data.error || SHARING.transferNotRecorded)
         return
       }
       setShowTransferModal(false)
@@ -606,7 +607,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     } catch (error) {
       // No answer: it may have gone through (core/apiFetch.ts), so the form says to check, and the
       // balances are read again before anything is sent twice.
-      setTransferError(plainMessage(error, SHARING.transferNotRecorded))
+      setTransferError(() => () => plainMessage(error, SHARING.transferNotRecorded))
       void loadBalances()
     } finally {
       setBusy(false)
@@ -1251,7 +1252,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <form class={styles.formGrid} novalidate onSubmit={(e) => void handleSubmitTransfer(e)}>
               <Show when={transferError()}>
                 <div class={styles.inlineError} role="alert" data-test-id="cross-transfer-error">
-                  {transferError()}
+                  {transferError()?.()}
                 </div>
               </Show>
               <div class={styles.fieldRow}>
@@ -1357,21 +1358,21 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                     autocomplete="off"
                     class={styles.input}
                     value={amount()}
-                    aria-invalid={amountError() ? 'true' : undefined}
+                    aria-invalid={noAmount() ? 'true' : undefined}
                     onInput={(e) => {
                       setAmount(e.currentTarget.value)
-                      if (amountError()) setAmountError(null)
+                      setNoAmount(false)
                     }}
                     required
                     data-test-id="cross-transfer-amount"
                   />
-                  <Show when={amountError()}>
+                  <Show when={noAmount()}>
                     <span
                       class={styles.fieldError}
                       role="alert"
                       data-test-id="cross-transfer-amount-error"
                     >
-                      {amountError()}
+                      {SHARING.amountNeeded}
                     </span>
                   </Show>
                 </label>
