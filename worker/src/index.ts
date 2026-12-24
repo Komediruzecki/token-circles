@@ -313,17 +313,19 @@ export default {
     }
     // The daily job, 08:00 UTC, and nothing hourly: the sweeps and the sheet syncs.
     if (event.cron !== DAILY_CRON) return;
-    ctx.waitUntil(
-      Promise.all([
-        sweepRateLimits(env),
-        sweepExpiredSessions(env),
-        sweepAuthLogs(env),
-        sweepExpiredHouseholdInvites(env),
-        sweepOnceKeys(env),
-        sweepAbandonedRestores(env),
-        runScheduledSheetSyncs(event.cron, env),
-      ])
-    );
+    // Each is waited for on its own. In one Promise.all the first to fail settled the whole, and the
+    // Worker could be stopped with the others, a sheet's sync among them, halfway.
+    for (const job of [
+      sweepRateLimits(env),
+      sweepExpiredSessions(env),
+      sweepAuthLogs(env),
+      sweepExpiredHouseholdInvites(env),
+      sweepOnceKeys(env),
+      sweepAbandonedRestores(env),
+      runScheduledSheetSyncs(event.cron, env),
+    ]) {
+      ctx.waitUntil(job);
+    }
   },
   // Cloudflare Email Routing → email-in (Ask 3). Configured via EMAIL_INGEST_* (see import-email.ts);
   // a no-op reject when unset. Awaited directly so setReject lands before the runtime finalizes.

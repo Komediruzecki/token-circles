@@ -174,6 +174,52 @@ describe('the confirm dialog', () => {
     }
   })
 
+  // On a phone the dialog comes up over what was tapped, so a double tap reached the red button too.
+  it('does not take the second tap of a double tap for a yes, when it is red', async () => {
+    vi.useFakeTimers()
+    /** A tap or a mouse click. A keyboard's has `detail` 0, as an element's own click() does. */
+    const tap = (el: HTMLElement) =>
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    const accept = () => host.querySelector<HTMLButtonElement>('[data-test-id="confirm-accept"]')!
+    try {
+      const first = showConfirm('Delete it?', { danger: true })
+      shown()
+      expect(accept().getAttribute('aria-disabled')).toBe('true')
+      await vi.advanceTimersByTimeAsync(300)
+      tap(accept())
+      expect(confirmRequests()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(50)
+      expect(accept().hasAttribute('aria-disabled')).toBe(false)
+      tap(accept())
+      await expect(first).resolves.toBe(true)
+
+      // One that is asked right after another waits for itself.
+      const second = showConfirm('And its entries?', { danger: true })
+      const third = showConfirm('Rename it?')
+      tap(accept())
+      expect(confirmRequests()).toHaveLength(2)
+      accept().click()
+      await expect(second).resolves.toBe(true)
+      tap(accept())
+      await expect(third).resolves.toBe(true)
+
+      // "Try again" is the same question still: it takes a tap at once.
+      const work = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new Error('no answer'))
+      work.mockResolvedValue(undefined)
+      const fourth = showConfirm('Delete them all?', { danger: true, onConfirm: work })
+      await vi.advanceTimersByTimeAsync(350)
+      tap(accept())
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.querySelector('[data-test-id="confirm-error"]')).not.toBeNull()
+      expect(accept().hasAttribute('aria-disabled')).toBe(false)
+      tap(accept())
+      await expect(fourth).resolves.toBe(true)
+      expect(work).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('makes its buttons 44px tall on a phone', () => {
     const css = readFileSync(resolve(__dirname, '../ConfirmDialog.module.css'), 'utf8').replace(
       /\/\*[\s\S]*?\*\//g,
