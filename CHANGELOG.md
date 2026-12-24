@@ -51,6 +51,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Bills asks fewer wrong questions.** It no longer offers a loan's payments as a new regular payment, or a transport pass as your Xbox Game Pass payment.
 - **Rent vs. Buy keeps each profile's own figures.** What you typed in one profile used to open in every other.
 - **Setting up again never adds a statement twice.** When its rows are in another account already, setup asks. A bank's line for a payment you added can join it there, as it does on Import.
+- **A linked loan payment counts as linked.** Linking payments to a loan could say that some weren't linked, though they were.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
