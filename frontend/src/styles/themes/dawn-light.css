@@ -68,6 +68,11 @@
   --border: #dde4f5;
   --border-color: #dde4f5;
 
+  /* A form field's outline: a text box, a menu, a date box. It says where to type, which the
+     hairline above (1.27:1) hardly did, so it meets the 3:1 a control's edge needs (WCAG 1.4.11):
+     3.40:1 on --card-bg, 3.23:1 on --bg and 3.03:1 on --bg-secondary (fieldEdges.test.ts). */
+  --border-field: #808ba8;
+
   /* Floating surfaces: menus, dropdowns, popovers, tooltips, toasts. Each opens over a ground
      painted like itself, so its edge is what says where it ends: UI-28 asks 2:1 in a light theme.
      This edge is 2.35:1 on --card-bg, 2.24:1 on --bg and 2.10:1 on --bg-secondary. */

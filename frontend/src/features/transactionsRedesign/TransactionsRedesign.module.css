@@ -48,7 +48,7 @@
   height: 36px;
   width: 232px;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--card-bg);
   color: var(--text-secondary);
@@ -1887,7 +1887,7 @@
   box-sizing: border-box;
   min-height: 38px;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));

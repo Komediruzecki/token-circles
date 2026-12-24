@@ -403,6 +403,13 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Under the cards**, the pairs of `JoinPairs`, each with Same payment and Two payments, and a line for the rows that will wait at a balance check. Back on the step after the import, a line says which rows wait.
 - **"2 new transactions" on a card is the import's own count** once it is in, the one the button shows: a row that joins or waits adds none. `newCount` and `alreadyHere`, which nothing had read since the button took the Import page's label, are gone with their test.
 
+### A form field's outline can be seen (`--border-field`)
+
+- **What it was.** Fields drew their outline in `--border`, the hairline between cards: 1.27:1 against a white card and 1.32:1 against a dark one. A field's fill is close to the card's as well, so little said where to type. WCAG 1.4.11 asks 3:1 of what makes a control recognisable.
+- **A token of its own.** Each theme has `--border-field`: `#808ba8` in Dawn Light, `#5e6984` in Orbit Dark, `#5e656d` in Instrument Deck, and one for each look of the public cards (`features/whereItWent/WhereItWent.module.css`). It is at least 3:1 on every ground a field stands on. 73 rules in 44 stylesheets moved to it: text boxes, menus, date and time boxes, note areas, and the boxes drawn around a field with an icon or a currency in it.
+- **The hairline stays** on cards, dividers, buttons, chips, period steppers and switches. A page full of dark outlines would say nothing again.
+- **Test:** `src/__tests__/fieldEdges.test.ts` walks every input, select, textarea and `NumberField` in the app, finds the rule that draws its outline and expects the token, and works out each theme's contrast on five grounds. On the styles before, eight of its ten tests fail.
+
 ### Bank Imports is second on Import
 
 - The method tabs run Google Sheets, Bank Imports, File Upload, Paste CSV (`ImportDataEntry.tsx`): the two sources people come back to every month first. At 390 px Bank Imports was the one cut off by the strip's edge; it is in full view now. Ids, addresses and the tab the page opens on are as they were.

@@ -169,7 +169,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   padding: 0 8px;
   min-height: 44px;
@@ -206,7 +206,7 @@
   box-sizing: border-box;
   min-height: 44px;
   padding: 6px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);
@@ -577,7 +577,6 @@
   .price-wrap {
     min-height: 46px;
     padding-block: 0;
-    border-color: color-mix(in oklab, var(--text-secondary) 55%, var(--border));
   }
 
   .price {
@@ -593,7 +592,6 @@
   .freq {
     min-height: 44px;
     font-size: 16px;
-    border-color: color-mix(in oklab, var(--text-secondary) 55%, var(--border));
   }
 }
 
