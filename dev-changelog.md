@@ -724,25 +724,6 @@ autocomplete="off"`, read by the reader. `required` stays; the minimum above zer
   re-exported where they stood; `moneyAccounts` moved to `core/moneyAccounts.ts`.
 - The rail holds 23 pages and the full tour 59 steps.
 
-### A dialog opened from another one lies over it (`utils/dialogFocus.ts`)
-
-- **What was wrong.** Every overlay has a fixed z-index in its page's stylesheet: the loan dialogs 1000, the
-  subscription scan 2000, the setup 3000. "This is a loan payment" in the scan opened the loans' picker and form
-  under the scan, so nothing seemed to happen until the scan was shut. In the setup's Subscriptions step they lay
-  under the setup. 6.0.x has it too.
-- **The rule.** The dialog that opens last is drawn last. `dialogFocus` and `dialogFocusWhile` already keep the open
-  dialogs in the order they opened, for Escape and Tab; `drawOnTop` now also looks at the overlay each one is drawn
-  on (`overlayOf`: the outermost fixed box with a z-index). An overlay that would come in under one opened before it,
-  or under a modal the file does not know (the setup), takes the layer over it as an inline z-index, and gives it
-  back when it shuts. On the same layer the later one in the page is on top, as the browser draws them. The layers
-  from 10000 up (questions, the update notice, tours, messages) are left alone. No page's stylesheet changed.
-- **A dialog with a part still loading.** A `<Show>` whose content holds a lazy component is made at once and put on
-  the page when that part is in. Focus was asked for once, in a microtask, so on the first visit it stayed on the
-  button behind the dialog. `oncePlaced` waits for the dialog to be on the page, frame by frame, until it shuts.
-- **Tests.** `dialogFocus.test.tsx` (the layers: under, over, equal, in place, unknown modals, the app's own layers,
-  given back; and the late part), `dialog-on-top.spec.ts` (scan, picker, new loan and back, on a phone and a
-  desktop: a press goes to what is on top) and `onboarding.spec.ts` (the loan form over the setup).
-
 ### Net worth on Accounts, in Add account and on a loan's form (part 3)
 
 - **Accounts**, for someone with a property or a counted loan, once `/api/dashboard/net-worth?parts=1`
@@ -1153,48 +1134,6 @@ shown.
   building the three profiles for each of the 1,104 days until the end of 2029: 216 had the row, none
   has now.
 
-### A backup restores into the account on a deployed site
-
-- **What went wrong.** `core/storage/storageFactory.ts` kept a second client for the account: 41
-  plain `fetch('/api/…')` calls, of which the app used the backup's export and its restore. A
-  relative path asks the page's own address. On a deployed site the API has an address of its own
-  (`VITE_API_URL`) and the page's answers 404, so Restore backup while signed in ended in "That
-  isn't there anymore. It may have been deleted." and Storage's Migrate & Switch failed both ways,
-  on prod since its build got `VITE_API_URL` (14 Jul 2026, #321). No request reached the Worker, so
-  no data was changed. Local-first restores were never affected.
-- **Now** `core/storage/accountBackup.ts` has the two requests and sends them through `apiFetch`,
-  like the rest of the app: the API's address, the time zone, "still saving" after 30 seconds, and
-  after 10 minutes the words that it may still go through. A restore had no such limit before. The
-  other 39 calls are gone, and `getStorageAdapter()` answers a `BackupAdapter`: export and import.
-- **Why no test saw it.** They serve the app and the API on one address (Vite's proxy), and the one
-  browser test of a restore while signed in called the API itself.
-  `src/__tests__/apiAddress.test.ts` refuses a plain `fetch` of an `/api` path in `src/`.
-  `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
-  backup restored, and the data moved to this browser and back.
-
-### Moving data between the browser and the account asks before it replaces
-
-- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/moveData.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
-- **Fix** (`features/settings/settingsState.tsx`, `applyStorageMode`): with the switch for taking the data along on, a dialog asks first, "Replace everything in your account?" or "Replace everything in this browser?", and says what is deleted, before anything is read, sent or switched. Cancel leaves the storage mode, the account and the browser as they were. Restore backup asked already.
-- **Test:** `tests/restore-in-account.spec.ts`. No, in both directions, sends no request and keeps an entry another device added to the account meanwhile. Yes replaces it.
-
-### A restore or a move that breaks off leaves the data whole
-
-- **The restore's last step, when its answer is lost.** `restoreBackup` stages the copy under profiles nobody owns and swaps it in with one D1 batch, which deletes the old profiles and gives the staged ones to the person. D1 can finish a batch and lose the connection before it answers. Any error made the restore clean up what it had staged, by id, and after a swap those ids were the account: nothing was left of the old data or the new. Now (`worker/src/backup.ts`):
-  - `clearStaged` (was `cleanupProfiles`) deletes only profiles that are still nobody's, their rows with them, in one batch, and answers how many are left. Staged receipt files go only when none are.
-  - `stillStaged` opens the swap: the batch fails whole unless every staged profile is still there and still nobody's. A swap that D1 runs after the cleanup would otherwise delete the old profiles and hand over nothing.
-  - `swapIn` looks a failed swap up. Nothing left: it never ran, and the error comes out as before. Something left: it ran, and the restore answers as usual, with the shared profiles read from their rows. Database out of reach: it looks again after a quarter of a second and after one second, then a 503 that says it may have gone through, and nothing is deleted.
-- **A Worker stopped halfway** left its staged copy in D1 for good, out of everyone's reach and of an account deletion. The names now carry the time (`__restore_<ms>_<uuid>_<n>`), and the daily job removes what is older than twelve hours, files included (`sweepAbandonedRestores`). Files go before the profiles that name them, so what could not be deleted is tried again the next day, and a sweep that fails never stops the sheet syncs that share its job.
-- **A move switched first and copied after.** A page closed in between, as a phone closes a tab, opened next on the other side with nothing moved and nothing said. `migrateData` (now in `core/storage/moveData.ts`) now copies first and switches when the copy is whole. `apiFetch` takes the side to ask as a third argument, so the account can be read or restored while the app still runs on the browser.
-- **What is saved while it is copied goes along.** The app could be used until the account had answered, and so can its other tabs and other devices. An entry made then stayed on the side the app left, and the next move back deleted it. The question now holds the page (`ConfirmOptions.holds`: no way out while the work runs, and `pageHeld()` keeps Ctrl/Cmd+K shut), and `migrateData` reads the side in use once more after the copy. If anything was saved it waits two seconds and copies once more; if the side changed again, the app stays where it is and says why. Two copies leave the person one of the account's three restores an hour to try again with. Badges counted and tours shown are not a difference (`whatWasSaved`), since the app stores them by itself in its first seconds, and neither is the order of the settings, which changes when one is stored again as it was. A profile that came back private with either copy is named. An example household of 3,187 entries goes in one copy each way, in about 3 seconds.
-- **The move opens no profile before it switches** (`importData(data, null)`). A restore opens a profile by its new id, and until the switch those ids are the other side's.
-- **Restore backup holds the page too**, and says what went wrong in the question, with Try again. When nobody can tell whether the account took the backup, closing the question starts the page again on what the account holds: every profile may have a new id.
-- **The side in use, picked again.** Choosing the other side and then this one kept the box and its switch, and Migrate & Switch then said it had switched, with nothing moved. The box goes now, and `migrateData` answers that nothing was moved.
-- **What an answer means** (`accountBackup.ts`, `restoreFailure.ts`). The Worker always answers in JSON, so a page with a 2xx or a 5xx comes from what stands before it and says nothing about the restore: it may have gone through. A 2xx whose body is cut on the way is a restore that is done. A browser with no room left is named as that, with what to do.
-- **Words.** "Nothing was moved." is said only when that is certain. Otherwise the app says that the account may have the copy already, that something was saved meanwhile and the copy lacks it, or that an earlier copy may be there. A restore the Worker refused says "Nothing was replaced." before the reason, unless an earlier try may have gone through, which it says then; and the question no longer promises it beforehand, since an answer that never came leaves it open. What came back private or without its file after a move is named after the reload, as after a restore. After a move into the browser the date of the last backup is forgotten, since it spoke of what was there before.
-- **Sharing** survives a stay in the browser: `importData` keeps who the account shares a profile with (`shared_in_account`, read by nothing in local-first) and the next backup carries it. The profile came back private before, and its household lost it. For the file of a browser (`storage_mode: 'serverless'`) the account has the last word: a profile stays shared only while the account's own profile of that name still is, with the same household and as far as it is now, checked inside the swap. One made private meanwhile stays private, and a profile that only ever lived in the browser is not shown to a household because the account shares one of the same name. The notice after a restore gives no reason any more, since there are several.
-- **Tests:** `worker/test/restore-keeps-account.test.ts` (a lost answer, a refused swap, a database out of reach, a late swap, the sweep), `backup-sharing-and-state.test.ts`, `storageFactory.migration.test.ts`, `accountBackup.test.ts`, `settingsMove.test.tsx`, `settingsRestoreBackup.test.tsx`, `confirmStore.test.ts`, and `tests/restore-in-account.spec.ts` with a tab closed halfway in both directions, an entry saved in another tab during the copy, a restore whose answer is lost, and a profile made private during a stay in the browser.
-
 ### The browser tests run as the live sites do: the app on one address, the API on another
 
 - **Why.** Every test served both on one address, so a request the app sent to its own page reached
@@ -1343,7 +1282,7 @@ shown.
   backup. A one-kind export (CSV or JSON of transactions, accounts and so on) writes nothing: it cannot restore the
   data. Erase everything forgets it. Kept out of IndexedDB so the next backup cannot carry the
   previous one's date.
-- **`utils/saveFile.ts`, every download.** The file's object URL is revoked a minute after the click, not at once.
+- **After a move into the browser the date of the last backup is forgotten**, since it spoke of what was there before.
   The download starts after the click returns, and Safari has lost downloads whose URL was already gone (FileSaver.js
   waits 40 s); the iPhone's steps depend on the backup's file. Used by the full backup, the one-kind exports, the
   two-factor recovery codes (`TwofaSettings`, a file nobody can make again), the PDF reports (`Reports`), a loan's
@@ -1617,16 +1556,6 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 
 ### A token, a device and a crash report say the truth about a deleted profile
 
-- **An API token whose default profile was gone acted on the first profile**, writes included. `resolveProfile`
-  (`worker/src/mcp/rpc.ts`) fell through to `ensureProfile` when the default named no profile of the user's. It answers
-  409 now, with the profiles there are ("This token's default profile was deleted. Pass profileId: 3 (Home), 5 (Work).").
-  `whoami` still answers (`needsProfile: false` in the registry), with `activeProfileId: null`. A token made with no
-  default acts on the first profile, as before.
-- **A restore gives every profile a new id**, so it orphaned every token's default. The cutover (`worker/src/backup.ts`)
-  moves a default to the restored profile of the same name, in the same batch as the rest: one of exactly that name
-  before one that differs only in case, and each restored profile for one token's profile at most (`replacedProfiles`).
-  An old account can hold "Home" and "home", and a token on the second was moved to the first. A token whose profile the
-  file lacks keeps the old id, which names nothing, and is refused until its calls name a profile.
 - The token list says "Its profile was deleted" where it said "Profile 7".
 - **Deleting a profile clears what the device remembered of it** in both modes: `forgetProfileLocalKeys` ran only on a
   reset of the example data. The quick lists kept for an offline start go too (`dropQuickListsOfProfile`). Entries still
@@ -1800,6 +1729,8 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 - **Spending by day's "i"** stands after the title like every other (`titleInfo` on DashboardCard).
 
 ### A backup taken after a restore holds today's settings, and a restore opens the profile that was open
+
+The settings part went out with 6.0.3. A restore that opens the profile that was open is new here.
 
 - **What was wrong.** The cloud keeps a currency, the mail choices and whether setup is done for each profile, and a
   browser one value for all its profiles. A restore of a cloud backup in a browser parks the file's rows
@@ -2368,6 +2299,95 @@ at a time, and the next import filing by Always.
 - `virtualWindow.test.ts` has both, and the case where the list starts below the screen's top.
 - `transactions.spec.ts` waits for the longer list before it scrolls to the end: a scroll made on the
   month's own rows was undone when the new list came in.
+
+## [6.0.3] — 2026-12-24
+
+No migration, and the local database stays at version 25. The Worker changes in two places: the restore's
+last step and the profile an API token acts on.
+
+### A backup restores into the account on a deployed site
+
+- **What went wrong.** `core/storage/storageFactory.ts` kept a second client for the account: 41
+  plain `fetch('/api/…')` calls, of which the app used the backup's export and its restore. A
+  relative path asks the page's own address. On a deployed site the API has an address of its own
+  (`VITE_API_URL`) and the page's answers 404, so Restore backup while signed in ended in "That
+  isn't there anymore. It may have been deleted." and Storage's Migrate & Switch failed both ways,
+  on prod since its build got `VITE_API_URL` (14 Jul 2026, #321). No request reached the Worker, so
+  no data was changed. Local-first restores were never affected.
+- **Now** `core/storage/accountBackup.ts` has the two requests and sends them through `apiFetch`,
+  like the rest of the app: the API's address, the time zone, "still saving" after 30 seconds, and
+  after 10 minutes the words that it may still go through. A restore had no such limit before. The
+  other 39 calls are gone, and `getStorageAdapter()` answers a `BackupAdapter`: export and import.
+- **Why no test saw it.** They serve the app and the API on one address (Vite's proxy), and the one
+  browser test of a restore while signed in called the API itself.
+  `src/__tests__/apiAddress.test.ts` refuses a plain `fetch` of an `/api` path in `src/`.
+  `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
+  backup restored, and the data moved to this browser and back.
+
+### Moving data between the browser and the account asks before it replaces
+
+- **Why it matters:** Migrate & Switch (Settings, Data, Storage) takes the data along by a restore at the other end (`migrateData` in `core/storage/moveData.ts`): every profile there is deleted and the moved ones take their place. Nothing on the screen said so. On a deployed site the account's side answered 404 until the fix above, so the button changed nothing there. With it, one press replaces a whole account with what a browser holds, the example households of a browser that has never been used included.
+- **Fix** (`features/settings/settingsState.tsx`, `applyStorageMode`): with the switch for taking the data along on, a dialog asks first, "Replace everything in your account?" or "Replace everything in this browser?", and says what is deleted, before anything is read, sent or switched. Cancel leaves the storage mode, the account and the browser as they were. Restore backup asked already.
+- **Test:** `tests/restore-in-account.spec.ts`. No, in both directions, sends no request and keeps an entry another device added to the account meanwhile. Yes replaces it.
+
+### A restore or a move that breaks off leaves the data whole
+
+- **The restore's last step, when its answer is lost.** `restoreBackup` stages the copy under profiles nobody owns and swaps it in with one D1 batch, which deletes the old profiles and gives the staged ones to the person. D1 can finish a batch and lose the connection before it answers. Any error made the restore clean up what it had staged, by id, and after a swap those ids were the account: nothing was left of the old data or the new. Now (`worker/src/backup.ts`):
+  - `clearStaged` (was `cleanupProfiles`) deletes only profiles that are still nobody's, their rows with them, in one batch, and answers how many are left. Staged receipt files go only when none are.
+  - `stillStaged` opens the swap: the batch fails whole unless every staged profile is still there and still nobody's. A swap that D1 runs after the cleanup would otherwise delete the old profiles and hand over nothing.
+  - `swapIn` looks a failed swap up. Nothing left: it never ran, and the error comes out as before. Something left: it ran, and the restore answers as usual, with the shared profiles read from their rows. Database out of reach: it looks again after a quarter of a second and after one second, then a 503 that says it may have gone through, and nothing is deleted.
+- **A Worker stopped halfway** left its staged copy in D1 for good, out of everyone's reach and of an account deletion. The names now carry the time (`__restore_<ms>_<uuid>_<n>`), and the daily job removes what is older than twelve hours, files included (`sweepAbandonedRestores`). Files go before the profiles that name them, so what could not be deleted is tried again the next day, and a sweep that fails never stops the sheet syncs that share its job.
+- **A move switched first and copied after.** A page closed in between, as a phone closes a tab, opened next on the other side with nothing moved and nothing said. `migrateData` (now in `core/storage/moveData.ts`) now copies first and switches when the copy is whole. `apiFetch` takes the side to ask as a third argument, so the account can be read or restored while the app still runs on the browser.
+- **What is saved while it is copied goes along.** The app could be used until the account had answered, and so can its other tabs and other devices. An entry made then stayed on the side the app left, and the next move back deleted it. The question now holds the page (`ConfirmOptions.holds`: no way out while the work runs, and `pageHeld()` keeps Ctrl/Cmd+K shut), and `migrateData` reads the side in use once more after the copy. If anything was saved it waits two seconds and copies once more; if the side changed again, the app stays where it is and says why. Two copies leave the person one of the account's three restores an hour to try again with. Badges counted and tours shown are not a difference (`whatWasSaved`), since the app stores them by itself in its first seconds, and neither is the order of the settings, which changes when one is stored again as it was. A profile that came back private with either copy is named. An example household of 3,187 entries goes in one copy each way, in about 3 seconds.
+- **The move opens no profile before it switches** (`importData(data, null)`). A restore opens a profile by its new id, and until the switch those ids are the other side's.
+- **Other tabs start again after a move** (`core/storageMovedElsewhere.ts`), once somebody is back on them. One left open kept showing the side the app had left, while its requests went to the other one, where the number of a row on the page can be another row's.
+- **Restore backup holds the page too**, and says what went wrong in the question, with Try again. When nobody can tell whether the account took the backup, closing the question starts the page again on what the account holds: every profile may have a new id.
+- **The side in use, picked again.** Choosing the other side and then this one kept the box and its switch, and Migrate & Switch then said it had switched, with nothing moved. The box goes now, and `migrateData` answers that nothing was moved.
+- **What an answer means** (`accountBackup.ts`, `restoreFailure.ts`). The Worker always answers in JSON, so a page with a 2xx or a 5xx comes from what stands before it and says nothing about the restore: it may have gone through. A 2xx whose body is cut on the way is a restore that is done. A browser with no room left is named as that, with what to do.
+- **Words.** "Nothing was moved." is said only when that is certain. Otherwise the app says that the account may have the copy already, that something was saved meanwhile and the copy lacks it, or that an earlier copy may be there. A restore the Worker refused says "Nothing was replaced." before the reason, unless an earlier try may have gone through, which it says then; and the question no longer promises it beforehand, since an answer that never came leaves it open. What came back private or without its file after a move is named after the reload, as after a restore.
+- **A backup taken after a restore holds today's settings** (`backupSettingsRows`, `core/storage/backup.ts`). A restore of an account's backup in a browser parks the settings rows of its profiles, and every later backup carried those alone. A profile made in the browser since had none, so in the account it was a euro one whatever its amounts were in, and Settings then named its accounts euro ones too. Parked rows stand until their setting is changed here, measured against what the restore gave the browser (`givenSettings`), and a profile without any takes the browser's settings. `exportAfterRestore.test.ts`. An account whose first profile never stored a currency gives the browser EUR, which is what the account counts it in (`importData`): without one, the next thing that needed a currency stored this device's own and gave it to every account (`persistBaseCurrency`), and 100 dollars in a second profile became 100 euros.
+- **Sharing** survives a stay in the browser: `importData` keeps who the account shares a profile with (`shared_in_account`, read by nothing in local-first) and the next backup carries it. The profile came back private before, and its household lost it. For the file of a browser (`storage_mode: 'serverless'`) the account has the last word: a profile stays shared only while the account's own profile of that name still is, with the same household and as far as it is now, checked inside the swap. One made private meanwhile stays private, and a profile that only ever lived in the browser is not shown to a household because the account shares one of the same name. The notice after a restore gives no reason any more, since there are several.
+- **Tests:** `worker/test/restore-keeps-account.test.ts` (a lost answer, a refused swap, a database out of reach, a late swap, the sweep), `backup-sharing-and-state.test.ts`, `storageFactory.migration.test.ts`, `accountBackup.test.ts`, `settingsMove.test.tsx`, `settingsRestoreBackup.test.tsx`, `storageMovedElsewhere.test.ts`, `confirmStore.test.ts`, and `tests/restore-in-account.spec.ts` with a tab closed halfway in both directions, an entry saved in another tab during the copy, a restore whose answer is lost, and a profile made private during a stay in the browser.
+
+### An API token keeps to its own profile
+
+- **A token whose default profile was gone acted on the first profile**, writes included. `resolveProfile`
+  (`worker/src/mcp/rpc.ts`) fell through to `ensureProfile` when the default named no profile of the user's. It answers
+  409 now, with the profiles there are ("This token's default profile was deleted. Pass profileId: 3 (Home), 5 (Work).").
+  `whoami` still answers (`needsProfile: false` in the registry), with `activeProfileId: null`. A token made with no
+  default acts on the first profile, as before.
+- **A restore gives every profile a new id**, so it orphaned every token's default. The swap (`worker/src/backup.ts`)
+  moves a default to the restored profile of the same name, in the same batch as the rest: one of exactly that name
+  before one that differs only in case, and each restored profile for one token's profile at most (`replacedProfiles`).
+  An old account can hold "Home" and "home", and a token on the second was moved to the first. A token whose profile the
+  file lacks keeps the old id, which names nothing, and is refused until its calls name a profile.
+
+### A saved file keeps its address for a minute
+
+- Every download the app makes (the backup, exports, recovery codes, PDF reports, a loan's schedule,
+  the import template, the bank rules, the app logs, a badge's picture) goes through
+  `utils/saveFile.ts`. The address was let go in the same tick as the click, while the download
+  starts after the click returns, and Safari has lost one whose address was gone. FileSaver.js waits
+  40 seconds for the same reason. `utils/__tests__/saveFile.test.ts` holds every download to it.
+
+### A dialog opened from another one lies over it (`utils/dialogFocus.ts`)
+
+- **What was wrong.** Every overlay has a fixed z-index in its page's stylesheet: the loan dialogs 1000, the
+  subscription scan 2000, the setup 3000. "This is a loan payment" in the scan opened the loans' picker and form
+  under the scan, so nothing seemed to happen until the scan was shut. In the setup's Subscriptions step they lay
+  under the setup. 6.0.0 to 6.0.2 have it.
+- **The rule.** The dialog that opens last is drawn last. `dialogFocus` and `dialogFocusWhile` already keep the open
+  dialogs in the order they opened, for Escape and Tab; `drawOnTop` now also looks at the overlay each one is drawn
+  on (`overlayOf`: the outermost fixed box with a z-index). An overlay that would come in under one opened before it,
+  or under a modal the file does not know (the setup), takes the layer over it as an inline z-index, and gives it
+  back when it shuts. On the same layer the later one in the page is on top, as the browser draws them. The layers
+  from 10000 up (questions, the update notice, tours, messages) are left alone. No page's stylesheet changed.
+- **A dialog with a part still loading.** A `<Show>` whose content holds a lazy component is made at once and put on
+  the page when that part is in. Focus was asked for once, in a microtask, so on the first visit it stayed on the
+  button behind the dialog. `oncePlaced` waits for the dialog to be on the page, frame by frame, until it shuts.
+- **Tests.** `dialogFocus.test.tsx` (the layers: under, over, equal, in place, unknown modals, the app's own layers,
+  given back; and the late part), `dialog-on-top.spec.ts` (scan, picker, new loan and back, on a phone and a
+  desktop: a press goes to what is on top) and `onboarding.spec.ts` (the loan form over the setup).
 
 ## [6.0.2] — 2026-12-23
 

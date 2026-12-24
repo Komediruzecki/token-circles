@@ -7,7 +7,7 @@ import type { BackupAdapter, ExportData, RestoreOutcome } from '../../types/stor
  * The signed-in account as the place a backup is taken from and restored to.
  *
  * Its requests go through apiFetch like the rest of the app's. They were plain `fetch('/api/…')`
- * until 6.1.0, which asks the page's own address. On a deployed site the API has an address of its
+ * until 6.0.3, which asks the page's own address. On a deployed site the API has an address of its
  * own (VITE_API_URL) and the page's answers 404 there, so a restore while signed in, and moving
  * data between this browser and the account, failed on every deployed build, while every test
  * passed: they run with both on one address. src/__tests__/apiAddress.test.ts keeps it so.
