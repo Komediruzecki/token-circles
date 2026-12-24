@@ -7,6 +7,9 @@
  * with the list inside the component, it is read each time. A number, a date or a month's name
  * written while a module loads stays as it was too.
  *
+ * A component runs once as well, and so does what makes its state (`createEntryForm`): a text it takes
+ * outside of its JSX, a memo or a function stays in the language the page was in then.
+ *
  * What it cannot see is a function of another file that reads a text and is called as this one loads,
  * nor a format reached through a table or a choice: `FORMATS.money(5)`, `big ? formatNumber : write`.
  */
@@ -87,22 +90,38 @@ const AT_ONCE =
 /** Solid's that run what they are given at once, and once. A memo runs again in another language. */
 const ONCE = ['batch', 'createRoot', 'untrack']
 
-/** The lines of a file that take a text from one of `copies`, or ask a writer, as the file loads. */
+/** What runs once and stays: a component, and what makes the state of one. */
+const RUNS_ONCE = /^(?:[A-Z][a-z]|(?:create|use)[A-Z])/
+
+/** The functions at the top of a file, by name. */
+const functionsOf = (tree: ts.SourceFile): Map<string, ts.Node> =>
+  new Map<string, ts.Node>([
+    ...tree.statements
+      .filter(ts.isFunctionDeclaration)
+      .flatMap((node) => (node.name ? [[node.name.text, node] as const] : [])),
+    ...namedAtTop(tree).filter(([, value]) => ts.isFunctionLike(value)),
+  ])
+
+/**
+ * The lines of a file that take a text from one of `copies`, or ask a writer, as the file loads. Or
+ * with `once`, as a component of it is made: what is drawn in JSX, in a memo or in a function is read
+ * again in another language, and the rest of a component's body never.
+ */
 function readOnLoad(
   file: string,
   source: string,
   copies: ReadonlySet<string>,
-  writers: ReadonlySet<string> = new Set()
+  writers: ReadonlySet<string> = new Set(),
+  once = false
 ): string[] {
   const tree = parsed(file, source)
   const found = new Set<string>()
   const texts = new Set(copiesIn(file, source))
   const writing = new Set<string>()
   const wholeFiles = new Set<string>()
-  const functions = new Map<string, ts.Node>()
+  const functions = functionsOf(tree)
 
   for (const node of tree.statements) {
-    if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node)
     if (!ts.isImportDeclaration(node)) continue
     const names = node.importClause?.namedBindings
     if (names && ts.isNamespaceImport(names)) wholeFiles.add(names.name.text)
@@ -114,8 +133,6 @@ function readOnLoad(
       }
     }
   }
-  for (const [name, value] of namedAtTop(tree))
-    if (ts.isFunctionLike(value)) functions.set(name, value)
 
   /** Whether this is one of `here`, or one of `theirs` through everything a file exports. */
   const isOneOf = (
@@ -158,6 +175,11 @@ function readOnLoad(
   const visit = (node: ts.Node): void => {
     // What is in a function runs when it is called, and a getter when it is asked.
     if (ts.isFunctionLike(node)) return
+    if (
+      once &&
+      (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))
+    )
+      return
     if (ts.isVariableDeclaration(node) && node.initializer && isTexts(node.initializer)) {
       // A second name for the texts reads none of them yet. `const { title } = ENTRIES` does.
       if (ts.isIdentifier(node.name)) texts.add(node.name.text)
@@ -183,33 +205,44 @@ function readOnLoad(
     }
     ts.forEachChild(node, visit)
   }
-  visit(tree)
+  if (!once) visit(tree)
+  else for (const [name, made] of functions) if (RUNS_ONCE.test(name)) ts.forEachChild(made, visit)
   return [...found]
 }
 
 describe('a text', () => {
-  it('is never read while its module loads', () => {
-    const files = DIRS.flatMap((dir) => sources(join(REPO, dir))).map((path) => ({
-      name: relative(REPO, path),
-      source: readFileSync(path, 'utf8'),
-    }))
-    const copies = new Set(
-      files
-        .filter(({ source }) => source.includes('defineCopy'))
-        .flatMap(({ name, source }) => copiesIn(name, source))
-    )
+  const files = DIRS.flatMap((dir) => sources(join(REPO, dir))).map((path) => ({
+    name: relative(REPO, path),
+    source: readFileSync(path, 'utf8'),
+  }))
+  const copies = new Set(
+    files
+      .filter(({ source }) => source.includes('defineCopy'))
+      .flatMap(({ name, source }) => copiesIn(name, source))
+  )
+  const writers = new Set(
+    files.filter(({ name }) => WRITERS.test(name)).flatMap(({ source }) => writersIn(source))
+  )
+  const using = files.filter(({ source }) =>
+    [...copies, ...writers].some((name) => source.includes(name))
+  )
+
+  it('has its files and its formats found', () => {
     expect(copies).toContain('APPEARANCE')
-    const writers = new Set(
-      files.filter(({ name }) => WRITERS.test(name)).flatMap(({ source }) => writersIn(source))
-    )
     expect(writers).toContain('formatMoney')
     expect(writers).toContain('monthNames')
-    const using = files.filter(({ source }) =>
-      [...copies, ...writers].some((name) => source.includes(name))
+  })
+
+  it('is never read while its module loads', () => {
+    const early = using.flatMap(({ name, source }) => readOnLoad(name, source, copies, writers))
+    expect(early).toEqual([])
+  }, 60_000)
+
+  it('is never read once by a component, or by what makes its state', () => {
+    const early = using.flatMap(({ name, source }) =>
+      readOnLoad(name, source, copies, new Set(), true)
     )
-    expect(using.flatMap(({ name, source }) => readOnLoad(name, source, copies, writers))).toEqual(
-      []
-    )
+    expect(early).toEqual([])
   }, 60_000)
 
   const FROM = "import { ENTRIES } from './entries.messages'\n"
@@ -266,6 +299,30 @@ describe('a text', () => {
     'const tab = (id) => ENTRIES[id]\nconst TABS = IDS.map(tab)',
   ])('is found in a function of the file that is called as it loads: %s', (lines) => {
     expect(readOnLoad('Entries.ts', FROM + lines, new Set(['ENTRIES']))).toHaveLength(1)
+  })
+
+  it.each([
+    'export function Entries() { const title = ENTRIES.title; return <h2>{title}</h2> }',
+    'export const Entries = () => { const [title] = createSignal(ENTRIES.title); return title() }',
+    'export function createEntryForm() { return createForm({ failure: ENTRIES.notSaved }) }',
+    'const useEntries = () => ({ title: ENTRIES.title })',
+  ])('is found read once in what runs once: %s', (line) => {
+    const page = FROM + line
+    expect(readOnLoad('Entries.tsx', page, new Set(['ENTRIES']), new Set(), true)).toHaveLength(1)
+    expect(readOnLoad('Entries.tsx', page, new Set(['ENTRIES']))).toEqual([])
+  })
+
+  it.each([
+    'export const Entries = () => <Row label={ENTRIES.label}>{ENTRIES.title}</Row>',
+    'export function Entries() { const title = () => ENTRIES.title; return <h2>{title()}</h2> }',
+    'export function createEntryForm() { return createForm({ failure: () => ENTRIES.notSaved }) }',
+    'const useEntries = () => createMemo(() => ENTRIES.title)',
+    'const entryTitle = () => ENTRIES.title',
+    'export function Entries() { const createEntry = () => toast(ENTRIES.saved); return createEntry }',
+  ])('may be read by a component again: %s', (line) => {
+    expect(readOnLoad('Entries.tsx', FROM + line, new Set(['ENTRIES']), new Set(), true)).toEqual(
+      []
+    )
   })
 
   const FORMATS = new Set(['monthNames', 'monthName', 'formatMoney', 'compareText'])
