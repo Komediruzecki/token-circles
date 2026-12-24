@@ -86,6 +86,20 @@ describe('the link', () => {
   })
 })
 
+describe('the name above the form', () => {
+  it('is the one the app has everywhere, with its mark', async () => {
+    const { default: ResetPassword } = await import('../ResetPassword')
+    dispose = render(() => <ResetPassword />, host)
+    await settle()
+
+    const name = host.querySelector('h1')
+    expect(name?.textContent).toBe('Token Circles')
+    expect(name?.parentElement?.querySelector('svg')?.getAttribute('aria-label')).toBe(
+      'Token Circles'
+    )
+  })
+})
+
 describe('a reset that cleared the account', () => {
   it('keeps what went for the sign-in screen', async () => {
     resetAnswer = { cleared: ['passkeys', 'two-factor'] }
