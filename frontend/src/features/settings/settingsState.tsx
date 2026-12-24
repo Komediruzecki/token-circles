@@ -921,8 +921,9 @@ export function createSettingsState() {
     // Whether the account may hold the backup although it did not say so.
     let mayBeDone = false
     const restored = await showConfirm(
-      'Restore this backup? Every profile and all financial data in the current storage location will be replaced. Existing data remains unchanged if validation or restore fails.',
+      'Every profile and everything in it is deleted, and what the file holds takes its place.',
       {
+        title: 'Restore this backup?',
         confirmText: 'Restore backup',
         danger: true,
         holds: true,
@@ -935,10 +936,13 @@ export function createSettingsState() {
             await reloadPage()
           } catch (error) {
             console.error('Backup restore failed:', error)
-            mayBeDone ||= mayHaveLanded(error)
+            const unsure = mayHaveLanded(error)
+            mayBeDone ||= unsure
             // The runtime's own words when it refused the file (the Worker says what is wrong with
             // it); anything else, a reason the person can act on.
-            throw new Error(restoreFailure(error, RESTORE_FAILED), { cause: error })
+            const why = restoreFailure(error, RESTORE_FAILED)
+            const certain = !unsure && why !== RESTORE_FAILED
+            throw new Error(certain ? `Nothing was replaced. ${why}` : why, { cause: error })
           } finally {
             setRestoringBackup(false)
           }

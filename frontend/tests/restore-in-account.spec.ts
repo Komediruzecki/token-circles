@@ -429,6 +429,12 @@ test.describe('the account in Settings, Data', () => {
     expect(await rowsOf(context, after[0].id)).toHaveLength(1)
     expect(await rowsOf(context, after[0].id, 'coffee')).toHaveLength(1)
     expect(await opened(page)).toBe(after[0].id)
+
+    // The other tab still shows the side the app left: it starts again once somebody is back on it.
+    const again = other.waitForEvent('load')
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await again
+    await expect(other.getByText(/coffee/i).first()).toBeVisible({ timeout: 30_000 })
   })
 
   test("a restore whose answer is lost starts again on the account's data", async ({

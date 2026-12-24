@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDB, IndexedDBAdapter } from '../idb'
-import { __setSettleMsForTest, migrateData } from '../moveData'
+import { __resetMoveForTest, migrateData } from '../moveData'
 import { getStorageMode, resetAdapter, setStorageMode } from '../storageFactory'
 import type { ExportData } from '../../../types/storage'
 
@@ -41,7 +41,7 @@ const addressOf = (input: RequestInfo | URL) =>
 beforeEach(async () => {
   localStorage.clear()
   resetAdapter()
-  __setSettleMsForTest(1)
+  __resetMoveForTest(1)
   await wipe()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
@@ -312,10 +312,17 @@ describe('something is saved on the side in use while it is copied', () => {
       sent.push((file.people ?? []).map((person) => String((person as { name?: unknown }).name)))
       opened.push(localStorage.getItem('currentProfileId'))
       if (sent.length === 1) await db.add('people', { profile_id: 1, name: 'Ada', name_key: 'ada' })
-      return Response.json({ profile_ids: [70 + sent.length] })
+      // The first copy took it from its household, so to the second one it was private already.
+      return Response.json({
+        profile_ids: [70 + sent.length],
+        profiles_made_private: sent.length === 1 ? ['Cabin'] : [],
+      })
     }) as typeof fetch
 
-    await expect(migrateData('self-hosted')).resolves.toMatchObject({ success: true })
+    await expect(migrateData('self-hosted')).resolves.toMatchObject({
+      success: true,
+      outcome: { profiles_made_private: ['Cabin'] },
+    })
     expect(sent).toEqual([[], ['Ada']])
     // The app kept its own profile open until it moved, and then the last copy's.
     expect(opened).toEqual(['1', '1'])
@@ -342,6 +349,7 @@ describe('something is saved on the side in use while it is copied', () => {
     setStorageMode('self-hosted')
     const badge = (n: number) => ({ key: 'achievements', profile_id: 11, value: `{"v":${n}}` })
     const currency = { key: 'currency', profile_id: 11, value: 'EUR' }
+    const language = { key: 'language', profile_id: 11, value: 'en' }
     let reads = 0
     globalThis.fetch = vi.fn(async () => {
       reads += 1
@@ -349,7 +357,8 @@ describe('something is saved on the side in use while it is copied', () => {
         ...saves('Ada'),
         export_date: `2026-07-23T00:00:0${reads}.000Z`,
         settings: { currency: 'EUR', achievements: `{"v":${reads}}` },
-        settingsRows: reads === 1 ? [currency] : [badge(reads), currency],
+        // Stored again as it was, a setting goes to the end of the account's list.
+        settingsRows: reads === 1 ? [currency, language] : [badge(reads), language, currency],
         userState: reads === 1 ? [] : [{ key: 'tours', value: '{}', updated_at: '' }],
       })
     }) as typeof fetch
@@ -370,7 +379,7 @@ describe('something is saved on the side in use while it is copied', () => {
     expect(reads).toBe(4)
   })
 
-  it('every time: it gives up after three copies, stays, and says how to stop it', async () => {
+  it('every time: it gives up after two copies, stays, and says how to stop it', async () => {
     setStorageMode('self-hosted')
     localStorage.setItem('currentProfileId', '11')
     let reads = 0
@@ -383,7 +392,7 @@ describe('something is saved on the side in use while it is copied', () => {
       success: false,
       error: `${BEHIND} Close Token Circles in your other tabs and on your other devices, then try again.`,
     })
-    expect(reads).toBe(6)
+    expect(reads).toBe(4)
     expect(nextOpensOn()).toBe('self-hosted')
     expect(localStorage.getItem('currentProfileId')).toBe('11')
   })
@@ -407,6 +416,13 @@ describe('something is saved on the side in use while it is copied', () => {
     })
     expect(nextOpensOn()).toBe('serverless')
     expect(localStorage.getItem('currentProfileId')).toBe('1')
+
+    // Tried again too soon: what the account held is gone all the same.
+    await expect(migrateData('self-hosted')).resolves.toEqual({
+      success: false,
+      error:
+        'The app stays here, and your account may have an earlier copy of your data. Too many restores.',
+    })
   })
 
   it('or nobody can tell: it stays, and says so', async () => {

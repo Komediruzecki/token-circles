@@ -28,9 +28,10 @@ export type MoveResult =
 
 /**
  * How often everything is copied before the move gives up on a side that keeps changing. The
- * account takes three restores an hour (worker/src/routes/exports.ts).
+ * account takes three restores an hour (worker/src/routes/exports.ts), so two leave the person one
+ * to try again with.
  */
-const COPIES = 3
+const COPIES = 2
 
 /**
  * How long it waits before it copies again. In its first seconds the app may store a setting by
@@ -38,9 +39,13 @@ const COPIES = 3
  */
 let settleMs = 2_000
 
-/** Tests only: the wait before another copy. */
-export function __setSettleMsForTest(ms: number): void {
+/** The sides this page has put a copy on, or may have, without moving there. */
+const copiedTo = new Set<StorageMode>()
+
+/** Tests only: a page that has moved nothing yet, and the wait before another copy. */
+export function __resetMoveForTest(ms: number): void {
   settleMs = ms
+  copiedTo.clear()
 }
 
 const NOT_CONFIRMED =
@@ -56,14 +61,19 @@ class KeepsChanging extends Error {}
 /**
  * What somebody would miss. When a backup was made is not, nor is what the app notes for itself while
  * it is open: the badges it has counted and the tours it has shown. The other side does both again.
+ * An account puts a setting that is stored again at the end of its list, so their order is no
+ * difference either.
  */
 function whatWasSaved(data: ExportData): Record<string, unknown> {
   const { export_date: _made, userState: _shown, settings, settingsRows, ...rest } = data
   const badges = (key: string) => (splitLocalProfileSettingKey(key)?.key ?? key) === 'achievements'
+  const place = (row: Record<string, unknown>) => `${String(row.profile_id)} ${String(row.key)}`
   return {
     ...rest,
     settings: Object.fromEntries(Object.entries(settings ?? {}).filter(([key]) => !badges(key))),
-    settingsRows: (settingsRows ?? []).filter((row) => !badges(String(row.key))),
+    settingsRows: (settingsRows ?? [])
+      .filter((row) => !badges(String(row.key)))
+      .sort((a, b) => place(a).localeCompare(place(b))),
   }
 }
 
@@ -86,14 +96,21 @@ export async function migrateData(
 
   let doing: 'read' | 'copy' | 'check' = 'read'
   let copies = 0
+  const madePrivate = new Set<string>()
   const whyNot = (error: unknown): string => {
     const why = restoreFailure(error, 'Try again.')
     if (error instanceof KeepsChanging) {
       return `${BEHIND} Close Token Circles in your other tabs and on your other devices, then try again.`
     }
     if (doing === 'check') return `${NOT_CHECKED} ${why}`
-    if (doing === 'copy' && mayHaveLanded(error)) return NOT_CONFIRMED
-    return copies > 0 ? `${BEHIND} ${why}` : `Nothing was moved. ${why}`
+    if (doing === 'copy' && mayHaveLanded(error)) {
+      copiedTo.add(targetMode)
+      return NOT_CONFIRMED
+    }
+    if (copies > 0) return `${BEHIND} ${why}`
+    if (!copiedTo.has(targetMode)) return `Nothing was moved. ${why}`
+    const there = targetMode === 'self-hosted' ? 'your account' : 'this browser'
+    return `The app stays here, and ${there} may have an earlier copy of your data. ${why}`
   }
 
   try {
@@ -110,15 +127,20 @@ export async function migrateData(
       )
       const outcome = await target.importData(data, null)
       copies += 1
+      copiedTo.add(targetMode)
+      // The first copy may have taken a profile from its household, and the next finds it private.
+      for (const name of outcome.profiles_made_private) madePrivate.add(name)
       doing = 'check'
       say('Checking the copy...')
       if (sameData(data, await source.exportData())) {
         const { profiles } = data
+        copiedTo.delete(targetMode)
         setStorageMode(targetMode)
         // A tab's open profile belongs to the side it was opened in: open it in this one.
         const open = profiles.find((profile) => profile.id === current)?.name
         openRestoredProfile(profiles, outcome.profile_ids, open)
-        return { success: true, outcome, profiles }
+        const profiles_made_private = [...madePrivate]
+        return { success: true, outcome: { ...outcome, profiles_made_private }, profiles }
       }
       if (copies === COPIES) throw new KeepsChanging()
       await new Promise((resolve) => setTimeout(resolve, settleMs))
