@@ -17,6 +17,7 @@ import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { connection, serverIsFailing } from '../core/connectivity'
 import { openWaitingEntries, refusedCount, waitingCount } from '../core/entryQueue'
 import { writesStillSaving } from '../core/writesInFlight'
+import { CONNECTION } from './connectionNotice.messages'
 import styles from './ConnectionNotice.module.css'
 import type { Connection } from '../core/connectivity'
 
@@ -26,51 +27,22 @@ export type NoticeContext = 'account' | 'sign-in' | 'device'
 /** How long "You're back online." stays before the line goes. */
 export const BACK_ONLINE_MS = 3_000
 
-export const BACK_ONLINE = "You're back online."
-
-/**
- * What the line says while a change has been on its way past STILL_SAVING_MS: it is never cut off
- * (core/apiFetch.ts), and closing the app could leave it unsaved.
- */
-export const STILL_SAVING_WORDS =
-  "Still saving your change. Keep Token Circles open until it's done."
-
 /** What the line says while the Worker answers the sign-in check with an error of its own. */
-export function serverTroubleWords(where: NoticeContext): string | null {
-  switch (where) {
-    case 'account':
-      return "Token Circles isn't answering right now. Your account loads once it does."
-    case 'sign-in':
-      return "Token Circles isn't answering right now. Signing in may not work until it does."
-    case 'device':
-      return null
-  }
-}
+const serverTroubleWords = (where: NoticeContext): string | null =>
+  where === 'device' ? null : CONNECTION.failing(where)
 
 /** The line for `state` in `where`, or null when there is nothing to say. */
 export function connectionWords(state: Connection, where: NoticeContext): string | null {
   if (state === 'online') return null
-  const lead = state === 'offline' ? "You're offline." : "Can't reach Token Circles."
-  switch (where) {
-    case 'account':
-      return state === 'offline'
-        ? `${lead} Connect to the internet to reach your account.`
-        : `${lead} Check your connection to reach your account.`
-    case 'sign-in':
-      return state === 'offline'
-        ? `${lead} Connect to the internet to sign in.`
-        : `${lead} Check your connection to sign in.`
-    case 'device':
-      return `${lead} Your data on this device still works.`
-  }
+  return state === 'offline' ? CONNECTION.offline(where) : CONNECTION.unreachable(where)
 }
 
 /** The count of quick entries waiting on this device, with how many need a fix. */
-export function waitingWords(count: number, refused: number): string | null {
+function waitingWords(count: number, refused: number): string | null {
   if (count === 0) return null
-  const waiting = `${count} ${count === 1 ? 'entry' : 'entries'} waiting`
+  const waiting = CONNECTION.waiting(count)
   if (refused === 0) return waiting
-  return `${waiting}, ${refused} ${refused === 1 ? 'needs' : 'need'} a fix`
+  return CONNECTION.waitingAndFix({ waiting, fix: CONNECTION.needFix(refused) })
 }
 
 function WaitingIcon() {
@@ -158,10 +130,12 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
   onCleanup(() => {
     clearTimeout(timer)
   })
+  // A change past STILL_SAVING_MS is never cut off (core/apiFetch.ts), and closing the app could
+  // leave it unsaved.
   const words = () =>
     connectionWords(connection(), props.where) ??
     (serverIsFailing() ? serverTroubleWords(props.where) : null) ??
-    (writesStillSaving() ? STILL_SAVING_WORDS : null)
+    (writesStillSaving() ? CONNECTION.stillSaving : null)
   const waiting = () =>
     props.where === 'account' ? waitingWords(waitingCount(), refusedCount()) : null
   const state = () => {
@@ -190,7 +164,7 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
                   data-test-id="entries-waiting-review"
                   onClick={openWaitingEntries}
                 >
-                  Review
+                  {CONNECTION.review}
                 </button>
               </>
             )}
@@ -204,7 +178,7 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
           data-state="back-online"
         >
           <ConnectedIcon />
-          <span class={styles.text}>{BACK_ONLINE}</span>
+          <span class={styles.text}>{CONNECTION.backOnline}</span>
         </p>
       </Show>
     </div>
