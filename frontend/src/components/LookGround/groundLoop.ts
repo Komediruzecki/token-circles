@@ -57,7 +57,11 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
   return sh
 }
 
-/** Starts the loop on a canvas. Returns null when there is no WebGL2 to draw with. */
+/**
+ * Starts the loop on a canvas. Returns null when there is no WebGL2 to draw with, or only one that
+ * draws in software: a frame of the ground takes about a second there, and the page's own frames
+ * wait for it (on a machine without a graphics chip the first one came after seven seconds).
+ */
 export function createGroundLoop(
   canvas: AnyCanvas,
   clock: Clock,
@@ -69,6 +73,7 @@ export function createGroundLoop(
     depth: false,
     stencil: false,
     powerPreference: 'low-power',
+    failIfMajorPerformanceCaveat: true,
   }) as WebGL2RenderingContext | null
   if (!gl) return null
   const vs = compile(gl, gl.VERTEX_SHADER, GROUND_VERTEX)
