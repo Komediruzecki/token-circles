@@ -84,6 +84,7 @@ function JarDesktopView(props: {
             playing={props.playing}
             setPlaying={props.setPlaying}
             reducedMotion={props.reducedMotion}
+            userInteracting={exporter.busy()}
             onPickLayer={(visibleIdx) => {
               const visible = props.store.primaryLayout().layers[visibleIdx]
               if (!visible) return
@@ -122,6 +123,9 @@ function JarDesktopView(props: {
         <JarBuilder
           store={props.store}
           reducedMotion={props.reducedMotion}
+          onInteract={() => {
+            stageHandle?.cancelAutoPour()
+          }}
           onRegisterInput={(layerId, el) => {
             if (el) inputRefs.set(layerId, el)
             else inputRefs.delete(layerId)

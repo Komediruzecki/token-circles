@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { ensureCardFonts } from '../../whereItWent/card/fonts'
 import { formatMoneyWhole } from '../../whereItWent/copy'
 import { CARD_PALETTES } from '../../whereItWent/tones'
@@ -17,6 +17,13 @@ import { getLoadedScalePlate, loadScalePlate } from '../scale/scaleObjects'
 import type { ColumnRenderer } from '../column/types'
 import type { JarStore } from '../createJar'
 
+/** Calm rest hold after stage assets finish loading before the one-shot presentation pour. */
+export const AUTO_POUR_DELAY_MS = 2000
+
+// Track stores that have already played or yielded to user interaction so route switches and
+// viewport breakpoint crossings never replay the one-shot presentation pour.
+const autoPourConsumed = new WeakSet<JarStore>()
+
 export interface JarFrameReadout {
   headline: string
   layerValues: string[]
@@ -29,6 +36,7 @@ export interface JarStageHandle {
   getCanvas: () => HTMLCanvasElement | undefined
   togglePlay: () => void
   pourAgain: () => void
+  cancelAutoPour: () => void
 }
 
 /**
@@ -45,6 +53,8 @@ export function JarStage(props: {
   setPlaying: (next: boolean) => void
   reducedMotion: boolean
   litLayerIndex?: number | null
+  userInteracting?: boolean
+  autoPourDelayMs?: number
   onPickLayer?: (index: number) => void
   onFrame?: (readout: JarFrameReadout | null) => void
   onBind: (handle: JarStageHandle) => void
@@ -80,6 +90,10 @@ export function JarStage(props: {
   let loopStartMs: number | null = null
   let loopInitialOffsetMs = 0
   let oneShotPlay = false
+  let autoPourActive = false
+  let autoPourCancelled = false
+  let autoPourTimer: number | null = null
+  let autoPourWaitCleanup: (() => void) | null = null
   let openingStartMs: number | null = null
   let openingDone = false
   let lastReadoutKey: string | null = null
@@ -171,6 +185,7 @@ export function JarStage(props: {
       const elapsed = Math.max(0, nowMs - loopStartMs)
       if (oneShotPlay && elapsed >= JAR_LOOP_DURATION_MS) {
         oneShotPlay = false
+        autoPourActive = false
         loopStartMs = null
         props.setPlaying(false)
         loopMs = 0
@@ -179,6 +194,8 @@ export function JarStage(props: {
       }
     } else {
       loopStartMs = null
+      autoPourActive = false
+      oneShotPlay = false
     }
 
     let openingMs: number | null = null
@@ -279,11 +296,53 @@ export function JarStage(props: {
     rafId = requestAnimationFrame(paintNow)
   }
 
+  const clearAutoPourSchedule = () => {
+    if (autoPourTimer !== null) {
+      window.clearTimeout(autoPourTimer)
+      autoPourTimer = null
+    }
+    if (autoPourWaitCleanup) {
+      autoPourWaitCleanup()
+      autoPourWaitCleanup = null
+    }
+  }
+
+  const cancelAutoPour = () => {
+    autoPourCancelled = true
+    autoPourConsumed.add(props.store)
+    clearAutoPourSchedule()
+    if (autoPourActive) {
+      autoPourActive = false
+      oneShotPlay = false
+      loopStartMs = null
+      emitReadout(null, null)
+      props.setPlaying(false)
+      schedulePaint()
+    }
+  }
+
+  const startPour = (isAuto: boolean) => {
+    if (props.reducedMotion || currentLayout().isEmpty) return
+    openingDone = true
+    oneShotPlay = true
+    autoPourActive = isAuto
+    // Start just past the 1200 ms rest hold so the very first rAF frame enters the rewind
+    loopStartMs = null
+    loopInitialOffsetMs = 1240
+    props.setPlaying(true)
+    schedulePaint()
+  }
+
   const togglePlay = () => {
     if (props.reducedMotion) return
+    autoPourCancelled = true
+    autoPourConsumed.add(props.store)
+    clearAutoPourSchedule()
+    autoPourActive = false
     oneShotPlay = false
     if (props.playing) {
       loopStartMs = null
+      emitReadout(null, null)
       props.setPlaying(false)
       schedulePaint()
     } else {
@@ -297,13 +356,10 @@ export function JarStage(props: {
 
   const pourAgain = () => {
     if (props.reducedMotion) return
-    openingDone = true
-    oneShotPlay = true
-    // Start just past the 1200 ms rest hold so the very first rAF frame enters the rewind
-    loopStartMs = null
-    loopInitialOffsetMs = 1240
-    props.setPlaying(true)
-    schedulePaint()
+    autoPourCancelled = true
+    autoPourConsumed.add(props.store)
+    clearAutoPourSchedule()
+    startPour(false)
   }
 
   // Trigger photographic scale plate OR lazy 3D custom copper coin preloading on change
@@ -350,6 +406,27 @@ export function JarStage(props: {
     schedulePaint()
   })
 
+  // Cancel any pending or active presentation auto-pour on deliberate edits, pours, sheets, or reduced motion
+  createEffect(
+    on(
+      () => [props.store.input(), props.store.burstSeq()] as const,
+      () => {
+        cancelAutoPour()
+      },
+      { defer: true }
+    )
+  )
+
+  createEffect(() => {
+    if (
+      props.reducedMotion ||
+      props.userInteracting ||
+      (props.litLayerIndex !== undefined && props.litLayerIndex !== null)
+    ) {
+      cancelAutoPour()
+    }
+  })
+
   onMount(() => {
     props.onBind({
       getRenderer: activeRenderer,
@@ -357,13 +434,14 @@ export function JarStage(props: {
       getCanvas: () => canvasEl,
       togglePlay,
       pourAgain,
+      cancelAutoPour,
     })
 
     // Lazy-fetch the 25-height-class Rapier3D binary pile atlas
     const unsubAtlas = onPileAtlasReady(() => {
       if (!disposed) setAtlasTick((t) => t + 1)
     })
-    void loadPileAtlas()
+    const atlasReady = loadPileAtlas()
 
     const observedEl = frameEl
     if (observedEl && typeof ResizeObserver !== 'undefined') {
@@ -379,9 +457,57 @@ export function JarStage(props: {
       })
     }
 
-    void ensureCardFonts('0123456789€$£%In the Jar').then(() => {
+    const fontsReady = ensureCardFonts('0123456789€$£%In the Jar').then(() => {
       if (!disposed) schedulePaint()
     })
+
+    const canAutoPour = () =>
+      !disposed &&
+      !autoPourCancelled &&
+      !autoPourConsumed.has(props.store) &&
+      !props.reducedMotion &&
+      !props.playing &&
+      !props.userInteracting &&
+      (props.litLayerIndex === undefined || props.litLayerIndex === null) &&
+      !currentLayout().isEmpty
+
+    const schedulePresentationPour = () => {
+      if (!canAutoPour()) return
+      clearAutoPourSchedule()
+
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        const onVisible = () => {
+          if (document.visibilityState !== 'hidden') {
+            document.removeEventListener('visibilitychange', onVisible)
+            autoPourWaitCleanup = null
+            schedulePresentationPour()
+          }
+        }
+        document.addEventListener('visibilitychange', onVisible)
+        autoPourWaitCleanup = () => {
+          document.removeEventListener('visibilitychange', onVisible)
+        }
+        return
+      }
+
+      const delay = props.autoPourDelayMs ?? AUTO_POUR_DELAY_MS
+      autoPourTimer = window.setTimeout(() => {
+        autoPourTimer = null
+        if (!canAutoPour()) return
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          schedulePresentationPour()
+          return
+        }
+        autoPourConsumed.add(props.store)
+        startPour(true)
+      }, delay)
+    }
+
+    if (canAutoPour()) {
+      void Promise.allSettled([ensureReady(), atlasReady, fontsReady]).then(() => {
+        schedulePresentationPour()
+      })
+    }
 
     // Lazy upgrade to Three.js PBR WebGL after first paint
     const upgradeTimer = window.setTimeout(() => {
@@ -429,6 +555,7 @@ export function JarStage(props: {
 
     onCleanup(() => {
       disposed = true
+      clearAutoPourSchedule()
       unsubAtlas()
       window.clearTimeout(upgradeTimer)
       if (rafId) cancelAnimationFrame(rafId)
@@ -507,7 +634,10 @@ export function JarStage(props: {
         on:click={(e: MouseEvent) => {
           if (props.view !== 'card' || !props.onPickLayer) return
           const hit = hitTestDesktop(e.clientX, e.clientY)
-          if (hit !== null) props.onPickLayer(hit)
+          if (hit !== null) {
+            cancelAutoPour()
+            props.onPickLayer(hit)
+          }
         }}
       />
 
@@ -542,6 +672,7 @@ export function JarStage(props: {
                   aria-label={band.ariaLabel}
                   aria-haspopup="dialog"
                   on:click={() => {
+                    cancelAutoPour()
                     props.onPickLayer?.(band.idx)
                   }}
                 >

@@ -228,6 +228,24 @@ test.describe('In the Jar: Core Sample', () => {
     await context.close()
   })
 
+  test('plays a one-shot presentation pour ~2s after load on an untouched jar and settles back to rest', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'domcontentloaded' })
+    const stage = page.getByTestId('in-the-jar-stage')
+    await expect(stage).toBeVisible({ timeout: 20_000 })
+
+    // Rests calmly on load, then runs one presentation pour after ~2s
+    await expect(stage).toHaveAttribute('data-playing', '0')
+    await expect(stage).toHaveAttribute('data-playing', '1', { timeout: 12_000 })
+    await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 15_000 })
+
+    // Does not replay on its own after settling
+    await page.waitForTimeout(2500)
+    await expect(stage).toHaveAttribute('data-playing', '0')
+  })
+
   test('respects prefers-reduced-motion', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 960 },
@@ -238,6 +256,8 @@ test.describe('In the Jar: Core Sample', () => {
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('jar-play')).toHaveCount(0)
     await expect(page.getByTestId('jar-export-png')).toBeEnabled()
+    await page.waitForTimeout(2600)
+    await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '0')
     await context.close()
   })
 })
