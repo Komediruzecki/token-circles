@@ -61,6 +61,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Change category waits for your pick.** On several entries it opened on "No category", so Apply alone took the category off all of them.
 - **A PDF report from the API prints every name.** A Croatian, Greek or Cyrillic letter in a category's name used to end it in an error.
 - **A price in the subscription list looks like every other amount.** On a device in British English, dollars stood there as US$.
+- **The page for a new password says Token Circles.** It still had the app's old name, "Finance.", at the top.
 
 ## [6.0.3] — 2026-12-24
 

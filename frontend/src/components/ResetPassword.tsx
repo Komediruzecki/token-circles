@@ -6,6 +6,8 @@ import { ApiError, plainMessage } from '../core/apiError'
 import { setStorageMode } from '../core/storage/storageFactory'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
+import signIn from './LoginScreen.module.css'
+import { LogoMark } from './Logo'
 import { SIGN_IN_FAILED } from './signInForm'
 import styles from './SignInSteps.module.css'
 import SupportContact from './SupportContact'
@@ -138,9 +140,14 @@ export default function ResetPassword() {
           'text-align': 'center',
         }}
       >
-        <h1 style={{ 'font-size': '28px', 'font-weight': 700, margin: '0 0 16px' }}>
-          Finance<span style={{ color: 'var(--primary-text)' }}>.</span>
-        </h1>
+        {/* The sign-in screen's row. That one moves to the left on a phone with all its text; the
+            text here is centred on every screen. */}
+        <div class={signIn.brandRow} style={{ 'justify-content': 'center', margin: '0 0 16px' }}>
+          <div class={signIn.brand}>
+            <LogoMark size={32} />
+          </div>
+          <h1 class={signIn.title}>Token Circles</h1>
+        </div>
 
         <Show when={status() === 'checking'}>
           <p style={{ color: 'var(--text-secondary)', 'font-size': '14px' }}>
