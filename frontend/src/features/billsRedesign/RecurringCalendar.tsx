@@ -28,7 +28,7 @@ import { usePeriod } from '../../core/periodStore'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, toYYYYMM } from '../../utils/period'
-import { weekdayColumn, weekdayNames } from '../../utils/weekStart'
+import { cellsAfterMonth, weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
@@ -458,6 +458,13 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                   )
                 }}
               </For>
+
+              {Array.from(
+                { length: cellsAfterMonth(weekdayColumn(data().firstDow), daysArray().length) },
+                () => (
+                  <div class={`${styles.calCell} ${styles.calCellEmpty}`} aria-hidden="true" />
+                )
+              )}
             </div>
 
             <div class={styles.calFoot}>
