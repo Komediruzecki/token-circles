@@ -13,8 +13,9 @@
  * Allowed: reading a time zone or its wall clock, the time of day in the log viewer and the console
  * log, and the mails, which are English until they are translated (docs/plans/languages.md).
  *
- * What it does not look for: `toFixed`, and a "%" or a currency's sign put beside a number. They move
- * with the texts they stand in (docs/languages.md).
+ * What it does not look for: `toFixed`, and a "%" or a currency's sign put beside a number, which move
+ * with the texts they stand in (docs/languages.md). Nor a bare `sort()`, which is for keys and dates,
+ * and what is called `key` counts as one even where it holds a name.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from the repo's
    own source folders, not supplied by anything outside this file. */
@@ -53,11 +54,24 @@ const FORMATTERS = [
 ]
 
 /** What a date, a code or a key is called, whose order is no language's: `paidOn`, `due_date`. */
-const NO_NAME =
-  /^(?:at|bought|code|created|currency|date|day|ends|from|key|month|next|occurrence|on)$/i
+const NO_NAME = new Set(
+  'at bought code created currency date day due end ends from id key month next occurrence on period start time week year'.split(
+    ' '
+  )
+)
+
+/** What a name is called. `<` compares numbers too, so what stands beside it has to be one of these. */
+const A_NAME = /(?:beneficiary|description|label|name|payee|payor|title)$/i
 
 /** What stands around a value that is compared: `(a.date ?? '')`, `a.paidOn.slice(0, 7)`, `rows[0]!`. */
-const AROUND = [/\.slice\([^()]*\)$/, /\)$/, /!$/, /\[\d+\]$/, / (?:\?\?|\|\|) ''$/, / as string$/]
+const AROUND = [
+  /\.(?:slice|toISOString|to(?:Locale)?(?:Low|Upp)erCase|trim)\([^()]*\)$/,
+  /\)$/,
+  /[!?]$/,
+  /\[\d+\]$/,
+  / (?:\?\?|\|\|) '[^']*'$/,
+  / as string$/,
+]
 
 function unwrapped(code: string): string {
   const around = AROUND.find((re) => re.test(code))
@@ -65,7 +79,7 @@ function unwrapped(code: string): string {
 }
 
 /**
- * What `.localeCompare(` is asked of, by the last word of its name: "date" for `(a.due_date ?? '')`,
+ * What stands before a comparison, by the last word of its name: "date" for `(a.due_date ?? '')`,
  * "name" for `nameOf(a)`, "a" for a bare `a`.
  */
 function comparedBy(before: string): string {
@@ -78,12 +92,31 @@ function comparedBy(before: string): string {
     .at(-1)!
 }
 
+/** What a call is given, read from after its bracket: "b.date" of `b.date) || a.id - b.id`. */
+function givenIn(after: string): string {
+  let open = 0
+  for (let i = 0; i < after.length; i++) {
+    if (after[i] === '(') open++
+    if (after[i] === ')' && open-- === 0) return after.slice(0, i)
+  }
+  return after
+}
+
 /** Whether a line sorts names by itself. They go in the order of their letters: compareText. */
-const sortsNames = (code: string): boolean =>
-  code
-    .split('.localeCompare(')
+function sortsNames(code: string): boolean {
+  const parts = code.split('.localeCompare(')
+  // One of the two often says it alone: `other.localeCompare(month)`, or a call on a line of its own.
+  const byCall = parts
     .slice(0, -1)
-    .some((before) => !NO_NAME.test(comparedBy(before)))
+    .some((before, i) =>
+      [before, givenIn(parts[i + 1]!)].every(
+        (value) => !NO_NAME.has(comparedBy(value).toLowerCase())
+      )
+    )
+  // By the letters' codes, where Č comes after Z: `a.name < b.name`.
+  const before = code.split(/ [<>]=? (?=[\w(])/).slice(0, -1)
+  return byCall || before.some((value) => A_NAME.test(comparedBy(value)))
+}
 
 /** Where they are written. */
 const THE_PLACE = /^shared\/(?:i18n\/|dateFormat\.ts$)/
@@ -107,16 +140,14 @@ const ALLOWED: Record<string, RegExp[]> = {
   ],
   // A sentence of its own, translated whole when the bills' texts move.
   'shared/billMissedCopy.ts': [/^const WEEKDAYS = \[/],
-  // Groups by their month, day or year, which is all a pair's first part says.
-  'shared/guidance/facts.ts': [/\[\.\.\.sums\.byMonth\]\.sort\(/],
-  'worker/src/routes/tags.ts': [/^\.sort\(\(\[a\], \[b\]\) => a\.localeCompare\(b\)\)$/],
-  'frontend/src/core/storage/handlers/tagRules.ts': [
-    /^\.sort\(\(\[a\], \[b\]\) => a\.localeCompare\(b\)\)$/,
-  ],
-  'frontend/src/features/dashboardRedesign/subscriptionLineLayout.ts': [
-    /a\[0\]\.localeCompare\(b\[0\]\)/,
-  ],
-  'frontend/src/features/loans/loanReview.ts': [/groups\.entries\(\)\]\.sort\(/],
+  // By the letters' codes, as the database sorts, until the API's lists change too
+  // (docs/plans/languages.md, "In the way"). These repeat a query's order, so that both runtimes
+  // answer alike. cashFlow.ts and the alerts in householdOrder.ts follow no query: there it only
+  // decides between two that are equal.
+  'shared/autoCategorize.ts': [/^return a\.name < b\.name \? -1/],
+  'shared/billSchedule.ts': [/^\(name\(a\) < name\(b\) \? -1/],
+  'shared/cashFlow.ts': [/b\.cents - a\.cents \|\| \(a\.name < b\.name \? -1/],
+  'shared/householdOrder.ts': [/^\(name\(a\) < name\(b\) \? -1/],
 }
 
 const offends = (code: string): boolean =>
@@ -160,7 +191,20 @@ describe('numbers, dates, lists and names go through the one formatter', () => {
     'rows.sort((a, b) => a.date.localeCompare(b.date) || a.payee.localeCompare(b.payee))',
     'rows.sort((a, b) => a.days_until - b.days_until || nameOf(a).localeCompare(nameOf(b)))',
     'names.sort((a, b) => a.localeCompare(b))',
+    '.sort(([a], [b]) => a.localeCompare(b))',
     '.localeCompare(b.name)',
+    ".localeCompare(b.name ?? '', 'en') || a.id - b.id",
+    'rows.sort((a, b) => (a.name < b.name ? -1 : 1))',
+    '.sort((a, b) => b.cents - a.cents || (a.payee > b.payee ? 1 : -1))',
+    '(name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0) ||',
+    "rows.sort((a, b) => ((a.name ?? '') < (b.name ?? '') ? -1 : 1))",
+    'rows.sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1))',
+    'rows.sort((a, b) => (String(a.name) < String(b.name) ? -1 : 1))',
+    'rows.sort((a, b) => (a.name! < b.name! ? -1 : 1))',
+    'rows.sort((a, b) => (a.name <= b.name ? -1 : 1))',
+    'rows.sort((a, b) => (a.beneficiary < b.beneficiary ? -1 : 1))',
+    'rows.sort((a, b) => (a.payor > b.payor ? 1 : -1))',
+    '.sort(([name], [other]) => (name < other ? -1 : 1))',
     "const MONTHS = ['Jan', 'Feb', 'Mar']",
     'const MONTHS = ["Jan", "Feb"]',
     "const MONTHS = { 1: 'January', 2: 'February' }",
@@ -181,6 +225,22 @@ describe('numbers, dates, lists and names go through the one formatter', () => {
     'rows.sort((a, b) => a.missed!.occurrence.localeCompare(b.missed!.occurrence))',
     'rows.sort((a, b) => createdAt(b).localeCompare(createdAt(a)))',
     'rows.sort((a, b) => currencyOf(a).localeCompare(currencyOf(b)) || a.amount - b.amount)',
+    "rows.sort((a, b) => a.date?.localeCompare(b.date ?? '') ?? 0)",
+    'rows.sort((a, b) => a.id.localeCompare(b.id))',
+    'rows.sort((a, b) => a.period.localeCompare(b.period))',
+    'groups.sort(([year], [other]) => year.localeCompare(other))',
+    'groups.sort(([month], [other]) => other.localeCompare(month))',
+    'rows.sort((a, b) => a.due.localeCompare(b.due) || a.start.localeCompare(b.start))',
+    'rows.sort((a, b) => a.week.localeCompare(b.week) || a.time.localeCompare(b.time))',
+    "rows.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))",
+    'rows.sort((a, b) => a.date.toISOString().localeCompare(b.date.toISOString()))',
+    '.localeCompare(b.date) || a.id - b.id',
+    ".localeCompare(String(b.due_date ?? ''))",
+    'rows.sort((a, b) => (a.date < b.date ? -1 : 1))',
+    'if (name.length < NAME_MAX) return name',
+    'if (named.size > 0) return label',
+    '<label>Name</label>',
+    'const byName: Map<string, Named> = new Map()',
     "const note = 'Paid until 2 Jan'",
     'const options: Intl.NumberFormatOptions = {}',
     'const key = name.trim().toLocaleLowerCase()',

@@ -30,7 +30,7 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The page** (`core/language.ts`) is in English unless its address asks for another
   (`?language=en-XA`, `?language=hr`), which a production build ignores: it has no other language in it. The
   texts of one load before the first screen, for three seconds at most, and only for who reads it. The
-  first download grows by 1.9 kB for the layer itself, to 97.0 of its 100 kB.
+  first download grows by 1.9 kB for the layer itself, to 96.2 of its 100 kB.
 - **The API** (`worker/src/request-language.ts`) runs each request in the language its `X-Language`
   names, through `AsyncLocalStorage`, and in English when it names none. The account keeps the one its app
   last started in (`users.language`, migration 0079), for the mails, which stay in English until they are

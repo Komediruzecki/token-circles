@@ -82,7 +82,10 @@ In the way:
 3. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
    "fill in this field" bubble follow the browser's language, not the app's.
 4. **Quick entry knows English words only:** "yesterday", "salary".
-5. **Lists the API sorts by name** come in the order of the letters' codes, Č after Z.
+5. **Lists the API sorts by name** come in the order of the letters' codes, Č after Z. So do the sorts in
+   `shared/` that repeat a query's order (`autoCategorize.ts`, `billSchedule.ts`, `householdOrder.ts`,
+   `transactionPage.ts`), and two that only decide between equals (`cashFlow.ts`, and the alerts in
+   `householdOrder.ts`).
 
 ## How it works
 

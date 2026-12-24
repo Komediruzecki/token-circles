@@ -469,7 +469,7 @@ tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
     tag,
     totals: { ...totals, net: totals.income - totals.expense },
     monthly: [...months.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([month], [other]) => month.localeCompare(other))
       .map(([month, values]) => ({ month, ...values })),
     categories: categories.map((row) => ({
       category_id: row.category_id,

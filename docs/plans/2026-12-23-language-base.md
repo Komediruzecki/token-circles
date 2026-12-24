@@ -42,7 +42,9 @@ to use it: [docs/languages.md](../languages.md).
 
 English changed in three places, all only on a device that is not in American English: the sign before a
 price in the subscription catalog and in the two card makers ("US$" on a British one), and the numbers up
-the axis of the Tags chart. They followed the device, and match the amounts beside them now.
+the axis of the Tags chart. They followed the device, and match the amounts beside them now. On any
+device, a period typed into the address with a day that does not exist (`to=2026-02-31`) is shown as
+typed, where its label said 3 Mar 2026.
 
 ## Review focus
 

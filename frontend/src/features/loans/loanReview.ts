@@ -237,7 +237,7 @@ export function byYear<T>(items: readonly T[], dateOf: (item: T) => string): [st
     const year = dateOf(item).slice(0, 4)
     groups.set(year, [...(groups.get(year) ?? []), item])
   }
-  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  return [...groups.entries()].sort(([year], [other]) => year.localeCompare(other))
 }
 
 /** The months nothing pays: those before the first transaction in the app, and the rest. */
