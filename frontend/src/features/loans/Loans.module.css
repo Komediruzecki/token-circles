@@ -639,7 +639,7 @@
   box-sizing: border-box;
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--card-bg);
   color: var(--text);
@@ -659,7 +659,7 @@
   display: inline-flex;
   align-items: stretch;
   min-height: 36px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   background: var(--card-bg);
   color: var(--text);

@@ -372,7 +372,7 @@
   box-sizing: border-box;
   padding: 5px 8px;
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   background: var(--input-bg, var(--card-bg));
   color: var(--text);
   font-size: 12px;

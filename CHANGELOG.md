@@ -56,6 +56,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
+- **You can see where to type.** Every box, menu and date you fill in has a clear outline now, in both themes.
 - **Small buttons take your whole fingertip, on a phone and a tablet.** And with the text twice as large (Safari's aA menu), nothing on a phone is cut off.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **A loan opened from the subscription scan comes up on top.** "This is a loan payment" used to open its window behind the scan, there and in the setup.

@@ -79,7 +79,7 @@
   font-size: 14px;
   font-weight: 500;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   border-radius: 8px;
   color: var(--text);
   cursor: pointer;
@@ -95,7 +95,7 @@
 
 .profile-select:hover {
   background: var(--surface-hover);
-  border-color: color-mix(in oklab, var(--text) 25%, var(--border));
+  border-color: color-mix(in oklab, var(--text) 25%, var(--border-field));
 }
 
 /* Danger Zone Items List */

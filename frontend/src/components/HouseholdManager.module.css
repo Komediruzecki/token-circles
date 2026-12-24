@@ -53,7 +53,7 @@
   box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-field);
   background: var(--bg);
   color: var(--text);
   font-family: inherit;
@@ -67,7 +67,7 @@
 
 .input:hover:not(:disabled),
 .select:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border-field));
 }
 
 .input:focus,
