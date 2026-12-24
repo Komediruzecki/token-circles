@@ -82,8 +82,11 @@ export interface FormOptions<T extends FormValues, R = unknown> {
    * while it sent: the dialog in front of the person by then is not the one that sent.
    */
   saved?: (result: R) => void
-  /** The notice when `send` throws something that is not an `ApiError`. */
-  failure: string
+  /**
+   * The notice when `send` throws something that is not an `ApiError`. A text from a messages file goes
+   * in as `() => X.failure`: read when it is said, it is in the language the page is in by then.
+   */
+  failure: string | (() => string)
 }
 
 /** What a kit form's `<form>` element carries. Spread it: `<form class={...} {...form.attrs}>`. */
@@ -324,7 +327,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const refused = (error: unknown) => {
     if (!(error instanceof ApiError)) {
       console.error('[form] the save failed with no words for a person:', error)
-      setSaid(options.failure)
+      setSaid(typeof options.failure === 'string' ? options.failure : options.failure())
       return
     }
     const found = messages(error.fields)
