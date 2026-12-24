@@ -141,7 +141,6 @@ To do with the first ones:
   list, or everybody downloads them.
 - **Two web workers** (`frontend/src/workers/`) start in English: tell them the language when their texts
   move.
-- **Two requests** go past `apiFetch` and name no language: `SupportContact.tsx`, `BillingPlans.tsx`.
 - **What the API answered** before a change of language stays as it was until it is asked for again.
 - **Lists the API sorts by name** (`ORDER BY name`) put Č after Z.
 
