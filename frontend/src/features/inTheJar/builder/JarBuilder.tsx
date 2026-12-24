@@ -22,6 +22,7 @@ function centsToUnits(cents: number | null): number | null {
 export function JarBuilder(props: {
   store: JarStore
   reducedMotion: boolean
+  onInteract?: () => void
   onRegisterInput?: (layerId: string, el: HTMLInputElement | null) => void
 }) {
   const inp = () => props.store.input()
@@ -36,7 +37,16 @@ export function JarBuilder(props: {
   )
 
   return (
-    <div class={wiw.builder} data-test-id="jar-builder">
+    <div
+      class={wiw.builder}
+      data-test-id="jar-builder"
+      onPointerDown={() => {
+        props.onInteract?.()
+      }}
+      onFocusIn={() => {
+        props.onInteract?.()
+      }}
+    >
       <JarDataBar store={props.store} />
 
       <div class={wiw.presetRow} role="group" aria-label="Examples">

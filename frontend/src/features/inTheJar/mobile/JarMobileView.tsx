@@ -307,6 +307,7 @@ export function JarMobileView(props: {
             setPlaying={props.setPlaying}
             reducedMotion={props.reducedMotion}
             litLayerIndex={litLayerIndex()}
+            userInteracting={anySheetOpen()}
             onFrame={setLiveReadout}
             onPickLayer={(visibleIdx) => {
               const target = layout().layers[visibleIdx]
