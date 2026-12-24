@@ -27,6 +27,8 @@ const MOVED = [
 
 /** What is no text of the app's: a name, and what nobody is shown. */
 const STAYS: Record<string, readonly string[]> = {
+  // The names of the two kinds of file.
+  'features/settings/DataSection.tsx': ['CSV', 'JSON'],
   // Thrown, and caught by the same function, which says why itself.
   'features/settings/settingsState.tsx': ['Export failed'],
   'features/settings/signInMethod.ts': ['Google'],
@@ -65,6 +67,11 @@ describe('a part of the app whose texts have moved', () => {
     '<button title="Save your settings" />',
     "<button>{busy() ? 'Saving...' : COPY.save}</button>",
     '<p>Mails go to <strong>{email()}</strong></p>',
+    '<button><IconCheck /> Save</button>',
+    '<span>of</span>',
+    '<p>{`${count()} tokens`}</p>',
+    '<button onClick={() => toast("The link is on its way.")} />',
+    '<button onclick={() => toast("The link is on its way.")} />',
   ])('would show with %s in it', (jsx) => {
     expect(looseTexts('Page.tsx', `export const Page = () => ${jsx}`)).toHaveLength(1)
   })
