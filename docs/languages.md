@@ -30,7 +30,22 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
 - **Read it where it is drawn:** in the JSX, a memo or a function. A list at the top of a file
   (`const TABS = [{ label: ENTRIES.title }]`) reads it once, in English, for good. Write
   `get label() { return ENTRIES.title }` there. A `const title = ENTRIES.title` in a component is read
-  once too.
+  once too, and so is a form's `failure: ENTRIES.notSaved`: write `failure: () => ENTRIES.notSaved`.
+- **A sentence with a button, a link or a bold word in it** is one text too, with a place for the element
+  ([core/richText.ts](../frontend/src/core/richText.ts)):
+
+  ```tsx
+  <p>
+    {withSlots(ACCOUNT.linkSent(slots('email')), {
+      email: () => <strong>{email()}</strong>,
+    })}
+  </p>
+  ```
+
+- **A word every screen has** (Save, Cancel, Close) is in
+  [WORDS](../frontend/src/core/words.messages.ts), and a page's name in
+  [PAGES](../frontend/src/core/pages.messages.ts). One that means two things ("Clear" for a filter and for
+  data) is a text of its screen: Croatian has a word for each.
 - **A name stands on its own:** "Town: {town}", not "Rates in {town}". Croatian changes a name inside a
   sentence, and `{town}` cannot.
 - **A number goes in written:** `{n}` is plain digits, so pass a big or a broken one through a format
@@ -56,6 +71,7 @@ All of them come from [shared/i18n/format.ts](../shared/i18n/format.ts) and
 | `formatDate('2026-11', 'monthLong')`      | November 2026        | studeni 2026.      |
 | `monthName(11, 'long')`, `weekdayName(3)` | November, Wed        | studeni, sri       |
 | `formatList(['a', 'b', 'c'])`             | a, b and c           | a, b i c           |
+| `currencyName('USD')`                     | US Dollar            | američki dolar     |
 | `names.sort(compareText)`                 | as the device has it | Č after C          |
 
 A field people type into is filled with `formatInField` or `writeAmount`, and read back with
@@ -80,9 +96,14 @@ Production has English alone.
    moved, and a function goes there instead.
 3. Commit, then ask what changed: `node frontend/scripts/i18n-english-diff.mjs origin/main`. A text it
    names must read as it did. Put its answer in the pull request.
-4. Test the screen in the test language: `unmovedTexts(root, theirs)` lists the words outside the
-   brackets, and `theirs` is what a person wrote
-   ([an example](../frontend/src/features/__tests__/settingsAppearanceTexts.test.tsx)).
+4. Test the screen in the test language: `unmovedTexts(root, theirs)` lists the words that are left in plain
+   letters, and `theirs` is what a person wrote
+   ([an example](../frontend/src/features/__tests__/settingsTexts.test.tsx)). A sentence that was put
+   together from pieces gets a test of its words, run on the old code too.
+5. Add its folder to `MOVED` in
+   [movedTexts.test.ts](../frontend/src/__tests__/movedTexts.test.ts), so that no English text comes back.
+   It reads the source, and takes a lone word in the code (`const unit = 'days'`) for a name: the test of
+   the screen sees that one, in the states it draws.
 
 ## Which language it is
 
@@ -130,7 +151,8 @@ To do with the first ones:
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | The typecheck                          | A text that is missing, one too many, or of another kind; a value left out                                    |
 | `core/__tests__/i18nCatalogs.test.ts`  | A place or a plural form missing from a translation, an em dash, _tvoj_, English left in                      |
-| `textsReadLate.test.ts`                | A text, a number or a date read while its file loads                                                          |
+| `textsReadLate.test.ts`                | A text, a number or a date read while its file loads. A text a component reads once, as it is made            |
+| `movedTexts.test.ts`                   | A text written into a part of the app whose texts have moved                                                  |
 | `formatsInOnePlace.test.ts`            | `Intl`, `toLocaleString`, a month's name or a sort of names anywhere else. Not `toFixed`, nor a bare `sort()` |
 | `englishOnlyCopy.test.ts`              | A Croatian or German word in the English app                                                                  |
 | `worker/test/request-language.test.ts` | An answer in another request's language, a mail not in English                                                |

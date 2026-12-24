@@ -24,13 +24,16 @@ No other language is offered yet.
 yes, its fine!" What it means for a text is under [Croatian](#croatian). And the base is built now,
 before the native shell, so that its texts start in the right place.
 
+Decided on 24 December 2026, too: the Croatian of the pages that share a word. Accounts and bills are both
+_računi_, and that is what they are called. Bills stands as _Računi i pretplate_ wherever Accounts is beside
+it. [The words](#words-to-settle-first) have the rest.
+
 Still open:
 
 | #   | Question                                                            | Proposal                                                                                                       |
 | --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 2   | Once Croatian is ready, does a Croatian phone open in it by itself? | Yes: "Same as this device" is the setting everybody starts with, and English is one press away.                |
 | 3   | When does the Croatian come, beside the native app?                 | At the pace of normal work, and paused from the native app's feature freeze until the stores have approved it. |
-| 4   | What are Bills and Accounts called? Both are _računi_ in Croatian.  | Accounts: _Računi_. Bills: _Redovna plaćanja_. The other words to settle are [below](#words-to-settle-first).  |
 | 5   | Are the legal pages and the about site's lessons translated too?    | After the app, as a step of their own. The legal pages need a lawyer's read.                                   |
 
 ## How much text there is
@@ -75,8 +78,12 @@ Ready:
 
 In the way:
 
-1. **The texts themselves.** Moved so far: Settings, Appearance, and what the settings check says. The
-   numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
+1. **The texts themselves.** Moved so far: Settings, without the parts it takes from other folders. Those
+   are two-step sign-in, passkeys, the signed-in devices, deleting the account, support, the legal links,
+   "Resend", the plans, API tokens, the household's members, the danger zone, the week-one mails, About
+   this space, the log, the install button, what a part that did not load says, the note for who sees
+   totals only, and what its forms say (`baseCurrencyForm.ts`, `notificationsForm.ts`, `profileForm.ts`).
+   The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
 3. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
@@ -161,19 +168,24 @@ Product names, the MCP server and the account API, logs, the self-hosting guides
 
 ### Words to settle first
 
-Proposals, for a native speaker to correct before any screen is translated:
+The first five are settled. The others are proposals, for a native speaker to correct before any screen is
+translated.
 
-| English        | Croatian            |                                        |
-| -------------- | ------------------- | -------------------------------------- |
-| Accounts       | Računi              |                                        |
-| Bills          | Redovna plaćanja    | _Računi_ is taken                      |
-| Entry          | Stavka              |                                        |
-| Budget         | Budžet              | _Proračun_ sounds official             |
-| Loan           | Kredit; Posudba     | from a bank; between people            |
-| Emergency fund | Financijska rezerva | _Pričuva_ is also what flat owners pay |
-| Net worth      | Neto imovina        |                                        |
-| Circle         | Krug                |                                        |
-| Payee          | Primatelj           | wrong for money coming in              |
+| English                     | Croatian                             |                                                                      |
+| --------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| Accounts                    | Računi                               |                                                                      |
+| Bills & Subscriptions       | Računi i pretplate                   | the page, and Bills in the menu and in Search: always the whole name |
+| Bills, the tab in that page | Računi                               | beside _Pretplate_ it can only mean bills                            |
+| Subscriptions               | Pretplate                            |                                                                      |
+| Utilities                   | Režije                               | the starter category, in a space made in Croatian                    |
+| Add account; Add bill       | Dodaj račun; Dodaj račun za plaćanje | they stand in one + menu                                             |
+| Entry                       | Stavka                               |                                                                      |
+| Budget                      | Budžet                               | _Proračun_ sounds official                                           |
+| Loan                        | Kredit; Posudba                      | from a bank; between people                                          |
+| Emergency fund              | Financijska rezerva                  | _Pričuva_ is also what flat owners pay                               |
+| Net worth                   | Neto imovina                         |                                                                      |
+| Circle                      | Krug                                 |                                                                      |
+| Payee                       | Primatelj                            | wrong for money coming in                                            |
 
 Gross to Net has its official words already. They stood beside the English until this change, and
 come back as the Croatian: _bruto_, _neto_, _bruto 2_, _MIO I. i II. stup_, _porez na dohodak_, _vrsta

@@ -9,6 +9,19 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The English of the app moves to messages files, a part at a time
+
+- **What a person reads stays the same, letter for letter.** This is step 3 of
+  [the languages plan](docs/plans/languages.md), which lists the parts that have moved. How to write a
+  text: [docs/languages.md](docs/languages.md).
+- **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
+  The names of currencies are the browser's own (`currencyName`), the same in English.
+- **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
+  `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
+  plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
+  kinds of text it went past: what a handler without braces says, one word beside a value, and a word in
+  lower case in an element.
+
 ## [6.1.0] — 2026-12-25
 
 ### Sign out stands in Account's first card (6.1.0)
