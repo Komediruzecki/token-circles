@@ -63,7 +63,7 @@ export const SIGN_IN_FAILED = "That didn't work. Try again."
  * address is not confirmed yet. The Worker answers both the same, so this says both, and where
  * the confirm link signs in (shared/confirmLinkSignIn.ts).
  */
-export const SIGN_IN_REFUSED = `That email and password don't match, or the email isn't confirmed yet. Just signed up? ${whereTheLinkSignsIn('the link we emailed you')}`
+export const SIGN_IN_REFUSED = `That email and password don't match, or the email isn't confirmed yet. Just signed up? ${whereTheLinkSignsIn(false)}`
 
 /** What each mode asks of the fields before it sends. */
 export function signInChecks(mode: SignInMode, values: SignInValues): FieldErrors {

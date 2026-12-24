@@ -54,7 +54,7 @@ import {
  * The answer to a code that does not sign in: wrong, spent, expired, or asked for in another
  * browser. One answer for all of them, at the code field, in the words the form uses.
  */
-const CODE_REFUSED = refusalOf({ code: SIGN_IN_MESSAGES.emailCodeRefused });
+const codeRefused = () => refusalOf({ code: SIGN_IN_MESSAGES.emailCodeRefused });
 
 // ── The ceremony cookie: the handle of the request this browser made ──────────
 export const LOGINCODE_COOKIE = 'fm_logincode';
@@ -153,13 +153,13 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   const handles = readCookies(c.req.raw, LOGINCODE_COOKIE).filter(Boolean);
   if (handles.length === 0) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'code_ceremony_missing', email });
-    return c.json(CODE_REFUSED, 401);
+    return c.json(codeRefused(), 401);
   }
 
   const userId = await verifyLoginCode(c.env, handles, email, code);
   if (userId === null) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'bad_code', email });
-    return c.json(CODE_REFUSED, 401);
+    return c.json(codeRefused(), 401);
   }
   // Proof of humanity and possession: the shared per-IP budget resets so one office/CGNAT
   // address can keep signing its users in (the auth.ts clear-on-success rule).
@@ -182,7 +182,7 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   if (welcomeClaimed(results[clearing.length])) welcomeAfterAnswer(c)(userId);
   const after = results.at(-1)?.results[0] as { token_version: number } | undefined;
   c.header('Set-Cookie', cookie(LOGINCODE_COOKIE, '', 0, c.env), { append: true });
-  if (!after) return c.json(CODE_REFUSED, 401);
+  if (!after) return c.json(codeRefused(), 401);
   const signIn = { userId, provider: 'email', tokenVersion: after.token_version };
 
   // Second factor: identical rule to password login — the inbox is one factor, not two.

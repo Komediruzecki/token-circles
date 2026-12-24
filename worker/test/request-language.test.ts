@@ -229,7 +229,7 @@ describe('a mail', () => {
     }
   });
 
-  it('writes nothing through the texts’ layer yet, whichever it is', () => {
+  it('is English in any request, whichever mail it is', () => {
     const read = () => mailSamples().map((sample) => [sample.name, sample.render()]);
     const english = read();
     expect(inLanguage('hr', read)).toEqual(english);

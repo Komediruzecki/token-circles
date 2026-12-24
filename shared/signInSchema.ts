@@ -12,7 +12,10 @@
  * address or password is one answer for the whole form, with the same status and words for an
  * address with an account and one without (worker/src/routes/auth.ts).
  */
+import { SIGN_IN_MESSAGES } from './signInSchema.messages';
 import type { FieldErrors } from './refusal';
+
+export { SIGN_IN_MESSAGES };
 
 /**
  * The address format a route that looks an address up tests: something@something.something.
@@ -37,24 +40,6 @@ export const PASSWORD_MIN_LENGTH = 8;
 /** A message to support, trimmed, is at least this long and at most the next. */
 export const SUPPORT_MESSAGE_MIN_LENGTH = 5;
 export const SUPPORT_MESSAGE_MAX_LENGTH = 5000;
-
-/** The words for each problem. A form shows them under the field; a summary joins them. */
-export const SIGN_IN_MESSAGES = {
-  email: 'Enter your email address.',
-  emailFormat: 'Enter an email address like name@example.com.',
-  password: 'Enter your password.',
-  newPassword: `Use at least ${PASSWORD_MIN_LENGTH} characters for your password.`,
-  confirmPassword: 'Type the same password in both fields.',
-  emailCode: 'Enter the 6-digit code from the email.',
-  emailCodeRefused: "That code didn't work. Check the newest email, or send a new code.",
-  appCode: 'Enter the 6-digit code from your authenticator app.',
-  appCodeRefused: "That code didn't match. Check your authenticator app and try again.",
-  recoveryCode: 'Enter one of your recovery codes.',
-  secondFactor: 'Enter a code from your authenticator app, or a recovery code.',
-  secondFactorRefused: "That code didn't match. Check it and try again.",
-  supportMessage: `Tell us what you need, in at least ${SUPPORT_MESSAGE_MIN_LENGTH} characters.`,
-  supportMessageLength: 'Keep the message to 5,000 characters or fewer.',
-} as const;
 
 /** The entries that name a problem: `{}` when every field passed. */
 function problems(found: Record<string, string | undefined>): FieldErrors {

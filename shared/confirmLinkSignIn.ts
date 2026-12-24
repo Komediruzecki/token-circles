@@ -10,6 +10,8 @@
  * one edit below, and what every one of them says follows.
  */
 
+import { CONFIRM_LINK } from './confirmLinkSignIn.messages.ts';
+
 /** When the confirm link signs in without asking for the password. */
 export interface ConfirmLinkSignIn {
   /** The link signs in the browser that signed up. False: it asks for the password everywhere. */
@@ -23,22 +25,21 @@ export const CONFIRM_LINK_SIGN_IN: ConfirmLinkSignIn = { sameBrowser: true, seco
 /** `seconds` in words: "an hour", "2 hours", "30 minutes", "a minute". */
 export function inWords(seconds: number): string {
   if (seconds % 3600 === 0) {
-    const hours = seconds / 3600;
-    return hours === 1 ? 'an hour' : `${hours} hours`;
+    return CONFIRM_LINK.hours(seconds / 3600);
   }
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  return minutes === 1 ? 'a minute' : `${minutes} minutes`;
+  return CONFIRM_LINK.minutes(Math.max(1, Math.round(seconds / 60)));
 }
 
 /**
  * Where and when the link signs in, as the mails, Check your inbox and the refused sign-in say it.
- * `link` names the link the sentence opens with: "it" in a mail, "the link we emailed you" on a
- * screen that has not mentioned it yet.
+ * `named`: the page or the mail has named the link before this, which says "it" then, and "the link
+ * we emailed you" otherwise.
  */
-export function whereTheLinkSignsIn(link = 'it', rule = CONFIRM_LINK_SIGN_IN): string {
-  return rule.sameBrowser
-    ? `Open ${link} within ${inWords(rule.seconds)} in the browser you signed up in and you're signed in. Later, or anywhere else, it asks you to sign in first.`
-    : `Open ${link}, then sign in where it opens.`;
+export function whereTheLinkSignsIn(named = true, rule = CONFIRM_LINK_SIGN_IN): string {
+  if (!rule.sameBrowser)
+    return named ? CONFIRM_LINK.openItAnywhere : CONFIRM_LINK.openTheLinkAnywhere;
+  const time = inWords(rule.seconds);
+  return named ? CONFIRM_LINK.openIt({ time }) : CONFIRM_LINK.openTheLink({ time });
 }
 
 /** What the confirm mails say first to someone who never signed up. */
