@@ -7,9 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_ERROR } from '../../../../shared/genericError'
 import {
   byId,
+  click,
   clipboard,
+  controls,
   draw,
   holdTime,
+  keep,
   later,
   lines,
   noPlainWordIsLeft,
@@ -23,6 +26,7 @@ import {
 import {
   ApiError,
   networkError,
+  plainMessage,
   RequestTimeoutError,
   statusMessage,
   STORAGE_RELEASED_EVENT,
@@ -123,7 +127,7 @@ const FAILURE_SCENES = FAILURES.map(([name, make]): Scene => [
         />
         <p>{failureFollowUp(describeFailure(error))}</p>
         <p>{cardFailure(error)}</p>
-        <p>{error instanceof ApiError ? error.message : ''}</p>
+        <p>{plainMessage(error, '')}</p>
         <p>{error instanceof ApiError ? statusMessage(error.status) : ''}</p>
       </>
     ))
@@ -232,11 +236,11 @@ const CRASH_SCENES: readonly Scene[] = [
       let reloaded = () => {}
       kit.reload = () => new Promise<void>((done) => (reloaded = done))
       await press('crash-reload')
-      const reloading = byId('crash-modal').cloneNode(true)
+      const reloading = keep('[data-test-id="crash-modal"]')
       reloaded()
       await settle()
       await later(CRASH_STUCK_AFTER_MS)
-      stage().append(reloading)
+      reloading()
     },
   ],
   [
@@ -464,7 +468,20 @@ describe('a sentence that was put together from pieces reads as it did', () => {
       'Token Circles asked to wait. It tries again by itself in 2 seconds.',
     ])
     await later(1000)
-    expect(said()[0]).toBe('Token Circles asked to wait. Trying again in 1 second.')
+    // For a screen reader it is said once, with the whole wait.
+    expect(said()).toEqual([
+      'Token Circles asked to wait. Trying again in 1 second.',
+      'Token Circles asked to wait. It tries again by itself in 2 seconds.',
+    ])
+  })
+
+  it('a wait of one second on the boot screen', async () => {
+    holdTime()
+    await draw(() => <BootFailure error={waitFor(1)} onRetry={() => {}} />)
+    expect(lines('[data-test-id="boot-failure"] p')).toEqual([
+      'Token Circles asked to wait. Trying again in 1 second.',
+      'Token Circles asked to wait. It tries again by itself in 1 second.',
+    ])
   })
 
   it.each([
@@ -491,6 +508,160 @@ describe('a sentence that was put together from pieces reads as it did', () => {
     resetUpdateReloadForTests()
     update(false)
     expect(lines('#update-failed-detail')).toEqual([offline])
+  })
+})
+
+/**
+ * What a person acts on, word for word. Two of these in each other's place are still a text in every
+ * language, so the test language alone says nothing of it.
+ */
+describe('says what became of the work, and what helps', () => {
+  it.each([
+    [
+      'the connection line, a change still on its way',
+      ["Still saving your change. Keep Token Circles open until it's done."],
+    ],
+    ['the connection line, back online', ["You're back online."]],
+    [
+      'the connection line for account: "failing"',
+      ["Token Circles isn't answering right now. Your account loads once it does."],
+    ],
+    [
+      'the connection line for sign-in: "failing"',
+      ["Token Circles isn't answering right now. Signing in may not work until it does."],
+    ],
+    ['the connection line for device: "failing"', []],
+  ])('%s', async (name, words) => {
+    await play(name)
+    expect(lines('[data-test-id="connection-notice"]')).toEqual(words)
+  })
+
+  it.each([
+    [
+      'unfinished',
+      'Updating the data on this device stopped partway, so your data is unchanged. Try again.',
+    ],
+    [
+      'stalled',
+      "The browser didn't open it. Reload Token Circles. If that doesn't help, close all its tabs and windows and open it again.",
+    ],
+    ['released', 'A newer Token Circles updated the data on this device. Reload to keep working.'],
+    [
+      'blocked',
+      'Another Token Circles tab or window is holding this update up. Close Token Circles everywhere else on this device, the installed app too, and this one carries on by itself.',
+    ],
+  ] as const)('the data on this device: %s', (reason, words) => {
+    expect(describeFailure(new StorageBlockedError(reason)).message).toBe(words)
+  })
+
+  it.each([
+    [
+      'upgrade',
+      'Update',
+      'A newer Token Circles is open in another tab. Reload this tab to keep working.',
+    ],
+    ['reset', '', 'Token Circles data was reset. Reload this tab to keep working.'],
+    [
+      'examples',
+      '',
+      'The example profiles were reset in another tab. Reload this tab to keep working.',
+    ],
+  ])('a notice from another tab: %s', async (why, title, words) => {
+    await play(`a notice from another tab: ${why}`)
+    await settle()
+    expect(lines('[role="status"]')).toEqual([`${title}${words}Reload`])
+  })
+
+  it('a crash, and which buttons erase data', async () => {
+    await play('a bug')
+    expect(lines('[data-test-id="crash-modal"] p')).toEqual([
+      'The app hit a problem on this screen. Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.',
+      `Version: ${displayVersion()} · Report on GitHub`,
+      // Where it says that it reloads.
+      '',
+      'Still stuck? These erase local accounts & transactions on this device:',
+    ])
+    expect(controls()).toEqual([
+      'Details',
+      'Copy details',
+      'Report on GitHub',
+      'Reload App',
+      'Clear cache & reload',
+      'Clear Local Storage & Reload',
+      'Clear IndexedDB & Reload',
+      'Dismiss & Continue',
+    ])
+  })
+
+  it('a crash that knows why', async () => {
+    await play('a request that threw')
+    expect(lines('[data-test-id="crash-modal"] p')[0]).toMatch(
+      /^Couldn't reach Token Circles\. Check your connection and try again\. Reload to carry on\. /
+    )
+  })
+
+  it.each([
+    ['online', 'The menu did not load.'],
+    ['offline', "You're offline. The menu loads once you're back online."],
+  ])('the menu that did not load, %s', async (online, words) => {
+    await play(`the menu that did not load: open, ${online}`)
+    expect(lines('#rail-failed-line')).toEqual([words])
+  })
+
+  it.each([
+    ['no answer in time', () => new RequestTimeoutError(), 'It took too long. Try again.'],
+    [
+      'an answer that is no JSON',
+      () => new SyntaxError('x'),
+      "The answer couldn't be read. Try again.",
+    ],
+  ])('after a line that says what did not load: %s', (_why, make, words) => {
+    expect(failureFollowUp(describeFailure(make()))).toBe(words)
+  })
+
+  it('the page that did not load: its details, shown and put away', async () => {
+    await draw(() => <PageFailure error={bug()} onRetry={() => {}} />)
+    const toggle = 'page-failure-details-toggle'
+    expect(byId(toggle).textContent).toBe('Details')
+    await press(toggle)
+    expect(byId(toggle).textContent).toBe('Hide details')
+  })
+
+  it('the boot screen: each button does what it says', async () => {
+    const did: string[] = []
+    kit.reload = async () => did.push('Reload')
+    await draw(() => (
+      <BootFailure
+        error={networkError()}
+        onRetry={() => did.push('Try again')}
+        onOpenAnyway={() => did.push('Open anyway')}
+        onSignOut={() => did.push('Sign out')}
+      />
+    ))
+    const buttons = controls()
+    for (const [at] of buttons.entries()) await click('button', at)
+    expect(buttons).toEqual(['Try again', 'Reload', 'Open anyway', 'Sign out'])
+    expect(did).toEqual(buttons)
+  })
+
+  it('an update that did not finish, tried again and left for now', async () => {
+    await play('the update to 9.9.9: stuck')
+    expect(controls()).toEqual(['Not now', 'Try again'])
+    await click('button', 0)
+    expect(controls()).toEqual([])
+  })
+
+  it('a card that did not load, and a notice in its corner', async () => {
+    await draw(() => (
+      <>
+        <WidgetFailure id="card" title="THE-CARD" error={networkError()} onRetry={() => {}} />
+        <ToastContainer />
+      </>
+    ))
+    addToast('THE-NOTICE', 'info')
+    await settle()
+    expect(controls()).toEqual(['Try again', 'Dismiss notification'])
+    expect(lines('[role="region"][aria-label="Notifications"]')).toEqual(['THE-NOTICE'])
   })
 })
 

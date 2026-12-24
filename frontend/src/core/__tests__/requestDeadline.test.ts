@@ -206,6 +206,30 @@ describe('a write that gets no answer', () => {
       "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy."
     )
   })
+
+  it('that is refused after its caller stopped waiting is announced as not saved', async () => {
+    let answer: (response: Response) => void = () => {}
+    const { apiFetch } = await load(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        })
+    )
+    const { toasts } = await import('../toastStore')
+    void apiFetch('/api/budgets', { method: 'POST', body: '{"amount":400}' }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(120_000)
+
+    answer(
+      new Response('{"error":"Enter an amount."}', {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toasts().map((toast) => toast.message)).toEqual([
+      "A change Token Circles hadn't confirmed didn't save. Make it again if you still want it.",
+    ])
+  })
 })
 
 describe('a write that fails on the network', () => {
