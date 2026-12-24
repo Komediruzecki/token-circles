@@ -4,7 +4,7 @@
  * of its own: they read as they did when the page put them together from pieces. And drawn in the test
  * language, no word of a section is left outside the brackets.
  *
- * The parts Settings takes from other folders have not moved yet, so they are left out here.
+ * The questions of About this space have not moved yet, so they are left out here.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,8 +15,6 @@ import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
 import type * as appVersion from '../../core/appVersion'
 
-vi.mock('../../components/DangerZone', () => ({ default: () => null }))
-vi.mock('../../components/HouseholdManager', () => ({ default: () => null }))
 vi.mock('../../components/guidance/AboutThisSpace', () => ({ AboutThisSpace: () => null }))
 
 const server = vi.hoisted(() => ({
