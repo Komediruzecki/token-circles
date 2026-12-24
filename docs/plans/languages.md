@@ -84,11 +84,12 @@ In the way:
    what a profile shared as Totals only or View only says, a backup and its restore, the form kit, the
    question before something happens, and what the app says of itself: while it starts, why something did
    not load or was not saved, when a part of it broke, when the connection went and while a new version
-   takes over. Not yet in Settings: About this space, which has its questions from setup.
-   The cards that have moved still take some words from files that have not: what is wrong with a field
-   (`shared/signInSchema.ts`, `profileSchema.ts`) and why a sign-in failed (`signInForm.ts`,
-   `emailVerification.ts`, `shared/reauth.ts`). A refusal the API words itself is in English until the
-   API's own texts move.
+   takes over. Also the way in: the sign-in screen with its steps, "Is it you?", confirming an address
+   and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
+   `confirmLinkSignIn.ts`). Not yet in Settings: About this space, which has its questions from setup.
+   The cards that have moved still take what is wrong with a profile's field from a file that has not
+   (`shared/profileSchema.ts`). Any other refusal the API words itself is in English until its own texts
+   move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
@@ -111,8 +112,10 @@ In the way:
    - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
    - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
      (`shared/householdAccess.ts`), and `SubscriptionScan.tsx` and `loanPaymentBinding.ts` two more
-     (`shared/billPayments.ts`). `DashboardCard.tsx` knows "no reason of its own" by the sentence that
-     says so.
+     (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too
+     (`shared/billSchema.ts`), and `DashboardCard.tsx` "no reason of its own" by the one that says so.
+   - `importFlow.ts` and `sheetSourceForm.ts` make a new `ApiError` out of another's `message`, which
+     keeps the language of that moment: they pass its `says` on when the import moves.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
