@@ -7,7 +7,8 @@
  * with the list inside the component, it is read each time. A number, a date or a month's name
  * written while a module loads stays as it was too.
  *
- * What it cannot see is a function of another file that reads a text and is called as this one loads.
+ * What it cannot see is a function of another file that reads a text and is called as this one loads,
+ * nor a format reached through a table or a choice: `FORMATS.money(5)`, `big ? formatNumber : write`.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from the repo's
    own source folders, not supplied by anything outside this file. */
@@ -70,17 +71,21 @@ const copiesIn = (file: string, source: string): string[] =>
 const isNamed = (node: ts.Expression, names: Iterable<string>): boolean =>
   ts.isIdentifier(node) && [...names].includes(node.text)
 
-/** What a file exports that writes in the language of the moment (shared/i18n/format.ts). */
-const writersIn = (source: string): string[] =>
-  [
-    ...source.matchAll(
-      /^export (?:const|function) ((?:format|month|weekday|currency|decimal)\w*)/gm
-    ),
-  ].map((hit) => hit[1])
+/** The functions beside the formats that say the same in every language. */
+const IN_NO_LANGUAGE = new Set(['calendarDay', 'currencyDigits', 'dayOfMoment', 'parseMoment'])
 
-/** The methods of a list that call what they are given at once. */
+/** What a file exports that writes, or sorts, in the language of the moment (shared/i18n/format.ts). */
+const writersIn = (source: string): string[] =>
+  [...source.matchAll(/^export (?:const|function) (\w+)/gm)]
+    .map((hit) => hit[1]!)
+    .filter((name) => !IN_NO_LANGUAGE.has(name))
+
+/** The methods of a list or a text that call what they are given at once. */
 const AT_ONCE =
-  /^(?:every|filter|find|findIndex|flatMap|forEach|from|map|reduce|some|sort|toSorted)$/
+  /^(?:every|filter|find|findIndex|flatMap|forEach|from|map|reduce|replace|replaceAll|some|sort|toSorted)$/
+
+/** Solid's that run what they are given at once, and once. A memo runs again in another language. */
+const ONCE = ['batch', 'createRoot', 'untrack']
 
 /** The lines of a file that take a text from one of `copies`, or ask a writer, as the file loads. */
 function readOnLoad(
@@ -112,30 +117,42 @@ function readOnLoad(
   for (const [name, value] of namedAtTop(tree))
     if (ts.isFunctionLike(value)) functions.set(name, value)
 
-  const isTexts = (expression: ts.Expression): boolean => {
+  /** Whether this is one of `here`, or one of `theirs` through everything a file exports. */
+  const isOneOf = (
+    expression: ts.Expression,
+    here: ReadonlySet<string>,
+    theirs: ReadonlySet<string>
+  ): boolean => {
     const node = bare(expression)
     return (
-      isNamed(node, texts) ||
+      isNamed(node, here) ||
       (ts.isPropertyAccessExpression(node) &&
         isNamed(node.expression, wholeFiles) &&
-        copies.has(node.name.text))
+        theirs.has(node.name.text))
     )
   }
+  const isTexts = (node: ts.Expression): boolean => isOneOf(node, texts, copies)
+  const isWriter = (node: ts.Expression): boolean => isOneOf(node, writing, writers)
 
   const report = (node: ts.Node): void => {
     const { line } = tree.getLineAndCharacterOfPosition(node.getStart(tree))
     found.add(`${file}:${line + 1}: ${source.split('\n')[line].trim()}`)
   }
 
-  /** The functions a call runs before the file has loaded: itself, one of the file's, a list's. */
-  const calledBy = ({ expression, arguments: given }: ts.CallExpression): ts.Node[] => {
+  /** What a call runs before the file has loaded: itself, and what it is handed to run at once. */
+  const ranBy = ({ expression, arguments: given }: ts.CallExpression): ts.Expression[] => {
     const callee = bare(expression)
-    const atOnce = ts.isPropertyAccessExpression(callee) && AT_ONCE.test(callee.name.text)
-    return [callee, ...(atOnce ? given.map(bare) : [])].flatMap((node) => {
+    const atOnce =
+      isNamed(callee, ONCE) ||
+      (ts.isPropertyAccessExpression(callee) && AT_ONCE.test(callee.name.text))
+    return [callee, ...(atOnce ? given.map(bare) : [])]
+  }
+  /** Those of them that are written in this file. */
+  const calledBy = (call: ts.CallExpression): ts.Node[] =>
+    ranBy(call).flatMap((node) => {
       if (ts.isFunctionLike(node)) return [node]
       return (ts.isIdentifier(node) && functions.get(node.text)) || []
     })
-  }
 
   const entered = new Set<ts.Node>()
   const visit = (node: ts.Node): void => {
@@ -147,13 +164,17 @@ function readOnLoad(
       else report(node)
       return
     }
+    if (ts.isVariableDeclaration(node) && node.initializer && isWriter(node.initializer)) {
+      if (ts.isIdentifier(node.name)) writing.add(node.name.text)
+      return
+    }
     const taken =
       ts.isPropertyAccessExpression(node) ||
       ts.isElementAccessExpression(node) ||
       ts.isSpreadAssignment(node)
     if (taken && isTexts(node.expression)) report(node)
     if (ts.isCallExpression(node)) {
-      if (node.arguments.some(isTexts) || isNamed(bare(node.expression), writing)) report(node)
+      if (node.arguments.some(isTexts) || ranBy(node).some(isWriter)) report(node)
       for (const called of calledBy(node)) {
         if (entered.has(called)) continue
         entered.add(called)
@@ -204,6 +225,9 @@ describe('a text', () => {
     ['by a function that gets them all', 'const ALL = Object.values(ENTRIES)'],
     ['in a list that is made there', "const TABS = ['a'].map(() => ENTRIES.title)"],
     ['in a function called on the spot', 'const TABS = (() => [ENTRIES.title])()'],
+    ['in a root of its own', 'const state = createRoot(() => createSignal(ENTRIES.title))'],
+    ['in what is run untracked', 'const title = untrack(() => ENTRIES.title)'],
+    ['in what replaces a word', 'const line = LINE.replace(/title/, () => ENTRIES.title)'],
   ])('read on load is found %s', (_how, line) => {
     expect(readOnLoad('Entries.tsx', FROM + line, new Set(['ENTRIES']))).toEqual([
       `Entries.tsx:2: ${line}`,
@@ -244,11 +268,46 @@ describe('a text', () => {
     expect(readOnLoad('Entries.ts', FROM + lines, new Set(['ENTRIES']))).toHaveLength(1)
   })
 
-  it('has numbers, dates and names in it, which stay in the first language too', () => {
-    const page = "import { monthNames } from '../dateFormat'\nconst MONTHS = monthNames()"
-    expect(readOnLoad('Months.ts', page, new Set(), new Set(['monthNames']))).toEqual([
-      'Months.ts:2: const MONTHS = monthNames()',
-    ])
+  const FORMATS = new Set(['monthNames', 'monthName', 'formatMoney', 'compareText'])
+
+  it.each([
+    ['', 'const MONTHS = monthNames()'],
+    [' through everything a file exports', 'const MONTHS = D.monthNames()'],
+    [' under a second name', "const NONE = money(0, 'EUR')"],
+    [' handed to a list', 'const MONTHS = DATES.map(monthName)'],
+    [' handed to a list from everything', 'const MONTHS = DATES.map(D.monthName)'],
+    [' in the order of names', 'const SORTED = NAMES.toSorted(compareText)'],
+    [' in a comparison', 'NAMES.sort((a, b) => compareText(a.name, b.name))'],
+  ])('has numbers, dates and names in it, which stay in the first language too%s', (_how, line) => {
+    const page = [
+      "import { compareText, formatMoney, monthName, monthNames } from '../formats'",
+      "import * as D from '../dateFormat'",
+      'const money = formatMoney',
+      line,
+    ].join('\n')
+    expect(readOnLoad('Months.ts', page, new Set(), FORMATS)).toEqual([`Months.ts:4: ${line}`])
+  })
+
+  it.each([
+    'const money = formatMoney',
+    'const COLUMN = { write: formatMoney }',
+    'const months = () => monthNames()',
+    'const column = withFormat(formatMoney)',
+    'const sorted = createMemo(() => names().toSorted(compareText))',
+  ])('may hand a format on: %s', (line) => {
+    const page = `import { compareText, formatMoney, monthNames } from '../formats'\n${line}`
+    expect(readOnLoad('Months.ts', page, new Set(), FORMATS)).toEqual([])
+  })
+
+  it('knows a format by what its file exports, whatever it is called', () => {
+    const file = [
+      'export const shortSymbol = (currency: string): string => currency',
+      'export function compareText(a: string, b: string): number {',
+      'export function parseMoment(value: unknown): Date {',
+      "export type DateStyle = 'day'",
+      'const parts = 1',
+    ].join('\n')
+    expect(writersIn(file)).toEqual(['shortSymbol', 'compareText'])
   })
 
   it.each([
@@ -260,6 +319,7 @@ describe('a text', () => {
     'const M = ENTRIES',
     'function title() { return ENTRIES.title }',
     'const tabs = createMemo(() => [ENTRIES.title])',
+    'const state = createRoot(() => createMemo(() => ENTRIES.title))',
   ])('may be read later: %s', (line) => {
     expect(readOnLoad('Entries.tsx', FROM + line, new Set(['ENTRIES']))).toEqual([])
   })

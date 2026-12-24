@@ -126,11 +126,11 @@ To do with the first ones:
 
 ## What checks it
 
-| Test                                   | Fails on                                                                                 |
-| -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| The typecheck                          | A text that is missing, one too many, or of another kind; a value left out               |
-| `core/__tests__/i18nCatalogs.test.ts`  | A place or a plural form missing from a translation, an em dash, _tvoj_, English left in |
-| `textsReadLate.test.ts`                | A text, a number or a date read while its file loads                                     |
-| `formatsInOnePlace.test.ts`            | `Intl`, `toLocaleString`, a month's name or a sort of names anywhere else. Not `toFixed` |
-| `englishOnlyCopy.test.ts`              | A Croatian or German word in the English app                                             |
-| `worker/test/request-language.test.ts` | An answer in another request's language, a mail not in English                           |
+| Test                                   | Fails on                                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| The typecheck                          | A text that is missing, one too many, or of another kind; a value left out                                    |
+| `core/__tests__/i18nCatalogs.test.ts`  | A place or a plural form missing from a translation, an em dash, _tvoj_, English left in                      |
+| `textsReadLate.test.ts`                | A text, a number or a date read while its file loads                                                          |
+| `formatsInOnePlace.test.ts`            | `Intl`, `toLocaleString`, a month's name or a sort of names anywhere else. Not `toFixed`, nor a bare `sort()` |
+| `englishOnlyCopy.test.ts`              | A Croatian or German word in the English app                                                                  |
+| `worker/test/request-language.test.ts` | An answer in another request's language, a mail not in English                                                |

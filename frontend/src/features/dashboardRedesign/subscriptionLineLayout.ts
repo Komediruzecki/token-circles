@@ -100,7 +100,7 @@ export function groupSameDay<T extends { nextDate: string }>(
     grouped.set(item.nextDate, list)
   }
   return [...grouped.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
+    .sort(([date], [other]) => date.localeCompare(other))
     .map(([date, list]) => ({ date, items: list }))
 }
 

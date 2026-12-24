@@ -548,7 +548,7 @@ export async function tagSummary(
     tag: { id: tag.id, name: tag.name, color: tag.color },
     totals: { ...totals, net: totals.income - totals.expense },
     monthly: [...months.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([month], [other]) => month.localeCompare(other))
       .map(([month, values]) => ({ month, ...values })),
     categories: [...categories.values()].sort((a, b) => (b.total as number) - (a.total as number)),
   })

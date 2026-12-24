@@ -1139,7 +1139,7 @@ function heaviestMonthOf(
   categories: readonly KindedCategory[]
 ): { month: string; spent: number; category: string | null } | null {
   let heaviest: [string, { spent: number; byCategory: Map<number, number> }] | null = null;
-  for (const entry of [...sums.byMonth].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const entry of [...sums.byMonth].sort(([month], [other]) => month.localeCompare(other))) {
     if (heaviest === null || entry[1].spent > heaviest[1].spent) heaviest = entry;
   }
   if (heaviest === null) return null;
