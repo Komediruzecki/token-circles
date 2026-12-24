@@ -1,8 +1,10 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
-import { formatNumber } from '../../../shared/i18n/format'
+import { formatMoney, formatNumber } from '../../../shared/i18n/format'
 import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
+import { WORDS } from '../core/words.messages'
 import { FigureBar } from './Figure'
+import { PLANS } from './plans.messages'
 import type { ReadState } from './Figure'
 
 // Renders the plan catalogue from the worker's GET /api/plans (single source of truth = plans.ts)
@@ -32,23 +34,14 @@ interface PlanDef {
   }
 }
 
-/**
- * The tiers are cumulative, so a card lists only what its tier ADDS. Repeating the eight rows
- * every card shares turns the comparison into a wall a reader has to diff by eye; the "Everything
- * in X, plus" line does that work for them, and the differences are then the only thing on the
- * card. Free has no predecessor, so it lists its own.
- */
-const PREDECESSOR: Record<string, string> = {
-  basic: 'Free',
-  advanced: 'Basic',
-  ultimate: 'Advanced',
-}
-
 const RECOMMENDED = 'advanced'
-/** Which tier each one builds on, for the cumulative diff. */
+/**
+ * Which tier each one builds on. The tiers are cumulative, so a card lists only what its tier ADDS.
+ * Repeating the eight rows every card shares turns the comparison into a wall a reader has to diff by
+ * eye; the "Everything in X, plus" line does that work for them, and the differences are then the only
+ * thing on the card. Free has none below it, so it lists its own.
+ */
 const BELOW: Record<string, string> = { basic: 'free', advanced: 'basic', ultimate: 'advanced' }
-/** Kept in one place because it is a promise that also goes to Stripe and onto the invoice. */
-const SUPPORT_LABEL = 'Priority support (reply in 1-3 working days)'
 
 function CheckIcon() {
   return (
@@ -155,7 +148,7 @@ export default function BillingPlans(props: {
     setFailed(false)
     try {
       const res = await withinTime(fetch(`${API}/api/plans`))
-      if (!res.ok) throw new Error(`plans answered ${res.status}`)
+      if (!res.ok) throw new Error(String(res.status))
       const data = await res.json()
       setPlans(data.plans ?? [])
       setNotices(data.notices ?? {})
@@ -251,11 +244,11 @@ export default function BillingPlans(props: {
     // A current plan that is not in the catalogue — a legacy value, or one granted out of band —
     // says nothing about direction. "Upgrade" is the safe reading of a paid card from an unknown
     // starting point, and it is what the button said before this existed.
-    if (from < 0 || to < 0) return 'Upgrade'
-    return to < from ? 'Downgrade' : 'Upgrade'
+    if (from < 0 || to < 0) return PLANS.upgrade
+    return to < from ? PLANS.downgrade : PLANS.upgrade
   }
 
-  const fmt = (n: number | null) => (n === null ? 'Unlimited' : n === 0 ? '—' : formatNumber(n))
+  const fmt = (n: number) => (n === 0 ? '—' : formatNumber(n))
 
   /**
    * Every row a card could carry, in reading order. A row is shown when it is on for this tier
@@ -267,51 +260,48 @@ export default function BillingPlans(props: {
       key: 'profiles',
       on: p.limits.profiles !== 0,
       label:
-        p.limits.profiles === null
-          ? 'Unlimited profiles'
-          : `${p.limits.profiles} profile${p.limits.profiles === 1 ? '' : 's'}`,
+        p.limits.profiles === null ? PLANS.unlimitedProfiles : PLANS.profiles(p.limits.profiles),
     },
-    { key: 'cloudSync', on: p.features.cloudSync, label: 'Cloud sync' },
+    { key: 'cloudSync', on: p.features.cloudSync, label: PLANS.cloudSync },
     {
       key: 'reminders',
       on: p.features.emailReminders,
       // "Unlimited" reads as a word, not as a quantity: "(Unlimited/mo)" is a unit applied to
       // something that has no number.
       label: !p.features.emailReminders
-        ? 'Email reminders'
+        ? PLANS.reminders
         : p.limits.remindersPerMonth === null
-          ? 'Unlimited email reminders'
-          : `Email reminders (${fmt(p.limits.remindersPerMonth)}/mo)`,
+          ? PLANS.unlimitedReminders
+          : PLANS.remindersAMonth({ count: fmt(p.limits.remindersPerMonth) }),
     },
     {
       key: 'receipts',
       on: p.features.receipts,
       label: !p.features.receipts
-        ? 'Receipt storage'
+        ? PLANS.receipts
         : p.limits.receiptsPerProfile === null
-          ? 'Unlimited receipt storage'
-          : `Receipt storage (${fmt(p.limits.receiptsPerProfile)})`,
+          ? PLANS.unlimitedReceipts
+          : PLANS.receiptsUpTo({ count: fmt(p.limits.receiptsPerProfile) }),
     },
     {
       key: 'receiptSize',
       on: p.features.receipts && p.limits.receiptMaxMb > 0,
-      label: `Uploads up to ${p.limits.receiptMaxMb} MB`,
+      label: PLANS.uploadsUpTo({ size: p.limits.receiptMaxMb }),
     },
-    { key: 'reports', on: p.features.advancedReports, label: 'Advanced reports (tax & P&L)' },
+    { key: 'reports', on: p.features.advancedReports, label: PLANS.reports },
     {
       key: 'api',
       on: p.features.apiAccess,
-      label:
-        p.limits.apiTokens === null
-          ? 'API & MCP access (unlimited tokens)'
-          : `API & MCP access (${p.limits.apiTokens} token${p.limits.apiTokens === 1 ? '' : 's'})`,
+      label: p.limits.apiTokens === null ? PLANS.unlimitedTokens : PLANS.tokens(p.limits.apiTokens),
     },
-    { key: 'imports', on: p.features.automatedImports, label: 'Automated imports on a schedule' },
-    { key: 'support', on: p.features.prioritySupport, label: SUPPORT_LABEL },
+    { key: 'imports', on: p.features.automatedImports, label: PLANS.imports },
+    { key: 'support', on: p.features.prioritySupport, label: PLANS.support },
   ]
 
+  const planBelow = (p: PlanDef) => plans().find((x) => x.id === BELOW[p.id])
+
   const addedRows = (p: PlanDef): Array<{ on: boolean; label: string }> => {
-    const below = plans().find((x) => x.id === BELOW[p.id])
+    const below = planBelow(p)
     if (!below) return allRows(p).filter((r) => r.on)
     const prev = new Map(allRows(below).map((r) => [r.key, r]))
     return allRows(p).filter((r) => {
@@ -340,7 +330,7 @@ export default function BillingPlans(props: {
             data-test-id="plans-failed"
             style={{ 'font-size': '13px', color: 'var(--text-secondary)', margin: '4px 0 0' }}
           >
-            The plans didn't load.{' '}
+            {PLANS.notLoaded}{' '}
             <button
               type="button"
               onClick={() => void loadPlans()}
@@ -351,7 +341,7 @@ export default function BillingPlans(props: {
                 margin: '0 0 0 8px',
               }}
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
           </p>
         }
@@ -384,14 +374,14 @@ export default function BillingPlans(props: {
                     color: interval() === opt ? 'var(--on-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  {opt === 'monthly' ? 'Monthly' : 'Annual'}
+                  {opt === 'monthly' ? PLANS.monthly : PLANS.annual}
                 </button>
               )}
             </For>
           </div>
           <Show when={interval() === 'annual'}>
             <span style={{ 'font-size': '12px', color: 'var(--primary-text)' }}>
-              ≈ 2 months free
+              {PLANS.monthsFree}
             </span>
           </Show>
         </div>
@@ -416,7 +406,7 @@ export default function BillingPlans(props: {
             // already accessors for the same reason.
             const mine = () => isCurrent(p.id)
             const price = () => (interval() === 'annual' ? p.annualPriceUsd : p.monthlyPriceUsd)
-            const per = () => (interval() === 'annual' ? '/yr' : '/mo')
+            const per = () => (interval() === 'annual' ? PLANS.aYear : PLANS.aMonth)
             return (
               <div
                 data-testid={mine() ? 'plan-card-current' : undefined}
@@ -461,7 +451,7 @@ export default function BillingPlans(props: {
                       'border-radius': '999px',
                     }}
                   >
-                    {mine() ? 'Your plan' : 'Recommended'}
+                    {mine() ? PLANS.yourPlan : PLANS.recommended}
                   </span>
                 </Show>
 
@@ -473,7 +463,7 @@ export default function BillingPlans(props: {
                     {/* Plans are billed in EUR (what Stripe actually charges) — the
                         legacy *PriceUsd field names notwithstanding. */}
                     {/* The card's name says Free already. */}
-                    {`€${price()}`}
+                    {formatMoney(price(), 'EUR', { minimumFractionDigits: 0 })}
                   </span>
                   <Show when={price() !== 0}>
                     <span style={{ 'font-size': '13px', color: 'var(--text-secondary)' }}>
@@ -483,8 +473,8 @@ export default function BillingPlans(props: {
                 </div>
 
                 <div style={{ flex: 1 }}>
-                  <Show when={PREDECESSOR[p.id]}>
-                    {(prev) => (
+                  <Show when={planBelow(p)}>
+                    {(below) => (
                       <div
                         style={{
                           'font-size': '12.5px',
@@ -493,7 +483,7 @@ export default function BillingPlans(props: {
                           margin: '0 0 8px',
                         }}
                       >
-                        Everything in {prev()}, plus
+                        {PLANS.everythingIn({ plan: below().name })}
                       </div>
                     )}
                   </Show>
@@ -522,7 +512,7 @@ export default function BillingPlans(props: {
                               padding: '8px',
                             }}
                           >
-                            {p.id === 'free' ? 'Free forever' : 'Granted, nothing to manage'}
+                            {p.id === 'free' ? PLANS.freeForever : PLANS.granted}
                           </div>
                         }
                       >
@@ -542,7 +532,7 @@ export default function BillingPlans(props: {
                             style={ctaStyle(true)}
                             data-testid="switch-to-annual"
                           >
-                            {props.busyKey() === p.id ? 'Switching…' : 'Switch to annual billing'}
+                            {props.busyKey() === p.id ? PLANS.switching : PLANS.switchToAnnual}
                           </button>
                           <div
                             style={{
@@ -552,7 +542,7 @@ export default function BillingPlans(props: {
                               margin: '6px 0 10px',
                             }}
                           >
-                            The difference is added to your next invoice
+                            {PLANS.differenceAdded}
                           </div>
                         </Show>
                         <Show when={!props.manageElsewhere}>
@@ -563,7 +553,7 @@ export default function BillingPlans(props: {
                             style={ctaStyle(false)}
                             data-testid="manage-subscription"
                           >
-                            {props.busyKey() === 'manage' ? 'Redirecting…' : 'Manage subscription'}
+                            {props.busyKey() === 'manage' ? PLANS.redirecting : PLANS.manage}
                           </button>
                           {/* Said out loud, because "manage" is where cancelling lives and nobody
                               guesses that from the word. */}
@@ -575,7 +565,7 @@ export default function BillingPlans(props: {
                               'margin-top': '6px',
                             }}
                           >
-                            Change plan, update your card, or cancel
+                            {PLANS.manageMeans}
                           </div>
                         </Show>
                         {/* Annual, looking at monthly. Deliberately not a button: dropping to a
@@ -591,7 +581,7 @@ export default function BillingPlans(props: {
                             }}
                             data-testid="annual-to-monthly-note"
                           >
-                            You're billed annually. Get in touch to move to monthly.
+                            {PLANS.billedAnnually}
                           </div>
                         </Show>
                       </Show>
@@ -608,7 +598,7 @@ export default function BillingPlans(props: {
                         }}
                         data-testid="plan-coming-soon"
                       >
-                        Coming soon
+                        {PLANS.comingSoon}
                       </div>
                     </Show>
                     <Show when={!mine() && p.id !== 'free' && upgradeOffered(p.id)}>
@@ -627,8 +617,8 @@ export default function BillingPlans(props: {
                       >
                         {props.busyKey() === p.id
                           ? switchesInPlace()
-                            ? 'Switching…'
-                            : 'Redirecting…'
+                            ? PLANS.switching
+                            : PLANS.redirecting
                           : ctaLabel(p.id)}
                       </button>
                     </Show>
@@ -642,7 +632,7 @@ export default function BillingPlans(props: {
 
       <Show when={statusOf() === 'ready' && !props.configured()}>
         <p style={{ 'font-size': '12px', color: 'var(--text-secondary)', margin: '14px 0 0' }}>
-          Billing isn't configured on the server yet, so upgrading is off.
+          {PLANS.notConfigured}
         </p>
       </Show>
       <Show when={statusOf() === 'ready' && props.configured() && upgradeBlocked() !== null}>

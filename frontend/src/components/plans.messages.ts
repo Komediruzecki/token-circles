@@ -1,0 +1,49 @@
+/** The plans side by side: what each one adds, and its button. */
+import { defineCopy, plural } from '../../../shared/i18n/copy'
+
+const EN = {
+  notLoaded: "The plans didn't load.",
+  monthly: 'Monthly',
+  annual: 'Annual',
+  monthsFree: '≈ 2 months free',
+  yourPlan: 'Your plan',
+  recommended: 'Recommended',
+  aMonth: '/mo',
+  aYear: '/yr',
+  everythingIn: 'Everything in {plan}, plus',
+  unlimitedProfiles: 'Unlimited profiles',
+  profiles: plural({ one: '{n} profile', other: '{n} profiles' }),
+  cloudSync: 'Cloud sync',
+  reminders: 'Email reminders',
+  unlimitedReminders: 'Unlimited email reminders',
+  remindersAMonth: 'Email reminders ({count}/mo)',
+  receipts: 'Receipt storage',
+  unlimitedReceipts: 'Unlimited receipt storage',
+  receiptsUpTo: 'Receipt storage ({count})',
+  uploadsUpTo: 'Uploads up to {size} MB',
+  reports: 'Advanced reports (tax & P&L)',
+  unlimitedTokens: 'API & MCP access (unlimited tokens)',
+  tokens: plural({
+    one: 'API & MCP access ({n} token)',
+    other: 'API & MCP access ({n} tokens)',
+  }),
+  imports: 'Automated imports on a schedule',
+  // A promise that also goes to Stripe and onto the invoice (worker/src/plans.ts).
+  support: 'Priority support (reply in 1-3 working days)',
+  freeForever: 'Free forever',
+  granted: 'Granted, nothing to manage',
+  switchToAnnual: 'Switch to annual billing',
+  switching: 'Switching…',
+  differenceAdded: 'The difference is added to your next invoice',
+  manage: 'Manage subscription',
+  redirecting: 'Redirecting…',
+  manageMeans: 'Change plan, update your card, or cancel',
+  billedAnnually: "You're billed annually. Get in touch to move to monthly.",
+  comingSoon: 'Coming soon',
+  upgrade: 'Upgrade',
+  downgrade: 'Downgrade',
+  notConfigured: "Billing isn't configured on the server yet, so upgrading is off.",
+} as const
+
+export type PlansMessages = typeof EN
+export const PLANS = /* @__PURE__ */ defineCopy('i18n:plans', EN)
