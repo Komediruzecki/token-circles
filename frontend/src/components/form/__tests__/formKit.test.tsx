@@ -602,6 +602,19 @@ describe('a refusal from the server', () => {
     expect(logged).toHaveBeenCalled()
   })
 
+  it('reads the failure sentence when it says it, in the language of then', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let words = "Couldn't save it. Try again."
+    const form = createForm<Values>({
+      initial: INITIAL,
+      send: () => Promise.reject(new TypeError('Load failed')),
+      failure: () => words,
+    })
+    words = 'Spremanje nije uspjelo.'
+    await form.submit()
+    expect(form.notice()).toBe('Spremanje nije uspjelo.')
+  })
+
   it('clears the notice when the form is sent again', async () => {
     const send = vi
       .fn()
