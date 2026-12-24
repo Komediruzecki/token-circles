@@ -7,7 +7,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
+import { acceptConfirm, confirmRequests } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { KEEP_ASKED_KEY } from '../../core/keptInBrowser'
 import { forgetLastBackup, LAST_BACKUP_KEY } from '../../core/lastBackup'
@@ -15,6 +15,9 @@ import { setSettingsTab } from '../../core/settingsStore'
 import { getDB } from '../../core/storage/idb'
 import { getStorageAdapter, resetAdapter } from '../../core/storage/storageFactory'
 import { removeToast, toasts } from '../../core/toastStore'
+
+/** The page goes when it reloads: jsdom's cannot, and the question would hold it for ten seconds. */
+vi.mock('../../core/reloadPage', () => ({ reloadPage: vi.fn(async () => undefined) }))
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -181,7 +184,7 @@ describe('Last backup', () => {
       expect(open).toBeDefined()
       return open!
     })
-    resolveConfirm(request.id, true)
+    void acceptConfirm(request.id)
     await vi.waitFor(() => {
       expect(localStorage.getItem(LAST_BACKUP_KEY)).toBe(`${year}-06-15T12:00:00.000Z`)
     })

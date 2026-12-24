@@ -173,6 +173,7 @@ import type {
   Budget,
   Category,
   ExportData,
+  ExportProfile,
   Goal,
   Loan,
   LogEntry,
@@ -1738,6 +1739,31 @@ async function unlinkTransferHalvesOutside(
       await store.put({ ...row, transfer_group_id: null, transfer_role: null })
     }
   }
+}
+
+/** Who the account shares a profile with, kept on its row under a name nothing here reads. */
+interface SharedInAccount {
+  visibility: string
+  household_id: number | null
+}
+
+/**
+ * A browser shares nothing, but a profile that came from an account may go back to it. Without
+ * this it came back private, and the household it was shared with lost it without a word. The
+ * account decides: it keeps the profile shared only while it still shares it itself.
+ */
+function sharedInAccount(profile: ExportProfile): { shared_in_account?: SharedInAccount } {
+  const { visibility, household_id: household } = profile
+  if (typeof visibility !== 'string' || visibility === '' || visibility === 'private') return {}
+  return { shared_in_account: { visibility, household_id: household ?? null } }
+}
+
+/** A stored profile as a backup has it: who it is shared with, where an account's file says it. */
+function withItsSharing(
+  profile: ExportProfile & { shared_in_account?: SharedInAccount }
+): ExportProfile {
+  const { shared_in_account: sharing, ...row } = profile
+  return { ...row, ...sharing }
 }
 
 export class IndexedDBAdapter implements StorageAdapter {
@@ -4114,7 +4140,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       version: BACKUP_VERSION,
       export_date: new Date().toISOString(),
       storage_mode: 'serverless',
-      profiles: exportedProfiles,
+      profiles: exportedProfiles.map(withItsSharing),
       categories: filterByProfile(categories),
       people: filterByProfile(people),
       transactions: exportedTransactions,
@@ -4165,7 +4191,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
   }
 
-  async importData(data: ExportData, open?: string): Promise<RestoreOutcome> {
+  async importData(data: ExportData, open?: string | null): Promise<RestoreOutcome> {
     validateBackupForLocalRestore(data)
     const db = await getDB()
     /** The receipts whose file in the backup had no bytes, by name (RestoreOutcome). */
@@ -4267,6 +4293,7 @@ export class IndexedDBAdapter implements StorageAdapter {
               ? { created_at: p.created_at }
               : {}),
             ...(mark === 'low' || mark === 'mid' || mark === 'high' ? { example_tier: mark } : {}),
+            ...sharedInAccount(p),
           })) as number
           profileIdMap.set(oldId, newId)
           restoredIds.push(newId)
@@ -5039,7 +5066,13 @@ export interface ExampleSeedRecord {
   seeded_at: string
 }
 
-type ProfileRecord = { id: number; name: string; created_at?: string; example_tier?: unknown }
+type ProfileRecord = {
+  id: number
+  name: string
+  created_at?: string
+  example_tier?: unknown
+  shared_in_account?: SharedInAccount
+}
 
 /** The example profiles in this browser (exampleProfiles.ts says which they are), with their tier. */
 async function exampleProfilesIn(

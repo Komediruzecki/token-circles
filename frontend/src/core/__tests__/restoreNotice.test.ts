@@ -21,15 +21,15 @@ describe('the notice for profiles a restore brought back private', () => {
     expect(madePrivateNotice([])).toBeNull()
   })
 
-  it('names one profile, why it is private, and where to share it again', () => {
+  it('names one profile, and where to share it again', () => {
     expect(madePrivateNotice(['Joint'])).toBe(
-      "Joint came back private: the household it was shared with is gone, or you're no longer a member. You can share it again under Multi-user households & sharing."
+      'Joint came back private. You can share it again under Multi-user households & sharing.'
     )
   })
 
   it('names several in one sentence', () => {
     expect(madePrivateNotice(['Joint', 'Kids'])).toBe(
-      "Joint and Kids came back private: the households they were shared with are gone, or you're no longer a member. You can share them again under Multi-user households & sharing."
+      'Joint and Kids came back private. You can share them again under Multi-user households & sharing.'
     )
     expect(madePrivateNotice(['Joint', 'Kids', 'Trip'])).toMatch(/^Joint, Kids and Trip came back/)
   })
@@ -97,7 +97,7 @@ describe("the cloud restore's answer", () => {
   const answering = (body: Record<string, unknown>) =>
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
+      vi.fn(async () => Response.json(body))
     )
 
   it('passes on the profiles the Worker brought back private', async () => {
