@@ -29,6 +29,8 @@ export interface Done {
   undone?: string
   /** A toast action in place of Undo ("Add to the plan"). */
   action?: ToastAction
+  /** How long the toast stays, when not as long as any other. */
+  durationMs?: number
 }
 
 export interface ActOptions {
@@ -135,6 +137,7 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
         channel: REVIEW_CHANNEL,
         action:
           done.action ?? (done.undo ? undoing(done.undo, done.undone ?? 'Undone.') : undefined),
+        durationMs: done.durationMs,
       })
     } catch (err) {
       release(hide)

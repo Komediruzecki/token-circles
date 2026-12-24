@@ -11,6 +11,7 @@
  * before it.
  */
 import { createResource, createSignal, untrack } from 'solid-js'
+import { MAX_RUN_LINKS } from '../../../../shared/loanHistory/schema'
 import { answered } from '../../core/answered'
 import { apiDelete, apiGet, apiPost } from '../../core/api'
 import { entityVersion } from '../../core/dataVersions'
@@ -63,12 +64,21 @@ export function loansCounter(): number {
   return untrack(() => entityVersion('loans'))
 }
 
-export function markNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Promise<unknown> {
-  return apiPost(`${base(loan)}/not-this-loan`, { transaction_ids: ids }, row(loan))
+/** Sends `ids` a request's worth at a time, one after the other. */
+async function inParts(ids: readonly number[], send: (part: number[]) => Promise<unknown>) {
+  for (let i = 0; i < ids.length; i += MAX_RUN_LINKS) await send(ids.slice(i, i + MAX_RUN_LINKS))
 }
 
-export function undoNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Promise<unknown> {
-  return apiDelete(`${base(loan)}/not-this-loan`, row(loan), { transaction_ids: ids })
+export function markNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Promise<void> {
+  return inParts(ids, (part) =>
+    apiPost(`${base(loan)}/not-this-loan`, { transaction_ids: part }, row(loan))
+  )
+}
+
+export function undoNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Promise<void> {
+  return inParts(ids, (part) =>
+    apiDelete(`${base(loan)}/not-this-loan`, row(loan), { transaction_ids: part })
+  )
 }
 
 export interface LoanHistory {

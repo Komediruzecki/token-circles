@@ -8,6 +8,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDate } from '../../../../../shared/dateFormat'
 import { apiDelete, apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { invalidateEntity } from '../../../core/dataVersions'
@@ -356,6 +357,127 @@ describe('focus always has a place', () => {
     await flush()
     expect(document.activeElement).toBe(q('loan-review-runs-open'))
   })
+})
+
+describe('Not this loan for everything left', () => {
+  const ids = [...three.flatMap((x) => x.links), ...twentyFound].map((l) => l.transaction_id)
+  const left = 'Left out 25 payments: not this loan.'
+
+  it('answers every question and the found payments with one press, and Undo brings them back', async () => {
+    const fake = fakeHistory(busy)
+    mount(fake.history)
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan: all 25 payments')
+    q('loan-review-rest')!.click()
+    await flush()
+    expect(vi.mocked(apiPost).mock.calls).toEqual([
+      ['/api/loans/21/not-this-loan', { transaction_ids: ids }, { profileId: 2 }],
+    ])
+    expect(q('loan-review-card')).toBeNull()
+    expect(document.activeElement).toBe(q('loan-review-missing-open'))
+    const [message, kind, options] = lastToast()
+    expect([message, kind, options?.action?.label]).toEqual([left, 'success', 'Undo'])
+    // Twice as long as another press's: it answers more, and only Undo takes it all back.
+    expect(options?.durationMs).toBe(10_000)
+
+    fake.reread({ ...busy, questions: [], found: [] })
+    await flush()
+    expect(q('loan-review-card')).toBeNull()
+    options!.action!.onClick()
+    await flush()
+    expect(vi.mocked(apiDelete).mock.calls).toEqual([
+      ['/api/loans/21/not-this-loan', { profileId: 2 }, { transaction_ids: ids }],
+    ])
+    expect(lastToast()[0]).toBe('25 back in the review.')
+  })
+
+  it('is there while it answers more than one question does', async () => {
+    const fake = fakeHistory({ ...busy, found: [], questions: three.slice(0, 2) })
+    mount(fake.history)
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan: all 7 payments')
+    all('loan-review-link')[0]!.click()
+    await flush()
+    expect(all('loan-review-question')).toHaveLength(1)
+    expect(q('loan-review-rest')).toBeNull()
+    // The found payments have no such answer of their own.
+    fake.reread({ ...busy, questions: [], found: twentyFound.slice(0, 2) })
+    await flush()
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan: both payments')
+    fake.reread({ ...busy, questions: [], found: twentyFound.slice(0, 1) })
+    await flush()
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan')
+  })
+
+  it('counts one payment for two months once', () => {
+    const both = question('double', [link(700, '2025-06-05'), link(700, '2025-07-05')])
+    mount(fakeHistory({ ...busy, found: [], questions: [three[1]!, both] }).history)
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan: all 4 payments')
+  })
+
+  it('sends more than a request holds in parts', async () => {
+    const many = Array.from({ length: 1204 }, (_, i) => link(2000 + i, '2025-06-05'))
+    mount(fakeHistory({ ...busy, questions: [], found: many }).history)
+    q('loan-review-rest')!.click()
+    await flush()
+    const sent = () => vi.mocked(apiPost).mock.calls.map(([, body]) => sizeOf(body))
+    expect(sent()).toEqual([1000, 204])
+    expect(lastToast()[0]).toBe('Left out 1204 payments: not this loan.')
+    lastToast()[2]!.action!.onClick()
+    await flush()
+    expect(vi.mocked(apiDelete).mock.calls.map(([, , body]) => sizeOf(body))).toEqual([1000, 204])
+  })
+  const sizeOf = (body: unknown) => (body as { transaction_ids: number[] }).transaction_ids.length
+
+  it('brings the card back when it could not be written', async () => {
+    vi.mocked(apiPost).mockRejectedValue(new Error('offline'))
+    const fake = fakeHistory(busy)
+    mount(fake.history)
+    q('loan-review-rest')!.click()
+    await flush()
+    expect(all('loan-review-question')).toHaveLength(3)
+    expect(lastToast().slice(0, 2)).toEqual(["Couldn't leave them out. Try again.", 'error'])
+    expect(fake.reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('many questions', () => {
+  const fees = (n: number) =>
+    months('2024-07', n).map((d, i) =>
+      question('role', [link(800 + i, d, 2.5, { role: 'fee', date: d })])
+    )
+  const asked = (n: number) => fakeHistory({ ...busy, found: [], questions: fees(n) })
+
+  it('draws the first eight, then the rest at a press, with focus on the ninth', async () => {
+    mount(asked(14).history)
+    expect(all('loan-review-question')).toHaveLength(8)
+    expect(q('loan-review-more')!.textContent).toBe('Show 6 more')
+    // What isn't drawn is answered all the same.
+    expect(q('loan-review-rest')!.textContent).toBe('Not this loan: all 14 payments')
+    q('loan-review-more')!.click()
+    await flush()
+    expect(all('loan-review-question')).toHaveLength(14)
+    expect(q('loan-review-more')).toBeNull()
+    expect(document.activeElement).toBe(all('loan-review-question-title')[8])
+  })
+
+  it('brings in the next one as one is answered', async () => {
+    mount(asked(14).history)
+    const ninth = questionDay(8)
+    expect(host.textContent).not.toContain(ninth)
+    all('loan-review-not')[0]!.click()
+    await flush()
+    expect(all('loan-review-question')).toHaveLength(8)
+    expect(all('loan-review-question')[7]!.textContent).toContain(ninth)
+    expect(q('loan-review-more')!.textContent).toBe('Show 5 more')
+  })
+
+  it('draws ten without a press', () => {
+    mount(asked(10).history)
+    expect(all('loan-review-question')).toHaveLength(10)
+    expect(q('loan-review-more')).toBeNull()
+  })
+
+  /** The day the question at `index` names, as its facts line writes it. */
+  const questionDay = (index: number) => formatDate(months('2024-07', 14)[index]!)
 })
 
 describe('one press, one read', () => {

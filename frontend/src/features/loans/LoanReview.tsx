@@ -37,6 +37,7 @@ import {
   questionFacts,
   questionText,
   questionTitle,
+  restLabel,
   runLinkedLine,
   showsText,
   transactionsOf,
@@ -48,6 +49,13 @@ import type { Formats } from './loanCopy'
 import type { HistoryLoan, LoanHistory } from './loanHistoryApi'
 import type { LinkedRun, ReviewNames } from './loanReview'
 import type { ActOptions, ReviewActions } from './loanReviewActions'
+
+/** Up to this many questions are drawn whole; of more, the first SHOWN_FIRST. */
+const SHOWN_WHOLE = 10
+const SHOWN_FIRST = 8
+
+/** How long the toast stays that takes back an answer for everything left. */
+const REST_TOAST_MS = 10_000
 
 export interface ReviewLoan extends HistoryLoan {
   name: string
@@ -258,11 +266,23 @@ export default function LoanReview(props: Props) {
   const questions = createMemo(() =>
     (proposal()?.questions ?? []).filter((q) => !hidden().has(`q:${q.key}`))
   )
-  const questionRows = keyedRows(questions, (q) => q.key)
+  // More questions than SHOWN_WHOLE are drawn SHOWN_FIRST at first, with "Show N more": the rest of the
+  // card, and the schedule under it, stay within reach.
+  const [allShown, setAllShown] = createSignal(false)
+  const drawn = createMemo(() =>
+    allShown() || questions().length <= SHOWN_WHOLE
+      ? questions()
+      : questions().slice(0, SHOWN_FIRST)
+  )
+  const questionRows = keyedRows(drawn, (q) => q.key)
   const found = createMemo(() =>
     hidden().has('found')
       ? []
       : (proposal()?.found ?? []).filter((l) => !hidden().has(`t:${String(l.transaction_id)}`))
+  )
+  /** Every payment the card still asks about, drawn or not. */
+  const left = createMemo(() =>
+    transactionsOf([...questions().flatMap((q) => q.links), ...found()])
   )
   const missing = createMemo(() => {
     const p = proposal()
@@ -355,7 +375,16 @@ export default function LoanReview(props: Props) {
     })
   }
 
-  const notThis = (ids: number[], hide: string[], settle: () => void) => {
+  const showAll = () => {
+    const next = drawn().length
+    setAllShown(true)
+    const titles = listEl?.querySelectorAll<HTMLElement>(
+      '[data-test-id="loan-review-question-title"]'
+    )
+    titles?.[next]?.focus()
+  }
+
+  const notThis = (ids: number[], hide: string[], settle: () => void, durationMs?: number) => {
     void act({
       hide,
       settle,
@@ -370,21 +399,31 @@ export default function LoanReview(props: Props) {
           undo: () => undoNotThisLoan(props.loan, ids),
           undone:
             ids.length === 1 ? 'Back in the review.' : `${String(ids.length)} back in the review.`,
+          durationMs,
         }
       },
     })
   }
 
+  /** Once the card is gone: the first folded line, else the schedule. */
+  const afterCard = () =>
+    landing(null, {
+      then: () => [folded?.querySelector<HTMLElement>('[data-fold]'), props.afterReview?.()],
+    })
+
   const linkFound = () => {
     const links = found()
     void act({
       hide: ['found'],
-      settle: landing(null, {
-        then: () => [folded?.querySelector<HTMLElement>('[data-fold]'), props.afterReview?.()],
-      }),
+      settle: afterCard(),
       failure: "Couldn't link the payments. Try again.",
       write: () => props.actions.link(linksOf(links), linked(transactionsOf(links).length)),
     })
+  }
+
+  /** "Not this loan" for all the card still asks about. Its toast stays longer: Undo is the way back. */
+  const noneOfThem = () => {
+    notThis(left(), [...questions().map((q) => `q:${q.key}`), 'found'], afterCard(), REST_TOAST_MS)
   }
 
   const paidAnotherWay = (dates: string[], hide: string[], settle: () => void) => {
@@ -556,6 +595,16 @@ export default function LoanReview(props: Props) {
                   </For>
                 </ul>
               </Show>
+              <Show when={drawn().length < questions().length}>
+                <button
+                  type="button"
+                  class={`${styles.quiet} ${styles.foot}`}
+                  data-test-id="loan-review-more"
+                  onClick={showAll}
+                >
+                  {`Show ${String(questions().length - drawn().length)} more`}
+                </button>
+              </Show>
 
               <Show when={found().length > 0}>
                 <div class={styles.question} data-test-id="loan-review-found" data-fold-group>
@@ -616,6 +665,20 @@ export default function LoanReview(props: Props) {
                       )}
                     </ByYear>
                   </Show>
+                </div>
+              </Show>
+              {/* One question alone has this answer beside its Link. */}
+              <Show when={questions().length > 1 || found().length > 0}>
+                <div class={styles.rest}>
+                  <button
+                    type="button"
+                    class={styles.secondary}
+                    aria-disabled={busy() ? 'true' : undefined}
+                    data-test-id="loan-review-rest"
+                    onClick={noneOfThem}
+                  >
+                    {restLabel(left().length)}
+                  </button>
                 </div>
               </Show>
             </section>

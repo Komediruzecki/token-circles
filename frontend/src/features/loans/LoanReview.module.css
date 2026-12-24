@@ -136,6 +136,17 @@
   max-width: 100%;
 }
 
+/* A button of the card's own, under its questions. */
+.foot {
+  align-self: flex-start;
+}
+
+/* One answer for the whole card: under a line, so it isn't read as the last group's own. */
+.rest {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 .primary {
   background: var(--primary);
   border-color: var(--primary);
