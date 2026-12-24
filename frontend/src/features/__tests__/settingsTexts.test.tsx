@@ -15,18 +15,9 @@ import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
 import type * as appVersion from '../../core/appVersion'
 
-vi.mock('../../components/AccountDeletion', () => ({ default: () => null }))
-vi.mock('../../components/BillingPlans', () => ({ default: () => null }))
 vi.mock('../../components/DangerZone', () => ({ default: () => null }))
 vi.mock('../../components/HouseholdManager', () => ({ default: () => null }))
-vi.mock('../../components/LegalLinks', () => ({ default: () => null }))
-vi.mock('../../components/PasskeySettings', () => ({ default: () => null }))
-vi.mock('../../components/SignedInDevices', () => ({ default: () => null }))
-vi.mock('../../components/SupportContact', () => ({ default: () => null }))
-vi.mock('../../components/TwofaSettings', () => ({ default: () => null }))
 vi.mock('../../components/guidance/AboutThisSpace', () => ({ AboutThisSpace: () => null }))
-vi.mock('../ApiAccess', () => ({ default: () => null }))
-vi.mock('../WeekOneMails', () => ({ default: () => null }))
 
 const server = vi.hoisted(() => ({
   billing: {} as Record<string, unknown>,
