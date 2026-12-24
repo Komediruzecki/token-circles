@@ -159,6 +159,12 @@ export function linkLabel(links: readonly ProposedLink[]): string {
   return n === 1 ? 'Link it' : `Link ${String(n)} payments`
 }
 
+/** "Not this loan: all 25 payments", for everything the review still asks about. */
+export function restLabel(n: number): string {
+  if (n === 1) return 'Not this loan'
+  return n === 2 ? 'Not this loan: both payments' : `Not this loan: all ${String(n)} payments`
+}
+
 /** The links a press sends: what the proposal suggests, found by the matcher. */
 export function linksOf(links: readonly ProposedLink[]): LinkRequest[] {
   return links.map((l) => ({

@@ -101,14 +101,16 @@ The Loans module provides a complete interface for managing loans including view
 The loan's Month by month asks which transactions paid the loan, from what
 `GET /api/loans/:id/history` proposes (docs/specs/backend/loans.md, 2.6).
 
-| ID     | Description                                                                                                                         | Type |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| LO-090 | "Payments so far" must stand above the schedule while there is something to answer, with how many of the due dates are linked       | Must |
-| LO-091 | Each group of payments must be one question, with Link and Not this loan. An answer is written at once, and its message offers Undo | Must |
-| LO-092 | Payments that match the plan must be one line with one Link                                                                         | Must |
-| LO-093 | The loan's page must say how many payments are left to review, and count only what the review shows                                 | Must |
-| LO-094 | The schedule's Paid column must show the day each due date was paid, and open the payment                                           | Must |
-| LO-095 | A run of links, or one due date's, must be taken back in one press                                                                  | Must |
+| ID     | Description                                                                                                                                                   | Type |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| LO-090 | "Payments so far" must stand above the schedule while there is something to answer, with how many of the due dates are linked                                 | Must |
+| LO-091 | Each group of payments must be one question, with Link and Not this loan. An answer is written at once, and its message offers Undo                           | Must |
+| LO-092 | Payments that match the plan must be one line with one Link                                                                                                   | Must |
+| LO-093 | The loan's page must say how many payments are left to review, and count only what the review shows                                                           | Must |
+| LO-094 | The schedule's Paid column must show the day each due date was paid, and open the payment                                                                     | Must |
+| LO-095 | A run of links, or one due date's, must be taken back in one press                                                                                            | Must |
+| LO-096 | One press must answer Not this loan for everything the card still asks about, with Undo, and the card is gone. A payment left out can still be linked by hand | Must |
+| LO-097 | Of more than ten questions the first eight must be drawn, the others at a press on Show more                                                                  | Must |
 
 ## 3. Non-Functional Requirements
 

@@ -1936,6 +1936,13 @@ mailed code.
 - Tests: `loanHistoryWords.test.ts`, `loanHistoryLeftOver.test.ts` (their invented accounts are in
   `loanHistoryAccounts.ts`) and the contract scenario "a loan learns no payee from the account holder's
   name, which a sheet writes on every row", on both runtimes.
+- **One press for the rest** (`LoanReview.tsx`). "Not this loan: all 25 payments" at the card's foot
+  answers every question and the found payments at once, in requests of 1,000 (`loanHistoryApi.ts`
+  `inParts`). Its toast stays ten seconds, as only Undo takes it back whole. With one question left its
+  own Not this loan does the same, so the button is gone. The scenario '"Not this loan" for all the
+  review offers' holds that nothing else is asked about after it, on both runtimes.
+- **More than ten questions are drawn eight at first** ("Show 6 more"), so the end of the card and the
+  schedule under it are never a hundred fees away.
 
 ### Loan history, part 2: the review on Month by month (6.1.0)
 

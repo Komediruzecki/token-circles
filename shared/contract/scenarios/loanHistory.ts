@@ -482,6 +482,47 @@ export const loanHistory = [
   }),
 
   scenario(
+    '"Not this loan" for all the review offers leaves nothing to ask, and each can be linked by hand',
+    async (api, expect) => {
+      const { fixture, seed } = await charges(api, expect);
+      const loan = await exactLoan(api, expect, fixture);
+      await linkLatest(api, expect, loan, fixture, seed);
+      const before = await history(api, expect, loan);
+      const links = [...before.found, ...before.questions.flatMap((q: Json) => q.links)] as Json[];
+      const ids = [...new Set(links.map((link) => link.transaction_id as number))];
+      expect(before.questions.length).toBeGreaterThan(1);
+      expect(before.found.length).toBeGreaterThan(1);
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${loan}/not-this-loan`, { transaction_ids: ids }),
+        'POST not-this-loan for all of them'
+      );
+      // Nothing else takes their place.
+      const after = await history(api, expect, loan);
+      expect(after.counts).toMatchObject({ linked: 1, found: 0, asked: 0 });
+      expect(after.not_found).toHaveLength(after.counts.due - 1);
+
+      const one = before.found[0] as Json;
+      const picked = await api.post(`/api/loans/${loan}/payments`, {
+        links: [{ ...one, found_by: 'person' }],
+      });
+      expectOk(expect, picked, 'POST one of them picked by hand');
+      expect((await history(api, expect, loan)).counts).toMatchObject({ linked: 2, asked: 0 });
+      expectOk(
+        expect,
+        await api.delete(`/api/loans/${loan}/payments/runs/${picked.body.run_id}`),
+        'DELETE the picked run'
+      );
+
+      expectOk(
+        expect,
+        await api.delete(`/api/loans/${loan}/not-this-loan`, { transaction_ids: ids }),
+        'DELETE not-this-loan for all of them'
+      );
+      expect((await history(api, expect, loan)).counts).toEqual(before.counts);
+    }
+  ),
+  scenario(
     "a loan learns no payee from the account holder's name, which a sheet writes on every row",
     async (api, expect) => {
       const now = today();
