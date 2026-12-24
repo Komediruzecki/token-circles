@@ -135,6 +135,7 @@ import { createQuickEntryList } from './core/quickEntryLists'
 import { reauthQuestion } from './core/reauth'
 import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
+import { SHARED_PROFILE } from './core/sharedProfile.messages'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
 import { getLocalCurrency, openProfileCurrency, showCurrency } from './core/shownCurrency'
 import { SIGN_OUT_REQUEST_EVENT } from './core/signOutRequest'
@@ -1660,9 +1661,7 @@ export function App() {
                           >
                             <Show
                               when={!(name === 'import' && activeIsViewOnly())}
-                              fallback={
-                                <ReadOnlyPage what="An import adds records, so it needs a profile you can change." />
-                              }
+                              fallback={<ReadOnlyPage what={SHARED_PROFILE.importAdds} />}
                             >
                               <Show when={RECORD_PAGES.has(name)}>
                                 <ViewOnlyBanner />

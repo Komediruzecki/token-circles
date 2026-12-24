@@ -20,7 +20,7 @@
  *     14 Dec);
  *   - "Delete all and Clear Profile Data mark every remembered sheet to check".
  */
-import { DELETED_ROWS_LIST } from '../../../shared/transactionSources'
+import { DELETED_ROWS } from '../../../shared/transactionSources.messages'
 import { DELETE_LINES } from './deleteDisclosure.messages'
 
 /**
@@ -36,8 +36,8 @@ export function isImported(row: { import_id?: unknown }): boolean {
  * from an import.
  */
 export function transactionDeleteLine(count: number, imported: number): string {
-  if (imported <= 0) return DELETE_LINES.typed(count)
-  const list = DELETED_ROWS_LIST
+  if (imported <= 0) return DELETE_LINES.typed(count === 1 ? 'one' : 'more')
+  const { list } = DELETED_ROWS
   return imported === count
     ? DELETE_LINES.imported(count, { list })
     : DELETE_LINES.someImported(imported, { list })

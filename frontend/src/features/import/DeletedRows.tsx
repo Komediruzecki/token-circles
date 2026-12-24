@@ -9,7 +9,7 @@
  */
 import { createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
-import { DELETED_ROWS_LIST } from '../../../../shared/transactionSources'
+import { DELETED_ROWS } from '../../../../shared/transactionSources.messages'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { formatCurrency } from '../../core/api'
 import { apiFetch } from '../../core/apiFetch'
@@ -129,7 +129,7 @@ export function DeletedRows() {
         <div class={styles.head}>
           <InfoTipRow>
             <h2 id="deleted-rows-title" class={pageStyles.settingsCardTitle}>
-              {DELETED_ROWS_LIST} ({total()})
+              {DELETED_ROWS.list} ({total()})
             </h2>
             <InfoTip
               label="About deleted rows"
