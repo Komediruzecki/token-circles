@@ -15,6 +15,8 @@
  * runs them all.
  */
 import { expect, test } from '@playwright/test'
+import { sql } from './db'
+import { E2E_EMAIL } from './e2e-constants'
 import {
   E2E_BASE,
   firstProfileId,
@@ -413,6 +415,12 @@ test.describe('email reminders, cloud', () => {
     await expect(field).not.toHaveValue('', { timeout: 30_000 })
     const address = await field.inputValue()
 
+    // The suite signs in once, and ten minutes later that no longer says who this is: the save
+    // would ask "Is it you?" (ask-again.spec.ts) before the Worker looks at the address.
+    await sql(
+      `UPDATE auth_sessions SET proved_at = datetime('now')
+       WHERE user_id = (SELECT id FROM users WHERE email = '${E2E_EMAIL}')`
+    )
     await field.fill('not-an-address')
     await page.getByTestId('settings-email-save').click()
 
