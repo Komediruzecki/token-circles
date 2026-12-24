@@ -472,6 +472,12 @@ describe('after a submit', () => {
   })
 })
 
+const needsName = ({ name }: Values): FieldErrors => {
+  const errors: FieldErrors = {}
+  if (!name) errors.name = FAILURE.didNotWork
+  return errors
+}
+
 describe('a refusal from the server', () => {
   it('marks the fields it names and focuses the first', async () => {
     const send = vi.fn().mockRejectedValue(
@@ -622,6 +628,64 @@ describe('a refusal from the server', () => {
     await openLanguage('en-XA')
     expect(words()).not.toBe(english)
     expect(form.notice()).toBe(words())
+  })
+
+  it('says what is wrong with a field in the language of the moment, on the page or in the notice', async () => {
+    const form = createForm<Values>({
+      initial: INITIAL,
+      check: needsName,
+      send: () => undefined,
+      failure: '',
+    })
+    await form.submit()
+    const english = FAILURE.didNotWork
+    expect([form.error('name'), form.notice()]).toEqual([english, english])
+
+    await openLanguage('en-XA')
+    expect(FAILURE.didNotWork).not.toBe(english)
+    expect([form.error('name'), form.notice()]).toEqual([FAILURE.didNotWork, FAILURE.didNotWork])
+  })
+
+  it('keeps what a field was marked with from outside, also where the check has words of its own', () => {
+    const form = createForm<Values>({
+      initial: INITIAL,
+      check: needsName,
+      send: () => undefined,
+      failure: '',
+    })
+    form.mark('name', "Couldn't create it.")
+    expect([form.error('name'), form.notice()]).toEqual([
+      "Couldn't create it.",
+      "Couldn't create it.",
+    ])
+  })
+
+  it("keeps a server's words for a field as they came, one its check had marked before included", async () => {
+    const form = createForm<Values>({
+      initial: INITIAL,
+      check: needsName,
+      send: () => Promise.reject(new ApiError(400, 'Not saved.', { name: 'That name is taken.' })),
+      failure: '',
+    })
+    await form.submit()
+    form.set('name', 'Coffee')
+    await form.submit()
+    await openLanguage('en-XA')
+    expect(form.error('name')).toBe('That name is taken.')
+  })
+
+  it('clears the notice when the next submit stops at a field', async () => {
+    mount(vi.fn().mockRejectedValue(new ApiError(503, "Token Circles isn't answering.")))
+    type(labelled('Name'), 'Coffee')
+    type(labelled('Amount'), '3')
+    await submit()
+    expect(notice().textContent).toBe("Token Circles isn't answering.")
+
+    type(labelled('Name'), '')
+    await submit()
+
+    expect(notice().textContent).toBe('')
+    expect(labelled('Name').getAttribute('aria-invalid')).toBe('true')
   })
 
   it('clears the notice when the form is sent again', async () => {
