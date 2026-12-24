@@ -75,6 +75,7 @@ import {
   recoverFromChunkError,
 } from './core/bootRecovery'
 import { takeCardReturn } from './core/cardReturn'
+import { pageHeld } from './core/confirmStore'
 import { noteServerTrouble } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
@@ -1005,7 +1006,8 @@ export function App() {
         const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
         if (openK || openT) {
           e.preventDefault()
-          openQuickAdd()
+          // Not behind the question that holds the page while everything on it is replaced.
+          if (!pageHeld()) openQuickAdd()
         }
       }
       document.addEventListener('keydown', handleQuickAddKey)

@@ -13,8 +13,9 @@ import {
   resolveEffectiveRules,
 } from '../../../../shared/bankImport/rulesSpec'
 import { DEFAULT_TRANSFER_RULES } from '../../../../shared/bankImport/transferRules'
+import { sameJson } from '../../utils/sameJson'
 import { activeProfileId } from '../apiProfileScope'
-import { EARLIER_BUILT_IN_RULES, earlierBuiltInGroup, sameJson } from './earlierBuiltInRules'
+import { EARLIER_BUILT_IN_RULES, earlierBuiltInGroup } from './earlierBuiltInRules'
 import type { CategoryRuleSet, TransferRuleSet } from '../../../../shared/bankImport/types'
 
 const CAT_KEY = 'bankImportCategoryRules'

@@ -6,8 +6,7 @@
  * are refused). So it starts again as well.
  *
  * It does so when the person comes back to it, not the moment the other tab changes the setting:
- * that tab may still be copying the data over (storageFactory.ts migrateData), and a copy that
- * fails puts the setting back.
+ * nobody looks at it until then.
  */
 import { getStorageMode, STORAGE_MODE_KEY } from './storage/storageFactory'
 

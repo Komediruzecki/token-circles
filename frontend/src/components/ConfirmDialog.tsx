@@ -29,6 +29,8 @@ export default function ConfirmDialog() {
           const message = req().message
           return typeof message === 'string' ? [message] : message
         }
+        /** The work takes long, and may never settle: there is a way out. */
+        const mayLeave = () => req().stalled && !req().holds
         const titleId = () => `confirm-title-${String(req().id)}`
         const bodyId = () => `confirm-body-${String(req().id)}`
         return (
@@ -88,8 +90,9 @@ export default function ConfirmDialog() {
                   </Show>
                   <Show when={req().stalled}>
                     <p class={styles.progressLabel} data-test-id="confirm-stalled">
-                      This is taking longer than usual. You can close this: the action may still
-                      finish on its own.
+                      {mayLeave()
+                        ? 'This is taking longer than usual. You can close this: the action may still finish on its own.'
+                        : 'This can take a few minutes. Keep this page open.'}
                     </p>
                   </Show>
                 </div>
@@ -105,12 +108,12 @@ export default function ConfirmDialog() {
                 <button
                   class={styles.btnCancel}
                   data-test-id="confirm-cancel"
-                  disabled={req().busy && !req().stalled}
+                  disabled={req().busy && !mayLeave()}
                   onClick={() => {
                     resolveConfirm(req().id, false)
                   }}
                 >
-                  {req().error || req().stalled ? 'Close' : req().cancelText}
+                  {req().error || mayLeave() ? 'Close' : req().cancelText}
                 </button>
                 <Show when={req().alternativeText}>
                   {(text) => (

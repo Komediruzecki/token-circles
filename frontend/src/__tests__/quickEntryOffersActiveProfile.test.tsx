@@ -31,6 +31,7 @@ import {
   setShowDropdown,
   useAppState,
 } from '../core/appStore'
+import { acceptConfirm, confirmRequests, showConfirm } from '../core/confirmStore'
 import { ORBIT_ADD_BUTTON_ID } from '../core/orbitAdd'
 import { removeToast, toasts } from '../core/toastStore'
 import type { apiFetch as ApiFetch } from '../core/apiFetch'
@@ -525,6 +526,34 @@ describe.each(['serverless', 'self-hosted'] as const)(
       const [save] = transactionPosts()
       expect(save.headers['x-profile-id']).toBe('1')
       expect(save.body).toMatchObject({ category_id: 11, account_id: 31, amount: 50 })
+    })
+
+    // Settings asks before a move or a restore, and stays on screen until everything is replaced:
+    // what the bar would save behind it would not be in the copy.
+    it('opens nothing behind a question that holds the page', async () => {
+      await mountApp(mode, 1)
+      const press = async () => {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
+        )
+        await settle()
+      }
+      let finish = () => {}
+      void showConfirm('Replace everything?', {
+        holds: true,
+        onConfirm: () =>
+          new Promise<void>((resolve) => {
+            finish = resolve
+          }),
+      })
+      const work = acceptConfirm(confirmRequests()[0].id)
+      await press()
+      expect(state.isQuickAddOpen).toBe(false)
+
+      finish()
+      await work
+      await press()
+      expect(state.isQuickAddOpen).toBe(true)
     })
 
     it('the command bar matches only the active profile’s categories', async () => {

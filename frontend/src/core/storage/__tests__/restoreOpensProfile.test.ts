@@ -4,13 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDB, IndexedDBAdapter } from '../idb'
-import {
-  getStorageAdapter,
-  getStorageMode,
-  migrateData,
-  resetAdapter,
-  setStorageMode,
-} from '../storageFactory'
+import { migrateData } from '../moveData'
+import { getStorageAdapter, getStorageMode, resetAdapter, setStorageMode } from '../storageFactory'
 import type { ExportData } from '../../../types/storage'
 
 const originalFetch = globalThis.fetch
@@ -71,6 +66,20 @@ describe('after a restore in this browser', () => {
   })
 })
 
+describe('a restore on the side the app is not on', () => {
+  it('opens nothing: the profile that is open stays open', async () => {
+    localStorage.setItem('currentProfileId', '42')
+    localStorage.setItem('selectedProfileIds', '[42,43]')
+    await new IndexedDBAdapter().importData(file, null)
+    expect(opened()).toEqual({ open: 42, inView: [42, 43] })
+
+    setStorageMode('self-hosted')
+    workerAnswering({ profile_ids: [71, 72] })
+    await (await getStorageAdapter()).importData(file, null)
+    expect(opened()).toEqual({ open: 42, inView: [42, 43] })
+  })
+})
+
 describe('after a restore in the cloud', () => {
   beforeEach(() => {
     setStorageMode('self-hosted')
@@ -92,11 +101,11 @@ describe('after moving between this browser and the cloud', () => {
     setStorageMode('self-hosted')
     localStorage.setItem('currentProfileId', '42')
     workerAnswering({ profile_ids: [71, 72] }, { '/api/export': file })
-    await expect(migrateData('serverless')).resolves.toEqual({ success: true })
+    await expect(migrateData('serverless')).resolves.toMatchObject({ success: true })
     const stored = (await (await getDB()).getAll('profiles')) as { id: number; name: string }[]
     expect(opened().open).toBe(stored.find((p) => p.name === 'Lake house')!.id)
 
-    await expect(migrateData('self-hosted')).resolves.toEqual({ success: true })
+    await expect(migrateData('self-hosted')).resolves.toMatchObject({ success: true })
     expect(getStorageMode()).toBe('self-hosted')
     expect(opened()).toEqual({ open: 72, inView: [72] })
   })

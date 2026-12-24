@@ -2,7 +2,7 @@
  * Storage Factory - Creates the appropriate storage adapter based on mode
  */
 
-import { activeProfileId, followStorageMode } from '../apiProfileScope'
+import { followStorageMode } from '../apiProfileScope'
 import type { BackupAdapter } from '../../types/storage'
 
 // Storage modes
@@ -84,6 +84,22 @@ export function setStorageMode(mode: StorageMode): void {
 }
 
 /**
+ * The backup side of `mode`, in use or not.
+ *
+ * Both are imported on demand. The IndexedDB adapter brings the local database's whole import,
+ * transfer and ledger logic (shared/importPlan.ts and friends), which nothing on the first screen
+ * needs. A static import here put all of it in the entry chunk, since index.tsx reaches this
+ * file through demoMode.ts. Local mode's first screen reads through core/storage/localApiRouter,
+ * a chunk of its own, so this adds no request to it. The account's side sends through apiFetch,
+ * which imports this file.
+ */
+export async function adapterOf(mode: StorageMode): Promise<BackupAdapter> {
+  return mode === 'serverless'
+    ? new (await import('./idb.js')).IndexedDBAdapter()
+    : new (await import('./accountBackup.js')).AccountBackup()
+}
+
+/**
  * Where this device's data is, to take a backup from or restore one to: this browser, or the
  * signed-in account. Every other read and write goes through apiFetch.
  */
@@ -93,17 +109,7 @@ export async function getStorageAdapter(): Promise<BackupAdapter> {
   }
 
   const mode = getStorageMode()
-
-  // Both are imported on demand. The IndexedDB adapter brings the local database's whole import,
-  // transfer and ledger logic (shared/importPlan.ts and friends), which nothing on the first screen
-  // needs. A static import here put all of it in the entry chunk, since index.tsx reaches this
-  // file through demoMode.ts. Local mode's first screen reads through core/storage/localApiRouter,
-  // a chunk of its own, so this adds no request to it. The account's side sends through apiFetch,
-  // which imports this file.
-  const adapter: BackupAdapter =
-    mode === 'serverless'
-      ? new (await import('./idb.js')).IndexedDBAdapter()
-      : new (await import('./accountBackup.js')).AccountBackup()
+  const adapter = await adapterOf(mode)
   // A mode switch while the import was on its way already reset the singleton: keep its choice.
   if (currentAdapter) return currentAdapter
   if (getStorageMode() !== mode) return getStorageAdapter()
@@ -116,39 +122,4 @@ export async function getStorageAdapter(): Promise<BackupAdapter> {
  */
 export function resetAdapter(): void {
   currentAdapter = null
-}
-
-/**
- * Migrate all data from the current storage mode to a different one.
- * Exports from the current adapter, switches mode, imports into the new adapter.
- * If import fails, reverts the mode back.
- */
-export async function migrateData(
-  targetMode: StorageMode
-): Promise<{ success: boolean; error?: string }> {
-  const originalMode = getStorageMode()
-  if (originalMode === targetMode) return { success: true }
-
-  try {
-    const sourceAdapter = await getStorageAdapter()
-    const data = await sourceAdapter.exportData()
-    const current = activeProfileId()
-    const open = data.profiles.find((profile) => profile.id === current)?.name
-
-    setStorageMode(targetMode)
-    resetAdapter()
-
-    try {
-      const targetAdapter = await getStorageAdapter()
-      await targetAdapter.importData(data, open)
-      return { success: true }
-    } catch (importError) {
-      // Revert on import failure
-      setStorageMode(originalMode)
-      resetAdapter()
-      return { success: false, error: `Import failed: ${(importError as Error).message}` }
-    }
-  } catch (exportError) {
-    return { success: false, error: `Export failed: ${(exportError as Error).message}` }
-  }
 }
