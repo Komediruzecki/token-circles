@@ -14,7 +14,8 @@
  * so for any other, and it shows the answer.
  */
 import { createEffect, createSignal, on, onMount, Show } from 'solid-js'
-import { takeAccessClearedNotice } from '../core/accessCleared'
+import { takeAccessCleared } from '../core/accessCleared'
+import { accessClearedNotice } from '../core/accessClearedNotice'
 import { toast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import {
@@ -23,42 +24,34 @@ import {
   linkWaiting,
   takeEmailVerifyResult,
 } from '../core/emailVerification'
+import { WORDS } from '../core/words.messages'
+import { EMAIL_LINK } from './emailLink.messages'
 import styles from './VerifyEmailBanner.module.css'
 import type { Component } from 'solid-js'
+import type { AccessCleared } from '../core/accessCleared'
 import type { EmailVerifyResult, LinkFinish } from '../core/emailVerification'
-
-/** A link this browser opened is for another account than the one signed in. */
-export const OTHER_ACCOUNT_NOTICE = {
-  confirm:
-    'That link is for another account. Sign out, then sign in to that account, and its address is confirmed as soon as you do.',
-  change:
-    'That link is for another account. Sign out, then sign in to that account, and the change is made as soon as you do.',
-} as const
 
 /** Say what an emailed link did: the same words whether it finished on opening or after a sign-in. */
 function announce(result: EmailVerifyResult): void {
   if (result.change) {
     if (result.ok) {
-      toast('Email changed. Your account uses the new address from now on.', 'success')
+      toast(EMAIL_LINK.changed, 'success')
     } else if (result.error === 'expired') {
       // A change that expired no longer waits in Settings, so there is nothing to resend.
-      toast(
-        'That email change link has expired. Save the new address in Settings to get a fresh one.',
-        'error'
-      )
+      toast(EMAIL_LINK.changeExpired, 'error')
     } else if (result.error === 'email_taken') {
-      toast('Another account uses that address now, so your email stays as it was.', 'error')
+      toast(EMAIL_LINK.changeTaken, 'error')
     } else {
-      toast("That link doesn't work anymore.", 'error')
+      toast(EMAIL_LINK.gone, 'error')
     }
     return
   }
   if (result.ok) {
-    toast('Email confirmed. Your account is all set.', 'success')
+    toast(EMAIL_LINK.confirmed, 'success')
   } else if (result.error === 'expired') {
-    toast('That link has expired.', 'error')
+    toast(EMAIL_LINK.expired, 'error')
   } else {
-    toast("That link doesn't work anymore.", 'error')
+    toast(EMAIL_LINK.gone, 'error')
   }
 }
 
@@ -81,7 +74,11 @@ function finishedAs(finished: LinkFinish): EmailVerifyResult | null {
 
 export const VerifyEmailBanner: Component = () => {
   const state = useAppState()
-  const [cleared, setCleared] = createSignal<string | null>(null)
+  const [cleared, setCleared] = createSignal<AccessCleared | null>(null)
+  const clearedWords = () => {
+    const now = cleared()
+    return now && accessClearedNotice(now.by, now.kinds)
+  }
   const [otherAccount, setOtherAccount] = createSignal<'confirm' | 'change' | null>(null)
 
   // A link opened in this browser before signing in. The worker decides: the link's own account
@@ -111,14 +108,14 @@ export const VerifyEmailBanner: Component = () => {
   )
 
   onMount(() => {
-    setCleared(takeAccessClearedNotice('app'))
+    setCleared(takeAccessCleared('app'))
     const result = takeEmailVerifyResult()
     if (result !== null) announce(result)
   })
 
   return (
     <>
-      <Show when={cleared()}>
+      <Show when={clearedWords()}>
         <div class={styles.banner} role="status" data-testid="access-cleared-notice">
           <svg
             class={styles.icon}
@@ -135,12 +132,12 @@ export const VerifyEmailBanner: Component = () => {
             <circle cx="12" cy="12" r="10" />
             <path d="M12 16v-4M12 8h.01" />
           </svg>
-          <p class={styles.text}>{cleared()}</p>
+          <p class={styles.text}>{clearedWords()}</p>
           <button
             class={styles.close}
             onClick={() => setCleared(null)}
-            aria-label="Dismiss"
-            title="Dismiss"
+            aria-label={WORDS.dismiss}
+            title={WORDS.dismiss}
             data-testid="access-cleared-dismiss"
           >
             <svg
@@ -158,7 +155,7 @@ export const VerifyEmailBanner: Component = () => {
           </button>
         </div>
       </Show>
-      <Show when={otherAccount() !== null}>
+      <Show when={otherAccount()}>
         <div class={styles.banner} role="status" data-testid="email-link-other-account">
           <svg
             class={styles.icon}
@@ -175,12 +172,12 @@ export const VerifyEmailBanner: Component = () => {
             <circle cx="12" cy="12" r="10" />
             <path d="M12 16v-4M12 8h.01" />
           </svg>
-          <p class={styles.text}>{OTHER_ACCOUNT_NOTICE[otherAccount() ?? 'confirm']}</p>
+          <p class={styles.text}>{EMAIL_LINK.otherAccount(otherAccount() ?? 'confirm')}</p>
           <button
             class={styles.close}
             onClick={() => setOtherAccount(null)}
-            aria-label="Dismiss"
-            title="Dismiss"
+            aria-label={WORDS.dismiss}
+            title={WORDS.dismiss}
             data-testid="email-link-other-account-dismiss"
           >
             <svg

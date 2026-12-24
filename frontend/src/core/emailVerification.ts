@@ -25,6 +25,7 @@
  */
 import { ApiError } from './apiError'
 import { apiFetch } from './apiFetch'
+import { NOT_RESENT } from './emailVerification.messages'
 import { getStorageMode, setStorageMode } from './storage/storageFactory'
 
 /** `change` is set when the link was the one that moves the account to a new address. */
@@ -188,11 +189,12 @@ function takeAddressConfirmed(): EmailVerifyResult | null {
  * Why a confirm link the person opened did not confirm the address, for a screen that offers to
  * send the link again: it had expired, or it was used, replaced by a newer one, or unknown.
  */
-export function confirmLinkProblem(error: string): string {
-  return error === 'expired'
-    ? 'That link has expired. Send the link again for a fresh one.'
-    : "That link doesn't work anymore. Send the link again for a fresh one."
+export function confirmLinkProblem(error: string): ConfirmLinkProblem {
+  return error === 'expired' ? 'expired' : 'gone'
 }
+
+/** Its words are EMAIL_LINK.problem (components/emailLink.messages.ts). */
+export type ConfirmLinkProblem = 'expired' | 'gone'
 
 /** The outcome of the confirm link, once. Returns null when there was nothing to report. */
 export function takeEmailVerifyResult(): EmailVerifyResult | null {
@@ -206,7 +208,7 @@ export function takeEmailVerifyResult(): EmailVerifyResult | null {
  * sign-in screen; null when it did not open one that failed. Any other outcome stays for the app
  * to say once it is signed in: an address confirmed on the way in, or a change of address.
  */
-export function takeConfirmLinkProblem(): string | null {
+export function takeConfirmLinkProblem(): ConfirmLinkProblem | null {
   if (pending === null || pending.ok || pending.change) return null
   const problem = confirmLinkProblem(pending.error)
   pending = null
@@ -231,8 +233,7 @@ export async function resendVerificationEmail(): Promise<{ alreadyVerified: bool
   throw new ApiError(
     res.status,
     detail.error ??
-      (res.status === 429
-        ? 'Too many requests. Try again a little later.'
-        : `Could not resend the email (${res.status})`)
+      (() =>
+        res.status === 429 ? NOT_RESENT.tooMany : NOT_RESENT.failed({ status: String(res.status) }))
   )
 }

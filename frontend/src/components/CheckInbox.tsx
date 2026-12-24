@@ -2,11 +2,13 @@ import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { whereTheLinkSignsIn } from '../../../shared/confirmLinkSignIn'
 import { api } from '../core/api'
+import { FAILURE } from '../core/failures.messages'
+import { slots, withSlots } from '../core/richText'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
-import { SIGN_IN_FAILED } from './signInForm'
+import { SIGN_IN } from './signIn.messages'
 import styles from './SignInSteps.module.css'
 
 /**
@@ -50,23 +52,26 @@ export default function CheckInbox(props: { email: string; onBack: () => void })
       }
     },
     saved: () => setSentAgain(true),
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   return (
     <div data-test-id="check-inbox">
       <p class={styles.lead} data-test-id="check-inbox-lead">
-        We sent a link to{' '}
-        <span class={styles.address}>
-          <strong data-test-id="check-inbox-address">{props.email}</strong>.
-        </span>{' '}
-        {whereTheLinkSignsIn()}
+        {withSlots(SIGN_IN.linkSent({ ...slots('email'), where: whereTheLinkSignsIn() }), {
+          email: () => (
+            <span class={styles.address}>
+              <strong data-test-id="check-inbox-address">{props.email}</strong>.
+            </span>
+          ),
+        })}
       </p>
       <FormNotice form={resend} testId="check-inbox-error" />
       <Show when={sentAgain()}>
         <p class={styles.lead} role="status" data-test-id="check-inbox-sent">
-          If <span class={styles.address}>{props.email}</span> still needs confirming, a fresh link
-          is on its way. Only the newest link works.
+          {withSlots(SIGN_IN.linkSentAgain(slots('email')), {
+            email: () => <span class={styles.address}>{props.email}</span>,
+          })}
         </p>
       </Show>
       <form {...resend.attrs}>
@@ -76,13 +81,13 @@ export default function CheckInbox(props: { email: string; onBack: () => void })
           busy={resend.submitting()}
           blocked={captcha.asking()}
           aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-          busyLabel={captcha.busyLabel('Sending…')}
+          busyLabel={captcha.busyLabel(SIGN_IN.sending)}
           class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.submit}`}
         >
-          Send the link again
+          {SIGN_IN.sendLinkAgain}
         </SubmitButton>
         <p class={styles.hint} data-test-id="check-inbox-no-mail">
-          No mail after a few minutes? Check spam, or send the link again.
+          {SIGN_IN.noMail}
         </p>
         <p class={styles.links}>
           <button
@@ -93,7 +98,7 @@ export default function CheckInbox(props: { email: string; onBack: () => void })
               props.onBack()
             }}
           >
-            Back to sign in
+            {SIGN_IN.backToSignIn}
           </button>
         </p>
       </form>

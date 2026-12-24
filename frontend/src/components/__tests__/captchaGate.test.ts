@@ -142,6 +142,28 @@ describe('a send', () => {
   })
 })
 
+describe('what a refused send says', () => {
+  it.each([
+    [
+      'why Cloudflare cannot run',
+      (gate: { onStatus: (now: 'unsupported') => void }) => {
+        gate.onStatus('unsupported')
+      },
+    ],
+    ['that the check did not go through', () => undefined],
+  ])('is %s, in the language of the moment, as it was refused', async (_what, first) => {
+    const { gate, widget, answer } = await makeGate()
+    const { openLanguage } = await import('../../core/language')
+    first(gate)
+    const refused = gate.explain(answer(403), undefined) as { says: () => string }
+    const english = refused.says()
+    widget.drawn()
+    expect(refused.says()).toBe(english)
+    await openLanguage('en-XA')
+    expect(refused.says()).not.toBe(english)
+  })
+})
+
 describe('one send holds at a time', () => {
   it('ends the earlier hold when a newer send starts, and gives the token to the newer one', async () => {
     const { gate, widget, NOT_SENT } = await makeGate()

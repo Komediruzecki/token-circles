@@ -12,18 +12,14 @@ import {
   resendVerificationEmail,
   takeEmailVerifyResult,
 } from '../core/emailVerification'
+import { slots, withSlots } from '../core/richText'
+import { CONFIRM_EMAIL } from './confirmEmail.messages'
+import { EMAIL_LINK } from './emailLink.messages'
 import LegalLinks from './LegalLinks'
 import styles from './LoginScreen.module.css'
 import { LogoMark } from './Logo'
 import stepStyles from './SignInSteps.module.css'
 import SupportContact from './SupportContact'
-import { OTHER_ACCOUNT_NOTICE } from './VerifyEmailBanner'
-
-/** Said when the billing portal did not open and the Worker gave no words of its own. */
-const PORTAL_FAILED = "Couldn't open the billing page. Try again in a moment."
-
-/** Said when the link could not be sent again and the failure brought no words of its own. */
-const RESEND_FAILED = "Couldn't send the link. Try again in a moment."
 
 /** How long the note that the link went stays. Sending it again clears the note at once. */
 export const SENT_SHOWN_MS = 30_000
@@ -51,10 +47,11 @@ export default function ConfirmEmailScreen(props: {
   billingAccount?: boolean
   onSignOut: () => void
 }) {
-  // About a link the person opened: why it did not confirm, or that it is another account's.
-  const [said, setSaid] = createSignal('')
+  // About a link the person opened: why it did not confirm, or that it is another account's. This
+  // and what the billing page says are what reads the words, in the language of the moment.
+  const [said, setSaid] = createSignal<(() => string) | null>(null)
   const [openingPortal, setOpeningPortal] = createSignal(false)
-  const [portalProblem, setPortalProblem] = createSignal('')
+  const [portalProblem, setPortalProblem] = createSignal<(() => string) | null>(null)
   const [sending, setSending] = createSignal(false)
   const [sentNote, setSentNote] = createSignal(false)
   let sentTimer: ReturnType<typeof setTimeout> | undefined
@@ -74,7 +71,7 @@ export default function ConfirmEmailScreen(props: {
       setSentNote(true)
       sentTimer = setTimeout(() => setSentNote(false), SENT_SHOWN_MS)
     } catch (err) {
-      toast(plainMessage(err, RESEND_FAILED), 'error')
+      toast(plainMessage(err, CONFIRM_EMAIL.notSent), 'error')
     } finally {
       setSending(false)
     }
@@ -88,7 +85,7 @@ export default function ConfirmEmailScreen(props: {
   const openPortal = async () => {
     if (openingPortal()) return
     setOpeningPortal(true)
-    setPortalProblem('')
+    setPortalProblem(null)
     try {
       const res = await apiFetch('/api/billing/portal', { method: 'POST', credentials: 'include' })
       const body = (await res.json().catch(() => ({}))) as { url?: unknown; error?: unknown }
@@ -96,9 +93,12 @@ export default function ConfirmEmailScreen(props: {
         window.location.href = body.url
         return
       }
-      setPortalProblem(typeof body.error === 'string' ? body.error : PORTAL_FAILED)
+      const { error } = body
+      setPortalProblem(
+        () => () => (typeof error === 'string' ? error : CONFIRM_EMAIL.billingNotOpened)
+      )
     } catch {
-      setPortalProblem(PORTAL_FAILED)
+      setPortalProblem(() => () => CONFIRM_EMAIL.billingNotOpened)
     }
     setOpeningPortal(false)
   }
@@ -122,7 +122,10 @@ export default function ConfirmEmailScreen(props: {
 
   onMount(() => {
     const result = takeEmailVerifyResult()
-    if (result !== null && !result.ok && !result.change) setSaid(confirmLinkProblem(result.error))
+    if (result !== null && !result.ok && !result.change) {
+      const problem = confirmLinkProblem(result.error)
+      setSaid(() => () => EMAIL_LINK.problem(problem))
+    }
     if (linkWaiting() === null) return
     void finishEmailLink().then((finished) => {
       // No answer: the note stays, and the next load asks again.
@@ -133,7 +136,7 @@ export default function ConfirmEmailScreen(props: {
       }
       if (finished.outcome === 'other_account') {
         // The note stays, so signing in to that account finishes the link.
-        setSaid(OTHER_ACCOUNT_NOTICE[finished.change ? 'change' : 'confirm'])
+        setSaid(() => () => EMAIL_LINK.otherAccount(finished.change ? 'change' : 'confirm'))
         return
       }
       clearLinkWaiting()
@@ -161,35 +164,35 @@ export default function ConfirmEmailScreen(props: {
             <div class={styles.brand}>
               <LogoMark size={32} />
             </div>
-            <h1 class={styles.title}>Confirm your email</h1>
+            <h1 class={styles.title}>{CONFIRM_EMAIL.title}</h1>
           </div>
         </div>
         <p class={stepStyles.lead} data-test-id="confirm-email-lead">
-          Open the link we sent to{' '}
-          <strong data-test-id="confirm-email-address">{props.email}</strong> in this browser and
-          you're in, or{' '}
-          <button
-            type="button"
-            data-test-id="confirm-email-resend"
-            class={stepStyles.link}
-            disabled={sending()}
-            onClick={() => {
-              void sendAgain()
-            }}
-          >
-            send it again
-          </button>
-          . Opening it in another browser or on another device? Sign in there with your password,
-          then come back to this tab.
+          {withSlots(CONFIRM_EMAIL.lead(slots('email', 'again')), {
+            email: () => <strong data-test-id="confirm-email-address">{props.email}</strong>,
+            again: () => (
+              <button
+                type="button"
+                data-test-id="confirm-email-resend"
+                class={stepStyles.link}
+                disabled={sending()}
+                onClick={() => {
+                  void sendAgain()
+                }}
+              >
+                {CONFIRM_EMAIL.again}
+              </button>
+            ),
+          })}
         </p>
         <Show when={sentNote()}>
           <p class={stepStyles.lead} role="status" data-test-id="confirm-email-sent">
-            Sent. Open the newest email: the links before it no longer work.
+            {CONFIRM_EMAIL.sent}
           </p>
         </Show>
         <Show when={said()}>
           <p class={stepStyles.lead} role="status" data-test-id="confirm-email-said">
-            {said()}
+            {said()?.()}
           </p>
         </Show>
         <Show when={props.billingAccount}>
@@ -203,12 +206,12 @@ export default function ConfirmEmailScreen(props: {
                 void openPortal()
               }}
             >
-              {openingPortal() ? 'Opening the billing page…' : 'Manage or cancel your subscription'}
+              {openingPortal() ? CONFIRM_EMAIL.openingBilling : CONFIRM_EMAIL.subscription}
             </button>
           </p>
           <Show when={portalProblem()}>
             <p class={stepStyles.lead} role="alert" data-test-id="confirm-email-billing-problem">
-              {portalProblem()}
+              {portalProblem()?.()}
             </p>
           </Show>
         </Show>
@@ -221,7 +224,7 @@ export default function ConfirmEmailScreen(props: {
               props.onSignOut()
             }}
           >
-            Sign out
+            {CONFIRM_EMAIL.signOut}
           </button>
         </p>
         <div class={styles.footer}>

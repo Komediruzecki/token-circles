@@ -6,6 +6,7 @@ const EN = {
   edit: 'Edit',
   cancel: 'Cancel',
   close: 'Close',
+  dismiss: 'Dismiss',
   tryAgain: 'Try again',
   reload: 'Reload',
 } as const
