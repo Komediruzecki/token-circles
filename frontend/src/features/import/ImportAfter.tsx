@@ -481,7 +481,7 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
               <SubmitButton
                 class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.keepSave}`}
                 busy={form.submitting()}
-                busyLabel="Saving…"
+                savingLabel="Saving…"
                 data-test-id="import-after-save-sheet"
               >
                 Save sheet

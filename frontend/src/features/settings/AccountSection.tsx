@@ -195,7 +195,7 @@ export function AccountSection(props: { state: SettingsState }) {
               class={styles.btnSecondary}
               data-test-id="settings-email-save"
               busy={emailForm.submitting()}
-              busyLabel={ACCOUNT.saving}
+              savingLabel={ACCOUNT.saving}
             >
               <IconCheck />
               {ACCOUNT.changeAddress}

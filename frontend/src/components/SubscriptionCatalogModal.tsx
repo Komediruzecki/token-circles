@@ -481,7 +481,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
             <SubmitButton
               class={styles.add}
               busy={form.submitting()}
-              busyLabel="Adding…"
+              savingLabel="Adding…"
               unchanged={chosen().length === 0}
             >
               {`Add ${chosen().length || ''}`.trim()}

@@ -435,7 +435,7 @@ export default function LoanCosts(props: Props) {
                   class={`${styles.buttonPrimary} ${styles.touchTarget}`}
                   data-test-id="loans-policy-save"
                   busy={policyForm.submitting()}
-                  busyLabel={policyForm.editing() ? undefined : 'Adding…'}
+                  savingLabel={policyForm.editing() ? undefined : 'Adding…'}
                 >
                   {policyForm.editing() ? 'Save changes' : 'Add policy'}
                 </SubmitButton>
@@ -554,7 +554,7 @@ export default function LoanCosts(props: Props) {
                   class={`${styles.buttonPrimary} ${styles.touchTarget}`}
                   data-test-id="loans-fee-save"
                   busy={feeForm.submitting()}
-                  busyLabel={feeForm.editing() ? undefined : 'Adding…'}
+                  savingLabel={feeForm.editing() ? undefined : 'Adding…'}
                 >
                   {feeForm.editing() ? 'Save changes' : 'Add fee'}
                 </SubmitButton>
