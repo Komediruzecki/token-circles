@@ -192,8 +192,10 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   }
   /** Every marked field's words, whether or not its field is on the page right now. */
   const [errors, setErrors] = createStore<Record<string, string | undefined>>({})
-  /** What belongs to no field: a refusal without fields, offline, a failure with no words. */
-  /** What reads the words that belong to no field: said in the language of the moment. */
+  /**
+   * What reads the words that belong to no field: a refusal without fields, offline, a failure with
+   * no words. They are said in the language of the moment.
+   */
   const [said, setSaid] = createSignal<() => string>()
   const [submitting, setSubmitting] = createSignal(false)
 
@@ -212,6 +214,16 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const check = (): FieldErrors => options.check?.(snapshot()) ?? {}
 
   /**
+   * A marked field's words. The check is asked for its own again, in the language of the moment;
+   * a server's stay as they came.
+   */
+  const wordsOf = (name: string): string | undefined => {
+    const marked = errors[name]
+    if (marked === undefined || fromServer.has(name)) return marked
+    return check()[name] || marked
+  }
+
+  /**
    * The notice: what belongs to no field, then the words of each marked field no `Field` shows
    * right now. A field inside a closed section is said here until the section opens, and from
    * then on only under the field; fixed, it goes from both.
@@ -222,7 +234,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
       said()?.(),
       ...messages(errors)
         .filter(([name]) => !onPage.has(name))
-        .map(([, m]) => m),
+        .map(([name]) => wordsOf(name)),
     ]
     const text = parts.filter((part): part is string => !!part).join(' ')
     return text || undefined
@@ -411,7 +423,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
     values,
     set,
     reset,
-    error: (name) => errors[name],
+    error: wordsOf,
     notice,
     mark,
     submitting,
