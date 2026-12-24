@@ -611,7 +611,7 @@ export default function HousingForm() {
                   class={styles.btnPrimary}
                   data-test-id="housing-submit-btn"
                   busy={housingForm.submitting()}
-                  busyLabel="Adding…"
+                  savingLabel="Adding…"
                 >
                   Add Expense
                 </SubmitButton>

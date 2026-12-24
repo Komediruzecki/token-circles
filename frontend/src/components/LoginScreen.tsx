@@ -477,9 +477,10 @@ export default function LoginScreen() {
                   busy={form.submitting()}
                   blocked={captcha.asking()}
                   aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+                  savingLabel="Creating your account…"
                   busyLabel={captcha.busyLabel(
                     mode() === 'register'
-                      ? 'Creating your account…'
+                      ? undefined
                       : mode() === 'forgot' || mode() === 'confirm'
                         ? 'Sending…'
                         : 'Signing in…'

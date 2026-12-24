@@ -1,10 +1,11 @@
 /**
  * A kit form's submit button, which says the form is working while it sends.
  *
- * While `busy` it reads `busyLabel` ("Saving…" unless the form has its own verb, like "Adding…")
- * and is `aria-disabled`, not `disabled`: a disabled button loses focus, so a keyboard user who
- * pressed it would be dropped at the top of the page. It stays focusable, and a click on it while
- * it is busy does nothing. The form's own submit sends once anyway, however it is triggered.
+ * While `busy` it reads "Saving…", or `savingLabel` where the save has its own verb ("Adding…"), or
+ * `busyLabel` where nothing is saved ("Signing in…"). It is `aria-disabled` then, not `disabled`: a
+ * disabled button loses focus, so a keyboard user who pressed it would be dropped at the top of the
+ * page. It stays focusable, and a click on it while it is busy does nothing. The form's own submit
+ * sends once anyway, however it is triggered.
  *
  * `unchanged` is the same for a form with nothing new to send, like a settings form that is saved:
  * the button says what its children say ("Saved"), is `aria-disabled`, and a click on it sends
@@ -12,7 +13,7 @@
  *
  * A save still on its way after STILL_SAVING_MS on this button's own clock reads "Still saving…",
  * and one that waits for an earlier change to its row reads "Waiting for your earlier change…"
- * (core/apiFetch.ts): only for a label that saves a change, never for signing in or sending a code.
+ * (core/apiFetch.ts): only for a save, never under a `busyLabel`, for signing in or sending a code.
  * Token Circles never cuts a write off, so on a slow connection the person is told it is still
  * going rather than left looking at the same word.
  *
@@ -32,7 +33,9 @@ export interface SubmitButtonProps extends Omit<
 > {
   /** True while the form sends: pass `form.submitting()`. */
   busy: boolean
-  /** What the button says while busy. */
+  /** What the button says while it saves, where "Saving…" is not the word: "Adding…". */
+  savingLabel?: string
+  /** What the button says while it does something that saves nothing: "Signing in…". Goes first. */
   busyLabel?: string
   /** True while there is nothing new to send: the button is inactive but keeps focus. */
   unchanged?: boolean
@@ -45,12 +48,10 @@ export const SAVING = 'Saving…'
 export const STILL_SAVING = 'Still saving…'
 export const WAITING_FOR_EARLIER = 'Waiting for your earlier change…'
 
-/** The busy labels that save a change: the others (signing in, sending a code) never say saving. */
-const SAVE_VERB = /^(?:Saving|Adding|Creating|Updating)\b/
-
 export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   const [local, button] = splitProps(props, [
     'busy',
+    'savingLabel',
     'busyLabel',
     'unchanged',
     'blocked',
@@ -68,7 +69,7 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
       .filter(Boolean)
       .join(' ')
   // This button's own save, on its own clock (review of #894, round 3): past STILL_SAVING_MS it is
-  // still saving, whatever another form's write is doing. A label that saves nothing never says so.
+  // still saving, whatever another form's write is doing. Work that saves nothing never says so.
   const [slowHere, setSlowHere] = createSignal(false)
   /** When this button's save began: a write queued since then is its own (writesWaitingSince). */
   const [busySince, setBusySince] = createSignal(Number.POSITIVE_INFINITY)
@@ -84,11 +85,11 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
       clearTimeout(timer)
     })
   })
-  const saves = () => local.busyLabel === undefined || SAVE_VERB.test(local.busyLabel)
   const busyText = () => {
-    if (saves() && writesWaitingSince(busySince())) return WAITING_FOR_EARLIER
-    if (saves() && slowHere()) return STILL_SAVING
-    return local.busyLabel ?? SAVING
+    if (local.busyLabel !== undefined) return local.busyLabel
+    if (writesWaitingSince(busySince())) return WAITING_FOR_EARLIER
+    if (slowHere()) return STILL_SAVING
+    return local.savingLabel ?? SAVING
   }
   return (
     <button

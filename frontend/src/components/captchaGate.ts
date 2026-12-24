@@ -86,8 +86,11 @@ export interface CaptchaGate {
   holding: () => boolean
   /** The id of the line that says to tick the box: the submit button's `aria-describedby`. */
   hintId: string
-  /** The submit button's busy words: the captcha's while a send holds, `sending` after. */
-  busyLabel: (sending: string) => string
+  /**
+   * The submit button's busy words: the captcha's while a send holds, `sending` after. Undefined for a
+   * send that saves something, whose words are the button's `savingLabel`.
+   */
+  busyLabel: (sending: string | undefined) => string | undefined
   /** For the widget's `onToken`. */
   onToken: (token: string) => void
   /** For the widget's `onStatus`. */

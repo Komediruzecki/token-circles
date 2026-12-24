@@ -489,7 +489,7 @@ export default function LoanExtras(props: Props) {
                   class={styles.buttonPrimary}
                   data-test-id="loans-extra-add"
                   busy={addForm.submitting()}
-                  busyLabel="Adding…"
+                  savingLabel="Adding…"
                 >
                   Add extra payment
                 </SubmitButton>

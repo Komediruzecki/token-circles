@@ -103,7 +103,7 @@ export default function ProfileModal(props: ProfileModalProps) {
               class={styles.btnSubmit}
               data-test-id="profile-create-submit"
               busy={form.submitting()}
-              busyLabel="Creating…"
+              savingLabel="Creating…"
             >
               Create
             </SubmitButton>

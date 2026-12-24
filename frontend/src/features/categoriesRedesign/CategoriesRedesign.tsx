@@ -1197,7 +1197,7 @@ export default function CategoriesRedesign() {
                 <SubmitButton
                   class={shell.btnPrimary}
                   busy={categoryForm.submitting()}
-                  busyLabel={editingCategory() ? 'Updating…' : 'Adding…'}
+                  savingLabel={editingCategory() ? 'Updating…' : 'Adding…'}
                 >
                   {editingCategory() ? 'Update' : 'Add'} Category
                 </SubmitButton>
