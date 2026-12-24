@@ -423,6 +423,10 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - The daily job (`worker/src/index.ts`, `scheduled`) handed one `Promise.all` to `ctx.waitUntil`. The first of its seven parts to fail settled the whole, and the Worker could be stopped with the others halfway: the sheets that sync by themselves are one of them. Each part is waited for on its own now, and one that fails still marks the run as failed. `worker/test/daily-job.test.ts`.
 
+### A release branch runs every check on GitHub
+
+- `ci.yml` and `e2e.yml` start on a push to `release/**` as they do on main. A patch cut from an older version (6.0.3, while main holds 6.1.0) had no run of its own, and the tag needs both green on exactly that commit.
+
 ### Figures wait for their data
 
 - **Why it matters:** until a page's first answer arrived it stated zeros and absences as facts. Held every read (signed in, 390 px): Transactions said Income +€0.00, "0 entries" and Recurring "0 active"; Accounts €0 four times, "0 active accounts" and "No credit debt"; Portfolio €0 three times and "0 positions"; Housing €0.00, 0, 0; Categories "Expenses (0)"; Emergency Fund "From profile · No full month yet"; Import "No saved sheets yet"; Plan & billing "You're on the Free plan" and "Billing isn't configured"; Household "All settled between profiles" or "Add or join a second profile"; the Dashboard "You kept €0 of €0", a 0 months streak and "See all (0/34)", and Wealth "Current net worth stands at €0.00". On a slow phone that stood for a second or more, and after a failed read it stayed.
