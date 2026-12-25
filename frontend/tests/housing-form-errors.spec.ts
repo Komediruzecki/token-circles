@@ -26,15 +26,16 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { setDay } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 const header = (page: Page): Locator => page.getByTestId('housing-header')
 const dialog = (page: Page): Locator => page.getByTestId('housing-modal')
-const nameField = (page: Page): Locator => page.getByTestId('housing-property-input')
-const amountField = (page: Page): Locator => page.getByTestId('housing-amount-input')
-const dueDayField = (page: Page): Locator => page.getByTestId('housing-due-day-input')
-const submit = (page: Page) => page.getByTestId('housing-submit-btn').click()
+const nameField = (page: Page): Locator => page.getByTestId('housing-form-name')
+const amountField = (page: Page): Locator => page.getByTestId('housing-form-amount')
+const dueField = (page: Page): Locator => page.getByTestId('housing-form-due')
+const submit = (page: Page) => page.getByTestId('housing-form-submit').click()
 
 for (const mode of MODES) {
   test.describe(`the housing dialog, ${mode.name}`, () => {
@@ -69,21 +70,19 @@ for (const mode of MODES) {
 
       await nameField(page).fill(name)
       await amountField(page).fill('0')
-      await dueDayField(page).fill('32')
+      await dueField(page).fill('32')
       await submit(page)
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
       await expect(amountField(page)).toHaveAccessibleDescription('Enter an amount more than zero.')
-      await expect(dueDayField(page)).toHaveAccessibleDescription(
-        'Enter a day of the month from 1 to 31.'
-      )
+      await expect(dueField(page)).toHaveAccessibleDescription(/^Enter a real date, like /)
       await expect(amountField(page)).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
 
-      // A comma for the cents, and a due day the dialog reads.
+      // A comma for the cents, and a day of this month.
       await amountField(page).fill('850,50')
-      await dueDayField(page).fill('5')
+      await setDay(dueField(page), '5')
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)

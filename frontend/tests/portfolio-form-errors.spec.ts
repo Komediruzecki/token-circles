@@ -1,7 +1,7 @@
 /**
  * The Portfolio dialog, in both storage modes: a holding without a ticker, shares, a price or a
- * date is marked at each field and nothing is sent, and a buy merged into a holding the runtime
- * then refuses is marked at the shares, in the runtime's words.
+ * date is marked at each question and nothing is sent. A buy of a ticker one holds asks whether it
+ * joins that holding, and a merge the runtime then refuses is marked at the shares, in its words.
  *
  * The dialog said "Please fill all required fields" or "Failed to save holding" in a toast, with
  * nothing marked. Now it checks with the rules both runtimes run (shared/holdingSchema.ts) before
@@ -22,6 +22,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { choose, setDay } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -95,9 +96,17 @@ for (const mode of MODES) {
       await tickerField(page).fill(TICKER.toLowerCase())
       await sharesField(page).fill('1')
       await priceField(page).fill('1')
-      await dateField(page).fill(daysFromToday(0))
+      await setDay(dateField(page), daysFromToday(0))
+      const held = page.getByTestId('portfolio-form-held')
+      await expect(held).toBeVisible()
+      const sent = writes.length
       await submit(page)
-      await page.getByTestId('confirm-accept').click()
+      await expect(held).toHaveAccessibleDescription(
+        'Merge it with the shares you hold, or keep it separate.'
+      )
+      expect(writes).toHaveLength(sent)
+      await choose(dialog(page), 'portfolio-form-held', { value: 'merge' })
+      await submit(page)
 
       await expect(sharesField(page)).toHaveAttribute('aria-invalid', 'true')
       await expect(sharesField(page)).toHaveAccessibleDescription(
@@ -107,10 +116,10 @@ for (const mode of MODES) {
       await expect(tickerField(page)).not.toHaveAttribute('aria-invalid', 'true')
       await expect(dialog(page)).toBeVisible()
       await expect(errorToasts(page)).toHaveCount(0)
-      const held = (await viaApp<Holding[]>(page, 'GET', '/api/portfolio/holdings')).filter(
+      const stored = (await viaApp<Holding[]>(page, 'GET', '/api/portfolio/holdings')).filter(
         (holding) => holding.ticker === TICKER
       )
-      expect(held.map((holding) => holding.shares)).toEqual([999_999_999_999])
+      expect(stored.map((holding) => holding.shares)).toEqual([999_999_999_999])
       expect(errors).toEqual([])
     })
   })

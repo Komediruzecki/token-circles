@@ -8,7 +8,7 @@
  * counts the requests a write makes on the page it was made on. Local-first reads never touch the
  * network, so there the visible outcome is the whole check.
  */
-import { pickKind, setAmount, setDay } from '../line-form'
+import { choose, pickKind, setAmount, setDay } from '../line-form'
 import { openPageAdd, pressInMenu } from '../test-helpers'
 import {
   acceptConfirm,
@@ -164,10 +164,10 @@ async function holdingForm(
   if (fields.ticker !== undefined)
     await modal.getByTestId('portfolio-form-ticker').fill(fields.ticker)
   if (fields.shares !== undefined)
-    await modal.getByTestId('portfolio-form-shares').fill(String(fields.shares))
+    await setAmount(modal.getByTestId('portfolio-form-shares'), fields.shares)
   if (fields.price !== undefined)
-    await modal.getByTestId('portfolio-form-price').fill(String(fields.price))
-  if (fields.date !== undefined) await modal.getByTestId('portfolio-form-date').fill(fields.date)
+    await setAmount(modal.getByTestId('portfolio-form-price'), fields.price)
+  if (fields.date !== undefined) await setDay(modal.getByTestId('portfolio-form-date'), fields.date)
   await modal.getByTestId('portfolio-modal-submit').click()
 }
 
@@ -507,11 +507,11 @@ for (const [pass, test] of both) {
         await openPageAdd(page, 'add-housing-btn')
         const modal = page.getByTestId('housing-modal')
         await expect(modal).toBeVisible()
-        await modal.getByTestId('housing-type-select').selectOption('rent')
-        await modal.getByTestId('housing-property-input').fill(home)
-        await modal.getByTestId('housing-amount-input').fill('900')
-        await modal.getByTestId('housing-due-day-input').fill('5')
-        await modal.getByTestId('housing-submit-btn').click()
+        await choose(modal, 'housing-form-type', { value: 'rent' })
+        await modal.getByTestId('housing-form-name').fill(home)
+        await setAmount(modal.getByTestId('housing-form-amount'), 900)
+        await setDay(modal.getByTestId('housing-form-due'), '5')
+        await modal.getByTestId('housing-form-submit').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         await expect(homeCard).toHaveCount(1)
       })

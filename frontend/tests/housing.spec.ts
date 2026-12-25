@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addLine } from './line-form'
 import { login, navigateToRoute, getByTestId, openPageAdd } from './test-helpers'
 
 test.describe('Housing', () => {
@@ -141,42 +142,15 @@ test.describe('Housing', () => {
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
   })
 
-  test('should have expense type select', async ({ page }) => {
+  test('asks what it is, its name, the amount, the day and automatic payment, and notes behind a chip', async ({
+    page,
+  }) => {
     await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    await expect(getByTestId(page, 'housing-type-select')).toBeVisible()
-  })
-
-  test('should have property input', async ({ page }) => {
-    await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    await expect(getByTestId(page, 'housing-property-input')).toBeVisible()
-  })
-
-  test('should have monthly amount input', async ({ page }) => {
-    await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    await expect(getByTestId(page, 'housing-amount-input')).toBeVisible()
-  })
-
-  test('should have due month/day inputs', async ({ page }) => {
-    await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    await expect(getByTestId(page, 'housing-due-month-select')).toBeVisible()
-    await expect(getByTestId(page, 'housing-due-day-input')).toBeVisible()
-  })
-
-  test('should have autopay toggle', async ({ page }) => {
-    await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    // The checkbox is visually hidden behind a styled slider, so assert it is attached.
-    await expect(getByTestId(page, 'housing-autopay-toggle')).toBeAttached()
-  })
-
-  test('should have notes textarea', async ({ page }) => {
-    await openPageAdd(page, 'add-housing-btn')
-    await expect(getByTestId(page, 'housing-modal')).toBeVisible()
-    await expect(getByTestId(page, 'housing-notes-input')).toBeVisible()
+    const modal = getByTestId(page, 'housing-modal')
+    for (const question of ['type', 'name', 'amount', 'due', 'autopay'])
+      await expect(modal.getByTestId(`housing-form-${question}`)).toBeVisible()
+    await addLine(modal, 'notes')
+    await expect(modal.getByTestId('housing-form-notes')).toBeVisible()
   })
 
   test('should display empty state', async ({ page }) => {

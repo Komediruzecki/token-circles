@@ -51,7 +51,7 @@ test.describe('Portfolio CRUD Operations', () => {
     await openPageAdd(page, 'add-holding-btn')
     await expect(page.getByTestId('portfolio-modal')).toBeVisible({ timeout: 5000 })
     // Copy is the point: the modal opens in "add" mode (not "edit").
-    await expect(page.getByTestId('portfolio-modal-title')).toHaveText('Add Holding')
+    await expect(page.getByTestId('portfolio-modal-title')).toHaveText('Add holding')
   })
 
   test('should show ticker input in add modal', async ({ page }) => {
