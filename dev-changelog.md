@@ -34,6 +34,23 @@ All notable changes to Token Circles are documented here. The format is based on
   for a request that threw while a screen was drawn, or whose time was up. Its title is "You're offline" or
   "Can't reach Token Circles" then.
 
+### Cards as rich as the dialogs
+
+- **A card's face runs through three shades** (`--card-shades` in each theme, `.tc-card` in `styles/materials.css`):
+  the dialog's own, 0.042 to 0.043 lower in OKLCH lightness and with 97% of its colour, at the same places along the
+  same angle. It was one flat fill under a faint sheen. Measured on the Dashboard's cards: lightness 0.258 to 0.305 and
+  colour 0.071 to 0.094 in Dark, 0.286 to 0.311 in Dusk, 0.245 to 0.270 in Patina. `--card-sheen` is gone.
+- **What stands on a card moved with it**, so that every ratio holds on every shade: `--bg-secondary`,
+  `--surface-hover`, `--border`, `--border-field`, `--orbit`, `--seal-hub`, the rail's edge in Dark, the heat map's
+  second step and the grounds a brand's mark is measured against (`brandInk.ts`).
+- **`--bg` is the card's well inside a card.** 50 rules fill a field or a button with the page's ground, which on a
+  lit card was a black hole (Settings' selects, the balance checks' Open).
+- **Flat boxes took the material**: a day's rows on a phone (one light over the day, `270deg`, because the list is
+  virtual and has no box around a day), Tags' cards and form, the import page's notices, sheets and balances, the empty
+  Loans page and the balance checks. `tc-note` is the warm dot before a note's title.
+- **Seven circles and the badges on the Dashboard's Progress tab** have no outline each.
+- **The Summary's hover marks are for a mouse only.** After a tap a phone left one standing on the row's arrow.
+
 ### Four themes, each with one light
 
 - **Why.** The dark and the light theme were two sets of blues on flat surfaces, dialogs were six kinds

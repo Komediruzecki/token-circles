@@ -218,14 +218,12 @@
   align-items: center;
   gap: 8px;
   padding: 12px 8px;
-  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--card-bg);
   text-align: center;
 }
 
+/* Only the one you're on stands on a plate; the others are their circles. */
 .circleCurrent {
-  border-color: var(--primary);
   background: var(--surface-hover, var(--bg-secondary));
 }
 
@@ -277,10 +275,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card-bg);
+  padding: 12px 0;
   min-width: 0;
 }
 

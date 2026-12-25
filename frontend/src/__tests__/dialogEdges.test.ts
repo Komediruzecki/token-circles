@@ -135,6 +135,47 @@ describe.each(THEMED)("the dialog's material in $id", ({ scheme, tokens }) => {
   })
 })
 
+/** A card in the light of its dialogs: a dark card that is only dark looks dull beside them. */
+describe.each(THEMED)("a card's face in $id", ({ scheme, tokens }) => {
+  const card = stops(tokens, `linear-gradient(0deg, ${tokens.get('--card-shades')})`)
+  const dialog = stops(tokens, 'var(--dialog-face)')
+
+  it('is solid, and turns from light to dark where a dialog does', () => {
+    expect(card).toHaveLength(dialog.length)
+    expect(card.map((stop) => stop[3])).toEqual(card.map(() => 1))
+    const course = (name: string) => tokens.get(name)!.match(/[\d.]+%/g)
+    expect(course('--card-shades')).toEqual(course('--dialog-face'))
+    expect(tokens.get('--dialog-face')).toContain(`(${tokens.get('--light-angle')},`)
+  })
+
+  it('has the colour that small parts on it are filled with in its middle', () => {
+    expect(card[1]).toEqual(colour(tokens, '--card-bg'))
+    expect(colour(tokens, '--surface')).toEqual(colour(tokens, '--card-bg'))
+  })
+
+  it('stands off the page, and one step under a dialog', () => {
+    const page = colour(tokens, '--bg')
+    // A dark card stands out by its light, a light one by its shadow and its edge as well.
+    expect(least(card, [page])).toBeGreaterThanOrEqual(scheme === 'dark' ? 1.12 : 1.08)
+    card.forEach((stop, i) => {
+      expect(ratio(stop, dialog[i])).toBeLessThanOrEqual(1.25)
+    })
+    if (scheme === 'dark')
+      card.forEach((stop, i) => {
+        expect(ratio(stop, dialog[i])).toBeGreaterThanOrEqual(1.08)
+      })
+  })
+
+  it('reads its words at 4.5:1 on every shade of its face, in a well and under the pointer', () => {
+    const grounds = [
+      ...card,
+      ...['--bg-secondary', '--surface-hover'].map((name) => colour(tokens, name)),
+    ]
+    for (const ink of ['--text', '--text-secondary', '--primary-text', '--danger-text'])
+      expect(least([colour(tokens, ink)], grounds), ink).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('a dialog styled in its component', () => {
   it('takes the same material', () => {
     // The crash screen keeps a card of its own: it has to read without a stylesheet.

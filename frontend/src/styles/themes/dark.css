@@ -8,12 +8,12 @@
 
   /* Grounds. */
   --bg: #060b1d;
-  --bg-secondary: #0b1430;
-  --surface: #0f1c40;
-  --surface-hover: #162853;
-  --card-bg: #0f1c40;
-  --table-header-bg: #0b1430;
-  --table-hover: #162853;
+  --bg-secondary: #0d1c42;
+  --surface: #132658;
+  --surface-hover: #1c3269;
+  --card-bg: #132658;
+  --table-header-bg: #0d1c42;
+  --table-hover: #1c3269;
   --sidebar-bg: #050a1a;
   --sidebar-active-bg: rgba(90, 163, 254, 0.14);
 
@@ -30,7 +30,7 @@
   --sidebar-text: #b4c5ea;
   --sidebar-active-text: #ffffff;
   --sidebar-raise: #10204a;
-  --sidebar-edge: rgba(90, 163, 254, 0.62);
+  --sidebar-edge: rgba(90, 163, 254, 0.64);
   --sidebar-line: rgba(180, 197, 234, 0.17);
   --sidebar-line-strong: rgba(90, 163, 254, 0.42);
   --sidebar-token: rgba(90, 163, 254, 0.08);
@@ -40,8 +40,8 @@
   --sidebar-accent: #5aa3fe;
 
   /* Edges. */
-  --border: #263b6e;
-  --border-field: #536b9f;
+  --border: #2e4478;
+  --border-field: #6982b7;
   --surface-floating: #1c3163;
   --border-floating: #7390cc;
   --border-dialog: #8fabe6;
@@ -117,13 +117,13 @@
   --seal-band: #5aa3fe;
   --seal-rule: #4a62a0;
   --seal-copper: #f6b162;
-  --seal-hub: #0f1c40;
+  --seal-hub: #132658;
 
   /* The seven circles. */
   --ring-a: #8fcaff;
   --ring-b: #2f7ffb;
   --ring-track: #2b4280;
-  --orbit: #506490;
+  --orbit: #586c99;
   --band-mid: rgba(175, 193, 230, 0.34);
   --circle-now: #f6b162;
   --circle-now-bg: color-mix(in oklab, var(--circle-now) 26%, var(--card-bg));
@@ -190,9 +190,10 @@
   );
   --light-angle: 225deg;
   --card-edge-lit: #b4cdfa;
-  --card-edge: #20325d;
+  --card-edge: #172958;
   --card-edge-hover: #e2edff;
-  --card-sheen: rgba(143, 182, 255, 0.08);
+  /* A card's shades from its light side on: the dialog's own, one step under them. */
+  --card-shades: #1c3570 0%, #132658 38%, #10214f 100%;
   --card-shadow: 0 1px 2px rgba(0, 3, 14, 0.5), 0 26px 50px -30px rgba(1, 7, 34, 0.98);
 
   /* The rail as a surface. */

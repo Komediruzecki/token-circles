@@ -123,8 +123,11 @@
   display: none;
 }
 
-.row:not(.rowSelected):hover {
-  background: var(--surface-hover);
+/* A mouse only: after a tap, a phone would leave its mark standing on the row and the arrow. */
+@media (hover: hover) {
+  .row:not(.rowSelected):hover {
+    background: var(--surface-hover);
+  }
 }
 
 .rowSelected {
@@ -265,9 +268,11 @@
     var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.traceBtn:hover {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .traceBtn:hover {
+    background: color-mix(in oklab, var(--raise) 12%, transparent);
+    color: var(--text-primary);
+  }
 }
 
 .traceBtn:active {

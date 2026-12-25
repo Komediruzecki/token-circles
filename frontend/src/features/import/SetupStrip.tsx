@@ -34,12 +34,12 @@ export function SetupStrip() {
   return (
     <Show when={setupWaiting()}>
       <section
-        class={`${styles.notice} ${styles.setup}`}
+        class={styles.notice}
         aria-labelledby="import-setup-title"
         data-test-id="import-setup"
       >
         <div class={styles.text}>
-          <h2 id="import-setup-title" class={styles.title}>
+          <h2 id="import-setup-title" class={styles.setupTitle}>
             <Show when={imported() > 0} fallback="Setup is waiting for this statement">
               {imported() === 1 ? '1 transaction is in' : `${imported()} transactions are in`}
             </Show>

@@ -236,6 +236,14 @@ describe('the field outline can be seen on every ground, in every theme', () => 
     expect(weak).toEqual([])
   })
 
+  it.each(THEMED)('on a card of $id, on every shade of its face', ({ tokens }) => {
+    const field = colour(tokens, '--border-field')
+    const weak = stops(tokens, `linear-gradient(0deg, ${tokens.get('--card-shades')})`)
+      .map((ground) => ratio(field, ground))
+      .filter((found) => found < MIN_EDGE)
+    expect(weak).toEqual([])
+  })
+
   it.each(THEMED)(
     'in a dialog of $id, on every shade of its face and in its well',
     ({ tokens }) => {

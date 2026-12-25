@@ -9,12 +9,12 @@
 
   /* Grounds. */
   --bg: #141837;
-  --bg-secondary: #1a1d40;
-  --surface: #22264b;
-  --surface-hover: #2c2f59;
-  --card-bg: #22264b;
-  --table-header-bg: #1a1d40;
-  --table-hover: #2c2f59;
+  --bg-secondary: #212348;
+  --surface: #2c2b54;
+  --surface-hover: #373664;
+  --card-bg: #2c2b54;
+  --table-header-bg: #212348;
+  --table-hover: #373664;
   --sidebar-bg: #0a0e29;
   --sidebar-active-bg: rgba(201, 184, 242, 0.14);
 
@@ -41,8 +41,8 @@
   --sidebar-accent: #c9b8f2;
 
   /* Edges. */
-  --border: #42426c;
-  --border-field: #736f9f;
+  --border: #474771;
+  --border-field: #7c78a9;
   --surface-floating: #333561;
   --border-floating: #9089bd;
   --border-dialog: #a096c8;
@@ -118,13 +118,13 @@
   --seal-band: #c9b8f2;
   --seal-rule: #6a6a9c;
   --seal-copper: #feb378;
-  --seal-hub: #22264b;
+  --seal-hub: #2c2b54;
 
   /* The seven circles. */
   --ring-a: #e2d7ff;
   --ring-b: #9a85dc;
   --ring-track: #4a4a78;
-  --orbit: #676787;
+  --orbit: #6c6c8c;
   --band-mid: rgba(196, 188, 216, 0.34);
   --circle-now: #feb378;
   --circle-now-bg: color-mix(in oklab, var(--circle-now) 26%, var(--card-bg));
@@ -174,9 +174,10 @@
     linear-gradient(#0b0d2c, #1b1c4a 60%);
   --light-angle: 338deg;
   --card-edge-lit: #ffbf96;
-  --card-edge: #34355f;
+  --card-edge: #2e305a;
   --card-edge-hover: #ffe0c6;
-  --card-sheen: rgba(255, 154, 130, 0.07);
+  /* A card's shades from its light side on: the dialog's own, one step under them. */
+  --card-shades: #3b2c52 0%, #2c2b54 40%, #272851 100%;
   --card-shadow: 0 1px 2px rgba(5, 4, 24, 0.5), 0 26px 50px -30px rgba(9, 5, 36, 0.98);
 
   /* The rail as a surface. */

@@ -1307,9 +1307,11 @@
   width: 100%;
   min-height: 60px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-top: 0;
-  background: var(--card-bg);
+  /* One card's light over a day's rows: every row has the same slice of it, from the light's side. */
+  border: 0 solid var(--card-edge);
+  border-inline-width: 1px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(270deg, var(--card-shades));
   color: inherit;
   font-family: inherit;
   display: grid;
@@ -1321,12 +1323,13 @@
 }
 
 .mRowFirst {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in oklab, var(--card-edge-lit) 30%, var(--card-edge));
   border-top-left-radius: 12px;
   border-top-right-radius: 12px;
 }
 
 .mRowLast {
+  border-bottom-color: var(--card-edge);
   border-bottom-left-radius: 12px;
   border-bottom-right-radius: 12px;
 }

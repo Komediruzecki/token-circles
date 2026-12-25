@@ -43,10 +43,11 @@
 /* ---- Cards ------------------------------------------------------------------------------------ */
 
 .tc-card {
+  /* What a part of a card is filled with where it takes the page's ground: here that would be a hole. */
+  --bg: var(--bg-secondary);
   border: 1px solid transparent;
   background:
-    linear-gradient(var(--light-angle), var(--card-sheen), transparent 46%) padding-box,
-    linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+    linear-gradient(var(--light-angle), var(--card-shades)) padding-box,
     radial-gradient(
         170px circle at var(--light-x) var(--light-y),
         color-mix(in oklab, var(--card-edge-hover) calc(var(--card-lit) * 100%), transparent),
@@ -71,11 +72,26 @@
   }
 }
 
+/* The title of a note that wants to be read: a small warm dot at its first line. */
+.tc-note::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 9px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+  vertical-align: 0.14em;
+}
+
 /* ---- Dialogs: solid, a clear step lighter than the cards, over a page dimmed in its own hue ---- */
 
 .tc-dialog {
   --card-bg: var(--dialog-bg);
   --surface: var(--dialog-bg);
+  /* A card inside a dialog: the dialog's own ground, a little lighter toward the light. */
+  --card-shades:
+    color-mix(in oklab, var(--dialog-edge-lit) 7%, var(--dialog-bg)), var(--dialog-bg) 46%;
   --bg-secondary: var(--dialog-well);
   --border: var(--dialog-line);
   /* The part of a ring that is not filled yet: the cards' is too close to a dialog's ground. */
