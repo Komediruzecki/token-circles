@@ -393,11 +393,11 @@ test.describe('offline recovery', () => {
     await context.close()
   })
 
-  test('offline, a bill opened from Upcoming has its loan payment row, and the app stays up', async ({
+  test('offline, a bill opened from Upcoming has its menu with the loan payment, and the app stays up', async ({
     browser,
   }) => {
-    // The bill editor loads its loan payment row on demand (BillEditorLoanRow): its chunk has to
-    // come with the install (SHELL_CHUNKS), as the editor's own does through the Dashboard.
+    // The bill editor loads that menu on demand (BillEditorLoanRow): its chunk has to come with
+    // the install (SHELL_CHUNKS), as the editor's own does through the Dashboard.
     const { context, setOnline } = await newContext(browser, 'local')
     host.serve(FIRST as string)
     const page = await installed(context, DEMO, 'dashboard-container')
@@ -407,9 +407,10 @@ test.describe('offline recovery', () => {
     await expect(open).toBeVisible({ timeout: 30000 })
     await open.click()
     await expect(page.getByTestId('bill-modal')).toBeVisible({ timeout: 30000 })
+    await page.getByTestId('bill-editor-more').click({ timeout: 15000 })
     await expect(
-      page.getByTestId('bill-editor-loan-payment').or(page.getByTestId('bill-editor-loan-badge'))
-    ).toBeVisible({ timeout: 15000 })
+      page.getByTestId('bill-editor-loan-payment').or(page.getByTestId('bill-editor-unbind'))
+    ).toBeVisible()
     await expect(page.getByTestId('crash-modal')).toHaveCount(0)
     await context.close()
   })
