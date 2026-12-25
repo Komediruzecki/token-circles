@@ -1420,12 +1420,11 @@
 }
 
 .mSkeleton {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   margin-top: 8px;
   padding: 0 12px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -1458,10 +1457,11 @@
   color: var(--text-secondary);
 }
 
+/* On a phone, where each day is a card, this row is one too. */
 .mobileLedgerWrap .loadMoreFailed {
   margin-top: 8px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  background: linear-gradient(270deg, var(--card-shades));
+  border: 1px solid var(--card-edge);
   border-radius: 12px;
 }
 
