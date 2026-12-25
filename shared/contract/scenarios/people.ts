@@ -9,6 +9,7 @@ import {
 import { countedInTotals, isLoanCategory } from '../../dataScope';
 import { flowsOf } from '../../guidance/flows';
 import { FORGIVE_MESSAGES } from '../../peopleForgive';
+import { TRANSACTION_MESSAGES } from '../../transactionSchema';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
@@ -1261,7 +1262,7 @@ export const people = [
       cleo,
       { currency: 'EUR', category_id: gifts },
       'currency',
-      FORGIVE_MESSAGES.nothingOwed('EUR')
+      FORGIVE_MESSAGES.nothingOwed({ currency: 'EUR' })
     );
     await forgiveRefused(
       api,
@@ -1269,7 +1270,7 @@ export const people = [
       dino,
       { currency: 'EUR', category_id: gifts },
       'currency',
-      FORGIVE_MESSAGES.nothingOwed('EUR')
+      FORGIVE_MESSAGES.nothingOwed({ currency: 'EUR' })
     );
     await forgiveRefused(
       api,
@@ -1277,7 +1278,7 @@ export const people = [
       ana,
       { currency: 'USD', category_id: gifts },
       'currency',
-      FORGIVE_MESSAGES.nothingOwed('USD')
+      FORGIVE_MESSAGES.nothingOwed({ currency: 'USD' })
     );
     await forgiveRefused(
       api,
@@ -1317,7 +1318,7 @@ export const people = [
       ana,
       { currency: 'EUR', category_id: gifts, date: '2026-02-30' },
       'date',
-      FORGIVE_MESSAGES.date
+      TRANSACTION_MESSAGES.date
     );
     const theirGifts = await addCategory(api.other, expect, 'Their gifts', 'expense');
     await forgiveRefused(

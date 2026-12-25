@@ -14,6 +14,7 @@ import {
   computePeopleSummary,
   computePersonRowLedger,
 } from '../../../../../shared/peopleLedger'
+import { TRANSACTION_MESSAGES } from '../../../../../shared/transactionSchema'
 import type { ForgiveContext } from '../../../../../shared/peopleForgive'
 import type { PersonLedgerInputRow } from '../../../../../shared/peopleLedger'
 
@@ -153,7 +154,7 @@ describe('checkForgive', () => {
     })
     expect(checkForgive({ currency: 'CHF', category_id: 30 }, ctx)).toEqual({
       ok: false,
-      fields: { currency: FORGIVE_MESSAGES.nothingOwed('CHF') },
+      fields: { currency: FORGIVE_MESSAGES.nothingOwed({ currency: 'CHF' }) },
     })
     expect(checkForgive({ category_id: 30 }, ctx)).toEqual({
       ok: false,
@@ -168,7 +169,7 @@ describe('checkForgive', () => {
     for (const date of ['2026-02-30', '20/05/2026', 20260520]) {
       expect(checkForgive({ currency: 'EUR', category_id: 30, date }, ctx)).toEqual({
         ok: false,
-        fields: { date: FORGIVE_MESSAGES.date },
+        fields: { date: TRANSACTION_MESSAGES.date },
       })
     }
     expect(checkForgive(null, ctx)).toEqual({

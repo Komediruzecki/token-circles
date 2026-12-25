@@ -128,6 +128,9 @@ In the way:
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
+   And why a goal, a budget, a tag, a category, a holding, a housing payment, a bill, an account, a
+   recurring rule, a transaction, a forgiven loan or a remembered payee is refused
+   (`shared/*Schema.messages.ts`). The forms themselves move with their pages.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.

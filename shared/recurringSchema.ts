@@ -46,6 +46,7 @@ import {
   type MoneyWords,
   type Read,
 } from './fieldReaders';
+import { RECURRING_MESSAGES } from './recurringSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const RECURRING_TYPES = ['expense', 'income', 'transfer'] as const;
@@ -53,31 +54,7 @@ export type RecurringType = (typeof RECURRING_TYPES)[number];
 export const RECURRING_FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'] as const;
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const RECURRING_MESSAGES = {
-  description: 'Describe the payment, like Rent or Salary.',
-  amount: 'Enter the amount.',
-  amountNumber: 'Enter the amount as a number, like 12.50.',
-  amountPositive: 'Enter an amount more than zero.',
-  amountCents: 'Use at most two decimal places, like 12.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  type: 'Choose Expense, Income or Transfer.',
-  frequency: 'Choose Daily, Weekly, Monthly or Yearly.',
-  dayOfMonth: 'Enter a day of the month from 1 to 31, or leave it blank.',
-  nextDate: 'Choose the date it is next due.',
-  nextDateReal: 'Enter a real date, written like 2026-03-31.',
-  category: 'Choose a category from the list, or leave it blank.',
-  account: 'Choose one of your accounts from the list, or leave it blank.',
-  transferAccount: 'Choose one of your accounts from the list.',
-  transferFrom: 'Choose the account the money comes from.',
-  transferTo: 'Choose the account the money goes to.',
-  transferSame: 'Choose a different account from the one the money comes from.',
-  notes: 'Write the notes as text.',
-  active: 'Set the rule to active or paused.',
-  notFound: 'Recurring transaction not found',
-  populated: 'This period is already in your transactions.',
-  unreadableNextDate: "This rule's next date can't be read. Edit the rule and set its date again.",
-} as const;
+export { RECURRING_MESSAGES };
 
 const M = RECURRING_MESSAGES;
 
@@ -102,31 +79,32 @@ export interface RecurringEdit extends Partial<RecurringInput> {
 
 type Field = keyof Required<RecurringEdit>;
 
-const AMOUNT: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const AMOUNT = (): MoneyWords => ({
   missing: M.amount,
   number: M.amountNumber,
   range: M.amountPositive,
   cents: M.amountCents,
   max: M.amountMax,
-};
+});
 
 /** One of `allowed`, case aside; blank is `blank`. */
 const oneOf =
-  <T extends string>(allowed: readonly T[], blank: T, message: string) =>
+  <T extends string>(allowed: readonly T[], blank: T, message: () => string) =>
   (raw: unknown): Read<T> => {
     if (isBlank(raw)) return { value: blank };
     const text = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     return (allowed as readonly string[]).includes(text)
       ? { value: text as T }
-      : { error: message };
+      : { error: message() };
   };
 
 const READERS: { [K in Field]: (raw: unknown) => Read<Required<RecurringEdit>[K]> } = {
   description: (raw) =>
     typeof raw === 'string' && raw.trim() !== '' ? { value: raw.trim() } : { error: M.description },
-  amount: (raw) => readMoney(raw, AMOUNT),
-  type: oneOf(RECURRING_TYPES, 'expense', M.type),
-  frequency: oneOf(RECURRING_FREQUENCIES, 'monthly', M.frequency),
+  amount: (raw) => readMoney(raw, AMOUNT()),
+  type: oneOf(RECURRING_TYPES, 'expense', () => M.type),
+  frequency: oneOf(RECURRING_FREQUENCIES, 'monthly', () => M.frequency),
   day_of_month: (raw) => {
     const read = readId(raw, M.dayOfMonth, true);
     return 'value' in read && read.value !== null && read.value > 31

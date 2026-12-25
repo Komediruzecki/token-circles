@@ -41,6 +41,7 @@ import {
   storedAccountType,
 } from './accountKinds';
 import type { AccountType } from './accountKinds';
+import { ACCOUNT_MESSAGES } from './accountSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 // The types themselves stand in accountKinds.ts, which the app's first screen reads without this.
@@ -99,31 +100,11 @@ export function readAccountType(raw: unknown): AccountType | null {
     : null;
 }
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const ACCOUNT_MESSAGES = {
-  name: 'Give the account a name.',
-  nameLength: `Keep the name to ${ACCOUNT_NAME_MAX} characters or fewer.`,
-  type: 'Choose Giro, Savings, Investment, Cash, Credit card or Property.',
-  balance: 'Enter the balance as a number, like 1250.50.',
-  startingBalance: 'Enter the starting balance as a number, like 1250.50.',
-  startingDate: 'Enter a real date, written like 2026-03-31, or leave it blank.',
-  currency: 'Use a three-letter currency code, like EUR.',
-  bankName: 'Write the bank name as text.',
-  notes: 'Write the notes as text.',
-  creditLimit: 'Enter the limit as an amount of 0 or more, like 2000, or leave it blank.',
-  creditRate: 'Enter the rate as a percentage from 0 to 100, like 15.9, or leave it blank.',
-  creditLimitType: 'Only a credit card or a Giro account has a limit.',
-  creditRateType: 'Only a credit card or a Giro account has an interest rate.',
-  inNetWorth: 'Say yes or no to counting it in net worth.',
-  /** A property without its worth, or with one that is not a number (migration 0075). */
-  worth: "Enter what it's worth, like 230000.",
-  /** The 409 for deleting an account that rows still use, in both runtimes. */
-  inUse: 'This account has transactions. Move them to another account or delete them first.',
-} as const;
+export { ACCOUNT_MESSAGES };
 
 /** An import's refusal of an account to create whose type the app does not have, in both runtimes. */
 export function importedAccountTypeError(name: string): string {
-  return `"${name}" has an account type the app does not have. ${ACCOUNT_MESSAGES.type}`;
+  return ACCOUNT_MESSAGES.imported({ name });
 }
 
 /** The fields an account body may carry, in the order the form shows them. */
@@ -172,29 +153,29 @@ function asNumber(raw: unknown): number | null {
 
 /** A balance, or null for a blank one: what that means depends on the create or the edit. */
 const balanceReader =
-  (message: string) =>
+  (message: () => string) =>
   (raw: unknown): Read<number | null> => {
     if (isBlank(raw)) return { value: null };
     const number = asNumber(raw);
-    return number !== null ? { value: number } : { error: message };
+    return number !== null ? { value: number } : { error: message() };
   };
 
 /** An amount or a percentage from `min` to `max`, or null for a blank one. */
 const rangeReader =
-  (message: string, min: number, max: number) =>
+  (message: () => string, min: number, max: number) =>
   (raw: unknown): Read<number | null> => {
     if (isBlank(raw)) return { value: null };
     const number = asNumber(raw);
     return number !== null && number >= min && number <= max
       ? { value: number }
-      : { error: message };
+      : { error: message() };
   };
 
 const textReader =
-  (message: string) =>
+  (message: () => string) =>
   (raw: unknown): Read<string> => {
     if (raw === undefined || raw === null) return { value: '' };
-    return typeof raw === 'string' ? { value: raw.trim() } : { error: message };
+    return typeof raw === 'string' ? { value: raw.trim() } : { error: message() };
   };
 
 const READERS: { [K in Field]: (raw: unknown) => Read<AccountInput[K] | null> } = {
@@ -207,22 +188,22 @@ const READERS: { [K in Field]: (raw: unknown) => Read<AccountInput[K] | null> } 
     const type = readAccountType(raw);
     return type ? { value: type } : { error: M.type };
   },
-  bank_name: textReader(M.bankName),
-  starting_balance: balanceReader(M.startingBalance),
+  bank_name: textReader(() => M.bankName),
+  starting_balance: balanceReader(() => M.startingBalance),
   starting_date: (raw) => {
     if (isBlank(raw)) return { value: null };
     const date = typeof raw === 'string' ? raw.trim() : '';
     return isCalendarDate(date) ? { value: date } : { error: M.startingDate };
   },
-  balance: balanceReader(M.balance),
+  balance: balanceReader(() => M.balance),
   currency: (raw) => {
     if (isBlank(raw)) return { value: null };
     const code = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
     return /^[A-Z]{3}$/.test(code) ? { value: code } : { error: M.currency };
   },
-  notes: textReader(M.notes),
-  credit_limit: rangeReader(M.creditLimit, 0, Number.MAX_SAFE_INTEGER),
-  credit_rate: rangeReader(M.creditRate, 0, 100),
+  notes: textReader(() => M.notes),
+  credit_limit: rangeReader(() => M.creditLimit, 0, Number.MAX_SAFE_INTEGER),
+  credit_rate: rangeReader(() => M.creditRate, 0, 100),
   in_net_worth: (raw) => {
     if (isBlank(raw)) return { value: null };
     if (raw === true || raw === 1 || raw === '1' || raw === 'true') return { value: 1 };
@@ -232,8 +213,8 @@ const READERS: { [K in Field]: (raw: unknown) => Read<AccountInput[K] | null> } 
 };
 
 const CREDIT_LINE_FIELDS = [
-  ['credit_limit', M.creditLimitType],
-  ['credit_rate', M.creditRateType],
+  ['credit_limit', () => M.creditLimitType],
+  ['credit_rate', () => M.creditRateType],
 ] as const;
 
 const FIELDS = Object.keys(READERS) as Field[];
@@ -268,7 +249,7 @@ export function checkAccountCreate(body: unknown): Checked<AccountInput> {
   const { value, fields } = readFields(asRecord(body));
   if (!fields.type && !takesCreditLine(value.type)) {
     for (const [field, message] of CREDIT_LINE_FIELDS) {
-      if (value[field] !== null && value[field] !== undefined) fields[field] = message;
+      if (value[field] !== null && value[field] !== undefined) fields[field] = message();
     }
   }
   // A property is what it is worth: a new one says how much.
@@ -323,7 +304,7 @@ export function checkAccountEdit(body: unknown, stored: object): Checked<Partial
   // another type takes away the ones it holds; one that sets either on another type is refused.
   if (!fields.type && !takesCreditLine(value.type ?? row.type)) {
     for (const [field, message] of CREDIT_LINE_FIELDS) {
-      if (value[field] !== null && value[field] !== undefined) fields[field] = message;
+      if (value[field] !== null && value[field] !== undefined) fields[field] = message();
       else if (value.type !== undefined && !isBlank(row[field])) value[field] = null;
     }
   }

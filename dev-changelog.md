@@ -704,6 +704,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   and `typical.messages.ts` beside it has their words; a test holds that every name has some. Why a field
   is refused is in `shared/carCosts/plan.messages.ts`; the page checks what was typed again when the
   language changes. "About price of a kWh" keeps its capital W when it is read aloud.
+- **Why a value is refused is read as it's refused** (`shared/*Schema.messages.ts`, and
+  `peopleForgive.messages.ts`): a goal, a budget, a tag, a category, a holding, a housing payment, a bill, an
+  account, a recurring rule, a transaction, a forgiven loan, a remembered payee and a category's mapping. The
+  tables of readers took the words as their file loaded, and take what reads them now. A date a month
+  doesn't have, a name that's taken and an account type an import doesn't know are whole sentences. What is
+  said of a person or a loan row is in `PERSON_MESSAGES` alone, no longer in `TRANSACTION_MESSAGES` too.
+  The subscription scan knew a name that's too long by the words of the refusal, and asks the name now.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

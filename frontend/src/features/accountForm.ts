@@ -143,7 +143,7 @@ function creditLine(
  * one: a new account has no transactions, so the two are the same, and the runtimes store the
  * starting balance as both.
  */
-function createBody(values: AccountFormValues): Built {
+function newBody(values: AccountFormValues): Built {
   // A property is its name, its worth and the day it is worth that: no bank, no limit.
   if (isPropertyForm(values)) {
     const fields: FieldErrors = {}
@@ -239,7 +239,7 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
   let created: number | null = null
 
   const build = (values: AccountFormValues): Built =>
-    editing ? editBody(values, editing) : createBody(values)
+    editing ? editBody(values, editing) : newBody(values)
 
   const form = createForm<AccountFormValues>({
     initial: BLANK,

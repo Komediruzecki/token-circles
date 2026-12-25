@@ -38,7 +38,7 @@ import {
   Switch,
 } from 'solid-js'
 import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
-import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
+import { BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { matchesPayeePattern } from '../../../shared/payeeText'
 import {
@@ -216,11 +216,12 @@ const SHOWN = new Set(['amount', 'frequency'])
  * not have, so the scan says what failed and what to do next: Bills has every detail. A refused
  * price is marked at its row, and a refused period keeps the runtime's words.
  */
-function insteadOf(fields: FieldErrors): RefusedSubscription['instead'] {
+function insteadOf(fields: FieldErrors, name: string): RefusedSubscription['instead'] {
   if (fields.category_id) {
     return (it) => SCAN.refusedCategory({ it })
   }
-  if (fields.name === BILL_MESSAGES.nameLength) {
+  // A name is refused for being blank or too long, and which one is not told by the words of it.
+  if (fields.name && name.trim() !== '') {
     return (it) => SCAN.refusedName({ it, most: BILL_NAME_MAX })
   }
   if (fields.due_date) {
@@ -775,7 +776,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const elsewhere: RefusedSubscription[] = []
       for (const { key, name, error, fields } of refused) {
         if (fields.amount) marks[key] = fields.amount
-        else elsewhere.push({ name, error, instead: insteadOf(fields) })
+        else elsewhere.push({ name, error, instead: insteadOf(fields, name) })
       }
       refusedMessages(elsewhere).forEach((message, index) => {
         marks[`refused:${String(index)}`] = message

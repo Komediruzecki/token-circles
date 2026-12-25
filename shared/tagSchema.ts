@@ -39,24 +39,18 @@
  */
 import { CATEGORY_COLORS } from './categoryColors';
 import { asId, asRecord, holds, isBlank, type Read } from './fieldReaders';
+import { TAG_MESSAGES } from './tagSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const TAG_NAME_MAX = 50;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const TAG_MESSAGES = {
-  name: 'Give the tag a name.',
-  nameLength: `Keep the name to ${TAG_NAME_MAX} characters or fewer.`,
-  color: "That color can't be used. Pick another one.",
-  tagIds: "Choose tags from this profile's list.",
-  notFound: 'Tag not found',
-} as const;
+export { TAG_MESSAGES };
 
 const M = TAG_MESSAGES;
 
 /** The refusal for a name another of the profile's tags has, quoting that tag's name. */
 export function tagNameTaken(existingName: string): FieldErrors {
-  return { name: `You already have a tag called "${existingName.trim()}". Choose another name.` };
+  return { name: M.taken({ name: existingName.trim() }) };
 }
 
 /**

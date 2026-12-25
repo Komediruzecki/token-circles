@@ -26,6 +26,7 @@
  *   every uncategorised transaction.
  */
 import { asId, asRecord, asNumber, isBlank } from './fieldReaders';
+import { CATEGORY_MAPPING_MESSAGES } from './categoryMappingSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 /** The confidence a mapping is saved with when the body gives none, and every learned one has. */
@@ -34,18 +35,7 @@ export const DEFAULT_MAPPING_CONFIDENCE = 0.9;
 /** The shortest matching form a learned pattern may have. */
 export const LEARNED_PATTERN_MIN = 3;
 
-/** The words for each refusal. An API client shows them; a summary joins them. */
-export const CATEGORY_MAPPING_MESSAGES = {
-  pattern: 'Give the text to match, like "netflix".',
-  category: 'Choose a category from the list.',
-  confidence: 'Use a confidence above 0 and up to 1, like 0.9.',
-  mappings:
-    'Send the transactions to file as a list, like [{"transaction_id": 12, "category_id": 3}].',
-  transaction: 'Name the transaction by its id, like 12.',
-  patternText: 'Send the pattern as text, like "netflix", or leave it out.',
-  transactionIds: 'Send the transactions as a list of ids, like [12, 13], or leave it out.',
-  description: 'Send the description as text, or leave it out.',
-} as const;
+export { CATEGORY_MAPPING_MESSAGES };
 
 const M = CATEGORY_MAPPING_MESSAGES;
 

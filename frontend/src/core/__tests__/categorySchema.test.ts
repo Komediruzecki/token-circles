@@ -291,8 +291,7 @@ describe('the refusal answer', () => {
 
   it('words every message without an em dash, and ends each with a full stop', () => {
     const messages = [
-      ...Object.values(CATEGORY_MESSAGES),
-      categoryNameTaken('Food').name,
+      ...Object.values({ ...CATEGORY_MESSAGES, taken: categoryNameTaken('Food').name }),
       CHECK_THE_DETAILS,
     ]
     for (const message of messages) {
