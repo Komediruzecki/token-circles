@@ -4,6 +4,7 @@
  * category, change type, tag, and lent or borrowed.
  */
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { MENU_ICONS, menuIcon } from '../../components/menuIcon'
 import OverflowMenu from '../../components/OverflowMenu'
 import { tagColour } from '../../core/categoryColour'
@@ -290,7 +291,9 @@ export default function BulkBar(props: BulkBarProps) {
             />
           </svg>
         </button>
-        <span class={styles.bulkCount}>{BULK.selected(props.selectedCount)}</span>
+        <span class={styles.bulkCount} data-n={formatNumber(props.selectedCount)}>
+          <span class={styles.bulkCountWords}>{BULK.selected(props.selectedCount)}</span>
+        </span>
 
         <Show when={props.selectedCount > 0}>
           <button

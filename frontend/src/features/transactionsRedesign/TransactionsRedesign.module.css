@@ -697,6 +697,11 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.bulkCountWords {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .bulkBtn {
   flex: none;
@@ -711,6 +716,29 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* On a phone the words give way before the buttons do: first the room round them, then the word after
+   the number, which a screen reader still says. */
+@media (max-width: 400px) {
+  .bulkBar {
+    gap: 4px;
+  }
+  .bulkBtn {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 359px) {
+  .bulkCount::before {
+    content: attr(data-n);
+    content: attr(data-n) / '';
+  }
+  .bulkCountWords {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 
 @media (hover: hover) {
