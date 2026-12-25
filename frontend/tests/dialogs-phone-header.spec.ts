@@ -9,8 +9,8 @@
  * the status bar's strip, which is drawn above everything.
  *
  * Each dialog is opened the way a person opens it, and checked three ways: at the centre of its
- * close button the page hit-tests the close button (nothing lies over it), the close button and
- * the dialog both start below the inset, and the dialog is on screen. Run at the iPhone 13 Pro's
+ * close button the page hit-tests the close button (nothing lies over it, and a message is up all
+ * the time), the close button and the dialog both start below the inset, and the dialog is on screen. Run at the iPhone 13 Pro's
  * full 390 x 844 and at 390 x 664, about what Safari leaves with its toolbars showing, where a
  * tall sheet reaches its max height. The inset is simulated through --safe-top, the one custom
  * property every top layer reads it from, because env(safe-area-inset-top) cannot be set in a
@@ -44,6 +44,19 @@ async function simulateInset(page: Page, inset: number) {
   }, inset)
 }
 
+/**
+ * One message, up for the whole test. A phone shows messages across its top while a dialog is open,
+ * and under the title of one that reaches up there (ToastContainer.tsx): they lay over the cross.
+ */
+async function raiseMessage(page: Page) {
+  await page.evaluate(async (path) => {
+    type Store = { addToast: (message: string, type: string, opts: object) => void }
+    const store = (await import(/* @vite-ignore */ path)) as Store
+    store.addToast('Budget saved', 'success', { durationMs: 600_000 })
+  }, '/src/core/toastStore.ts')
+  await expect(page.getByText('Budget saved')).toBeVisible()
+}
+
 /** The control that shuts `dialog`: a labelled close button, else its Cancel or Close. */
 function closeOf(dialog: Locator): Locator {
   return dialog
@@ -54,12 +67,6 @@ function closeOf(dialog: Locator): Locator {
 
 /** The three checks, with the numbers in the message when one fails. */
 async function expectClearOfTheTop(dialog: Locator, inset: number, what: string) {
-  // Toasts run across the top while a dialog is open, by design (Toast.module.css), and the demo
-  // seed's notices arrive at no fixed moment. They are not the header this spec is about and they
-  // go away on their own, so they are taken out of the hit test.
-  await dialog
-    .page()
-    .addStyleTag({ content: '[data-toast-container] { visibility: hidden !important; }' })
   const close = closeOf(dialog)
   await expect(close, `${what}: has a close control`).toBeVisible()
   // Let an opening animation finish: a sheet that slides up is measured where it comes to rest.
@@ -137,6 +144,7 @@ for (const height of [844, 664]) {
 
       test('the quick bill editor from the Subscriptions view', async ({ page }) => {
         await gotoServerless(page, 'dashboard?focus=subscriptions', 'dashboard-subscriptions-view')
+        await raiseMessage(page)
         const item = page.locator('[data-test-id^="subs-phone-item-"]').first()
         await item.scrollIntoViewIfNeeded()
         await item.click()
@@ -147,6 +155,7 @@ for (const height of [844, 664]) {
 
       test('the quick entry sheet and the full transaction form', async ({ page }) => {
         await gotoServerless(page, 'transactions', 'page-transactions')
+        await raiseMessage(page)
         const quick = await openQuickEntry(page)
         await expectClearOfTheTop(quick, inset, 'quick entry')
         await page.keyboard.press('Escape')
@@ -158,6 +167,7 @@ for (const height of [844, 664]) {
       test("every page's add dialog", async ({ page }) => {
         test.setTimeout(180_000)
         await gotoServerless(page, 'dashboard', 'app-shell')
+        await raiseMessage(page)
         for (const [route, add] of PAGE_ADDS) {
           await page.evaluate((hash) => (window.location.hash = hash), route)
           await openPageAdd(page, add)

@@ -1,8 +1,8 @@
 /**
  * Activity, the panel under the bell: what asks for an answer and what is due first, the badges last.
- * A row is one press to where it leads; its title is the button, and its area is the whole row. The
- * cross that takes a row away shows under the mouse and with the keyboard's focus, and on a touch
- * screen after Edit list; a screen reader finds it at any time.
+ * A row is one press to its own badge, bill or page; its title is the button, and its area is the
+ * whole row. The cross that takes a row away shows under the mouse and with the keyboard's focus, and
+ * on a touch screen after Edit list; a screen reader finds it at any time.
  */
 import {
   createMemo,
@@ -39,6 +39,7 @@ import {
 } from './activityStore'
 import type { JSX } from 'solid-js'
 import type { SettingsRequest } from '../../core/settingsStore'
+import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { ActivityCategory, ActivityItem } from './activityStore'
 import type { DashboardFocus } from './dashboardFocus'
 
@@ -47,6 +48,8 @@ type ActivityFilter = 'all' | ActivityCategory
 export interface ActivityPanelProps {
   onClose: () => void
   onSelectFocus: (focus: DashboardFocus) => void
+  /** Opens a row's bill in the bill editor, which the panel's host draws, as for Search. */
+  billEditor?: BillEditorLauncher
   /** Optional deterministic today override for tests. */
   today?: string
 }
@@ -177,8 +180,20 @@ export default function ActivityPanel(props: ActivityPanelProps) {
     </DidNotLoad>
   )
 
+  /** The row's bill, where it opens in its editor: not one shared View only or Totals only. */
+  const openableBill = (item: ActivityItem) =>
+    item.bill && props.billEditor?.opensBill(item.bill) ? item.bill : undefined
+
   const navigateToItem = (item: ActivityItem) => {
     markActivityRead(item.id)
+    const bill = openableBill(item)
+    if (bill) {
+      props.onClose()
+      // The row went with the panel, so the bell takes the focus: the editor gives it back there.
+      document.querySelector<HTMLElement>('[data-global-utility="activity"]')?.focus()
+      props.billEditor?.openBill(bill)
+      return
+    }
     if (item.targetFocus) {
       props.onSelectFocus(item.targetFocus)
       props.onClose()
@@ -284,6 +299,7 @@ export default function ActivityPanel(props: ActivityPanelProps) {
               class={styles.press}
               classList={{ [styles.oneLine]: item.category === 'bills' }}
               aria-describedby={detailId}
+              aria-haspopup={openableBill(item) ? 'dialog' : undefined}
               data-test-id={`activity-open-${item.id}`}
               onClick={() => {
                 navigateToItem(item)

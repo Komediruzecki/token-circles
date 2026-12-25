@@ -227,12 +227,12 @@ describe('ActivityPanel (PR 8)', () => {
     expect(host.querySelector('[data-test-id="activity-section-kept"]')).toBeNull()
     expect(host.querySelector('[data-test-id="activity-section-bills"]')).not.toBeNull()
 
-    // Clicking View badge switches Dashboard focus to progress.
+    // A badge's row leads to that badge on Progress.
     ;(host.querySelector('[data-test-id="activity-filter-badges"]') as HTMLButtonElement).click()
     ;(
       host.querySelector('[data-test-id="activity-open-badge:five-years"]') as HTMLButtonElement
     ).click()
-    expect(onSelectFocus).toHaveBeenCalledWith('progress')
+    expect(window.location.hash).toBe('#progress/badges/five-years')
     expect(onClose).toHaveBeenCalledTimes(1)
 
     const text = (host.textContent ?? '').toLowerCase()

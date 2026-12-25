@@ -42,6 +42,7 @@ vi.mock('../../../core/api', async (importOriginal) => ({
 }))
 
 import { api } from '../../../core/api'
+import { sheetFromHash } from '../../../core/progressRoute'
 import ActivityPanel from '../ActivityPanel'
 import { getUnreadActivityCount, resetActivityStore } from '../activityStore'
 
@@ -49,6 +50,8 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 const onSelectFocus = vi.fn()
 const onClose = vi.fn()
+/** The hosts' bill editor (billEditorLauncher.tsx), which opens any bill unless told otherwise. */
+const billEditor = { opensBill: vi.fn(() => true), openBill: vi.fn(), Dialog: () => null }
 
 const bill = (id: number, name: string, due: string) => ({
   id,
@@ -69,6 +72,9 @@ beforeEach(async () => {
   localStorage.setItem('localCurrency', 'EUR')
   onSelectFocus.mockReset()
   onClose.mockReset()
+  billEditor.opensBill.mockReset().mockReturnValue(true)
+  billEditor.openBill.mockReset()
+  window.location.hash = ''
   resetActivityStore()
   vi.spyOn(api, 'getBills').mockResolvedValue([
     bill(1, 'Sample Stream', '2026-12-16'),
@@ -80,7 +86,17 @@ beforeEach(async () => {
   host = document.createElement('div')
   document.body.append(host)
   dispose = render(
-    () => <ActivityPanel onSelectFocus={onSelectFocus} onClose={onClose} today={TODAY} />,
+    () => (
+      <>
+        <button data-global-utility="activity" />
+        <ActivityPanel
+          onSelectFocus={onSelectFocus}
+          onClose={onClose}
+          billEditor={billEditor as never}
+          today={TODAY}
+        />
+      </>
+    ),
     host
   )
   await vi.waitFor(
@@ -139,19 +155,37 @@ describe('what Activity lists', () => {
 })
 
 describe('a row of Activity', () => {
-  it('is one button, by its own name, to where it leads', () => {
+  it('is one button, by its own name, to its own badge', () => {
     const press = at('activity-open-badge:first-entry')!
     expect(press.tagName).toBe('BUTTON')
     expect(words(press)).toBe('First entry')
     const before = getUnreadActivityCount(TODAY)
     press.click()
-    expect(onSelectFocus).toHaveBeenCalledWith('progress')
+    expect(window.location.hash).toBe('#progress/badges/first-entry')
+    expect(sheetFromHash(window.location.hash)).toEqual({ kind: 'badge', id: 'first-entry' })
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(getUnreadActivityCount(TODAY)).toBe(before - 1)
   })
 
-  it('leads from a bill to the bills', () => {
+  it('opens its own bill, and the bell has the focus for when that is shut', () => {
+    const press = at('activity-open-bill:1:2026-12-16')!
+    expect(press.getAttribute('aria-haspopup')).toBe('dialog')
+    let focused: Element | null = null
+    billEditor.openBill.mockImplementation(() => {
+      focused = document.activeElement
+    })
+    press.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(billEditor.openBill).toHaveBeenCalledTimes(1)
+    expect(billEditor.openBill.mock.calls[0]).toMatchObject([{ id: 1, name: 'Sample Stream' }])
+    expect(focused).toBe(host.querySelector('[data-global-utility="activity"]'))
+    expect(onSelectFocus).not.toHaveBeenCalled()
+  })
+
+  it('leads to the list of bills where that bill may not be changed', () => {
+    billEditor.opensBill.mockReturnValue(false)
     at('activity-open-bill:1:2026-12-16')!.click()
+    expect(billEditor.openBill).not.toHaveBeenCalled()
     expect(onSelectFocus).toHaveBeenCalledWith('subscriptions')
     expect(onClose).toHaveBeenCalledTimes(1)
   })

@@ -34,7 +34,7 @@ export interface HeaderPanelProps {
   onResetWidgets: () => void
   /** The view is as Reset to defaults would leave it, so Reset has nothing to do. */
   atDefaults: boolean
-  /** Opens a bill found by Search in the bill editor (SearchPanel's billEditor). */
+  /** Opens a bill found by Search or listed by Activity in the bill editor. */
   billEditor?: BillEditorLauncher
 }
 
@@ -152,7 +152,11 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       </Show>
 
       <Show when={props.kind === 'activity'}>
-        <ActivityPanel onSelectFocus={props.onSelectFocus} onClose={props.onClose} />
+        <ActivityPanel
+          onSelectFocus={props.onSelectFocus}
+          onClose={props.onClose}
+          billEditor={props.billEditor}
+        />
       </Show>
 
       <Show when={props.kind === 'views'}>
