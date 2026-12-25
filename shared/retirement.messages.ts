@@ -55,12 +55,14 @@ const PLAN = {
   lifestyleSpend: "Enter what this lifestyle costs a month in today's money, more than zero.",
 } as const;
 
-/** The lifestyle a plan starts with. Its name is the person's from the first save on. */
+/** The lifestyles the app names. A name is the person's from the first save on. */
 const START = {
   // Before there are three months of entries to tell what the person spends.
   retirement: 'Retirement',
   // At what they spend now.
   asNow: 'Current lifestyle',
+  // One whose name was taken out. {n} is its place in the list.
+  numbered: 'Lifestyle {n}',
 } as const;
 
 export type RetirementGoalMessages = typeof GOAL;
