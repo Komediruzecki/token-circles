@@ -31,10 +31,13 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   expect(overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0)
 }
 
+/** Asked until it holds: a sheet on its way in is drawn a little smaller than it ends up. */
 async function fingertip(button: Locator): Promise<void> {
-  const box = await button.boundingBox()
-  expect(box, 'the button is not drawn').not.toBeNull()
-  expect(box!.height, 'the button is under 44 px tall').toBeGreaterThanOrEqual(44)
+  await expect
+    .poll(async () => (await button.boundingBox())?.height ?? 0, {
+      message: 'the button is under 44 px tall',
+    })
+    .toBeGreaterThanOrEqual(44)
 }
 
 test('a transaction bound to a loan shows on Bills and Loans', async ({ page }) => {

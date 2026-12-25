@@ -522,8 +522,20 @@ for (const form of FORMS) {
       })
     })
     const toasts = page.getByRole('region', { name: 'Notifications' })
+    // At the top of the screen, or right under the form's title and cross where they are up there.
+    const title = await settledBox(dialog.getByRole('heading', { name: form.name }))
+    const cross = await settledBox(dialog.locator('.tc-close'))
     const region = await settledBox(toasts)
-    expect(region.y, 'the toasts at the top of the screen').toBeLessThan(60)
+    const headAt = Math.min(title.y, cross.y)
+    const headEnds = Math.max(title.y + title.height, cross.y + cross.height)
+    if (headAt > 60 + region.height) {
+      expect(region.y, 'the toasts at the top of the screen').toBeLessThan(60)
+    } else {
+      expect(region.y, 'the toasts clear of the title and the cross').toBeGreaterThanOrEqual(
+        headEnds
+      )
+      expect(region.y, 'the toasts right under the title').toBeLessThan(headEnds + 16)
+    }
     expect(await toastsOnTop(page), 'every toast on top').toBe(
       await toasts.locator(':scope > *').count()
     )
