@@ -132,8 +132,9 @@ export function PropertyValueDialog(props: {
       await apiDelete(`/api/accounts/${props.account.id}/anchors/${value.id}`)
       toast(PROPERTY_VALUE.deleted({ day }), 'success')
       await refetch()
-      // The three dots of the last value go with it.
-      if (document.activeElement === document.body) update?.focus()
+      // The three dots of the last value go with it, and leave the keyboard on the sheet (SheetMenu).
+      const at = document.activeElement
+      if (at === document.body || at?.getAttribute('role') === 'dialog') update?.focus()
     } catch (err) {
       toast(plainMessage(err, PROPERTY_VALUE.notDeleted), 'error')
     }
