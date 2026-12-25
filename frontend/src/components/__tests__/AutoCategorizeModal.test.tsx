@@ -6,7 +6,7 @@
  * identifiable (metadata, not just a bank-statement description string) and resolvable (a manual
  * pick when no mapping matches, which for a fresh import is most of them).
  */
-import { createComputed, createRoot } from 'solid-js'
+import { createComputed, createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../core/dataVersions'
 import { AutoCategorizeModal } from '../AutoCategorizeModal'
 import type { AutoCategorizeTransaction } from '../AutoCategorizeModal'
+import type { ReadState } from '../Figure'
 
 const toast = vi.fn()
 
@@ -61,6 +62,8 @@ const TXS: AutoCategorizeTransaction[] = [
 
 function mount(opts: {
   txs?: AutoCategorizeTransaction[]
+  read?: () => ReadState
+  onRetry?: () => void
   onApply?: (id: number, cat: number) => void | Promise<void>
   onClose?: () => void
 }) {
@@ -72,6 +75,8 @@ function mount(opts: {
         isOpen={() => true}
         onClose={opts.onClose ?? (() => {})}
         uncategorizedTransactions={() => opts.txs ?? TXS}
+        read={opts.read}
+        onRetry={opts.onRetry}
         categories={() => [
           { id: 7, name: 'Entertainment', type: 'expense' },
           { id: 8, name: 'Groceries', type: 'expense' },
@@ -200,7 +205,23 @@ describe('staging and applying are separate', () => {
     expect(seen).toEqual([0, 1])
   })
 
-  it('"Select all matches" stages every matched row in one click', async () => {
+  it('a suggestion is taken with one press and dropped with the next', async () => {
+    mount({})
+    await flush()
+    const use = host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-use"]')!
+    const apply = host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-apply"]')!
+    expect(use.getAttribute('aria-label')).toBe('Use Entertainment: Netflix')
+    expect(use.textContent?.trim()).toBe('Entertainment')
+    use.click()
+    expect(use.getAttribute('aria-pressed')).toBe('true')
+    expect(apply.textContent?.trim()).toBe('Apply 1')
+    use.click()
+    expect(use.getAttribute('aria-pressed')).toBe('false')
+    expect(apply.textContent?.trim()).toBe('Apply')
+    expect(apply.disabled).toBe(true)
+  })
+
+  it('one press takes every suggestion', async () => {
     mount({})
     await flush()
     host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-select-matches"]')!.click()
@@ -249,5 +270,143 @@ describe('a pick that does not save', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('a row', () => {
+  it('has a button only where the app suggests a category, and none that cannot be pressed', async () => {
+    mount({})
+    await flush()
+    const rows = [...host.querySelectorAll('[data-test-id="auto-cat-row"]')]
+    expect(rows.map((row) => row.querySelectorAll('button').length)).toEqual([1, 0])
+    expect(rows.flatMap((row) => [...row.querySelectorAll(':disabled')])).toEqual([])
+    // The field names its entry: it had no name of its own.
+    expect(rows[1]!.querySelector('select')!.getAttribute('aria-label')).toBe(
+      'Category: 411111XXXXXX1111, Revolut**3333* Dublin'
+    )
+  })
+
+  it('keeps its field, and the focus in it, as a category is picked', async () => {
+    mount({})
+    await flush()
+    const pick = () =>
+      host.querySelector<HTMLSelectElement>('[data-test-id="auto-cat-manual-select"]')!
+    const field = pick()
+    field.focus()
+    for (const category of ['8', '7', '']) {
+      field.value = category
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(pick()).toBe(field)
+      expect(document.activeElement).toBe(field)
+      expect(field.value).toBe(category)
+    }
+  })
+
+  it('leaves without turning into the next one: a pick stays with its entry', async () => {
+    const [txs, setTxs] = createSignal([
+      { ...TXS[1]!, id: 21, description: 'Card payment 21' },
+      { ...TXS[1]!, id: 22, description: 'Card payment 22' },
+    ])
+    mount({
+      get txs() {
+        return txs()
+      },
+    })
+    await flush()
+    const picks = () => [
+      ...host.querySelectorAll<HTMLSelectElement>('[data-test-id="auto-cat-manual-select"]'),
+    ]
+    const [, second] = picks()
+    second!.value = '8'
+    second!.dispatchEvent(new Event('change', { bubbles: true }))
+    setTxs((rows) => rows.slice(1))
+    expect(picks()).toEqual([second])
+    expect(second!.value).toBe('8')
+  })
+
+  it('shows all of a name that is cut off when it is pressed', async () => {
+    mount({})
+    await flush()
+    const info = host.querySelectorAll('[data-test-id="auto-cat-row"] > div')[1]!
+    const before = info.className
+    ;(info as HTMLElement).click()
+    expect(info.className).not.toBe(before)
+    ;(info as HTMLElement).click()
+    expect(info.className).toBe(before)
+  })
+
+  it('draws the first of many, takes the suggestions of them all, and draws more as it is scrolled', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({
+      ...TXS[0]!,
+      id: i + 1,
+      description: i === 399 ? 'netflix' : `Card payment ${i}`,
+    }))
+    mount({ txs: many })
+    await flush()
+    const rows = () => host.querySelectorAll('[data-test-id="auto-cat-row"]').length
+    expect(host.querySelector('[data-test-id="auto-cat-count"]')!.textContent).toBe(
+      '400 entries without a category'
+    )
+    expect(rows()).toBe(60)
+    // The one suggestion is the last entry's, which is not drawn yet.
+    host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-select-matches"]')!.click()
+    expect(host.querySelector('[data-test-id="auto-cat-apply"]')!.textContent).toBe('Apply 1')
+
+    // jsdom lays nothing out: a scrolled list with nothing below it is one at its end.
+    const list = host.querySelector('ul')!.parentElement!
+    list.dispatchEvent(new Event('scroll'))
+    expect(rows()).toBe(120)
+    Object.defineProperty(list, 'scrollHeight', { value: 7680, configurable: true })
+    list.dispatchEvent(new Event('scroll'))
+    expect(rows()).toBe(120)
+  })
+})
+
+describe('no rows to show', () => {
+  const buttons = () =>
+    [...host.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent?.trim()
+    )
+
+  it('nothing left is one line and one button', async () => {
+    const onClose = vi.fn()
+    mount({ txs: [], onClose })
+    await flush()
+    expect(host.querySelector('[data-test-id="auto-cat-nothing"]')!.textContent).toBe(
+      'Every entry has a category'
+    )
+    expect(buttons()).toEqual(['Close', 'Done'])
+    host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-done"]')!.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that none are left only once their read answered', async () => {
+    const onRetry = vi.fn()
+    const [read, setRead] = createSignal<ReadState>('waiting')
+    mount({ txs: [], read, onRetry })
+    await flush()
+    expect(host.textContent).toContain('Loading the entries…')
+    expect(host.querySelector('[data-test-id="auto-cat-nothing"]')).toBeNull()
+
+    setRead('failed')
+    expect(host.querySelector('[data-test-id="auto-cat-failed"]')).not.toBeNull()
+    expect(buttons()).toEqual(['Close', 'Cancel', 'Try again'])
+    host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-retry"]')!.click()
+    expect(onRetry).toHaveBeenCalledTimes(1)
+
+    setRead('ready')
+    expect(host.querySelector('[data-test-id="auto-cat-nothing"]')).not.toBeNull()
+  })
+
+  it('keeps the focus as Try again leaves with the line it stood under', async () => {
+    const [read, setRead] = createSignal<ReadState>('failed')
+    mount({ txs: [], read, onRetry: () => setRead('waiting') })
+    await flush()
+    const retry = host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-retry"]')!
+    retry.focus()
+    retry.click()
+    await flush()
+    expect(retry.isConnected).toBe(false)
+    expect(document.activeElement).toBe(host.querySelector('[data-test-id="auto-cat-modal"]'))
   })
 })

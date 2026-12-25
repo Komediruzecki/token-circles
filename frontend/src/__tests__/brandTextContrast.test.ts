@@ -145,7 +145,6 @@ function brandColourText(): string[] {
 
 /** Rules that colour an icon, a glyph or a mark, which needs 3:1 and keeps the brand colour. */
 const ICONS = [
-  'components/AutoCategorizeModal.module.css:.spinnerIcon',
   'components/CommandBar.module.css:.caret',
   "components/InfoTip.module.css:.trigger:hover, .trigger:focus-visible, .trigger[aria-expanded='true']",
   'components/InstallAppButton.module.css:.icon',
