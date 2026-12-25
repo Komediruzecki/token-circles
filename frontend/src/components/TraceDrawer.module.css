@@ -97,6 +97,8 @@
 
 .facts {
   composes: tc-facts from global;
+  /* Its first and last line have room of their own. */
+  margin-block: -8px;
 }
 
 .list {
@@ -151,15 +153,21 @@
   white-space: nowrap;
 }
 
-.whole .name {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
+/* An entry's day and its category, cut off like its name. */
 .under {
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A line that was pressed, and what a part says of itself, which carries an amount: all of it. */
+.whole :is(.name, .under),
+.detail {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .chevron {
