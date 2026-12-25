@@ -87,3 +87,11 @@
     );
   }
 }
+
+/* A phone on its side: the panel stands beside the add button, not over it, and takes the height. */
+@media (min-width: 769px) and (max-height: 520px) {
+  .dialog {
+    right: 96px;
+    max-height: calc(100dvh - 84px);
+  }
+}
