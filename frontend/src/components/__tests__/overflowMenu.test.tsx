@@ -273,6 +273,36 @@ describe('the menu of a sheet', () => {
     expect(sheet()).toBeNull()
   })
 
+  // The one listener left waiting for a click ate the next key press anywhere, on any page.
+  it.each([
+    ['a press let go outside the window', 0],
+    ['a press of the other button', 2],
+  ])('leaves a key its click after %s beside the sheet', (_, button) => {
+    const field = host.querySelector('input')!
+    const clicked = vi.fn()
+    field.addEventListener('click', clicked)
+    dots().click()
+    host
+      .querySelector('[data-test-id="ground"]')!
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button }))
+    expect(list()).toBeNull()
+    press(field, 'Enter')
+    field.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(clicked).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves code its click once the press beside the sheet is over', async () => {
+    const clicked = vi.fn()
+    host.querySelector('input')!.addEventListener('click', clicked)
+    dots().click()
+    const ground = host.querySelector('[data-test-id="ground"]')!
+    for (const kind of ['mousedown', 'mouseup'])
+      ground.dispatchEvent(new MouseEvent(kind, { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    host.querySelector('input')!.click()
+    expect(clicked).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves the keyboard on the sheet when an item takes the menu away', () => {
     dots().click()
     item('sheet-duplicate')!.click()
