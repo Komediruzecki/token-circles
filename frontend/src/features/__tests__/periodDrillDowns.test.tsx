@@ -28,6 +28,8 @@ const YEAR = new Date().getFullYear() - 1
 let reads: string[] = []
 let chartCalls: unknown[][] = []
 let budgetRows: unknown[] = []
+/** What /api/dashboard gives beside the groceries. */
+let moreSpending: unknown[] = []
 
 function rawRead(url: string): unknown {
   reads.push(url)
@@ -51,6 +53,7 @@ const typed: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     incomeByCategory: [],
     expenseByCategory: [
       { category_id: 7, category_name: 'Sample Groceries', category_color: '#6e9bff', amount: 900 },
+      ...moreSpending,
     ],
     recentTransactions: [],
     upcomingBills: [],
@@ -102,6 +105,7 @@ beforeEach(() => {
   reads = []
   chartCalls = []
   budgetRows = []
+  moreSpending = []
   history.replaceState(null, '', '#')
   localStorage.clear()
   Element.prototype.scrollIntoView = () => {}
@@ -230,6 +234,28 @@ describe('the Spending view, with a past year picked', () => {
 
     el('ranked-bar-7')!.click()
     expect(await drawerDates()).toEqual({ from: `${YEAR}-01-01`, to: `${YEAR}-12-31` })
+  })
+
+  it('opens the entries without a category, which the Worker gives no name', async () => {
+    moreSpending = [{ category_id: null, category_name: null, amount: 120 }]
+    await mountDashboard(yearPeriod(YEAR), 'spending')
+    await vi.waitFor(() => {
+      expect(el('ranked-bar-Uncategorized')).not.toBeNull()
+    })
+    el('ranked-bar-Uncategorized')!.click()
+    expect(shownIn('title')).toBe('Uncategorized')
+    drawer()!
+      .querySelector<HTMLButtonElement>('[data-test-id="trace-drawer-open-transactions"]')!
+      .click()
+    const opened = Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1]))
+    expect(opened).toMatchObject({
+      from: `${YEAR}-01-01`,
+      to: `${YEAR}-12-31`,
+      type: 'expense',
+      uncategorised: '1',
+      trace: `Uncategorized (${YEAR})`,
+    })
+    expect(opened).not.toHaveProperty('category')
   })
 
   it("shows the year's last month in the calendar, and a day opens that day", async () => {
