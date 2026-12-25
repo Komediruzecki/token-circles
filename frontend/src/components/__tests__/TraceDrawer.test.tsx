@@ -182,9 +182,9 @@ describe('TraceDrawer', () => {
     // so none has a minus.
     await vi.waitFor(() => {
       expect(entries()).toEqual([
-        'Weekly supermarket15 Mar 2026 · Groceries€120.00',
-        'Power bill18 Mar 2026 · Utilities€80.00',
-        'Corner market10 Mar 2026 · Groceries€45.00',
+        'Weekly supermarket15 Mar · Groceries€120.00',
+        'Power bill18 Mar · Utilities€80.00',
+        'Corner market10 Mar · Groceries€45.00',
       ])
     })
     expect(texts('h3')).toEqual(['Largest entries'])
@@ -287,11 +287,22 @@ describe('TraceDrawer', () => {
     })
     await vi.waitFor(() => {
       // The figure is the category's, so its entries do not name it again.
+      expect(entries()).toEqual(['Weekly supermarket15 Mar€120.00', 'Corner market10 Mar€45.00'])
+      expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (2 entries)')
+    })
+  })
+
+  it('gives the year with the date where the figure is of more than one', async () => {
+    open({
+      title: 'Groceries',
+      total: '€165.00',
+      filter: { from: '2025-06-01', to: '2026-05-31', type: 'expense', category: 'Groceries' },
+    })
+    await vi.waitFor(() => {
       expect(entries()).toEqual([
         'Weekly supermarket15 Mar 2026€120.00',
         'Corner market10 Mar 2026€45.00',
       ])
-      expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (2 entries)')
     })
   })
 
@@ -314,10 +325,10 @@ describe('TraceDrawer', () => {
     open({ title: 'Kept', days: 'March 2026', total: '€755.00', filter: { ...MARCH } })
     await vi.waitFor(() => {
       expect(entries()).toEqual([
-        'Salary20 Mar 2026+€1,000.00',
-        'Weekly supermarket15 Mar 2026 · Groceries-€120.00',
-        'Power bill18 Mar 2026 · Utilities-€80.00',
-        'Corner market10 Mar 2026 · Groceries-€45.00',
+        'Salary20 Mar+€1,000.00',
+        'Weekly supermarket15 Mar · Groceries-€120.00',
+        'Power bill18 Mar · Utilities-€80.00',
+        'Corner market10 Mar · Groceries-€45.00',
       ])
     })
   })
