@@ -28,16 +28,17 @@
  *   is not checked against the length, and clashes only with a tag of exactly that name, which
  *   the Worker's database refuses too.
  * - The colour is #RRGGBB. A tag created without one takes the colour the Tags page offers a new
- *   tag: the next of the app's palette, by how many tags the profile has (`defaultTagColor`). An
- *   edit without a colour, or with a blank one, keeps the colour the tag has.
+ *   tag: the next of the five a person can pick (`shared/categoryColors.ts`), by how many tags the
+ *   profile has (`defaultTagColor`). An edit without a colour, or with a blank one, keeps the colour
+ *   the tag has.
  * - A field an edit leaves out is left alone, and so is one it sends back unchanged (decision 2):
  *   a tag stored under older rules, with a longer name or a colour written another way, can still
  *   be renamed or recoloured.
  * - The tags put on a transaction are a list of the profile's own tags: anything else is refused
  *   at `tagIds`, another profile's tag too (which the runtimes check with the ids read here).
  */
+import { CATEGORY_COLORS } from './categoryColors';
 import { asId, asRecord, holds, isBlank, type Read } from './fieldReaders';
-import { CONSTELLATION } from './palette';
 import type { Checked, FieldErrors } from './refusal';
 
 export const TAG_NAME_MAX = 50;
@@ -59,12 +60,12 @@ export function tagNameTaken(existingName: string): FieldErrors {
 }
 
 /**
- * The colour of a tag created without one: the palette's next after as many as the profile has
+ * The colour of a tag created without one: the next of the five after as many as the profile has
  * tags, which is the one the Tags page has picked when it opens its form for a new tag.
  */
 export function defaultTagColor(tagCount: number): string {
   const count = Number.isInteger(tagCount) && tagCount > 0 ? tagCount : 0;
-  return CONSTELLATION[count % CONSTELLATION.length];
+  return CATEGORY_COLORS[count % CATEGORY_COLORS.length].color;
 }
 
 /** The fields a tag body may carry. */

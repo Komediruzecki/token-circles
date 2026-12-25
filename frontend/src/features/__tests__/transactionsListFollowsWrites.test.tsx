@@ -1089,7 +1089,7 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(offeredTags()).toEqual(['Holiday'])
 
     await enterTag('garden')
-    expect(writes.createTag).toHaveBeenCalledWith('garden', expect.any(String))
+    expect(writes.createTag).toHaveBeenCalledWith('garden')
     expect(formTags()).toEqual(['garden'])
 
     await save()

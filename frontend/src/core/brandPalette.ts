@@ -5,11 +5,11 @@ import { CONSTELLATION } from '../../../shared/palette'
  * Azure-anchored with warm dawn and mint counterpoints, tuned to read on
  * both the Orbit (dark) and Dawn (light) grounds. Used wherever a series
  * of categories needs distinct colors and no per-item color is defined
- * (charts, swatches, orbit rings). Prefer a category's own stored color
+ * (charts, orbit rings). Prefer a category's own stored color
  * when it has one; fall back to this palette by index.
  *
- * The colors themselves are in shared/palette.ts: a tag created without a color takes the next of
- * them, on the Worker as in local-first.
+ * The colors themselves are in shared/palette.ts. The ones a person picks from for a category or a tag
+ * are the five of shared/categoryColors.ts.
  */
 export const CATEGORY_PALETTE = CONSTELLATION
 

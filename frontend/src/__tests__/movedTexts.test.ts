@@ -196,6 +196,8 @@ const MOVED = [
   'features/Settings.tsx',
   'features/TransferReviews.tsx',
   'features/WaitingRows.tsx',
+  'features/TagDialog.tsx',
+  'features/tagForm.ts',
   'features/transactionForm.ts',
   'features/transactionsRedesign/ReceiptLine.tsx',
   'features/transactionsRedesign/RecurringDialog.tsx',

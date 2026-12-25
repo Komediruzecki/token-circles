@@ -27,7 +27,6 @@ import CategoryDot from '../components/CategoryDot'
 import { BarChart, IncomeExpenseChart } from '../components/charts'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure, readState } from '../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../components/form'
 import NumberField from '../components/NumberField'
 import OrbitalDivider from '../components/OrbitalDivider'
 import PageTitle from '../components/PageTitle'
@@ -37,7 +36,6 @@ import { answered } from '../core/answered'
 import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
-import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { tagColour } from '../core/categoryColour'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
@@ -45,14 +43,12 @@ import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { activeIsReadOnly } from '../core/profileAccess'
-import { isTouchPrimary } from '../utils/dialogFocus'
 import { toRange } from '../utils/period'
+import TagDialog from './TagDialog'
 import { createTagForm } from './tagForm'
 import styles from './TagsPage.module.css'
 import type { TagRuleCriteria } from '../../../shared/tagRules'
 import type * as Models from '../types/models'
-
-const TAG_COLORS = CATEGORY_PALETTE
 
 const TEXT_MODES: { value: TagRuleCriteria['descriptionMode']; label: string }[] = [
   { value: 'contains', label: 'contains' },
@@ -101,7 +97,7 @@ export default function Tags() {
   const [preview, setPreview] = createSignal<Models.TagRulePreview | null>(null)
   const [previewing, setPreviewing] = createSignal(false)
   const [applying, setApplying] = createSignal(false)
-  // The name and colour form, for a new tag (at the top of the page) or an edit (in the card).
+  // The name and colour form, for a new tag or an edit (TagDialog.tsx).
   const tagForm = createTagForm({
     onSaved: (tag) => {
       if (tag.created) setSelectedTagId(tag.id)
@@ -276,18 +272,10 @@ export default function Tags() {
   const openNewTag = () => {
     tagForm.openNew(defaultTagColor(tags().length))
   }
-  // The name field focuses itself as it mounts. When the form was open already it stays mounted,
-  // so the add button's "Add tag" focuses it here.
-  let tagNameInput: HTMLInputElement | undefined
-  usePageAdds('tags', {
-    tag: () => {
-      openNewTag()
-      if (!isTouchPrimary()) queueMicrotask(() => tagNameInput?.focus())
-    },
-  })
+  usePageAdds('tags', { tag: openNewTag })
 
   const openEditTag = (tag: Models.TagSummary) => {
-    tagForm.openEdit({ id: tag.id, name: tag.name, color: tag.color || TAG_COLORS[0] })
+    tagForm.openEdit({ id: tag.id, name: tag.name, color: tag.color || defaultTagColor(0) })
   }
 
   // A tag deleted in another tab or on another device first answers 404: gone is what was asked,
@@ -598,83 +586,6 @@ export default function Tags() {
     </>
   )
 
-  /**
-   * The name + colour form, rendered either at the top (creating) or inside a card (editing). Its
-   * labels are read, not shown: the placeholder and the swatches say what each is for.
-   */
-  const tagFormView = () => (
-    <form class={styles.tagForm} {...tagForm.attrs} data-test-id="tag-form">
-      <FormNotice form={tagForm} testId="tag-form-notice" />
-      <div class={styles.tagFormRow}>
-        <Field
-          form={tagForm}
-          name="name"
-          label="Tag name"
-          class={styles.tagNameField}
-          labelClass={styles.visuallyHidden}
-        >
-          {(control) => (
-            <input
-              {...control}
-              class={styles.input}
-              type="text"
-              required
-              placeholder="Tag name (e.g. Company, Trip to Rome)"
-              value={tagForm.values.name}
-              onInput={(e) => tagForm.set('name', e.currentTarget.value)}
-              // Focus explicitly on mount rather than with the `autofocus` attribute: the browser
-              // refuses autofocus when something already holds focus (the button that opened this
-              // form) and logs a console warning every time.
-              ref={(el) => {
-                tagNameInput = el
-                if (!isTouchPrimary()) {
-                  queueMicrotask(() => {
-                    el.focus()
-                  })
-                }
-              }}
-              data-test-id="tag-name-input"
-            />
-          )}
-        </Field>
-        <Field form={tagForm} name="color" label="Color" group labelClass={styles.visuallyHidden}>
-          {(control) => (
-            <div {...control} class={styles.swatches}>
-              <For each={TAG_COLORS}>
-                {(color) => (
-                  <button
-                    type="button"
-                    class={`${styles.swatch} ${tagForm.values.color === color ? styles.swatchActive : ''}`}
-                    style={{ background: color }}
-                    aria-label={`Use color ${color}`}
-                    aria-pressed={tagForm.values.color === color}
-                    onClick={() => tagForm.set('color', color)}
-                  />
-                )}
-              </For>
-            </div>
-          )}
-        </Field>
-        <SubmitButton
-          class={styles.primaryButton}
-          busy={tagForm.submitting()}
-          savingLabel={tagForm.editing() ? 'Saving…' : 'Creating…'}
-        >
-          {tagForm.editing() ? 'Save' : 'Create'}
-        </SubmitButton>
-        <button
-          class={styles.ghostButton}
-          type="button"
-          onClick={() => {
-            tagForm.close()
-          }}
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
-  )
-
   return (
     <div class={`${styles.page} page page-tags page-enter`} data-test-id="page-tags">
       <div class={styles.pageHeader}>
@@ -691,10 +602,9 @@ export default function Tags() {
 
       <PeriodBar showPills />
 
-      {/* Creating a tag shows the form here, next to the button that opened it. EDITING renders
-          the same form inside the card being edited (see the grid below) — it used to appear up
-          here too, detached from the tag it was changing and above every other card. */}
-      <Show when={tagForm.isOpen() && !tagForm.editing()}>{tagFormView()}</Show>
+      <Show when={tagForm.isOpen()}>
+        <TagDialog form={tagForm} />
+      </Show>
 
       <div
         class={styles.summaryRow}
@@ -770,11 +680,7 @@ export default function Tags() {
                   class={`${styles.tagCard} ${selectedTagId() === tag.id ? styles.tagCardActive : ''}`}
                   data-test-id={`tag-card-${tag.id}`}
                 >
-                  <Show when={tagForm.editing()?.id === tag.id} fallback={<>{tagCardBody(tag)}</>}>
-                    {/* Edit in place. The form used to open above the whole grid, so on a page
-                        with several tags you were editing one thing while looking at another. */}
-                    <div class={styles.tagCardEditing}>{tagFormView()}</div>
-                  </Show>
+                  {tagCardBody(tag)}
                 </div>
               )}
             </For>

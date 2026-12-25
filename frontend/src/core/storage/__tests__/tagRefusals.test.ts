@@ -14,7 +14,7 @@
  * - Its refusals said one sentence and named no field.
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { CONSTELLATION } from '../../../../../shared/palette'
+import { CATEGORY_COLORS } from '../../../../../shared/categoryColors'
 import { TAG_MESSAGES as M } from '../../../../../shared/tagSchema'
 import { getDB } from '../idb'
 
@@ -136,12 +136,12 @@ describe('POST /api/tags', () => {
     expect((await call('POST', '/api/tags', { name: 'Elsewhere' })).status).toBe(201)
   })
 
-  it("gives a tag sent without a colour the one the Tags page offers next: the palette's, by the profile's tag count", async () => {
+  it("gives a tag sent without a colour the one the Tags page offers next: of the five, by the profile's tag count", async () => {
     const res = await call('POST', '/api/tags', { name: 'Groceries' })
     const { id, color } = (await res.json()) as { id: number; color: string }
     // Four tags of this profile's; the other profile's tag does not count.
-    expect(color).toBe(CONSTELLATION[4])
-    expect(await stored(id)).toEqual({ name: 'Groceries', color: CONSTELLATION[4] })
+    expect(color).toBe(CATEGORY_COLORS[4].color)
+    expect(await stored(id)).toEqual({ name: 'Groceries', color: CATEGORY_COLORS[4].color })
   })
 })
 

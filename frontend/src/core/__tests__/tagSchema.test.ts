@@ -3,7 +3,7 @@
  * runtime uses them; these pin the rules and the words themselves.
  */
 import { describe, expect, it } from 'vitest'
-import { CONSTELLATION } from '../../../../shared/palette'
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
 import { refusalOf } from '../../../../shared/refusal'
 import {
   checkTagCreate,
@@ -17,7 +17,6 @@ import {
   TAG_NAME_MAX,
   tagNameTaken,
 } from '../../../../shared/tagSchema'
-import { CATEGORY_PALETTE } from '../brandPalette'
 
 const NEXT = '#e0708a'
 
@@ -97,20 +96,15 @@ describe('a new tag', () => {
 })
 
 describe('the colour of a tag sent without one', () => {
-  it("is the next of the app's palette, by how many tags the profile has", () => {
-    expect(defaultTagColor(0)).toBe(CONSTELLATION[0])
-    expect(defaultTagColor(3)).toBe(CONSTELLATION[3])
-    expect(defaultTagColor(CONSTELLATION.length)).toBe(CONSTELLATION[0])
-    expect(defaultTagColor(CONSTELLATION.length + 2)).toBe(CONSTELLATION[2])
+  it('is the next of the five a person can pick, by how many tags the profile has', () => {
+    expect([0, 1, 2, 3, 4, 5, 7].map(defaultTagColor)).toEqual(
+      [0, 1, 2, 3, 4, 0, 2].map((at) => CATEGORY_COLORS[at].color)
+    )
   })
 
   it('is the first for a count that is not one', () => {
-    for (const count of [-1, 1.5, Number.NaN]) expect(defaultTagColor(count)).toBe(CONSTELLATION[0])
-  })
-
-  it('is the palette the Tags page draws its swatches from', () => {
-    expect(CATEGORY_PALETTE).toBe(CONSTELLATION)
-    expect(defaultTagColor(0)).toBe('#6e9bff')
+    for (const count of [-1, 1.5, Number.NaN])
+      expect(defaultTagColor(count)).toBe(CATEGORY_COLORS[0].color)
   })
 })
 
