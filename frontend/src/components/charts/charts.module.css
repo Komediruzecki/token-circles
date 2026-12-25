@@ -267,7 +267,8 @@
   .readMonth {
     min-height: 44px;
     font-size: 16px;
-    margin-block: -8px -6px;
+    /* Up to the figures and not under them: they would take its last pixels from a finger. */
+    margin-block: -8px -4px;
   }
 
   .readFigures {
@@ -288,7 +289,7 @@
 @media (min-width: 769px) and (pointer: coarse) {
   .readMonth {
     height: 44px;
-    margin-block: -8px;
+    margin-block: -8px -4px;
   }
 }
 
