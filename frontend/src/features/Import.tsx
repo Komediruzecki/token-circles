@@ -67,7 +67,11 @@ import { createImportFlow } from './import/importFlow'
 import { handedImportFile, takeHandedImportFile } from './import/importHandoff'
 import { ImportMappingStep } from './import/ImportMappingStep'
 import noticeStyles from './import/ImportNotices.module.css'
+import { IMPORT_PAGE } from './import/importPage.messages'
+import { IMPORT_PREVIEW } from './import/importPreview.messages'
 import { ImportPreviewStep } from './import/ImportPreviewStep'
+import { importSourceName } from './import/importSourceName'
+import { rowLine } from './import/rowLine'
 import { SetupStrip } from './import/SetupStrip'
 import type { LoggedSkippedRow } from '../../../shared/importLogDetails'
 import type { StoredAccount } from '../core/balanceToday'
@@ -172,7 +176,7 @@ export default function Import() {
       summary.imported > 0 && typed.length > 0
         ? workBackTypedBalances(typed).catch((err: unknown) => {
             console.error('Could not set the balance today after the statement:', err)
-            addToast("Couldn't set your account's balance today. Accounts can set it.", 'warning')
+            addToast(IMPORT_PAGE.balanceNotSet, 'warning')
           })
         : Promise.resolve()
     // An amount or an account put right in the sheet moves a balance with no row of its own.
@@ -394,7 +398,7 @@ export default function Import() {
     <div class={`${styles.container} ${styles.pageImport}`}>
       <header class={styles.redesignPageHeader}>
         <h1 data-test-id="import-header" data-tour="import-header">
-          Import
+          {IMPORT_PAGE.title}
         </h1>
       </header>
 
@@ -405,19 +409,15 @@ export default function Import() {
       <Show when={openReviewCount() > 0 && flow.activeStep() === 'upload'}>
         <div class={noticeStyles.notice} role="status" data-test-id="import-open-reviews-banner">
           <div class={noticeStyles.text}>
-            <p class={noticeStyles.title}>Transfers to check</p>
-            <p class={noticeStyles.sub}>
-              {openReviewCount() === 1
-                ? '1 transfer item is waiting for your review.'
-                : `${openReviewCount()} transfer items are waiting for your review.`}
-            </p>
+            <p class={noticeStyles.title}>{IMPORT_PAGE.toCheck}</p>
+            <p class={noticeStyles.sub}>{IMPORT_PAGE.toCheckCount(openReviewCount())}</p>
           </div>
           <a
             href="#transfers-to-check"
             class={`${styles.btn} ${styles.btnSecondary} ${noticeStyles.action} ${noticeStyles.fingertip}`}
             data-test-id="import-open-reviews-link"
           >
-            Review transfers
+            {IMPORT_PAGE.reviewTransfers}
           </a>
         </div>
       </Show>
@@ -445,7 +445,7 @@ export default function Import() {
           dropzone — don't stack the page-sized overlay on top of it. */}
       <Show when={(flow.loading() || preparing()) && !flow.dropProcessing()}>
         <div class={styles.loadingOverlay} data-test-id="import-loading">
-          <OrbitSpinner label="Processing your data…" />
+          <OrbitSpinner label={IMPORT_PAGE.processing} />
         </div>
       </Show>
 
@@ -500,13 +500,13 @@ export default function Import() {
       {/* Done state */}
       <Show when={flow.activeStep() === 'done'}>
         <div class={styles.settingsCard}>
-          <h2 class={styles.settingsCardTitle}>Import Complete!</h2>
-          <p>Transactions have been successfully imported.</p>
+          <h2 class={styles.settingsCardTitle}>{IMPORT_PAGE.done}</h2>
+          <p>{IMPORT_PAGE.doneAbout}</p>
           <button
             class={`${styles.btn} ${styles.btnPrimary} ${styles.settingsCardActions}`}
             onClick={flow.resetForm}
           >
-            Import More
+            {IMPORT_PAGE.more}
           </button>
         </div>
       </Show>
@@ -514,7 +514,7 @@ export default function Import() {
       {/* Import history */}
       <Show when={flow.importLogs().length > 0 && flow.activeStep() === 'upload'}>
         <div class={styles.settingsCard} style={{ 'margin-top': '24px' }}>
-          <h2 class={styles.settingsCardTitle}>Recent Imports</h2>
+          <h2 class={styles.settingsCardTitle}>{IMPORT_PAGE.recent}</h2>
           <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
             <For each={flow.importLogs()}>
               {(log) => {
@@ -540,6 +540,17 @@ export default function Import() {
                     return null
                   }
                 })()
+                // The history keeps the name an import was given in English (importSourceName.ts).
+                const name = () => (log.source ? importSourceName(log.source) : IMPORT_PAGE.unnamed)
+                const counts = () =>
+                  [
+                    IMPORT_PAGE.imported(log.imported),
+                    (details?.rows_edited ?? 0) > 0 && IMPORT_PAGE.updated(details!.rows_edited!),
+                    (details?.rows_joined ?? 0) > 0 && IMPORT_PAGE.joined(details!.rows_joined!),
+                    log.duplicates_skipped > 0 && IMPORT_PAGE.skipped(log.duplicates_skipped),
+                  ]
+                    .filter((count) => count !== false)
+                    .join(', ')
                 return (
                   <details
                     data-test-id="import-log"
@@ -568,21 +579,13 @@ export default function Import() {
                         />
                       </svg>
                       <span>
-                        <strong>{log.source || 'Import'}</strong>
+                        <strong>{name()}</strong>
                         <span class={styles.logMeta}>
                           <span style={{ 'white-space': 'nowrap' }}>
                             {formatMoment(log.created_at)}
                           </span>{' '}
                           {/* A count keeps its word on its line: "(6" and "imported)" broke apart. */}
-                          ({log.imported}
-                          {'\u00a0'}imported
-                          {(details?.rows_edited ?? 0) > 0 &&
-                            `, ${details!.rows_edited}\u00a0updated`}
-                          {(details?.rows_joined ?? 0) > 0 &&
-                            `, ${details!.rows_joined}\u00a0joined`}
-                          {log.duplicates_skipped > 0 &&
-                            `, ${log.duplicates_skipped}\u00a0duplicates skipped`}
-                          )
+                          ({counts()})
                         </span>
                       </span>
                     </summary>
@@ -596,32 +599,38 @@ export default function Import() {
                         gap: '4px',
                       }}
                     >
-                      <span>Transactions imported: {log.imported}</span>
+                      <span>{IMPORT_PAGE.importedLine({ n: log.imported })}</span>
                       <Show when={(details?.rows_edited ?? 0) > 0}>
                         <span data-test-id="import-log-edited">
-                          Transactions updated from your sheet: {details!.rows_edited}
+                          {IMPORT_PAGE.updatedLine({ n: details!.rows_edited! })}
                         </span>
                       </Show>
                       <Show when={(details?.rows_joined ?? 0) > 0}>
                         <span data-test-id="import-log-joined">
-                          Joined payments you added: {details!.rows_joined}
+                          {IMPORT_PAGE.joinedLine({ n: details!.rows_joined! })}
                         </span>
                       </Show>
-                      <span>Duplicates skipped: {log.duplicates_skipped}</span>
+                      <span>{IMPORT_PAGE.skippedLine({ n: log.duplicates_skipped })}</span>
                       <span>
-                        Accounts created: {log.accounts_created}
                         {details?.created_accounts?.length
-                          ? ` (${details.created_accounts.join(', ')})`
-                          : ''}
+                          ? IMPORT_PAGE.accountsNamedLine({
+                              n: log.accounts_created,
+                              names: details.created_accounts.join(', '),
+                            })
+                          : IMPORT_PAGE.accountsLine({ n: log.accounts_created })}
                       </span>
                       <span>
-                        Categories created: {log.categories_created}
                         {details?.created_categories?.length
-                          ? ` (${details.created_categories.join(', ')})`
-                          : ''}
+                          ? IMPORT_PAGE.categoriesNamedLine({
+                              n: log.categories_created,
+                              names: details.created_categories.join(', '),
+                            })
+                          : IMPORT_PAGE.categoriesLine({ n: log.categories_created })}
                       </span>
                       {(details?.rows_skipped_invalid ?? 0) > 0 && (
-                        <span>Rows skipped as invalid: {details!.rows_skipped_invalid}</span>
+                        <span>
+                          {IMPORT_PAGE.invalidLine({ n: details!.rows_skipped_invalid! })}
+                        </span>
                       )}
                       {/* Which rows, by their row in the source, so they can be fixed there. */}
                       <Show when={(details?.skipped_rows?.length ?? 0) > 0}>
@@ -629,9 +638,7 @@ export default function Import() {
                           <For each={details!.skipped_rows}>
                             {(skippedRow) => (
                               <li>
-                                Row {skippedRow.row}
-                                {skippedRow.label ? ` (${skippedRow.label})` : ''}:{' '}
-                                {skippedRow.reason}
+                                {rowLine(skippedRow.row, skippedRow.label, skippedRow.reason)}
                               </li>
                             )}
                           </For>
@@ -642,27 +649,23 @@ export default function Import() {
                           }
                         >
                           <span>
-                            And {details!.rows_skipped_invalid! - details!.skipped_rows!.length}{' '}
-                            more.
+                            {IMPORT_PREVIEW.andMore(
+                              details!.rows_skipped_invalid! - details!.skipped_rows!.length
+                            )}
                           </span>
                         </Show>
                       </Show>
                       {(details?.rows_left_out_mirrored ?? 0) > 0 && (
                         <span>
-                          Rows left out as the second record of a move between your accounts:{' '}
-                          {details!.rows_left_out_mirrored}
+                          {IMPORT_PAGE.leftOutLine({ n: details!.rows_left_out_mirrored! })}
                         </span>
                       )}
                       {(details?.rows_linked ?? 0) > 0 && (
-                        <span>
-                          Rows linked into a transfer as the other account's record of the move:{' '}
-                          {details!.rows_linked}
-                        </span>
+                        <span>{IMPORT_PAGE.linkedLine({ n: details!.rows_linked! })}</span>
                       )}
                       {(details?.transfers_to_check ?? 0) > 0 && (
                         <span>
-                          Pairs of rows left in the transfers to check:{' '}
-                          {details!.transfers_to_check}{' '}
+                          {IMPORT_PAGE.toCheckLine({ n: details!.transfers_to_check! })}{' '}
                           <a
                             href="#transfers-to-check"
                             style={{
@@ -672,19 +675,18 @@ export default function Import() {
                             }}
                             data-test-id="import-log-review-transfers"
                           >
-                            Review transfers
+                            {IMPORT_PAGE.reviewTransfers}
                           </a>
                         </span>
                       )}
                       {(details?.rows_without_category ?? 0) > 0 && (
-                        <span>Rows without a category: {details!.rows_without_category}</span>
+                        <span>
+                          {IMPORT_PAGE.uncategorisedLine({ n: details!.rows_without_category! })}
+                        </span>
                       )}
                       <For each={details?.issues ?? []}>{(message) => <span>{message}</span>}</For>
                       {(details?.rows_with_warnings ?? 0) > 0 && (
-                        <span>
-                          Rows imported with a warning: {details!.rows_with_warnings} (a missing
-                          date filled in as today, or an amount rounded to cents)
-                        </span>
+                        <span>{IMPORT_PAGE.warningsLine({ n: details!.rows_with_warnings! })}</span>
                       )}
                     </div>
                     <div style={{ 'margin-top': '10px', 'text-align': 'right' }}>
@@ -702,20 +704,16 @@ export default function Import() {
                         onClick={async () => {
                           const ok = await showConfirm(
                             [
-                              `This removes the ${log.imported} transaction${log.imported === 1 ? '' : 's'} it created and recomputes balances.`,
+                              IMPORT_PAGE.deleteRemoves(log.imported),
                               ...((details?.rows_edited ?? 0) > 0
-                                ? [
-                                    details!.rows_edited === 1
-                                      ? 'The one it updated from your sheet keeps the change.'
-                                      : `The ${details!.rows_edited} it updated from your sheet keep their changes.`,
-                                  ]
+                                ? [IMPORT_PAGE.deleteKeeps(details!.rows_edited!)]
                                 : []),
                               DELETE_LINES.undoImport,
                             ],
                             {
-                              title: `Delete this import: "${log.source || 'Import'}"?`,
+                              title: IMPORT_PAGE.deleteAsk({ name: name() }),
                               danger: true,
-                              confirmText: 'Delete import',
+                              confirmText: IMPORT_PAGE.delete,
                             }
                           )
                           if (!ok) return
@@ -726,25 +724,13 @@ export default function Import() {
                             setAfter(null)
                             setTouched([])
                           }
-                          if (deleted === null) addToast('Could not delete import', 'error')
-                          else if (deleted === -1)
-                            addToast(
-                              'Deleted this import and the transactions it brought in.',
-                              'success'
-                            )
-                          else if (deleted === 0)
-                            addToast(
-                              'No linked transactions to remove (older import); log entry cleared',
-                              'info'
-                            )
-                          else
-                            addToast(
-                              `Removed ${deleted} transaction${deleted === 1 ? '' : 's'} from this import`,
-                              'success'
-                            )
+                          if (deleted === null) addToast(IMPORT_PAGE.notDeleted, 'error')
+                          else if (deleted === -1) addToast(IMPORT_PAGE.deletedAll, 'success')
+                          else if (deleted === 0) addToast(IMPORT_PAGE.deletedOld, 'info')
+                          else addToast(IMPORT_PAGE.deleted(deleted), 'success')
                         }}
                       >
-                        Delete import
+                        {IMPORT_PAGE.delete}
                       </button>
                     </div>
                   </details>

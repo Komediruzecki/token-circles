@@ -9,9 +9,11 @@
  * dialog, and its Continue to preview moves on to the rows and this footer.
  */
 import { Show } from 'solid-js'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { ImportMappingStep } from './ImportMappingStep'
+import { IMPORT_PREVIEW } from './importPreview.messages'
 import styles from './ImportPreviewModal.module.css'
 import { ImportPreviewStep } from './ImportPreviewStep'
 import type { ImportFlow } from './importFlow'
@@ -56,7 +58,7 @@ export function ImportPreviewModal(props: {
             <button
               class={styles.close}
               type="button"
-              aria-label="Close preview"
+              aria-label={IMPORT_PREVIEW.close}
               onClick={props.onClose}
             >
               <svg
@@ -94,7 +96,7 @@ export function ImportPreviewModal(props: {
                 onClick={props.onClose}
                 disabled={props.flow.loading()}
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 class={shell.btnPrimary}

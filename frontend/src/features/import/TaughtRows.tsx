@@ -4,26 +4,31 @@
  * while the import stood, what was not remembered, with Try again.
  */
 import { createSignal, Show } from 'solid-js'
-import { formatNumber } from '../../../../shared/i18n/format'
+import { formatList, formatNumber } from '../../../../shared/i18n/format'
 import { apiPost } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { WORDS } from '../../core/words.messages'
 import pageStyles from '../Import.module.css'
+import { IMPORT_AFTER } from './importAfter.messages'
 import styles from './ImportNotices.module.css'
 import type { Taught, TeachBody } from '../../../../shared/rememberedSchema'
 
 /** The entries as one line names them: “konoba”, Konoba Rent and 2 more. */
 export function taughtNames(entries: readonly { match: string; text: string }[]): string {
-  const names = entries.map(({ match, text }) => (match === 'word' ? `“${text}”` : text))
-  if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, 2).join(', ')} and ${formatNumber(names.length - 2)} more`
+  const names = entries.map(({ match, text }) =>
+    match === 'word' ? IMPORT_AFTER.word({ word: text }) : text
+  )
+  return names.length <= 2
+    ? formatList(names)
+    : IMPORT_AFTER.andMore(names.length - 2, {
+        names: names.slice(0, 2).join(', '),
+        n: formatNumber(names.length - 2),
+      })
 }
 
-const rowsText = (count: number) => (count === 1 ? '1 row' : `${formatNumber(count)} rows`)
-
+/** The categories the rows moved from. */
 const fromText = (names: readonly string[]) =>
-  names.length <= 1
-    ? (names[0] ?? 'Other')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`
+  names.length > 0 ? formatList(names) : IMPORT_AFTER.other
 
 /** "“konoba” wasn’t remembered", for a teach whose write failed. */
 export function notRemembered(body: TeachBody): string {
@@ -31,7 +36,7 @@ export function notRemembered(body: TeachBody): string {
     body.entries.length > 0
       ? body.entries
       : body.moves.map(({ word }) => ({ match: 'word', text: word }))
-  return `${taughtNames(named)} ${named.length === 1 ? 'wasn’t' : 'weren’t'} remembered`
+  return IMPORT_AFTER.notRemembered(named.length, { names: taughtNames(named) })
 }
 
 export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | null }) {
@@ -40,7 +45,8 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
   const [movedBack, setMovedBack] = createSignal(false)
   const [forgot, setForgot] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  // Kept as what says it, so it is worded where it is drawn.
+  const [problem, setProblem] = createSignal<(() => string) | null>(null)
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -48,7 +54,7 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
     try {
       await work()
     } catch (error) {
-      setProblem(plainMessage(error, 'Couldn’t reach your data. Try again.'))
+      setProblem(() => () => plainMessage(error, IMPORT_AFTER.teachUnreached))
     } finally {
       setBusy(false)
     }
@@ -88,7 +94,7 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
               data-test-id="import-after-teach-again"
               onClick={() => void tryAgain()}
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
           </div>
         )}
@@ -98,9 +104,10 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
           <div class={styles.afterRow} data-test-id="import-after-moved">
             <div class={styles.text}>
               <h3 class={styles.rowLabel} role="status">
-                {movedBack()
-                  ? `${rowsText(rows().rows.length)} back under ${fromText(rows().from)}`
-                  : `Moved ${rowsText(rows().rows.length)} from ${fromText(rows().from)}`}
+                {(movedBack() ? IMPORT_AFTER.movedBack : IMPORT_AFTER.moved)(rows().rows.length, {
+                  n: formatNumber(rows().rows.length),
+                  names: fromText(rows().from),
+                })}
               </h3>
             </div>
             <Show when={!movedBack()}>
@@ -108,11 +115,13 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
                 type="button"
                 class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
                 disabled={busy()}
-                aria-label={`Undo moving ${rowsText(rows().rows.length)}`}
+                aria-label={IMPORT_AFTER.undoMoving(rows().rows.length, {
+                  n: formatNumber(rows().rows.length),
+                })}
                 data-test-id="import-after-moved-undo"
                 onClick={() => void undoMoved()}
               >
-                Undo
+                {IMPORT_AFTER.undo}
               </button>
             </Show>
           </div>
@@ -122,9 +131,9 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
         <div class={styles.afterRow} data-test-id="import-after-remembered">
           <div class={styles.text}>
             <h3 class={styles.rowLabel} role="status">
-              {forgot()
-                ? `Forgot ${taughtNames(entries())}`
-                : `Remembered ${taughtNames(entries())}`}
+              {(forgot() ? IMPORT_AFTER.forgot : IMPORT_AFTER.remembered)({
+                names: taughtNames(entries()),
+              })}
             </h3>
           </div>
           <Show when={!forgot()}>
@@ -132,11 +141,11 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
               type="button"
               class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
               disabled={busy()}
-              aria-label={`Undo remembering ${taughtNames(entries())}`}
+              aria-label={IMPORT_AFTER.undoRemembering({ names: taughtNames(entries()) })}
               data-test-id="import-after-remembered-undo"
               onClick={() => void undoEntries()}
             >
-              Undo
+              {IMPORT_AFTER.undo}
             </button>
           </Show>
         </div>
@@ -144,7 +153,7 @@ export function TaughtRows(props: { taught: Taught | null; failed: TeachBody | n
       <Show when={problem()}>
         {(text) => (
           <p class={styles.sub} role="alert" data-test-id="import-after-teach-problem">
-            {text()}
+            {text()()}
           </p>
         )}
       </Show>

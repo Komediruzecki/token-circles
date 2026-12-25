@@ -11,7 +11,9 @@ import { balanceToday, setBalanceToday, storedAccounts } from '../../core/balanc
 import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { readAmount } from '../../core/typedNumber'
+import { WORDS } from '../../core/words.messages'
 import pageStyles from '../Import.module.css'
+import { IMPORT_AFTER } from './importAfter.messages'
 import styles from './ImportBalances.module.css'
 import type { JSX } from 'solid-js'
 import type { StoredAccount } from '../../core/balanceToday'
@@ -40,8 +42,6 @@ interface Row {
   today: number
 }
 
-const UNREAD = 'Type the balance as a number, like 1240.50.'
-
 /**
  * `plain`: drawn inside the after-import card (ImportAfter.tsx), which names the list itself, so
  * no card of its own and the heading for assistive tech only.
@@ -53,7 +53,8 @@ export function ImportBalances(props: {
   const [rows, setRows] = createSignal<Row[]>([])
   const [editing, setEditing] = createSignal<number | null>(null)
   const [draft, setDraft] = createSignal('')
-  const [error, setError] = createSignal<string | null>(null)
+  // Kept as what says it, so it is worded where it is drawn.
+  const [error, setError] = createSignal<(() => string) | null>(null)
   const [saving, setSaving] = createSignal(false)
   let input: HTMLInputElement | undefined
 
@@ -92,7 +93,7 @@ export function ImportBalances(props: {
   const save = async (row: Row) => {
     const figure = readAmount(draft())
     if (draft().trim() === '' || figure === null) {
-      setError(UNREAD)
+      setError(() => () => IMPORT_AFTER.balanceUnread({ example: '1240.50' }))
       input?.focus()
       return
     }
@@ -109,9 +110,12 @@ export function ImportBalances(props: {
         all.map((one) => (one.account.id === row.account.id && next[0] ? next[0] : one))
       )
       setEditing(null)
-      showToast(`${row.account.name} reads ${formatCurrency(figure)} today.`, 'success')
+      showToast(
+        IMPORT_AFTER.balanceSet({ account: row.account.name, amount: formatCurrency(figure) }),
+        'success'
+      )
     } catch {
-      setError("Couldn't set the balance. Try again.")
+      setError(() => () => IMPORT_AFTER.balanceNotSet)
     } finally {
       setSaving(false)
     }
@@ -128,7 +132,7 @@ export function ImportBalances(props: {
           id="import-balances-title"
           class={props.plain ? pageStyles.visuallyHidden : styles.title}
         >
-          Balances today
+          {IMPORT_AFTER.balances}
         </h2>
         <ul class={styles.list}>
           <Index each={rows()}>
@@ -149,7 +153,7 @@ export function ImportBalances(props: {
                         open(row().account.id)
                       }}
                     >
-                      Not what your bank shows? Set today's balance
+                      {IMPORT_AFTER.setBalance}
                     </button>
                   }
                 >
@@ -162,7 +166,7 @@ export function ImportBalances(props: {
                     }}
                   >
                     <label class={styles.label} for={`import-balance-${row().account.id}`}>
-                      What {row().account.name} shows at your bank today
+                      {IMPORT_AFTER.bankShows({ account: row().account.name })}
                     </label>
                     <input
                       ref={input}
@@ -189,14 +193,14 @@ export function ImportBalances(props: {
                       data-test-id="import-balance-save"
                       disabled={saving()}
                     >
-                      Save
+                      {WORDS.save}
                     </button>
                     <button
                       type="button"
                       class={`${pageStyles.btn} ${pageStyles.btnGhost} ${styles.button}`}
                       onClick={() => setEditing(null)}
                     >
-                      Cancel
+                      {WORDS.cancel}
                     </button>
                     <Show when={error()}>
                       <p
@@ -204,7 +208,7 @@ export function ImportBalances(props: {
                         class={styles.error}
                         data-test-id="import-balance-error"
                       >
-                        {error()}
+                        {error()?.()}
                       </p>
                     </Show>
                   </form>

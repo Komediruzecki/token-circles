@@ -9,21 +9,14 @@ import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
 import { FIELD_NAMES } from '../../core/importMapping'
+import { slots, withSlots } from '../../core/richText'
+import { WORDS } from '../../core/words.messages'
 import styles from '../Import.module.css'
 import { IMPORT_ACCOUNT_TYPES } from './accountTypeChoices'
+import { IMPORT_MAPPING } from './importMappingStep.messages'
+import { importSourceName } from './importSourceName'
 import { StepMessage } from './StepMessage'
-import type { ImportCheckReason } from '../../../../shared/importChoices'
 import type { ImportFlow, UploadResult } from './importFlow'
-
-/**
- * Why Map columns opened before an import of a sheet the person imported before (F4): its rows
- * were deleted, or its saved sheet was removed. The import they run from here clears the mark.
- */
-export const CHECK_REASON_LINES: Record<ImportCheckReason, string> = {
-  deleted: 'Rows from this sheet were deleted. Check these choices before you import it again.',
-  removed:
-    'This sheet was removed from your saved sheets. Check these choices before you import it again.',
-}
 
 /**
  * What the rows being matched came from, as Map columns names it: the file, with its sheet when
@@ -37,8 +30,8 @@ export function mappingSource(
 ): string | null {
   if (!upload || upload.sheetName === 'Pasted') return null
   return upload.sheetNames.length > 1
-    ? `${upload.filename}, sheet ${upload.sheetName}`
-    : upload.filename
+    ? IMPORT_MAPPING.sheetOf({ file: upload.filename, sheet: upload.sheetName })
+    : importSourceName(upload.filename)
 }
 
 /**
@@ -69,15 +62,18 @@ export function ImportMappingStep(props: {
   return (
     <>
       <div class={styles.mappingSection}>
-        <h2 class={styles.mappingTitle}>Map columns</h2>
+        <h2 class={styles.mappingTitle}>{IMPORT_MAPPING.title}</h2>
         <Show when={mappingSource(flow.uploadResult())}>
           {(source) => (
             <p class={styles.mappingSource} data-test-id="import-map-source">
-              From <strong>{source()}</strong>
+              {withSlots(IMPORT_MAPPING.from(slots('source')), {
+                source: () => <strong>{source()}</strong>,
+              })}
             </p>
           )}
         </Show>
-        {/* A delete marked the sheet's choices to check: why this step opened first (F4). */}
+        {/* A delete marked the sheet's choices to check: why this step opened first (F4). The
+            import run from here clears the mark. */}
         <Show
           when={
             flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()?.check_reason
@@ -85,14 +81,14 @@ export function ImportMappingStep(props: {
         >
           {(reason) => (
             <p class={styles.mappingCheck} data-test-id="import-map-check">
-              {CHECK_REASON_LINES[reason()]}
+              {IMPORT_MAPPING.check(reason())}
             </p>
           )}
         </Show>
         {/* A sheet an import brought in before starts from that import's choices (F4). */}
         <Show when={flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()}>
           <p class={styles.mappingSource} data-test-id="import-map-remembered">
-            Filled in from your last import of this sheet.
+            {IMPORT_MAPPING.remembered}
           </p>
         </Show>
         <Show when={sheets()}>
@@ -104,7 +100,7 @@ export function ImportMappingStep(props: {
               data-test-id="import-map-sheets"
             >
               <span id={sheetPickerId} class={styles.sheetPickerLabel}>
-                Sheet
+                {IMPORT_MAPPING.sheet}
               </span>
               <div class={styles.sheetTabs}>
                 <For each={names()}>
@@ -123,13 +119,13 @@ export function ImportMappingStep(props: {
                   )}
                 </For>
               </div>
-              <p class={styles.sheetPickerHint}>This workbook has {names().length} sheets.</p>
+              <p class={styles.sheetPickerHint}>{IMPORT_MAPPING.sheets(names().length)}</p>
             </div>
           )}
         </Show>
         <StepMessage flow={flow} />
         <p class={styles.mappingSubtitle} data-test-id="import-map-intro">
-          Starred fields are required.
+          {IMPORT_MAPPING.starred}
         </p>
 
         <div class={styles.mappingGrid}>
@@ -148,7 +144,7 @@ export function ImportMappingStep(props: {
                     flow.handleColumnMappingChange(field.key, parseInt(e.target.value))
                   }}
                 >
-                  <option value="">-- Select column --</option>
+                  <option value="">{IMPORT_MAPPING.selectColumn}</option>
                   <For each={headers()}>{(h, i) => <option value={i()}>{h}</option>}</For>
                 </select>
               </div>
@@ -169,12 +165,12 @@ export function ImportMappingStep(props: {
           }}
         >
           <h3 class={styles.categoryReviewTitle} style={{ margin: 0 }}>
-            Category types
+            {IMPORT_MAPPING.types}
           </h3>
           <Show when={hasValues()}>
             <div class={styles.trackingStart}>
               <FloatingInput
-                label="Tracking start date"
+                label={IMPORT_MAPPING.trackingStart}
                 type="date"
                 testId="import-tracking-start"
                 value={flow.universalStartDate()}
@@ -183,9 +179,9 @@ export function ImportMappingStep(props: {
                 }}
               />
               <InfoTip
-                label="About the tracking start date"
+                label={IMPORT_MAPPING.trackingStartAbout}
                 testId="import-tracking-start-info"
-                text="The day your accounts were opened, or when tracking began. It fills the start date of every account below. An account with none starts the day before its first row in this import."
+                text={IMPORT_MAPPING.trackingStartInfo}
               />
             </div>
           </Show>
@@ -199,8 +195,7 @@ export function ImportMappingStep(props: {
               style={{ margin: 0 }}
               data-test-id="import-category-types-empty"
             >
-              Map a Category or Means of Payment column to choose, for each of its values, whether
-              it's an expense, income, an account, excluded from totals, or money lent or borrowed.
+              {IMPORT_MAPPING.noTypes}
             </p>
           }
         >
@@ -208,9 +203,9 @@ export function ImportMappingStep(props: {
             <table class={styles.categoryTable} data-test-id="import-category-types">
               <thead>
                 <tr>
-                  <th>Category</th>
-                  <th class={styles.categoryTableType}>Type</th>
-                  <th class={styles.categoryTableConfig}>Account setup</th>
+                  <th>{IMPORT_MAPPING.category}</th>
+                  <th class={styles.categoryTableType}>{IMPORT_MAPPING.type}</th>
+                  <th class={styles.categoryTableConfig}>{IMPORT_MAPPING.accountSetup}</th>
                 </tr>
               </thead>
               <tbody>
@@ -232,7 +227,7 @@ export function ImportMappingStep(props: {
                                 flow.handleCategoryTypeToggle(category, 'expense')
                               }}
                             >
-                              Expense
+                              {IMPORT_MAPPING.typeOf('expense')}
                             </button>
                             <button
                               class={`${styles.pill} ${currentType() === 'income' ? styles.incomeActive : ''}`}
@@ -240,7 +235,7 @@ export function ImportMappingStep(props: {
                                 flow.handleCategoryTypeToggle(category, 'income')
                               }}
                             >
-                              Income
+                              {IMPORT_MAPPING.typeOf('income')}
                             </button>
                             <button
                               class={`${styles.pill} ${isAccount() ? styles.accountActive : ''}`}
@@ -248,7 +243,7 @@ export function ImportMappingStep(props: {
                                 flow.handleCategoryTypeToggle(category, 'account')
                               }}
                             >
-                              Account
+                              {IMPORT_MAPPING.typeOf('account')}
                             </button>
                             {/* Its rows keep their type and file under it, and the category is
                                 made with Exclude from totals & charts on (shared/importPlan.ts). */}
@@ -258,7 +253,7 @@ export function ImportMappingStep(props: {
                                 flow.handleCategoryTypeToggle(category, 'excluded')
                               }}
                             >
-                              Excluded from totals
+                              {IMPORT_MAPPING.typeOf('excluded')}
                             </button>
                             <button
                               class={`${styles.pill} ${currentType() === 'loan' ? styles.loanActive : ''}`}
@@ -267,7 +262,7 @@ export function ImportMappingStep(props: {
                                 flow.handleCategoryTypeToggle(category, 'loan')
                               }}
                             >
-                              Money lent or borrowed
+                              {IMPORT_MAPPING.typeOf('loan')}
                             </button>
                           </div>
                         </td>
@@ -276,7 +271,7 @@ export function ImportMappingStep(props: {
                             <div class={styles.accountConfig} role="group" aria-label={category}>
                               <select
                                 class={styles.accountTypeSelect}
-                                aria-label="Account type"
+                                aria-label={IMPORT_MAPPING.accountType}
                                 value={flow.accountTypeOf(category)}
                                 onchange={(e) => {
                                   const v = { ...flow.accountTypes() }
@@ -296,7 +291,7 @@ export function ImportMappingStep(props: {
                                 </For>
                               </select>
                               <FloatingInput
-                                label="Start date"
+                                label={IMPORT_MAPPING.startDate}
                                 type="date"
                                 testId="import-account-start"
                                 value={flow.accountBalanceDates()[category] || ''}
@@ -308,7 +303,9 @@ export function ImportMappingStep(props: {
                                 }}
                               />
                               <FloatingInput
-                                label={`Starting balance (${getLocalCurrency()})`}
+                                label={IMPORT_MAPPING.startingBalance({
+                                  currency: getLocalCurrency(),
+                                })}
                                 inputmode="decimal"
                                 testId="import-account-balance"
                                 value={flow.accountBalances()[category] || ''}
@@ -322,7 +319,9 @@ export function ImportMappingStep(props: {
                             </div>
                           ) : (
                             // In words: a bare dash left the column's empty cell unexplained.
-                            <span class={styles.categoryTableNone}>Not an account</span>
+                            <span class={styles.categoryTableNone}>
+                              {IMPORT_MAPPING.notAnAccount}
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -337,8 +336,9 @@ export function ImportMappingStep(props: {
 
       <div class={styles.previewHeader}>
         <span data-test-id="import-map-totals">
-          {flow.currentRows().length} row{flow.currentRows().length === 1 ? '' : 's'} ·{' '}
-          {Object.keys(flow.columnMapping()).length} of 12 columns mapped
+          {IMPORT_MAPPING.totals(flow.currentRows().length, {
+            mapped: Object.keys(flow.columnMapping()).length,
+          })}
         </span>
         <Show when={!props.embedded}>
           <div class={styles.previewActions}>
@@ -350,7 +350,7 @@ export function ImportMappingStep(props: {
                 ;(props.onCancel ?? flow.resetForm)()
               }}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
             <button
               class={`${styles.btn} ${styles.btnPrimary}`}
@@ -360,7 +360,7 @@ export function ImportMappingStep(props: {
               }}
               disabled={flow.loading()}
             >
-              Continue to preview
+              {IMPORT_MAPPING.toPreview}
             </button>
           </div>
         </Show>

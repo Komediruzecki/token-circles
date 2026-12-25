@@ -10,13 +10,15 @@
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { formatDate } from '../../../../shared/dateFormat'
-import { formatNumber } from '../../../../shared/i18n/format'
+import { formatList, formatNumber } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
 import { amountText } from './changeText'
 import { sourceRowNumber } from './importFlow'
+import { IMPORT_PREVIEW } from './importPreview.messages'
 import { JoinPairs } from './JoinPairs'
 import { RowEdits } from './RowEdits'
+import { rowLine } from './rowLine'
 import type { ImportIssue, ImportMirrorPair } from '../../../../shared/importPlan'
 import type { ImportFlow } from './importFlow'
 
@@ -26,29 +28,34 @@ const CHIPS_SHOWN = 6
 const LINES_SHOWN = 8
 
 /** The pair's move: its dates, amount and accounts. */
-function moveText(pair: ImportMirrorPair): string {
-  const [first, second] = [pair.keptDate, pair.otherDate].sort()
-  const dates =
-    first === second ? formatDate(first!) : `${formatDate(first!)} and ${formatDate(second!)}`
-  return `${dates}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}`
+function moveOf(pair: ImportMirrorPair) {
+  const days = [...new Set([pair.keptDate, pair.otherDate].sort())]
+  return {
+    dates: formatList(days.map((day) => formatDate(day))),
+    amount: amountText(pair.amount, pair.currency),
+    from: pair.from,
+    to: pair.to,
+  }
+}
+
+/** Its two rows by their numbers, the first one first. */
+function rowsOf(kept: number, other: number) {
+  const [first, second] = [kept, other].sort((a, b) => a - b)
+  return { row: sourceRowNumber(first!), other: sourceRowNumber(second!) }
 }
 
 /** One pair, as the panel lists it while both rows import. */
 export function pairLine(pair: ImportMirrorPair): string {
-  if (pair.kept === null) {
-    return `Row ${sourceRowNumber(pair.other)}: ${moveText(pair)}. The same move is already in the app.`
-  }
-  const [a, b] = [pair.kept, pair.other].sort((x, y) => x - y)
-  return `Rows ${sourceRowNumber(a!)} and ${sourceRowNumber(b!)}: ${moveText(pair)}.`
+  return pair.kept === null
+    ? IMPORT_PREVIEW.pairHere({ ...moveOf(pair), row: sourceRowNumber(pair.other) })
+    : IMPORT_PREVIEW.pair({ ...moveOf(pair), ...rowsOf(pair.kept, pair.other) })
 }
 
 /** One pair, as the panel lists it while each pair links into one transfer. */
 export function linkedLine(pair: ImportMirrorPair): string {
-  if (pair.kept === null) {
-    return `Row ${sourceRowNumber(pair.other)} (${moveText(pair)}) joins the same move already in the app.`
-  }
-  const [a, b] = [pair.kept, pair.other].sort((x, y) => x - y)
-  return `Rows ${sourceRowNumber(a!)} and ${sourceRowNumber(b!)} (${moveText(pair)}) import as one transfer.`
+  return pair.kept === null
+    ? IMPORT_PREVIEW.linkedHere({ ...moveOf(pair), row: sourceRowNumber(pair.other) })
+    : IMPORT_PREVIEW.linked({ ...moveOf(pair), ...rowsOf(pair.kept, pair.other) })
 }
 
 function RowChips(props: { rows: readonly number[] }) {
@@ -57,10 +64,12 @@ function RowChips(props: { rows: readonly number[] }) {
   return (
     <ul class={styles.rowChips}>
       <For each={shown()}>
-        {(index) => <li class={styles.rowChip}>Row {sourceRowNumber(index)}</li>}
+        {(index) => (
+          <li class={styles.rowChip}>{IMPORT_PREVIEW.row({ n: sourceRowNumber(index) })}</li>
+        )}
       </For>
       <Show when={more() > 0}>
-        <li class={styles.rowChip}>+{more()} more</li>
+        <li class={styles.rowChip}>{IMPORT_PREVIEW.moreRows({ n: more() })}</li>
       </Show>
     </ul>
   )
@@ -104,24 +113,17 @@ export function ImportFindings(props: { flow: ImportFlow }) {
     rowWarnings().length
 
   const summary = () => {
-    const parts: string[] = []
-    const n = (count: number, one: string, many: string) =>
-      `${formatNumber(count)} ${count === 1 ? one : many}`
-    if (waiting().length > 0)
-      parts.push(n(waiting().length, 'row waiting for you', 'rows waiting for you'))
-    if (readDifferentlyRows() > 0)
-      parts.push(n(readDifferentlyRows(), 'row read differently', 'rows read differently'))
-    if (pairs().length > 0)
-      parts.push(
-        linking()
-          ? n(pairs().length, 'linked move', 'linked moves')
-          : n(pairs().length, 'move recorded twice', 'moves recorded twice')
-      )
-    if (newCategoryCount() > 0) parts.push(n(newCategoryCount(), 'new category', 'new categories'))
-    if (flow.newAccounts().length > 0)
-      parts.push(n(flow.newAccounts().length, 'new account', 'new accounts'))
-    if (noteCount() > 0) parts.push(n(noteCount(), 'note', 'notes'))
-    return parts
+    const counts = [
+      [waiting().length, IMPORT_PREVIEW.waitingRows],
+      [readDifferentlyRows(), IMPORT_PREVIEW.differentRows],
+      [pairs().length, linking() ? IMPORT_PREVIEW.linkedMoves : IMPORT_PREVIEW.movesTwice],
+      [newCategoryCount(), IMPORT_PREVIEW.newCategoryCount],
+      [flow.newAccounts().length, IMPORT_PREVIEW.newAccountCount],
+      [noteCount(), IMPORT_PREVIEW.noteCount],
+    ] as const
+    return counts
+      .filter(([count]) => count > 0)
+      .map(([count, text]) => text(count, { n: formatNumber(count) }))
   }
 
   const act = async (issue: ImportIssue) => {
@@ -151,7 +153,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
       >
         <header class={styles.findingsHead}>
           <h3 id="import-findings-title" class={styles.findingsTitle}>
-            What the import found
+            {IMPORT_PREVIEW.found}
           </h3>
           <p class={styles.findingsSummary}>{summary().join(' · ')}</p>
         </header>
@@ -159,12 +161,12 @@ export function ImportFindings(props: { flow: ImportFlow }) {
         <Show when={waiting().length > 0}>
           <div class={styles.findingsGroup} data-test-id="import-validation-errors">
             <div class={styles.findingsGroupHead}>
-              <h4 class={styles.findingsGroupTitle}>Waiting for you</h4>
+              <h4 class={styles.findingsGroupTitle}>{IMPORT_PREVIEW.waiting}</h4>
               <InfoTip
                 overhang
-                label="About rows waiting for you"
+                label={IMPORT_PREVIEW.waitingAbout}
                 testId="import-waiting-info"
-                text="These rows stay out until they are fixed in the sheet."
+                text={IMPORT_PREVIEW.waitingInfo}
               />
             </div>
             <div class={`${styles.finding} ${styles.findingHold}`}>
@@ -174,16 +176,17 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                     {/* The row's own date and description beside its number: the number alone means
                         counting through a multi-thousand-line sheet. */}
                     {typeof issue.index === 'number'
-                      ? `Row ${sourceRowNumber(issue.index)}${issue.label ? ` (${issue.label})` : ''}: `
+                      ? rowLine(sourceRowNumber(issue.index), issue.label, issue.reason)
                       : issue.field
-                        ? `${issue.field}: `
-                        : ''}
-                    {issue.reason}
+                        ? `${issue.field}: ${issue.reason}`
+                        : issue.reason}
                   </p>
                 )}
               </For>
               <Show when={waiting().length > LINES_SHOWN}>
-                <p class={styles.findingText}>And {waiting().length - LINES_SHOWN} more.</p>
+                <p class={styles.findingText}>
+                  {IMPORT_PREVIEW.andMore(waiting().length - LINES_SHOWN)}
+                </p>
               </Show>
             </div>
           </div>
@@ -191,7 +194,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={readDifferently().length > 0}>
           <div class={styles.findingsGroup} data-test-id="import-read-differently">
-            <h4 class={styles.findingsGroupTitle}>Read differently from the Type column</h4>
+            <h4 class={styles.findingsGroupTitle}>{IMPORT_PREVIEW.readDifferently}</h4>
             <For each={readDifferently()}>
               {(issue) => (
                 <div class={styles.finding}>
@@ -207,8 +210,8 @@ export function ImportFindings(props: { flow: ImportFlow }) {
           {(issue) => (
             <div class={styles.findingsGroup} data-test-id="import-mirrored">
               <h4 class={styles.findingsGroupTitle}>
-                {linking() ? 'Linked moves' : 'Moves recorded twice'}
-                <small>once from each account</small>
+                {linking() ? IMPORT_PREVIEW.linkedTitle : IMPORT_PREVIEW.twiceTitle}
+                <small>{IMPORT_PREVIEW.onceEach}</small>
               </h4>
               <div class={`${styles.finding} ${styles.findingWarn}`}>
                 <p class={styles.findingText}>{issue().message}</p>
@@ -224,7 +227,9 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                       class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
                       onClick={() => setShowAllPairs(!showAllPairs())}
                     >
-                      {showAllPairs() ? 'Show fewer' : `Show all ${pairs().length}`}
+                      {showAllPairs()
+                        ? IMPORT_PREVIEW.showFewer
+                        : IMPORT_PREVIEW.showAll({ n: pairs().length })}
                     </button>
                   </Show>
                   <button
@@ -234,9 +239,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                     disabled={switching()}
                     onClick={() => void switchMirrored()}
                   >
-                    {linking()
-                      ? 'Import both rows of each pair'
-                      : 'Link each pair into one transfer'}
+                    {linking() ? IMPORT_PREVIEW.importBoth : IMPORT_PREVIEW.linkEach}
                   </button>
                 </div>
               </div>
@@ -246,15 +249,15 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={toCreate() > 0}>
           <div class={styles.findingsGroup} data-test-id="import-will-create">
-            <h4 class={styles.findingsGroupTitle}>Will be created</h4>
+            <h4 class={styles.findingsGroupTitle}>{IMPORT_PREVIEW.willCreate}</h4>
             <Show when={newCategoryCount() > 0}>
               <div class={styles.finding} data-test-id="import-new-categories">
                 <div class={styles.findingHead}>
-                  <p class={styles.findingText}>New categories</p>
+                  <p class={styles.findingText}>{IMPORT_PREVIEW.newCategories}</p>
                   <InfoTip
-                    label="About new categories"
+                    label={IMPORT_PREVIEW.newCategoriesAbout}
                     testId="import-new-categories-info"
-                    text="A row whose category you untick imports without one."
+                    text={IMPORT_PREVIEW.newCategoriesInfo}
                   />
                 </div>
                 <div class={styles.createList}>
@@ -284,7 +287,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
             </Show>
             <Show when={flow.newAccounts().length > 0}>
               <div class={styles.finding} data-test-id="import-new-accounts">
-                <p class={styles.findingText}>New accounts</p>
+                <p class={styles.findingText}>{IMPORT_PREVIEW.newAccounts}</p>
                 <ul class={styles.rowChips}>
                   <For each={flow.newAccounts()}>
                     {(name) => <li class={styles.rowChip}>{name}</li>}
@@ -297,17 +300,13 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={noteCount() > 0}>
           <div class={styles.findingsGroup} data-test-id="import-findings-notes">
-            <h4 class={styles.findingsGroupTitle}>Notes</h4>
+            <h4 class={styles.findingsGroupTitle}>{IMPORT_PREVIEW.notes}</h4>
             <Show when={existing() > 0}>
               <div class={styles.finding} data-test-id="import-existing-dups">
                 <p class={styles.findingText}>
-                  <Show
-                    when={existing() < total()}
-                    fallback={`Everything here was already imported: all ${total()} rows match transactions in the app, so importing again adds nothing.`}
-                  >
-                    {existing()} of {total()} rows are already in the app, so they are skipped.
-                    Importing again never adds a second copy.
-                  </Show>
+                  {existing() < total()
+                    ? IMPORT_PREVIEW.someHere(existing(), { total: total() })
+                    : IMPORT_PREVIEW.allHere(total())}
                 </p>
               </div>
             </Show>
@@ -321,11 +320,10 @@ export function ImportFindings(props: { flow: ImportFlow }) {
             <Show when={repeats() > 0}>
               <div class={styles.finding} data-test-id="import-repeats">
                 <p class={styles.findingText}>
-                  {repeats()} {repeats() === 1 ? 'row repeats' : 'rows repeat'} an earlier row of
-                  this import exactly.{' '}
+                  {IMPORT_PREVIEW.repeatRows(repeats())}{' '}
                   {flow.repeatsAreCopies()
-                    ? 'They are unticked, since overlapping statements repeat rows.'
-                    : 'They all import, because a sheet lists real repeats this way, like two card fees on one day.'}
+                    ? IMPORT_PREVIEW.repeatsUnticked
+                    : IMPORT_PREVIEW.repeatsImport}
                 </p>
               </div>
             </Show>
@@ -372,12 +370,14 @@ export function ImportFindings(props: { flow: ImportFlow }) {
             </For>
             <Show when={importNotes().length > 0}>
               <div class={styles.finding} data-test-id="import-notes">
-                <strong class={styles.findingText}>About this import</strong>
+                <strong class={styles.findingText}>{IMPORT_PREVIEW.aboutThis}</strong>
                 <For each={importNotes().slice(0, LINES_SHOWN)}>
                   {(note) => <p class={styles.findingText}>{note.reason}</p>}
                 </For>
                 <Show when={importNotes().length > LINES_SHOWN}>
-                  <p class={styles.findingText}>And {importNotes().length - LINES_SHOWN} more.</p>
+                  <p class={styles.findingText}>
+                    {IMPORT_PREVIEW.andMore(importNotes().length - LINES_SHOWN)}
+                  </p>
                 </Show>
               </div>
             </Show>
@@ -385,19 +385,18 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                 These rows stay selected. */}
             <Show when={rowWarnings().length > 0}>
               <div class={styles.finding} data-test-id="import-warnings">
-                <strong class={styles.findingText}>Imported with changes: check these rows</strong>
+                <strong class={styles.findingText}>{IMPORT_PREVIEW.withChanges}</strong>
                 <For each={rowWarnings().slice(0, LINES_SHOWN)}>
                   {(warning) => (
                     <p class={styles.findingText}>
-                      {typeof warning.index === 'number'
-                        ? `Row ${sourceRowNumber(warning.index)}${warning.label ? ` (${warning.label})` : ''}: `
-                        : ''}
-                      {warning.reason}
+                      {rowLine(sourceRowNumber(warning.index!), warning.label, warning.reason)}
                     </p>
                   )}
                 </For>
                 <Show when={rowWarnings().length > LINES_SHOWN}>
-                  <p class={styles.findingText}>And {rowWarnings().length - LINES_SHOWN} more.</p>
+                  <p class={styles.findingText}>
+                    {IMPORT_PREVIEW.andMore(rowWarnings().length - LINES_SHOWN)}
+                  </p>
                 </Show>
               </div>
             </Show>

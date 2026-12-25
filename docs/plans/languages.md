@@ -112,13 +112,17 @@ In the way:
    An import's log keeps what it said in the language the import ran in.
    And what an import says while it reads and once it ran, the button that starts it, and
    the summary a bank's statement opens on. The history keeps the name an import was given in English.
+   And the Import page, but for its saved sheets and the editor of its rules: the ways in, Map columns,
+   the preview with what the import found, the card it leaves, and the imports and deleted rows so far.
    Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
 3. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
    "fill in this field" bubble follow the browser's language, not the app's.
-4. **Quick entry knows English words only:** "yesterday", "salary".
+4. **Quick entry knows English words only:** "yesterday", "salary". And a bank's statement is laid out as
+   a table with English names and types ("Date", "Payor", "Expense"; `shared/bankImport/canonical.ts`),
+   which Map columns and the preview show as they are.
 5. **Lists the API sorts by name** come in the order of the letters' codes, Č after Z. So do the sorts in
    `shared/` that repeat a query's order (`autoCategorize.ts`, `billSchedule.ts`, `householdOrder.ts`,
    `transactionPage.ts`), and two that only decide between equals (`cashFlow.ts`, and the alerts in

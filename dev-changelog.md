@@ -439,6 +439,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   result, a move it found twice and its loan rows without a name are worded as the card is drawn
   (`importResult.ts`). The history keeps the name an import was given in English, in both runtimes and by
   the daily sync: `importSourceName.ts` holds those names, and the words a screen has for them.
+- **The Import page's table of columns is a component** (`ExpectedColumns.tsx`). What it marks as required
+  comes from `FIELD_NAMES`, as the star in Map columns does, and its test reads the table as it is drawn.
+- **The box to paste rows into shows its example on three lines.** Its placeholder was an attribute with
+  `&#10;` in it, beside a spread: Solid hands such a text over as written, so the box showed the code.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
