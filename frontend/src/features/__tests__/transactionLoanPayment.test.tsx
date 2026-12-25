@@ -193,7 +193,8 @@ describe("a saved expense's drawer", () => {
     await mountPage()
     await openRow('NORTHWIND BANK LOAN 0091')
     await vi.waitFor(() => {
-      expect(q('tx-loan-row')?.textContent).toBe('LoanCar loan')
+      // The loan's name, and what it is here.
+      expect(q('tx-loan-row')?.textContent).toBe('Car loanLoan')
     })
     // Its name opens the payment on the loan's own page.
     expect(q('tx-loan-row')!.querySelector('a')!.getAttribute('href')).toBe(
@@ -215,7 +216,8 @@ describe("a saved expense's drawer", () => {
     await mountPage()
     await openRow('NORTHWIND BANK LOAN 0091')
     await vi.waitFor(() => {
-      expect(q('tx-loan-row')?.textContent).toBe('LoanCar loan')
+      // The loan's name, and what it is here.
+      expect(q('tx-loan-row')?.textContent).toBe('Car loanLoan')
     })
   })
 

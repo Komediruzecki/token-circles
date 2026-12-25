@@ -1,44 +1,69 @@
 /**
- * TransactionDetailDrawer: flat 420px right slide-over on desktop and keyboard-aware bottom sheet
- * on mobile (<= 768px), matching AccountDetailDrawer 1:1. Handles Add, Edit, Copy/Duplicate, and
- * read-only inspection of foreign-profile or view-only entries.
+ * One transaction: a new one, a copy of another, one to change, and one that can only be looked at (another
+ * profile's, or a profile shared as View only). It is a form on a line (components/lineForm) in a sheet
+ * beside the list on a PC, and from the foot of the screen on a phone.
+ *
+ * It asks for what an entry needs, in the order a person has it: what, how much, when, which category,
+ * which account. What an entry can well go without (tags, a note, a receipt, another currency) waits under
+ * the line. The page (TransactionsRedesign.tsx) keeps the form and everything it saves; what it checks and
+ * sends is in transactionForm.ts.
  */
-import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { currencyName, shortSymbol } from '../../../../shared/i18n/format'
+import { checkPersonCreate, personNameKey } from '../../../../shared/peopleLedger'
 import { receiptPreview } from '../../../../shared/receiptFiles'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { fieldErrorsOf } from '../../../../shared/refusal'
+import {
+  AmountMark,
+  CategoryMark,
+  ChoiceLine,
+  DateLine,
+  FactLine,
+  FormDialog,
+  KindTrack,
+  LineForm,
+  LineIcon,
+  lineStyles,
+  SeveralLine,
+  SwitchLine,
+  TextLine,
+} from '../../components/lineForm'
 import { MENU_ICONS } from '../../components/menuIcon'
 import SheetMenu from '../../components/SheetMenu'
-import ToggleField from '../../components/ToggleField'
-import { Writable } from '../../components/WriteGate'
 import { accountTypeBadge } from '../../core/accountTypes'
-import { getLocalCurrency } from '../../core/api'
+import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { receiptsLocked } from '../../core/billingStore'
 import { tagColour } from '../../core/categoryColour'
 import { showConfirm } from '../../core/confirmStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
-import { useSheetViewport } from '../../core/visualViewport'
+import { activeIsReadOnly } from '../../core/profileAccess'
+import { WORDS } from '../../core/words.messages'
 import { dayText } from '../../utils/dayText'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanIcon } from '../loans/LoanIcon'
 import { LoanOfCharge, LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
+import { makeCategory } from '../newCategory'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
-import shell from '../redesignShell/RedesignShell.module.css'
 import { inLoanCategory } from '../transactionForm'
+import ReceiptLine from './ReceiptLine'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import { TX_SHEET } from './transactionSheet.messages'
-import styles from './TransactionsRedesign.module.css'
+import styles from './TransactionSheet.module.css'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { ReadState } from '../../components/Figure'
 import type { Form } from '../../components/form'
+import type { Choice, MoreLine } from '../../components/lineForm'
 import type { OverflowMenuItem } from '../../components/OverflowMenu'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../../types/models'
 import type { ChargesPick } from '../loans/loanPaymentCharges'
 import type { TransactionFormValues } from '../transactionForm'
 
 const CURRENCY_CODES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR'] as const
+
+/** The person whose name was typed here: made with the transaction, when it is saved. */
+const TYPED_PERSON = 'typed'
 
 export interface TransactionDetailDrawerProps {
   /** Where focus goes as the drawer shuts when its opener has gone (a deleted row's neighbour). */
@@ -49,30 +74,31 @@ export interface TransactionDetailDrawerProps {
   copiedFrom?: Transaction | null
   readOnlyReason: string | null
   txForm: Form<TransactionFormValues>
+  /** The profile it goes to, and a category made here with it. */
+  profileId: number
   filteredCategories: Category[]
   categoriesRead: ReadState
   onRetryCategories: () => void
   people: Array<{ id: number; name: string }>
   formAccounts: Array<{ id: number; name: string; type: string }>
-  accountsAreIn: boolean
-  accountsFailed: boolean
+  accountsRead: ReadState
   onRetryAccounts: () => void
   onCreateCashAccount: () => Promise<void>
+  /** The tags the profile has, and the ones on this transaction. */
   ownTags: Tag[]
+  tagsRead: ReadState
+  onRetryTags: () => void
   formTags: Tag[]
-  onAddTag: (tag: Tag) => void
-  onRemoveTag: (id: number) => void
-  onAddTagByName: (input: HTMLInputElement) => Promise<void>
+  onTags: (tags: Tag[]) => void
+  onMakeTag: (name: string) => Promise<{ value: string } | { refused: string }>
   reconciled: boolean
-  onToggleReconciled: () => void
+  onReconciled: (reconciled: boolean) => void
   existingReceipt: Receipt | null
   selectedFile: File | null
   receiptPreviewUrl: string | null
   onReceiptFileSelect: (event: Event) => void
   onViewReceipt: (tx: Transaction) => void
   onRemoveReceipt: () => Promise<void>
-  showMore: boolean
-  onToggleMore: () => void
   onChooseType: (next: TransactionType) => void
   onDuplicate: (tx: Transaction) => void
   onDelete: (tx: Transaction) => Promise<void>
@@ -84,91 +110,178 @@ export interface TransactionDetailDrawerProps {
   onClose: () => void
 }
 
+const idOf = (value: string) => (value === '' ? null : Number(value))
+const valueOf = (id: number | null) => (id === null ? '' : String(id))
+
 export default function TransactionDetailDrawer(props: TransactionDetailDrawerProps) {
-  useSheetViewport(() => true)
+  const form = () => props.txForm
+  const values = () => props.txForm.values
+  /** It can only be looked at. */
+  const locked = () => props.mode === 'readonly' || activeIsReadOnly()
+  /** A row that is there already: what it has no answer for is not asked again. */
+  const saved = () => props.mode === 'edit' || props.mode === 'readonly'
+  const row = () => (saved() ? props.transaction : null)
+  /** One that can only be looked at has no line for what it does not say. */
+  const has = (value: unknown) => !locked() || (value !== null && value !== '')
+  /** The row its values come from: its own, or the one it copies. */
+  const from = () => props.transaction ?? props.copiedFrom ?? null
 
-  let accountFieldRef: HTMLDivElement | undefined
-  let categoryRef: HTMLSelectElement | undefined
+  // ---- category, and what a loan's category asks for ----
+  const categories = createMemo<Choice[]>(() => {
+    const read = props.filteredCategories.map((category) => ({
+      value: String(category.id),
+      label: category.name,
+      icon: () => <CategoryMark name={category.name} icon={category.icon} />,
+    }))
+    // The row's own while the categories are not read: its name came with the row.
+    const id = values().category_id
+    const name = id !== null && id === from()?.category_id ? from()?.category_name : null
+    return name && !read.some((category) => category.value === String(id))
+      ? [{ value: String(id), label: name, icon: () => <CategoryMark name={name} /> }, ...read]
+      : read
+  })
+  const chooseCategory = (value: string) => {
+    form().set('category_id', idOf(value))
+    const chosen = props.filteredCategories.find((category) => String(category.id) === value)
+    if (chosen?.holds_loans) {
+      if (!values().loan_role)
+        form().set('loan_role', values().type === 'income' ? 'borrowed' : 'lent')
+      return
+    }
+    form().set('person_id', null)
+    form().set('person_name', '')
+    form().set('loan_role', null)
+  }
+  const isLoan = createMemo(() => inLoanCategory(values(), props.filteredCategories, from()))
+  const people = createMemo<Choice[]>(() => {
+    const typed = values().person_name
+    const known = props.people.map((person) => ({ value: String(person.id), label: person.name }))
+    return typed === '' ? known : [{ value: TYPED_PERSON, label: typed }, ...known]
+  })
+  const newPerson = async (name: string) => {
+    const [wrong] = Object.values(fieldErrorsOf(checkPersonCreate({ name })))
+    if (wrong !== undefined) return { refused: wrong }
+    const known = props.people.find((person) => personNameKey(person.name) === personNameKey(name))
+    if (known) return { value: String(known.id) }
+    form().set('person_id', null)
+    form().set('person_name', name)
+    return { value: TYPED_PERSON }
+  }
+  const roles = createMemo<Choice[]>(() => {
+    const lent = { value: 'lent', label: TX_SHEET.lent, figure: TX_SHEET.lentMeans }
+    const borrowed = {
+      value: 'borrowed',
+      label: TX_SHEET.borrowed,
+      figure: TX_SHEET.borrowedMeans,
+    }
+    const income = values().type === 'income'
+    const repaid = {
+      value: 'repaid',
+      label: TX_SHEET.repaid,
+      figure: income ? TX_SHEET.repaidToYou : TX_SHEET.repaidByYou,
+    }
+    const fits = [income ? borrowed : lent, repaid]
+    const kept = [lent, borrowed].find((role) => role.value === values().loan_role)
+    return kept && !fits.includes(kept) ? [kept, ...fits] : fits
+  })
 
-  const isReadOnly = () => props.mode === 'readonly'
-  const isEditing = () => props.mode === 'edit' && props.transaction !== null
-  const currentType = () => props.txForm.values.type
-  const [creatingPerson, setCreatingPerson] = createSignal(false)
-
-  createEffect(
-    on(
-      () =>
-        [props.mode, props.transaction?.id, currentType(), props.txForm.values.person_id] as const,
-      ([mode, txId, type, personId], prev) => {
-        if (!prev) return
-        if (personId !== null || mode !== prev[0] || txId !== prev[1] || type !== prev[2]) {
-          setCreatingPerson(false)
-        }
-      }
+  // ---- accounts ----
+  const accounts = createMemo<Choice[]>(() =>
+    props.formAccounts.map((account) => ({
+      value: String(account.id),
+      label: account.name,
+      figure: accountTypeBadge(account.type),
+    }))
+  )
+  const otherAccounts = () =>
+    accounts().filter(
+      ({ value }) =>
+        value !== valueOf(values().account_id) || value === valueOf(values().transfer_account_id)
     )
+  /** What stands where the accounts would, while there are none to choose from. */
+  const noAccounts = () => (
+    <Show when={props.accountsRead === 'ready'} fallback={waiting(props.accountsRead, 'account')}>
+      <span class={styles.noAccounts}>
+        {TX_SHEET.noAccounts}
+        <button
+          type="button"
+          class={lineStyles.act}
+          data-test-id="tx-create-cash-account"
+          onClick={() => void props.onCreateCashAccount()}
+        >
+          {TX_SHEET.cashAccount}
+        </button>
+      </span>
+    </Show>
   )
+  const waiting = (read: ReadState, what: 'account' | 'category' | 'tags') =>
+    read === 'waiting' ? (
+      <span data-test-id={`tx-${what}-loading`}>{TX_SHEET.waiting(what)}</span>
+    ) : undefined
 
-  const selectedCategory = createMemo(() => {
-    const id = props.txForm.values.category_id
-    if (id === null) return null
-    return props.filteredCategories.find((c) => c.id === id) ?? null
+  // ---- tags ----
+  const tags = createMemo<Choice[]>(() => {
+    const gone = props.formTags.filter((tag) => !props.ownTags.some((own) => own.id === tag.id))
+    return [...props.ownTags, ...gone].map((tag) => ({
+      value: String(tag.id),
+      label: tag.name,
+      dot: tagColour(tag.color),
+    }))
   })
+  const chooseTags = (chosen: readonly string[]) => {
+    const all = [...props.ownTags, ...props.formTags]
+    props.onTags(chosen.flatMap((value) => all.find((tag) => String(tag.id) === value) ?? []))
+  }
 
-  const valuesFrom = () => props.transaction ?? props.copiedFrom ?? null
-
-  /** The row's own category while the categories are not read: its name came with the row. */
-  const ownCategory = createMemo(() => {
-    const row = valuesFrom()
-    const id = props.txForm.values.category_id
-    if (!row || id === null || id !== row.category_id || selectedCategory()) return null
-    return row.category_name ? { id, name: row.category_name } : null
+  // ---- another currency ----
+  const base = () => getLocalCurrency()
+  const currencies = createMemo<Choice[]>(() => {
+    const codes: readonly string[] = CURRENCY_CODES
+    const own = values().currency
+    return (own === '' || codes.includes(own) ? codes : [own, ...codes]).map((code) => ({
+      value: code,
+      label: code,
+      icon: () => <AmountMark currency={code} />,
+    }))
   })
+  const foreign = () => values().currency !== '' && values().currency !== base()
+  /** What it came to in the person's own currency, and at what rate. */
+  const converts = () =>
+    foreign() || values().amount_local !== '' || !['', '1'].includes(values().exchange_rate)
+  const chooseCurrency = (code: string) => {
+    form().set('currency', code)
+    // A rate of 1 is the base currency's: one of another is asked for, and none is none.
+    if (code !== base() && values().exchange_rate === '1') form().set('exchange_rate', '')
+    if (code === base()) {
+      form().set('exchange_rate', '1')
+      form().set('amount_local', '')
+    }
+  }
+  /** The amount in the person's currency as it is saved: a change of the amount moves it along. */
+  const localSaved = () => {
+    const stored = row()?.amount_local
+    if (!foreign() || typeof stored !== 'number' || values().amount_local !== '') return undefined
+    return TX_SHEET.localSaved({ amount: formatCurrency(stored) })
+  }
 
-  const isLoanCategory = createMemo(() =>
-    inLoanCategory(props.txForm.values, props.filteredCategories, valuesFrom())
-  )
-
-  const headingTitle = createMemo(() => {
-    if (props.mode === 'add') return 'Add transaction'
-    if (props.mode === 'copy') return 'Duplicate transaction'
-    const desc = props.txForm.values.description.trim()
-    return desc || 'Edit transaction'
-  })
-
-  const headingSub = createMemo(() => {
-    const rawDate = props.txForm.values.date
-    if (rawDate) return formatDate(rawDate, 'dayLong')
-    return props.mode === 'add' ? 'New entry' : 'Transaction details'
-  })
-
-  const unpickedTags = createMemo(() =>
-    props.ownTags.filter((tag) => !props.formTags.some((t) => t.id === tag.id))
-  )
-
-  const currentTag = (tag: Tag): Tag => props.ownTags.find((t) => t.id === tag.id) ?? tag
-
-  const extraCurrency = createMemo(() => {
-    const cur = props.txForm.values.currency
-    return cur && !(CURRENCY_CODES as readonly string[]).includes(cur) ? cur : null
-  })
-
-  const attached = () => props.receiptPreviewUrl !== null || props.existingReceipt !== null
+  // ---- receipt ----
   const receiptName = () =>
-    props.selectedFile?.name || props.existingReceipt?.original_name || TX_SHEET.attached
-  /** The attached receipt's picture, for one that is a picture. */
+    props.selectedFile?.name ??
+    props.existingReceipt?.original_name ??
+    (props.receiptPreviewUrl === null ? null : TX_SHEET.attached)
   const receiptPicture = () =>
     receiptPreview(props.selectedFile?.type || props.existingReceipt?.file_type) === 'image'
       ? props.receiptPreviewUrl
       : null
 
+  // ---- what is done to a saved one once in a while ----
   /** A saved expense, as a loan's payment is read from one (loanPaymentBinding.ts). */
   const charge = createMemo(() =>
-    isEditing() && props.transaction ? chargeOfTransaction(props.transaction) : null
+    props.mode === 'edit' && props.transaction ? chargeOfTransaction(props.transaction) : null
   )
   /** The loan it pays, once read. */
   const [paysLoan, setPaysLoan] = createSignal<{ id: number; name: string } | null>(null)
   const [loanPick, setLoanPick] = createSignal<ChargesPick | null>(null)
-
   const askToDelete = async (tx: Transaction) => {
     const sure = await showConfirm(transactionDeleteLine(1, isImported(tx) ? 1 : 0), {
       title: TX_SHEET.deleteThis({ name: tx.description }),
@@ -177,10 +290,8 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     })
     if (sure) await props.onDelete(tx)
   }
-
-  /** What is done to a saved one once in a while. */
   const rarely = (): OverflowMenuItem[] => {
-    const tx = isEditing() ? props.transaction : null
+    const tx = props.mode === 'edit' && !locked() ? props.transaction : null
     if (!tx) return []
     const payment = charge()
     return [
@@ -212,1013 +323,523 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     ]
   }
 
-  return (
-    <div
-      class={styles.overlay}
-      data-test-id="tx-modal"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
+  const title = () =>
+    ({
+      add: TX_SHEET.add,
+      copy: TX_SHEET.copy,
+      edit: TX_SHEET.edit,
+      readonly: TX_SHEET.details,
+    })[props.mode]
+
+  const Reconciled = () => (
+    <SwitchLine
+      name="reconciled"
+      label={TX_SHEET.reconciled}
+      icon={<LineIcon name="check" />}
+      info={TX_SHEET.reconciledInfo}
+      testId="tx-reconciled-switch"
+      disabled={locked()}
+      on={props.reconciled}
+      onChange={(on) => {
+        props.onReconciled(on)
       }}
-    >
-      <div
-        ref={(el) => {
-          dialogFocus(el, {
-            onEscape: props.onClose,
-            returnTo: () => props.returnFocusTo?.() ?? document.getElementById(ORBIT_ADD_BUTTON_ID),
-          })
-        }}
-        class={styles.sheet}
-        data-side-sheet=""
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tx-drawer-title"
-        data-test-id="tx-detail-drawer"
-        onClick={(e) => {
-          e.stopPropagation()
-        }}
-      >
-        <div class={styles.sheetHandle} aria-hidden="true" />
-        <div class={styles.drawerHead}>
-          <div class={styles.drawerIdentity}>
-            <h2 id="tx-drawer-title" class={styles.drawerTitle}>
-              {headingTitle()}
-            </h2>
-            <div class={styles.drawerSub}>{headingSub()}</div>
-          </div>
-          <Writable>
-            <SheetMenu
-              label={
-                props.transaction?.description
-                  ? TX_SHEET.more({ name: props.transaction.description })
-                  : TX_SHEET.moreForThis
-              }
-              testId="tx-drawer-more"
-              items={rarely()}
+    />
+  )
+
+  /**
+   * What an entry can go without. One that is only looked at shows what it has, and who was paid is asked
+   * of what went out, who paid of what came in.
+   */
+  const more = (): readonly MoreLine[] =>
+    [
+      {
+        name: 'tags',
+        label: TX_SHEET.tags,
+        filled: () => props.formTags.length > 0,
+        draw: () => (
+          <SeveralLine
+            name="tags"
+            label={TX_SHEET.tags}
+            icon={<LineIcon name="tags" />}
+            optional
+            testId="tx-tags"
+            disabled={locked()}
+            choices={tags()}
+            empty={waiting(props.tagsRead, 'tags')}
+            foot={(row) => (
+              <Show when={props.tagsRead === 'failed'}>
+                <DidNotLoad testId="tx-tags" onRetry={props.onRetryTags} focusTarget={row}>
+                  {TX_SHEET.tagsFailed}
+                </DidNotLoad>
+              </Show>
+            )}
+            chosen={props.formTags.map((tag) => String(tag.id))}
+            onInput={chooseTags}
+            add={{ ask: TX_SHEET.newTag, make: props.onMakeTag, testId: 'tx-tags-new' }}
+          />
+        ),
+      },
+      {
+        name: 'notes',
+        label: TX_SHEET.note,
+        filled: () => values().notes !== '',
+        draw: () => (
+          <TextLine
+            form={form()}
+            name="notes"
+            label={TX_SHEET.note}
+            icon={<LineIcon name="note" />}
+            optional
+            several
+            testId="tx-notes"
+            disabled={locked()}
+            value={values().notes}
+            onInput={(value) => form().set('notes', value)}
+          />
+        ),
+      },
+      {
+        name: 'receipt',
+        label: TX_SHEET.receipt,
+        filled: () => receiptName() !== null,
+        draw: () => (
+          <ReceiptLine
+            file={receiptName()}
+            picture={receiptPicture()}
+            onView={
+              props.existingReceipt && props.transaction
+                ? () => {
+                    props.onViewReceipt(props.transaction!)
+                  }
+                : undefined
+            }
+            onFile={props.onReceiptFileSelect}
+            onRemove={() => void props.onRemoveReceipt()}
+            locked={receiptsLocked()}
+            disabled={locked()}
+          />
+        ),
+      },
+      {
+        name: 'currency',
+        label: TX_SHEET.currency,
+        filled: converts,
+        draw: () => (
+          <>
+            <ChoiceLine
+              form={form()}
+              name="currency"
+              label={TX_SHEET.currency}
+              icon={<LineIcon name="amount" />}
+              look="rounds"
+              optional
+              info={foreign() ? currencyName(values().currency) : undefined}
+              testId="tx-currency"
+              disabled={locked()}
+              choices={currencies()}
+              value={values().currency}
+              onInput={chooseCurrency}
             />
-          </Writable>
-          <button
-            type="button"
-            class={styles.drawerClose}
-            aria-label="Close transaction details"
-            data-test-id="tx-drawer-close"
-            onClick={() => {
-              props.onClose()
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div class={styles.drawerBody}>
-          <div
-            class={styles.segType}
-            role="group"
-            aria-label="Transaction type"
-            data-test-id="tx-type-selector"
-          >
-            <button
-              type="button"
-              class={styles.segBtn}
-              classList={{ [styles.segBtnActive]: currentType() === 'expense' }}
-              aria-pressed={currentType() === 'expense'}
-              disabled={isReadOnly()}
-              data-test-id="tx-type-expense"
-              onClick={() => {
-                props.onChooseType('expense')
-              }}
-            >
-              Expense
-            </button>
-            <button
-              type="button"
-              class={styles.segBtn}
-              classList={{ [styles.segBtnActive]: currentType() === 'income' }}
-              aria-pressed={currentType() === 'income'}
-              disabled={isReadOnly()}
-              data-test-id="tx-type-income"
-              onClick={() => {
-                props.onChooseType('income')
-              }}
-            >
-              Income
-            </button>
-            <button
-              type="button"
-              class={styles.segBtn}
-              classList={{ [styles.segBtnActive]: currentType() === 'transfer' }}
-              aria-pressed={currentType() === 'transfer'}
-              disabled={isReadOnly()}
-              data-test-id="tx-type-transfer"
-              onClick={() => {
-                props.onChooseType('transfer')
-              }}
-            >
-              Transfer
-            </button>
-          </div>
-
-          <Show when={isReadOnly() && props.readOnlyReason}>
-            {(reason) => (
-              <div class={styles.readOnlyNotice} role="status" data-test-id="tx-readonly-notice">
-                {reason()}
-              </div>
-            )}
-          </Show>
-
-          <Show
-            when={
-              props.transaction &&
-              (props.transaction.source_count ?? 0) >= 2 &&
-              (props.mode === 'edit' || props.mode === 'readonly')
-                ? props.transaction
-                : null
-            }
-          >
-            {(linkedTx) => (
-              <div class={styles.linkedCard} data-test-id="tx-linked-card">
-                <div class={styles.linkedCopy}>
-                  <span class={styles.linkedTitle}>
-                    Built from {linkedTx().source_count} imported rows
-                  </span>
-                  <Show
-                    when={linkedTx().transfer_date && linkedTx().transfer_date !== linkedTx().date}
-                  >
-                    <span class={styles.linkedHint}>
-                      Arrived on {formatDate(linkedTx().transfer_date!)}.
-                    </span>
-                  </Show>
-                </div>
-                <Show when={!isReadOnly() && props.onUnlink}>
-                  <Writable>
-                    <button
-                      type="button"
-                      class={`${shell.btnSecondary} ${styles.unlinkBtn}`}
-                      disabled={props.unlinking}
-                      data-test-id="tx-unlink-btn"
-                      onClick={() => {
-                        void props.onUnlink?.(linkedTx())
-                      }}
-                    >
-                      {props.unlinking ? 'Unlinking...' : 'Unlink'}
-                    </button>
-                  </Writable>
-                </Show>
-              </div>
-            )}
-          </Show>
-
-          {/* A bank line this payment holds, where a linked transfer has Unlink. */}
-          <Show
-            when={
-              props.transaction &&
-              (props.mode === 'edit' || props.mode === 'readonly') &&
-              (props.transaction.joined_lines?.length ?? 0) > 0
-                ? props.transaction
-                : null
-            }
-          >
-            {(joinedTx) => (
-              <For each={joinedTx().joined_lines}>
-                {(line) => (
-                  <div class={styles.linkedCard} data-test-id="tx-joined-card">
-                    <div class={styles.linkedCopy}>
-                      <span class={styles.linkedTitle} data-test-id="tx-joined-line">
-                        {line.label}: {line.description}, {dayText(line.date)}
-                      </span>
-                    </div>
-                    <Show when={!isReadOnly() && props.onSeparate}>
-                      <Writable>
-                        <button
-                          type="button"
-                          class={`${shell.btnSecondary} ${styles.unlinkBtn}`}
-                          disabled={props.separating}
-                          data-test-id="tx-separate-btn"
-                          onClick={() => {
-                            void props.onSeparate?.(joinedTx(), line.source_id)
-                          }}
-                        >
-                          {props.separating ? 'Separating...' : 'Separate'}
-                        </button>
-                      </Writable>
-                    </Show>
-                  </div>
-                )}
-              </For>
-            )}
-          </Show>
-
-          <form id="tx-drawer-form" class={styles.drawerForm} {...props.txForm.attrs}>
-            <FormNotice form={props.txForm} testId="tx-form-notice" />
-
-            <Field
-              form={props.txForm}
-              name="description"
-              label="Description"
-              class={styles.fieldGroup}
-              labelClass={styles.fieldLabel}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  class={styles.fieldControl}
-                  data-test-id="tx-description"
-                  placeholder="Merchant or short note"
-                  disabled={isReadOnly()}
-                  value={props.txForm.values.description}
-                  onInput={(e) => props.txForm.set('description', e.currentTarget.value)}
-                  required
-                />
-              )}
-            </Field>
-
-            <div class={styles.fieldGrid2}>
-              <Field
-                form={props.txForm}
-                name="amount"
-                label="Amount"
-                info="How much money moved, as a positive number. The Type sets the direction: expense subtracts from the account, income adds to it."
-                class={styles.fieldGroup}
-                labelClass={styles.fieldLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    class={styles.fieldControl}
-                    data-test-id="tx-amount"
-                    placeholder="0.00"
-                    disabled={isReadOnly()}
-                    value={props.txForm.values.amount}
-                    onInput={(e) => props.txForm.set('amount', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-
-              <Field
-                form={props.txForm}
-                name="date"
-                label="Date"
-                class={styles.fieldGroup}
-                labelClass={styles.fieldLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={styles.fieldControl}
-                    data-test-id="tx-date"
-                    disabled={isReadOnly()}
-                    value={props.txForm.values.date}
-                    onInput={(e) => props.txForm.set('date', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-            </div>
-
-            <Show
-              when={currentType() !== 'transfer'}
-              fallback={
-                <Field
-                  form={props.txForm}
-                  name="transfer_account_id"
-                  label="To account"
-                  class={styles.fieldGroup}
-                  labelClass={styles.fieldLabel}
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={styles.fieldControl}
-                      data-test-id="tx-transfer-account"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.transfer_account_id ?? ''}
-                      onInput={(e) => {
-                        const val = e.currentTarget.value
-                        props.txForm.set('transfer_account_id', val ? parseInt(val, 10) : null)
-                      }}
-                    >
-                      <option value="">Select destination...</option>
-                      <For each={props.formAccounts}>
-                        {(acct) => (
-                          <option
-                            value={String(acct.id)}
-                            selected={acct.id === props.txForm.values.transfer_account_id}
-                          >
-                            {acct.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  )}
-                </Field>
-              }
-            >
-              <Field
-                form={props.txForm}
-                name="category_id"
-                label="Category"
-                class={styles.fieldGroup}
-                labelClass={styles.fieldLabel}
-              >
-                {(control) => (
-                  <>
-                    <select
-                      {...control}
-                      ref={categoryRef}
-                      class={styles.fieldControl}
-                      data-test-id="tx-category"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.category_id ?? ''}
-                      onChange={(e) => {
-                        const val = e.currentTarget.value
-                        const nextId = val !== '' ? parseInt(val, 10) : null
-                        props.txForm.set('category_id', nextId)
-                        const nextCat =
-                          nextId !== null
-                            ? props.filteredCategories.find((c) => c.id === nextId)
-                            : undefined
-                        if (nextCat?.holds_loans) {
-                          if (!props.txForm.values.loan_role) {
-                            props.txForm.set(
-                              'loan_role',
-                              currentType() === 'income' ? 'borrowed' : 'lent'
-                            )
-                          }
-                        } else {
-                          setCreatingPerson(false)
-                          props.txForm.set('person_id', null)
-                          props.txForm.set('person_name', '')
-                          props.txForm.set('loan_role', null)
-                        }
-                      }}
-                    >
-                      <option value="">
-                        {props.categoriesRead === 'waiting'
-                          ? 'Loading categories...'
-                          : 'Uncategorized'}
-                      </option>
-                      <Show when={ownCategory()}>
-                        {(own) => (
-                          <option value={own().id} selected>
-                            {own().name}
-                          </option>
-                        )}
-                      </Show>
-                      <For each={props.filteredCategories}>
-                        {(cat) => (
-                          <option
-                            value={cat.id}
-                            selected={cat.id === props.txForm.values.category_id}
-                          >
-                            {cat.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <Show when={props.categoriesRead === 'failed'}>
-                      <DidNotLoad
-                        testId="tx-categories"
-                        onRetry={props.onRetryCategories}
-                        focusTarget={() => categoryRef}
-                      >
-                        Your categories didn't load.
-                      </DidNotLoad>
-                    </Show>
-                  </>
-                )}
-              </Field>
-
-              <Show when={isLoanCategory()}>
-                <div class={styles.fieldGrid2} data-test-id="tx-loan-fields">
-                  <Field
-                    form={props.txForm}
-                    name="person_id"
-                    label="Person"
-                    class={styles.fieldGroup}
-                    labelClass={styles.fieldLabel}
-                  >
-                    {(control) => (
-                      <select
-                        {...control}
-                        class={styles.fieldControl}
-                        data-test-id="tx-person"
-                        disabled={isReadOnly()}
-                        value={
-                          creatingPerson()
-                            ? '__new__'
-                            : props.txForm.values.person_id !== null
-                              ? String(props.txForm.values.person_id)
-                              : ''
-                        }
-                        onChange={(e) => {
-                          const raw = e.currentTarget.value
-                          if (raw === '__new__') {
-                            setCreatingPerson(true)
-                            props.txForm.set('person_id', null)
-                          } else {
-                            setCreatingPerson(false)
-                            props.txForm.set('person_name', '')
-                            props.txForm.set('person_id', raw ? parseInt(raw, 10) : null)
-                          }
-                        }}
-                      >
-                        <option value="">Not named yet</option>
-                        <For each={props.people}>
-                          {(person) => (
-                            <option
-                              value={String(person.id)}
-                              selected={
-                                !creatingPerson() && person.id === props.txForm.values.person_id
-                              }
-                            >
-                              {person.name}
-                            </option>
-                          )}
-                        </For>
-                        <option value="__new__">+ New person...</option>
-                      </select>
-                    )}
-                  </Field>
-
-                  <Field
-                    form={props.txForm}
-                    name="loan_role"
-                    label="Loan role"
-                    class={styles.fieldGroup}
-                    labelClass={styles.fieldLabel}
-                  >
-                    {(control) => (
-                      <select
-                        {...control}
-                        class={styles.fieldControl}
-                        data-test-id="tx-loan-role"
-                        disabled={isReadOnly()}
-                        value={props.txForm.values.loan_role ?? ''}
-                        onChange={(e) => {
-                          const raw = e.currentTarget.value
-                          props.txForm.set('loan_role', raw ? (raw as LoanRole) : null)
-                        }}
-                      >
-                        <option value="">Not set</option>
-                        <Show when={currentType() === 'expense'}>
-                          <option value="lent" selected={props.txForm.values.loan_role === 'lent'}>
-                            Lent (they owe you)
-                          </option>
-                        </Show>
-                        <Show when={currentType() === 'income'}>
-                          <option
-                            value="borrowed"
-                            selected={props.txForm.values.loan_role === 'borrowed'}
-                          >
-                            Borrowed (you owe them)
-                          </option>
-                        </Show>
-                        <option value="repaid">Repaid</option>
-                      </select>
-                    )}
-                  </Field>
-                </div>
-
-                <Show when={creatingPerson() && !isReadOnly()}>
-                  <div class={styles.fieldGroup}>
-                    <label class={styles.fieldLabel} for="tx-person-new-name">
-                      New person name
-                    </label>
-                    <input
-                      id="tx-person-new-name"
-                      type="text"
-                      class={styles.fieldControl}
-                      data-test-id="tx-person-new-input"
-                      placeholder="e.g. Ana"
-                      value={props.txForm.values.person_name}
-                      onInput={(e) => props.txForm.set('person_name', e.currentTarget.value)}
-                    />
-                  </div>
-                </Show>
-              </Show>
-            </Show>
-
-            <Show
-              when={
-                props.mode !== 'add' &&
-                props.mode !== 'copy' &&
-                (props.transaction?.forgives_person_id ?? null) !== null
-              }
-              fallback={
-                <div ref={accountFieldRef} tabindex="-1">
-                  <Field
-                    form={props.txForm}
-                    name="account_id"
-                    group={props.formAccounts.length === 0}
-                    label={currentType() === 'transfer' ? 'From account' : 'Account'}
-                    class={styles.fieldGroup}
-                    labelClass={styles.fieldLabel}
-                  >
-                    {(control) => (
-                      <Show
-                        when={props.formAccounts.length > 0}
-                        fallback={
-                          <div {...control}>
-                            <Switch
-                              fallback={
-                                <select
-                                  class={styles.fieldControl}
-                                  data-test-id="tx-account-loading"
-                                  disabled
-                                >
-                                  <option>Loading accounts...</option>
-                                </select>
-                              }
-                            >
-                              <Match when={props.accountsFailed}>
-                                <DidNotLoad
-                                  testId="tx-accounts"
-                                  onRetry={props.onRetryAccounts}
-                                  focusTarget={() => accountFieldRef}
-                                >
-                                  Your accounts didn't load.
-                                </DidNotLoad>
-                              </Match>
-                              <Match when={props.accountsAreIn}>
-                                <div class={styles.inlineActionRow}>
-                                  <span class={styles.inlineHint}>No accounts yet.</span>
-                                  <Show when={!isReadOnly()}>
-                                    <button
-                                      type="button"
-                                      class={shell.btnPrimary}
-                                      data-test-id="tx-create-cash-account"
-                                      onClick={() => {
-                                        void props.onCreateCashAccount()
-                                      }}
-                                    >
-                                      Create a "Cash" account
-                                    </button>
-                                  </Show>
-                                </div>
-                              </Match>
-                            </Switch>
-                          </div>
-                        }
-                      >
-                        <select
-                          {...control}
-                          class={styles.fieldControl}
-                          data-test-id="tx-account"
-                          disabled={isReadOnly()}
-                          value={props.txForm.values.account_id ?? ''}
-                          onInput={(e) => {
-                            const val = e.currentTarget.value
-                            props.txForm.set('account_id', val ? parseInt(val, 10) : null)
-                          }}
-                        >
-                          <option value="">Select account...</option>
-                          <For each={props.formAccounts}>
-                            {(acct) => (
-                              <option
-                                value={String(acct.id)}
-                                selected={acct.id === props.txForm.values.account_id}
-                              >
-                                {acct.name} ({accountTypeBadge(acct.type)})
-                              </option>
-                            )}
-                          </For>
-                        </select>
-                      </Show>
-                    )}
-                  </Field>
-                </div>
-              }
-            >
-              {/* A forgive row is on no account and is kept off one: no picker to refuse later. */}
-              <div class={styles.fieldGroup}>
-                <span class={styles.fieldLabel}>Account</span>
-                <span data-test-id="tx-account-forgiven">{FORGIVEN_LOAN_LABEL}</span>
-              </div>
-            </Show>
-
-            {/* Tags */}
-            <div class={styles.fieldGroup}>
-              <span class={styles.fieldLabel}>Tags</span>
-              <Show when={props.formTags.length > 0}>
-                <div class={styles.tagChipsWrap} data-test-id="tx-tag-chips">
-                  <For each={props.formTags}>
-                    {(tag) => (
-                      <span class={styles.chip} data-test-id="tx-tag-chip">
-                        <span
-                          class={styles.tagDotSm}
-                          style={{ background: tagColour(currentTag(tag).color) }}
-                          aria-hidden="true"
-                        />
-                        {currentTag(tag).name}
-                        <Show when={!isReadOnly()}>
-                          <button
-                            type="button"
-                            class={styles.chipRemove}
-                            aria-label={`Remove tag ${currentTag(tag).name}`}
-                            onClick={() => {
-                              props.onRemoveTag(tag.id)
-                            }}
-                          >
-                            <svg
-                              width="12"
-                              height="12"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
-                            </svg>
-                          </button>
-                        </Show>
-                      </span>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Show when={!isReadOnly() && unpickedTags().length > 0}>
-                <div class={styles.tagChipsWrap} data-test-id="tx-tag-options">
-                  <For each={unpickedTags()}>
-                    {(tag) => (
-                      <button
-                        type="button"
-                        class={styles.tagOptionBtn}
-                        aria-label={`Add tag ${tag.name}`}
-                        onClick={() => {
-                          props.onAddTag(tag)
-                        }}
-                      >
-                        <svg
-                          width="11"
-                          height="11"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-                        </svg>
-                        {tag.name}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Show when={!isReadOnly()}>
-                <input
-                  type="text"
-                  class={styles.fieldControl}
-                  data-test-id="tx-tag-new-input"
-                  aria-label="Add a tag"
-                  placeholder="Type tag name, press Enter..."
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void props.onAddTagByName(e.currentTarget)
-                    }
-                  }}
+            <Show when={converts()}>
+              <Show when={has(values().amount_local) || localSaved() !== undefined}>
+                <TextLine
+                  form={form()}
+                  name="amount_local"
+                  label={TX_SHEET.local({ currency: base() })}
+                  icon={<AmountMark currency={base()} />}
+                  optional={saved()}
+                  required={false}
+                  inputmode="decimal"
+                  hint={localSaved()}
+                  testId="tx-amount-local"
+                  disabled={locked()}
+                  value={values().amount_local}
+                  onInput={(value) => form().set('amount_local', value)}
                 />
               </Show>
-            </div>
-
-            {/* Notes */}
-            <Field
-              form={props.txForm}
-              name="notes"
-              label="Notes"
-              class={styles.fieldGroup}
-              labelClass={styles.fieldLabel}
-            >
-              {(control) => (
-                <textarea
-                  {...control}
-                  class={styles.fieldControl}
-                  data-test-id="tx-notes"
-                  rows="2"
-                  placeholder="Optional reference or context"
-                  disabled={isReadOnly()}
-                  value={props.txForm.values.notes}
-                  onInput={(e) => props.txForm.set('notes', e.currentTarget.value)}
-                />
-              )}
-            </Field>
-
-            <div class={styles.sheetRows}>
-              <ToggleField
-                title={TX_SHEET.reconciled}
-                info={TX_SHEET.reconciledInfo}
-                checked={() => props.reconciled}
-                disabled={isReadOnly()}
-                data-test-id="tx-reconciled-switch"
-                onChange={() => {
-                  props.onToggleReconciled()
-                }}
-              />
-
-              <Show when={attached() || !isReadOnly()}>
-                <div class={styles.sheetRow}>
-                  <span>{TX_SHEET.receipt}</span>
-                  <Show when={attached()}>
-                    <div class={styles.receiptHeld}>
-                      <Show when={receiptPicture()}>
-                        {(url) => <img src={url()} alt="" class={styles.receiptThumb} />}
-                      </Show>
-                      <Show
-                        when={props.existingReceipt && props.transaction}
-                        fallback={<span class={styles.receiptName}>{receiptName()}</span>}
-                      >
-                        {(tx) => (
-                          <button
-                            type="button"
-                            class={`${styles.receiptName} ${styles.rowLink}`}
-                            aria-label={TX_SHEET.viewReceipt({ name: receiptName() })}
-                            data-test-id="tx-receipt-view"
-                            onClick={() => {
-                              props.onViewReceipt(tx())
-                            }}
-                          >
-                            {receiptName()}
-                          </button>
-                        )}
-                      </Show>
-                    </div>
-                  </Show>
-                  <Show when={!isReadOnly()}>
-                    <Show
-                      when={!receiptsLocked()}
-                      fallback={
-                        <a class={styles.rowLink} href="#settings" data-test-id="tx-receipt-locked">
-                          {TX_SHEET.receiptsLocked}
-                        </a>
-                      }
-                    >
-                      <label class={styles.rowLink} data-test-id="tx-receipt-label">
-                        {attached() ? TX_SHEET.replaceReceipt : TX_SHEET.addReceipt}
-                        <input
-                          id="tx-drawer-receipt-file"
-                          type="file"
-                          class={styles.receiptFileInput}
-                          accept="image/*,.pdf"
-                          onChange={(e) => {
-                            props.onReceiptFileSelect(e)
-                          }}
-                        />
-                      </label>
-                    </Show>
-                    <Show when={attached()}>
-                      <button
-                        type="button"
-                        class={styles.receiptRemove}
-                        aria-label={TX_SHEET.removeReceipt}
-                        data-test-id="tx-receipt-remove"
-                        onClick={() => {
-                          void props.onRemoveReceipt()
-                        }}
-                      >
-                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                          <path
-                            d="M6 6l12 12M18 6L6 18"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                          />
-                        </svg>
-                      </button>
-                    </Show>
-                  </Show>
-                </div>
-              </Show>
-
-              <Show when={charge()}>
-                {(payment) => (
-                  <LoanOfCharge
-                    chargeId={payment().id}
-                    profileId={payment().profile_id}
-                    class={styles.sheetRow}
-                    linkClass={styles.rowLink}
-                    onLoan={setPaysLoan}
-                  />
-                )}
-              </Show>
-            </div>
-
-            {/* Currency / FX and Counterparty details */}
-            <button
-              type="button"
-              class={styles.moreToggle}
-              data-test-id="tx-advanced-toggle"
-              aria-expanded={props.showMore}
-              onClick={() => {
-                props.onToggleMore()
-              }}
-            >
-              <svg
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-                class={styles.moreChevron}
-                classList={{ [styles.moreChevronOpen]: props.showMore }}
-                aria-hidden="true"
-              >
-                <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              {props.showMore ? 'Hide currency and counterparties' : 'Currency and counterparties'}
-            </button>
-
-            <Show when={props.showMore}>
-              <div class={styles.fieldGrid2}>
-                <Field
-                  form={props.txForm}
-                  name="currency"
-                  label="Currency"
-                  class={styles.fieldGroup}
-                  labelClass={styles.fieldLabel}
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={styles.fieldControl}
-                      data-test-id="tx-currency"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.currency}
-                      onInput={(e) => props.txForm.set('currency', e.currentTarget.value)}
-                    >
-                      <For each={CURRENCY_CODES}>
-                        {(code) => (
-                          <option value={code} selected={code === props.txForm.values.currency}>
-                            {code}
-                          </option>
-                        )}
-                      </For>
-                      <Show when={extraCurrency()}>
-                        {(code) => (
-                          <option value={code()} selected={code() === props.txForm.values.currency}>
-                            {code()}
-                          </option>
-                        )}
-                      </Show>
-                    </select>
-                  )}
-                </Field>
-
-                <Field
-                  form={props.txForm}
+              <Show when={has(values().exchange_rate)}>
+                <TextLine
+                  form={form()}
                   name="exchange_rate"
-                  label="Exchange rate"
-                  class={styles.fieldGroup}
-                  labelClass={styles.fieldLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      class={styles.fieldControl}
-                      data-test-id="tx-exchange-rate"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.exchange_rate}
-                      onInput={(e) => props.txForm.set('exchange_rate', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </div>
-
-              <Field
-                form={props.txForm}
-                name="amount_local"
-                label={`Amount in ${getLocalCurrency()}`}
-                class={styles.fieldGroup}
-                labelClass={styles.fieldLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    class={styles.fieldControl}
-                    data-test-id="tx-amount-local"
-                    placeholder="Leave blank if already in base currency"
-                    disabled={isReadOnly()}
-                    value={props.txForm.values.amount_local}
-                    onInput={(e) => props.txForm.set('amount_local', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-
-              <div class={styles.fieldGrid2}>
-                <Field
-                  form={props.txForm}
-                  name="beneficiary"
-                  label="Beneficiary"
-                  class={styles.fieldGroup}
-                  labelClass={styles.fieldLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      class={styles.fieldControl}
-                      data-test-id="tx-beneficiary"
-                      placeholder="Who you paid"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.beneficiary}
-                      onInput={(e) => props.txForm.set('beneficiary', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  form={props.txForm}
-                  name="payor"
-                  label="Payor"
-                  class={styles.fieldGroup}
-                  labelClass={styles.fieldLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      class={styles.fieldControl}
-                      data-test-id="tx-payor"
-                      placeholder="Who paid you"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.payor}
-                      onInput={(e) => props.txForm.set('payor', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </div>
+                  label={TX_SHEET.rate({ foreign: values().currency, base: base() })}
+                  icon={<LineIcon name="exchange" />}
+                  optional
+                  inputmode="decimal"
+                  testId="tx-exchange-rate"
+                  disabled={locked()}
+                  value={values().exchange_rate}
+                  onInput={(value) => form().set('exchange_rate', value)}
+                />
+              </Show>
             </Show>
-          </form>
-        </div>
+          </>
+        ),
+      },
+      {
+        name: 'beneficiary',
+        label: TX_SHEET.beneficiary,
+        offered: () => values().type === 'expense',
+        filled: () => values().beneficiary !== '',
+        draw: () => (
+          <TextLine
+            form={form()}
+            name="beneficiary"
+            label={TX_SHEET.beneficiary}
+            icon={<LineIcon name="payee" />}
+            info={TX_SHEET.beneficiaryInfo}
+            optional
+            testId="tx-beneficiary"
+            disabled={locked()}
+            value={values().beneficiary}
+            onInput={(value) => form().set('beneficiary', value)}
+          />
+        ),
+      },
+      {
+        name: 'payor',
+        label: TX_SHEET.payor,
+        offered: () => values().type === 'income',
+        filled: () => values().payor !== '',
+        draw: () => (
+          <TextLine
+            form={form()}
+            name="payor"
+            label={TX_SHEET.payor}
+            icon={<LineIcon name="payee" />}
+            info={TX_SHEET.payorInfo}
+            optional
+            testId="tx-payor"
+            disabled={locked()}
+            value={values().payor}
+            onInput={(value) => form().set('payor', value)}
+          />
+        ),
+      },
+      {
+        name: 'reconciled',
+        label: TX_SHEET.reconciled,
+        offered: () => !saved(),
+        filled: () => !saved() && props.reconciled,
+        onAdd: () => {
+          props.onReconciled(true)
+        },
+        draw: Reconciled,
+      },
+    ].filter((line) => line.filled() || (!locked() && line.offered?.() !== false))
 
-        <div class={styles.drawerFooter}>
-          <Show
-            when={!isReadOnly()}
-            fallback={
-              <button
-                type="button"
-                class={shell.btnSecondary}
-                data-test-id="tx-cancel-btn"
-                onClick={() => {
-                  props.onClose()
+  return (
+    <>
+      <FormDialog
+        form={form()}
+        title={title()}
+        titleId="tx-drawer-title"
+        testId="tx-detail-drawer"
+        overlayTestId="tx-modal"
+        noticeTestId="tx-form-notice"
+        closeLabel={TX_SHEET.close}
+        closeTestId="tx-drawer-close"
+        cancelTestId="tx-cancel-btn"
+        side
+        steady
+        locked={locked()}
+        onClose={props.onClose}
+        returnTo={() => props.returnFocusTo?.() ?? document.getElementById(ORBIT_ADD_BUTTON_ID)}
+        submit={saved() ? WORDS.save : TX_SHEET.add}
+        savingLabel={saved() ? undefined : TX_SHEET.adding}
+        submitTestId="tx-save-btn"
+        menu={
+          <SheetMenu
+            label={
+              props.transaction?.description
+                ? TX_SHEET.more({ name: props.transaction.description })
+                : TX_SHEET.moreForThis
+            }
+            testId="tx-drawer-more"
+            items={rarely()}
+          />
+        }
+      >
+        <Show when={locked() && props.readOnlyReason}>
+          {(reason) => (
+            <p class={styles.locked} role="status" data-test-id="tx-readonly-notice">
+              {reason()}
+            </p>
+          )}
+        </Show>
+        <KindTrack
+          form={form()}
+          name="type"
+          label={TX_SHEET.type}
+          testId="tx-type-selector"
+          disabled={locked()}
+          kinds={[
+            { value: 'expense', label: TX_SHEET.expense, testId: 'tx-type-expense' },
+            { value: 'income', label: TX_SHEET.income, testId: 'tx-type-income' },
+            { value: 'transfer', label: TX_SHEET.transfer, testId: 'tx-type-transfer' },
+          ]}
+          value={values().type}
+          onChoose={(type: TransactionType) => {
+            props.onChooseType(type)
+          }}
+        />
+        <LineForm more={more()}>
+          <TextLine
+            form={form()}
+            name="description"
+            label={TX_SHEET.description}
+            icon={<LineIcon name="name" />}
+            look="title"
+            testId="tx-description"
+            disabled={locked()}
+            value={values().description}
+            onInput={(value) => form().set('description', value)}
+          />
+          <TextLine
+            form={form()}
+            name="amount"
+            label={TX_SHEET.amount}
+            icon={<AmountMark currency={values().currency || base()} />}
+            look="amount"
+            sign={shortSymbol(values().currency || base())}
+            info={TX_SHEET.amountInfo}
+            testId="tx-amount"
+            disabled={locked()}
+            value={values().amount}
+            onInput={(value) => form().set('amount', value)}
+          />
+          <DateLine
+            form={form()}
+            name="date"
+            label={TX_SHEET.date}
+            icon={<LineIcon name="date" />}
+            looks="behind"
+            testId="tx-date"
+            disabled={locked()}
+            value={values().date}
+            onInput={(value) => form().set('date', value)}
+          />
+          <Show when={values().type !== 'transfer' && has(values().category_id)}>
+            <ChoiceLine
+              form={form()}
+              name="category_id"
+              label={TX_SHEET.category}
+              icon={<LineIcon name="category" />}
+              look="rounds"
+              testId="tx-category"
+              disabled={locked()}
+              choices={categories()}
+              empty={waiting(props.categoriesRead, 'category')}
+              foot={(row) => (
+                <Show when={props.categoriesRead === 'failed'}>
+                  <DidNotLoad
+                    testId="tx-categories"
+                    onRetry={props.onRetryCategories}
+                    focusTarget={row}
+                  >
+                    {TX_SHEET.categoriesFailed}
+                  </DidNotLoad>
+                </Show>
+              )}
+              add={{
+                ask: TX_SHEET.newCategory,
+                make: (name) =>
+                  makeCategory(
+                    name,
+                    values().type === 'income' ? 'income' : 'expense',
+                    props.profileId
+                  ),
+                testId: 'tx-category-new',
+              }}
+              value={valueOf(values().category_id)}
+              onInput={chooseCategory}
+            />
+          </Show>
+          <Show when={isLoan()}>
+            <Show when={has(values().person_id)}>
+              <ChoiceLine
+                form={form()}
+                name="person_id"
+                label={TX_SHEET.person}
+                icon={<LineIcon name="payee" />}
+                look="rows"
+                optional={saved()}
+                required={false}
+                none={TX_SHEET.notNamed}
+                testId="tx-person"
+                disabled={locked()}
+                choices={people()}
+                add={{
+                  label: TX_SHEET.newPerson,
+                  ask: TX_SHEET.personName,
+                  make: newPerson,
+                  testId: 'tx-person-new',
                 }}
+                value={values().person_name === '' ? valueOf(values().person_id) : TYPED_PERSON}
+                onInput={(value) => {
+                  if (value === TYPED_PERSON) return
+                  form().set('person_name', '')
+                  form().set('person_id', idOf(value))
+                }}
+              />
+            </Show>
+            <Show when={has(values().loan_role)}>
+              <ChoiceLine
+                form={form()}
+                name="loan_role"
+                label={TX_SHEET.role}
+                icon={<LineIcon name="exchange" />}
+                look="rows"
+                optional={saved()}
+                required={false}
+                none={TX_SHEET.notSet}
+                testId="tx-loan-role"
+                disabled={locked()}
+                choices={roles()}
+                value={values().loan_role ?? ''}
+                onInput={(value) => form().set('loan_role', (value || null) as LoanRole | null)}
+              />
+            </Show>
+          </Show>
+          <Show
+            // A row that forgives a loan is on no account and is kept off one: nothing to choose, and
+            // nothing to refuse later.
+            when={(row()?.forgives_person_id ?? null) === null}
+            fallback={
+              <FactLine
+                name="account_id"
+                label={TX_SHEET.account}
+                icon={<LineIcon name="account" />}
+                testId="tx-account-forgiven"
               >
-                Close
-              </button>
+                {FORGIVEN_LOAN_LABEL}
+              </FactLine>
             }
           >
-            <Show when={!isEditing()}>
-              <button
-                type="button"
-                class={shell.btnSecondary}
-                data-test-id="tx-cancel-btn"
-                onClick={() => {
-                  props.onClose()
-                }}
-              >
-                Cancel
-              </button>
+            <Show when={has(values().account_id)}>
+              <ChoiceLine
+                form={form()}
+                name="account_id"
+                label={values().type === 'transfer' ? TX_SHEET.fromAccount : TX_SHEET.account}
+                icon={<LineIcon name="account" />}
+                look="rows"
+                testId="tx-account"
+                disabled={locked()}
+                choices={accounts()}
+                empty={noAccounts()}
+                foot={(row) => (
+                  <Show when={props.accountsRead === 'failed'}>
+                    <DidNotLoad
+                      testId="tx-accounts"
+                      onRetry={props.onRetryAccounts}
+                      focusTarget={row}
+                    >
+                      {TX_SHEET.accountsFailed}
+                    </DidNotLoad>
+                  </Show>
+                )}
+                value={valueOf(values().account_id)}
+                onInput={(value) => form().set('account_id', idOf(value))}
+              />
             </Show>
-
-            <Writable>
-              <SubmitButton
-                form="tx-drawer-form"
-                class={isEditing() ? `${shell.btnPrimary} ${styles.drawerSave}` : shell.btnPrimary}
-                data-test-id="tx-save-btn"
-                busy={props.txForm.submitting()}
-              >
-                {isEditing() ? 'Save changes' : 'Save transaction'}
-              </SubmitButton>
-            </Writable>
           </Show>
-        </div>
-      </div>
-
+          <Show when={values().type === 'transfer' && has(values().transfer_account_id)}>
+            <ChoiceLine
+              form={form()}
+              name="transfer_account_id"
+              label={TX_SHEET.toAccount}
+              icon={<LineIcon name="account" />}
+              look="rows"
+              testId="tx-transfer-account"
+              disabled={locked()}
+              choices={otherAccounts()}
+              empty={noAccounts()}
+              value={valueOf(values().transfer_account_id)}
+              onInput={(value) => form().set('transfer_account_id', idOf(value))}
+            />
+          </Show>
+          <Show when={saved()}>
+            <Reconciled />
+          </Show>
+          <Show when={(row()?.source_count ?? 0) >= 2 && row()}>
+            {(tx) => (
+              <FactLine
+                name="linked"
+                icon={<LineIcon name="link" />}
+                testId="tx-linked-card"
+                action={
+                  locked() || !props.onUnlink
+                    ? undefined
+                    : {
+                        label: props.unlinking ? TX_SHEET.unlinking : TX_SHEET.unlink,
+                        testId: 'tx-unlink-btn',
+                        busy: props.unlinking,
+                        run: () => void props.onUnlink?.(tx()),
+                      }
+                }
+              >
+                {TX_SHEET.builtFrom(tx().source_count ?? 0)}
+                <Show when={tx().transfer_date && tx().transfer_date !== tx().date}>
+                  <span class={styles.later}>
+                    {TX_SHEET.arrived({ date: formatDate(tx().transfer_date!) })}
+                  </span>
+                </Show>
+              </FactLine>
+            )}
+          </Show>
+          {/* A bank line this payment holds, where a linked transfer has Unlink. */}
+          <For each={row()?.joined_lines ?? []}>
+            {(line) => (
+              <FactLine
+                name={`joined-${String(line.source_id)}`}
+                icon={<LineIcon name="link" />}
+                testId="tx-joined-card"
+                action={
+                  locked() || !props.onSeparate
+                    ? undefined
+                    : {
+                        label: props.separating ? TX_SHEET.separating : TX_SHEET.separate,
+                        testId: 'tx-separate-btn',
+                        busy: props.separating,
+                        run: () => {
+                          const tx = row()
+                          if (tx) void props.onSeparate?.(tx, line.source_id)
+                        },
+                      }
+                }
+              >
+                <span data-test-id="tx-joined-line">
+                  {line.label}: {line.description}, {dayText(line.date)}
+                </span>
+              </FactLine>
+            )}
+          </For>
+          <Show when={charge()}>
+            {(payment) => (
+              <LoanOfCharge
+                chargeId={payment().id}
+                profileId={payment().profile_id}
+                onLoan={setPaysLoan}
+              >
+                {(loan) => (
+                  <FactLine
+                    name="loan"
+                    label={loan.label}
+                    icon={<LineIcon name="loan" />}
+                    testId="tx-loan-row"
+                  >
+                    <a class={lineStyles.link} href={loan.href}>
+                      {loan.name}
+                    </a>
+                  </FactLine>
+                )}
+              </LoanOfCharge>
+            )}
+          </Show>
+        </LineForm>
+      </FormDialog>
       <Show when={loanPick()} keyed>
         {(pick) => <LoanPaymentPick pick={pick} onClose={() => setLoanPick(null)} />}
       </Show>
-    </div>
+    </>
   )
 }

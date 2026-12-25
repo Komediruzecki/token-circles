@@ -10,6 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { choicesOf, give, valueOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
@@ -176,13 +177,13 @@ describe('the full form, opened from the quick entry', () => {
     await mountPage()
     await formOpens()
 
-    expect(byTestId('tx-amount').value).toBe('42.5')
+    expect(byTestId('tx-amount').value).toBe('42.50')
     expect(byTestId('tx-description').value).toBe('Market run')
-    expect(byTestId('tx-date').value).toBe('2026-10-03')
-    expect(byTestId('tx-type-expense').getAttribute('aria-pressed')).toBe('true')
+    expect(valueOf(byTestId('tx-date'))).toBe('2026-10-03')
+    expect(byTestId('tx-type-expense').getAttribute('aria-checked')).toBe('true')
     await vi.waitFor(() => {
-      expect(byTestId('tx-category').value).toBe(String(GROCERIES))
-      expect(byTestId('tx-account').value).toBe(String(SAVINGS))
+      expect(valueOf(byTestId('tx-category'))).toBe(String(GROCERIES))
+      expect(valueOf(byTestId('tx-account'))).toBe(String(SAVINGS))
     })
     expect(transactionDraftWaiting()).toBe(false)
 
@@ -208,16 +209,13 @@ describe('the full form, opened from the quick entry', () => {
 
     byTestId('tx-type-transfer').click()
     // The page loads its accounts on its own, after the form can open (TransactionsRedesign's
-    // loadAccounts). Until they are in, the destination lists none, and a value set on it does not
-    // take: the save is then refused for having no destination, and nothing is stored.
+    // loadAccounts). Until they are in, the destination lists none.
     await vi.waitFor(() => {
-      expect(
-        byTestId('tx-transfer-account').querySelector(`option[value="${String(SAVINGS)}"]`)
-      ).not.toBeNull()
+      expect(choicesOf(byTestId('tx-transfer-account')).map((c) => c.value)).toContain(
+        String(SAVINGS)
+      )
     }, 5000)
-    const to = byTestId('tx-transfer-account')
-    to.value = String(SAVINGS)
-    to.dispatchEvent(new Event('input', { bubbles: true }))
+    give(byTestId('tx-transfer-account'), String(SAVINGS))
     byTestId('tx-save-btn').click()
 
     await vi.waitFor(async () => {
@@ -240,7 +238,7 @@ describe('the full form, opened from the quick entry', () => {
 
     setPage('transactions')
     await formOpens()
-    expect(byTestId('tx-amount').value).toBe('42.5')
+    expect(byTestId('tx-amount').value).toBe('42.50')
   })
 
   it('opens nothing without a draft', async () => {

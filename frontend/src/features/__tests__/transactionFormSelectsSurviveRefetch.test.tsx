@@ -17,6 +17,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { give, shownOf, valueOf } from '../../components/lineForm/testing'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -98,18 +99,11 @@ async function openAddForm() {
   await settle()
 }
 
-const select = (testId: string) =>
-  host.querySelector<HTMLSelectElement>(`[data-test-id="${testId}"]`)!
-
-/** Pick an option the way a user does: the element's value changes, then the change event. */
-function choose(testId: string, value: string) {
-  const el = select(testId)
-  el.value = value
-  el.dispatchEvent(new Event('change', { bubbles: true }))
-  el.dispatchEvent(new Event('input', { bubbles: true }))
+const question = (testId: string) => host.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)!
+const choose = (testId: string, value: string) => {
+  give(question(testId), value)
 }
-
-const shown = (testId: string) => select(testId).selectedOptions[0]?.textContent?.trim()
+const shown = (testId: string) => shownOf(question(testId))
 
 describe('the add-transaction form keeps its choices across a refetch', () => {
   it('keeps the chosen category when categories refetch', async () => {
@@ -121,7 +115,7 @@ describe('the add-transaction form keeps its choices across a refetch', () => {
     invalidateEntity('categories')
     await settle()
 
-    expect(select('tx-category').value).toBe('2')
+    expect(valueOf(question('tx-category'))).toBe('2')
     expect(shown('tx-category')).toBe('Utilities')
   })
 
@@ -136,7 +130,7 @@ describe('the add-transaction form keeps its choices across a refetch', () => {
     invalidateEntity('categories')
     await settle()
 
-    expect(select('tx-category').value).toBe('2')
+    expect(valueOf(question('tx-category'))).toBe('2')
     expect(shown('tx-category')).toBe('Bills')
   })
 
@@ -144,13 +138,13 @@ describe('the add-transaction form keeps its choices across a refetch', () => {
     await openAddForm()
     choose('tx-account', '2')
     await flush()
-    expect(shown('tx-account')).toContain('Checking')
+    expect(shown('tx-account')).toBe('Checking')
 
     invalidateEntity('accounts')
     await settle()
 
-    expect(select('tx-account').value).toBe('2')
-    expect(shown('tx-account')).toContain('Checking')
+    expect(valueOf(question('tx-account'))).toBe('2')
+    expect(shown('tx-account')).toBe('Checking')
   })
 
   it('keeps the chosen transfer destination when accounts refetch', async () => {
@@ -164,7 +158,7 @@ describe('the add-transaction form keeps its choices across a refetch', () => {
     invalidateEntity('accounts')
     await settle()
 
-    expect(select('tx-transfer-account').value).toBe('2')
+    expect(valueOf(question('tx-transfer-account'))).toBe('2')
     expect(shown('tx-transfer-account')).toBe('Checking')
   })
 })

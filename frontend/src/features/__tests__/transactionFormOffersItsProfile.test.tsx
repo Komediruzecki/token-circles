@@ -22,6 +22,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { choicesOf, type, valueOf } from '../../components/lineForm/testing'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -152,15 +153,12 @@ async function openAddForm() {
   await settle()
 }
 
-const select = (testId: string) =>
-  host.querySelector<HTMLSelectElement>(`[data-test-id="${testId}"]`)!
+const question = (testId: string) =>
+  host.querySelector<HTMLButtonElement>(`[data-test-id="${testId}"]`)!
 
-/** The ids a select offers, its placeholder left out. */
+/** The ids a question of the form offers. */
 const offered = (testId: string) =>
-  Array.from(select(testId).options)
-    .map((o) => o.value)
-    .filter((v) => v !== '')
-    .map(Number)
+  choicesOf(question(testId)).map((choice) => Number(choice.value))
 
 /** The drawer is on the page only while it is open. */
 const formIsOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
@@ -182,9 +180,7 @@ const editCoffee = () => openRow('Coffee')
 
 /** What typing does to a field: its value, then an input event. */
 function typeInto(testId: string, text: string) {
-  const field = host.querySelector<HTMLInputElement>(`[data-test-id="${testId}"]`)!
-  field.value = text
-  field.dispatchEvent(new Event('input', { bubbles: true }))
+  type(host.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)!, text)
 }
 
 /** A switch the way the profile menu makes one (App.tsx applyProfileSelection). */
@@ -211,7 +207,7 @@ describe('the transaction form, with two profiles ticked', () => {
     await openAddForm()
 
     expect(offered('tx-account')).toEqual([31, 32])
-    expect(select('tx-account').value).toBe('31')
+    expect(valueOf(question('tx-account'))).toBe('31')
   })
 
   it('offers a transfer the active profile’s accounts at both ends', async () => {
@@ -221,7 +217,8 @@ describe('the transaction form, with two profiles ticked', () => {
     await settle()
 
     expect(offered('tx-account')).toEqual([31, 32])
-    expect(offered('tx-transfer-account')).toEqual([31, 32])
+    // The one it leaves is not one it can go to.
+    expect(offered('tx-transfer-account')).toEqual([32])
   })
 
   it('offers an edit the lists of the row’s own profile, with its picks shown', async () => {
@@ -229,9 +226,9 @@ describe('the transaction form, with two profiles ticked', () => {
     await editCoffee()
 
     expect(offered('tx-category')).toEqual([11])
-    expect(select('tx-category').value).toBe('11')
+    expect(valueOf(question('tx-category'))).toBe('11')
     expect(offered('tx-account')).toEqual([31, 32])
-    expect(select('tx-account').value).toBe('32')
+    expect(valueOf(question('tx-account'))).toBe('32')
   })
 
   it('follows a switch of the active profile', async () => {
@@ -368,7 +365,7 @@ describe('the rest of the page, with two profiles ticked', () => {
     // Another profile's row opens to be looked at: nothing in it can be changed or saved.
     await openRow('Diesel')
     expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).not.toBeNull()
-    expect(select('tx-category').disabled).toBe(true)
+    expect(question('tx-category').disabled).toBe(true)
     expect(host.querySelector('[data-test-id="tx-save-btn"]')).toBeNull()
     expect(host.querySelector('[data-test-id="tx-drawer-more"]')).toBeNull()
     host.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-close"]')!.click()
@@ -377,7 +374,7 @@ describe('the rest of the page, with two profiles ticked', () => {
     // The active profile's own row opens to be edited.
     await openRow('Coffee')
     expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).toBeNull()
-    expect(select('tx-category').disabled).toBe(false)
+    expect(question('tx-category').disabled).toBe(false)
     expect(host.querySelector('[data-test-id="tx-save-btn"]')).not.toBeNull()
   })
 

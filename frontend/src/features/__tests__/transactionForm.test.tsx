@@ -8,19 +8,27 @@
  *
  * It answered a bad entry with a warning toast ("Please enter a positive amount") and a refused
  * save with an error toast in the server's words, with nothing in the form marked. Now each
- * problem is said under its field, focus goes to the first, and nothing is sent until they are
+ * problem is said under its question, focus goes to the first, and nothing is sent until they are
  * fixed. A refusal the form could not see coming (a category deleted in another tab) lands under
- * its field the same way. A Cash account that could not be created says so under the account
- * field, where its button is.
+ * its question the same way. A Cash account that could not be created says so under the account,
+ * where its button is.
  *
- * Ported from the legacy features/Transactions.tsx to features/transactionsRedesign: the drawer is
- * on the page only while it is open, an edit opens from the row itself, and the tags sit in the
- * form's main part rather than behind its "Currency and counterparties" toggle.
+ * It is a form on a line (components/lineForm): what an entry can go without waits under the line, and
+ * the choices of a question open under it.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TAG_MESSAGES } from '../../../../shared/tagSchema'
 import { TRANSACTION_MESSAGES as M } from '../../../../shared/transactionSchema'
+import {
+  choicesOf,
+  give,
+  openedOf,
+  saidOf,
+  shownOf,
+  type,
+  valueOf,
+} from '../../components/lineForm/testing'
 import { api } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
@@ -30,7 +38,7 @@ import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
-import { TRANSACTION_FORM_MESSAGES as F } from '../transactionForm'
+import { TRANSACTION_FORM as F } from '../transactionForm.messages'
 
 const EVERYDAY = 1
 const SAVINGS = 2
@@ -194,12 +202,6 @@ async function editRow(description: string): Promise<void> {
   })
 }
 
-function type(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
 function save(): void {
   byTestId('tx-save-btn').click()
 }
@@ -234,8 +236,9 @@ describe('an edit', () => {
   ])("shows the entry's own currency: %s in %s", async (description, currency) => {
     await mountPage()
     await editRow(description)
-    if (!host.querySelector('[data-test-id="tx-currency"]')) byTestId('tx-advanced-toggle').click()
-    expect(byTestId('tx-currency').value).toBe(currency)
+    // In the person's own currency it is not worth a line: it waits under them.
+    if (currency === 'EUR') byTestId('line-add-currency').click()
+    expect(valueOf(byTestId('tx-currency'))).toBe(currency)
   })
 
   it('saves a note, a beneficiary and a payor the person cleared', async () => {
@@ -258,33 +261,19 @@ async function openAddForm(): Promise<void> {
   byTestId('add-transaction-btn').click()
   await vi.waitFor(() => {
     expect(modalOpen()).toBe(true)
-    // Until the accounts are read, a line says so where the account field will be.
-    expect(host.querySelector('[data-test-id="tx-account-loading"]')).toBeNull()
+  })
+}
+
+/** The account a new entry starts with, once the accounts are read. */
+async function openAddFormWithAccount(): Promise<void> {
+  await openAddForm()
+  await vi.waitFor(() => {
+    expect(valueOf(byTestId('tx-account'))).toBe(String(EVERYDAY))
   })
 }
 
 /** The drawer is on the page only while it is open. */
 const modalOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
-
-function choose(el: HTMLInputElement, value: string, event: 'input' | 'change' = 'input'): void {
-  el.value = value
-  el.dispatchEvent(new Event(event, { bubbles: true }))
-}
-
-/** The words under a control, error first: what a screen reader says after its name. */
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
-
-/** The account field's own element: the select, or the group in its place with no accounts. */
-const accountControl = (): HTMLElement =>
-  host.querySelector<HTMLElement>('[data-test-id="tx-account"]') ??
-  host
-    .querySelector<HTMLElement>('[data-test-id="tx-create-cash-account"]')!
-    .closest('[role="group"]')!
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -310,8 +299,8 @@ const successToasts = () =>
 function fillExpense(description = 'Market run', amount = '23.50'): void {
   type(byTestId('tx-description'), description)
   type(byTestId('tx-amount'), amount)
-  choose(byTestId('tx-category'), String(GROCERIES), 'change')
-  choose(byTestId('tx-account'), String(EVERYDAY))
+  give(byTestId('tx-category'), String(GROCERIES))
+  give(byTestId('tx-account'), String(EVERYDAY))
 }
 
 /**
@@ -352,10 +341,7 @@ describe('an edit whose categories did not load', () => {
 
   const refusal = () =>
     new ApiError(500, 'Something went wrong on our side. Try again in a moment.')
-  const chosen = () => {
-    const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-category"]')!
-    return select.selectedOptions[0]?.textContent
-  }
+  const chosen = () => shownOf(byTestId('tx-category'))
 
   it("shows the entry's own category, and reads them on Try again", async () => {
     const read = vi.spyOn(api, 'getCategories').mockRejectedValue(refusal())
@@ -368,7 +354,7 @@ describe('an edit whose categories did not load', () => {
     read.mockRestore()
     byTestId('tx-categories-retry').click()
     await vi.waitFor(() => {
-      expect(byTestId('tx-category').textContent).toContain('Lending')
+      expect(choicesOf(byTestId('tx-category')).map((c) => c.label)).toContain('Lending')
     })
     expect(chosen()).toBe('Groceries')
     expect(host.querySelector('[data-test-id="tx-categories-failed"]')).toBeNull()
@@ -381,7 +367,7 @@ describe('an edit whose categories did not load', () => {
     await editRow('Concert ticket')
 
     expect(chosen()).toBe('Lending')
-    expect(byTestId('tx-loan-role').value).toBe('lent')
+    expect(shownOf(byTestId('tx-loan-role'))).toBe('Lent')
     type(byTestId('tx-notes'), 'Two seats')
     save()
 
@@ -423,12 +409,10 @@ describe('an edit whose categories did not load', () => {
     const asked = vi.spyOn(confirmStore, 'showConfirm').mockResolvedValue(true)
     await mountPage()
     await editRow('Concert ticket')
-    const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-category"]')!
     await vi.waitFor(() => {
-      expect(select.textContent).toContain('Groceries')
+      expect(choicesOf(byTestId('tx-category')).map((c) => c.label)).toContain('Groceries')
     })
-    select.value = String(GROCERIES)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    give(byTestId('tx-category'), String(GROCERIES))
     save()
 
     await vi.waitFor(async () => {
@@ -445,25 +429,25 @@ describe('an edit whose categories did not load', () => {
     vi.spyOn(api, 'getCategories').mockReturnValue(new Promise(() => {}))
     await mountPage()
     await openAddForm()
-    expect(chosen()).toBe('Loading categories...')
+    expect(openedOf(byTestId('tx-category')).textContent).toContain('Loading categories…')
   })
 })
 
 describe('a new entry the form refuses', () => {
   it('marks every field that is wrong, focuses the first, and sends nothing', async () => {
+    await (await getDB()).clear('accounts')
     await mountPage()
     await openAddForm()
-    choose(byTestId('tx-account'), '')
     const before = await count()
 
     save()
     await flush()
 
     expect(byTestId('tx-description').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(byTestId('tx-description'))).toBe(F.description)
-    expect(describedBy(byTestId('tx-amount'))).toBe(M.amount)
-    expect(describedBy(byTestId('tx-category'))).toBe(F.category)
-    expect(describedBy(byTestId('tx-account'))).toBe(F.accountExpense)
+    expect(saidOf(byTestId('tx-description'))).toBe(F.description)
+    expect(saidOf(byTestId('tx-amount'))).toBe(M.amount)
+    expect(saidOf(byTestId('tx-category'))).toBe(F.category)
+    expect(saidOf(byTestId('tx-account'))).toBe(F.accountExpense)
     expect(document.activeElement).toBe(byTestId('tx-description'))
     expect(await count()).toBe(before)
     expect(failureToasts()).toEqual([])
@@ -482,7 +466,7 @@ describe('a new entry the form refuses', () => {
     save()
     await flush()
 
-    expect(describedBy(byTestId('tx-amount'))).toBe(message)
+    expect(saidOf(byTestId('tx-amount'))).toBe(message)
     expect(document.activeElement).toBe(byTestId('tx-amount'))
     expect(await storedBy('Market run')).toBeUndefined()
   })
@@ -496,47 +480,58 @@ describe('a new entry the form refuses', () => {
     save()
     await flush()
 
-    expect(describedBy(byTestId('tx-date'))).toBe(F.date)
+    expect(saidOf(byTestId('tx-date'))).toBe(F.date)
     expect(await storedBy('Market run')).toBeUndefined()
   })
 
   it('asks for the account the money went into, for income', async () => {
+    await (await getDB()).clear('accounts')
     await mountPage()
     await openAddForm()
     byTestId('tx-type-income').click()
     type(byTestId('tx-description'), 'Salary')
     type(byTestId('tx-amount'), '2500')
-    choose(byTestId('tx-category'), String(SALARY), 'change')
-    choose(byTestId('tx-account'), '')
+    give(byTestId('tx-category'), String(SALARY))
 
     save()
     await flush()
 
-    expect(describedBy(byTestId('tx-account'))).toBe(F.accountIncome)
+    expect(saidOf(byTestId('tx-account'))).toBe(F.accountIncome)
     expect(document.activeElement).toBe(byTestId('tx-account'))
   })
 
-  it('asks a transfer for both accounts, and for two different ones', async () => {
+  it('asks a transfer for both accounts, the first one first', async () => {
+    await (await getDB()).clear('accounts')
     await mountPage()
     await openAddForm()
     byTestId('tx-type-transfer').click()
     type(byTestId('tx-description'), 'To savings')
     type(byTestId('tx-amount'), '50')
-    choose(byTestId('tx-account'), '')
 
     save()
     await flush()
 
-    expect(describedBy(byTestId('tx-transfer-account'))).toBe(M.transferTo)
-    expect(describedBy(byTestId('tx-account'))).toBe(M.transferFrom)
-    expect(document.activeElement).toBe(byTestId('tx-transfer-account'))
+    expect(saidOf(byTestId('tx-account'))).toBe(M.transferFrom)
+    expect(saidOf(byTestId('tx-transfer-account'))).toBe(M.transferTo)
+    expect(document.activeElement).toBe(byTestId('tx-account'))
+  })
 
-    choose(byTestId('tx-account'), String(EVERYDAY))
-    choose(byTestId('tx-transfer-account'), String(EVERYDAY))
+  it('moves money between two different accounts only', async () => {
+    await mountPage()
+    await openAddFormWithAccount()
+    byTestId('tx-type-transfer').click()
+    type(byTestId('tx-description'), 'To savings')
+    type(byTestId('tx-amount'), '50')
+    // The account it leaves is not offered as the one it goes to.
+    expect(choicesOf(byTestId('tx-transfer-account')).map((c) => c.value)).toEqual([
+      String(SAVINGS),
+    ])
+    give(byTestId('tx-transfer-account'), String(SAVINGS))
+    give(byTestId('tx-account'), String(SAVINGS))
     save()
     await flush()
 
-    expect(describedBy(byTestId('tx-transfer-account'))).toBe(M.transferSame)
+    expect(saidOf(byTestId('tx-transfer-account'))).toBe(M.transferSame)
     expect(byTestId('tx-account').getAttribute('aria-invalid')).toBeNull()
     expect(await storedBy('To savings')).toBeUndefined()
     expect(failureToasts()).toEqual([])
@@ -551,7 +546,7 @@ describe('a new entry the form refuses', () => {
     type(byTestId('tx-description'), 'M')
 
     expect(byTestId('tx-description').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(byTestId('tx-amount'))).toBe(M.amount)
+    expect(saidOf(byTestId('tx-amount'))).toBe(M.amount)
   })
 })
 
@@ -560,11 +555,12 @@ describe('a save', () => {
     await mountPage()
     await openAddForm()
     fillExpense()
-    // The tags are in the form's main part: no toggle to open first.
+    byTestId('line-add-tags').click()
     await vi.waitFor(() => {
-      expect(host.querySelector('button[aria-label="Add tag Trip"]')).not.toBeNull()
+      expect(choicesOf(byTestId('tx-tags')).map((c) => c.label)).toEqual(['Trip'])
     })
-    host.querySelector<HTMLButtonElement>('button[aria-label="Add tag Trip"]')!.click()
+    give(byTestId('tx-tags'), String(TRIP))
+    expect(shownOf(byTestId('tx-tags'))).toBe('Trip')
 
     save()
 
@@ -587,14 +583,17 @@ describe('a save', () => {
   it('says why a tag typed into the form could not be created, in the tag rules words', async () => {
     await mountPage()
     await openAddForm()
-    const box = byTestId('tx-tag-new-input')
-    box.value = 'Weekend trips to the seaside and the mountains in summer'
+    byTestId('line-add-tags').click()
+    byTestId('tx-tags-new').click()
+    const box = byTestId('tx-tags-new-name')
+    type(box, 'Weekend trips to the seaside and the mountains in summer')
 
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 
     await vi.waitFor(() => {
-      expect(failureToasts()).toEqual([TAG_MESSAGES.nameLength])
+      expect(saidOf(box)).toBe(TAG_MESSAGES.nameLength)
     })
+    expect(failureToasts()).toEqual([])
     expect(box.value).toBe('Weekend trips to the seaside and the mountains in summer')
     expect(((await (await getDB()).getAll('tags')) as Row[]).map((t) => t.name)).toEqual(['Trip'])
   })
@@ -605,8 +604,8 @@ describe('a save', () => {
     byTestId('tx-type-transfer').click()
     type(byTestId('tx-description'), 'To savings')
     type(byTestId('tx-amount'), '50')
-    choose(byTestId('tx-account'), String(EVERYDAY))
-    choose(byTestId('tx-transfer-account'), String(SAVINGS))
+    give(byTestId('tx-account'), String(EVERYDAY))
+    give(byTestId('tx-transfer-account'), String(SAVINGS))
 
     save()
 
@@ -665,7 +664,7 @@ describe('a save', () => {
     await vi.waitFor(() => {
       expect(byTestId('tx-category').getAttribute('aria-invalid')).toBe('true')
     })
-    expect(describedBy(byTestId('tx-category'))).toBe(M.category)
+    expect(saidOf(byTestId('tx-category'))).toBe(M.category)
     expect(document.activeElement).toBe(byTestId('tx-category'))
     expect(await storedBy('Market run')).toBeUndefined()
     expect(modalOpen()).toBe(true)
@@ -679,23 +678,28 @@ describe('the Cash account', () => {
     await db.clear('accounts')
   })
 
+  /** Under the account, once the accounts are read and there are none. */
+  const cashButton = async () => {
+    await vi.waitFor(() => {
+      expect(openedOf(byTestId('tx-account')).textContent).toContain('No accounts yet.')
+    })
+    return byTestId('tx-create-cash-account')
+  }
+
   it('is created from the account field and chosen for the entry', async () => {
     await mountPage()
     await openAddForm()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="tx-create-cash-account"]')).not.toBeNull()
-    })
+    ;(await cashButton()).click()
 
-    byTestId('tx-create-cash-account').click()
-
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="tx-account"]')).not.toBeNull()
+    await vi.waitFor(async () => {
+      expect(await (await getDB()).getAll('accounts')).toHaveLength(1)
     })
     const accounts = (await (await getDB()).getAll('accounts')) as { id: number; name: string }[]
     expect(accounts.map((a) => a.name)).toEqual(['Cash'])
     await vi.waitFor(() => {
-      expect(byTestId('tx-account').value).toBe(String(accounts[0].id))
+      expect(valueOf(byTestId('tx-account'))).toBe(String(accounts[0].id))
     })
+    expect(shownOf(byTestId('tx-account'))).toBe('Cash')
     expect(failureToasts()).toEqual([])
   })
 
@@ -704,18 +708,14 @@ describe('the Cash account', () => {
     await (await getDB()).put('settings', { key: 'currency', value: 'USD' })
     await mountPage()
     await openAddForm()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="tx-create-cash-account"]')).not.toBeNull()
-    })
-
-    byTestId('tx-create-cash-account').click()
+    ;(await cashButton()).click()
 
     const conflict =
       'Account balances use USD. Change the base currency in Settings before adding financial data.'
     await vi.waitFor(() => {
-      expect(describedBy(accountControl())).toBe(conflict)
+      expect(saidOf(byTestId('tx-account'))).toBe(conflict)
     })
-    expect(accountControl().getAttribute('aria-invalid')).toBe('true')
+    expect(byTestId('tx-account').getAttribute('aria-invalid')).toBe('true')
     expect(await (await getDB()).getAll('accounts')).toEqual([])
     expect(failureToasts()).toEqual([])
   })
