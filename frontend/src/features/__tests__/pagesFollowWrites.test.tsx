@@ -863,6 +863,7 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/bills',
     act: async (root) => {
       await openRecurring(root, 2)
+      click(root, '[data-test-id="recurring-drawer-more"]')
       click(root, '[data-test-id="drawer-pause-btn"]')
     },
     helper: 'apiPut',
@@ -876,6 +877,7 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/bills',
     act: async (root) => {
       await openRecurring(root, 2)
+      click(root, '[data-test-id="recurring-drawer-more"]')
       click(root, '[data-test-id="drawer-delete-btn"]')
     },
     helper: 'apiDelete',

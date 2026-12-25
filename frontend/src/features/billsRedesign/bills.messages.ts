@@ -16,6 +16,31 @@ const EN = {
   scan: 'Scan',
   /** The button that opens the list of known services to pick from. */
   catalog: 'Catalog',
+
+  // One item's sheet (RecurringDetailDrawer.tsx).
+  /** The three dots, for a screen reader. */
+  more: 'More actions for {name}',
+  closeItem: 'Close item details',
+  regularBill: 'Regular bill',
+  subscription: 'Subscription',
+  // As a category is often named: then the line under a name says it once.
+  regularBills: 'Regular bills',
+  subscriptions: 'Subscriptions',
+  /** Its category, and which of the two it is. */
+  categoryAndKind: '{category} · {kind}',
+  aMonth: 'A month',
+  aYear: 'A year',
+  autopay: 'Autopay',
+  autopayOn: 'On',
+  autopayOff: 'Off',
+  markPaid: 'Mark paid',
+  paying: 'Paying…',
+  edit: 'Edit',
+  pause: 'Pause',
+  resume: 'Resume',
+  delete: 'Delete',
+  deleteThis: 'Delete {name}?',
+  cantUndo: 'This can’t be undone.',
 } as const
 
 export type BillsMessages = typeof EN

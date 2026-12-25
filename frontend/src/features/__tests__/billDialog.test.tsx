@@ -467,6 +467,7 @@ describe('deleting a bill', () => {
     await openDrawer('Sample Rent')
     await (await getDB()).delete('bills', RENT)
 
+    drawer()!.querySelector<HTMLButtonElement>('[data-test-id="recurring-drawer-more"]')!.click()
     drawer()!.querySelector<HTMLButtonElement>('[data-test-id="drawer-delete-btn"]')!.click()
     await vi.waitFor(() => {
       expect(confirmRequests()).toHaveLength(1)
@@ -486,8 +487,10 @@ describe('deleting a bill', () => {
   it('deletes a bill after the confirmation, and keeps it when the confirmation is refused', async () => {
     await mountPage()
     await openDrawer('Sample Rent')
-    const deleteButton = () =>
-      drawer()!.querySelector<HTMLButtonElement>('[data-test-id="drawer-delete-btn"]')!
+    const deleteButton = () => {
+      drawer()!.querySelector<HTMLButtonElement>('[data-test-id="recurring-drawer-more"]')!.click()
+      return drawer()!.querySelector<HTMLButtonElement>('[data-test-id="drawer-delete-btn"]')!
+    }
 
     deleteButton().click()
     await vi.waitFor(() => {

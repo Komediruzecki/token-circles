@@ -433,7 +433,7 @@ describe('BillsRedesign component integration', () => {
     })
     expect(host.querySelector('[data-test-id="drawer-mark-paid-btn"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="drawer-edit-btn"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="drawer-delete-btn"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="recurring-drawer-more"]')).not.toBeNull()
 
     // Switching to Subscriptions tab surfaces subscription-tools with Scan & Browse Catalog
     ;(host.querySelector('[data-test-id="recurring-drawer-close"]') as HTMLButtonElement).click()
@@ -522,7 +522,7 @@ describe('BillsRedesign component integration', () => {
     })
     expect(host.querySelector('[data-test-id="drawer-mark-paid-btn"]')).toBeNull()
     expect(host.querySelector('[data-test-id="drawer-edit-btn"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="drawer-delete-btn"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="recurring-drawer-more"]')).toBeNull()
   })
 })
 

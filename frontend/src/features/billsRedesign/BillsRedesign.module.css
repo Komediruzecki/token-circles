@@ -810,32 +810,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.drawerMetaGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.drawerStat {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-}
-
-.drawerStatLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: 2px;
-}
-
-.drawerStatValue {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary, var(--text));
+.drawerFacts {
+  composes: tc-facts from global;
+  padding: 4px 0;
 }
 
 .drawerActions {
@@ -853,50 +830,6 @@
   flex: 1 1 90px;
   min-height: 38px;
   background: var(--bg-secondary);
-}
-
-.drawerDangerFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.drawerDangerCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.drawerDangerTitle {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-}
-
-.dangerBtn {
-  composes: tc-danger from global;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.dangerBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 /* Day Drawer list */
@@ -1178,7 +1111,6 @@
   }
 
   .drawerActions button,
-  .dangerBtn,
   .quickPayBtn {
     min-height: 44px;
   }
@@ -1186,7 +1118,6 @@
 
 @media (pointer: coarse) {
   .drawerActions button,
-  .dangerBtn,
   .quickPayBtn,
   .calStepBtn {
     min-height: 44px;

@@ -335,14 +335,15 @@ describe('Bills, when an action fails', () => {
   }
   const pauseGym = async () => {
     await openDrawer('Gym')
+    await click(() => button('[data-test-id="recurring-drawer-more"]'))
     await click(() => button('[data-test-id="drawer-pause-btn"]'))
   }
   const resumeGym = async () => {
     // A paused item is listed under the Paused filter only.
     await click(() => button('[data-test-id="list-filter-paused"]'))
     await openDrawer('Gym')
-    expect(button('[data-test-id="drawer-pause-btn"]')!.textContent?.trim()).toBe('Resume')
-    await click(() => button('[data-test-id="drawer-pause-btn"]'))
+    expect(button('[data-test-id="drawer-resume-btn"]')!.textContent?.trim()).toBe('Resume')
+    await click(() => button('[data-test-id="drawer-resume-btn"]'))
   }
   /** Opens Mark paid's sheet for Rent, from its row. */
   const markRentPaid = () => click(() => button(`[data-test-id="row-mark-paid-${RENT}"]`))
@@ -354,6 +355,7 @@ describe('Bills, when an action fails', () => {
   const payOutside = () => click(() => button('[data-test-id="mark-paid-outside"]'))
   const deleteRent = async () => {
     await openDrawer('Rent')
+    await click(() => button('[data-test-id="recurring-drawer-more"]'))
     await click(() => button('[data-test-id="drawer-delete-btn"]'))
     await confirm()
   }

@@ -151,6 +151,11 @@ const drawerButtons = () =>
     squash(b.textContent)
   )
 
+/** The three dots beside the cross: Pause and Delete are in their menu. */
+const openMore = () => {
+  drawer()!.querySelector<HTMLButtonElement>('[data-test-id="recurring-drawer-more"]')!.click()
+}
+
 const drawerButton = (text: string) =>
   Array.from(drawer()!.querySelectorAll<HTMLButtonElement>('button')).find(
     (b) => squash(b.textContent) === text
@@ -330,10 +335,13 @@ describe('the detail drawer', () => {
 
     await openDrawer('Sample Stream')
 
-    expect(drawerButtons()).toEqual(
-      expect.arrayContaining(['Mark paid', 'Edit', 'Pause', 'Delete'])
-    )
-    expect(drawerButtons()).not.toContain('Resume')
+    // One filled button and one beside it, and the rest a press away.
+    expect(drawerButtons().filter(Boolean)).toEqual(['Mark paid', 'Edit'])
+    openMore()
+    expect(
+      Array.from(drawer()!.querySelectorAll('[role="menuitem"]')).map((b) => squash(b.textContent))
+    ).toEqual(['Pause', 'Delete'])
+    openMore()
 
     drawerButton('Edit')!.click()
     await vi.waitFor(() => {
@@ -347,6 +355,7 @@ describe('the detail drawer', () => {
     await mountPage()
     await openDrawer('Sample Stream')
 
+    openMore()
     drawerButton('Pause')!.click()
 
     await vi.waitFor(async () => {
@@ -388,6 +397,28 @@ describe('the detail drawer', () => {
     await vi.waitFor(() => {
       expect(rowNames().sort()).toEqual(['Sample Paper', 'Sample Stream'])
     })
+  })
+
+  it('says a category once that is only the kind, and no price twice', async () => {
+    await seed(
+      { id: STREAM, name: 'Sample Stream', amount: 10, frequency: 'monthly' },
+      { id: PAPER, name: 'Sample Paper', amount: 120, frequency: 'yearly' }
+    )
+    await mountPage()
+    const facts = () =>
+      Array.from(drawer()!.querySelectorAll('dl > div')).map((line) =>
+        Array.from(line.children).map((cell) => squash(cell.textContent))
+      )
+    await openDrawer('Sample Stream')
+    expect(facts().map(([name]) => name)).toEqual(['A year', 'Autopay'])
+    expect(facts()[0]![1]).toContain('120.00')
+    escape()
+    await vi.waitFor(() => {
+      expect(drawer()).toBeNull()
+    })
+    await openDrawer('Sample Paper')
+    expect(facts().map(([name]) => name)).toEqual(['A month', 'Autopay'])
+    expect(facts()[0]![1]).toContain('10.00')
   })
 
   it('shuts on Escape and on a press outside, and gives focus back to the row', async () => {
@@ -481,6 +512,7 @@ describe('focus stays with its bill', () => {
     await vi.waitFor(() => {
       expect(drawer()).not.toBeNull()
     })
+    openMore()
     press(drawerButton('Pause')!)
     await vi.waitFor(() => {
       expect(rowNames()).toEqual(['Sample Stream'])

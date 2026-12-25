@@ -483,6 +483,7 @@ describe('two profiles selected: the Bills page', () => {
       'Sam Sample'
     )
 
+    drawer()!.querySelector<HTMLButtonElement>('[data-test-id="recurring-drawer-more"]')!.click()
     drawer()!.querySelector<HTMLButtonElement>('[data-test-id="drawer-delete-btn"]')!.click()
     await vi.waitFor(() => {
       expect(confirmRequests()).toHaveLength(1)
@@ -510,7 +511,7 @@ describe('a bill of a profile the person may not change stays read-only beside o
       expect(host.querySelector(`[data-test-id="row-mark-paid-${SAMS.bill}"]`)).toBeNull()
       expect(host.querySelector(`[data-test-id="row-mark-paid-${ROBINS.bill}"]`)).not.toBeNull()
       await openDrawer(SAM.id)
-      for (const id of ['drawer-mark-paid-btn', 'drawer-edit-btn', 'drawer-delete-btn']) {
+      for (const id of ['drawer-mark-paid-btn', 'drawer-edit-btn', 'recurring-drawer-more']) {
         expect(drawer()?.querySelector(`[data-test-id="${id}"]`), id).toBeNull()
       }
       dispose?.()

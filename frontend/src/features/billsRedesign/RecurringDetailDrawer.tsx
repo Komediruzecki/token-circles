@@ -1,19 +1,20 @@
 /**
- * RecurringDetailDrawer: flat 420px slide-over (desktop) / keyboard-aware bottom sheet
- * (<= 768px mobile) matching AccountDetailDrawer 1:1.
+ * One bill or subscription: a slide-over of 420 px on a wide screen, a sheet from the bottom on a phone.
  *
- * Displays large theme-safe icon tile, scheduled charge, due status (for a paid bill, how its
- * latest payment was made), 2x2 cadence/status stats, Mark paid, Edit (opens full billForm modal),
- * Pause/Resume, and ConfirmButton Delete footer.
+ * Its price and when it is due (for a paid one, how its latest payment was made), what it comes to, and
+ * one filled button: Mark paid, or Resume for a paused one. Edit stands beside it. Pause and Delete are in
+ * the menu beside the cross.
  * All write controls are gated by <Writable> on the profile that owns the item: with several
  * profiles selected, the item can be another profile's, and its changes go there.
  */
 import { createMemo, createResource, onCleanup, Show } from 'solid-js'
-import ConfirmButton from '../../components/ConfirmButton'
+import { MENU_ICONS } from '../../components/menuIcon'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
+import SheetMenu from '../../components/SheetMenu'
 import { Writable } from '../../components/WriteGate'
 import { answered } from '../../core/answered'
 import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
+import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -25,6 +26,7 @@ import { createFreeAlternatives } from '../freeAlternatives/createFreeAlternativ
 import FreeAlternativesInSheet from '../freeAlternatives/FreeAlternativesInSheet'
 import FreeAlternativesRow from '../freeAlternatives/FreeAlternativesRow'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { BILLS } from './bills.messages'
 import styles from './BillsRedesign.module.css'
 import {
   isRecurringActive,
@@ -33,6 +35,7 @@ import {
   recurringKind,
 } from './clusterRecurringItems'
 import RecurringIconTile from './RecurringIconTile'
+import type { OverflowMenuItem } from '../../components/OverflowMenu'
 import type { BillPaymentFields } from '../billPayment'
 import type { RecurringRecord } from './clusterRecurringItems'
 
@@ -73,13 +76,6 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
     return bill && bill.id === props.item.id ? (bill.latest_payment ?? null) : null
   }
 
-  const statusText = createMemo(() => {
-    if (!active()) return 'Paused'
-    if (props.item.paid) return 'Paid this cycle'
-    if (dueDays() < 0) return 'Overdue'
-    return 'Unpaid'
-  })
-
   const dueSummary = createMemo(() => {
     if (!active()) return 'Paused'
     if (props.item.paid) {
@@ -105,7 +101,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
   let sheet: HTMLDivElement | undefined
   /**
    * Mark paid leaves the drawer when its bill turns paid, and the sheet it opened has just handed
-   * focus back to it. Focus goes to the drawer instead of out of it: from the button as it goes,
+   * focus back to it. Resume leaves it when the item runs again. Focus goes to the drawer instead of out of it: from the button as it goes,
    * and from the sheet when the button went first.
    */
   const keepFocusFrom = (button: HTMLElement) => {
@@ -116,6 +112,46 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
   }
 
   const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+
+  /** "Subscriptions · Subscription" says it twice: the category goes unsaid where it is only the kind. */
+  const about = () => {
+    const word = kind() === 'bill' ? BILLS.regularBill : BILLS.subscription
+    const category = recurringCategoryLabel(props.item)
+    const words = [word, kind() === 'bill' ? BILLS.regularBills : BILLS.subscriptions]
+    const same = words.some((w) => w.toLowerCase() === category.toLowerCase())
+    return same ? word : BILLS.categoryAndKind({ category, kind: word })
+  }
+
+  const askToDelete = async () => {
+    const id = props.item.id
+    const sure = await showConfirm(BILLS.cantUndo, {
+      title: BILLS.deleteThis({ name: props.item.name }),
+      confirmText: BILLS.delete,
+      danger: true,
+    })
+    if (sure) await props.onDelete(id)
+  }
+
+  const rarely = (): OverflowMenuItem[] => [
+    // A paused one has Resume as its button.
+    ...(active()
+      ? [
+          {
+            label: BILLS.pause,
+            icon: MENU_ICONS.pause,
+            testId: 'drawer-pause-btn',
+            onSelect: () => void props.onTogglePause(props.item.id),
+          },
+        ]
+      : []),
+    {
+      label: BILLS.delete,
+      icon: MENU_ICONS.delete,
+      danger: true,
+      testId: 'drawer-delete-btn',
+      onSelect: () => void askToDelete(),
+    },
+  ]
 
   return (
     <div
@@ -167,17 +203,23 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
                       testId="recurring-drawer-owner"
                     />{' '}
                   </Show>
-                  {recurringCategoryLabel(props.item)} ·{' '}
-                  {kind() === 'bill' ? 'Regular bill' : 'Subscription'}
+                  {about()}
                 </div>
               </div>
             </div>
+            <Writable profileId={props.item.profile_id}>
+              <SheetMenu
+                label={BILLS.more({ name: props.item.name })}
+                testId="recurring-drawer-more"
+                items={rarely()}
+              />
+            </Writable>
             <button
               type="button"
               class={styles.drawerClose}
               data-read-only-ok="true"
               data-test-id="recurring-drawer-close"
-              aria-label="Close item details"
+              aria-label={BILLS.closeItem}
               onClick={() => {
                 props.onClose()
               }}
@@ -196,7 +238,6 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
 
           <div class={styles.drawerHero}>
             <div>
-              <div class={shell.kpiLabel}>Scheduled charge</div>
               <div class={styles.drawerHeroValue} data-test-id="recurring-drawer-amount">
                 {money(props.item.amount)}
                 <span class={styles.drawerHeroFreq}>/{frequencySuffix(props.item.frequency)}</span>
@@ -216,40 +257,56 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
             </div>
           </div>
 
-          <div class={styles.drawerMetaGrid}>
-            <div class={styles.drawerStat}>
-              <div class={styles.drawerStatLabel}>Monthly equivalent</div>
-              <div class={styles.drawerStatValue}>{money(monthly())}/mo</div>
+          <dl class={styles.drawerFacts}>
+            {/* A price by the month is the figure over this line already. */}
+            <Show when={frequencySuffix(props.item.frequency) !== 'mo'}>
+              <div>
+                <dt>{BILLS.aMonth}</dt>
+                <dd>{money(monthly())}</dd>
+              </div>
+            </Show>
+            <Show when={frequencySuffix(props.item.frequency) !== 'yr'}>
+              <div>
+                <dt>{BILLS.aYear}</dt>
+                <dd>{money(monthly() * 12)}</dd>
+              </div>
+            </Show>
+            <div>
+              <dt>{BILLS.autopay}</dt>
+              <dd>{props.item.autopay ? BILLS.autopayOn : BILLS.autopayOff}</dd>
             </div>
-            <div class={styles.drawerStat}>
-              <div class={styles.drawerStatLabel}>Annual total</div>
-              <div class={styles.drawerStatValue}>{money(monthly() * 12)}/yr</div>
-            </div>
-            <div class={styles.drawerStat}>
-              <div class={styles.drawerStatLabel}>Autopay</div>
-              <div class={styles.drawerStatValue}>{props.item.autopay ? 'Enabled' : 'Manual'}</div>
-            </div>
-            <div class={styles.drawerStat}>
-              <div class={styles.drawerStatLabel}>Status</div>
-              <div class={styles.drawerStatValue}>{statusText()}</div>
-            </div>
-          </div>
+          </dl>
 
           <FreeAlternativesRow alternatives={alternatives} />
 
           <Writable profileId={props.item.profile_id}>
             <div class={styles.drawerActions}>
-              <Show when={active() && !props.item.paid}>
-                <button
-                  ref={keepFocusFrom}
-                  type="button"
-                  class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
-                  data-test-id="drawer-mark-paid-btn"
-                  disabled={isPaying()}
-                  onClick={() => void props.onMarkPaid(props.item.id)}
-                >
-                  {isPaying() ? 'Paying...' : 'Mark paid'}
-                </button>
+              <Show
+                when={active()}
+                fallback={
+                  <button
+                    ref={keepFocusFrom}
+                    type="button"
+                    class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
+                    data-test-id="drawer-resume-btn"
+                    onClick={() => void props.onTogglePause(props.item.id)}
+                  >
+                    {BILLS.resume}
+                  </button>
+                }
+              >
+                <Show when={!props.item.paid}>
+                  <button
+                    ref={keepFocusFrom}
+                    type="button"
+                    class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
+                    data-test-id="drawer-mark-paid-btn"
+                    disabled={isPaying()}
+                    onClick={() => void props.onMarkPaid(props.item.id)}
+                  >
+                    {isPaying() ? BILLS.paying : BILLS.markPaid}
+                  </button>
+                </Show>
               </Show>
               <button
                 type="button"
@@ -259,35 +316,8 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
                   props.onEdit(props.item)
                 }}
               >
-                Edit
+                {BILLS.edit}
               </button>
-              <button
-                type="button"
-                class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
-                data-test-id="drawer-pause-btn"
-                onClick={() => void props.onTogglePause(props.item.id)}
-              >
-                {active() ? 'Pause' : 'Resume'}
-              </button>
-            </div>
-          </Writable>
-
-          <Writable profileId={props.item.profile_id}>
-            <div class={styles.drawerDangerFooter}>
-              <div class={styles.drawerDangerCopy}>
-                <span class={styles.drawerDangerTitle}>
-                  Delete {kind() === 'bill' ? 'bill' : 'subscription'}
-                </span>
-              </div>
-              <ConfirmButton
-                class={styles.dangerBtn}
-                data-test-id="drawer-delete-btn"
-                aria-label={`Delete ${props.item.name}`}
-                title={`Delete ${props.item.name}?`}
-                message={`Delete this ${kind() === 'bill' ? 'bill' : 'subscription'}? This cannot be undone.`}
-                label="Delete"
-                onConfirm={() => props.onDelete(props.item.id)}
-              />
             </div>
           </Writable>
         </FreeAlternativesInSheet>
