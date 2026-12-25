@@ -17,6 +17,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDate } from '../../../../shared/dateFormat'
+import { asked, valueOf } from '../../components/lineForm/testing'
 import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
@@ -144,15 +145,6 @@ function expectUndated(name: string): void {
   expect(card(name).textContent).not.toContain(TODAY)
 }
 
-/** The control a label names, through the label's `for`, as a person finds it. */
-function labelledBy(text: string): HTMLInputElement {
-  const label = Array.from(host.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return document.getElementById(label.htmlFor) as HTMLInputElement
-}
-
 const input = (testId: string) =>
   host.querySelector<HTMLInputElement>(`[data-test-id="${testId}"]`)!
 
@@ -231,7 +223,8 @@ describe('a goal with a target date', () => {
     await mountGoals()
 
     openEdit('New Car')
-    expect(input('goals-form-date').value).toBe('2030-06-30')
+    expect(valueOf(input('goals-form-date'))).toBe('2030-06-30')
+    expect(input('goals-form-date').value).toBe('30 Jun 2030')
   })
 
   it('becomes undated when its date is cleared', async () => {
@@ -312,7 +305,7 @@ describe('in cloud mode', () => {
     pageAdds('goals')
       .find((a) => a.testId === 'add-goal-btn')!
       .run()
-    expect(labelledBy('Target date (optional)')).toBe(input('goals-form-date'))
+    expect(asked(host, 'Target date')).toBe(input('goals-form-date'))
     type(input('goals-form-name'), 'Someday')
     type(input('goals-form-target'), '800')
     await submit()
@@ -326,7 +319,7 @@ describe('in cloud mode', () => {
     await mountGoals()
 
     openEdit('House')
-    expect(input('goals-form-date').value).toBe('2031-01-15')
+    expect(valueOf(input('goals-form-date'))).toBe('2031-01-15')
     type(input('goals-form-date'), '')
     await submit()
 

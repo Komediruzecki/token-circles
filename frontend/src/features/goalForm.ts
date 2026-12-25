@@ -1,6 +1,6 @@
 /**
- * The Goals dialog's form and the "Add Funds" form on a goal's card, written down once: their
- * values, the check each runs before sending, the call, and the toast that says it worked.
+ * The Goals dialog's form (GoalDialog.tsx) and the "Add funds" one (AddFundsDialog.tsx), written down
+ * once: their values, the check each runs before sending, the call, and the toast that says it worked.
  *
  * The checks are the ones both runtimes run (shared/goalSchema.ts), so a blank name or a target of
  * zero is caught here, in the same words, before anything is sent. Every refused save used to say
@@ -14,11 +14,12 @@
  * An edit checks only what it changes, as the runtimes do: a goal saved under older rules (a target
  * of zero, a name over 100 characters) can still be renamed.
  *
- * An edit and "Add Funds" go to the profile that owns the goal (`profile_id`), not the active one:
+ * An edit and "Add funds" go to the profile that owns the goal (`profile_id`), not the active one:
  * with several profiles selected, the Goals page lists every selected profile's goals, and a change
  * to another profile's goal sent as the active one answered 404. A new goal goes to the active
  * profile.
  */
+import { createSignal } from 'solid-js'
 import { checkContribution, checkGoalCreate, checkGoalEdit } from '../../../shared/goalSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
@@ -26,6 +27,7 @@ import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
 import { changedFields } from '../core/changedFields'
 import { sentAmount, typedAmount, writeAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
+import { GOAL_FORM } from './goalForm.messages'
 import type { Form } from '../components/form'
 
 export interface GoalFormValues {
@@ -46,6 +48,8 @@ export interface EditableGoal {
   profile_id?: number | null
   name: string
   target_amount: number
+  /** What is saved so far, for the pace the dialog works out. */
+  current_amount?: number
   monthly_contribution: number
   target_date: string | null
   category_id?: number | null
@@ -53,6 +57,8 @@ export interface EditableGoal {
 }
 
 export type GoalForm = Form<GoalFormValues> & {
+  /** The goal an edit opened, or null for a new one. */
+  editing: () => EditableGoal | null
   /** Fill the form for a new goal, or with `goal` to edit it. */
   open: (goal?: EditableGoal | null) => void
 }
@@ -90,42 +96,44 @@ export interface GoalFormOptions {
 
 export function createGoalForm(options: GoalFormOptions): GoalForm {
   /** The goal an edit opened, which its check compares against. Null for a new one. */
-  let editing: EditableGoal | null = null
+  const [editing, setEditing] = createSignal<EditableGoal | null>(null)
   /** The values an edit opened with: an edit sends only the fields that differ from them. */
   let opened: GoalFormValues = BLANK
 
   const form = createForm<GoalFormValues>({
     initial: BLANK,
     check: (values) => {
-      const body = goalBody(values, editing)
+      const goal = editing()
+      const body = goalBody(values, goal)
       return fieldErrorsOf(
-        editing ? checkGoalEdit(body, editing) : checkGoalCreate(body, { today: localToday() })
+        goal ? checkGoalEdit(body, goal) : checkGoalCreate(body, { today: localToday() })
       )
     },
     send: async (values) => {
       const name = values.name.trim()
-      if (editing) {
+      const goal = editing()
+      if (goal) {
         // Only what changed, so an older tab cannot write its old values back (core/changedFields).
-        const changed = changedFields(goalBody(opened, editing), goalBody(values, editing))
+        const changed = changedFields(goalBody(opened, goal), goalBody(values, goal))
         if (Object.keys(changed).length > 0) {
-          await apiPut(`/api/savings-goals/${editing.id}`, changed, {
-            profileId: editing.profile_id,
+          await apiPut(`/api/savings-goals/${goal.id}`, changed, {
+            profileId: goal.profile_id,
           })
         }
-        showToast(`Saved your changes to "${name}".`, 'success')
+        showToast(GOAL_FORM.saved({ name }), 'success')
         return
       }
       await apiPost('/api/savings-goals', goalBody(values))
-      showToast(`Added "${name}" to your goals.`, 'success')
+      showToast(GOAL_FORM.added({ name }), 'success')
     },
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save the goal. Try again.",
+    failure: () => GOAL_FORM.failure,
   })
 
   const open = (goal?: EditableGoal | null) => {
-    editing = goal ?? null
+    setEditing(goal ?? null)
     opened = goal
       ? {
           name: goal.name,
@@ -141,7 +149,7 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
     form.reset({ ...opened })
   }
 
-  return Object.assign(form, { open })
+  return Object.assign(form, { open, editing })
 }
 
 export interface ContributionFormValues {
@@ -180,12 +188,15 @@ export function createContributionForm(options: ContributionFormOptions): Contri
         { amount },
         { profileId: goal.profile_id }
       )
-      showToast(`Added ${formatCurrency(Number(amount))} to "${goal.name}".`, 'success')
+      showToast(
+        GOAL_FORM.funded({ amount: formatCurrency(Number(amount)), name: goal.name }),
+        'success'
+      )
     },
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't add the money to the goal. Try again.",
+    failure: () => GOAL_FORM.fundsFailure,
   })
 
   const open = (target: ContributionTarget) => {

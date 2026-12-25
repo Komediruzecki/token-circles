@@ -13,14 +13,17 @@
  *
  * Runs the Goals page that ships (goalsRedesign/GoalsRedesign.tsx), with its own field labels.
  */
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GOAL_MESSAGES as M } from '../../../../shared/goalSchema'
+import { asked, give, saidOf, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import { createContributionForm } from '../goalForm'
 
 const HOLIDAY = 1
 const SAVINGS = 7
@@ -130,37 +133,25 @@ async function openEdit(name: string): Promise<void> {
   })
 }
 
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(text: string, within: HTMLElement = dialog()!): HTMLInputElement {
-  const label = Array.from(within.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return label.parentElement!.querySelector<HTMLInputElement>('input, select')!
+/** The control that asks for `text`, as a person finds it. */
+const field = (text: string, within: HTMLElement = dialog()!) =>
+  asked(within, text) as HTMLInputElement
+
+/** A target date is read when its field is left. */
+function day(value: string): void {
+  type(field('Target date'), value)
+  field('Target date').blur()
 }
 
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-/** Picks an option, as the select's own change event reports it. */
-function choose(el: HTMLInputElement, value: string): void {
-  el.value = value
-  el.dispatchEvent(new Event('change', { bubbles: true }))
+/** Linking a category is asked for by its button under the questions. */
+function link(category: number): void {
+  dialog()!.querySelector<HTMLButtonElement>('[data-test-id="line-add-category_id"]')!.click()
+  give(field('Linked category'), String(category))
 }
 
 function submit(within: HTMLElement = dialog()!): void {
   within.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -188,8 +179,8 @@ describe('adding a goal', () => {
     await settle()
 
     expect(field('Goal name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Goal name'))).toBe(M.name)
-    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(saidOf(field('Goal name'))).toBe(M.name)
+    expect(saidOf(field('Target amount'))).toBe(M.target)
     expect(document.activeElement).toBe(field('Goal name'))
     expect(await goals()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
@@ -205,8 +196,8 @@ describe('adding a goal', () => {
     submit()
     await settle()
 
-    expect(describedBy(field('Target amount'))).toBe(M.targetPositive)
-    expect(describedBy(field('Monthly contribution'))).toBe(M.monthly)
+    expect(saidOf(field('Target amount'))).toBe(M.targetPositive)
+    expect(saidOf(field('Monthly contribution'))).toBe(M.monthly)
     expect(document.activeElement).toBe(field('Target amount'))
     expect(await goals()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
@@ -221,7 +212,7 @@ describe('adding a goal', () => {
     type(field('Goal name'), 'New bike')
 
     expect(field('Goal name').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(saidOf(field('Target amount'))).toBe(M.target)
   })
 
   it('adds a goal with a comma for the cents, says so, and closes', async () => {
@@ -229,7 +220,7 @@ describe('adding a goal', () => {
     await openAdd()
     type(field('Goal name'), 'New bike')
     type(field('Target amount'), '1250,50')
-    type(field('Target date'), '2027-03-01')
+    day('2027-03-01')
 
     submit()
 
@@ -253,14 +244,14 @@ describe('adding a goal', () => {
     await openAdd()
     type(field('Goal name'), 'Rainy day')
     type(field('Target amount'), '500')
-    choose(field('Linked category'), String(SAVINGS))
+    link(SAVINGS)
     // Deleted in another tab: this page still offers it.
     await (await getDB()).delete('categories', SAVINGS)
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Linked category'))).toContain(M.category)
+      expect(saidOf(field('Linked category'))).toContain(M.category)
     })
     expect(field('Linked category').getAttribute('aria-invalid')).toBe('true')
     expect(dialog()).not.toBeNull()
@@ -269,11 +260,49 @@ describe('adding a goal', () => {
   })
 })
 
+describe('the pace', () => {
+  const hint = () => saidOf(field('Monthly contribution'))
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 25, 12) })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says when the goal is reached, and that it is after the target date where it is', async () => {
+    await mountPage()
+    await openAdd()
+    type(field('Goal name'), 'New bike')
+    expect(hint()).toBe('')
+    type(field('Target amount'), '1000')
+    expect(hint()).toBe('')
+    type(field('Monthly contribution'), '300')
+    expect(hint()).toBe('At this pace you reach it in April 2027.')
+    day('2027-04-01')
+    expect(hint()).toBe('At this pace you reach it in April 2027.')
+    day('2027-03-31')
+    expect(hint()).toBe('At this pace you reach it in April 2027, after the target date.')
+    // A pace nobody lives to see is not said.
+    type(field('Monthly contribution'), '0,01')
+    expect(hint()).toBe('')
+  })
+
+  it('counts from what is saved already', async () => {
+    await mountPage()
+    await openEdit('Holiday')
+    expect(dialog()!.querySelector('[data-test-id="goals-form-saved"]')?.textContent).toBe(
+      '€100 saved'
+    )
+    type(field('Monthly contribution'), '450')
+    expect(hint()).toBe('At this pace you reach it in February 2027.')
+  })
+})
+
 describe('editing a goal', () => {
   it('forgets the goal it edited once closed by its backdrop', async () => {
     await mountPage()
     await openEdit('Holiday')
-    dialog()!.click()
+    dialog()!.parentElement!.click()
     await vi.waitFor(() => {
       expect(dialog()).toBeNull()
     })
@@ -281,7 +310,7 @@ describe('editing a goal', () => {
     await openAdd()
 
     expect(host.querySelector('[data-test-id="goals-modal-title"]')?.textContent).toBe(
-      'New savings goal'
+      'Add savings goal'
     )
     expect(field('Goal name').value).toBe('')
     expect(field('Target amount').value).toBe('')
@@ -317,7 +346,7 @@ describe('editing a goal', () => {
     submit()
     await settle()
 
-    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(saidOf(field('Target amount'))).toBe(M.target)
     expect(document.activeElement).toBe(field('Target amount'))
     expect((await holiday()).target_amount).toBe(1000)
     expect(failureToasts()).toEqual([])
@@ -328,7 +357,7 @@ describe('editing a goal', () => {
     await db.put('goals', { ...(await holiday()), name: LONG_NAME, target_amount: 0 })
     await mountPage()
     await openEdit(LONG_NAME)
-    type(field('Target date'), '2028-01-31')
+    day('2028-01-31')
 
     submit()
 
@@ -344,12 +373,14 @@ describe('editing a goal', () => {
 })
 
 describe('adding money to a goal', () => {
+  const funds = () => host.querySelector<HTMLElement>('[data-test-id="goal-contribute-form"]')
+
   async function openFunds(name: string): Promise<HTMLElement> {
     card(name).querySelector<HTMLButtonElement>('[data-test-id="goal-contribute-btn"]')!.click()
     await vi.waitFor(() => {
-      expect(card(name).querySelector('[data-test-id="goal-contribute-form"]')).not.toBeNull()
+      expect(funds()).not.toBeNull()
     })
-    return card(name).querySelector<HTMLElement>('[data-test-id="goal-contribute-form"]')!
+    return funds()!
   }
 
   it('marks an amount it cannot read, under the amount, and sends nothing', async () => {
@@ -360,7 +391,7 @@ describe('adding money to a goal', () => {
     submit(form)
     await settle()
 
-    expect(describedBy(field('Amount to add', form))).toBe(M.contributionNumber)
+    expect(saidOf(field('Amount to add', form))).toBe(M.contributionNumber)
     expect(document.activeElement).toBe(field('Amount to add', form))
     expect((await holiday()).current_amount).toBe(100)
     expect(failureToasts()).toEqual([])
@@ -374,7 +405,7 @@ describe('adding money to a goal', () => {
     submit(form)
     await settle()
 
-    expect(describedBy(field('Amount to add', form))).toBe(M.contributionPositive)
+    expect(saidOf(field('Amount to add', form))).toBe(M.contributionPositive)
     expect((await holiday()).current_amount).toBe(100)
   })
 
@@ -389,10 +420,65 @@ describe('adding money to a goal', () => {
       expect(await holiday()).toMatchObject({ current_amount: 149.99 })
     })
     await vi.waitFor(() => {
-      expect(card('Holiday').querySelector('[data-test-id="goal-contribute-form"]')).toBeNull()
+      expect(funds()).toBeNull()
     })
     expect(successToasts()).toEqual(['Added €49.99 to "Holiday".'])
     expect(failureToasts()).toEqual([])
+  })
+
+  const offers = (form: HTMLElement) =>
+    [
+      ...form.querySelectorAll<HTMLButtonElement>('[data-test-id="goal-contribute-amount-offer"]'),
+    ].map((button) => button.textContent)
+
+  it("offers a month's amount and all that is missing, and says what is saved of how much", async () => {
+    await (await getDB()).put('goals', { ...(await holiday()), monthly_contribution: 187.5 })
+    await mountPage()
+    const form = await openFunds('Holiday')
+    expect(form.querySelector('[data-test-id="goal-contribute-saved"]')?.textContent).toBe(
+      '€100 savedof €1,000'
+    )
+    expect(offers(form)).toEqual(['€187.50', 'The rest, €900'])
+    const [month, rest] = form.querySelectorAll<HTMLElement>(
+      '[data-test-id="goal-contribute-amount-offer"]'
+    )
+    // A press on a button takes the focus out of the field, as it does in a browser.
+    rest!.focus()
+    rest!.click()
+    expect(field('Amount to add', form).value).toBe('900')
+    month!.focus()
+    month!.click()
+    expect(field('Amount to add', form).value).toBe('187.50')
+    submit(form)
+    await vi.waitFor(async () => {
+      expect(await holiday()).toMatchObject({ current_amount: 287.5 })
+    })
+  })
+
+  it('offers round amounts without a monthly one, none above what is missing', async () => {
+    await (
+      await getDB()
+    ).put('goals', { ...(await holiday()), monthly_contribution: 0, current_amount: 880 })
+    await mountPage()
+    expect(offers(await openFunds('Holiday'))).toEqual(['€50', '€100', 'The rest, €120'])
+  })
+
+  it('offers nothing once the goal is reached, on another device while it is open', async () => {
+    const { default: AddFundsDialog } = await import('../goalsRedesign/AddFundsDialog')
+    const [saved, setSaved] = createSignal(900)
+    dispose = render(
+      () => (
+        <AddFundsDialog
+          form={createContributionForm({ onSaved: () => {} })}
+          goal={{ name: 'Holiday', current_amount: saved(), target_amount: 1000 }}
+          onClose={() => {}}
+        />
+      ),
+      host
+    )
+    expect(offers(funds()!)).toEqual(['€50', 'The rest, €100'])
+    setSaved(1000)
+    expect(offers(funds()!)).toEqual([])
   })
 
   it('says so in the form when the goal was deleted while it was open', async () => {
