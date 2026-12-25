@@ -283,7 +283,7 @@ describe('with loans in the payment profile', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { picked } = source(
       vi.fn(async () =>
-        Promise.reject(new BindRefusal("Your bills didn't load in full. Try again."))
+        Promise.reject(new BindRefusal(() => "Your bills didn't load in full. Try again."))
       )
     )
     await open(picked)

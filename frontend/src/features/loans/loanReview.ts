@@ -8,6 +8,9 @@
  */
 import { addCalendarMonths, dayNumber } from '../../../../shared/calendarMonths'
 import { formatDate, formatMoment, monthName } from '../../../../shared/dateFormat'
+import { formatList } from '../../../../shared/i18n/format'
+import { LOAN_PAYMENT } from './loanPayment.messages'
+import { LOAN_REVIEW } from './loanReview.messages'
 import type {
   LinkedPayment,
   LoanHistoryProposal,
@@ -25,18 +28,6 @@ export interface ReviewNames {
   category: (id: number | null) => string | null
 }
 
-/** What each linked payment is called: in Linked, in a question, among the answers to one. */
-export const ROLE_TITLES: Record<LoanPaymentRole, string> = {
-  installment: 'Installment',
-  extra: 'Extra payment',
-  fee: 'Fee',
-  interim: 'Interim interest',
-  insurance: 'Insurance',
-  payout: 'Money paid out',
-}
-
-const PARTS = ['', 'one part', 'two parts', 'three parts']
-
 const month = (date: string) => formatDate(date, 'month')
 /** "Jun 2024–Jan 2026", or "Jul–Oct 2025" within one year: a range, so the line fits a phone. */
 const span = (from: string, to: string) =>
@@ -48,14 +39,9 @@ const distinct = (links: readonly ProposedLink[]) => [
   ...new Set(links.map((l) => l.transaction_id)),
 ]
 
-/** "12 payments", "One payment". */
-function payments(n: number): string {
-  return n === 1 ? 'One payment' : `${String(n)} payments`
-}
-
 /** The bank's own text of a charge, or what the review says for none. */
 export function chargeText(text: string): string {
-  return text.trim() === '' ? 'No description' : text.trim()
+  return text.trim() === '' ? LOAN_REVIEW.noDescription : text.trim()
 }
 
 /** What a question's title says it found. */
@@ -70,79 +56,84 @@ export function questionTitle(q: MatchQuestion, names: ReviewNames): string {
           (d) => q.links.filter((l) => l.due_date === d).length
         )
       )
-      const parts = PARTS[perMonth] ?? `${String(perMonth)} parts`
-      return q.months === 1 ? `One month in ${parts}` : `${String(q.months)} months in ${parts}`
+      if (perMonth === 1) return LOAN_REVIEW.inOnePart(q.months)
+      if (perMonth === 2) return LOAN_REVIEW.inTwoParts(q.months)
+      if (perMonth === 3) return LOAN_REVIEW.inThreeParts(q.months)
+      return LOAN_REVIEW.inParts(q.months, { parts: perMonth })
     }
     case 'schedule-only':
     case 'payee':
-      return `${payments(n)} to ${chargeText(first?.charge.text ?? '')}`
+      return LOAN_REVIEW.toPayee(n, { payee: chargeText(first?.charge.text ?? '') })
     case 'amount':
       return q.amount !== null
-        ? `${payments(n)} of ${names.money(q.amount)}`
-        : `${payments(n)} of ${names.money(q.amount_min)} to ${names.money(q.amount_max)}`
+        ? LOAN_REVIEW.ofAmount(n, { amount: names.money(q.amount) })
+        : LOAN_REVIEW.ofAmounts(n, {
+            least: names.money(q.amount_min),
+            most: names.money(q.amount_max),
+          })
     case 'account': {
       const name = names.account(first?.charge.account_id ?? null)
-      return name ? `${payments(n)} from ${name}` : `${payments(n)} from another account`
+      return name ? LOAN_REVIEW.fromAccount(n, { account: name }) : LOAN_REVIEW.fromAnother(n)
     }
     case 'transfer':
-      return n === 1 ? 'One payment kept as a transfer' : `${String(n)} payments kept as transfers`
+      return LOAN_REVIEW.asTransfers(n)
     case 'category': {
       const name = names.category(first?.charge.category_id ?? null)
-      return name ? `${payments(n)} in ${name}` : `${payments(n)} in the loan's category`
+      return name ? LOAN_REVIEW.inCategory(n, { category: name }) : LOAN_REVIEW.inLoansCategory(n)
     }
     case 'double':
-      return 'One payment for two months'
+      return LOAN_REVIEW.forTwoMonths
     case 'unplaced': {
-      if (!first) return 'Paid on another day'
+      if (!first) return LOAN_REVIEW.onAnotherDay
       const days = dayNumber(first.charge.date) - dayNumber(first.due_date)
-      if (days === 0) return 'Paid on the due date'
-      const count = Math.abs(days) === 1 ? '1 day' : `${String(Math.abs(days))} days`
-      return days > 0 ? `Paid ${count} late` : `Paid ${count} early`
+      if (days === 0) return LOAN_REVIEW.onDueDate
+      return days > 0 ? LOAN_REVIEW.late(days) : LOAN_REVIEW.early(-days)
     }
     case 'role':
-      return ROLE_TITLES[first?.role ?? 'extra']
+      return LOAN_PAYMENT.role(first?.role ?? 'extra')
   }
 }
 
 /** "Jun 2024 to Jan 2026 · €790.10 a month, plan €812.35": when, how much, and the plan's when it differs. */
 export function questionFacts(q: MatchQuestion, names: ReviewNames): string {
   const first = q.links[0]
+  /** `amount` on `when`, with the plan's amount when `paid`, the same in figures, is another. */
+  const facts = (when: string, amount: string, paid: number | null) =>
+    q.expected !== null && (paid === null || cents(q.expected) !== cents(paid))
+      ? LOAN_REVIEW.factsWithPlan({ when, amount, plan: names.money(q.expected) })
+      : null
   if (q.kind === 'role' && first) {
-    const paid = names.money(first.charge.amount)
-    const plan =
-      q.expected !== null && cents(q.expected) !== cents(first.charge.amount)
-        ? `, plan ${names.money(q.expected)}`
-        : ''
-    return `${formatDate(first.charge.date)} · ${paid}${plan}`
+    const when = formatDate(first.charge.date)
+    const amount = names.money(first.charge.amount)
+    return facts(when, amount, first.charge.amount) ?? LOAN_REVIEW.facts({ when, amount })
+  }
+  if (q.kind === 'double' && first) {
+    // One charge for both: what it took, against the two installments together.
+    const when = formatList([month(q.from), month(q.to)])
+    const amount = names.money(first.charge.amount)
+    return facts(when, amount, first.charge.amount) ?? LOAN_REVIEW.facts({ when, amount })
   }
   const when =
     q.kind === 'double'
-      ? `${month(q.from)} and ${month(q.to)}`
+      ? formatList([month(q.from), month(q.to)])
       : q.months > 1
         ? span(q.from, q.to)
         : q.kind === 'unplaced' && first
-          ? `${formatDate(first.charge.date)}, due ${formatDate(first.due_date)}`
+          ? LOAN_REVIEW.paidAndDue({
+              paid: formatDate(first.charge.date),
+              due: formatDate(first.due_date),
+            })
           : month(q.from)
-  const each = q.months > 1 && q.kind !== 'double' ? ' a month' : ''
-  if (q.kind === 'double' && first) {
-    // One charge for both: what it took, against the two installments together.
-    const plan =
-      q.expected !== null && cents(q.expected) !== cents(first.charge.amount)
-        ? `, plan ${names.money(q.expected)}`
-        : ''
-    return `${when} · ${names.money(first.charge.amount)}${plan}`
-  }
-  const plan =
-    q.expected !== null && (q.amount === null || cents(q.expected) !== cents(q.amount))
-      ? `, plan ${names.money(q.expected)}`
-      : ''
-  // Beside the plan's amount the month goes without saying, and the line fits a phone.
-  const per = plan === '' ? each : ''
-  const paid =
+  const amount =
     q.amount !== null
-      ? `${names.money(q.amount)}${per}`
-      : `${names.money(q.amount_min)} to ${names.money(q.amount_max)}${per}`
-  return `${when} · ${paid}${plan}`
+      ? names.money(q.amount)
+      : LOAN_REVIEW.amounts({ least: names.money(q.amount_min), most: names.money(q.amount_max) })
+  // Beside the plan's amount the month goes without saying, and the line fits a phone.
+  const withPlan = facts(when, amount, q.amount)
+  if (withPlan !== null) return withPlan
+  return q.months > 1 && q.kind !== 'double'
+    ? LOAN_REVIEW.factsEachMonth({ when, amount })
+    : LOAN_REVIEW.facts({ when, amount })
 }
 
 /** The bank's or the sheet's own text, on one line. */
@@ -157,14 +148,13 @@ export function showsText(q: MatchQuestion): boolean {
 
 /** "Link 40 payments", or "Link it" for one charge. */
 export function linkLabel(links: readonly ProposedLink[]): string {
-  const n = distinct(links).length
-  return n === 1 ? 'Link it' : `Link ${String(n)} payments`
+  return LOAN_REVIEW.link(distinct(links).length)
 }
 
 /** "Not this loan: all 25 payments", for everything the review still asks about. */
 export function restLabel(n: number): string {
-  if (n === 1) return 'Not this loan'
-  return n === 2 ? 'Not this loan: both payments' : `Not this loan: all ${String(n)} payments`
+  if (n === 1) return LOAN_REVIEW.notThisLoan
+  return n === 2 ? LOAN_REVIEW.notThisLoanBoth : LOAN_REVIEW.notThisLoanAll(n)
 }
 
 /** The links a press sends: what the proposal suggests, found by the matcher. */
@@ -196,7 +186,7 @@ export function reviewCount(p: LoanHistoryProposal): number {
 
 /** "10 of 31 linked". */
 export function linkedLine(p: LoanHistoryProposal): string {
-  return `${String(p.counts.linked)} of ${String(p.counts.due)} linked`
+  return LOAN_REVIEW.linkedOf(p.counts.due, { linked: p.counts.linked })
 }
 
 /** The newest payment linked, of either table: its charge's day, else its due date. */
@@ -209,33 +199,21 @@ export function lastLinkedDate(p: LoanHistoryProposal): string | null {
   return last
 }
 
-/** The panel's line in its two parts, so the date never breaks inside itself. */
-export function panelParts(p: LoanHistoryProposal): { head: string; last: string | null } {
+/**
+ * "30 of 31 payments linked · last on 5 Dec 2026". `written` stands for that day where the page draws
+ * it as an element, so that it never breaks inside itself.
+ */
+export function panelLine(p: LoanHistoryProposal, written?: string): string {
+  const { due, linked } = p.counts
   const last = lastLinkedDate(p)
-  return {
-    head: `${String(p.counts.linked)} of ${String(p.counts.due)} ${p.counts.due === 1 ? 'payment' : 'payments'} linked`,
-    last: last ? formatDate(last) : null,
-  }
-}
-
-/** "30 of 31 payments linked · last on 5 Dec 2026". */
-export function panelLine(p: LoanHistoryProposal): string {
-  const last = lastLinkedDate(p)
-  const head = `${String(p.counts.linked)} of ${String(p.counts.due)} ${p.counts.due === 1 ? 'payment' : 'payments'} linked`
-  return last ? `${head} · last on ${formatDate(last)}` : head
+  return last
+    ? LOAN_REVIEW.linkedLineLast(due, { linked, day: written ?? formatDate(last) })
+    : LOAN_REVIEW.linkedLine(due, { linked })
 }
 
 /** "Review 21 payments". */
 export function reviewLabel(n: number): string {
-  return n === 1 ? 'Review 1 payment' : `Review ${String(n)} payments`
-}
-
-/** The found row's line: "26 more payments match the plan". */
-export function foundLine(n: number, more: boolean): string {
-  const extra = more ? ' more' : ''
-  return n === 1
-    ? `1${extra} payment matches the plan`
-    : `${String(n)}${extra} payments match the plan`
+  return LOAN_REVIEW.review(n)
 }
 
 /** Items in groups by the year of `dateOf`, oldest first. */
@@ -282,9 +260,6 @@ export function outsideLinks(p: LoanHistoryProposal, dates: readonly string[]): 
   }))
 }
 
-/** "1 payment", "3 payments": a count inside a line. */
-const counted = (n: number) => (n === 1 ? '1 payment' : `${String(n)} payments`)
-
 /** When `dates` (sorted) are: one month, or the range from the first to the last. */
 const monthsOf = (dates: readonly string[]) =>
   dates.length === 1 ? month(dates[0]!) : span(dates[0]!, dates[dates.length - 1]!)
@@ -295,7 +270,7 @@ const paymentsIn = (rows: readonly LinkedPayment[]) =>
 
 /** What Linked holds in all, beside its title: "21 payments". */
 export function linkedCount(runs: readonly LinkedRun[]): string {
-  return counted(paymentsIn(runs.flatMap((run) => run.rows)))
+  return LOAN_REVIEW.payments(paymentsIn(runs.flatMap((run) => run.rows)))
 }
 
 /**
@@ -307,14 +282,19 @@ export function runTitle(rows: readonly LinkedPayment[]): string {
   if (installments.length === 0) {
     const first = rows[0]
     if (!first) return ''
-    const title = `${ROLE_TITLES[first.role]}, ${formatDate(first.charge?.date ?? first.due_date)}`
-    return rows.length === 1 ? title : `${title} · ${counted(rows.length)}`
+    const title = LOAN_REVIEW.runOf({
+      what: LOAN_PAYMENT.role(first.role),
+      day: formatDate(first.charge?.date ?? first.due_date),
+    })
+    return rows.length === 1 ? title : `${title} · ${LOAN_REVIEW.payments(rows.length)}`
   }
   const when = monthsOf([...new Set(installments.map((l) => l.due_date))].sort())
-  if (installments.every((l) => l.transaction_id === null)) return `${when}, paid another way`
+  if (installments.every((l) => l.transaction_id === null)) {
+    return LOAN_REVIEW.runAnotherWay({ when })
+  }
   const paid = paymentsIn(installments)
   const months = new Set(installments.map((l) => l.due_date)).size
-  return paid === 1 && months === 1 ? when : `${when} · ${counted(paid)}`
+  return paid === 1 && months === 1 ? when : `${when} · ${LOAN_REVIEW.payments(paid)}`
 }
 
 /** One run linked in the review: what it holds, when it was linked, its id and rows. */
@@ -392,7 +372,7 @@ export function hasPaidCell(run: LinkedRun): boolean {
 
 /** The run's second line: "Linked 22 Dec 2026". */
 export function runLinkedLine(run: LinkedRun): string {
-  return run.day ? `Linked ${run.day}` : ''
+  return run.day ? LOAN_REVIEW.runLinked({ day: run.day }) : ''
 }
 
 /**
@@ -426,9 +406,11 @@ export function monthLinks(
 export function takenBackLine(rows: readonly LinkedPayment[]): string {
   const installments = rows.filter((l) => l.role === 'installment')
   if (installments.length === 0) {
-    return rows[0] ? `${ROLE_TITLES[rows[0].role]} taken back.` : 'Taken back.'
+    return rows[0] ? LOAN_REVIEW.roleTakenBack(rows[0].role) : LOAN_REVIEW.takenBack
   }
-  return `${monthsOf([...new Set(installments.map((l) => l.due_date))].sort())} taken back.`
+  return LOAN_REVIEW.monthsTakenBack({
+    when: monthsOf([...new Set(installments.map((l) => l.due_date))].sort()),
+  })
 }
 
 /** What the schedule's Paid column shows for one due date. */
@@ -499,7 +481,7 @@ export function paidCsv(cell: PaidCell | undefined): [string, string] {
     const total = cell.amounts.reduce((n, a) => n + cents(a), 0) / 100
     return [total.toFixed(2), cell.day]
   }
-  if (cell.kind === 'outside') return ['Another way', '']
+  if (cell.kind === 'outside') return [LOAN_REVIEW.otherWay, '']
   return ['', '']
 }
 

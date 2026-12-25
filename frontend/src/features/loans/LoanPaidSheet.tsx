@@ -11,7 +11,9 @@ import { buildTransactionFilterHash } from '../../../../shared/transactionFilter
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import { chargeText, monthLinks } from './loanReview'
+import { LOAN_REVIEW } from './loanReview.messages'
 import styles from './LoanReview.module.css'
 import type {
   LinkedPayment,
@@ -71,13 +73,13 @@ export function LoanPaidSheet(props: Props) {
           <div class={shell.modalHeader}>
             <h2 id="loan-paid-heading" class={shell.modalTitle}>
               {props.role === 'interim'
-                ? `Interim interest, ${formatDate(props.dueDate)}`
-                : `Due ${formatDate(props.dueDate)}`}
+                ? LOAN_REVIEW.interimOn({ day: formatDate(props.dueDate) })
+                : LOAN_PAYMENT.due({ day: formatDate(props.dueDate) })}
             </h2>
             <button
               type="button"
               class={shell.modalClose}
-              aria-label="Close the payment"
+              aria-label={LOAN_REVIEW.closePayment}
               onClick={() => {
                 props.onClose()
               }}
@@ -98,19 +100,19 @@ export function LoanPaidSheet(props: Props) {
               {(l) => (
                 <li data-test-id="loan-paid-payment">
                   <dl class={styles.detail}>
-                    <dt>Paid</dt>
-                    <dd>{l.charge ? formatDate(l.charge.date) : 'Another way'}</dd>
-                    <dt>Amount</dt>
+                    <dt>{LOAN_REVIEW.paid}</dt>
+                    <dd>{l.charge ? formatDate(l.charge.date) : LOAN_REVIEW.otherWay}</dd>
+                    <dt>{LOAN_REVIEW.amount}</dt>
                     <dd>{props.names.money(l.amount)}</dd>
                     <Show when={l.charge}>
                       {(c) => (
                         <>
-                          <dt>Text</dt>
+                          <dt>{LOAN_REVIEW.text}</dt>
                           <dd>{chargeText(c().text)}</dd>
                           <Show when={props.names.account(c().account_id)}>
                             {(name) => (
                               <>
-                                <dt>Account</dt>
+                                <dt>{LOAN_REVIEW.account}</dt>
                                 <dd>{name()}</dd>
                               </>
                             )}
@@ -119,15 +121,15 @@ export function LoanPaidSheet(props: Props) {
                       )}
                     </Show>
                     <Show when={l.source === 'bill'}>
-                      <dt>Linked</dt>
-                      <dd>On the loan's bill</dd>
+                      <dt>{LOAN_REVIEW.linkedHeading}</dt>
+                      <dd>{LOAN_REVIEW.onBill}</dd>
                     </Show>
                   </dl>
                   <div class={styles.actions}>
                     <Show when={openHref(l)}>
                       {(href) => (
                         <a class={styles.secondary} href={href()} data-test-id="loan-paid-open">
-                          Open transaction
+                          {LOAN_REVIEW.openTransaction}
                         </a>
                       )}
                     </Show>
@@ -146,7 +148,7 @@ export function LoanPaidSheet(props: Props) {
                   props.onTakeBack(toTakeBack(), e.currentTarget)
                 }}
               >
-                Take back
+                {LOAN_REVIEW.takeBack}
               </button>
             </div>
           </Show>

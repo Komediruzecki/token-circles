@@ -16,7 +16,7 @@ import {
   formatsFor,
   monthLong,
   monthShort,
-  span,
+  movedBy,
   timelineDescription,
   timelineSentence,
 } from '../loanCopy'
@@ -99,7 +99,7 @@ describe('compareSentence', () => {
     expect(sentence).toBe(
       `You pay ${f.wholeMoney(pinned.totalExtra - b.totalExtra)} less in extra payments and ` +
         `${f.wholeMoney(b.totalInterest - pinned.totalInterest)} more interest. ` +
-        `Done in October 2034, ${span(months)} later.`
+        `Done in October 2034, ${months} months later.`
     )
     expect(plan.payoffMonth).toBe(120)
   })
@@ -218,12 +218,12 @@ describe('differenceLine', () => {
 
 describe('words', () => {
   it('names a span the way a person says it', () => {
-    expect(span(1)).toBe('a month')
-    expect(span(14)).toBe('14 months')
-    expect(span(-3)).toBe('3 months')
-    expect(span(12)).toBe('a year')
-    expect(span(24)).toBe('2 years')
-    expect(span(60)).toBe('5 years')
+    expect(movedBy(1)).toBe('a month sooner')
+    expect(movedBy(14)).toBe('14 months sooner')
+    expect(movedBy(-3)).toBe('3 months later')
+    expect(movedBy(12)).toBe('a year sooner')
+    expect(movedBy(-24)).toBe('2 years later')
+    expect(movedBy(60)).toBe('5 years sooner')
   })
 
   it('names a month from its date, or by its number without one', () => {

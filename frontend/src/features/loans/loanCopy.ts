@@ -1,14 +1,16 @@
 /**
- * The words of the Loans page's comparison: template names, preset labels, and the sentence that
- * says what a what-if changes. The numbers come from shared/loanScenarios.ts; this file only
- * words them, so the sentence is tested against the same facts the page shows.
+ * What the Loans page's comparison says: template names, preset labels, and the sentence that says
+ * what a what-if changes. The numbers come from shared/loanScenarios.ts and the words from
+ * loanCopy.messages.ts; this file picks between them, so the sentence is tested against the same
+ * facts the page shows.
  *
  * Copy follows the product-voice rules (plan 05): no em dashes, none of the banned words, and
  * nothing the page does not do. Money is in the app's currency; totals in a sentence are whole
  * units, installments keep their cents because they are what gets paid.
  */
 import { formatDate, monthName } from '../../../../shared/dateFormat'
-import { formatMoney } from '../../../../shared/i18n/format'
+import { formatMoney, formatNumber, formatPercent } from '../../../../shared/i18n/format'
+import { LOAN_COPY } from './loanCopy.messages'
 import type { ScenarioFacts, TemplateId, WhatIfChoice } from '../../../../shared/loanScenarios'
 import type { ScenarioMode } from './loanRoute'
 import type { LoanTimeline } from './loanTimeline'
@@ -33,57 +35,59 @@ export function formatsFor(currency: string): Formats {
 /** "October 2034" for a YYYY-MM-DD date; "month 106" for a loan whose dates cannot be read. */
 export function monthLong(date: string | null | undefined, month: number): string {
   const m = date ? /^\d{4}-\d{2}/.exec(date) : null
-  return m ? formatDate(m[0], 'monthLong') : `month ${month}`
+  return m ? formatDate(m[0], 'monthLong') : LOAN_COPY.monthNumber({ n: month })
 }
 
 /** "Oct 2034", or "Month 106" without dates: for a table cell. */
 export function monthShort(date: string | null | undefined, month: number): string {
   const m = date ? /^\d{4}-\d{2}/.exec(date) : null
-  return m ? formatDate(m[0], 'month') : `Month ${month}`
+  return m ? formatDate(m[0], 'month') : LOAN_COPY.monthNumberAlone({ n: month })
 }
 
 /** "January", for a month of the year from 1 to 12. */
 export function monthOfYearName(month: number): string {
-  return monthName(month, 'long') || `month ${month}`
+  return monthName(month, 'long') || LOAN_COPY.monthNumber({ n: month })
 }
 
 // ── Names ────────────────────────────────────────────────────────────────────
 
-export const TEMPLATE_NAMES: Record<TemplateId, string> = {
-  'more-each-month': 'A bit more each month',
-  'round-up': 'Round the installment up',
-  'one-payment': 'One-off payment',
-  'yearly-bonus': 'Yearly bonus',
-  'extra-installment': 'One extra installment a year',
-  'done-by': 'Done by a date',
-  'rate-change': 'Rate change',
-}
+export const templateName = (template: TemplateId): string => LOAN_COPY.template(template)
 
-export const MODE_NAMES: Record<ScenarioMode, string> = {
-  shorten: 'Finish sooner',
-  lower: 'Pay less each month',
-  both: 'Compare both modes',
-}
+export const modeName = (mode: ScenarioMode): string => LOAN_COPY.mode(mode)
 
-/** A span of months the way a person says it: "a month", "14 months", "a year", "2 years". */
-export function span(months: number): string {
+/**
+ * A span of months in the unit a person says it in: "a month", "14 months", "a year", "2 years".
+ * Each sentence with a span in it has one form in months and one in years.
+ */
+function inSpan(
+  months: number,
+  said: { months: (n: number) => string; years: (n: number) => string }
+): string {
   const n = Math.abs(months)
-  if (n > 0 && n % 12 === 0) return n === 12 ? 'a year' : `${n / 12} years`
-  return n === 1 ? 'a month' : `${n} months`
+  return n > 0 && n % 12 === 0 ? said.years(n / 12) : said.months(n)
+}
+
+/** "14 months sooner", "a year later": how far a loan's end moves. */
+export function movedBy(months: number): string {
+  return months >= 0
+    ? inSpan(months, { months: LOAN_COPY.soonerMonths, years: LOAN_COPY.soonerYears })
+    : inSpan(months, { months: LOAN_COPY.laterMonths, years: LOAN_COPY.laterYears })
 }
 
 /** When a one-off payment is made, from now: the value of `inMonths`. */
 export function inMonthsLabel(inMonths: number): string {
-  return inMonths === 1 ? 'with the next payment' : `in ${span(inMonths)}`
+  if (inMonths === 1) return LOAN_COPY.nextPayment
+  return inSpan(inMonths, { months: LOAN_COPY.inMonths, years: LOAN_COPY.inYears })
 }
 
 export function pointsLabel(points: number): string {
   const n = Math.abs(points)
-  return `${n} ${n === 1 ? 'point' : 'points'} ${points > 0 ? 'higher' : 'lower'}`
+  const said = { n: formatNumber(n) }
+  return points > 0 ? LOAN_COPY.pointsHigher(n, said) : LOAN_COPY.pointsLower(n, said)
 }
 
 export function yearsEarlierLabel(years: number): string {
-  return `${span(years * 12)} sooner`
+  return movedBy(years * 12)
 }
 
 /**
@@ -93,21 +97,39 @@ export function yearsEarlierLabel(years: number): string {
 export function choiceTitle(choice: WhatIfChoice, f: Formats, installment: number | null): string {
   switch (choice.template) {
     case 'more-each-month':
-      return `${f.wholeMoney(choice.amount)} more each month`
+      return LOAN_COPY.moreEachMonth({ amount: f.wholeMoney(choice.amount) })
     case 'round-up':
       return installment === null
-        ? `${f.wholeMoney(choice.target)} a month`
-        : `${f.wholeMoney(choice.target)} a month instead of ${f.money(installment)}`
-    case 'one-payment':
-      return `${f.wholeMoney(choice.amount)} ${inMonthsLabel(choice.inMonths)}`
+        ? LOAN_COPY.roundUp({ amount: f.wholeMoney(choice.target) })
+        : LOAN_COPY.roundUpFrom({
+            amount: f.wholeMoney(choice.target),
+            installment: f.money(installment),
+          })
+    case 'one-payment': {
+      const amount = f.wholeMoney(choice.amount)
+      if (choice.inMonths === 1) return LOAN_COPY.onceNext({ amount })
+      return inSpan(choice.inMonths, {
+        months: (n) => LOAN_COPY.onceInMonths(n, { amount }),
+        years: (n) => LOAN_COPY.onceInYears(n, { amount }),
+      })
+    }
     case 'yearly-bonus':
-      return `${f.wholeMoney(choice.amount)} every ${monthOfYearName(choice.monthOfYear)}`
+      return LOAN_COPY.bonus({
+        amount: f.wholeMoney(choice.amount),
+        month: monthOfYearName(choice.monthOfYear),
+      })
     case 'extra-installment':
-      return `One more installment every ${monthOfYearName(choice.monthOfYear)}`
+      return LOAN_COPY.extraInstallment({ month: monthOfYearName(choice.monthOfYear) })
     case 'done-by':
-      return `Done ${yearsEarlierLabel(choice.yearsEarlier)}`
-    case 'rate-change':
-      return `Rate ${pointsLabel(choice.points)}`
+      return inSpan(choice.yearsEarlier * 12, {
+        months: LOAN_COPY.doneMonths,
+        years: LOAN_COPY.doneYears,
+      })
+    case 'rate-change': {
+      const n = Math.abs(choice.points)
+      const said = { n: formatNumber(n) }
+      return choice.points > 0 ? LOAN_COPY.rateHigher(n, said) : LOAN_COPY.rateLower(n, said)
+    }
   }
 }
 
@@ -184,7 +206,10 @@ export function roundUpAddsNothing(
   if (choice.template !== 'round-up' || installment === null || choice.target > installment) {
     return null
   }
-  return `${f.wholeMoney(choice.target)} a month does not go over the ${f.money(installment)} installment, so nothing extra goes to the loan.`
+  return LOAN_COPY.roundUpAddsNothing({
+    target: f.wholeMoney(choice.target),
+    installment: f.money(installment),
+  })
 }
 
 /**
@@ -196,27 +221,26 @@ export function compareSentence(input: ComparisonInput, f: Formats): string {
   if (b.neverPaysOffFrom !== null) {
     const when = monthLong(input.never?.date, b.neverPaysOffFrom)
     const rate = input.never?.rate
-    const lead =
-      rate !== null && rate !== undefined ? `At ${formatRate(rate)} from ${when}` : `From ${when}`
-    return `${lead} the installment no longer covers the interest, so this loan would never be repaid.`
+    return rate !== null && rate !== undefined
+      ? LOAN_COPY.neverAtRate({ rate: formatRate(rate), when })
+      : LOAN_COPY.neverFrom({ when })
   }
   if (a.neverPaysOffFrom !== null) {
-    const as = input.aIsPlan ? 'As planned' : 'As pinned'
-    return `${as} this loan is never repaid. With this change it is, in ${monthLong(b.payoffDate, b.payoffMonth ?? 0)}.`
+    return LOAN_COPY.rescued(input.aIsPlan ? 'planned' : 'pinned', {
+      when: monthLong(b.payoffDate, b.payoffMonth ?? 0),
+    })
   }
   const months = (a.payoffMonth ?? 0) - (b.payoffMonth ?? 0)
   const interest = a.totalInterest - b.totalInterest
   const extra = b.totalExtra - a.totalExtra
   const shift = installmentShift(a, b, from)
   if (changesNothing({ interest, extra, months }) && !shift) {
-    return 'This changes nothing: the loan is repaid before it would make a difference.'
+    return LOAN_COPY.changesNothing
   }
 
   const parts = [costLine(extra, interest, f)]
   if (months !== 0) {
-    parts.push(
-      `Done in ${monthLong(b.payoffDate, b.payoffMonth ?? 0)}, ${span(months)} ${months > 0 ? 'sooner' : 'later'}.`
-    )
+    parts.push(doneLine(monthLong(b.payoffDate, b.payoffMonth ?? 0), months))
   } else if (shift) {
     parts.push(installmentLine(shift, f))
   }
@@ -224,28 +248,43 @@ export function compareSentence(input: ComparisonInput, f: Formats): string {
 }
 
 function formatRate(rate: number): string {
-  return `${Math.round(rate * 1000) / 1000}%`
+  return formatPercent(rate, { maximumFractionDigits: 3 })
+}
+
+/** When the loan ends now, and how many months sooner (or, below zero, later) that is. */
+function doneLine(when: string, months: number): string {
+  return months > 0
+    ? inSpan(months, {
+        months: (n) => LOAN_COPY.doneInMonthsSooner(n, { when }),
+        years: (n) => LOAN_COPY.doneInYearsSooner(n, { when }),
+      })
+    : inSpan(months, {
+        months: (n) => LOAN_COPY.doneInMonthsLater(n, { when }),
+        years: (n) => LOAN_COPY.doneInYearsLater(n, { when }),
+      })
 }
 
 function costLine(extra: number, interest: number, f: Formats): string {
-  const moreOrLess = interest >= 0 ? 'less' : 'more'
-  const interestPart =
-    Math.round(Math.abs(interest)) === 0
-      ? 'about the same interest'
-      : `${f.wholeMoney(Math.abs(interest))} ${moreOrLess} interest`
-  if (extra > 0.005) return `You pay ${f.wholeMoney(extra)} extra and ${interestPart}.`
+  const less = interest >= 0 ? 'less' : 'more'
+  const saved = Math.round(Math.abs(interest)) === 0 ? 'same' : less
+  const said = { interest: f.wholeMoney(Math.abs(interest)) }
+  if (extra > 0.005) return LOAN_COPY.paysExtra(saved, { ...said, extra: f.wholeMoney(extra) })
   if (extra < -0.005) {
-    return `You pay ${f.wholeMoney(-extra)} less in extra payments and ${interestPart}.`
+    return LOAN_COPY.paysLessExtra(saved, { ...said, extra: f.wholeMoney(-extra) })
   }
-  return `You pay ${interestPart}.`
+  return LOAN_COPY.pays(saved, said)
 }
 
 function installmentLine(shift: InstallmentShift, f: Formats): string {
+  const when = monthLong(shift.date, shift.month)
   if (!shift.keepsMoving) {
-    return `From ${monthLong(shift.date, shift.month)} the installment is ${f.money(shift.b)} instead of ${f.money(shift.a)}.`
+    return LOAN_COPY.installmentIs({ when, now: f.money(shift.b), before: f.money(shift.a) })
   }
-  const direction = shift.last.installment < shift.a ? 'falls' : 'rises'
-  return `From ${monthLong(shift.date, shift.month)} the installment ${direction} with each extra payment, to ${f.money(shift.last.installment)} by ${monthLong(shift.last.date, shift.last.month)}.`
+  return LOAN_COPY.installmentMoves(shift.last.installment < shift.a ? 'falls' : 'rises', {
+    when,
+    last: f.money(shift.last.installment),
+    lastWhen: monthLong(shift.last.date, shift.last.month),
+  })
 }
 
 /**
@@ -260,23 +299,30 @@ export function bothModesSentence(
   f: Formats
 ): string {
   if (sooner.neverPaysOffFrom !== null || lower.neverPaysOffFrom !== null) {
-    return 'With this change the loan would never be repaid, in either mode.'
+    return LOAN_COPY.neitherRepaid
   }
   const extraInterest = lower.totalInterest - sooner.totalInterest
   const months = (plan.payoffMonth ?? 0) - (sooner.payoffMonth ?? 0)
   const shift = installmentShift(plan, lower, from)
   if (months === 0 && !shift) {
-    return 'Neither mode changes anything: the loan is repaid before the extra payments would.'
+    return LOAN_COPY.neitherChanges
   }
+  const when = monthLong(sooner.payoffDate, sooner.payoffMonth ?? 0)
   const first =
     Math.round(extraInterest) > 0
-      ? `Finishing sooner saves ${f.wholeMoney(extraInterest)} more interest and ends in ${monthLong(sooner.payoffDate, sooner.payoffMonth ?? 0)}.`
-      : `Finishing sooner ends in ${monthLong(sooner.payoffDate, sooner.payoffMonth ?? 0)}, for about the same interest.`
+      ? LOAN_COPY.soonerSaves({ interest: f.wholeMoney(extraInterest), when })
+      : LOAN_COPY.soonerSame({ when })
   if (!shift) return first
   const freed = shift.a - (shift.keepsMoving ? shift.last.installment : shift.b)
   const second = shift.keepsMoving
-    ? `Paying less each month frees a little more with each extra payment, ${f.money(freed)} a month by ${monthLong(shift.last.date, shift.last.month)}.`
-    : `Paying less each month frees ${f.money(freed)} a month from ${monthLong(shift.date, shift.month)}.`
+    ? LOAN_COPY.lowerFreesMore({
+        amount: f.money(freed),
+        when: monthLong(shift.last.date, shift.last.month),
+      })
+    : LOAN_COPY.lowerFrees({
+        amount: f.money(freed),
+        when: monthLong(shift.date, shift.month),
+      })
   return `${first} ${second}`
 }
 
@@ -290,21 +336,27 @@ export function differenceLine(
   from: number,
   f: Formats
 ): string {
-  if (b.neverPaysOffFrom !== null) return 'Never repaid'
-  if (a.neverPaysOffFrom !== null) return `Repaid by ${monthLong(b.payoffDate, b.payoffMonth ?? 0)}`
+  if (b.neverPaysOffFrom !== null) return LOAN_COPY.neverRepaid
+  if (a.neverPaysOffFrom !== null) {
+    return LOAN_COPY.repaidBy({ when: monthLong(b.payoffDate, b.payoffMonth ?? 0) })
+  }
   const months = (a.payoffMonth ?? 0) - (b.payoffMonth ?? 0)
   const interest = a.totalInterest - b.totalInterest
   const shift = installmentShift(a, b, from)
   const parts: string[] = []
-  if (months !== 0) parts.push(`${span(months)} ${months > 0 ? 'sooner' : 'later'}`)
+  if (months !== 0) parts.push(movedBy(months))
   else if (shift) {
     const installment = shift.keepsMoving ? shift.last.installment : shift.b
-    parts.push(`${f.money(installment)} a month`)
+    parts.push(LOAN_COPY.aMonth({ amount: f.money(installment) }))
   }
   if (Math.round(Math.abs(interest)) > 0) {
-    parts.push(`${f.wholeMoney(Math.abs(interest))} ${interest > 0 ? 'less' : 'more'} interest`)
+    parts.push(
+      LOAN_COPY.interest(interest > 0 ? 'less' : 'more', {
+        amount: f.wholeMoney(Math.abs(interest)),
+      })
+    )
   }
-  return parts.length > 0 ? parts.join(' · ') : 'No change'
+  return parts.length > 0 ? parts.join(' · ') : LOAN_COPY.noChange
 }
 
 // ── The chart under a card ───────────────────────────────────────────────────
@@ -320,25 +372,27 @@ function extraMade(t: LoanTimeline): number {
  */
 export function timelineSentence(t: LoanTimeline, f: Formats): string {
   const count = t.rows.length
-  if (count === 0) return 'This loan has no payments to show.'
+  if (count === 0) return LOAN_COPY.noPayments
   if (t.neverPaysOffFrom !== null) {
-    return `From payment ${t.neverPaysOffFrom} the installment no longer covers the interest, so this loan is never repaid. The chart stops there.`
+    return LOAN_COPY.chartStops({ n: t.neverPaysOffFrom })
   }
-  if (!t.dated) {
-    return `${count === 1 ? '1 payment' : `${count} payments`} as planned. The start date cannot be read, so the chart counts payments instead of months.`
-  }
+  if (!t.dated) return LOAN_COPY.undated(count)
   const last = monthLong(t.payoffDate, t.payoffMonth ?? count)
-  const extra = extraMade(t)
-  const plus = extra > 0 ? `, and ${f.wholeMoney(extra)} paid extra` : ''
+  const paidExtra = extraMade(t)
+  const extra = paidExtra > 0 ? f.wholeMoney(paidExtra) : null
   if (t.paidOff) {
-    return `${count === 1 ? 'The one payment is' : `All ${count} payments`} made${plus}. Paid off in ${last}.`
+    return extra === null
+      ? LOAN_COPY.paidOff(count, { last })
+      : LOAN_COPY.paidOffWithExtra(count, { last, extra })
   }
   if (t.made === 0) {
     return count === 1
-      ? `The one payment is due in ${last}.`
-      : `The first payment is due in ${monthLong(t.rows[0].date, 1)} and the last in ${last}.`
+      ? LOAN_COPY.oneDue({ last })
+      : LOAN_COPY.noneMade({ first: monthLong(t.rows[0].date, 1), last })
   }
-  return `${t.made} of ${count} payments made${plus}. The last is due in ${last}.`
+  return extra === null
+    ? LOAN_COPY.someMade(count, { made: t.made, last })
+    : LOAN_COPY.someMadeWithExtra(count, { made: t.made, last, extra })
 }
 
 /**
@@ -347,27 +401,33 @@ export function timelineSentence(t: LoanTimeline, f: Formats): string {
  */
 export function timelineDescription(t: LoanTimeline, f: Formats): string {
   const count = t.rows.length
-  if (count === 0) return 'No payments to show.'
+  if (count === 0) return LOAN_COPY.nothingToShow
   const parts: string[] = []
   if (t.neverPaysOffFrom !== null) {
-    parts.push(
-      `The balance starts at ${f.money(t.principal)} and is never repaid at this rate: the line stops before payment ${t.neverPaysOffFrom}.`
-    )
+    parts.push(LOAN_COPY.balanceNever({ amount: f.money(t.principal), n: t.neverPaysOffFrom }))
   } else {
     parts.push(
-      `The balance falls from ${f.money(t.principal)} to nothing with payment ${count}, in ${monthLong(t.payoffDate, count)}.`
+      LOAN_COPY.balanceFalls({
+        amount: f.money(t.principal),
+        n: count,
+        when: monthLong(t.payoffDate, count),
+      })
     )
   }
   if (t.dated && !t.paidOff) {
     parts.push(
       t.made === 0
-        ? `Today no payment is made yet, and ${f.money(t.owed)} is owed.`
-        : `Today, after payment ${t.made}, ${f.money(t.owed)} is owed.`
+        ? LOAN_COPY.todayNoneMade({ owed: f.money(t.owed) })
+        : LOAN_COPY.todayAfter({ n: t.made, owed: f.money(t.owed) })
     )
   }
   for (const e of t.extras) {
     parts.push(
-      `${e.made ? 'An extra payment' : 'A planned extra payment'} of ${f.money(e.amount)} with payment ${e.month}, in ${monthLong(e.date, e.month)}.`
+      LOAN_COPY.extraPayment(e.made ? 'made' : 'planned', {
+        amount: f.money(e.amount),
+        n: e.month,
+        when: monthLong(e.date, e.month),
+      })
     )
   }
   return parts.join(' ')

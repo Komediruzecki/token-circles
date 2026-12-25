@@ -18,15 +18,16 @@ import { createEffect, createMemo, createResource, createSignal, For, on, Show }
 import { formatDate } from '../../../../shared/dateFormat'
 import { answered } from '../../core/answered'
 import { apiGet, listRows } from '../../core/api'
+import { WORDS } from '../../core/words.messages'
 import { keyedRows } from './keyedRows'
 import { bringIntoView, foldsAround, landing, nextRowButton } from './landing'
 import { linkRun, markNotThisLoan, takeBackRun, undoNotThisLoan } from './loanHistoryApi'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import { LoanPickPayment } from './LoanPickPayment'
 import {
   addToPlanRole,
   byYear,
   chargeText,
-  foundLine,
   hasPaidCell,
   hasWork,
   linkedCount,
@@ -45,6 +46,7 @@ import {
   showsText,
   transactionsOf,
 } from './loanReview'
+import { LOAN_REVIEW } from './loanReview.messages'
 import styles from './LoanReview.module.css'
 import { showPayments } from './loanRoute'
 import type { Accessor, JSX } from 'solid-js'
@@ -165,7 +167,9 @@ function PaymentRow(props: {
       <Show when={props.action}>
         {(action) => (
           <span class={styles.paymentWide}>
-            <span class={styles.foldSub}>Due {formatDate(props.link.due_date)}</span>
+            <span class={styles.foldSub}>
+              {LOAN_PAYMENT.due({ day: formatDate(props.link.due_date) })}
+            </span>
             <button
               type="button"
               class={styles.quiet}
@@ -366,8 +370,6 @@ export default function LoanReview(props: Props) {
   }
 
   const act = (options: ActOptions) => props.actions.act(options)
-  const linked = (n: number) => (n === 1 ? 'Linked 1 payment.' : `Linked ${String(n)} payments.`)
-  const unlinked = (n: number) => (n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`)
 
   const answer = (q: MatchQuestion, index: number) => {
     // The toast outlives this page: what it opens or undoes is of the loan of the press.
@@ -377,16 +379,16 @@ export default function LoanReview(props: Props) {
     void act({
       hide: [`q:${q.key}`],
       settle: afterQuestion(index),
-      failure: "Couldn't link the payments. Try again.",
+      failure: LOAN_REVIEW.notLinkedMany,
       write: async () => {
         const { run_id: run } = await linkRun(loan, linksOf(q.links))
         const first = q.links[0]
         if (role && first) {
           return {
-            message: linked(n),
+            message: LOAN_REVIEW.linked(n),
             run,
             action: {
-              label: 'Add to the plan',
+              label: LOAN_REVIEW.addToPlan,
               onClick: () => {
                 const { date, amount } = first.charge
                 props.onAddToPlan(loan.id, { role, date, amount })
@@ -395,10 +397,10 @@ export default function LoanReview(props: Props) {
           }
         }
         return {
-          message: linked(n),
+          message: LOAN_REVIEW.linked(n),
           run,
           undo: () => takeBackRun(loan, run),
-          undone: unlinked(n),
+          undone: LOAN_REVIEW.unlinked(n),
         }
       },
     })
@@ -418,17 +420,13 @@ export default function LoanReview(props: Props) {
     void act({
       hide,
       settle,
-      failure: "Couldn't leave them out. Try again.",
+      failure: LOAN_REVIEW.notLeftOut,
       write: async () => {
         await markNotThisLoan(loan, ids)
         return {
-          message:
-            ids.length === 1
-              ? 'Left out: not this loan.'
-              : `Left out ${String(ids.length)} payments: not this loan.`,
+          message: LOAN_REVIEW.leftOut(ids.length),
           undo: () => undoNotThisLoan(loan, ids),
-          undone:
-            ids.length === 1 ? 'Back in the review.' : `${String(ids.length)} back in the review.`,
+          undone: LOAN_REVIEW.backInReview(ids.length),
           durationMs,
         }
       },
@@ -446,8 +444,9 @@ export default function LoanReview(props: Props) {
     void act({
       hide: ['found'],
       settle: afterCard(),
-      failure: "Couldn't link the payments. Try again.",
-      write: () => props.actions.link(linksOf(links), linked(transactionsOf(links).length)),
+      failure: LOAN_REVIEW.notLinkedMany,
+      write: () =>
+        props.actions.link(linksOf(links), LOAN_REVIEW.linked(transactionsOf(links).length)),
     })
   }
 
@@ -462,13 +461,13 @@ export default function LoanReview(props: Props) {
     void act({
       hide,
       settle,
-      failure: "Couldn't mark it as paid another way. Try again.",
+      failure: LOAN_REVIEW.notMarked,
       write: () =>
         props.actions.link(
           outsideLinks(p, dates),
           dates.length === 1
-            ? `${formatDate(dates[0]!, 'month')} paid another way.`
-            : `${String(dates.length)} months paid another way.`
+            ? LOAN_REVIEW.monthAnotherWay({ month: formatDate(dates[0]!, 'month') })
+            : LOAN_REVIEW.monthsAnotherWay(dates.length)
         ),
     })
   }
@@ -478,7 +477,7 @@ export default function LoanReview(props: Props) {
     void act({
       hide: [`d:${dueDate}`],
       settle,
-      failure: "Couldn't link the payment. Try again.",
+      failure: LOAN_REVIEW.notLinked,
       write: () =>
         props.actions.link(
           [
@@ -490,7 +489,7 @@ export default function LoanReview(props: Props) {
               found_by: 'person',
             },
           ],
-          `Linked to ${formatDate(dueDate, 'month')}.`
+          LOAN_REVIEW.linkedTo({ month: formatDate(dueDate, 'month') })
         ),
     })
   }
@@ -504,7 +503,7 @@ export default function LoanReview(props: Props) {
       fallback={
         <Show when={props.history.failed()}>
           <p class={styles.failed} role="alert" data-test-id="loan-review-failed">
-            The loan's payments didn't load.{' '}
+            {LOAN_REVIEW.notLoaded}{' '}
             <button
               type="button"
               class={styles.quiet}
@@ -512,7 +511,7 @@ export default function LoanReview(props: Props) {
                 props.history.reload()
               }}
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
           </p>
         </Show>
@@ -529,7 +528,7 @@ export default function LoanReview(props: Props) {
             >
               <div class={styles.head}>
                 <h2 id="loan-review-head" ref={head} class={styles.headTitle} tabIndex={-1}>
-                  Payments so far
+                  {LOAN_REVIEW.heading}
                 </h2>
                 <span class={styles.headCount} data-test-id="loan-review-count">
                   {linkedLine(p())}
@@ -564,7 +563,9 @@ export default function LoanReview(props: Props) {
                               class={styles.chevron}
                               aria-expanded={isOpen()}
                               aria-controls={`${id}-payments`}
-                              aria-label={`The payments of ${questionTitle(q(), names())}`}
+                              aria-label={LOAN_REVIEW.paymentsOf({
+                                question: questionTitle(q(), names()),
+                              })}
                               data-test-id="loan-review-question-open"
                               onClick={() => setOpenQuestion((at) => (at === key ? null : key))}
                             >
@@ -604,7 +605,7 @@ export default function LoanReview(props: Props) {
                                 notThis(transactionsOf(q().links), [`q:${key}`], afterQuestion(i()))
                               }}
                             >
-                              Not this loan
+                              {LOAN_REVIEW.notThisLoan}
                             </button>
                           </div>
                           <Show when={isOpen()}>
@@ -612,7 +613,7 @@ export default function LoanReview(props: Props) {
                               <ByYear
                                 items={q().links}
                                 dateOf={(l) => l.due_date}
-                                label={(_, items) => `${String(items.length)} payments`}
+                                label={(_, items) => LOAN_REVIEW.payments(items.length)}
                                 testId="loan-review-question-year"
                               >
                                 {(items) => <Payments items={items} names={names()} />}
@@ -632,7 +633,7 @@ export default function LoanReview(props: Props) {
                   data-test-id="loan-review-more"
                   onClick={showAll}
                 >
-                  {`Show ${String(questions().length - drawn().length)} more`}
+                  {LOAN_REVIEW.showMore(questions().length - drawn().length)}
                 </button>
               </Show>
 
@@ -645,14 +646,20 @@ export default function LoanReview(props: Props) {
                       tabIndex={-1}
                       data-test-id="loan-review-found-line"
                     >
-                      {foundLine(found().length, more())}
+                      {more()
+                        ? LOAN_REVIEW.matchingMore(found().length)
+                        : LOAN_REVIEW.matching(found().length)}
                     </h3>
                     <button
                       type="button"
                       class={styles.chevron}
                       data-fold
                       aria-expanded={foundOpen()}
-                      aria-label={`The ${foundLine(found().length, more())}`}
+                      aria-label={
+                        more()
+                          ? LOAN_REVIEW.theMatchingMore(found().length)
+                          : LOAN_REVIEW.theMatching(found().length)
+                      }
                       data-test-id="loan-review-found-open"
                       onClick={() => setFoundOpen((o) => !o)}
                     >
@@ -674,7 +681,7 @@ export default function LoanReview(props: Props) {
                     <ByYear
                       items={found()}
                       dateOf={(l) => l.due_date}
-                      label={(_, items) => `${String(items.length)} payments`}
+                      label={(_, items) => LOAN_REVIEW.payments(items.length)}
                       testId="loan-review-found-year"
                     >
                       {(items) => (
@@ -682,7 +689,7 @@ export default function LoanReview(props: Props) {
                           items={items}
                           names={names()}
                           action={(link) => ({
-                            label: 'Not this loan',
+                            label: LOAN_REVIEW.notThisLoan,
                             onClick: (button) => {
                               notThis(
                                 [link.transaction_id],
@@ -727,10 +734,8 @@ export default function LoanReview(props: Props) {
                     onClick={() => setMissingOpen((o) => !o)}
                   >
                     <span>
-                      No payment found{' '}
-                      <span class={styles.foldSub}>
-                        {missingCount() === 1 ? '1 month' : `${String(missingCount())} months`}
-                      </span>
+                      {LOAN_REVIEW.noneFound}{' '}
+                      <span class={styles.foldSub}>{LOAN_REVIEW.months(missingCount())}</span>
                     </span>
                     <Chevron open={missingOpen()} />
                   </button>
@@ -739,8 +744,13 @@ export default function LoanReview(props: Props) {
                       <div class={styles.month} data-row data-test-id="loan-review-before">
                         <span class={styles.monthName}>
                           {missing().before.length === 1
-                            ? `${formatDate(missing().before[0]!, 'month')}, before your first transaction`
-                            : `${formatDate(missing().before[0]!, 'month')} to ${formatDate(missing().before[missing().before.length - 1]!, 'month')}, before your first transaction`}
+                            ? LOAN_REVIEW.beforeFirst({
+                                month: formatDate(missing().before[0]!, 'month'),
+                              })
+                            : LOAN_REVIEW.beforeFirstMonths({
+                                from: formatDate(missing().before[0]!, 'month'),
+                                to: formatDate(missing().before.at(-1)!, 'month'),
+                              })}
                         </span>
                         <button
                           type="button"
@@ -751,16 +761,14 @@ export default function LoanReview(props: Props) {
                             paidAnotherWay(missing().before, ['before'], afterRow(e.currentTarget))
                           }}
                         >
-                          Paid another way
+                          {LOAN_REVIEW.anotherWay}
                         </button>
                       </div>
                     </Show>
                     <ByYear
                       items={missing().open}
                       dateOf={(d) => d}
-                      label={(_, items) =>
-                        items.length === 1 ? '1 month' : `${String(items.length)} months`
-                      }
+                      label={(_, items) => LOAN_REVIEW.months(items.length)}
                       testId="loan-review-missing-year"
                     >
                       {(dates) => (
@@ -787,7 +795,7 @@ export default function LoanReview(props: Props) {
                                       )
                                     }}
                                   >
-                                    Paid another way
+                                    {LOAN_REVIEW.anotherWay}
                                   </button>
                                   <button
                                     type="button"
@@ -800,7 +808,7 @@ export default function LoanReview(props: Props) {
                                       setPicking({ date, settle: afterRow(e.currentTarget) })
                                     }}
                                   >
-                                    Pick a payment
+                                    {LOAN_REVIEW.pick}
                                   </button>
                                 </span>
                               </div>
@@ -823,7 +831,8 @@ export default function LoanReview(props: Props) {
                     onClick={() => setRunsOpen((o) => !o)}
                   >
                     <span>
-                      Linked <span class={styles.foldSub}>{linkedCount(runs())}</span>
+                      {LOAN_REVIEW.linkedHeading}{' '}
+                      <span class={styles.foldSub}>{linkedCount(runs())}</span>
                     </span>
                     <Chevron open={runsOpen()} />
                   </button>
@@ -923,7 +932,7 @@ function RunRow(props: {
               props.onShow()
             }}
           >
-            Show
+            {LOAN_REVIEW.show}
           </button>
         </Show>
         <Show when={props.run.addToPlan}>
@@ -936,7 +945,7 @@ function RunRow(props: {
                 props.onAddToPlan(item())
               }}
             >
-              Add to the plan
+              {LOAN_REVIEW.addToPlan}
             </button>
           )}
         </Show>
@@ -949,7 +958,7 @@ function RunRow(props: {
             props.onTakeBack(e.currentTarget)
           }}
         >
-          Take back
+          {LOAN_REVIEW.takeBack}
         </button>
       </span>
     </div>

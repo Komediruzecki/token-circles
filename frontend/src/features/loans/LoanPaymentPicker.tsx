@@ -19,29 +19,25 @@ import { Portal } from 'solid-js/web'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { hasToastOnChannel } from '../../core/toastStore'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
 import { readHistory, takeBackRun } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import styles from './LoanPayment.module.css'
 import { loansOf, paymentBillNames } from './loanPaymentBinding'
 import {
-  ADD_NEW_LOAN,
-  ANOTHER_LOAN,
   answerChoices,
   bankTakesLine,
-  BIND_FAILED,
   boundToast,
-  LOAN_PAYMENT_ACTION,
   loanHasBillLine,
-  LOANS_FAILED,
   paymentLine,
-  WHAT_WAS_IT,
-  WHICH_LOAN,
 } from './loanPaymentCopy'
 import { chargesSource } from './loanPaymentLater'
 import { reviewCount, reviewLabel } from './loanReview'
+import { LOAN_REVIEW } from './loanReview.messages'
 import { loanReviewHash, showPayments } from './loanRoute'
 import type { ToastAction } from '../../core/toastStore'
 import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
@@ -66,18 +62,18 @@ type View = 'loading' | 'failed' | 'list' | 'what' | 'form'
 /** Undo for `n` payments linked to `loan` itself in run `runId`; `done` once they are back. */
 function undoing(loan: PickedLoan, runId: string, n: number, done?: () => void): ToastAction {
   return {
-    label: 'Undo',
+    label: LOAN_REVIEW.undo,
     onClick: () => {
       void takeBackRun(loan, runId)
         .then(() => {
           done?.()
-          showToast(n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`, 'success', {
+          showToast(LOAN_REVIEW.unlinked(n), 'success', {
             channel: BOUND_CHANNEL,
           })
         })
         .catch((err: unknown) => {
           console.error('Failed to take the loan payment back', loan.id, err)
-          showToast(plainMessage(err, "Couldn't undo that. Try again."), 'error', {
+          showToast(plainMessage(err, LOAN_REVIEW.notUndone), 'error', {
             channel: BOUND_CHANNEL,
           })
         })
@@ -91,7 +87,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   const [billNames, setBillNames] = createSignal<Map<number, string>>(new Map())
   /** The loan or the answer whose press is being written, by its place in its list. */
   const [busy, setBusy] = createSignal<number | null>(null)
-  const [error, setError] = createSignal('')
+  const [error, setError] = createSignal<(() => string) | null>(null)
   /** The loan picked and what its payment has to be asked about. */
   const [asking, setAsking] = createSignal<{ loan: PickedLoan; ask: PaymentQuestion['ask'] }>()
   let title: HTMLHeadingElement | undefined
@@ -119,7 +115,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
 
   // The dialog's other step: the button pressed is gone, so its title takes focus and is read out.
   const step = (to: 'list' | 'what') => {
-    setError('')
+    setError(null)
     setView(to)
     queueMicrotask(() => title?.focus())
   }
@@ -135,7 +131,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
     props.onClose()
     const { show, runId } = result
     const shows: ToastAction | undefined = show && {
-      label: 'Show',
+      label: LOAN_REVIEW.show,
       onClick: () => {
         showPayments(loan.id, show)
       },
@@ -169,7 +165,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   const bind = async (at: number, loan: PickedLoan, answer?: PaymentAnswer) => {
     if (busy() !== null) return
     setBusy(at)
-    setError('')
+    setError(null)
     try {
       const result = await (answer ? props.source.bind(loan, answer) : props.source.bind(loan))
       if ('ask' in result) {
@@ -180,7 +176,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
       }
     } catch (err) {
       console.error('Failed to bind the loan payment', loan.id, err)
-      setError(plainMessage(err, BIND_FAILED))
+      setError(() => () => plainMessage(err, LOAN_PAYMENT.notBound))
     } finally {
       setBusy(null)
     }
@@ -197,7 +193,10 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
     } catch (err) {
       console.error('Added the loan, but failed to bind its payment', loan.id, err)
       showToast(
-        `Added "${loan.name}". ${plainMessage(err, "Couldn't link the payment to it. Try again.")}`,
+        LOAN_PAYMENT.addedNotLinked({
+          loan: loan.name,
+          why: plainMessage(err, LOAN_PAYMENT.notLinkedToNew),
+        }),
         'error'
       )
     }
@@ -247,12 +246,12 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                 id="loan-payment-title"
                 tabIndex={-1}
               >
-                {view() === 'what' ? WHAT_WAS_IT : WHICH_LOAN}
+                {view() === 'what' ? LOAN_PAYMENT.whatWasIt : LOAN_PAYMENT.whichLoan}
               </h3>
               <button
                 type="button"
                 class={pageStyles.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => {
                   props.onClose()
                 }}
@@ -278,15 +277,15 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
               <Switch>
                 <Match when={view() === 'loading'}>
                   <p class={styles.message} aria-busy="true">
-                    Loading your loans.
+                    {LOAN_PAYMENT.loading}
                   </p>
                 </Match>
                 <Match when={view() === 'failed'}>
                   <p class={styles.error} role="alert">
-                    {LOANS_FAILED}
+                    {LOAN_PAYMENT.loansFailed}
                   </p>
                   <button type="button" class={styles.action} onClick={() => void load()}>
-                    Try again
+                    {WORDS.tryAgain}
                   </button>
                 </Match>
                 <Match when={view() === 'list'}>
@@ -315,7 +314,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                               </Show>
                             </span>
                             <Show when={busy() === at()}>
-                              <span class={styles.message}>Linking…</span>
+                              <span class={styles.message}>{LOAN_PAYMENT.linking}</span>
                             </Show>
                           </button>
                         </li>
@@ -329,7 +328,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                         disabled={busy() !== null}
                         onClick={() => setView('form')}
                       >
-                        {ADD_NEW_LOAN}
+                        {LOAN_PAYMENT.addNew}
                       </button>
                     </li>
                   </ul>
@@ -354,7 +353,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                                 </Show>
                               </span>
                               <Show when={busy() === at()}>
-                                <span class={styles.message}>Linking…</span>
+                                <span class={styles.message}>{LOAN_PAYMENT.linking}</span>
                               </Show>
                             </button>
                           </li>
@@ -370,7 +369,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                             step('list')
                           }}
                         >
-                          {ANOTHER_LOAN}
+                          {LOAN_PAYMENT.anotherLoan}
                         </button>
                       </li>
                     </ul>
@@ -379,7 +378,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
               </Switch>
               <Show when={error()}>
                 <p class={styles.error} role="alert" data-test-id="loan-payment-error">
-                  {error()}
+                  {error()!()}
                 </p>
               </Show>
             </div>
@@ -416,8 +415,8 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
             type="button"
             class={props.class ?? styles.action}
             data-test-id={props.testId ?? 'loan-payment-action'}
-            aria-label={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
-            title={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
+            aria-label={props.labelClass ? LOAN_PAYMENT.action : undefined}
+            title={props.labelClass ? LOAN_PAYMENT.action : undefined}
             onClick={(e) => {
               e.stopPropagation()
               setOpen(source())
@@ -426,8 +425,8 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
             <Show when={Boolean(props.labelClass) || !props.class}>
               <LoanIcon size={props.labelClass ? 14 : undefined} />
             </Show>
-            <Show when={props.labelClass} fallback={LOAN_PAYMENT_ACTION}>
-              <span class={props.labelClass}>{LOAN_PAYMENT_ACTION}</span>
+            <Show when={props.labelClass} fallback={LOAN_PAYMENT.action}>
+              <span class={props.labelClass}>{LOAN_PAYMENT.action}</span>
             </Show>
           </button>
           {/* On the body: a drawer or a row it opens from may be transformed, which a fixed
