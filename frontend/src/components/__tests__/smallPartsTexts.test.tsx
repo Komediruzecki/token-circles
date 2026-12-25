@@ -24,17 +24,17 @@ import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { Scene } from '../../__tests__/scenes'
 import type { AutoCategorizeTransaction } from '../AutoCategorizeModal'
 import type { DataScopeInfoProps } from '../DataScopeInfo'
+import type { ReadState } from '../Figure'
 
-/** The mappings the entries are matched with, or null while they are on their way. */
-const held = vi.hoisted(() => ({ mappings: [] as unknown[] | null }))
+/** The mappings the entries are matched with. */
+const held = vi.hoisted(() => ({ mappings: [] as unknown[] }))
 vi.mock('../../core/api', async (importOriginal) => {
   const real = await importOriginal<{ api: object }>()
   return {
     ...real,
     api: {
       ...real.api,
-      getCategoryMappings: () =>
-        held.mappings === null ? new Promise(() => {}) : Promise.resolve(held.mappings),
+      getCategoryMappings: () => Promise.resolve(held.mappings),
     },
   }
 })
@@ -74,7 +74,11 @@ const ENTRIES: readonly AutoCategorizeTransaction[] = [
   { id: 3, description: 'Kiosk', type: 'expense' },
 ]
 const entries =
-  (list: readonly AutoCategorizeTransaction[], act: () => Promise<unknown> = async () => {}) =>
+  (
+    list: readonly AutoCategorizeTransaction[],
+    act: () => Promise<unknown> = async () => {},
+    read: ReadState = 'ready'
+  ) =>
   async () => {
     held.mappings = [{ id: 1, pattern: 'Bakery', category_id: 7, category_name: 'Food' }]
     const { AutoCategorizeModal } = await import('../AutoCategorizeModal')
@@ -83,6 +87,7 @@ const entries =
         isOpen={() => true}
         onClose={() => {}}
         uncategorizedTransactions={() => [...list]}
+        read={() => read}
         categories={() => [{ id: 7, name: 'Food', type: 'expense' }]}
         onApply={() => Promise.reject(new Error('no'))}
       />
@@ -148,6 +153,8 @@ const SCENES: readonly Scene[] = [
   ['one entry without a category, chosen', {}, entries(ENTRIES.slice(0, 1), selectMatches)],
   ['two of three chosen', {}, entries(ENTRIES, selectMatches)],
   ['two of three that did not save', {}, entries(ENTRIES, applies)],
+  ['entries that are being read', {}, entries([], undefined, 'waiting')],
+  ['entries that did not load', {}, entries([], undefined, 'failed')],
   [
     'the tip on what is left out',
     {},
@@ -292,54 +299,33 @@ describe('the gallery of icons, word for word', () => {
 })
 
 describe('entries without a category, word for word', () => {
-  const HEAD = ['Auto Categorize', 'Close modal']
+  const HEAD = ['Auto-categorize', 'Close']
 
   it.each([
-    [
-      'no entry without a category',
-      ['0 uncategorized', '0 selected', 'All transactions are categorized!', 'Cancel', 'Apply 0'],
-    ],
+    ['no entry without a category', ['Every entry has a category', 'Done']],
     [
       'three entries without a category',
       [
-        '3 uncategorized',
-        '0 selected',
-        'Select all 2 matches',
-        ...['Bakery', 'Food', 'Use Food', '+'],
-        ...['Bakery', 'Food', 'Use Food', '+'],
-        ...['Kiosk', 'Pick a category…', 'Food', 'Pick a category first', '+'],
-        'Cancel',
-        'Apply 0',
+        ...['3 entries without a category', 'Use all 2 suggestions'],
+        ...['Bakery', 'Use Food: Bakery', 'Food'],
+        ...['Bakery', 'Use Food: Bakery', 'Food'],
+        ...['Kiosk', 'Category: Kiosk', 'Category', 'Food'],
+        ...['Cancel', 'Apply'],
       ],
     ],
     [
       'one entry without a category, chosen',
       [
-        '1 uncategorized',
-        '1 selected',
-        'Select all 1 match',
-        ...['Bakery', 'Food', 'Remove from selection'],
-        'Cancel',
-        'Apply 1',
+        '1 entry without a category',
+        ...['Bakery', 'Use Food: Bakery', 'Food'],
+        ...['Cancel', 'Apply 1'],
       ],
     ],
+    ['entries that are being read', ['Loading the entries…', 'Cancel', 'Apply']],
+    ['entries that did not load', ["Couldn't load the entries", 'Cancel', 'Try again']],
   ])('%s', async (scene, all) => {
     await play(SCENES, scene)
     expect(words()).toEqual([...HEAD, ...all])
-  })
-
-  it('while the categories are on their way', async () => {
-    const { AutoCategorizeModal } = await import('../AutoCategorizeModal')
-    held.mappings = null
-    await draw(() => (
-      <AutoCategorizeModal
-        isOpen={() => true}
-        onClose={() => {}}
-        uncategorizedTransactions={() => [...ENTRIES]}
-        onApply={() => {}}
-      />
-    ))
-    expect(words()).toContain('Loading category suggestions...')
   })
 
   it('says how many did not save', async () => {
