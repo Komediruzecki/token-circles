@@ -1155,6 +1155,7 @@ describe('in English', () => {
       ['This loan is never repaid as it stands, so it has no total and no effective rate.'],
     ],
     ['a loan with no costs added', ['No extra payments saved on this loan.']],
+    ['a policy and a fee being changed', ['Save changes', 'Cancel']],
     ['a new loan', ['Add a loan', 'Add loan']],
     ['a loan to change, its rate periods not read yet', ["Loading this loan's rate periods."]],
     [

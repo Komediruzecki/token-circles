@@ -32,6 +32,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
 - **Assigning loan rows says to whom, also when the answer breaks on the way.** Who owes whom said "Updated undefined loan rows.", and Transactions "Marked undefined rows as loan rows."
 - **One year is one year on Retirement.** A plan with one year to go said "1 yrs", and its chart was called "Projected net worth over 1 years".
+- **Changing an insurance policy or a fee of a loan says so.** On a loan's Costs the button kept its "Add" while you changed one, and there was no Cancel. It reads "Save changes" now, with Cancel beside it.
 
 ## [6.1.0] — 2026-12-25
 

@@ -4,6 +4,7 @@
  * shared/loanCostSchema.ts) and the toast that says it worked. A change checks only what it
  * changes, as the runtimes do.
  */
+import { createSignal } from 'solid-js'
 import {
   checkFeeCreate,
   checkFeeEdit,
@@ -108,18 +109,21 @@ function costForm<V extends object, S extends { id: number }>(
     failure: () => string
   }
 ): CostForm<V, S> {
-  let editing: S | null = null
+  // A signal: the button says what a press does, and Cancel is there while one is being changed.
+  const [editing, setEditing] = createSignal<S | null>(null)
   const form = createForm<V>({
     initial: options.blank,
     check: (values) => {
-      const body = options.body(values, editing)
-      return fieldErrorsOf(editing ? options.checkEdit(body, editing) : options.checkCreate(body))
+      const saved = editing()
+      const body = options.body(values, saved)
+      return fieldErrorsOf(saved ? options.checkEdit(body, saved) : options.checkCreate(body))
     },
     send: async (values) => {
       const base = `/api/loans/${options.loanId()}/${options.path}`
-      const body = options.body(values, editing)
-      if (editing) {
-        await apiPut(`${base}/${editing.id}`, body)
+      const saved = editing()
+      const body = options.body(values, saved)
+      if (saved) {
+        await apiPut(`${base}/${saved.id}`, body)
         showToast(options.changed(values), 'success')
         return
       }
@@ -127,7 +131,7 @@ function costForm<V extends object, S extends { id: number }>(
       showToast(options.added(values), 'success')
     },
     saved: () => {
-      editing = null
+      setEditing(null)
       form.reset(options.blank)
       options.onSaved()
     },
@@ -135,14 +139,14 @@ function costForm<V extends object, S extends { id: number }>(
   })
   return Object.assign(form, {
     start: () => {
-      editing = null
+      setEditing(null)
       form.reset(options.blank)
     },
     open: (saved: S) => {
-      editing = saved
+      setEditing(() => saved)
       form.reset(options.valuesOf(saved))
     },
-    editing: () => editing,
+    editing,
   })
 }
 
