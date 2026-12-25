@@ -12,9 +12,12 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { answered } from '../../core/answered'
 import { apiGet, listRows } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import { pickWindow } from './loanReview'
+import { LOAN_REVIEW } from './loanReview.messages'
 import styles from './LoanReview.module.css'
 import type { HistoryLoan } from './loanHistoryApi'
 import type { ReviewNames } from './loanReview'
@@ -50,7 +53,7 @@ const textOf = (c: Charge) =>
     .filter((t): t is string => typeof t === 'string' && t.trim() !== '')
     .map((t) => t.trim())
     .filter((t, i, all) => all.indexOf(t) === i)
-    .join(' · ') || 'No description'
+    .join(' · ') || LOAN_REVIEW.noDescription
 
 export function LoanPickPayment(props: Props) {
   useSheetViewport(() => true)
@@ -106,17 +109,17 @@ export function LoanPickPayment(props: Props) {
           <div class={shell.modalHeader}>
             <div class={styles.sheetHead}>
               <h2 id="loan-pick-heading" class={shell.modalTitle}>
-                Payment for {formatDate(props.dueDate, 'month')}
+                {LOAN_PAYMENT.paymentFor({ month: formatDate(props.dueDate, 'month') })}
               </h2>
               <p class={styles.sheetSub} data-test-id="loan-pick-due">
-                Due {formatDate(props.dueDate)}
+                {LOAN_PAYMENT.due({ day: formatDate(props.dueDate) })}
                 <Show when={props.expected > 0}> · {props.names.money(props.expected)}</Show>
               </p>
             </div>
             <button
               type="button"
               class={shell.modalClose}
-              aria-label="Close Pick a payment"
+              aria-label={LOAN_REVIEW.closePick}
               onClick={() => {
                 props.onClose()
               }}
@@ -135,26 +138,28 @@ export function LoanPickPayment(props: Props) {
           <Switch>
             <Match when={charges.loading && !read()}>
               <p class={styles.note} aria-busy="true">
-                Reading the payments near {formatDate(props.dueDate)}…
+                {LOAN_REVIEW.readingNear({ day: formatDate(props.dueDate) })}
               </p>
             </Match>
             <Match when={read() === null && !charges.loading}>
               <p class={styles.failed} role="alert" data-test-id="loan-pick-failed">
-                The payments near {formatDate(props.dueDate)} didn't load.{' '}
+                {LOAN_REVIEW.nearNotLoaded({ day: formatDate(props.dueDate) })}{' '}
                 <button
                   type="button"
                   class={styles.quiet}
                   data-test-id="loan-pick-retry"
                   onClick={() => void refetch()}
                 >
-                  Try again
+                  {WORDS.tryAgain}
                 </button>
               </p>
             </Match>
             <Match when={nearest().length === 0}>
               <p class={styles.note} data-test-id="loan-pick-none">
-                No payment between {formatDate(pickWindow(props.dueDate).from)} and{' '}
-                {formatDate(pickWindow(props.dueDate).to)}.
+                {LOAN_REVIEW.noneBetween({
+                  from: formatDate(pickWindow(props.dueDate).from),
+                  to: formatDate(pickWindow(props.dueDate).to),
+                })}
               </p>
             </Match>
             <Match when={nearest().length > 0}>
@@ -190,7 +195,7 @@ export function LoanPickPayment(props: Props) {
                   data-test-id="loan-pick-more"
                   onClick={() => setShown((n) => n + FIRST)}
                 >
-                  Show {String(Math.min(FIRST, nearest().length - shown()))} more
+                  {LOAN_REVIEW.showMore(Math.min(FIRST, nearest().length - shown()))}
                 </button>
               ) : null}
             </Match>

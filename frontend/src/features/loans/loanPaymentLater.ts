@@ -95,7 +95,7 @@ async function bindOne(
   }
   const own = paymentBillOf(paying.bills, loan.id)
   const theirs = paying.loan.get(charge.id)
-  if (theirs) throw new BindRefusal(onOtherLoansHistoryLine(theirs.name))
+  if (theirs) throw new BindRefusal(() => onOtherLoansHistoryLine(theirs.name))
 
   // A month from before the plan has no row on the schedule, so there is nothing to show.
   const toBill = async () => {
@@ -109,7 +109,7 @@ async function bindOne(
   if (paying.bill.has(charge.id)) {
     const plain = paying.bills.find((b) => b.id === paying.bill.get(charge.id))
     if (own || !standing.sized || (plain && !billFits(plain.amount)))
-      throw new BindRefusal(LOAN_HISTORY_MESSAGES.chargeTakenByBill)
+      throw new BindRefusal(() => LOAN_HISTORY_MESSAGES.chargeTakenByBill)
     return toBill()
   }
 
@@ -287,7 +287,7 @@ async function bindSeveral(
   }
 }
 
-/** What both runtimes answer for a loan deleted meanwhile, with a 404 too. */
+/** What both runtimes answer for a loan deleted meanwhile, with a 404 too: in English in each. */
 const LOAN_GONE = 'Loan not found'
 
 /** The loan's history; null from a server without that route, which answers 404 or something else. */

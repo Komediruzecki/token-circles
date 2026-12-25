@@ -7,9 +7,9 @@
 import { createSignal, Show } from 'solid-js'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import styles from './LoanPayment.module.css'
 import { billSource, unbindBill } from './loanPaymentBinding'
-import { NOT_A_LOAN_PAYMENT, UNBOUND_TOAST } from './loanPaymentCopy'
 import { LoanIcon, LoanPaymentButton } from './LoanPaymentPicker'
 import type { BindableBill } from './loanPaymentBinding'
 
@@ -31,9 +31,9 @@ export default function BillEditorLoanRow(props: BillEditorLoanRowProps) {
     setUnbinding(true)
     try {
       await unbindBill({ ...props.bill, profile_id: props.profileId })
-      showToast(UNBOUND_TOAST, 'success')
+      showToast(LOAN_PAYMENT.unbound, 'success')
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't take the bill off its loan. Try again."), 'error')
+      showToast(plainMessage(err, LOAN_PAYMENT.notUnbound), 'error')
     } finally {
       setUnbinding(false)
     }
@@ -44,7 +44,8 @@ export default function BillEditorLoanRow(props: BillEditorLoanRowProps) {
       fallback={
         <>
           <span class={props.badgeClass} data-test-id="bill-editor-loan-badge">
-            <LoanIcon size={12} />A loan payment
+            <LoanIcon size={12} />
+            {LOAN_PAYMENT.billBadge}
           </span>
           <button
             type="button"
@@ -53,7 +54,7 @@ export default function BillEditorLoanRow(props: BillEditorLoanRowProps) {
             disabled={unbinding()}
             onClick={() => void unbind()}
           >
-            {NOT_A_LOAN_PAYMENT}
+            {LOAN_PAYMENT.notALoanPayment}
           </button>
         </>
       }

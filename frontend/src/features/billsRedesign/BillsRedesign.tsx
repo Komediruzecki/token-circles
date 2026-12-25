@@ -73,7 +73,7 @@ import { markBillPaid } from '../billPayment'
 import { createCategoryForm } from '../categoryForm'
 import { missedStillAsks } from '../dashboardRedesign/activityStore'
 import { LoanIcon } from '../loans/LoanIcon'
-import { LOAN_BADGE, LOAN_PAYMENTS_HEADING } from '../loans/loanPaymentCopy'
+import { LOAN_PAYMENT } from '../loans/loanPayment.messages'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import BillEditorDialog from './BillEditorDialog'
@@ -663,7 +663,7 @@ export default function BillsRedesign() {
       </div>
       <Show when={loanRows.keys().length > 0}>
         <h3 class={styles.loanGroupHeading} data-test-id="bills-loan-payments">
-          {LOAN_PAYMENTS_HEADING}
+          {LOAN_PAYMENT.heading}
         </h3>
         <div class={styles.recurringList} data-test-id="bills-loan-payments-list">
           <For each={loanRows.keys()}>{(key) => renderRow(loanRows.row(key))}</For>
@@ -763,7 +763,7 @@ export default function BillsRedesign() {
             >
               <span class={styles.loanBadge} data-test-id="recurring-row-loan-badge">
                 <LoanIcon size={12} />
-                {LOAN_BADGE}
+                {LOAN_PAYMENT.badge}
               </span>
             </Show>
           </div>

@@ -19,25 +19,20 @@ import {
   bankAmountOf,
   bankDayFrom,
   checkAgainstSchedule,
-  dayOrdinal,
   paidThisMonth,
   paymentBillOf,
   startDateOnDay,
 } from '../../../../shared/loanPayments'
 import { answered } from '../../core/answered'
-import { apiGet, apiPut, listRows, showToast } from '../../core/api'
+import { apiGet, apiPut, formatDate, listRows, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { entityVersion, sharedRead } from '../../core/dataVersions'
+import { slots, withSlots } from '../../core/richText'
 import { localToday } from '../../utils/period'
+import { LOAN_PAYMENT } from './loanPayment.messages'
 import styles from './LoanPayment.module.css'
-import {
-  amountMismatchLine,
-  dayMismatchLine,
-  NOT_SEEN_YET,
-  paidThisMonthLine,
-  useDayLabel,
-} from './loanPaymentCopy'
-import { panelParts, reviewCount, reviewLabel } from './loanReview'
+import { amountMismatchLine, dayMismatchLine, dayToUse, paidThisMonthLine } from './loanPaymentCopy'
+import { lastLinkedDate, panelLine, reviewCount, reviewLabel } from './loanReview'
 import type { LoanPaymentBill, LoanPaymentRow } from '../../../../shared/loanPayments'
 import type { LoanHistory } from './loanHistoryApi'
 
@@ -180,7 +175,7 @@ function StatusLine(props: { payments: readonly LoanPaymentRow[] }) {
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       </Show>
-      {paid() ? paidThisMonthLine(paid()!) : NOT_SEEN_YET}
+      {paid() ? paidThisMonthLine(paid()!) : LOAN_PAYMENT.notSeenYet}
     </span>
   )
 }
@@ -246,12 +241,9 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
         { start_date: moved },
         { profileId: props.loan.profile_id }
       )
-      showToast(
-        `The schedule's payments are on the ${dayOrdinal(Number(moved.slice(8, 10)))} now.`,
-        'success'
-      )
+      showToast(LOAN_PAYMENT.dayMoved(Number(moved.slice(8, 10))), 'success')
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't move the payment day. Try again."), 'error')
+      showToast(plainMessage(err, LOAN_PAYMENT.dayNotMoved), 'error')
     }
   }
 
@@ -259,7 +251,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
     <Show when={bound() || showsLine() || toReview() > 0}>
       <section
         class={styles.payment}
-        aria-label="The payment your bank takes"
+        aria-label={LOAN_PAYMENT.panel}
         data-test-id="loan-payment-panel"
       >
         <Show when={bound()}>{(b) => <StatusLine payments={b().payments} />}</Show>
@@ -283,7 +275,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
                   data-test-id="loan-payment-use-day"
                   onClick={() => void useBankDay(check()!.bankDay!)}
                 >
-                  {useDayLabel(check()!.bankDay!)}
+                  {dayToUse(check()!.bankDay!)}
                 </button>
               </Show>
             </div>
@@ -304,15 +296,11 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
                 onClick={() => props.onOpenSchedule?.(false)}
               >
                 <span>
-                  {panelParts(proposal()!).head}
-                  <Show when={panelParts(proposal()!).last}>
-                    {(last) => (
-                      <>
-                        {' · last on '}
-                        <span class={styles.nowrap}>{last()}</span>
-                      </>
-                    )}
-                  </Show>
+                  {withSlots(panelLine(proposal()!, slots('last').last), {
+                    last: () => (
+                      <span class={styles.nowrap}>{formatDate(lastLinkedDate(proposal()!)!)}</span>
+                    ),
+                  })}
                 </span>
                 <svg
                   width="16"

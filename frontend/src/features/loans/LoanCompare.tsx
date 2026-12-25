@@ -25,14 +25,14 @@ import {
   compareSentence,
   differenceLine,
   inMonthsLabel,
-  MODE_NAMES,
+  modeName,
   monthLong,
   monthOfYearName,
   monthShort,
+  movedBy,
   pointsLabel,
   roundUpAddsNothing,
-  span,
-  TEMPLATE_NAMES,
+  templateName,
   yearsEarlierLabel,
 } from './loanCopy'
 import styles from './Loans.module.css'
@@ -158,7 +158,7 @@ export default function LoanCompare(props: Props) {
     }
     if (pick.choice.template === 'done-by') return 'Finish sooner, by paying more each month'
     if (pick.choice.template === 'rate-change') return 'The installment changes with the rate'
-    return MODE_NAMES[mode]
+    return modeName(mode)
   }
 
   /** The extra a pick adds to every payment from the next one: a monthly rule, or done-by's. */
@@ -188,7 +188,7 @@ export default function LoanCompare(props: Props) {
           key: 'shorten',
           swatch: 'a',
           letter: '',
-          title: MODE_NAMES.shorten,
+          title: modeName('shorten'),
           mode: bTitle(),
           facts: pair.sooner,
           base: A(),
@@ -198,7 +198,7 @@ export default function LoanCompare(props: Props) {
           key: 'lower',
           swatch: 'b',
           letter: '',
-          title: MODE_NAMES.lower,
+          title: modeName('lower'),
           mode: bTitle(),
           facts: pair.lower,
           base: A(),
@@ -254,8 +254,8 @@ export default function LoanCompare(props: Props) {
     const pair = both()
     if (pair) {
       return [
-        `${MODE_NAMES.shorten}: ${differenceLine(A(), pair.sooner, from(), f())}`,
-        `${MODE_NAMES.lower}: ${differenceLine(A(), pair.lower, from(), f())}`,
+        `${modeName('shorten')}: ${differenceLine(A(), pair.sooner, from(), f())}`,
+        `${modeName('lower')}: ${differenceLine(A(), pair.lower, from(), f())}`,
       ]
     }
     const b = B()
@@ -502,7 +502,7 @@ export default function LoanCompare(props: Props) {
     if (!side.base || side.facts.payoffMonth === null || side.base.payoffMonth === null) return null
     const months = side.base.payoffMonth - side.facts.payoffMonth
     if (months === 0) return 'same end date'
-    return `${span(months)} ${months > 0 ? 'sooner' : 'later'}`
+    return movedBy(months)
   }
 
   /** Interest saved against A, or the interest added when B costs more (a rate rise). */
@@ -545,7 +545,7 @@ export default function LoanCompare(props: Props) {
                   pickTemplate(option)
                 }}
               >
-                {TEMPLATE_NAMES[option.template]}
+                {templateName(option.template)}
               </button>
             )}
           </For>
@@ -599,7 +599,7 @@ export default function LoanCompare(props: Props) {
                           setMode(mode)
                         }}
                       >
-                        {MODE_NAMES[mode]}
+                        {modeName(mode)}
                       </button>
                     )}
                   </For>

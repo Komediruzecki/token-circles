@@ -41,7 +41,8 @@ import { createdRow } from '../../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
-import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
+import { LOAN_PAYMENT } from './loanPayment.messages'
+import { onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
 import type { LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { PaymentCharge } from './loanPaymentCharges'
 import type { PaymentAnswer, PaymentQuestion } from './loanPaymentLater'
@@ -237,10 +238,10 @@ export async function payingOf(profileId: number): Promise<Paying> {
 
 /**
  * Why a binding stopped before writing anything, in words for the person: an ApiError of 409, so
- * plainMessage says its words as it says the runtime's.
+ * plainMessage says its words as it says the runtime's, in the language of the moment.
  */
 export class BindRefusal extends ApiError {
-  constructor(message: string) {
+  constructor(message: () => string) {
     super(409, message)
   }
 }
@@ -267,11 +268,14 @@ export function existingBillOf(
   for (const charge of charges) {
     const billId = paidBy.get(charge.id)
     if (billId === undefined) continue
-    if (!byId.has(billId)) throw new BindRefusal(BILLS_INCOMPLETE)
+    if (!byId.has(billId)) throw new BindRefusal(() => LOAN_PAYMENT.billsIncomplete)
     paying.add(billId)
   }
   const named = (ids: readonly number[]) => ids.map((id) => byId.get(id)!)
-  if (paying.size > 1) throw new BindRefusal(onManyBillsLine(named([...paying]).map((b) => b.name)))
+  if (paying.size > 1) {
+    const names = named([...paying]).map((b) => b.name)
+    throw new BindRefusal(() => onManyBillsLine(names))
+  }
   if (paying.size === 1) return byId.get([...paying][0]!)!
   const finding = bills.filter(
     (bill) =>
@@ -281,7 +285,10 @@ export function existingBillOf(
       fits(bill.amount) &&
       charges.some((charge) => matchesPayeePattern(keptPattern(bill), charge))
   )
-  if (finding.length > 1) throw new BindRefusal(onManyBillsLine(finding.map((b) => b.name)))
+  if (finding.length > 1) {
+    const names = finding.map((b) => b.name)
+    throw new BindRefusal(() => onManyBillsLine(names))
+  }
   return finding[0] ?? null
 }
 
@@ -398,7 +405,7 @@ export function conversionOf(
 export async function convertBill(bill: BindableBill, loan: PickedLoan): Promise<BindResult> {
   if (bill.profile_id !== loan.profile_id) throw new Error('The loan is of another profile.')
   if ((bill.loan_id ?? null) !== null && bill.loan_id !== loan.id) {
-    throw new BindRefusal(onOtherLoanLine(bill.name))
+    throw new BindRefusal(() => onOtherLoanLine(bill.name))
   }
   await apiPut(`/api/bills/${String(bill.id)}`, conversionOf(bill, loan), {
     profileId: bill.profile_id,
@@ -445,7 +452,7 @@ export async function bindLoanPayment(request: BindRequest, known?: Paying): Pro
     const billId = paidBy.get(c.id)
     return billId === undefined ? [] : [billId]
   })
-  if (paying.some((id) => !byId.has(id))) throw new BindRefusal(BILLS_INCOMPLETE)
+  if (paying.some((id) => !byId.has(id))) throw new BindRefusal(() => LOAN_PAYMENT.billsIncomplete)
   // Another loan's bill is never taken over, nor its charges moved: which loan they pay is the
   // person's to change, in that bill's editor.
   const otherLoan = paying
@@ -453,7 +460,7 @@ export async function bindLoanPayment(request: BindRequest, known?: Paying): Pro
     .find((b) => (b.loan_id ?? null) !== null && b.loan_id !== loan.id)
   if (otherLoan) {
     const name = (await loansOf(profileId)).find((l) => l.id === otherLoan.loan_id)?.name
-    throw new BindRefusal(onOtherLoanLine(name ?? otherLoan.name))
+    throw new BindRefusal(() => onOtherLoanLine(name ?? otherLoan.name))
   }
 
   let bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0]

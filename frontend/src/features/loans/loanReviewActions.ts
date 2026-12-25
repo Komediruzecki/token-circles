@@ -17,6 +17,7 @@ import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { lingering, stopLingering } from './landing'
 import { linkRun, loansCounter, takeBackPayments, takeBackRun } from './loanHistoryApi'
+import { LOAN_REVIEW } from './loanReview.messages'
 import { showPayments } from './loanRoute'
 import type { LinkedPayment } from '../../../../shared/loanHistory/types'
 import type { ToastAction } from '../../core/toastStore'
@@ -74,8 +75,6 @@ function relinks(rows: readonly LinkedPayment[]): LinkRequest[] {
   }))
 }
 
-const count = (n: number) => (n === 1 ? '1 payment' : `${String(n)} payments`)
-
 export function createReviewActions(loan: () => HistoryLoan, history: LoanHistory): ReviewActions {
   const [busy, setBusy] = createSignal(false)
   // Each hidden key, with the `loans` counter at its press: an answer read after its write bumped
@@ -110,14 +109,14 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
   }
 
   const undoing = (undo: () => Promise<unknown>, undone: string): ToastAction => ({
-    label: 'Undo',
+    label: LOAN_REVIEW.undo,
     onClick: () => {
       void undo()
         .then(() => {
           showToast(undone, 'success', { channel: REVIEW_CHANNEL })
         })
         .catch((err: unknown) => {
-          showToast(plainMessage(err, "Couldn't undo that. Try again."), 'error', {
+          showToast(plainMessage(err, LOAN_REVIEW.notUndone), 'error', {
             channel: REVIEW_CHANNEL,
           })
           history.reload()
@@ -147,13 +146,14 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
           run === undefined
             ? undefined
             : {
-                label: 'Show',
+                label: LOAN_REVIEW.show,
                 onClick: () => {
                   showPayments(loanId, { run })
                 },
               },
         action:
-          done.action ?? (done.undo ? undoing(done.undo, done.undone ?? 'Undone.') : undefined),
+          done.action ??
+          (done.undo ? undoing(done.undo, done.undone ?? LOAN_REVIEW.undone) : undefined),
         durationMs: done.durationMs,
       })
     } catch (err) {
@@ -176,7 +176,7 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
       message,
       run: run.run_id,
       undo: () => takeBackRun(own, run.run_id),
-      undone: n === 1 ? 'Unlinked it.' : `Unlinked ${String(n)} payments.`,
+      undone: LOAN_REVIEW.unlinked(n),
     }
   }
 
@@ -187,14 +187,14 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
     )
     void act({
       hide: [`r:${runId}`],
-      failure: "Couldn't take them back. Try again.",
+      failure: LOAN_REVIEW.notTakenBackMany,
       settle,
       write: async () => {
         await takeBackRun(own, runId)
         return {
-          message: `Took back ${count(rows.length)}.`,
+          message: LOAN_REVIEW.tookBack(rows.length),
           undo: () => linkRun(own, relinks(rows)),
-          undone: `${count(rows.length)} linked again.`,
+          undone: LOAN_REVIEW.linkedAgain(rows.length),
         }
       },
     })
@@ -204,7 +204,7 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
     const own = loan()
     void act({
       hide: rows.map((l) => `l:${String(l.id)}`),
-      failure: "Couldn't take it back. Try again.",
+      failure: LOAN_REVIEW.notTakenBack,
       settle,
       write: async () => {
         await takeBackPayments(
@@ -214,7 +214,7 @@ export function createReviewActions(loan: () => HistoryLoan, history: LoanHistor
         return {
           message,
           undo: () => linkRun(own, relinks(rows)),
-          undone: `${count(rows.length)} linked again.`,
+          undone: LOAN_REVIEW.linkedAgain(rows.length),
         }
       },
     })
