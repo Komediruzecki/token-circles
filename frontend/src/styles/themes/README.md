@@ -29,7 +29,8 @@ first paint, reading the screen App recorded last time (`finance-screen`, or wit
 
 ## The files
 
-- `shared.css`: what is the same in every theme: the type families, the motion tokens, the radius.
+- `shared.css`: what is the same in every theme: the type families, the motion tokens, the radius, and
+  the ink and navy of a badge's glass in the classic view (`--glass-*`), a picture that is the same in all four.
 - `dark.css`, `dusk.css`, `patina.css`, `light.css`: the themes. All four set the same tokens
   (`themeTokens.test.ts`).
 - `../materials.css`, `../controls.css`: card, dialog, scrim, the main action, delete, what is chosen, a

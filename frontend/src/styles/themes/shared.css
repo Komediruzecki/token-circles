@@ -104,6 +104,13 @@
   /* Every button with words on it, the quiet one beside the main one included. */
   --radius-button: 999px;
 
+  /* A badge's glass in the classic view (BadgeMedallion, BadgeCoin): the same picture in every theme,
+     so the same light mark on it, and the glass's own navy under the picture until that is in. */
+  --glass-ink: #ffffff;
+  --glass-ground: #0b1c48;
+  --glass-ground-edge: #060b1a;
+  --glass-shade: rgba(4, 8, 20, 0.9);
+
   /* Delete, where it is the question asked (styles/materials.css): 6:1 and more in every theme. */
   --danger-solid: #a92f3d;
   --on-danger: #fff6f5;

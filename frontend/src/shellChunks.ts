@@ -33,7 +33,8 @@ import type { Plugin } from 'vite'
  *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
  *   quick entries that wait on the device, core/entrySender.ts sends them, and
  *   WaitingEntriesDialog lists them: all after an add that got no answer. core/themeChoice.ts
- *   takes the account's theme once somebody is signed in.
+ *   takes the account's theme once somebody is signed in, and core/badgeChoice.ts its view of the
+ *   badges.
  * - The drawn ground, components/Ground/drawGround.ts, which every start loads once its first screen
  *   is painted (core/ground.ts). Its worker is a file of its own, in SHELL_WORKERS.
  * - features/billLinksLoad.ts, which the badge store (core/achievementsStore.ts) loads on demand on
@@ -71,6 +72,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/core/entrySender.ts',
   'src/core/entryQueueWrites.ts',
   'src/core/themeChoice.ts',
+  'src/core/badgeChoice.ts',
   'src/components/Ground/drawGround.ts',
   'src/features/billLinksLoad.ts',
   'src/core/achievements/badgeRules.ts',

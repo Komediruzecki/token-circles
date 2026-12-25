@@ -1,0 +1,55 @@
+/* Settings, Appearance, Badges (BadgeViewPicker.tsx): the switcher, and a badge of each band beside it. */
+.picker {
+  min-width: 0;
+  margin: 0;
+  padding: 9px 0;
+  border: 0;
+  /* Under the theme's pictures, and parted from the rows below it as they are from each other. */
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* The row's name, where a row has its label. */
+.legend {
+  float: left;
+  margin: 0 12px 0 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 38px;
+}
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+}
+
+.track {
+  composes: tc-track from global;
+}
+
+.segment {
+  composes: tc-segment tc-choice from global;
+}
+.segment:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The segment is the radio: a tap, the arrow keys and a screen reader all find it. */
+.radio {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.samples {
+  display: flex;
+  gap: 6px;
+}

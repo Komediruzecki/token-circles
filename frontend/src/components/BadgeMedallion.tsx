@@ -1,9 +1,12 @@
 /**
- * A badge: a plain seal with the badge's own mark on it. An interactive one tilts toward the pointer,
- * the mark a little ahead of the seal. One not earned yet is an empty ring round the same mark, as on
- * Progress.
+ * A badge: a plain seal with the badge's own mark on it or, in the classic view, its band's glass
+ * (core/badgeView.ts). An interactive one tilts toward the pointer, the mark a little ahead of the
+ * face. One not earned yet is an empty ring round the same mark, in either view, as on Progress.
  */
 import { Show } from 'solid-js'
+import { FACE_SRC } from '../core/achievements/badgeMarks'
+import { achievementById } from '../core/achievements/definitions'
+import { badgeView } from '../core/badgeView'
 import BadgeMark from './BadgeMark'
 import styles from './BadgeMedallion.module.css'
 import type { JSX } from 'solid-js'
@@ -44,6 +47,7 @@ export default function BadgeMedallion(props: BadgeMedallionProps): JSX.Element 
       class={`${styles.medal} ${props.class ?? ''}`}
       style={{ '--size': `${props.size ?? 48}px` }}
       data-lit={lit() ? 'true' : 'false'}
+      data-view={badgeView()}
       data-interactive={props.interactive ? 'true' : 'false'}
       role="img"
       aria-label={props.label ?? `${props.id} badge`}
@@ -51,7 +55,18 @@ export default function BadgeMedallion(props: BadgeMedallionProps): JSX.Element 
       onPointerLeave={onLeave}
     >
       <Show when={lit()}>
-        <span class={styles.face} aria-hidden="true" />
+        <Show
+          when={badgeView() === 'classic'}
+          fallback={<span class={styles.face} aria-hidden="true" />}
+        >
+          <img
+            class={styles.glass}
+            src={FACE_SRC[achievementById(props.id).band]}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </Show>
       </Show>
       <svg class={styles.mark} viewBox="0 0 300 300" aria-hidden="true">
         <Show when={!lit()}>

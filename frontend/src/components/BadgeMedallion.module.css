@@ -1,4 +1,4 @@
-/* A badge: a plain seal with the badge's mark on it (BadgeMedallion.tsx). */
+/* A badge: a plain seal or its band's glass, with the badge's mark on it (BadgeMedallion.tsx). */
 .medal {
   --size: 48px;
   position: relative;
@@ -18,6 +18,24 @@
   composes: tc-seal from global;
   position: absolute;
   inset: 5%;
+}
+/* Classic: the glass is the same picture in every theme, so its mark is light in every theme. Its own
+   navy lies under the picture: the mark can be read before that is in, and offline where it never was. */
+.medal[data-view='classic'][data-lit='true'] {
+  background: radial-gradient(closest-side, var(--glass-ground) 88%, var(--glass-ground-edge));
+  color: var(--glass-ink);
+}
+.glass {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+/* A mark over the light in the glass needs its own edge. */
+.medal[data-view='classic'][data-lit='true'] .mark {
+  filter: drop-shadow(0 1px 3px var(--glass-shade));
 }
 /* The mark stands off the seal, so a tilting badge moves it over the face. */
 .mark {

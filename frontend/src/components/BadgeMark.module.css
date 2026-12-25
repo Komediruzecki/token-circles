@@ -1,29 +1,7 @@
-/* A badge's number or glyph (BadgeMark.tsx), in the colour of the badge it stands on. */
-.number {
-  fill: currentColor;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-
+/* A badge's glyph (BadgeMark.tsx), in the colour of the badge it stands on. Its line is set by size. */
 .glyph {
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-/* A small one is drawn larger for its seal and with a heavier line, or it reads as a grey thread. */
-.glyph[data-size='small'] {
-  stroke-width: 2.6;
-}
-
-.glyph[data-size='tiny'] {
-  stroke-width: 3;
-}
-
-.glyph[data-size='inline'] {
-  stroke-width: 3.6;
 }

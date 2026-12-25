@@ -9,6 +9,14 @@ const EN = {
   patina: 'Patina',
   light: 'Patina light',
   device: 'Match device',
+  badges: 'Badges',
+  special: 'Special',
+  classic: 'Classic',
+  // The badges drawn beside the choice, one of each band, by their names.
+  'first-entry': 'First entry',
+  'saver-x3': 'Saver x3',
+  'a-year': 'A year',
+  'ten-years': 'Ten years',
   periodBar: 'Keep the period bar in view',
   periodBarInfo:
     'Pins the month control to the top while a page scrolls, so you can change period without scrolling back up.',

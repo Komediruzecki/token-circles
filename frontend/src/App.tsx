@@ -943,13 +943,20 @@ export function App() {
     const accountId = account?.id ?? null
     signedInAccountId = loggedIn ? accountId : null
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
-    // The theme chosen in Settings on another device, or one chosen here that is not sent yet. In a
-    // chunk of its own, and without it this device keeps its own theme until the next start.
+    // The theme and the view of the badges chosen in Settings on another device, or chosen here and
+    // not sent yet. In chunks of their own, and without them this device keeps its own until the
+    // next start.
     if (loggedIn && !noAnswer) {
       const themes = import('./core/themeChoice')
       holdPrefetchReload(themes)
       void themes.then(
         ({ followAccountTheme }) => followAccountTheme(),
+        () => undefined
+      )
+      const badges = import('./core/badgeChoice')
+      holdPrefetchReload(badges)
+      void badges.then(
+        ({ followAccountBadges }) => followAccountBadges(),
         () => undefined
       )
     }

@@ -125,7 +125,7 @@ describe('Progress page', () => {
         a.getAttribute('href'),
       ])
     ).toEqual([
-      ['1First entry2026', 'First entry, earned July 2026', '#progress/badges/first-entry'],
+      ['First entry2026', 'First entry, earned July 2026', '#progress/badges/first-entry'],
     ])
     const all = badges.querySelector('[data-test-id="badges-all"]')!
     expect(all.textContent).toBe(`1 of ${ACHIEVEMENTS.length} earned`)

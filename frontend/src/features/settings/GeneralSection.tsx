@@ -18,6 +18,7 @@ import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
 import styles from '../SettingsPage.module.css'
 import WeekOneMails from '../WeekOneMails'
 import { APPEARANCE } from './appearance.messages'
+import BadgeViewPicker from './BadgeViewPicker'
 import {
   CardHead,
   IconBell,
@@ -67,6 +68,7 @@ export function GeneralSection(props: { state: SettingsState }) {
       <div class={styles.card} data-tour="settings-theme">
         <CardHead icon={<IconSun />} title={APPEARANCE.title} />
         <ThemePicker />
+        <BadgeViewPicker />
         <div class={styles.row}>
           <span class={styles.rowLabelInfo}>
             <span class={styles.rowLabel}>{APPEARANCE.periodBar}</span>

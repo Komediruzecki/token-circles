@@ -395,6 +395,7 @@ describe('a backup and the account state', () => {
     await setState('tours', { seen: ['dashboard', 'import'] });
     await setState('getting_started', { hidden: true });
     await setState('look', { theme: 'dusk' });
+    await setState('badges', { view: 'classic' });
     const file = await backup();
     await env.DB.prepare('DELETE FROM user_state WHERE user_id = ?').bind(USER).run();
 
@@ -405,6 +406,7 @@ describe('a backup and the account state', () => {
       tours: { seen: ['dashboard', 'import'] },
       getting_started: { hidden: true },
       look: { theme: 'dusk' },
+      badges: { view: 'classic' },
     });
   });
 
@@ -442,11 +444,13 @@ describe('a backup and the account state', () => {
     await setState('tours', { seen: ['dashboard'] });
     await setState('getting_started', { hidden: false });
     await setState('look', { theme: 'dusk' });
+    await setState('badges', { view: 'classic' });
     const file = await backup();
     await setState('onboarding', FINISHED, '2026-12-10 12:00:00');
     await setState('tours', { seen: ['dashboard', 'import'] }, '2026-12-10 12:00:00');
     await setState('getting_started', { hidden: true }, '2026-12-10 12:00:00');
     await setState('look', { theme: 'patina' }, '2026-12-10 12:00:00');
+    await setState('badges', { view: 'special' }, '2026-12-10 12:00:00');
     const before = await stateRows();
 
     await restore(file);

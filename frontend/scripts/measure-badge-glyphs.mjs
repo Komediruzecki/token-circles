@@ -1,5 +1,6 @@
 /**
- * Prints the offset that puts each badge glyph dead centre on (24,24) in its own 48-unit box.
+ * Prints the offset that puts each badge glyph dead centre on (24,24) in its own 48-unit box, and
+ * the size of its ink.
  *
  * The glyphs are drawn by hand, so their ink lands where the paths happen to fall — a shallow
  * arc with dots under it sits in the lower half of its box, and the medallion then renders it
@@ -22,14 +23,13 @@ const PX = 480 // 10 device pixels per glyph unit
 const UNITS = 48
 
 // Node strips the annotations, so the browser gets the real table rather than a copy of it that
-// could drift. GLYPH_OFFSET is cut out first: measuring must see the glyphs as authored.
+// could drift. The two measured tables are cut out first: measuring must see the glyphs as authored.
 const module = stripTypeScriptTypes(
   readFileSync(SRC, 'utf8')
     .split('\n')
     .filter((l) => !l.startsWith('import type'))
     .join('\n')
-    .replace(/\n\/\*[\s\S]*?\*\/\nexport const GLYPH_OFFSET[\s\S]*?\n}\n/, '\n')
-    .replace(/\nexport const GLYPH_OFFSET[\s\S]*?\n}\n/, '\n')
+    .replace(/\nexport const GLYPH_(?:OFFSET|INK)\b[\s\S]*?\n}\n/g, '\n')
 )
 
 const browser = await chromium.launch({ args: ['--class=agent-browser'] })
@@ -92,5 +92,11 @@ console.log(
 for (const r of shifted) {
   const key = /^[a-z][\w$]*$/i.test(r.id) ? r.id : `'${r.id}'`
   console.log(`  ${key}: [${round(r.dx)}, ${round(r.dy)}],`)
+}
+console.log('}')
+console.log('\nexport const GLYPH_INK: Record<AchievementId, readonly [number, number]> = {')
+for (const r of rows) {
+  const key = /^[a-z][\w$]*$/i.test(r.id) ? r.id : `'${r.id}'`
+  console.log(`  ${key}: [${round(r.w)}, ${round(r.h)}],`)
 }
 console.log('}')
