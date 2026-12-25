@@ -19,11 +19,14 @@ import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listWaiting, onlyRows, waitingBlocks } from '../../core/checkedPeriod'
 import { listImportSources } from '../../core/importSources'
+import { WORDS } from '../../core/words.messages'
 import pageStyles from '../Import.module.css'
 import { unnamedHref } from '../people/peopleRoute'
 import { WaitingRows } from '../WaitingRows'
+import { IMPORT_AFTER } from './importAfter.messages'
 import { ImportBalances } from './ImportBalances'
 import { runFindingAction } from './importFlow'
+import { IMPORT_FLOW } from './importFlow.messages'
 import styles from './ImportNotices.module.css'
 import { createKeepSheetForm, sourceForSheet } from './keepSheet'
 import { TaughtRows } from './TaughtRows'
@@ -111,7 +114,7 @@ export function ImportAfter(props: {
         <button
           type="button"
           class={styles.dismiss}
-          aria-label="Dismiss"
+          aria-label={WORDS.dismiss}
           data-test-id="import-after-dismiss"
           onClick={() => {
             props.onDismiss()
@@ -135,7 +138,7 @@ export function ImportAfter(props: {
       <Show when={props.after.mirrored || (props.after.toCheck ?? 0) > 0}>
         <div class={styles.afterRow} data-test-id="import-after-mirrored">
           <div class={styles.text}>
-            <h3 class={styles.rowLabel}>Moves between your accounts</h3>
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.moves}</h3>
             <Show when={props.after.mirrored}>{(text) => <p class={styles.sub}>{text()}</p>}</Show>
           </div>
           <Show when={(props.after.toCheck ?? 0) > 0}>
@@ -144,7 +147,7 @@ export function ImportAfter(props: {
               class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action} ${styles.fingertip}`}
               data-test-id="import-after-review-transfers"
             >
-              Review {props.after.toCheck} {props.after.toCheck === 1 ? 'transfer' : 'transfers'}
+              {IMPORT_AFTER.review(props.after.toCheck ?? 0)}
             </a>
           </Show>
         </div>
@@ -153,7 +156,7 @@ export function ImportAfter(props: {
       <Show when={props.after.keptEdits?.length}>
         <div class={styles.afterRow} data-test-id="import-after-kept-edits">
           <div class={styles.text}>
-            <h3 class={styles.rowLabel}>Changed in your sheet, not here</h3>
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.keptEdits}</h3>
             <For each={props.after.keptEdits}>
               {(message) => <p class={styles.sub}>{message}</p>}
             </For>
@@ -165,7 +168,7 @@ export function ImportAfter(props: {
         {(text) => (
           <div class={styles.afterRow} data-test-id="import-after-look-alike">
             <div class={styles.text}>
-              <h3 class={styles.rowLabel}>Possible duplicates</h3>
+              <h3 class={styles.rowLabel}>{IMPORT_AFTER.lookAlike}</h3>
               <p class={styles.sub}>{text()}</p>
             </div>
           </div>
@@ -176,11 +179,9 @@ export function ImportAfter(props: {
         {(rows) => (
           <div class={styles.afterRow} data-test-id="import-after-uncategorised">
             <div class={styles.text}>
-              <h3 class={styles.rowLabel}>Needs a category</h3>
+              <h3 class={styles.rowLabel}>{IMPORT_AFTER.needsCategory}</h3>
               <p class={styles.sub}>
-                {rows() === 1
-                  ? '1 row came in without one.'
-                  : `${formatNumber(rows())} rows came in without one.`}
+                {IMPORT_AFTER.withoutCategory(rows(), { n: formatNumber(rows()) })}
               </p>
             </div>
             <a
@@ -188,7 +189,7 @@ export function ImportAfter(props: {
               class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
               data-test-id="import-after-open-uncategorised"
             >
-              Show in Transactions
+              {IMPORT_AFTER.showThem}
             </a>
           </div>
         )}
@@ -203,10 +204,10 @@ export function ImportAfter(props: {
       <Show when={(props.after.unnamedLoanRows ?? 0) > 0}>
         <div class={styles.afterRow} data-test-id="import-after-unnamed-loans">
           <div class={styles.text}>
-            <h3 class={styles.rowLabel}>Not named yet</h3>
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.notNamed}</h3>
             <p class={styles.sub}>
               {props.after.unnamedLoanMessage ||
-                `${props.after.unnamedLoanRows} loan rows have no name yet. Name them in Who owes whom.`}
+                IMPORT_FLOW.unnamedLoans(props.after.unnamedLoanRows ?? 0)}
             </p>
           </div>
           {/* People, with "Not named yet" open on those rows. */}
@@ -215,7 +216,7 @@ export function ImportAfter(props: {
             class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
             data-test-id="import-after-open-unnamed"
           >
-            Open Who owes whom
+            {IMPORT_AFTER.openPeople}
           </a>
         </div>
       </Show>
@@ -227,10 +228,8 @@ export function ImportAfter(props: {
       <Show when={count() > 0}>
         <div class={styles.afterRow} data-test-id="import-after-balances">
           <div class={styles.text}>
-            <h3 class={styles.rowLabel}>Balances today</h3>
-            <p class={styles.sub}>
-              {count() === 1 ? '1 account changed.' : `${count()} accounts changed.`}
-            </p>
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.balances}</h3>
+            <p class={styles.sub}>{IMPORT_AFTER.accountsChanged(count())}</p>
           </div>
           <button
             type="button"
@@ -240,7 +239,7 @@ export function ImportAfter(props: {
             data-test-id="import-after-balances-toggle"
             onClick={() => setOpened(!balancesOpen())}
           >
-            {balancesOpen() ? 'Hide balances' : 'Show balances'}
+            {balancesOpen() ? IMPORT_AFTER.hideBalances : IMPORT_AFTER.showBalances}
           </button>
           <div id={`${id}-balances`} class={styles.rowBody} hidden={!balancesOpen()}>
             <Show when={balancesOpen() ? props.touched : null} keyed>
@@ -253,7 +252,7 @@ export function ImportAfter(props: {
       <Show when={props.after.scan}>
         <div class={styles.afterRow} data-test-id="import-scan-offer">
           <div class={styles.text}>
-            <h3 class={styles.rowLabel}>Subscriptions</h3>
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.subscriptions}</h3>
           </div>
           <button
             type="button"
@@ -263,7 +262,7 @@ export function ImportAfter(props: {
               props.onScan()
             }}
           >
-            Scan for subscriptions
+            {IMPORT_AFTER.scan}
           </button>
         </div>
       </Show>
@@ -274,10 +273,6 @@ export function ImportAfter(props: {
     </section>
   )
 }
-
-/** What the waiting row's info says: why the rows are out, what the figures do, where they wait. */
-export const WAITING_AFTER_IMPORT =
-  "Importing them would change the check, so they stay out until you choose. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already. Skip keeps a row out of later imports as well. They also wait in the account's Balance check on Accounts."
 
 /**
  * Rows this import left out because each is dated inside a checked period (L4a): one block per
@@ -302,16 +297,16 @@ function WaitingRow(props: { waiting: CheckedPeriodList }) {
     <div class={styles.afterRow} data-test-id="import-after-waiting" data-waiting-host>
       <div class={styles.text}>
         <div class={styles.labelRow}>
-          <h3 class={styles.rowLabel}>Waiting at a balance check</h3>
+          <h3 class={styles.rowLabel}>{IMPORT_AFTER.waiting}</h3>
           <InfoTip
-            label="About rows waiting at a check"
+            label={IMPORT_AFTER.waitingAbout}
             testId="import-after-waiting-info"
-            text={WAITING_AFTER_IMPORT}
+            text={IMPORT_AFTER.waitingInfo}
           />
         </div>
         <Show when={items().length === 0}>
           <p class={styles.sub} data-test-id="import-after-waiting-done" data-waiting-focus>
-            Nothing from this import waits at a check now.
+            {IMPORT_AFTER.noneWaiting}
           </p>
         </Show>
       </div>
@@ -356,7 +351,7 @@ function ExcludedRow(props: { issue: ImportIssue }) {
       await runFindingAction(action)
       setDone(true)
     } catch (err) {
-      toast(plainMessage(err, 'The category was not changed. Try again.'), 'error')
+      toast(plainMessage(err, IMPORT_FLOW.categoryUnchanged), 'error')
     } finally {
       setBusy(false)
     }
@@ -365,14 +360,10 @@ function ExcludedRow(props: { issue: ImportIssue }) {
   return (
     <div class={styles.afterRow} data-test-id="import-after-excluded">
       <div class={styles.text}>
-        <h3 class={styles.rowLabel}>
-          {isLoan() ? 'Money lent or borrowed' : 'Excluded from totals'}
-        </h3>
+        <h3 class={styles.rowLabel}>{isLoan() ? IMPORT_AFTER.loan : IMPORT_AFTER.excluded}</h3>
         <Show when={done()} fallback={<p class={styles.sub}>{props.issue.message}</p>}>
           <p class={styles.sub} data-test-id="import-after-excluded-on">
-            {isLoan()
-              ? `Holds money lent or borrowed is on for ${name()}. Its rows stay out of your totals and charts and appear in Who owes whom.`
-              : `Exclude from totals & charts is on for ${name()}. Its rows are out of your totals and charts.`}
+            {(isLoan() ? IMPORT_AFTER.loanOn : IMPORT_AFTER.excludedOn)({ name: name() })}
           </p>
         </Show>
       </div>
@@ -393,19 +384,13 @@ function ExcludedRow(props: { issue: ImportIssue }) {
   )
 }
 
-/** What Sync does: it sends every row, and the import skips the ones in already. In the row's info. */
-const SYNC_BRINGS = "Sync brings in every row of the sheet that isn't in Token Circles yet."
-
 /**
- * The rows this import left out, which the first Sync brings in (review of 19 Nov). A count the
- * card shows nowhere else, so it stays in the line while what Sync does moved to the info.
+ * The rows this import left out, which the first Sync brings in (review of 19 Nov), after the
+ * sentence on the sheet. A count the card shows nowhere else, so it stays in the line while what
+ * Sync does moved to the info.
  */
-const leftOutLine = (count: number): string =>
-  count === 0
-    ? ''
-    : count === 1
-      ? ' Its first Sync brings in the one row this import left out.'
-      : ` Its first Sync brings in the ${formatNumber(count)} rows this import left out.`
+const andLeftOut = (sentence: string, count: number): string =>
+  count === 0 ? sentence : `${sentence} ${IMPORT_AFTER.leftOut(count, { n: formatNumber(count) })}`
 
 /**
  * The sheet's row: in Connected sources already, or Save sheet. Nothing until the saved sources
@@ -417,13 +402,16 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
     try {
       const source = sourceForSheet(await listImportSources(), props.sheet.url)
       // A source saved with no name is still saved: Save sheet would make a second one.
-      return source ? source.label || 'Google Sheet' : null
+      return source ? source.label : null
     } catch {
       // Not read: Save sheet is offered, and a second copy of a saved sheet is the worst of it.
       return null
     }
   })
-  const savedAs = () => savedNow() ?? answered(stored)
+  const savedAs = () => {
+    const label = savedNow() ?? answered(stored)
+    return label === '' ? IMPORT_AFTER.sheet : label
+  }
   const form = createKeepSheetForm({
     sheet: props.sheet,
     onSaved: (source) => setSavedNow(source.label),
@@ -434,22 +422,20 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
       <div class={styles.afterRow} data-test-id="import-after-sheet">
         <div class={styles.text}>
           <div class={styles.labelRow}>
-            <h3 class={styles.rowLabel}>Google Sheet</h3>
-            <InfoTip label="About Sync" testId="import-after-sheet-info" text={SYNC_BRINGS} />
+            <h3 class={styles.rowLabel}>{IMPORT_AFTER.sheet}</h3>
+            <InfoTip
+              label={IMPORT_AFTER.syncAbout}
+              testId="import-after-sheet-info"
+              text={IMPORT_AFTER.syncInfo}
+            />
           </div>
           <Show
             when={savedAs()}
-            fallback={
-              <p class={styles.sub}>
-                Keep it in Connected sources.
-                {leftOutLine(props.leftOut)}
-              </p>
-            }
+            fallback={<p class={styles.sub}>{andLeftOut(IMPORT_AFTER.keepSheet, props.leftOut)}</p>}
           >
             {(label) => (
               <p class={styles.sub} data-test-id="import-after-saved">
-                "{label()}" is in Connected sources below.
-                {leftOutLine(props.leftOut)}
+                {andLeftOut(IMPORT_AFTER.sheetKept({ name: label() }), props.leftOut)}
               </p>
             )}
           </Show>
@@ -462,7 +448,7 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
               <Field
                 form={form}
                 name="label"
-                label="Name for the sheet"
+                label={IMPORT_AFTER.sheetName}
                 class={styles.keepField}
                 labelClass={pageStyles.visuallyHidden}
               >
@@ -470,7 +456,7 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
                   <input
                     {...control}
                     class={styles.keepInput}
-                    placeholder="Name (optional)"
+                    placeholder={IMPORT_AFTER.sheetNameHint}
                     autocomplete="off"
                     data-test-id="import-after-sheet-name"
                     value={form.values.label}
@@ -481,10 +467,10 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
               <SubmitButton
                 class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.keepSave}`}
                 busy={form.submitting()}
-                savingLabel="Saving…"
+                savingLabel={IMPORT_AFTER.saving}
                 data-test-id="import-after-save-sheet"
               >
-                Save sheet
+                {IMPORT_AFTER.saveSheet}
               </SubmitButton>
             </div>
           </form>

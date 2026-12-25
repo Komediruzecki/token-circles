@@ -3450,6 +3450,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     loading,
     dropProcessing,
     error,
+    /** What says that error, for a line that stays on the screen; null without one. */
+    failure,
     resultMessage,
     // derived
     currentHeaders,

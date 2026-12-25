@@ -9,7 +9,8 @@ import { setPage } from '../../../core/appStore'
 import { showConfirm } from '../../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB, SOURCES_STORE } from '../../../core/storage/idb'
-import { DELETED_ROWS_INTRO, importAgainToast } from '../DeletedRows'
+import { importAgainToast } from '../DeletedRows'
+import { IMPORT_PAGE } from '../importPage.messages'
 import type { ConfirmOptions } from '../../../core/confirmStore'
 
 vi.mock('../../../core/confirmStore', async (importOriginal) => ({
@@ -120,10 +121,10 @@ describe('deleted rows that imports skip', () => {
     const card = host.querySelector('[data-test-id="deleted-rows"]')!
     expect(card.querySelector('h2')?.textContent).toBe('Deleted rows your imports skip (2)')
     // What Import again does is the heading's info.
-    expect(card.textContent).not.toContain(DELETED_ROWS_INTRO)
+    expect(card.textContent).not.toContain(IMPORT_PAGE.deletedRowsInfo)
     card.querySelector<HTMLButtonElement>('[data-test-id="deleted-rows-info"]')!.click()
     expect(document.querySelector('[data-test-id="deleted-rows-info-panel"]')?.textContent).toBe(
-      DELETED_ROWS_INTRO
+      IMPORT_PAGE.deletedRowsInfo
     )
     // The most recently deleted first.
     expect(listed()[0]).toContain('Bus ticket')

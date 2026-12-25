@@ -9,7 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { apiPost } from '../../../core/api'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../../../core/storage/idb'
-import { ImportAfter, WAITING_AFTER_IMPORT } from '../ImportAfter'
+import { ImportAfter } from '../ImportAfter'
+import { IMPORT_AFTER } from '../importAfter.messages'
 import { waitingOf } from '../importFlow'
 import type { CheckedPeriodList } from '../../../../../shared/checkedPeriod'
 import type { listWaiting as ListWaiting } from '../../../core/checkedPeriod'
@@ -149,11 +150,11 @@ describe('rows an import left waiting at a balance check', () => {
     expect(card.textContent).toContain('Waiting at a balance check')
     expect(card.textContent).toContain('2 rows wait at your 30 Nov 2026 check on Everyday.')
     // Why they wait is the heading's info, not a line in the card.
-    expect(card.textContent).not.toContain(WAITING_AFTER_IMPORT)
+    expect(card.textContent).not.toContain(IMPORT_AFTER.waitingInfo)
     click(card, '[data-test-id="import-after-waiting-info"]')
     expect(
       document.querySelector('[data-test-id="import-after-waiting-info-panel"]')?.textContent
-    ).toBe(WAITING_AFTER_IMPORT)
+    ).toBe(IMPORT_AFTER.waitingInfo)
     expect(rowsOf(card)).toEqual(['Market', 'Bakery'])
     expect(card.querySelector('[data-test-id="waiting-import-all"]')).not.toBeNull()
 

@@ -14,7 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { CHECK_DAILY_WAITS, CHECK_REASON_ROWS } from '../ConnectedSources'
-import { CHECK_REASON_LINES } from '../ImportMappingStep'
+import { IMPORT_MAPPING } from '../importMappingStep.messages'
 import type { ImportCheckReason, ImportChoicesRecord } from '../../../../../shared/importChoices'
 import type { ImportSource } from '../../../core/importSources'
 
@@ -219,7 +219,7 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
       syncButton()!.click()
       await waitFor(() => continueButton() !== null, 'Map columns to open on Sync')
       expect(executeBodies).toHaveLength(0)
-      expect(modalCheck()?.textContent).toBe(CHECK_REASON_LINES[reason])
+      expect(modalCheck()?.textContent).toBe(IMPORT_MAPPING.check(reason))
       expect(modalRemembered()).not.toBeNull()
 
       // Continue to preview, then import -> clears the check banner on the row.

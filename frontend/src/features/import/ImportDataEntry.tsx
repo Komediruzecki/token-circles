@@ -22,6 +22,8 @@ import { Pill } from '../../components/Pill'
 import { listAdapters } from '../../core/bankImport'
 import styles from '../Import.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
+import { ExpectedColumns } from './ExpectedColumns'
+import { IMPORT_ENTRY } from './importDataEntry.messages'
 import { namesItsAccounts } from './importFlow'
 import { createPasteForm } from './pasteForm'
 import { downloadSampleTemplate } from './sampleTemplate'
@@ -32,12 +34,19 @@ import type { BankId } from '../../core/bankImport'
 import type { ImportFlow, ImportTab } from './importFlow'
 
 /** The sources people come back to every month first. */
-const TABS: { id: ImportTab; label: string }[] = [
-  { id: 'google-sheets', label: 'Google Sheets' },
-  { id: 'bank-imports', label: 'Bank Imports' },
-  { id: 'file-upload', label: 'File Upload' },
-  { id: 'paste-csv', label: 'Paste CSV' },
+const TABS: { id: ImportTab }[] = [
+  { id: 'google-sheets' },
+  { id: 'bank-imports' },
+  { id: 'file-upload' },
+  { id: 'paste-csv' },
 ]
+
+/** Rows as they are pasted: the names of the columns are ones the import knows. */
+const PASTE_EXAMPLE = [
+  'date,description,amount',
+  '2024-01-15,Grocery Store,-45.99',
+  '2024-01-16,Salary,3200.00',
+].join('\n')
 
 function ImportTabIcon(props: { id: ImportTab }) {
   if (props.id === 'google-sheets') {
@@ -236,7 +245,7 @@ export function ImportDataEntry(props: {
           <div
             class={styles.tabBar}
             role="tablist"
-            aria-label="Import methods"
+            aria-label={IMPORT_ENTRY.methods}
             data-tour="import-methods"
           >
             <For each={TABS}>
@@ -260,7 +269,7 @@ export function ImportDataEntry(props: {
                       handleTabKeyDown(e, index())
                     }}
                   >
-                    {tab.label}
+                    {IMPORT_ENTRY.method(tab.id)}
                   </button>
                 )
               }}
@@ -272,7 +281,7 @@ export function ImportDataEntry(props: {
           <div
             class={styles.pillTabBar}
             role="tablist"
-            aria-label="Import methods"
+            aria-label={IMPORT_ENTRY.methods}
             data-tour="import-methods"
           >
             <For each={TABS}>
@@ -297,7 +306,7 @@ export function ImportDataEntry(props: {
                     }}
                   >
                     <ImportTabIcon id={tab.id} />
-                    <span>{tab.label}</span>
+                    <span>{IMPORT_ENTRY.method(tab.id)}</span>
                   </button>
                 )
               }}
@@ -315,7 +324,7 @@ export function ImportDataEntry(props: {
               <Field
                 form={sheetForm}
                 name="url"
-                label="Google Sheets link"
+                label={IMPORT_ENTRY.sheetLink}
                 class={styles.sheetsUrlField}
                 labelClass={styles.visuallyHidden}
               >
@@ -325,7 +334,7 @@ export function ImportDataEntry(props: {
                     type="text"
                     inputmode="url"
                     class={styles.sheetsUrlInput}
-                    placeholder="Paste Google Sheets URL"
+                    placeholder={IMPORT_ENTRY.pasteLink}
                     required
                     data-test-id="import-sheet-url"
                     value={sheetForm.values.url}
@@ -339,10 +348,10 @@ export function ImportDataEntry(props: {
               <SubmitButton
                 class={`${styles.btn} ${styles.btnPrimary} ${styles.sheetsFetch}`}
                 busy={sheetForm.submitting()}
-                busyLabel="Fetching…"
+                busyLabel={IMPORT_ENTRY.fetching}
                 data-test-id="import-sheet-fetch"
               >
-                Fetch
+                {IMPORT_ENTRY.fetch}
               </SubmitButton>
               {/*
                 Both runtimes read one tab, the one the link opens on (its #gid), and answer only its
@@ -352,9 +361,9 @@ export function ImportDataEntry(props: {
                 link's row, after Fetch, rather than as a line under the field.
               */}
               <InfoTip
-                label="About the sheet link"
+                label={IMPORT_ENTRY.linkAbout}
                 testId="import-sheet-help"
-                text="Share the sheet so anyone with the link can view it. It reads the tab your link opens on: for another tab, open that tab and copy its link."
+                text={IMPORT_ENTRY.linkInfo}
               />
             </div>
           </form>
@@ -367,7 +376,7 @@ export function ImportDataEntry(props: {
               onClick={flow.goToMapping}
               style={{ 'margin-top': '16px' }}
             >
-              Continue to mapping
+              {IMPORT_ENTRY.toMapping}
             </button>
           )}
           <Show when={!props.compact}>
@@ -393,95 +402,13 @@ export function ImportDataEntry(props: {
                       stroke-linejoin="round"
                     />
                   </svg>
-                  <h3 class={styles.expectedTitle}>Expected columns</h3>
+                  <h3 class={styles.expectedTitle}>{IMPORT_ENTRY.expected}</h3>
                 </summary>
-                {/*
-                This table is the import's contract, so it has to tell the truth. Date is marked
-                required because Map columns stars it (decided 4 Nov 2026); only Amount
-                hard-fails a row, so Date's sample says what a blank cell does: it imports as
-                today and is flagged. Description is optional here and in Map columns, because a
-                blank Description imports (bank exports are full of them; a rule that
-                rejected blanks once silently dropped 291 rows). Everything else is optional with
-                the default shown beside the sample, so "optional" never reads as "mysterious".
-              */}
                 <div
                   class={`${styles.tableWrapper} ${styles.expectedWrap}`}
                   style={{ 'margin-bottom': 0 }}
                 >
-                  <table
-                    class={`${styles.previewTable} ${styles.expectedColumns}`}
-                    data-test-id="import-expected-columns"
-                  >
-                    <thead>
-                      <tr>
-                        <th>Column</th>
-                        <th>Required</th>
-                        <th>Sample (default when missing)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>Date</td>
-                        <td>Yes</td>
-                        <td>2024-01-15 (a blank cell imports as today, and the row is flagged)</td>
-                      </tr>
-                      <tr>
-                        <td>Description</td>
-                        <td>No</td>
-                        <td>Grocery Store Purchase (empty)</td>
-                      </tr>
-                      <tr>
-                        <td>Amount</td>
-                        <td>Yes</td>
-                        <td>-45.99</td>
-                      </tr>
-                      <tr>
-                        <td>Type</td>
-                        <td>No</td>
-                        <td>expense / income / transfer (from the amount's sign)</td>
-                      </tr>
-                      <tr>
-                        <td>Category</td>
-                        <td>No</td>
-                        <td>Groceries (uncategorized; a transfer's destination account)</td>
-                      </tr>
-                      <tr>
-                        <td>Currency</td>
-                        <td>No</td>
-                        <td>EUR (your base currency from Settings)</td>
-                      </tr>
-                      <tr>
-                        <td>Means of Payment</td>
-                        <td>No</td>
-                        <td>Main Card (the account the money left)</td>
-                      </tr>
-                      <tr>
-                        <td>Amount Local</td>
-                        <td>No</td>
-                        <td>-45.99 (same as Amount)</td>
-                      </tr>
-                      <tr>
-                        <td>Exchange Rate</td>
-                        <td>No</td>
-                        <td>1.0</td>
-                      </tr>
-                      <tr>
-                        <td>Beneficiary</td>
-                        <td>No</td>
-                        <td>Supermarket Inc.</td>
-                      </tr>
-                      <tr>
-                        <td>Payor</td>
-                        <td>No</td>
-                        <td>John Doe</td>
-                      </tr>
-                      <tr>
-                        <td>Notes</td>
-                        <td>No</td>
-                        <td>Weekly shopping</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <ExpectedColumns />
                 </div>
               </details>
               {/* The template's button sat on File Upload only, so "the downloadable template
@@ -492,7 +419,7 @@ export function ImportDataEntry(props: {
                 data-test-id="import-sheet-template"
                 onClick={downloadSampleTemplate}
               >
-                Download sample template
+                {IMPORT_ENTRY.template}
               </button>
             </div>
           </Show>
@@ -507,7 +434,7 @@ export function ImportDataEntry(props: {
             <Field
               form={uploadForm}
               name="file"
-              label="File to import"
+              label={IMPORT_ENTRY.file}
               labelClass={styles.visuallyHidden}
             >
               {(control) => (
@@ -537,7 +464,7 @@ export function ImportDataEntry(props: {
                   <label for={control.id} class={styles.uploadLabel}>
                     <Show
                       when={!flow.dropProcessing()}
-                      fallback={<OrbitSpinner size={44} label="Reading your file…" />}
+                      fallback={<OrbitSpinner size={44} label={IMPORT_ENTRY.readingFile} />}
                     >
                       <svg
                         class={styles.dropzoneIcon}
@@ -550,9 +477,7 @@ export function ImportDataEntry(props: {
                         <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                       </svg>
                       <p class={styles.dropzoneTitle}>
-                        {uploadDrag.active()
-                          ? 'Drop to upload'
-                          : 'Click or drag and drop your file here'}
+                        {uploadDrag.active() ? IMPORT_ENTRY.dropFile : IMPORT_ENTRY.chooseFile}
                       </p>
                       <div class={styles.formatPills}>
                         <Pill>CSV</Pill>
@@ -573,13 +498,13 @@ export function ImportDataEntry(props: {
               data-test-id="import-continue-mapping"
               onClick={flow.goToMapping}
             >
-              Continue to mapping
+              {IMPORT_ENTRY.toMapping}
             </button>
           )}
 
           <div class={styles.templateSection}>
             <button class={`${styles.btn} ${styles.btnOutline}`} onClick={downloadSampleTemplate}>
-              Download sample template
+              {IMPORT_ENTRY.template}
             </button>
           </div>
         </>
@@ -599,7 +524,7 @@ export function ImportDataEntry(props: {
               }}
             >
               <label class={styles.visuallyHidden} for={pasteDelimiterId}>
-                Columns separated by
+                {IMPORT_ENTRY.separatedBy}
               </label>
               <select
                 id={pasteDelimiterId}
@@ -610,23 +535,23 @@ export function ImportDataEntry(props: {
                 }
                 style={{ 'max-width': '140px' }}
               >
-                <option value="auto">Auto-detect</option>
-                <option value="comma">Comma (,)</option>
-                <option value="tab">Tab</option>
+                <option value="auto">{IMPORT_ENTRY.autoDetect}</option>
+                <option value="comma">{IMPORT_ENTRY.comma}</option>
+                <option value="tab">{IMPORT_ENTRY.tab}</option>
               </select>
               <SubmitButton
                 class={`${styles.btn} ${styles.btnPrimary}`}
                 busy={pasteForm.submitting()}
-                busyLabel="Reading…"
+                busyLabel={IMPORT_ENTRY.parsing}
                 data-test-id="import-paste-parse"
               >
-                Parse pasted data
+                {IMPORT_ENTRY.parse}
               </SubmitButton>
             </div>
             <Field
               form={pasteForm}
               name="text"
-              label="Pasted rows"
+              label={IMPORT_ENTRY.pastedRows}
               labelClass={styles.visuallyHidden}
             >
               {(control) => (
@@ -634,7 +559,7 @@ export function ImportDataEntry(props: {
                   {...control}
                   required
                   class={styles.formControl}
-                  placeholder="Paste CSV or TSV data here (include header row)&#10;Example:&#10;date,description,amount&#10;2024-01-15,Grocery Store,-45.99&#10;2024-01-16,Salary,3200.00"
+                  placeholder={IMPORT_ENTRY.pasteHere({ example: PASTE_EXAMPLE })}
                   data-test-id="import-paste-textarea"
                   value={pasteForm.values.text}
                   oninput={(e) => {
@@ -658,7 +583,7 @@ export function ImportDataEntry(props: {
               onClick={flow.goToMapping}
               style={{ 'margin-top': '12px' }}
             >
-              Continue to mapping
+              {IMPORT_ENTRY.toMapping}
             </button>
           )}
         </>
@@ -688,7 +613,7 @@ export function ImportDataEntry(props: {
             <label for={bankInputId} class={styles.uploadLabel}>
               <Show
                 when={!flow.dropProcessing()}
-                fallback={<OrbitSpinner size={44} label="Reading statements…" />}
+                fallback={<OrbitSpinner size={44} label={IMPORT_ENTRY.readingStatements} />}
               >
                 <svg
                   class={styles.dropzoneIcon}
@@ -701,9 +626,7 @@ export function ImportDataEntry(props: {
                   <path d="M3 21h18M5 21V9l7-4 7 4v12M9 21v-6h6v6M8 12h.01M16 12h.01" />
                 </svg>
                 <p class={styles.dropzoneTitle}>
-                  {bankDrag.active()
-                    ? 'Drop to add your statements'
-                    : 'Click or drag bank statements here'}
+                  {bankDrag.active() ? IMPORT_ENTRY.dropStatements : IMPORT_ENTRY.chooseStatements}
                 </p>
                 <div class={styles.formatPills}>
                   <For each={listAdapters()}>
@@ -724,8 +647,7 @@ export function ImportDataEntry(props: {
                 color: 'var(--text-secondary)',
               }}
             >
-              You have no accounts yet. Pick "New account…" in a statement's account dropdown to
-              create one right here.
+              {IMPORT_ENTRY.noAccounts}
             </p>
           )}
 
@@ -778,7 +700,7 @@ export function ImportDataEntry(props: {
                           })
                         }}
                       >
-                        <option value="">Unknown</option>
+                        <option value="">{IMPORT_ENTRY.unknownBank}</option>
                         <For each={listAdapters()}>
                           {(a) => (
                             <option value={a.id} selected={a.id === row.bankId}>
@@ -800,7 +722,9 @@ export function ImportDataEntry(props: {
                               'padding-top': '6px',
                             }}
                           >
-                            Accounts from the file: {(row.meta.accounts ?? []).join(', ')}
+                            {IMPORT_ENTRY.accountsFromFile({
+                              accounts: (row.meta.accounts ?? []).join(', '),
+                            })}
                           </span>
                         }
                       >
@@ -817,7 +741,7 @@ export function ImportDataEntry(props: {
                             [bankLabel(row.bankId), row.meta.currency].filter(Boolean).join(' ')
                           }
                           invalid={missingAccount}
-                          invalidMessage={() => 'Choose an account for this statement'}
+                          invalidMessage={() => IMPORT_ENTRY.chooseAccount}
                           testId="bank-target-account"
                         />
                       </Show>
@@ -828,7 +752,7 @@ export function ImportDataEntry(props: {
                           flow.removeBankFile(i())
                         }}
                       >
-                        Remove
+                        {IMPORT_ENTRY.remove}
                       </button>
                     </div>
                   )
@@ -843,7 +767,7 @@ export function ImportDataEntry(props: {
               onClick={() => void (props.onProcessBank ?? flow.processBankFiles)()}
               disabled={flow.loading()}
             >
-              Process &amp; continue
+              {IMPORT_ENTRY.process}
             </button>
           </Show>
           <StepMessage flow={flow} />

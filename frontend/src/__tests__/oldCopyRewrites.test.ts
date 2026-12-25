@@ -28,14 +28,14 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
   },
   {
     where: 'the preview date range',
-    file: 'features/import/ImportPreviewStep.tsx',
+    file: 'features/import/importPreview.messages.ts',
     old: 'Only import transactions within this period — rows outside it are skipped.',
     now: 'Rows outside this period are skipped. Leave a side blank for no bound.',
   },
   {
     where: 'the preview new categories',
     // The preview's boxes became one panel, What the import found (ImportFindings.tsx).
-    file: 'features/import/ImportFindings.tsx',
+    file: 'features/import/importPreview.messages.ts',
     old: "Uncheck any you don't want created — rows with an unchecked category import without a category.",
     // Its second sentence moved into the finding's info; "New categories" is the label.
     now: 'A row whose category you untick imports without one.',

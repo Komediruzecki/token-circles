@@ -10,6 +10,7 @@ import { importedWhileSetupWaits, resumeOnboarding, setupWaiting } from '../../c
 import { addToast } from '../../core/toastStore'
 import pageStyles from '../Import.module.css'
 import styles from './ImportNotices.module.css'
+import { IMPORT_PAGE } from './importPage.messages'
 
 export function SetupStrip() {
   const [going, setGoing] = createSignal(false)
@@ -22,9 +23,9 @@ export function SetupStrip() {
       // `ended`: signed out while the account was read, which says nothing about setup.
       const outcome = await resumeOnboarding()
       if (outcome === 'finished') {
-        addToast('Setup is already finished, here or on another device.', 'info')
+        addToast(IMPORT_PAGE.setupFinished, 'info')
       } else if (outcome === 'unknown') {
-        addToast("Couldn't reach your account to reopen setup. Try again in a moment.", 'warning')
+        addToast(IMPORT_PAGE.setupUnread, 'warning')
       }
     } finally {
       setGoing(false)
@@ -40,16 +41,13 @@ export function SetupStrip() {
       >
         <div class={styles.text}>
           <h2 id="import-setup-title" class={styles.setupTitle}>
-            <Show when={imported() > 0} fallback="Setup is waiting for this statement">
-              {imported() === 1 ? '1 transaction is in' : `${imported()} transactions are in`}
+            <Show when={imported() > 0} fallback={IMPORT_PAGE.setupWaits}>
+              {IMPORT_PAGE.setupIn(imported())}
             </Show>
           </h2>
           <p class={styles.sub}>
-            <Show
-              when={imported() > 0}
-              fallback="Import it here, then go back and finish setting up."
-            >
-              Setup looks through them for subscriptions next.
+            <Show when={imported() > 0} fallback={IMPORT_PAGE.setupWaitsAbout}>
+              {IMPORT_PAGE.setupInAbout}
             </Show>
           </p>
         </div>
@@ -73,7 +71,7 @@ export function SetupStrip() {
           >
             <path d="M19 12H5M11 18l-6-6 6-6" />
           </svg>
-          Back to setup
+          {IMPORT_PAGE.setupBack}
         </button>
       </section>
     </Show>

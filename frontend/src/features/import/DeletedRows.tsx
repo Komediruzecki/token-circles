@@ -21,21 +21,18 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { addToast } from '../../core/toastStore'
 import pageStyles from '../Import.module.css'
 import styles from './DeletedRows.module.css'
+import { IMPORT_FLOW } from './importFlow.messages'
+import { IMPORT_PAGE } from './importPage.messages'
 import type { DeletedSourceItem } from '../../../../shared/transactionSources'
 
 /** How many rows one page of the list holds. */
 export const DELETED_ROWS_PAGE = 50
 
-/** What "Import again" does, said once in the heading's info. */
-export const DELETED_ROWS_INTRO =
-  'You deleted these imported transactions, so every import leaves them out. Import again lets a row back in: the next import of its file or sheet brings it back as a new transaction. Nothing is imported until then.'
-
 /** The toast after "Import again". */
 export function importAgainToast(restored: number, description: string): string {
-  if (restored === 1 && description) {
-    return `${description} comes back with the next import of its file or sheet.`
-  }
-  return `${restored} ${restored === 1 ? 'row comes' : 'rows come'} back with the next import of their files or sheets.`
+  return restored === 1 && description
+    ? IMPORT_PAGE.comesBack({ description })
+    : IMPORT_PAGE.comeBack(restored)
 }
 
 const profileHeaders = (): Record<string, string> => profileRequestHeaders('active')
@@ -94,14 +91,14 @@ export function DeletedRows() {
         error?: string
       } | null
       if (!res.ok) {
-        addToast(answer?.error || 'Those rows could not be let back in. Try again.', 'error')
+        addToast(answer?.error || IMPORT_PAGE.notLetBack, 'error')
         return
       }
       const restored = typeof answer?.restored === 'number' ? answer.restored : 0
       addToast(importAgainToast(restored, description), 'success')
       await load()
     } catch {
-      addToast('Those rows could not be let back in. Try again.', 'error')
+      addToast(IMPORT_PAGE.notLetBack, 'error')
     } finally {
       setBusy(null)
     }
@@ -109,13 +106,10 @@ export function DeletedRows() {
 
   const importAllAgain = async () => {
     const count = total()
-    const ok = await showConfirm(
-      'The next import of their files or sheets brings them back as new transactions.',
-      {
-        title: `Let all ${count} deleted ${count === 1 ? 'row' : 'rows'} import again?`,
-        confirmText: 'Import all again',
-      }
-    )
+    const ok = await showConfirm(IMPORT_PAGE.allAgainAbout, {
+      title: IMPORT_PAGE.allAgainAsk(count),
+      confirmText: IMPORT_PAGE.allAgain,
+    })
     if (ok) await restore({ all: true }, 'all', '')
   }
 
@@ -132,9 +126,9 @@ export function DeletedRows() {
               {DELETED_ROWS.list} ({total()})
             </h2>
             <InfoTip
-              label="About deleted rows"
+              label={IMPORT_PAGE.deletedRowsAbout}
               testId="deleted-rows-info"
-              text={DELETED_ROWS_INTRO}
+              text={IMPORT_PAGE.deletedRowsInfo}
             />
           </InfoTipRow>
           <button
@@ -144,7 +138,7 @@ export function DeletedRows() {
             onClick={() => void importAllAgain()}
             data-test-id="deleted-rows-import-all"
           >
-            Import all again
+            {IMPORT_PAGE.allAgain}
           </button>
         </div>
         <ul class={styles.list}>
@@ -152,7 +146,9 @@ export function DeletedRows() {
             {(row) => (
               <li class={styles.row} data-test-id="deleted-row">
                 <div class={styles.text}>
-                  <span class={styles.description}>{row.raw_description || 'No description'}</span>
+                  <span class={styles.description}>
+                    {row.raw_description || IMPORT_FLOW.noDescription}
+                  </span>
                   <span class={styles.meta}>
                     <span class={styles.nowrap}>{formatDate(row.posted_date)}</span>
                     <Show when={row.raw_account}>
@@ -168,11 +164,14 @@ export function DeletedRows() {
                   type="button"
                   class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}
                   disabled={busy() !== null}
-                  aria-label={`Import again: ${row.raw_description || 'row'}, ${formatDate(row.posted_date)}`}
+                  aria-label={IMPORT_PAGE.againNamed({
+                    description: row.raw_description || IMPORT_PAGE.row,
+                    day: formatDate(row.posted_date),
+                  })}
                   onClick={() => void restore({ ids: [row.id] }, row.id, row.raw_description)}
                   data-test-id="deleted-row-import-again"
                 >
-                  {busy() === row.id ? 'Working…' : 'Import again'}
+                  {busy() === row.id ? IMPORT_PAGE.working : IMPORT_PAGE.again}
                 </button>
               </li>
             )}
@@ -185,7 +184,7 @@ export function DeletedRows() {
             onClick={() => void load(true)}
             data-test-id="deleted-rows-more"
           >
-            Show {Math.min(DELETED_ROWS_PAGE, total() - rows().length)} more
+            {IMPORT_PAGE.showMore(Math.min(DELETED_ROWS_PAGE, total() - rows().length))}
           </button>
         </Show>
       </section>

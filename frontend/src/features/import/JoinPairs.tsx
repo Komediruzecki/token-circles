@@ -5,9 +5,11 @@
  * look-alike note and its Leave out button were. One button turns every pair.
  */
 import { createSignal, For, Show } from 'solid-js'
+import { formatList } from '../../../../shared/i18n/format'
 import { dayText } from '../../utils/dayText'
 import { reasonText } from '../categoryReview/reasonText'
 import pageStyles from '../Import.module.css'
+import { IMPORT_PREVIEW } from './importPreview.messages'
 import styles from './JoinPairs.module.css'
 import type { ImportFlow } from './importFlow'
 
@@ -22,7 +24,9 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
   // Where the row comes from, in a word: a bank's statement, a Google Sheet, or a file.
   const from = () => {
     const tab = flow.activeImportTab()
-    return tab === 'bank-imports' ? 'Statement' : tab === 'google-sheets' ? 'Sheet' : 'File'
+    return IMPORT_PREVIEW.lineFrom(
+      tab === 'bank-imports' ? 'statement' : tab === 'google-sheets' ? 'sheet' : 'file'
+    )
   }
   const allSame = () => pairs().length > 0 && pairs().every((pair) => flow.joinsAsOne(pair))
   return (
@@ -41,7 +45,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
                       <span class={styles.what}>{pair.line.description}</span>
                     </p>
                     <p class={styles.side}>
-                      <span class={styles.source}>You added</span>
+                      <span class={styles.source}>{IMPORT_PREVIEW.youAdded}</span>
                       <span class={styles.when}>{dayText(pair.transaction.date)}</span>
                       <span class={styles.what}>{pair.transaction.description}</span>
                       {/* The category it takes from the line, when its own says nothing, with
@@ -65,7 +69,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
                               stroke-width="2"
                               stroke-linecap="round"
                               stroke-linejoin="round"
-                              aria-label="becomes"
+                              aria-label={IMPORT_PREVIEW.becomes}
                               role="img"
                             >
                               <path d="M5 12h14M13 6l6 6-6 6" />
@@ -86,7 +90,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
                   <div
                     class={styles.choice}
                     role="group"
-                    aria-label={`${pair.line.description} and ${pair.transaction.description}`}
+                    aria-label={formatList([pair.line.description, pair.transaction.description])}
                   >
                     <button
                       type="button"
@@ -97,7 +101,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
                         flow.joinAsOne(pair, true)
                       }}
                     >
-                      Same payment
+                      {IMPORT_PREVIEW.samePayment}
                     </button>
                     <button
                       type="button"
@@ -108,7 +112,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
                         flow.joinAsOne(pair, false)
                       }}
                     >
-                      Two payments
+                      {IMPORT_PREVIEW.twoPayments}
                     </button>
                   </div>
                 </li>
@@ -124,7 +128,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
               data-test-id="import-join-show-all"
               onClick={() => setEveryPair(true)}
             >
-              Show all {pairs().length}
+              {IMPORT_PREVIEW.showAll({ n: pairs().length })}
             </button>
           </Show>
           <button
@@ -136,7 +140,7 @@ export function JoinPairs(props: { flow: ImportFlow; class?: string }) {
               flow.joinAllAsOne(!allSame())
             }}
           >
-            {allSame() ? 'Join none' : 'Join all'}
+            {allSame() ? IMPORT_PREVIEW.joinNone : IMPORT_PREVIEW.joinAll}
           </button>
         </div>
       </div>

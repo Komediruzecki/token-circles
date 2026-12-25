@@ -7,11 +7,13 @@ import { For, Show } from 'solid-js'
 import { formatNumber } from '../../../../shared/i18n/format'
 import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
+import { WORDS } from '../../core/words.messages'
 import styles from '../Import.module.css'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
 import { ImportFindings } from './ImportFindings'
 import { sourceRowNumber } from './importFlow'
+import { IMPORT_PREVIEW } from './importPreview.messages'
 import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
 import type { ImportFlow } from './importFlow'
@@ -40,16 +42,16 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
   const filters = (): Array<{ id: PreviewFilter; label: string }> =>
     (
       [
-        { id: 'new', label: 'New' },
-        { id: 'changed', label: 'Changed' },
-        { id: 'waiting', label: 'Waiting for you' },
-        { id: 'read-differently', label: 'Read differently' },
+        { id: 'new', label: IMPORT_PREVIEW.rows('new') },
+        { id: 'changed', label: IMPORT_PREVIEW.rows('changed') },
+        { id: 'waiting', label: IMPORT_PREVIEW.rows('waiting') },
+        { id: 'read-differently', label: IMPORT_PREVIEW.rows('read-differently') },
         {
           id: 'mirrored',
-          label: flow.mirroredMoves() === 'keep-both' ? 'Recorded twice' : 'Linked moves',
+          label: IMPORT_PREVIEW.rows(flow.mirroredMoves() === 'keep-both' ? 'twice' : 'linked'),
         },
-        { id: 'existing', label: 'Already in the app' },
-        { id: 'duplicates', label: 'Repeats' },
+        { id: 'existing', label: IMPORT_PREVIEW.rows('existing') },
+        { id: 'duplicates', label: IMPORT_PREVIEW.rows('duplicates') },
       ] as Array<{ id: PreviewFilter; label: string }>
     ).filter((filter) => counts()[filter.id] > 0 || flow.previewFilter() === filter.id)
 
@@ -61,20 +63,20 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
         <div class={styles.commandRow}>
           <div class={styles.previewStats}>
             <div class={styles.statItem}>
-              <span class={styles.statLabel}>Total rows</span>
+              <span class={styles.statLabel}>{IMPORT_PREVIEW.totalRows}</span>
               <span class={styles.statValue} data-test-id="import-preview-total">
                 {counts().all}
               </span>
             </div>
             <div class={styles.statItem}>
-              <span class={styles.statLabel}>New</span>
+              <span class={styles.statLabel}>{IMPORT_PREVIEW.rows('new')}</span>
               <span class={styles.statValue} data-test-id="import-preview-new">
                 {flow.newRowCount() === null ? '…' : counts().new}
               </span>
             </div>
             {counts().changed > 0 && (
               <div class={styles.statItem}>
-                <span class={styles.statLabel}>Changed</span>
+                <span class={styles.statLabel}>{IMPORT_PREVIEW.rows('changed')}</span>
                 <span class={styles.statValue} data-test-id="import-preview-changed">
                   {counts().changed}
                 </span>
@@ -82,7 +84,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             )}
             {counts().existing > 0 && (
               <div class={styles.statItem}>
-                <span class={styles.statLabel}>Already in the app</span>
+                <span class={styles.statLabel}>{IMPORT_PREVIEW.rows('existing')}</span>
                 <span class={styles.statValue} data-test-id="import-preview-existing">
                   {counts().existing}
                 </span>
@@ -90,7 +92,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             )}
             {counts().waiting > 0 && (
               <div class={styles.statItem}>
-                <span class={styles.statLabel}>Waiting for you</span>
+                <span class={styles.statLabel}>{IMPORT_PREVIEW.rows('waiting')}</span>
                 <span
                   class={`${styles.statValue} ${styles.invalid}`}
                   data-test-id="import-preview-waiting"
@@ -114,7 +116,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                 {flow.importAction().label}
               </button>
               <button type="button" class={shell.ctrlBtn} onClick={flow.resetForm}>
-                Cancel
+                {WORDS.cancel}
               </button>
             </div>
           </Show>
@@ -130,18 +132,18 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
               checked={flow.setBudgetsFromSpending()}
               onChange={(e) => flow.setSetBudgetsFromSpending(e.currentTarget.checked)}
             />
-            <span>Backfill budgets from spending</span>
-            <InfoTip text="Sets each month's budget to what was spent that month, so the budget-vs-spent charts aren't empty for imported history. Overwrites any budgets you already set for those months." />
+            <span>{IMPORT_PREVIEW.budgets}</span>
+            <InfoTip text={IMPORT_PREVIEW.budgetsInfo} />
           </label>
         </div>
         {/* Only the rows dated inside it are imported. */}
-        <div class={styles.dateRange} role="group" aria-label="Date range">
+        <div class={styles.dateRange} role="group" aria-label={IMPORT_PREVIEW.dateRange}>
           <div class={styles.dateRangeHead}>
-            <span class={styles.mappingLabel}>Date range</span>
+            <span class={styles.mappingLabel}>{IMPORT_PREVIEW.dateRange}</span>
             <InfoTip
-              label="About the date range"
+              label={IMPORT_PREVIEW.dateRangeAbout}
               testId="import-date-range-info"
-              text="Rows outside this period are skipped. Leave a side blank for no bound."
+              text={IMPORT_PREVIEW.dateRangeInfo}
             />
             <Show when={flow.importStartDate() || flow.importEndDate()}>
               <button
@@ -153,20 +155,20 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                   flow.setImportEndDate('')
                 }}
               >
-                Clear
+                {IMPORT_PREVIEW.clear}
               </button>
             </Show>
           </div>
           <div class={styles.dateRangeBoxes}>
             <FloatingInput
-              label="From"
+              label={IMPORT_PREVIEW.from}
               type="date"
               testId="import-date-from"
               value={flow.importStartDate()}
               onInput={(value) => flow.setImportStartDate(value)}
             />
             <FloatingInput
-              label="To"
+              label={IMPORT_PREVIEW.to}
               type="date"
               testId="import-date-to"
               value={flow.importEndDate()}
@@ -175,7 +177,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
           </div>
           <Show when={flow.dateSkippedCount() > 0}>
             <p class={styles.dateRangeNote} data-test-id="import-date-range-skipped">
-              {flow.dateSkippedCount()} of {total()} rows outside this range will be skipped
+              {IMPORT_PREVIEW.outsideRange(flow.dateSkippedCount(), { total: total() })}
             </p>
           </Show>
         </div>
@@ -199,13 +201,18 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
         <div
           class={styles.filterBar}
           role="group"
-          aria-label="Rows shown"
+          aria-label={IMPORT_PREVIEW.rowsShown}
           data-test-id="import-preview-filter"
         >
           {/* The redesign's pills, on a track that wraps: on a phone they go to a second line
               instead of running off the screen. */}
           <div class={styles.filterPills}>
-            <For each={[{ id: 'all' as PreviewFilter, label: 'All' }, ...filters()]}>
+            <For
+              each={[
+                { id: 'all' as PreviewFilter, label: IMPORT_PREVIEW.rows('all') },
+                ...filters(),
+              ]}
+            >
               {(filter) => (
                 <button
                   type="button"
@@ -235,7 +242,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                 <label class={styles.selectHit}>
                   <input
                     type="checkbox"
-                    aria-label="Select all rows"
+                    aria-label={IMPORT_PREVIEW.selectAll}
                     checked={selectableTotal() > 0 && selected() === selectableTotal()}
                     onChange={(e) => {
                       flow.toggleAll(e.currentTarget.checked)
@@ -272,15 +279,18 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                 // and the same date, description and amount summary the duplicate hint uses.
                 const rowName = () => {
                   const summary = summarise(actualIndex)
-                  return `Import row ${sourceRowNumber(actualIndex)}${summary ? `: ${summary}` : ''}`
+                  const n = sourceRowNumber(actualIndex)
+                  return summary
+                    ? IMPORT_PREVIEW.importRowNamed({ n, summary })
+                    : IMPORT_PREVIEW.importRow({ n })
                 }
                 const dupTitle = () => {
                   if (!isDuplicate()) return undefined
                   const c = counterpart()
-                  const base = c
-                    ? `Potential duplicate of row ${c.rowNo}${c.summary ? `: ${c.summary}` : ''}`
-                    : 'Potential duplicate of an earlier row in this import'
-                  return `${base}. Imported by default; deselect if it is actually a duplicate.`
+                  if (!c) return IMPORT_PREVIEW.repeats
+                  return c.summary
+                    ? IMPORT_PREVIEW.repeatsRowNamed({ n: c.rowNo, summary: c.summary })
+                    : IMPORT_PREVIEW.repeatsRow({ n: c.rowNo })
                 }
                 return (
                   <tr
@@ -303,7 +313,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                         />
                       </label>
                       <Show when={isDuplicate()}>
-                        <span class={styles.dupBadge}>dup</span>
+                        <span class={styles.dupBadge}>{IMPORT_PREVIEW.repeatMark}</span>
                         <Show when={counterpart()}>
                           <span
                             style={{
@@ -313,19 +323,16 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                               'white-space': 'nowrap',
                             }}
                           >
-                            = row {counterpart()!.rowNo}
+                            {IMPORT_PREVIEW.sameAsRow({ n: counterpart()!.rowNo })}
                           </span>
                         </Show>
                       </Show>
                       <Show when={validationIssue()}>
-                        <span class={styles.errorBadge}>err</span>
+                        <span class={styles.errorBadge}>{IMPORT_PREVIEW.errorMark}</span>
                       </Show>
                       <Show when={linked().has(actualIndex)}>
-                        <span
-                          class={styles.dupBadge}
-                          title="Linked: the same move as another row, recorded from the other account. It joins that row's transfer instead of coming in on its own."
-                        >
-                          link
+                        <span class={styles.dupBadge} title={IMPORT_PREVIEW.linkInfo}>
+                          {IMPORT_PREVIEW.linkMark}
                         </span>
                       </Show>
                     </td>
@@ -339,7 +346,11 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                             ''}
                           {/* The cell that changed in the sheet, with what the app has now. */}
                           <Show when={flow.cellWas(actualIndex, column())}>
-                            {(was) => <span class={styles.cellWas}>was {was()}</span>}
+                            {(was) => (
+                              <span class={styles.cellWas}>
+                                {IMPORT_PREVIEW.was({ value: was() })}
+                              </span>
+                            )}
                           </Show>
                         </td>
                       )}
@@ -361,10 +372,10 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             disabled={flow.currentPage() === 1}
             onClick={() => flow.setCurrentPage((p) => p - 1)}
           >
-            Previous
+            {IMPORT_PREVIEW.previous}
           </button>
           <span class={styles.pageInfo}>
-            Page {flow.currentPage()} of {flow.totalPages()}
+            {IMPORT_PREVIEW.page({ page: flow.currentPage(), pages: flow.totalPages() })}
           </span>
           <button
             type="button"
@@ -372,7 +383,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             disabled={flow.currentPage() === flow.totalPages()}
             onClick={() => flow.setCurrentPage((p) => p + 1)}
           >
-            Next
+            {IMPORT_PREVIEW.next}
           </button>
           <select
             class={styles.pageSize}
