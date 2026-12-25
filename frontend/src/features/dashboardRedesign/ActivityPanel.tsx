@@ -167,6 +167,11 @@ export default function ActivityPanel(props: ActivityPanelProps) {
     const place = el ?? filters?.querySelector<HTMLElement>('[aria-pressed="true"]')
     place?.focus()
   }
+  /** An answered row goes, and the focus with it: on to the tabs, unless the person has moved on. */
+  const keepFocus = () => {
+    const at = document.activeElement
+    if (at === null || at === document.body) focusOn(null)
+  }
   const didNotLoad = (said: string) => (
     <DidNotLoad
       testId="activity"
@@ -248,6 +253,7 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       )
     } finally {
       setInviteBusyId(null)
+      keepFocus()
     }
   }
 
@@ -324,7 +330,7 @@ export default function ActivityPanel(props: ActivityPanelProps) {
                   bill={bill()}
                   today={props.today}
                   compact
-                  onChanged={() => void refreshActivityFeeds()}
+                  onChanged={() => void refreshActivityFeeds().then(keepFocus)}
                 />
               </div>
             )}
