@@ -73,39 +73,12 @@ const NOT_READ = [
   // Thrown for the console.
   'frontend/src/core/api.ts',
   // Rewritten on branches of their own. Take one out once its branch is merged.
-  'frontend/src/features/billsRedesign/BillEditorDialog.tsx',
-  'frontend/src/features/categoriesRedesign/CategoriesRedesign.tsx',
   'frontend/src/features/Import.tsx',
   'frontend/src/features/import/',
 ]
 
-/** The forms of an account, a holding and a housing cost, until they are rewritten as well. */
+/** The form of a holding, until it is rewritten as well. */
 const FORMS: Record<string, readonly string[]> = {
-  'frontend/src/features/accountsRedesign/AccountsRedesign.tsx': [
-    'Edit Account',
-    'Add Account',
-    'Account Name',
-    'Account Type',
-    'Credit Limit',
-    'Overdraft Limit',
-    'Interest Rate (%)',
-    'Bank / Institution',
-    'Starting Balance ({})',
-    'Starting Date',
-    'Current Balance ({})',
-    'Balance Currency',
-    'Save Changes',
-  ],
-  'frontend/src/features/Housing.tsx': [
-    'Add Housing Expense',
-    'Expense Type',
-    'Property Tax',
-    'Property / Description',
-    'Monthly Amount',
-    'Due Month',
-    'Due Day',
-    'Add Expense',
-  ],
   'frontend/src/features/portfolioRedesign/PortfolioRedesign.tsx': [
     'Edit Holding',
     'Add Holding',
