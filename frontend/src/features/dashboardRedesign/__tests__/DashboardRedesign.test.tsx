@@ -29,10 +29,13 @@ vi.mock('../../../core/api', async (importOriginal) => {
   }
 })
 
+vi.mock('../entrance', () => ({ playEntrance: vi.fn() }))
+
 import { api } from '../../../core/api'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import DashboardRedesign from '../DashboardRedesign'
+import { playEntrance } from '../entrance'
 
 let dispose: (() => void) | undefined
 
@@ -90,6 +93,36 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
+})
+
+describe('the entrance of its cards', () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+
+  beforeEach(() => {
+    vi.mocked(playEntrance).mockClear()
+  })
+
+  it('plays once, as the page is first seen', async () => {
+    mount()
+    await frame()
+    expect(playEntrance).toHaveBeenCalledTimes(1)
+    setPage('budgets')
+    setPage('dashboard')
+    await frame()
+    expect(playEntrance).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves another page's cards alone when the app opens there", async () => {
+    // The app starts on the Dashboard and goes to the page of its address in the same moment.
+    mount()
+    setPage('settings')
+    await frame()
+    expect(playEntrance).not.toHaveBeenCalled()
+    // Its own cards rise when the person comes to it.
+    setPage('dashboard')
+    await frame()
+    expect(playEntrance).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('DashboardRedesign shell (PR 1)', () => {

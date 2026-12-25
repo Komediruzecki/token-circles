@@ -13,7 +13,6 @@ import {
   For,
   Match,
   onCleanup,
-  onMount,
   Show,
   Switch,
   untrack,
@@ -1051,8 +1050,17 @@ export default function DashboardRedesign() {
   )
   // The cards rise once, as they first appear, and never when the figures come in. The section
   // lines draw once the figures are in, or could not be read, and nothing on the page moves any more.
-  onMount(() => {
-    requestAnimationFrame(playEntrance)
+  // An app opened at another page draws the Dashboard first and leaves it in the same moment: that
+  // page's cards stand still, and these rise when the person comes here.
+  const onDashboard = usePageActive('dashboard')
+  let entered = false
+  createEffect(() => {
+    if (entered || !onDashboard()) return
+    requestAnimationFrame(() => {
+      if (entered || !untrack(onDashboard)) return
+      entered = true
+      playEntrance()
+    })
   })
   const pageReady = createMemo(() => !loadingMetrics() && !loadingCharts())
   createEffect(() => {
