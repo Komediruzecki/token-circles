@@ -10,10 +10,12 @@
  */
 import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
 import { formatCurrency } from '../../core/api'
+import { WORDS } from '../../core/words.messages'
 import { monthShort, timelineDescription, timelineSentence } from './loanCopy'
 import { engineInput } from './loanData'
 import LoanPayoffChart from './LoanPayoffChart'
 import { createLoanRecord } from './loanRecord'
+import { LOANS } from './loans.messages'
 import styles from './Loans.module.css'
 import { loanTimeline } from './loanTimeline'
 import type { Formats } from './loanCopy'
@@ -101,7 +103,7 @@ export default function LoanChartPanel(props: Props) {
     t.left === null ? '–' : String(t.left)
   const payoff = (t: NonNullable<ReturnType<typeof timeline>>) =>
     t.neverPaysOffFrom !== null
-      ? 'Never at this rate'
+      ? LOANS.neverAtThisRate
       : monthShort(t.payoffDate, t.payoffMonth ?? t.rows.length)
 
   return (
@@ -109,22 +111,22 @@ export default function LoanChartPanel(props: Props) {
       ref={section}
       id={props.id}
       class={styles.chartPanel}
-      aria-label={`${props.row.name}: payments over time`}
+      aria-label={LOANS.overTime({ loan: props.row.name })}
       data-test-id="loans-item-chart"
       data-played={played() ? '' : undefined}
     >
       <div ref={box} class={styles.chartBox}>
         <div class={styles.chartHead}>
           <p class={styles.chartSentence} data-test-id="loans-chart-sentence">
-            <Show when={timeline()} fallback={`${props.row.name}: payments over time`}>
-              {(t) => timelineSentence(t(), props.formats)}
+            <Show when={timeline()} fallback={LOANS.overTime({ loan: props.row.name })}>
+              {(t) => <>{timelineSentence(t(), props.formats)}</>}
             </Show>
           </p>
           <button
             type="button"
             class={styles.buttonQuiet}
-            aria-label="Close"
-            title="Close"
+            aria-label={WORDS.close}
+            title={WORDS.close}
             data-test-id="loans-chart-close"
             onClick={() => {
               props.onClose()
@@ -148,15 +150,15 @@ export default function LoanChartPanel(props: Props) {
         <Switch>
           <Match when={status() === 'error' && !timeline()}>
             <div class={styles.error} role="alert" data-test-id="loans-chart-error">
-              <p>This loan's payments did not load. Try again in a moment.</p>
+              <p>{LOANS.paymentsNotLoaded}</p>
               <button type="button" class={styles.button} onClick={() => void load()}>
-                Try again
+                {WORDS.tryAgain}
               </button>
             </div>
           </Match>
           <Match when={!timeline()}>
             <div class={`${styles.skeleton} ${styles.chartSkeleton}`} aria-busy="true">
-              <span class={styles.visuallyHidden}>Loading the loan's payments</span>
+              <span class={styles.visuallyHidden}>{LOANS.loadingPayments}</span>
             </div>
           </Match>
           {/* A loan with no schedule (no amount, or no term) has its sentence and nothing else:
@@ -174,7 +176,7 @@ export default function LoanChartPanel(props: Props) {
                       <svg class={styles.key} viewBox="0 0 18 8" aria-hidden="true">
                         <path class={styles.keyPaid} d="M2 4h14" />
                       </svg>
-                      Repaid so far
+                      {LOANS.repaidSoFar}
                     </dt>
                     <dd data-test-id="loans-chart-repaid">{formatCurrency(t().repaid)}</dd>
                   </div>
@@ -183,12 +185,12 @@ export default function LoanChartPanel(props: Props) {
                       <svg class={styles.key} viewBox="0 0 18 8" aria-hidden="true">
                         <path class={styles.keyOwed} d="M2 4h14" />
                       </svg>
-                      Still owed
+                      {LOANS.stillOwed}
                     </dt>
                     <dd data-test-id="loans-chart-owed">{formatCurrency(t().owed)}</dd>
                   </div>
                   <div>
-                    <dt>Months left</dt>
+                    <dt>{LOANS.monthsLeft}</dt>
                     <dd data-test-id="loans-chart-left">{left(t())}</dd>
                   </div>
                   <div>
@@ -196,7 +198,7 @@ export default function LoanChartPanel(props: Props) {
                       <svg class={styles.key} viewBox="0 0 18 8" aria-hidden="true">
                         <circle class={styles.keyEnd} cx="9" cy="4" r="3" />
                       </svg>
-                      Last payment
+                      {LOANS.lastPayment}
                     </dt>
                     <dd data-test-id="loans-chart-payoff">{payoff(t())}</dd>
                   </div>

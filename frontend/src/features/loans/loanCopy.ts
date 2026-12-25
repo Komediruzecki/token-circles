@@ -49,6 +49,11 @@ export function monthOfYearName(month: number): string {
   return monthName(month, 'long') || LOAN_COPY.monthNumber({ n: month })
 }
 
+/** A yearly rate as the loan has it: "3.45%". */
+export function yearlyRate(annual: number): string {
+  return formatPercent(annual, { maximumFractionDigits: 10 })
+}
+
 // ── Names ────────────────────────────────────────────────────────────────────
 
 export const templateName = (template: TemplateId): string => LOAN_COPY.template(template)

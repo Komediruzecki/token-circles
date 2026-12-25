@@ -12,27 +12,12 @@
  */
 import { asRecord, holds, isBlank, readDate, readFlag, readMoney, readText } from './fieldReaders';
 import type { MoneyWords, Read } from './fieldReaders';
+import { LOAN_COST_MESSAGES } from './loanCostSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const POLICY_NAME_MAX = 100;
 
-export const LOAN_COST_MESSAGES = {
-  policyName: 'Name the policy, like Property insurance.',
-  policyNameLength: `Keep the name to ${POLICY_NAME_MAX} characters or fewer.`,
-  premium: 'Enter the yearly premium.',
-  premiumNumber: 'Enter the premium as a number, like 240.',
-  premiumCents: 'Use at most two decimal places, like 240.50.',
-  amountPositive: 'Enter an amount more than zero.',
-  amountMax: 'Enter an amount below one trillion.',
-  renewal: 'Choose a day it renews on.',
-  dateReal: 'Enter a real date, written like 2026-03-15.',
-  untilLoanEnd: 'Say yes or no to stopping it when the loan is repaid.',
-  feeDate: 'Choose the day the fee was paid.',
-  fee: 'Enter the fee.',
-  feeNumber: 'Enter the fee as a number, like 50.',
-  feeCents: 'Use at most two decimal places, like 50.25.',
-  note: 'Write the note as text.',
-} as const;
+export { LOAN_COST_MESSAGES };
 
 const M = LOAN_COST_MESSAGES;
 
@@ -52,21 +37,22 @@ export interface FeeFields {
   note: string;
 }
 
-const PREMIUM: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const PREMIUM = (): MoneyWords => ({
   missing: M.premium,
   number: M.premiumNumber,
   range: M.amountPositive,
   cents: M.premiumCents,
   max: M.amountMax,
-};
+});
 
-const FEE: MoneyWords = {
+const FEE = (): MoneyWords => ({
   missing: M.fee,
   number: M.feeNumber,
   range: M.amountPositive,
   cents: M.feeCents,
   max: M.amountMax,
-};
+});
 
 /** A required real date, or the words for a missing or unreadable one. */
 function requiredDate(raw: unknown, missing: string): Read<string> {
@@ -83,7 +69,7 @@ const POLICY: Readers<InsuranceFields> = {
     const name = raw.trim();
     return name.length > POLICY_NAME_MAX ? { error: M.policyNameLength } : { value: name };
   },
-  yearly_amount: (raw) => readMoney(raw, PREMIUM),
+  yearly_amount: (raw) => readMoney(raw, PREMIUM()),
   renewal_date: (raw) => requiredDate(raw, M.renewal),
   until_loan_end: (raw) => {
     const read = readFlag(raw, M.untilLoanEnd, true);
@@ -93,7 +79,7 @@ const POLICY: Readers<InsuranceFields> = {
 
 const FEES: Readers<FeeFields> = {
   date: (raw) => requiredDate(raw, M.feeDate),
-  amount: (raw) => readMoney(raw, FEE),
+  amount: (raw) => readMoney(raw, FEE()),
   note: (raw) => (isBlank(raw) ? { value: '' } : readText(raw, M.note)),
 };
 

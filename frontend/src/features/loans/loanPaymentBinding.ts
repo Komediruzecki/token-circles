@@ -505,7 +505,7 @@ export async function bindLoanPayment(request: BindRequest, known?: Paying): Pro
       async () => listRows<BindableBill>(await apiGet('/api/bills', 'active', { profileId })),
       (row) => (row as { loan_id?: unknown }).loan_id === loan.id
     )
-    if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.loanBill({ loan: loan.name }))
+    if (created === null) throw new ApiError(0, () => SAVED_NOT_SHOWN.loanBill({ loan: loan.name }))
     bill = {
       id: created.id,
       profile_id: profileId,

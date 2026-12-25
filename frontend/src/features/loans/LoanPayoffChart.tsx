@@ -12,6 +12,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { niceStep } from './LoanBalanceChart'
 import { monthShort } from './loanCopy'
+import { LOANS } from './loans.messages'
 import styles from './Loans.module.css'
 import type { Formats } from './loanCopy'
 import type { LoanTimeline } from './loanTimeline'
@@ -316,7 +317,11 @@ export default function LoanPayoffChart(props: Props) {
   })
 
   const extraTitle = (e: { amount: number; month: number; date: string; made: boolean }) =>
-    `${e.made ? 'Extra payment' : 'Planned extra payment'} of ${props.formats.money(e.amount)} with payment ${e.month}, ${monthShort(e.date, e.month)}`
+    LOANS.chartExtra(e.made ? 'made' : 'planned', {
+      amount: props.formats.money(e.amount),
+      n: e.month,
+      when: monthShort(e.date, e.month),
+    })
 
   return (
     <div ref={wrap} class={styles.payoffWrap}>
@@ -330,7 +335,7 @@ export default function LoanPayoffChart(props: Props) {
         aria-describedby={`${props.id}-desc`}
         data-test-id="loans-payoff-chart"
       >
-        <title id={`${props.id}-title`}>What is owed, from the first payment to the last</title>
+        <title id={`${props.id}-title`}>{LOANS.chart}</title>
         <desc id={`${props.id}-desc`}>{props.description}</desc>
         <defs>
           <linearGradient id={`${props.id}-fill`} x1="0" y1="0" x2="0" y2="1">
@@ -489,7 +494,7 @@ export default function LoanPayoffChart(props: Props) {
               text-anchor="end"
               data-test-id="loans-payoff-never"
             >
-              Never repaid at this rate
+              {LOANS.neverRepaidAtThisRate}
             </text>
           </Show>
         </g>
@@ -517,7 +522,7 @@ export default function LoanPayoffChart(props: Props) {
               y={PAD_TOP - 6 - PILL_H / 2 + 4}
               text-anchor="middle"
             >
-              Today
+              {LOANS.today}
             </text>
             <circle class={styles.payoffTodayHalo} cx={f1(todayX())} cy={f1(todayY())} r={HALO} />
             <circle class={styles.payoffTodayDot} cx={f1(todayX())} cy={f1(todayY())} r="5.5" />

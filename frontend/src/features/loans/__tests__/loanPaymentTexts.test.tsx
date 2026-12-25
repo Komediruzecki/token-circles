@@ -23,20 +23,24 @@ import BillEditorLoanRow from '../BillEditorLoanRow'
 import { formatsFor } from '../loanCopy'
 import { createLoanHistory } from '../loanHistoryApi'
 import { LOAN_PAYMENT } from '../loanPayment.messages'
-import { BindRefusal } from '../loanPaymentBinding'
+import { BindRefusal, existingBillOf } from '../loanPaymentBinding'
 import {
   bankTakesLine,
   boundToast,
   dayMismatchLine,
   dayToUse,
+  onManyBillsLine,
+  onOtherLoanLine,
+  onOtherLoansHistoryLine,
   paymentsSeenLine,
 } from '../loanPaymentCopy'
 import { LoanPaymentPanel, LoanPaymentStatus } from '../LoanPaymentPanel'
-import { LoanPaymentPicker } from '../LoanPaymentPicker'
+import { LoanPaymentButton, LoanPaymentPicker } from '../LoanPaymentPicker'
 import type { LoanPaymentRole } from '../../../../../shared/loanHistory/types'
 import type { Answer } from '../../../__tests__/fakeServer'
 import type { Scene } from '../../../__tests__/scenes'
 import type { BindResult, LoanPaymentSource } from '../loanPaymentBinding'
+import type { PaymentCharge } from '../loanPaymentCharges'
 import type { PaymentQuestion } from '../loanPaymentLater'
 
 vi.mock(
@@ -222,6 +226,13 @@ const SCENES: readonly Scene[] = [
     act: choose(0),
   }),
   picker('a payment to say more about', { bind: async () => QUESTION, act: choose(0) }),
+  picker('a payment to say more about, being linked', {
+    bind: (_, answer) => (answer === undefined ? Promise.resolve(QUESTION) : new Promise(() => {})),
+    act: async () => {
+      await choose(0)()
+      await press('loan-payment-answer')
+    },
+  }),
   picker('a payment linked, with more to review', {
     act: choose(0),
     says: { 'GET /api/loans/3/history': HISTORY },
@@ -241,12 +252,37 @@ const SCENES: readonly Scene[] = [
     },
     says: { 'DELETE /api/loans/3/payments/runs/run': 'breaks' },
   }),
+  picker('a loan added, its payment not linked', {
+    bind: () => Promise.reject(new TypeError('Unforeseen')),
+    act: async () => {
+      await press('loan-payment-new')
+      const fields = byId('loans-modal').querySelectorAll('input')
+      for (const [at, value] of ['LOAN-B', '9000', '4', '48', '2027-01-05'].entries()) {
+        fields[at].value = value
+        fields[at].dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      one('[data-test-id="loans-modal"] form').dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true })
+      )
+      await settle()
+    },
+    says: { 'POST /api/loans': { id: 5 } },
+  }),
   panel('a payment seen on another day', TWELFTH),
   panel('a payment not seen yet', TWELFTH.slice(0, 2)),
   panel('the day moved', TWELFTH, () => press('loan-payment-use-day')),
   panel('the day not moved', TWELFTH, () => press('loan-payment-use-day'), {
     'PUT /api/loans/4': 'breaks',
   }),
+  ...(['', 'label'] as const).map((labelClass): Scene => [
+    labelClass ? 'the button, drawn as an icon' : 'the button',
+    {},
+    async () => {
+      await draw(() => (
+        <LoanPaymentButton source={() => ({}) as LoanPaymentSource} labelClass={labelClass} />
+      ))
+    },
+  ]),
   row('a bill that pays no loan', null),
   row('a bill taken off its loan', 4),
   row('a bill not taken off its loan', 4, 'breaks'),
@@ -406,6 +442,10 @@ describe('in English', () => {
     ],
     ['a payment linked, undone', ['Unlinked it.', undefined, undefined]],
     ['a payment linked, not undone', ["Couldn't undo that. Try again.", undefined, undefined]],
+    [
+      'a loan added, its payment not linked',
+      ['Added "LOAN-B". Couldn\'t link the payment to it. Try again.', undefined, undefined],
+    ],
     ['the day moved', ["The schedule's payments are on the 12th now.", undefined, undefined]],
     ['the day not moved', ["Couldn't move the payment day. Try again.", undefined, undefined]],
     [
@@ -461,5 +501,56 @@ noPlainWordIsLeft(SCENES, [
   'Mortgage',
   'House bill',
   'BILL-A',
+  'LOAN-B',
   'BILL-B',
 ])
+
+describe('the smaller words around them', () => {
+  it.each([
+    ['the loans, not read', 'Try again'],
+    ['a payment to say more about, being linked', 'Linking…'],
+  ])('%s: %s', async (scene, text) => {
+    await play(SCENES, scene)
+    expect(words()).toContain(text)
+  })
+
+  it.each([
+    ['the button', [null, null, 'This is a loan payment']],
+    // Its words may be hidden there, so it is named too.
+    ['the button, drawn as an icon', Array.from({ length: 3 }, () => 'This is a loan payment')],
+  ])('%s', async (scene, all) => {
+    await play(SCENES, scene)
+    const button = byId('loan-payment-action')
+    expect([
+      button.getAttribute('title'),
+      button.getAttribute('aria-label'),
+      button.textContent,
+    ]).toEqual(all)
+  })
+})
+
+describe('why a payment is not linked', () => {
+  it.each([
+    [
+      onManyBillsLine(['BILL-A', 'BILL-B', 'BILL-C']),
+      'These payments are on 3 bills: BILL-A, BILL-B and BILL-C. Pick the payments of one of them and try again.',
+    ],
+    [
+      onOtherLoanLine('LOAN-B'),
+      'These payments pay the bill for "LOAN-B". Pick that loan, or open the bill and choose Not a loan payment first.',
+    ],
+    [
+      onOtherLoansHistoryLine('LOAN-B'),
+      'It\'s linked to "LOAN-B" already. Take it back there first.',
+    ],
+  ])('%#', (line, said) => {
+    expect(line).toBe(said)
+  })
+
+  it('a bill it is on was not among those read', () => {
+    const charge = { id: 5, amount: 640 } as PaymentCharge
+    expect(() => existingBillOf([], new Map([[5, 90]]), [charge])).toThrow(
+      "Your bills didn't load in full. Try again."
+    )
+  })
+})

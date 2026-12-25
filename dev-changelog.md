@@ -352,6 +352,10 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The plans and a message to support name the page's language** (`X-Language`). They are asked for
   without `apiFetch`, which names it for every other request.
 - **The household's card keeps which error a transfer met**, not its words, so they follow the language.
+- **A loan's review counts a year of one payment as "1 payment"**, where its fold said "1 payments". The
+  sentence over a loan's open chart follows the loan and the language (`LoanChartPanel.tsx`): it was
+  written once, as the chart opened. A day of the month is an `ordinal` of the layer, so `dayOrdinal`
+  (`shared/loanPayments.ts`) is gone.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

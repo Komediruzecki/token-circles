@@ -15,8 +15,11 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { writeAmount } from '../../core/typedNumber'
+import { WORDS } from '../../core/words.messages'
 import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createExtraPaymentForm } from './extraPaymentForm'
+import { yearlyRate } from './loanCopy'
+import { LOAN_EXTRAS } from './loanExtras.messages'
 import styles from './Loans.module.css'
 import { dayLabel } from './LoanSchedule'
 import type { ExtraPaymentForm } from './extraPaymentForm'
@@ -118,24 +121,26 @@ export default function LoanExtras(props: Props) {
   const dateOf = (m: number) => addCalendarMonths(props.startDate, m - 1)
   const whenLabel = (m: number) => {
     const date = dateOf(m)
-    return date ? `Payment ${m}, ${dayLabel(date)}` : `Payment ${m}`
+    return date
+      ? LOAN_EXTRAS.withPaymentOn({ n: m, day: dayLabel(date) })
+      : LOAN_EXTRAS.withPayment({ n: m })
   }
   /** A saved extra payment's when: its day, after the payment it goes with, or that payment. */
   const savedWhen = (extra: SavedExtra) =>
     extra.paidOn
-      ? `Paid ${dayLabel(extra.paidOn)}, after payment ${extra.month}`
+      ? LOAN_EXTRAS.paidAfter({ day: dayLabel(extra.paidOn), n: extra.month })
       : whenLabel(extra.month)
   /** What a day typed in says: the payment it goes with, and its days of interest. */
   const dayHint = (paidOn: string) => {
     const month = paymentsDueBy(props.startDate, paidOn)
     if (!month) {
-      return 'The day the bank booked it, when that is not a due date.'
+      return LOAN_EXTRAS.dayWanted
     }
     const due = dateOf(month)
     const days = daysBetween(due, paidOn)
     return days > 0
-      ? `After payment ${month} (${dayLabel(due)}): ${days === 1 ? '1 day' : `${days} days`} of interest on it go with the next installment.`
-      : `Payment ${month}'s due date: no day interest.`
+      ? LOAN_EXTRAS.dayInterest(days, { payment: month, due: dayLabel(due) })
+      : LOAN_EXTRAS.noDayInterest({ n: month })
   }
   const monthsUpTo = (last: number) => Array.from({ length: Math.max(1, last) }, (_, i) => i + 1)
   const months = createMemo(() => monthsUpTo(props.lastMonth))
@@ -156,11 +161,12 @@ export default function LoanExtras(props: Props) {
   // The day a period's interest starts, as a bank's plan states the rate: a rate from 1 March is
   // first paid with the installment due 1 April. Payment k's interest runs from payment k - 1's day.
   const periodLabel = (p: StoredRatePeriod) => {
-    const start = p.start_month
-    const end = p.end_month || null
-    const from = dateOf(start - 1)
-    const span = end ? `Payments ${start} to ${end}` : `From payment ${start}`
-    return from ? `${span}, interest from ${dayLabel(from)}` : span
+    const from = p.start_month
+    const to = p.end_month || null
+    const since = dateOf(from - 1)
+    if (!since) return to ? LOAN_EXTRAS.span({ from, to }) : LOAN_EXTRAS.spanOn({ from })
+    const day = dayLabel(since)
+    return to ? LOAN_EXTRAS.spanSince({ from, to, day }) : LOAN_EXTRAS.spanOnSince({ from, day })
   }
 
   // From a card's Add an extra payment: the payment it goes with is already the next one, so the
@@ -223,7 +229,7 @@ export default function LoanExtras(props: Props) {
   ) => (
     <>
       <Show when={!form.values.paid_on}>
-        <Field form={form} name="month" label="When" class={styles.field}>
+        <Field form={form} name="month" label={LOAN_EXTRAS.when} class={styles.field}>
           {(control) => (
             <select
               {...control}
@@ -247,7 +253,7 @@ export default function LoanExtras(props: Props) {
         <Field
           form={form}
           name="paid_on"
-          label="Paid on (optional)"
+          label={LOAN_EXTRAS.paidOn}
           class={styles.field}
           hint={<span data-test-id={`${ids.paidOn}-hint`}>{dayHint(form.values.paid_on)}</span>}
         >
@@ -263,7 +269,7 @@ export default function LoanExtras(props: Props) {
           )}
         </Field>
       </Show>
-      <Field form={form} name="amount" label="Amount" class={styles.field}>
+      <Field form={form} name="amount" label={LOAN_EXTRAS.amount} class={styles.field}>
         {(control) => (
           <input
             {...control}
@@ -277,14 +283,14 @@ export default function LoanExtras(props: Props) {
           />
         )}
       </Field>
-      <Field form={form} name="note" label="Note (optional)" class={styles.field}>
+      <Field form={form} name="note" label={LOAN_EXTRAS.note} class={styles.field}>
         {(control) => (
           <input
             {...control}
             type="text"
             class={styles.input}
             data-test-id={ids.note}
-            placeholder="Bonus, gift, savings"
+            placeholder={LOAN_EXTRAS.notePlaceholder}
             value={form.values.note}
             onInput={(e) => form.set('note', e.currentTarget.value)}
           />
@@ -299,15 +305,21 @@ export default function LoanExtras(props: Props) {
         class={styles.buttonQuiet}
         aria-label={
           extra.paidOn
-            ? `Remove the extra payment paid on ${dayLabel(extra.paidOn)}`
-            : `Remove the extra payment with payment ${extra.month}`
+            ? LOAN_EXTRAS.removePaidOn({ day: dayLabel(extra.paidOn) })
+            : LOAN_EXTRAS.removeWith({ n: extra.month })
         }
         message={
           extra.paidOn
-            ? `Remove the extra payment of ${props.formats.money(extra.amount)} paid on ${dayLabel(extra.paidOn)}?`
-            : `Remove the extra payment of ${props.formats.money(extra.amount)} with payment ${extra.month}?`
+            ? LOAN_EXTRAS.removePaidOnAsk({
+                amount: props.formats.money(extra.amount),
+                day: dayLabel(extra.paidOn),
+              })
+            : LOAN_EXTRAS.removeWithAsk({
+                amount: props.formats.money(extra.amount),
+                n: extra.month,
+              })
         }
-        confirmText="Remove"
+        confirmText={LOAN_EXTRAS.remove}
         onConfirm={() => props.onDelete(extra)}
         label={
           <svg
@@ -343,8 +355,8 @@ export default function LoanExtras(props: Props) {
             class={styles.buttonQuiet}
             data-test-id="loans-extra-edit"
             data-ref={extra.ref}
-            aria-label={`Change the extra payment with payment ${extra.month}`}
-            title="Change"
+            aria-label={LOAN_EXTRAS.changeOne({ n: extra.month })}
+            title={LOAN_EXTRAS.change}
             onClick={() => {
               startEdit(extra)
             }}
@@ -375,15 +387,11 @@ export default function LoanExtras(props: Props) {
       <section class={styles.section} aria-labelledby="loan-extras-title">
         <div class={styles.sectionHead}>
           <h2 class={styles.sectionTitle} id="loan-extras-title">
-            Extra payments
+            {LOAN_EXTRAS.title}
           </h2>
           <InfoTip
-            text={
-              props.followsBank
-                ? 'A saved extra payment finishes the loan sooner, as banks do it: the loan takes the shortest term whose installment is no higher than before, so the installment drops a little too. Paid on a day of its own, it owes interest for the days since the payment before. Compare shows what paying less each month would do instead.'
-                : 'A saved extra payment finishes the loan sooner: the installment stays the same and the last payment comes earlier. Compare shows what paying less each month would do instead.'
-            }
-            label="What a saved extra payment does"
+            text={props.followsBank ? LOAN_EXTRAS.finishSoonerBank : LOAN_EXTRAS.finishSooner}
+            label={LOAN_EXTRAS.about}
             overhang
             testId="loans-extras-tip"
           />
@@ -392,7 +400,7 @@ export default function LoanExtras(props: Props) {
           when={props.extras.length > 0}
           fallback={
             <p class={styles.hint} data-test-id="loans-extras-empty">
-              No extra payments saved on this loan.
+              {LOAN_EXTRAS.none}
             </p>
           }
         >
@@ -407,7 +415,7 @@ export default function LoanExtras(props: Props) {
                   <form
                     class={styles.form}
                     data-test-id="loans-extra-edit-form"
-                    aria-label={`Change the extra payment with payment ${extra().month}`}
+                    aria-label={LOAN_EXTRAS.changeOne({ n: extra().month })}
                     {...editForm.attrs}
                     onKeyDown={(e) => {
                       if (e.key !== 'Escape') return
@@ -434,7 +442,7 @@ export default function LoanExtras(props: Props) {
                           data-test-id="loans-extra-save"
                           busy={editForm.submitting()}
                         >
-                          Save
+                          {WORDS.save}
                         </SubmitButton>
                         <button
                           type="button"
@@ -444,7 +452,7 @@ export default function LoanExtras(props: Props) {
                             stopEdit(extra().ref)
                           }}
                         >
-                          Cancel
+                          {WORDS.cancel}
                         </button>
                       </div>
                     </div>
@@ -459,10 +467,7 @@ export default function LoanExtras(props: Props) {
         <Show
           when={props.canWrite}
           fallback={
-            <p class={styles.notice}>
-              This loan belongs to {props.ownerName}. Switch to {props.ownerName} to add, change or
-              remove extra payments.
-            </p>
+            <p class={styles.notice}>{LOAN_EXTRAS.someoneElses({ name: props.ownerName })}</p>
           }
         >
           <form
@@ -489,9 +494,9 @@ export default function LoanExtras(props: Props) {
                   class={styles.buttonPrimary}
                   data-test-id="loans-extra-add"
                   busy={addForm.submitting()}
-                  savingLabel="Adding…"
+                  savingLabel={LOAN_EXTRAS.adding}
                 >
-                  Add extra payment
+                  {LOAN_EXTRAS.add}
                 </SubmitButton>
               </div>
             </div>
@@ -502,11 +507,11 @@ export default function LoanExtras(props: Props) {
       <section class={styles.section} aria-labelledby="loan-rates-title">
         <div class={styles.sectionHead}>
           <h2 class={styles.sectionTitle} id="loan-rates-title">
-            Rates
+            {LOAN_EXTRAS.rates}
           </h2>
           <InfoTip
-            text="A rate period charges its own rate for the payments it covers, and the installment is worked out again from there. The loan's own rate is charged on every other payment."
-            label="How rate periods are charged"
+            text={LOAN_EXTRAS.ratesInfo}
+            label={LOAN_EXTRAS.ratesAbout}
             overhang
             testId="loans-rates-tip"
           />
@@ -515,13 +520,13 @@ export default function LoanExtras(props: Props) {
           <li class={styles.listItem} data-test-id="loans-rate-own">
             <span class={styles.listWhen}>
               <span class={styles.rateWhen}>
-                The loan's own rate
+                {LOAN_EXTRAS.ownRate}
                 <Show when={nowAt() === -1}>
-                  <span class={styles.now}>Now</span>
+                  <span class={styles.now}>{LOAN_EXTRAS.now}</span>
                 </Show>
               </span>
             </span>
-            <span class={styles.listAmount}>{props.baseRate}%</span>
+            <span class={styles.listAmount}>{yearlyRate(props.baseRate)}</span>
             <span />
           </li>
           <For each={periods()}>
@@ -531,11 +536,11 @@ export default function LoanExtras(props: Props) {
                   <span class={styles.rateWhen}>
                     {periodLabel(p)}
                     <Show when={nowAt() === i()}>
-                      <span class={styles.now}>Now</span>
+                      <span class={styles.now}>{LOAN_EXTRAS.now}</span>
                     </Show>
                   </span>
                 </span>
-                <span class={styles.listAmount}>{p.rate}%</span>
+                <span class={styles.listAmount}>{yearlyRate(p.rate)}</span>
                 <span />
               </li>
             )}
@@ -551,7 +556,7 @@ export default function LoanExtras(props: Props) {
               props.onEditRates()
             }}
           >
-            Edit rates
+            {LOAN_EXTRAS.editRates}
           </button>
         </Show>
       </section>

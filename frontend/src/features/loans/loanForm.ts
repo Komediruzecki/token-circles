@@ -36,6 +36,7 @@ import {
   writeAmount,
   writeQuantity,
 } from '../../core/typedNumber'
+import { LOAN_FORM } from './loanForm.messages'
 import type { InterestMethod, RepaymentType } from '../../../../shared/loanSchedule'
 import type { Form } from '../../components/form'
 import type { StoredLoan, StoredRatePeriod } from './loanData'
@@ -273,8 +274,8 @@ export function periodDayHint(
   const interestFrom = addCalendarMonths(startDate, n - 2)
   if (!due || !interestFrom) return null
   return which === 'from'
-    ? `Due ${formatDate(due)}, on interest from ${formatDate(interestFrom)}.`
-    : `Due ${formatDate(due)}, the last at this rate.`
+    ? LOAN_FORM.dueFrom({ day: formatDate(due), from: formatDate(interestFrom) })
+    : LOAN_FORM.dueLast({ day: formatDate(due) })
 }
 
 /** A stored rate period as the form shows it. An end of 0, as older versions stored it, is none. */
@@ -333,7 +334,7 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/loans/${editing.id}`, body)
-        showToast(`Saved your changes to "${name}".`, 'success')
+        showToast(LOAN_FORM.changed({ name }), 'success')
         return
       }
       const profileId = options.profileId?.()
@@ -357,16 +358,16 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             ),
           (loan) => loan.name === name
         )
-        if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.loan({ name }))
+        if (created === null) throw new ApiError(0, () => SAVED_NOT_SHOWN.loan({ name }))
         await options.onCreated({ id: created.id, name })
         return
       }
-      showToast(`Added "${name}" to your loans.`, 'success')
+      showToast(LOAN_FORM.added({ name }), 'success')
     },
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save the loan. Try again.",
+    failure: () => LOAN_FORM.notSaved,
   })
 
   const open = (loan?: EditableLoan | null, prefill?: LoanPrefill) => {

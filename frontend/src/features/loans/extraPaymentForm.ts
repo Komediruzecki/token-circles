@@ -20,6 +20,7 @@ import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { apiPost, apiPut, formatDate, showToast } from '../../core/api'
 import { sentAmount, typedQuantity, writeAmount } from '../../core/typedNumber'
+import { LOAN_EXTRAS } from './loanExtras.messages'
 import type { Form } from '../../components/form'
 import type { SavedExtra } from './loanData'
 
@@ -98,24 +99,30 @@ export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraP
     send: async (values) => {
       const loan = options.loan()
       const body = extraPaymentBody(values, Boolean(editing?.paidOn), editing)
-      const when = values.paid_on
-        ? `paid on ${formatDate(values.paid_on)}`
-        : `with payment ${values.month}`
+      const paidOn = values.paid_on && formatDate(values.paid_on)
       if (editing) {
         await apiPut(`/api/loans/${loan.id}/prepayments/${editing.ref}`, body)
-        showToast(`Saved your changes to the extra payment ${when}.`, 'success')
+        showToast(
+          paidOn
+            ? LOAN_EXTRAS.changedOn({ day: paidOn })
+            : LOAN_EXTRAS.changedWith({ n: values.month }),
+          'success'
+        )
         return
       }
       await apiPost(`/api/loans/${loan.id}/prepayments`, body)
-      showToast(`Added ${options.money(Number(body.amount))} ${when} to "${loan.name}".`, 'success')
+      const added = { amount: options.money(Number(body.amount)), loan: loan.name }
+      showToast(
+        paidOn
+          ? LOAN_EXTRAS.addedOn({ ...added, day: paidOn })
+          : LOAN_EXTRAS.addedWith({ ...added, n: values.month }),
+        'success'
+      )
     },
     saved: () => {
       options.onSaved()
     },
-    failure:
-      options.mode === 'change'
-        ? "Couldn't update the extra payment. Try again."
-        : "Couldn't save the extra payment. Try again.",
+    failure: () => (options.mode === 'change' ? LOAN_EXTRAS.notChanged : LOAN_EXTRAS.notAdded),
   })
 
   return Object.assign(form, {

@@ -19,6 +19,7 @@ import { apiDelete, errorStatus, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { writeAmount } from '../../core/typedNumber'
+import { WORDS } from '../../core/words.messages'
 import { createFeeForm, createPolicyForm } from './costForms'
 import {
   rateCopy,
@@ -28,6 +29,7 @@ import {
   totalCopy,
   withoutExtrasCopy,
 } from './loanCostCopy'
+import { LOAN_COSTS_TAB } from './loanCostsTab.messages'
 import LoanEventTip from './LoanEventTip'
 import styles from './Loans.module.css'
 import type { LoanInput } from '../../../../shared/loanSchedule'
@@ -93,6 +95,7 @@ function ChangeIcon() {
 
 export default function LoanCosts(props: Props) {
   const money = (amount: number) => props.formats.money(amount)
+  const feeSaid = (fee: SavedFee) => ({ amount: money(fee.amount), day: day(fee.date) })
   const costs = createMemo(() => loanCosts(props.input, props.policies, props.fees, props.today))
   const savings = createMemo(() => extraPaymentSavings(props.input, props.policies, props.fees))
 
@@ -119,17 +122,17 @@ export default function LoanCosts(props: Props) {
   createEffect(on(() => props.prefill, fillFrom))
 
   /** Removes one, or says another tab already did and reads the loan again. */
-  const remove = async (path: string, what: string, gone: string) => {
+  const remove = async (what: 'policy' | 'fee', path: string) => {
     try {
       await apiDelete(`/api/loans/${props.loanId}/${path}`)
-      showToast(`${what} removed`, 'success')
+      showToast(LOAN_COSTS_TAB.removed(what), 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
-        showToast(gone, 'info')
+        showToast(LOAN_COSTS_TAB.alreadyRemoved(what), 'info')
         invalidateEntity('loans')
         return
       }
-      showToast(plainMessage(err, `Couldn't remove the ${what.toLowerCase()}. Try again.`), 'error')
+      showToast(plainMessage(err, LOAN_COSTS_TAB.notRemoved(what)), 'error')
     }
   }
 
@@ -137,48 +140,48 @@ export default function LoanCosts(props: Props) {
     <div class={styles.panel} data-test-id="loans-costs">
       <section class={styles.section} aria-labelledby="loan-costs-title">
         <h2 class={styles.sectionTitle} id="loan-costs-title">
-          What the loan costs
+          {LOAN_COSTS_TAB.title}
         </h2>
         <Show
           when={!costs().neverRepaid}
           fallback={
             <p class={styles.notice} data-test-id="loans-costs-never">
-              This loan is never repaid as it stands, so it has no total and no effective rate.
+              {LOAN_COSTS_TAB.never}
             </p>
           }
         >
           <div class={styles.costCards}>
             <dl class={styles.costList} data-test-id="loans-costs-summary">
               <div>
-                <dt>Installments</dt>
+                <dt>{LOAN_COSTS_TAB.installments}</dt>
                 <dd>{money(costs().installments)}</dd>
               </div>
               <Show when={costs().extraPayments > 0}>
                 <div>
-                  <dt>Extra payments</dt>
+                  <dt>{LOAN_COSTS_TAB.extras}</dt>
                   <dd>{money(costs().extraPayments)}</dd>
                 </div>
               </Show>
               <Show when={costs().interim > 0}>
                 <div>
-                  <dt>Interim interest</dt>
+                  <dt>{LOAN_COSTS_TAB.interim}</dt>
                   <dd>{money(costs().interim)}</dd>
                 </div>
               </Show>
               <div>
-                <dt>Insurance</dt>
+                <dt>{LOAN_COSTS_TAB.insurance}</dt>
                 <dd>{money(costs().insurance)}</dd>
               </div>
               <div>
-                <dt>Fees</dt>
+                <dt>{LOAN_COSTS_TAB.fees}</dt>
                 <dd>{money(costs().fees)}</dd>
               </div>
               <div class={styles.costTotal} data-test-id="loans-costs-total">
                 <dt>
-                  Total paid
+                  {LOAN_COSTS_TAB.total}
                   <LoanEventTip
                     copies={[totalCopy(costs(), props.formats)]}
-                    label="What the total is made of"
+                    label={LOAN_COSTS_TAB.totalAbout}
                     testId="loans-costs-total-tip"
                     overhang
                   />
@@ -186,17 +189,17 @@ export default function LoanCosts(props: Props) {
                 <dd>{money(costs().totalPaid)}</dd>
               </div>
               <div data-test-id="loans-costs-credit">
-                <dt>Cost of credit</dt>
+                <dt>{LOAN_COSTS_TAB.credit}</dt>
                 <dd>{money(costs().costOfCredit)}</dd>
               </div>
             </dl>
             <dl class={styles.costList} data-test-id="loans-costs-rates">
               <div data-test-id="loans-costs-rate">
                 <dt>
-                  Effective rate from the payout
+                  {LOAN_COSTS_TAB.fromPayout}
                   <LoanEventTip
                     copies={[rateCopy(costs(), props.formats)]}
-                    label="How the effective rate from the payout is worked out"
+                    label={LOAN_COSTS_TAB.fromPayoutAbout}
                     testId="loans-costs-rate-tip"
                     overhang
                   />
@@ -207,10 +210,10 @@ export default function LoanCosts(props: Props) {
               </div>
               <div data-test-id="loans-costs-rate-today">
                 <dt>
-                  Effective rate from today
+                  {LOAN_COSTS_TAB.fromToday}
                   <LoanEventTip
                     copies={[todayRateCopy(costs(), props.formats)]}
-                    label="What the effective rate from today counts"
+                    label={LOAN_COSTS_TAB.fromTodayAbout}
                     testId="loans-costs-rate-today-tip"
                     overhang
                   />
@@ -220,10 +223,10 @@ export default function LoanCosts(props: Props) {
               <Show when={costs().extraPayments > 0}>
                 <div data-test-id="loans-costs-rate-without">
                   <dt>
-                    Rate without extra payments
+                    {LOAN_COSTS_TAB.withoutExtras}
                     <LoanEventTip
                       copies={[withoutExtrasCopy(costs())]}
-                      label="What the rate without extra payments counts"
+                      label={LOAN_COSTS_TAB.withoutExtrasAbout}
                       testId="loans-costs-rate-without-tip"
                       overhang
                     />
@@ -242,13 +245,13 @@ export default function LoanCosts(props: Props) {
 
       <section class={styles.section} aria-labelledby="loan-savings-title">
         <h2 class={styles.sectionTitle} id="loan-savings-title">
-          What each extra payment saves
+          {LOAN_COSTS_TAB.savings}
         </h2>
         <Show
           when={savings().length > 0}
           fallback={
             <p class={styles.hint} data-test-id="loans-savings-empty">
-              No extra payments saved on this loan.
+              {LOAN_COSTS_TAB.noExtras}
             </p>
           }
         >
@@ -257,39 +260,40 @@ export default function LoanCosts(props: Props) {
               {(saving) => (
                 <li class={styles.saving} data-test-id="loans-saving">
                   <span class={styles.savingTitle}>
-                    {money(saving.amount)} on {day(saving.date)}
+                    {LOAN_COSTS_TAB.extra({
+                      amount: money(saving.amount),
+                      day: day(saving.date),
+                    })}
                     <LoanEventTip
                       copies={[savingCopy(saving, props.formats)]}
-                      label={`What the extra payment on ${day(saving.date)} saves`}
+                      label={LOAN_COSTS_TAB.extraAbout({ day: day(saving.date) })}
                       testId="loans-saving-tip"
                       overhang
                     />
                   </span>
                   <dl class={styles.savingFacts}>
                     <div>
-                      <dt>Ends</dt>
+                      <dt>{LOAN_COSTS_TAB.ends}</dt>
                       <dd>
                         {saving.monthsEarlier === null
                           ? '–'
-                          : saving.monthsEarlier === 1
-                            ? '1 month sooner'
-                            : `${saving.monthsEarlier} months sooner`}
+                          : LOAN_COSTS_TAB.sooner(saving.monthsEarlier)}
                       </dd>
                     </div>
                     <div>
-                      <dt>Interest saved</dt>
+                      <dt>{LOAN_COSTS_TAB.interestSaved}</dt>
                       <dd>{saving.interestSaved === null ? '–' : money(saving.interestSaved)}</dd>
                     </div>
                     <div>
-                      <dt>Insurance saved</dt>
+                      <dt>{LOAN_COSTS_TAB.insuranceSaved}</dt>
                       <dd>{money(saving.insuranceSaved)}</dd>
                     </div>
                     <div>
-                      <dt>Fees</dt>
+                      <dt>{LOAN_COSTS_TAB.fees}</dt>
                       <dd>{money(saving.feesPaid)}</dd>
                     </div>
                     <div class={styles.savingNet}>
-                      <dt>Net saving</dt>
+                      <dt>{LOAN_COSTS_TAB.net}</dt>
                       <dd>{saving.net === null ? '–' : money(saving.net)}</dd>
                     </div>
                   </dl>
@@ -302,7 +306,7 @@ export default function LoanCosts(props: Props) {
 
       <section class={styles.section} aria-labelledby="loan-insurance-title">
         <h2 class={styles.sectionTitle} id="loan-insurance-title">
-          Insurance
+          {LOAN_COSTS_TAB.insurance}
         </h2>
         <Show when={props.policies.length > 0}>
           <ul class={styles.list} data-test-id="loans-policies">
@@ -312,21 +316,22 @@ export default function LoanCosts(props: Props) {
                   <span class={styles.listWhen}>
                     {policy.name}
                     <small>
-                      Renews {dayOfYear(policy.renewal_date)}.{' '}
-                      {policy.until_loan_end === 1
-                        ? 'Stops when the loan is repaid.'
-                        : "Runs to the loan's planned end."}
+                      {(policy.until_loan_end === 1
+                        ? LOAN_COSTS_TAB.renewsAndStops
+                        : LOAN_COSTS_TAB.renewsAndRuns)({ day: dayOfYear(policy.renewal_date) })}
                     </small>
                   </span>
-                  <span class={styles.listAmount}>{money(policy.yearly_amount)} a year</span>
+                  <span class={styles.listAmount}>
+                    {LOAN_COSTS_TAB.aYear({ amount: money(policy.yearly_amount) })}
+                  </span>
                   <Show when={props.canWrite} fallback={<span />}>
                     <span class={styles.listActions}>
                       <button
                         type="button"
                         class={`${styles.buttonQuiet} ${styles.touchTarget}`}
                         data-test-id="loans-policy-change"
-                        aria-label={`Change ${policy.name}`}
-                        title="Change"
+                        aria-label={LOAN_COSTS_TAB.changePolicy({ name: policy.name })}
+                        title={LOAN_COSTS_TAB.change}
                         onClick={() => {
                           policyForm.open(policy)
                         }}
@@ -336,16 +341,13 @@ export default function LoanCosts(props: Props) {
                       <span data-test-id="loans-policy-remove">
                         <ConfirmButton
                           class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                          aria-label={`Remove ${policy.name}`}
-                          message={`Remove ${policy.name}, ${money(policy.yearly_amount)} a year?`}
-                          confirmText="Remove"
-                          onConfirm={() =>
-                            remove(
-                              `insurances/${policy.id}`,
-                              'Insurance policy',
-                              'That policy was already removed.'
-                            )
-                          }
+                          aria-label={LOAN_COSTS_TAB.removePolicy({ name: policy.name })}
+                          message={LOAN_COSTS_TAB.removePolicyAsk({
+                            name: policy.name,
+                            amount: money(policy.yearly_amount),
+                          })}
+                          confirmText={LOAN_COSTS_TAB.remove}
+                          onConfirm={() => remove('policy', `insurances/${policy.id}`)}
                           label={<RemoveIcon />}
                         />
                       </span>
@@ -359,23 +361,25 @@ export default function LoanCosts(props: Props) {
         <Show
           when={props.canWrite}
           fallback={
-            <p class={styles.notice}>
-              This loan belongs to {props.ownerName}. Switch to {props.ownerName} to change its
-              insurance and fees.
-            </p>
+            <p class={styles.notice}>{LOAN_COSTS_TAB.someoneElses({ name: props.ownerName })}</p>
           }
         >
           <form class={styles.form} data-test-id="loans-policy-form" {...policyForm.attrs}>
             <FormNotice form={policyForm} testId="loans-policy-notice" />
             <div class={styles.formFields}>
-              <Field form={policyForm} name="name" label="Policy" class={styles.field}>
+              <Field
+                form={policyForm}
+                name="name"
+                label={LOAN_COSTS_TAB.policy}
+                class={styles.field}
+              >
                 {(control) => (
                   <input
                     {...control}
                     type="text"
                     class={styles.input}
                     data-test-id="loans-policy-name"
-                    placeholder="Property insurance"
+                    placeholder={LOAN_COSTS_TAB.policyPlaceholder}
                     value={policyForm.values.name}
                     onInput={(e) => policyForm.set('name', e.currentTarget.value)}
                   />
@@ -384,7 +388,7 @@ export default function LoanCosts(props: Props) {
               <Field
                 form={policyForm}
                 name="yearly_amount"
-                label="Yearly premium"
+                label={LOAN_COSTS_TAB.premium}
                 class={styles.field}
               >
                 {(control) => (
@@ -400,7 +404,12 @@ export default function LoanCosts(props: Props) {
                   />
                 )}
               </Field>
-              <Field form={policyForm} name="renewal_date" label="Renews on" class={styles.field}>
+              <Field
+                form={policyForm}
+                name="renewal_date"
+                label={LOAN_COSTS_TAB.renewsOn}
+                class={styles.field}
+              >
                 {(control) => (
                   <input
                     {...control}
@@ -415,7 +424,7 @@ export default function LoanCosts(props: Props) {
               <Field
                 form={policyForm}
                 name="until_loan_end"
-                label="Stops when the loan is repaid"
+                label={LOAN_COSTS_TAB.stopsWithLoan}
                 class={styles.checkField}
                 labelClass={styles.checkFieldLabel}
               >
@@ -435,9 +444,9 @@ export default function LoanCosts(props: Props) {
                   class={`${styles.buttonPrimary} ${styles.touchTarget}`}
                   data-test-id="loans-policy-save"
                   busy={policyForm.submitting()}
-                  savingLabel={policyForm.editing() ? undefined : 'Adding…'}
+                  savingLabel={policyForm.editing() ? undefined : LOAN_COSTS_TAB.adding}
                 >
-                  {policyForm.editing() ? 'Save changes' : 'Add policy'}
+                  {policyForm.editing() ? LOAN_COSTS_TAB.saveChanges : LOAN_COSTS_TAB.addPolicy}
                 </SubmitButton>
                 <Show when={policyForm.editing()}>
                   <button
@@ -447,7 +456,7 @@ export default function LoanCosts(props: Props) {
                       policyForm.start()
                     }}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                 </Show>
               </div>
@@ -458,7 +467,7 @@ export default function LoanCosts(props: Props) {
 
       <section class={styles.section} aria-labelledby="loan-fees-title">
         <h2 class={styles.sectionTitle} id="loan-fees-title">
-          Fees
+          {LOAN_COSTS_TAB.fees}
         </h2>
         <Show when={props.fees.length > 0}>
           <ul class={styles.list} data-test-id="loans-fees">
@@ -478,8 +487,8 @@ export default function LoanCosts(props: Props) {
                         type="button"
                         class={`${styles.buttonQuiet} ${styles.touchTarget}`}
                         data-test-id="loans-fee-change"
-                        aria-label={`Change the fee of ${money(fee.amount)} on ${day(fee.date)}`}
-                        title="Change"
+                        aria-label={LOAN_COSTS_TAB.changeFee(feeSaid(fee))}
+                        title={LOAN_COSTS_TAB.change}
                         onClick={() => {
                           feeForm.open(fee)
                         }}
@@ -489,12 +498,10 @@ export default function LoanCosts(props: Props) {
                       <span data-test-id="loans-fee-remove">
                         <ConfirmButton
                           class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                          aria-label={`Remove the fee of ${money(fee.amount)} on ${day(fee.date)}`}
-                          message={`Remove the fee of ${money(fee.amount)} on ${day(fee.date)}?`}
-                          confirmText="Remove"
-                          onConfirm={() =>
-                            remove(`fees/${fee.id}`, 'Fee', 'That fee was already removed.')
-                          }
+                          aria-label={LOAN_COSTS_TAB.removeFee(feeSaid(fee))}
+                          message={LOAN_COSTS_TAB.removeFeeAsk(feeSaid(fee))}
+                          confirmText={LOAN_COSTS_TAB.remove}
+                          onConfirm={() => remove('fee', `fees/${fee.id}`)}
                           label={<RemoveIcon />}
                         />
                       </span>
@@ -509,7 +516,7 @@ export default function LoanCosts(props: Props) {
           <form class={styles.form} data-test-id="loans-fee-form" {...feeForm.attrs}>
             <FormNotice form={feeForm} testId="loans-fee-notice" />
             <div class={styles.formFields}>
-              <Field form={feeForm} name="date" label="Paid on" class={styles.field}>
+              <Field form={feeForm} name="date" label={LOAN_COSTS_TAB.paidOn} class={styles.field}>
                 {(control) => (
                   <input
                     {...control}
@@ -521,7 +528,12 @@ export default function LoanCosts(props: Props) {
                   />
                 )}
               </Field>
-              <Field form={feeForm} name="amount" label="Amount" class={styles.field}>
+              <Field
+                form={feeForm}
+                name="amount"
+                label={LOAN_COSTS_TAB.amount}
+                class={styles.field}
+              >
                 {(control) => (
                   <input
                     {...control}
@@ -536,14 +548,14 @@ export default function LoanCosts(props: Props) {
                   />
                 )}
               </Field>
-              <Field form={feeForm} name="note" label="Note (optional)" class={styles.field}>
+              <Field form={feeForm} name="note" label={LOAN_COSTS_TAB.note} class={styles.field}>
                 {(control) => (
                   <input
                     {...control}
                     type="text"
                     class={styles.input}
                     data-test-id="loans-fee-note"
-                    placeholder="Paperwork for the extra payment"
+                    placeholder={LOAN_COSTS_TAB.notePlaceholder}
                     value={feeForm.values.note}
                     onInput={(e) => feeForm.set('note', e.currentTarget.value)}
                   />
@@ -554,9 +566,9 @@ export default function LoanCosts(props: Props) {
                   class={`${styles.buttonPrimary} ${styles.touchTarget}`}
                   data-test-id="loans-fee-save"
                   busy={feeForm.submitting()}
-                  savingLabel={feeForm.editing() ? undefined : 'Adding…'}
+                  savingLabel={feeForm.editing() ? undefined : LOAN_COSTS_TAB.adding}
                 >
-                  {feeForm.editing() ? 'Save changes' : 'Add fee'}
+                  {feeForm.editing() ? LOAN_COSTS_TAB.saveChanges : LOAN_COSTS_TAB.addFee}
                 </SubmitButton>
                 <Show when={feeForm.editing()}>
                   <button
@@ -566,7 +578,7 @@ export default function LoanCosts(props: Props) {
                       feeForm.start()
                     }}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                 </Show>
               </div>

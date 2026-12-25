@@ -2,7 +2,7 @@
  * Why a run of linked payments is refused, in both runtimes (schema.ts). The most one run holds is
  * MAX_RUN_LINKS there.
  */
-import { defineCopy } from '../i18n/copy.ts';
+import { defineCopy } from '../i18n/copy';
 
 const EN = {
   noLinks: 'Choose at least one payment to link.',

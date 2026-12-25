@@ -14,6 +14,7 @@ import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { apiPost, apiPut, showToast } from '../../core/api'
 import { sentAmount, typedAmount, writeAmount } from '../../core/typedNumber'
+import { LOAN_COSTS_TAB } from './loanCostsTab.messages'
 import type { Checked } from '../../../../shared/refusal'
 import type { Form } from '../../components/form'
 
@@ -104,7 +105,7 @@ function costForm<V extends object, S extends { id: number }>(
     checkEdit: (body: unknown, stored: object) => Checked<object>
     added: (values: V) => string
     changed: (values: V) => string
-    failure: string
+    failure: () => string
   }
 ): CostForm<V, S> {
   let editing: S | null = null
@@ -159,9 +160,10 @@ export function createPolicyForm(options: Options): CostForm<PolicyValues, Saved
     body: policyBody,
     checkCreate: checkInsuranceCreate,
     checkEdit: checkInsuranceEdit,
-    added: (values) => `Added "${values.name.trim()}" to "${options.loanName()}".`,
-    changed: (values) => `Saved your changes to "${values.name.trim()}".`,
-    failure: "Couldn't save the insurance policy. Try again.",
+    added: (values) =>
+      LOAN_COSTS_TAB.policyAdded({ name: values.name.trim(), loan: options.loanName() }),
+    changed: (values) => LOAN_COSTS_TAB.policyChanged({ name: values.name.trim() }),
+    failure: () => LOAN_COSTS_TAB.policyNotSaved,
   })
 }
 
@@ -179,8 +181,11 @@ export function createFeeForm(options: Options): CostForm<FeeValues, SavedFee> {
     checkCreate: checkFeeCreate,
     checkEdit: checkFeeEdit,
     added: (values) =>
-      `Added a fee of ${options.money(Number(typedAmount(values.amount)))} to "${options.loanName()}".`,
-    changed: () => 'Saved your changes to the fee.',
-    failure: "Couldn't save the fee. Try again.",
+      LOAN_COSTS_TAB.feeAdded({
+        amount: options.money(Number(typedAmount(values.amount))),
+        loan: options.loanName(),
+      }),
+    changed: () => LOAN_COSTS_TAB.feeChanged,
+    failure: () => LOAN_COSTS_TAB.feeNotSaved,
   })
 }

@@ -75,6 +75,7 @@ import {
 } from './fieldReaders';
 import type { MoneyWords, Read } from './fieldReaders';
 import { addCalendarMonths, MAX_TERM_MONTHS, paymentsDueBy } from './loanSchedule';
+import { LOAN_MESSAGES } from './loanSchema.messages';
 import type { InterestMethod, RepaymentType } from './loanSchedule';
 import { toCents } from './money';
 import type { Checked, FieldErrors } from './refusal';
@@ -83,61 +84,23 @@ export const LOAN_NAME_MAX = 100;
 /** The highest rate a loan or a rate period may charge, in percent a year. */
 export const LOAN_RATE_MAX = 100;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const LOAN_MESSAGES = {
-  name: 'Give the loan a name.',
-  nameLength: `Keep the name to ${LOAN_NAME_MAX} characters or fewer.`,
-  principal: 'Enter the amount you borrowed.',
-  principalNumber: 'Enter the amount as a number, like 15000.',
-  amountPositive: 'Enter an amount more than zero.',
-  principalCents: 'Use at most two decimal places, like 15000.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  rate: 'Enter the interest rate, or 0 for an interest-free loan.',
-  rateNumber: 'Enter the rate as a number, like 4.5.',
-  rateRange: `Enter a rate from 0 to ${LOAN_RATE_MAX}.`,
-  term: 'Enter the term in months, like 60.',
-  termRange: `Enter a whole number of months from 1 to ${MAX_TERM_MONTHS}.`,
-  startDate: 'Choose the date the first payment is due.',
-  startDateReal: 'Enter a real date, written like 2026-03-15.',
-  ratePeriods: 'Send the rate periods as a list.',
-  periodRate: 'Enter the rate for these payments.',
-  extraMonth: 'Choose which payment the extra payment goes with.',
-  extraAmount: 'Enter the amount of the extra payment.',
-  extraAmountNumber: 'Enter the amount as a number, like 1000.',
-  extraAmountCents: 'Use at most two decimal places, like 1000.50.',
-  note: 'Write the note as text.',
-  repaymentType: 'Choose the loan type from the list.',
-  residual: 'Enter the residual value: what the last installment repays on top.',
-  residualNumber: 'Enter the residual value as a number, like 30000.',
-  residualCents: 'Use at most two decimal places, like 30000.50.',
-  residualBelow: 'Keep the residual value below the amount borrowed.',
-  interestMethod: 'Choose how the bank turns the yearly rate into a monthly one.',
-  bankRounding: 'Say yes or no to rounding like the bank.',
-  payoutDateReal: 'Enter a real date, written like 2026-03-15.',
-  payoutAfterStart: 'Choose a payout day on or before the first payment is due.',
-  interestOnly: 'Enter a whole number of months, like 6, or leave it empty for none.',
-  interestOnlyTerm: 'Keep the interest-only months below the term.',
-  paidOnReal: 'Enter a real date, written like 2026-03-15, or leave it empty.',
-  paidOnUnknown: "This loan's first payment date cannot be read, so there is no day to count from.",
-  inNetWorth: 'Say yes or no to counting the loan in net worth.',
-  propertyAccount: 'Choose one of your property accounts, or none.',
-} as const;
+export { LOAN_MESSAGES };
 
 const M = LOAN_MESSAGES;
 
 /** Where a rate period may start: one of the loan's payments, 1 to `last`. */
 export function periodStartMessage(last: number): string {
-  return `Enter a payment from 1 to ${last}.`;
+  return M.periodStart({ last });
 }
 
 /** Where a rate period may end: from its first payment to the loan's last, or at the end. */
 export function periodEndMessage(first: number, last: number): string {
-  return `Enter a payment from ${first} to ${last}, or leave it empty for the end of the loan.`;
+  return M.periodEnd({ first, last });
 }
 
 /** The days an extra payment may be paid on: from the loan's first payment to its last. */
 export function paidOnRangeMessage(first: string, last: string): string {
-  return `Choose a day from ${formatDate(first)} to ${formatDate(last)}, the loan's first and last payment.`;
+  return M.paidOnRange({ first: formatDate(first), last: formatDate(last) });
 }
 
 /** A stretch of payments charged at its own rate, as both runtimes store one. */
@@ -198,21 +161,22 @@ export interface ExtraPaymentFields {
 
 type Scalar = Exclude<keyof LoanFields, 'rate_periods'>;
 
-const PRINCIPAL: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const PRINCIPAL = (): MoneyWords => ({
   missing: M.principal,
   number: M.principalNumber,
   range: M.amountPositive,
   cents: M.principalCents,
   max: M.amountMax,
-};
+});
 
-const RESIDUAL: MoneyWords = {
+const RESIDUAL = (): MoneyWords => ({
   missing: M.residual,
   number: M.residualNumber,
   range: M.amountPositive,
   cents: M.residualCents,
   max: M.amountMax,
-};
+});
 
 const REPAYMENT_TYPES: readonly RepaymentType[] = [
   'annuity',
@@ -236,13 +200,13 @@ function readChoice<T extends string>(
 const takesResidual = (type: unknown): boolean =>
   type === 'annuity_residual' || type === 'equal_principal';
 
-const EXTRA_AMOUNT: MoneyWords = {
+const EXTRA_AMOUNT = (): MoneyWords => ({
   missing: M.extraAmount,
   number: M.extraAmountNumber,
   range: M.amountPositive,
   cents: M.extraAmountCents,
   max: M.amountMax,
-};
+});
 
 /** A rate in percent a year: a number from 0 to LOAN_RATE_MAX, every decimal kept. */
 function readRate(raw: unknown, missing: string): Read<number> {
@@ -272,7 +236,7 @@ const READERS: { [K in Scalar]: (raw: unknown) => Read<LoanFields[K]> } = {
     const name = raw.trim();
     return name.length > LOAN_NAME_MAX ? { error: M.nameLength } : { value: name };
   },
-  principal: (raw) => readMoney(raw, PRINCIPAL),
+  principal: (raw) => readMoney(raw, PRINCIPAL()),
   interest_rate: (raw) => readRate(raw, M.rate),
   term_months: readTerm,
   start_date: (raw) => {
@@ -281,7 +245,7 @@ const READERS: { [K in Scalar]: (raw: unknown) => Read<LoanFields[K]> } = {
     return read.value === null ? { error: M.startDate } : { value: read.value };
   },
   repayment_type: (raw) => readChoice(raw, REPAYMENT_TYPES, M.repaymentType),
-  residual_amount: (raw) => (isBlank(raw) ? { value: null } : readMoney(raw, RESIDUAL)),
+  residual_amount: (raw) => (isBlank(raw) ? { value: null } : readMoney(raw, RESIDUAL())),
   interest_method: (raw) => readChoice(raw, INTEREST_METHODS, M.interestMethod),
   bank_rounding: (raw) => {
     if (isBlank(raw)) return { value: null };
@@ -583,7 +547,7 @@ const EXTRA_READERS: {
     const month = wholeWithin(raw, 1, last);
     return month === null ? { error: M.extraMonth } : { value: month };
   },
-  amount: (raw) => readMoney(raw, EXTRA_AMOUNT),
+  amount: (raw) => readMoney(raw, EXTRA_AMOUNT()),
   note: (raw) => readText(raw, M.note),
   paid_on: (raw) => readDate(raw, M.paidOnReal),
 };

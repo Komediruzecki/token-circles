@@ -51,22 +51,6 @@ export function dayOfDate(date: string | null | undefined): number | null {
   return day >= 1 && day <= 31 ? day : null;
 }
 
-/** "1st", "2nd", "3rd", "4th", "11th", "21st", "22nd", "31st". */
-export function dayOrdinal(day: number): string {
-  const tens = day % 100;
-  if (tens >= 11 && tens <= 13) return `${day}th`;
-  switch (day % 10) {
-    case 1:
-      return `${day}st`;
-    case 2:
-      return `${day}nd`;
-    case 3:
-      return `${day}rd`;
-    default:
-      return `${day}th`;
-  }
-}
-
 /**
  * The bill that pays `loanId`, among `bills`: an active one first, then the lowest id. Null when
  * no bill names the loan.

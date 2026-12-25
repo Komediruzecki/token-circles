@@ -13,6 +13,7 @@
  */
 import { createEffect, createResource, createSignal, For, Index, on, Show } from 'solid-js'
 import { isPropertyAccount } from '../../../../shared/accountKinds'
+import { formatList } from '../../../../shared/i18n/format'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import SupportContact from '../../components/SupportContact'
@@ -20,8 +21,10 @@ import ToggleField from '../../components/ToggleField'
 import { answered } from '../../core/answered'
 import { apiGet, formatDate } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createLoanForm, hasBankTerms, periodDayHint, takesResidual } from './loanForm'
+import { LOAN_FORM } from './loanForm.messages'
 import pageStyles from './LoanForm.module.css'
 import styles from './Loans.module.css'
 import type { NetWorthResponse } from '../../types/models'
@@ -29,11 +32,11 @@ import type { LoanRow, StoredLoan } from './loanData'
 import type { LoanFormValues, LoanPrefill } from './loanForm'
 
 /** The loan types, as the section offers them. */
-const TYPES: { value: LoanFormValues['repayment_type']; label: string }[] = [
-  { value: '', label: "Not set: the app's own estimate" },
-  { value: 'annuity', label: 'Annuity: equal installments' },
-  { value: 'annuity_residual', label: 'Annuity with a residual value' },
-  { value: 'equal_principal', label: 'Equal principal' },
+const TYPES: readonly LoanFormValues['repayment_type'][] = [
+  '',
+  'annuity',
+  'annuity_residual',
+  'equal_principal',
 ]
 
 interface Props {
@@ -113,10 +116,7 @@ export default function LoanForm(props: Props) {
         (line) => line.property_account_id === id && line.id !== props.loan?.id && line.answer === 1
       )
       .map((line) => line.name)
-    const names = [home.name, ...others]
-    const list =
-      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-    return `${list} with it`
+    return LOAN_FORM.countsWithIt({ names: formatList([home.name, ...others]) })
   }
 
   // Fill the form from the loan being edited, at once: it is typed into straight away. Its rate
@@ -198,12 +198,12 @@ export default function LoanForm(props: Props) {
       <div class={pageStyles.modal}>
         <div class={pageStyles.modalHeader}>
           <h3 class={pageStyles.modalTitle} id="loan-form-title">
-            {props.loan ? `Edit ${props.loan.name}` : 'Add a loan'}
+            {props.loan ? LOAN_FORM.edit({ name: props.loan.name }) : LOAN_FORM.addALoan}
           </h3>
           <button
             type="button"
             class={pageStyles.modalClose}
-            aria-label="Close"
+            aria-label={WORDS.close}
             onClick={() => {
               props.onClose()
             }}
@@ -234,7 +234,7 @@ export default function LoanForm(props: Props) {
           <Field
             form={form}
             name="name"
-            label="Name"
+            label={LOAN_FORM.name}
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
           >
@@ -243,7 +243,7 @@ export default function LoanForm(props: Props) {
                 {...control}
                 type="text"
                 class={pageStyles.formControl}
-                placeholder="e.g., Auto Loan, Student Loan"
+                placeholder={LOAN_FORM.namePlaceholder}
                 value={form.values.name}
                 onInput={(e) => form.set('name', e.currentTarget.value)}
                 ref={nameRef}
@@ -254,7 +254,7 @@ export default function LoanForm(props: Props) {
           <Field
             form={form}
             name="principal"
-            label="Amount borrowed"
+            label={LOAN_FORM.borrowed}
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
           >
@@ -274,7 +274,7 @@ export default function LoanForm(props: Props) {
           <Field
             form={form}
             name="interest_rate"
-            label="Interest rate (%)"
+            label={LOAN_FORM.rate}
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
           >
@@ -294,7 +294,7 @@ export default function LoanForm(props: Props) {
           <Field
             form={form}
             name="term_months"
-            label="Term (months)"
+            label={LOAN_FORM.term}
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
           >
@@ -315,13 +315,13 @@ export default function LoanForm(props: Props) {
           <Field
             form={form}
             name="start_date"
-            label="First payment due"
+            label={LOAN_FORM.firstDue}
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
             hint={
               !props.loan && props.prefill?.earliest ? (
                 <span data-test-id="loans-form-start-date-hint">
-                  The earliest payment found is {formatDate(props.prefill.earliest)}.
+                  {LOAN_FORM.earliestFound({ day: formatDate(props.prefill.earliest) })}
                 </span>
               ) : undefined
             }
@@ -341,18 +341,14 @@ export default function LoanForm(props: Props) {
 
           <div class={pageStyles.formGroup} ref={ratesRef}>
             <div class={pageStyles.formLabel}>
-              <span>Rate periods</span>
-              <InfoTip
-                text="A different rate for some of the payments, such as a fixed rate that ends. Leave the last payment empty to keep the rate to the end. A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr."
-                testId="loans-form-periods-info"
-                onLabel
-              />
+              <span>{LOAN_FORM.periods}</span>
+              <InfoTip text={LOAN_FORM.periodsInfo} testId="loans-form-periods-info" onLabel />
             </div>
             <Show when={form.periods() !== 'ready'}>
               <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-pending">
                 {form.periods() === 'loading'
-                  ? "Loading this loan's rate periods."
-                  : "This loan's rate periods did not load. Saving keeps them as they are."}
+                  ? LOAN_FORM.periodsLoading
+                  : LOAN_FORM.periodsNotLoaded}
               </p>
             </Show>
             <div class={pageStyles.periods}>
@@ -362,7 +358,7 @@ export default function LoanForm(props: Props) {
                     <Field
                       form={form}
                       name={`rate_periods.${i}.rate`}
-                      label="Rate (%)"
+                      label={LOAN_FORM.periodRate}
                       class={pageStyles.periodField}
                       labelClass={pageStyles.periodLabel}
                     >
@@ -372,7 +368,7 @@ export default function LoanForm(props: Props) {
                           type="text"
                           inputmode="decimal"
                           class={styles.input}
-                          placeholder="Rate %"
+                          placeholder={LOAN_FORM.periodRatePlaceholder}
                           value={period().rate}
                           onInput={(e) => {
                             form.setPeriod(i, 'rate', e.currentTarget.value)
@@ -383,7 +379,7 @@ export default function LoanForm(props: Props) {
                     <Field
                       form={form}
                       name={`rate_periods.${i}.start_month`}
-                      label="From payment"
+                      label={LOAN_FORM.fromPayment}
                       class={pageStyles.periodField}
                       labelClass={pageStyles.periodLabel}
                       hintClass={pageStyles.periodHint}
@@ -411,7 +407,7 @@ export default function LoanForm(props: Props) {
                     <Field
                       form={form}
                       name={`rate_periods.${i}.end_month`}
-                      label="To payment"
+                      label={LOAN_FORM.toPayment}
                       class={pageStyles.periodField}
                       labelClass={pageStyles.periodLabel}
                       hintClass={pageStyles.periodHint}
@@ -428,7 +424,7 @@ export default function LoanForm(props: Props) {
                           type="text"
                           inputmode="numeric"
                           class={styles.input}
-                          placeholder="end"
+                          placeholder={LOAN_FORM.toTheEnd}
                           value={period().end_month}
                           onInput={(e) => {
                             form.setPeriod(i, 'end_month', e.currentTarget.value)
@@ -439,7 +435,7 @@ export default function LoanForm(props: Props) {
                     <button
                       type="button"
                       class={`${styles.buttonQuiet} ${pageStyles.periodRemove}`}
-                      aria-label="Remove this rate period"
+                      aria-label={LOAN_FORM.removePeriod}
                       onClick={() => {
                         form.removePeriod(i)
                       }}
@@ -468,7 +464,7 @@ export default function LoanForm(props: Props) {
                 form.addPeriod()
               }}
             >
-              Add a rate period
+              {LOAN_FORM.addPeriod}
             </button>
           </div>
 
@@ -476,7 +472,7 @@ export default function LoanForm(props: Props) {
             <Field
               form={form}
               name="property_account_id"
-              label="Property"
+              label={LOAN_FORM.property}
               class={pageStyles.formGroup}
               labelClass={pageStyles.formLabel}
             >
@@ -497,7 +493,7 @@ export default function LoanForm(props: Props) {
                   }}
                 >
                   <option value="" selected={form.values.property_account_id === ''}>
-                    None
+                    {LOAN_FORM.noProperty}
                   </option>
                   <For each={properties()}>
                     {(home) => (
@@ -516,7 +512,7 @@ export default function LoanForm(props: Props) {
 
           <div class={pageStyles.netWorth}>
             <ToggleField
-              title="Counts in net worth"
+              title={LOAN_FORM.countsInNetWorth}
               description={takesAlong()}
               checked={switchOn}
               onChange={(value) => form.set('in_net_worth', value)}
@@ -547,17 +543,17 @@ export default function LoanForm(props: Props) {
               >
                 <path d="M9 6l6 6-6 6" />
               </svg>
-              Match my bank to the cent
+              {LOAN_FORM.matchBank}
             </button>
             <Show when={bankOpen()}>
               <div id="loan-form-bank" class={pageStyles.bankBody}>
                 <Field
                   form={form}
                   name="repayment_type"
-                  label="Loan type"
+                  label={LOAN_FORM.type}
                   class={pageStyles.formGroup}
                   labelClass={pageStyles.formLabel}
-                  info="Named at the top of your bank's repayment plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall."
+                  info={LOAN_FORM.typeInfo}
                   infoTestId="loans-form-type-info"
                 >
                   {(control) => (
@@ -574,8 +570,8 @@ export default function LoanForm(props: Props) {
                       }
                     >
                       {TYPES.map((option) => (
-                        <option value={option.value} selected={option.value === type()}>
-                          {option.label}
+                        <option value={option} selected={option === type()}>
+                          {LOAN_FORM.types(option || 'unset')}
                         </option>
                       ))}
                     </select>
@@ -586,10 +582,10 @@ export default function LoanForm(props: Props) {
                     <Field
                       form={form}
                       name="residual_amount"
-                      label="Residual value"
+                      label={LOAN_FORM.residual}
                       class={pageStyles.formGroup}
                       labelClass={pageStyles.formLabel}
-                      info="What the last installment repays on top. The plan lists it as the residual value."
+                      info={LOAN_FORM.residualInfo}
                       infoTestId="loans-form-residual-info"
                     >
                       {(control) => (
@@ -609,10 +605,10 @@ export default function LoanForm(props: Props) {
                   <Field
                     form={form}
                     name="payout_date"
-                    label="Payout date (optional)"
+                    label={LOAN_FORM.payout}
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    info="The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest."
+                    info={LOAN_FORM.payoutInfo}
                     infoTestId="loans-form-payout-info"
                   >
                     {(control) => (
@@ -629,10 +625,10 @@ export default function LoanForm(props: Props) {
                   <Field
                     form={form}
                     name="interest_only_months"
-                    label="Interest-only months (optional)"
+                    label={LOAN_FORM.interestOnly}
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    info="Months at the start when you pay only interest. The plan shows them with no principal."
+                    info={LOAN_FORM.interestOnlyInfo}
                     infoTestId="loans-form-interest-only-info"
                   >
                     {(control) => (
@@ -651,10 +647,10 @@ export default function LoanForm(props: Props) {
                   <Field
                     form={form}
                     name="interest_method"
-                    label="Monthly rate"
+                    label={LOAN_FORM.monthlyRate}
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    info="The plan names its monthly rate proportional or conformal. Most are proportional."
+                    info={LOAN_FORM.monthlyRateInfo}
                     infoTestId="loans-form-method-info"
                   >
                     {(control) => (
@@ -674,13 +670,13 @@ export default function LoanForm(props: Props) {
                           value="proportional"
                           selected={form.values.interest_method === 'proportional'}
                         >
-                          Proportional: yearly rate / 12
+                          {LOAN_FORM.proportional}
                         </option>
                         <option
                           value="conformal"
                           selected={form.values.interest_method === 'conformal'}
                         >
-                          Conformal: compounded monthly
+                          {LOAN_FORM.conformal}
                         </option>
                       </select>
                     )}
@@ -688,10 +684,10 @@ export default function LoanForm(props: Props) {
                   <Field
                     form={form}
                     name="bank_rounding"
-                    label="Round to the cent each month, as the bank does"
+                    label={LOAN_FORM.rounding}
                     class={pageStyles.check}
                     labelClass={pageStyles.checkLabel}
-                    info="Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan."
+                    info={LOAN_FORM.roundingInfo}
                     infoTestId="loans-form-rounding-info"
                   >
                     {(control) => (
@@ -707,27 +703,20 @@ export default function LoanForm(props: Props) {
                   </Field>
                   <div class={pageStyles.bankHow} data-test-id="loans-form-bank-how">
                     <p>
-                      <strong>How the app works it out.</strong> The monthly rate is the yearly rate
-                      divided by 12, cut to 8 decimals. Interest is rounded to the cent on all you
-                      owe, the residual included. After an extra payment, the loan takes the
-                      shortest term whose installment is no higher than before.
+                      <strong>{LOAN_FORM.howTitle}</strong> {LOAN_FORM.how}
                     </p>
                     <p>
-                      <strong>Where your plan can still differ.</strong> Fees the bank adds to an
-                      installment, a variable rate that resets on dates the app doesn't know, or a
-                      payment made late. Equal principal and the conformal rate follow the textbook
-                      rule and haven't been checked against a bank's plan yet, so if yours differs,
-                      tell us.
+                      <strong>{LOAN_FORM.differsTitle}</strong> {LOAN_FORM.differs}
                     </p>
                   </div>
                 </Show>
                 <p class={pageStyles.bankAsk}>
-                  Is your loan another type, or does your plan differ?{' '}
+                  {LOAN_FORM.anotherType}{' '}
                   <SupportContact
                     inForm
                     class={pageStyles.bankAskButton}
-                    label="Tell us about it"
-                    intro="Tell us what your bank calls the loan, and what its plan shows that this form can't take or where its figures differ from these. We'll write back to your email."
+                    label={LOAN_FORM.tellUs}
+                    intro={LOAN_FORM.tellUsWhat}
                   />
                 </p>
               </div>
@@ -742,14 +731,14 @@ export default function LoanForm(props: Props) {
                 props.onClose()
               }}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
             <SubmitButton
               class={styles.buttonPrimary}
               busy={form.submitting()}
-              savingLabel={props.loan ? undefined : 'Adding…'}
+              savingLabel={props.loan ? undefined : LOAN_FORM.adding}
             >
-              {props.loan ? 'Save changes' : 'Add loan'}
+              {props.loan ? LOAN_FORM.saveChanges : LOAN_FORM.add}
             </SubmitButton>
           </div>
         </form>
