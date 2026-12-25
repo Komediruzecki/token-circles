@@ -24,6 +24,7 @@
  * Fractions longer than two digits are rounded to two and flagged `rounded`; money has cents, and
  * the extra digits are conversion residue.
  */
+import { IMPORT_ROWS } from './importRowChecks.messages';
 
 /** Why a parsed value deserves the user's attention even though it parsed. */
 export type ImportNumberFlag =
@@ -183,7 +184,7 @@ export function describeImportNumberFlags(
   if (flags.length === 0) return null;
   const shown = String(raw).trim();
   if (flags.includes('ambiguous-separator')) {
-    return `${field} "${shown}" has three digits after the separator, so it was read as a decimal. If your sheet meant thousands, fix the row before importing.`;
+    return IMPORT_ROWS.threeDigits({ field, written: shown });
   }
-  return `${field} "${shown}" has more than two decimals, so it was rounded to cents.`;
+  return IMPORT_ROWS.rounded({ field, written: shown });
 }

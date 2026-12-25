@@ -9,7 +9,9 @@
  * not be what the user meant — a rounded amount, a date we had to invent — imports and raises a
  * warning, so the row lands in the ledger and the user is told what to look at.
  */
+import { formatFixed, formatList } from './i18n/format';
 import { describeImportNumberFlags, parseImportNumberDetailed } from './importNumber';
+import { IMPORT_ROWS } from './importRowChecks.messages';
 
 /** A non-fatal note about a row that was imported. */
 export interface ImportRowWarning {
@@ -103,11 +105,8 @@ export function existingAccountStart(
 }
 
 export function startingBalanceKeptNote(name: string, amount: number): string {
-  return `${name} already has a starting balance or transactions, so the starting balance of ${amount.toFixed(2)} in this import was not applied to it.`;
+  return IMPORT_ROWS.startingBalanceKept({ name, amount: formatFixed(amount, 2) });
 }
-
-const listNames = (names: string[]): string =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 /**
  * One note per value the mapping step set to Account but that rows with a Means of Payment use as
@@ -139,43 +138,69 @@ export function markedAccountUsedAsCategoryNote(found: {
   /** A dry run: nothing is stored yet, so the rows can still be changed before importing. */
   preview: boolean;
 }): string {
-  const { name, rows, paidFrom, notAccounts, categorised, preview } = found;
-  const one = rows === 1;
+  const { name, rows, notAccounts, categorised, preview } = found;
   const kinds = new Set(found.types);
   const onlyExpenses = kinds.size === 1 && kinds.has('expense');
   const onlyIncomes = kinds.size === 1 && kinds.has('income');
-  const from = listNames(paidFrom);
-  // A preview says what the import will do; after it, what it did.
-  const was = preview ? 'will be' : one ? 'was' : 'were';
-  const moved = onlyExpenses
-    ? `${preview ? 'will come' : 'came'} off ${from}`
-    : onlyIncomes
-      ? `${preview ? 'will go' : 'went'} into ${from}`
-      : `${was} booked to ${from}`;
-  const category = `in the ${name} category`;
-  const noAccount = `${listNames(notAccounts)} ${notAccounts.length === 1 ? 'is not an account' : 'are not accounts'}`;
+  const paid = formatList(found.paidFrom);
+  const others = formatList(notAccounts);
+  /** Said before the import, or after it. */
+  const say = <T>(before: T, after: T): T => (preview ? before : after);
 
-  const head = one
-    ? `"${name}" is set to Account in the mapping step, but its row has ${listNames([...paidFrom, ...notAccounts])} as its Means of Payment`
-    : `"${name}" is set to Account in the mapping step, but its ${rows} rows have ${listNames([...paidFrom, ...notAccounts])} as their Means of Payment`;
-  let what: string;
+  const lines: string[] = [];
   if (notAccounts.length === 0) {
-    what = `${head}, so ${one ? 'it' : 'they'} ${moved} ${categorised ? category : 'with no category'}.`;
-  } else if (paidFrom.length === 0) {
-    what = `${head}. ${noAccount}, so ${one ? 'it' : 'they'} ${was} left with no account${categorised ? `, ${category}` : ' and no category'}.`;
+    const [filed, bare] = onlyExpenses
+      ? [
+          say(IMPORT_ROWS.cameOff, IMPORT_ROWS.cameOffDone),
+          say(IMPORT_ROWS.cameOffBare, IMPORT_ROWS.cameOffBareDone),
+        ]
+      : onlyIncomes
+        ? [
+            say(IMPORT_ROWS.wentInto, IMPORT_ROWS.wentIntoDone),
+            say(IMPORT_ROWS.wentIntoBare, IMPORT_ROWS.wentIntoBareDone),
+          ]
+        : [
+            say(IMPORT_ROWS.bookedTo, IMPORT_ROWS.bookedToDone),
+            say(IMPORT_ROWS.bookedToBare, IMPORT_ROWS.bookedToBareDone),
+          ];
+    lines.push((categorised ? filed : bare)(rows, { name, paid }));
   } else {
-    const rowsWere = preview ? 'will be' : 'were';
-    what = `${head}. The rows with ${from} ${rowsWere} booked to ${paidFrom.length === 1 ? 'it' : 'those accounts'}, and the rest ${rowsWere} left with no account because ${noAccount}. ${categorised ? `All of them ${preview ? 'will be' : 'are'} ${category}` : 'None of them has a category'}.`;
+    const all = formatList([...found.paidFrom, ...notAccounts]);
+    lines.push(IMPORT_ROWS.markedAsAccount(rows, { name, paid: all }));
+    const which = notAccounts.length === 1 ? 'one' : 'many';
+    if (found.paidFrom.length === 0) {
+      const [filed, bare] =
+        which === 'one'
+          ? [
+              say(IMPORT_ROWS.noAccount, IMPORT_ROWS.noAccountDone),
+              say(IMPORT_ROWS.noAccountBare, IMPORT_ROWS.noAccountBareDone),
+            ]
+          : [
+              say(IMPORT_ROWS.noAccountMany, IMPORT_ROWS.noAccountManyDone),
+              say(IMPORT_ROWS.noAccountManyBare, IMPORT_ROWS.noAccountManyBareDone),
+            ];
+      lines.push((categorised ? filed : bare)(rows, { name, others }));
+    } else {
+      const booked =
+        found.paidFrom.length === 1
+          ? say(IMPORT_ROWS.someBooked, IMPORT_ROWS.someBookedDone)
+          : say(IMPORT_ROWS.someBookedMany, IMPORT_ROWS.someBookedManyDone);
+      lines.push(booked(which, { paid, others }));
+      lines.push(
+        categorised
+          ? say(IMPORT_ROWS.allInCategory, IMPORT_ROWS.allInCategoryDone)({ name })
+          : IMPORT_ROWS.noneInCategory
+      );
+    }
   }
 
-  const setTo = onlyIncomes ? 'Income' : kinds.has('income') ? 'Expense or Income' : 'Expense';
-  const rowsType = one ? "this row's Type" : "these rows' Type";
-  const transfer = !onlyExpenses
-    ? ''
-    : preview
-      ? ` To move the money into ${name} instead, change ${rowsType} to Transfer before you import.`
-      : ` To move the money into ${name} instead, delete this import under Recent Imports, change ${rowsType} to Transfer, and import again.`;
-  return `${what} Set ${name} to ${setTo}.${transfer}`;
+  lines.push(
+    IMPORT_ROWS.setItTo(onlyIncomes ? 'income' : kinds.has('income') ? 'both' : 'expense', { name })
+  );
+  if (onlyExpenses) {
+    lines.push(say(IMPORT_ROWS.makeItATransfer, IMPORT_ROWS.makeItATransferDone)(rows, { name }));
+  }
+  return lines.join(' ');
 }
 
 export interface ImportRowNumbers {
@@ -224,10 +249,9 @@ export function checkImportRowNumbers(raw: {
 }
 
 /** The message shown for a row whose date the sheet did not supply. */
-export const MISSING_DATE_WARNING =
-  "No date in this row, so it was imported with today's date. Open the transaction to set the real one.";
+export const missingDateWarning = (): string => IMPORT_ROWS.noDate;
 
 /** The reason string for a row whose numbers could not be read. */
 export function unreadableNumbersReason(invalidFields: string[]): string {
-  return `Could not read ${invalidFields.join(', ')}. Check the number format.`;
+  return IMPORT_ROWS.numbersNotRead({ fields: invalidFields.join(', ') });
 }
