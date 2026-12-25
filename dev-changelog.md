@@ -9,6 +9,8 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.1.0] — 2026-12-25
+
 ### Sign out stands in Account's first card (6.1.0)
 
 - **Where.** A small button at the top right of "Email and sign-in", in the look of that card's other
@@ -18,6 +20,11 @@ All notable changes to Token Circles are documented here. The format is based on
   too long for its place breaks.
 - What the press does is unchanged (`core/signOutRequest.ts`): it asks when entries still wait on the
   device. Test: `settings-sections.spec.ts`, at 320 px, with longer words too.
+
+### The page for a new password carries the app's name (6.1.0)
+
+- `ResetPassword.tsx` draws the sign-in screen's brand row (`LogoMark` and the name) in place of the old
+  name.
 
 ### The app can be written in more than one language
 
