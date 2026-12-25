@@ -30,7 +30,12 @@ describe('Articles on Progress', () => {
       'What Token Circles is (opens in a new tab)',
       'Getting a year out of your bank Lesson (opens in a new tab)',
       'Why one month lies Lesson (opens in a new tab)',
+      'A month in the red Lesson (opens in a new tab)',
       'Your first cushion Lesson (opens in a new tab)',
+      'Debt or savings first Lesson (opens in a new tab)',
+      'What your savings rate buys Lesson (opens in a new tab)',
+      'When work becomes optional Lesson (opens in a new tab)',
+      'Your number for enough Lesson (opens in a new tab)',
     ])
     expect(host.querySelector('h2')!.textContent).toBe('Articles')
   })

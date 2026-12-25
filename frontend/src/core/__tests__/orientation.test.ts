@@ -165,7 +165,7 @@ describe('heavy-month', () => {
       title: 'See what put September in the red',
       reason: 'September spent more than it earned.',
       link: { hash: '#transactions?period=2026-09', label: 'Transactions' },
-      article: 'one-month',
+      article: 'red-month',
     })
   })
 

@@ -85,7 +85,7 @@ describe('buildAdvice', () => {
     expect(red!.title).toContain('August 2026')
   })
 
-  it('links a month in the red to why one month lies, and no other card to an article', () => {
+  it('links a month in the red to its lesson, and no other card to an article', () => {
     const cards = buildAdvice(
       make({
         transactions: [
@@ -100,7 +100,7 @@ describe('buildAdvice', () => {
       expect.arrayContaining(['in-the-red', 'uncategorised'])
     )
     for (const card of cards) {
-      expect(card.article).toBe(card.kind === 'in-the-red' ? 'one-month' : undefined)
+      expect(card.article).toBe(card.kind === 'in-the-red' ? 'red-month' : undefined)
     }
   })
 

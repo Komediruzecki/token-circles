@@ -11,6 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Four themes: Dark, Dusk, Patina and Patina light.** Pick one in Settings, Appearance, or let your device decide between dark and light. The one you pick is on your other devices too.
+- **Five more lessons, so every circle has one.** You'll find them at the end of Progress, under Articles: A month in the red, Debt or savings first, What your savings rate buys, When work becomes optional and Your number for enough. If you spent more last month than you earned, the app points you to the first of them.
 
 ### Changed
 

@@ -249,7 +249,7 @@ function inTheRed(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
       detail: 'A month in the red breaks a saving streak. Worth a look at where it went.',
       figure: `${money(out - income)} over`,
       link: { page: 'analytics', label: 'Analytics' },
-      article: 'one-month',
+      article: 'red-month',
       weight: out - income,
       past: true,
       row: {
