@@ -1,0 +1,18 @@
+/* Beside the cross (.tc-close), in its size and on its line: the cross reaches 11 px over and under the
+   title's line, and so do these. */
+.place {
+  display: flex;
+  flex: none;
+  margin: -11px -4px -11px auto;
+}
+
+.place .dots {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+.place .dots svg {
+  width: 20px;
+  height: 20px;
+}
