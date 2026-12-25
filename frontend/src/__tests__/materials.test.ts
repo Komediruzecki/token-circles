@@ -78,6 +78,12 @@ describe('a material', () => {
     expect(own).toEqual([])
   })
 
+  it("paints a card in the theme's shades, and gives its parts a well", () => {
+    const card = rules('styles/materials.css').find(({ selector }) => selector === '.tc-card')!
+    expect(card.decls.get('background')).toContain('var(--card-shades)')
+    expect(card.decls.get('--bg')).toBe('var(--bg-secondary)')
+  })
+
   it('names only exceptions that are still there', () => {
     for (const place of Object.keys(OWN_PAINT)) {
       const [file, selector] = place.split(' ')

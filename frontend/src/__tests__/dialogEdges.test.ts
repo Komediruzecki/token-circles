@@ -18,6 +18,7 @@ import {
   over,
   ratio,
   rules,
+  setBy,
   sheet,
   sourceFiles,
   SRC,
@@ -128,8 +129,20 @@ describe.each(THEMED)("the dialog's material in $id", ({ scheme, tokens }) => {
       expect(least([colour(tokens, '--dialog-edge')], face)).toBeGreaterThanOrEqual(1.2)
     })
 
-  it('reads its words at 4.5:1 on every shade of its face and in its well', () => {
-    const grounds = [...face, colour(tokens, '--dialog-well')]
+  // The cards' own step (--surface-hover in the theme) is as light as a dialog's ground.
+  it('shows the row you are on, a filled button too', () => {
+    const on = setBy('.tc-dialog', '--surface-hover', tokens)
+    expect(on[3]).toBe(1)
+    expect(ratio(on, face[1]!)).toBeGreaterThanOrEqual(1.12)
+    expect(ratio(on, colour(tokens, '--dialog-well'))).toBeGreaterThanOrEqual(1.03)
+  })
+
+  it('reads its words at 4.5:1 on every shade of its face, in its well and on the row you are on', () => {
+    const grounds = [
+      ...face,
+      colour(tokens, '--dialog-well'),
+      setBy('.tc-dialog', '--surface-hover', tokens),
+    ]
     for (const ink of ['--text', '--text-secondary', '--primary-text', '--danger-text'])
       expect(least([colour(tokens, ink)], grounds), ink).toBeGreaterThanOrEqual(4.5)
   })

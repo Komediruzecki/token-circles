@@ -9,6 +9,7 @@
 }
 
 .profileDropdownMenu {
+  composes: tc-floating from global;
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
