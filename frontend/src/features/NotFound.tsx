@@ -20,11 +20,16 @@ export default function NotFound() {
 
   return (
     <div class={styles.page}>
-      <div class={styles.orbit} aria-hidden="true">
-        <div class={styles.ring} />
-        <div class={styles.dot} />
-      </div>
-      <h1 class={styles.code}>404</h1>
+      <h1 class={styles.code} aria-label="404">
+        <span class={styles.drawn} aria-hidden="true">
+          4
+          <svg class={styles.zero} viewBox="0 0 80 80">
+            <circle class={styles.ring} cx="40" cy="40" r="36" />
+            <circle class={styles.satellite} r="6.5" />
+          </svg>
+          4
+        </span>
+      </h1>
       <h2 class={styles.title}>Page not found</h2>
       <p class={styles.desc}>The page you're looking for has drifted out of orbit.</p>
       <div class={styles.actions}>

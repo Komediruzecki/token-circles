@@ -990,18 +990,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .budgetKpiStrip .kpiCellCompact {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .budgetKpiStrip .kpiCellCompact:nth-child(3n + 1)::before {
-    display: none;
-  }
-
-  .budgetKpiStrip .kpiCellCompact:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
   .paceGuideOverlay {
     display: none;
   }
@@ -1129,20 +1117,16 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding: 9px 6px 9px 10px;
+    --figure-inset: 10px;
+    --figure-top: 6px;
+    padding: 13px 6px 7px var(--figure-inset);
     gap: 2px;
-    border-bottom: 1px solid var(--border);
   }
 
   /* The first cell of each row starts its words where the cards below start theirs. */
   .budgetKpiStrip .kpiCellCompact.kpiAllocated,
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
-    padding-inline-start: 16px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact::before {
-    top: 10px;
-    bottom: 10px;
+    --figure-inset: 16px;
   }
 
   .budgetKpiStrip .kpiCellCompact .kpiMobileHideSub {
@@ -1166,59 +1150,30 @@
   .budgetKpiStrip .kpiCellCompact.kpiRemaining {
     grid-column: 5 / span 2;
     grid-row: 1;
-    /* In the first row here: the tablet rule above takes the line from the strip's last two. */
-    border-bottom: 1px solid var(--border);
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
     grid-column: 1 / span 3;
     grid-row: 2;
-    border-bottom: 0;
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
     grid-column: 4 / span 3;
     grid-row: 2;
-    border-bottom: 0;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiAllocated::before,
-  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell::before {
-    display: none;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiSpent::before,
-  .budgetKpiStrip .kpiCellCompact.kpiRemaining::before,
-  .budgetKpiStrip .kpiCellCompact.kpiUnallocated::before {
-    display: block;
   }
 
   /* The shell's strip flows on a phone (RedesignShell.module.css, .kpiStrip): the same rows here,
-     three then two, with the margins that keep each hairline on its pixel. */
+     three then two. */
   .budgetKpiStrip .kpiCellCompact.kpiAllocated,
   .budgetKpiStrip .kpiCellCompact.kpiSpent,
   .budgetKpiStrip .kpiCellCompact.kpiRemaining {
-    flex-basis: calc(100% / 3 - 1px);
+    flex-basis: calc(100% / 3);
     order: 0;
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell,
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
     order: 1;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiAllocated,
-  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
-    margin-inline: 0 1px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiSpent {
-    margin-inline: -1px 1px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiRemaining,
-  .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
-    margin-inline: -1px 0;
   }
 
   .filterToolbar {
@@ -1291,7 +1246,7 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding-block: 8px;
+    padding-block: 12px 6px;
   }
 }
 
@@ -1330,12 +1285,7 @@
     --strip-across: 3;
   }
 
-  .budgetKpiStrip > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .budgetKpiStrip > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -1345,12 +1295,7 @@
     --strip-across: 5;
   }
 
-  .budgetKpiStrip > :nth-child(5n + 1) {
-    margin-left: 0;
-  }
-
   .budgetKpiStrip > :nth-child(5n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }

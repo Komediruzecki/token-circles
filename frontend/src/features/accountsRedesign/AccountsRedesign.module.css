@@ -904,7 +904,7 @@
   }
 
   .accountsKpiCell {
-    padding-block: 9px;
+    padding-block: 13px 7px;
     gap: 2px;
   }
 
@@ -1063,21 +1063,12 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.worthStrip > .worthCell.worthCell::before {
-  display: none;
-}
-
 .worthFirst {
   grid-column: 1 / -1;
-  border-bottom: 1px solid var(--border);
-}
-
-.worthStrip > .worthCell:not(.worthFirst) + .worthCell {
-  border-left: 1px solid var(--border);
 }
 
 /* From 769 to 1279 px the strip flows (RedesignShell.module.css, .kpiStrip): net worth its own row,
-   then four across, the first of them with no margin on its left and the last none on its right. */
+   then four across. */
 @media (min-width: 769px) and (max-width: 1279px) {
   .worthStrip {
     --strip-across: 4;
@@ -1085,15 +1076,9 @@
 
   .worthStrip > .worthCell.worthFirst {
     flex-basis: 100%;
-    margin-inline: 0;
-  }
-
-  .worthStrip > :nth-child(4n + 2) {
-    margin-left: 0;
   }
 
   .worthStrip > :nth-child(4n + 1):not(.worthFirst) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -1111,37 +1096,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .worthStrip > .worthCell:not(.worthFirst) + .worthCell {
-    border-left: 0;
-  }
-
-  .worthStrip > .worthCell:nth-child(odd):not(.worthFirst) {
-    border-left: 1px solid var(--border);
-  }
-
-  .worthStrip > .worthCell:nth-child(2),
-  .worthStrip > .worthCell:nth-child(3) {
-    border-bottom: 1px solid var(--border);
-  }
-
-  /* The last row meets the strip's own border: no second line under it. */
-  .worthStrip > .worthCell.worthCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
-  /* Net worth takes its own row of the flowing strip (RedesignShell.module.css, .kpiStrip); the
-     pairs under it start on an even cell, so the 1 px margins swap sides. */
+  /* Net worth takes its own row of the flowing strip (RedesignShell.module.css, .kpiStrip). */
   .worthStrip > .worthCell.worthFirst {
     flex-basis: 100%;
-    margin-inline: 0;
-  }
-
-  .worthStrip > .worthCell:nth-child(even) {
-    margin-inline: 0 1px;
-  }
-
-  .worthStrip > .worthCell:nth-child(odd):not(.worthFirst) {
-    margin-inline: -1px 0;
   }
 }
 

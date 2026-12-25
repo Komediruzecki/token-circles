@@ -198,7 +198,7 @@
   outline-offset: 2px;
 }
 
-/* Unified 4-cell flat hairline KPI strip + 3px flat proportion bar */
+/* Four figures, each under its own line of light, and a 3 px bar of their shares */
 .kpiWrap {
   composes: tc-card from global;
   border-radius: 12px;
@@ -212,22 +212,14 @@
 }
 
 .kpiCell {
-  position: relative;
+  composes: tc-figure from global;
+  --figure-inset: 18px;
+  --figure-top: 9px;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 14px 18px;
+  padding: 18px 18px 13px;
   min-width: 0;
-}
-
-.kpiCell + .kpiCell::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 1px;
-  background: var(--border);
 }
 
 .kpiLabel {
@@ -2398,17 +2390,10 @@ select.fieldControl {
   }
 
   .kpiCell {
-    padding: 10px 12px;
+    --figure-inset: 12px;
+    --figure-top: 7px;
+    padding: 14px 12px 8px;
     gap: 2px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: none;
-  }
-
-  .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
   }
 
   .kpiValue {
@@ -2573,16 +2558,9 @@ select.fieldControl {
   }
 
   .kpiCell {
-    border-bottom: 0;
-    padding: 8px 10px;
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: block;
-  }
-
-  .kpiCell:first-child::before {
-    display: none;
+    --figure-inset: 10px;
+    --figure-top: 6px;
+    padding: 12px 10px 6px;
   }
 
   .sheet {
@@ -2629,12 +2607,7 @@ select.fieldControl {
     --strip-across: 4;
   }
 
-  .kpiGrid.kpiGrid > :nth-child(4n + 1) {
-    margin-left: 0;
-  }
-
   .kpiGrid.kpiGrid > :nth-child(4n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 

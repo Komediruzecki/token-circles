@@ -1022,7 +1022,6 @@
   border-radius: 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--primary);
 }
 
 .mobileNextCopy {

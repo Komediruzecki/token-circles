@@ -381,7 +381,7 @@
   scrollbar-width: thin;
 }
 
-/* Unified flat KPI strip (4 or 5 cells separated by hairlines) */
+/* The strip of figures: three to five, each under its own line of light (materials.css, .tc-figure). */
 .kpiStrip {
   composes: tc-card from global;
   display: grid;
@@ -402,22 +402,12 @@
 }
 
 .kpiCell {
-  position: relative;
+  composes: tc-figure from global;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 16px 20px;
+  padding: 19px 20px 16px var(--figure-inset);
   min-width: 0;
-}
-
-.kpiCell + .kpiCell::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 16px;
-  bottom: 16px;
-  width: 1px;
-  background: var(--border);
 }
 
 .kpiButton {
@@ -828,34 +818,13 @@
   .cols5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .cols4 .kpiCell,
-  .cols5 .kpiCell {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .cols4 .kpiCell:nth-child(odd)::before,
-  .cols5 .kpiCell:nth-child(3n + 1)::before {
-    display: none;
-  }
-
-  .cols4 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
 }
 
 /* From 769 to 1279 px the strips flow as they do on a phone (the rules under max-width: 768px say
    how): with larger text a cell whose figure doesn't fit beside its neighbours takes a row of its own
    instead of ending in an ellipsis, and at 100% every cell lands where the grid had it. A cell is
    the strip's share wide (--strip-across) and does not grow, so a strip with a cell less than its
-   columns leaves the same room empty as the grid. The first of each row has no margin on its left
-   and the last none on its right, the others -1 px and +1 px, so a cell that starts a row at 200%
-   sits 1 px under the strip's edge, where overflow hides its hairline. The cell that ends a row
-   takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
+   columns leaves the same room empty as the grid. The cell that ends a row takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
    figure beside it needs a few pixels more, and the whole row when it wraps. */
 @media (min-width: 769px) and (max-width: 1279px) {
   .kpiStrip,
@@ -868,21 +837,13 @@
   .kpiFlow.kpiFlow > * {
     flex: 0 1 calc(100% / var(--strip-across, 1));
     min-width: min-content;
-    margin-top: -1px;
-    margin-inline: -1px 1px;
-    border-top: 1px solid var(--border);
   }
 
   .cols3 {
     --strip-across: 3;
   }
 
-  .cols3 > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .cols3 > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -892,12 +853,7 @@
     --strip-across: 2;
   }
 
-  .cols4 > :nth-child(odd) {
-    margin-left: 0;
-  }
-
   .cols4 > :nth-child(even) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 
@@ -905,12 +861,7 @@
     --strip-across: 3;
   }
 
-  .cols5 > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .cols5 > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -920,12 +871,7 @@
     --strip-across: 4;
   }
 
-  .cols4 > :nth-child(4n + 1) {
-    margin-left: 0;
-  }
-
   .cols4 > :nth-child(4n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 
@@ -933,12 +879,7 @@
     --strip-across: 5;
   }
 
-  .cols5 > :nth-child(5n + 1) {
-    margin-left: 0;
-  }
-
   .cols5 > :nth-child(5n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -974,8 +915,9 @@
   /* The words start 16 px in, where the cards under the strip start theirs. A page that wants its
      strip lower changes padding-block alone. */
   .kpiCell {
-    padding: 12px 10px 12px 16px;
-    border-bottom: 1px solid var(--border);
+    --figure-inset: 16px;
+    --figure-top: 7px;
+    padding: 15px 10px 10px var(--figure-inset);
   }
 
   /* Three across on a phone too: the first cell keeps the cards' edge, the other two close up, and
@@ -985,41 +927,16 @@
   }
 
   .cols3 .kpiCell {
-    padding-inline: 10px 6px;
-    border-bottom: 0;
+    --figure-inset: 10px;
+    padding-inline-end: 6px;
   }
 
   .cols3 .kpiCell:first-child {
-    padding-inline-start: 16px;
-  }
-
-  .cols5 .kpiCell:nth-child(3n + 1)::before {
-    display: block;
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: none;
-  }
-
-  .cols3 .kpiCell:last-child::before {
-    display: block;
-  }
-
-  .cols4 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 1px solid var(--border);
+    --figure-inset: 16px;
   }
 
   .cols5 .kpiCell:last-child {
     grid-column: 1 / -1;
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:last-child::before {
-    display: none;
   }
 
   .kpiValue {
@@ -1028,11 +945,8 @@
 
   /* With larger text (Safari's aA menu) a figure is never cut: the cells flow in rows that wrap,
      and a cell whose words don't fit beside its neighbour takes a row of its own. At 100% every
-     cell lands where the grid had it. The 1 px margins keep each hairline on its old pixel and
-     slide a cell that starts a row 1 px under the strip's edge, where overflow hides its hairline;
-     each cell's top border does the same for the line between rows (it lies on the old bottom
-     border of the row above). A strip of a page's own takes it with .kpiFlow, doubled here so it
-     wins over that page's grid. */
+     cell lands where the grid had it. A strip of a page's own takes it with .kpiFlow, doubled here
+     so it wins over that page's grid. */
   .kpiStrip,
   .kpiFlow.kpiFlow {
     display: flex;
@@ -1041,20 +955,8 @@
 
   .kpiStrip > *,
   .kpiFlow.kpiFlow > * {
-    flex: 1 1 calc(50% - 1px);
+    flex: 1 1 50%;
     min-width: min-content;
-    margin-top: -1px;
-    border-top: 1px solid var(--border);
-  }
-
-  .kpiStrip > :nth-child(odd),
-  .kpiFlow.kpiFlow > :nth-child(odd) {
-    margin-inline: 0 1px;
-  }
-
-  .kpiStrip > :nth-child(even),
-  .kpiFlow.kpiFlow > :nth-child(even) {
-    margin-inline: -1px 0;
   }
 
   /* Three across: each column as wide as its words, the rest shared out. */
@@ -1062,17 +964,8 @@
     flex: 1 1 auto;
   }
 
-  .cols3 > :nth-child(2) {
-    margin-inline: -1px 1px;
-  }
-
-  .cols3 > :nth-child(3) {
-    margin-inline: -1px 0;
-  }
-
   .cols5 > :last-child {
     flex-basis: 100%;
-    margin-inline: 0;
   }
 
   .threeColGrid,

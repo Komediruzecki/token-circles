@@ -102,7 +102,6 @@ const FIELDS_ROWS_AND_TILES = [
   'features/Import.module.css .mappingSelect',
   'features/Import.module.css .pageSize',
   'features/WaitingRows.module.css .figure',
-  'features/analyticsRedesign/AnalyticsRedesign.module.css .monthSelect',
   'features/counterpartiesRedesign/CounterpartiesRedesign.module.css .periodSelect',
   'features/counterpartiesRedesign/CounterpartiesRedesign.module.css .sortSelect',
   'features/redesignShell/RedesignShell.module.css .ctrlSelect',
@@ -141,6 +140,29 @@ describe('one corner', () => {
       )
     expect(own.filter((name) => !FIELDS_ROWS_AND_TILES.includes(name))).toEqual([])
     expect(FIELDS_ROWS_AND_TILES.filter((name) => !own.includes(name))).toEqual([])
+  })
+})
+
+/** A thick edge on one side that means something: a tick, a colour on a chart's row, an arrow's side. */
+const ONE_SIDED = [
+  "styles/controls.css :root input[type='checkbox']:not([role='switch']):is(:checked, :indeterminate)::before",
+  'features/retirementRedesign/RetirementRedesign.module.css .lifestyleRowSwatch',
+]
+
+// A box with a coloured stripe down its left side was a fourth kind of card, and in three colours.
+describe('no stripe down the side of a box', () => {
+  it('draws no coloured edge thicker than a hairline on one side only', () => {
+    const own = cssFiles().flatMap((file) =>
+      [...read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(
+          ([, , rule]) =>
+            /border-(?:left|inline-start):\s*[2-9]px solid (?!transparent)/.test(rule!) ||
+            /box-shadow:[^;]*inset [2-9]px 0 0 (?:0 )?var\(/.test(rule!)
+        )
+        .map(([, selector]) => `${relative(SRC, file)} ${flat(selector!)}`)
+    )
+    expect(own.filter((name) => !ONE_SIDED.includes(name))).toEqual([])
+    expect(ONE_SIDED.filter((name) => !own.includes(name))).toEqual([])
   })
 })
 

@@ -461,17 +461,13 @@
 /* What "Show" asked for: the months its payments pay, or the line of Linked where one that pays no
    month stands. */
 .shown {
-  background: color-mix(in srgb, var(--primary) 6%, transparent);
-}
-
-.shown > td:first-child,
-.run.shown {
-  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in oklab, var(--raise) 10%, transparent);
 }
 
 .run.shown {
   margin: 0 -8px;
   padding-inline: 8px;
+  border-radius: 8px;
 }
 
 /* It holds its hidden words: without a place of their own they stay put while the table scrolls

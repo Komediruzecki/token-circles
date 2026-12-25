@@ -348,6 +348,76 @@
   background: var(--bg-secondary);
 }
 
+/* A figure in a strip of figures. Each stands under a short line of its own, a bead of the theme's light
+   with its tail, which is the section line's light: so a strip needs no rules between its figures, and
+   reads the same however they wrap. The lines draw once, one after the other. */
+.tc-figure {
+  position: relative;
+  --figure-inset: 20px;
+  --figure-top: 10px;
+}
+.tc-figure::before,
+.tc-figure::after {
+  content: '';
+  position: absolute;
+  top: var(--figure-top);
+  left: var(--figure-inset);
+  right: 12px;
+  pointer-events: none;
+}
+.tc-figure::before {
+  height: var(--line-orbit);
+  background: linear-gradient(90deg, var(--line-to), var(--line-via) 22%, transparent 88%);
+  transform-origin: 0 50%;
+}
+/* The bead's box is as wide as its line, so that it can go the whole way along it. */
+.tc-figure::after {
+  height: 5px;
+  margin-top: -2px;
+  background: radial-gradient(circle closest-side, var(--line-to) 88%, transparent) 0 0 / 5px 5px
+    no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tc-figure::before {
+    animation: figure-line-draws var(--move-slide) both;
+    animation-delay: calc(var(--figure-turn, 0) * 2 * var(--move-after));
+  }
+  .tc-figure:nth-child(2) {
+    --figure-turn: 1;
+  }
+  .tc-figure:nth-child(3) {
+    --figure-turn: 2;
+  }
+  .tc-figure:nth-child(4) {
+    --figure-turn: 3;
+  }
+  .tc-figure:nth-child(n + 5) {
+    --figure-turn: 4;
+  }
+  /* A figure that opens something sends its bead along the line. */
+  .tc-figure::after {
+    transition: transform var(--move-slide);
+  }
+  .tc-figure:has(button:focus-visible)::after {
+    transform: translateX(calc(100% - 5px));
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .tc-figure:has(button:hover)::after {
+    transform: translateX(calc(100% - 5px));
+  }
+}
+@media (forced-colors: active) {
+  .tc-figure::before {
+    background: CanvasText;
+  }
+}
+@keyframes figure-line-draws {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 /* One plate for the track: it slides from the word chosen before to the one chosen now. Where the browser
    cannot tie one box to another, each word paints its own. */
 @supports (anchor-scope: --tc-plate) {

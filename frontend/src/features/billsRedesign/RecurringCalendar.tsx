@@ -386,6 +386,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                         </Show>
                       </div>
                       <Show when={list().length > 0}>
+                        <span class={styles.calLight} aria-hidden="true" />
                         <div class={styles.calIcons}>
                           <For each={list().slice(0, maxIconsPerCell())}>
                             {(entry) => (
