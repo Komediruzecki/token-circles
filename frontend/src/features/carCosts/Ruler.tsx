@@ -1,7 +1,8 @@
 /** What the car takes of net pay, on a ruler with the rules of thumb marked on it. */
 import { createMemo, For, Show } from 'solid-js'
 import { createChartBox } from '../../components/charts'
-import { drawRuler, RULE_NAMES } from './drawRuler'
+import { drawRuler, ruleNames } from './drawRuler'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
 import type { Share } from './drawRuler'
 
@@ -13,7 +14,7 @@ export default function Ruler(props: { shares: readonly [Share, Share] }) {
   const box = createChartBox({ width: 350, height: 0 })
   const drawing = createMemo(() => drawRuler(props.shares, box.width()))
   const said = () =>
-    `${props.shares.map((share) => `${share.names[0]} ${share.amount}`).join(', ')} of net pay. The rules of thumb are at 10%, and from 15 to 20%.`
+    WHAT_IF.ruler({ costs: props.shares[0].amount, leaves: props.shares[1].amount })
   return (
     <div class={own.rulerBox} ref={box.ref}>
       <svg
@@ -48,7 +49,7 @@ export default function Ruler(props: { shares: readonly [Share, Share] }) {
         <For each={drawing().ruleNames}>
           {(x, index) => (
             <text class={own.small} x={x} y={LINE + 46}>
-              {RULE_NAMES[index()]}
+              {ruleNames()[index()]}
             </text>
           )}
         </For>

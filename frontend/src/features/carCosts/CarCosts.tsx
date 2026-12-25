@@ -26,18 +26,22 @@ import PageFailure from '../../components/PageFailure'
 import PageTitle from '../../components/PageTitle'
 import { profileNameOf } from '../../components/ProfileOwnerBadge'
 import { householdProfileIds } from '../../core/apiProfileScope'
+import { PAGES } from '../../core/pages.messages'
 import { usePageActive } from '../../core/pageVisibility'
+import { WORDS } from '../../core/words.messages'
 import { localToday } from '../../utils/period'
 import { useBaseCurrency } from '../calculatorsRedesign/calcHelpers'
 import MobileVerdictBar from '../calculatorsRedesign/MobileVerdictBar'
 import shell from '../redesignShell/RedesignShell.module.css'
 import Afford from './Afford'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import { createCarEntries } from './carEntriesState'
 import CarFields from './CarFields'
 import { createCarPlan } from './carPlanState'
-import { CAR_TABS, carHash, carTabOf, TAB_NAMES } from './carRoute'
+import { CAR_TABS, carHash, carTabOf } from './carRoute'
 import { carName, kmWords, whole } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import FoundRow from './Found'
 import FoundSheet from './FoundSheet'
 import Parts from './Parts'
@@ -166,27 +170,27 @@ export default function CarCosts() {
               data-test-id="car-edit"
               onClick={edit}
             >
-              Edit
+              {WORDS.edit}
             </button>
           </p>
         }
       >
-        <h2 class={styles.soFar}>{typical() ? 'So far, with typical costs' : 'So far'}</h2>
+        <h2 class={styles.soFar}>{typical() ? CAR_COSTS.soFarTypical : CAR_COSTS.soFar}</h2>
       </Show>
       <p class={styles.month}>
         <strong data-test-id="car-month">{whole(figures().month.total, currency())}</strong>
         <InfoTipRow as="span">
-          <span>a month</span>
-          <InfoTip
-            overhang
-            label="About the figure a month"
-            text="The twelve months ahead, divided by twelve: what you pay for the car, the interest on what you owe, the value it loses, and what your money in it would earn in a term deposit. Repaying a loan isn't counted, because it buys a car you own."
-          />
+          <span>{CAR_COSTS.perMonth}</span>
+          <InfoTip overhang label={CAR_COSTS.aboutMonth} text={CAR_COSTS.monthTip} />
         </InfoTipRow>
       </p>
       <p class={styles.others}>
-        <span data-test-id="car-km-cost">{words().long(figures().km.total)} a kilometre</span>
-        <span data-test-id="car-year-cost">{whole(figures().year.total, currency())} a year</span>
+        <span data-test-id="car-km-cost">
+          {CAR_COSTS.aKilometre({ amount: words().long(figures().km.total) })}
+        </span>
+        <span data-test-id="car-year-cost">
+          {CAR_WORDS.aYear({ amount: whole(figures().year.total, currency()) })}
+        </span>
       </p>
     </div>
   )
@@ -199,7 +203,7 @@ export default function CarCosts() {
           <p class={styles.failed} role="alert" data-test-id="car-entries-failed">
             <span>{words()}</span>
             <button type="button" class={styles.link} data-read-only-ok="" onClick={own.reload}>
-              Try again
+              {WORDS.tryAgain}
             </button>
           </p>
         )}
@@ -268,9 +272,9 @@ export default function CarCosts() {
         strip
         target={() => figure}
         away
-        leftLabel="A month"
+        leftLabel={CAR_COSTS.month}
         leftValue={whole(figures().month.total, currency())}
-        rightLabel="A kilometre"
+        rightLabel={CAR_COSTS.kilometre}
         rightValue={words().long(figures().km.total)}
         testId="car-verdict"
       />
@@ -337,7 +341,7 @@ export default function CarCosts() {
     <div class={`${shell.page} ${styles.page}`} data-test-id="car-costs-page">
       <header class={shell.pageHeader}>
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-car">Car costs</PageTitle>
+          <PageTitle data-tour="calc-car">{PAGES.carCosts}</PageTitle>
         </div>
         <div class={shell.headerRight}>
           <GlobalHeaderActions page={PAGE} />
@@ -345,7 +349,7 @@ export default function CarCosts() {
       </header>
 
       <div class={styles.tabRow}>
-        <div class={styles.tabs} role="tablist" aria-label="Car costs" onKeyDown={onTabKey}>
+        <div class={styles.tabs} role="tablist" aria-label={PAGES.carCosts} onKeyDown={onTabKey}>
           <For each={CAR_TABS}>
             {(name) => (
               <a
@@ -361,7 +365,7 @@ export default function CarCosts() {
                   go(name)
                 }}
               >
-                {TAB_NAMES[name]}
+                {CAR_COSTS.tab(name)}
               </a>
             )}
           </For>

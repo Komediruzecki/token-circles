@@ -16,6 +16,7 @@ const EN = {
   compound: 'Compound interest',
   emergency: 'Emergency fund',
   grossNet: 'Gross to net',
+  carCosts: 'Car costs',
   bills: 'Bills',
   portfolio: 'Portfolio',
   settings: 'Settings',

@@ -6,11 +6,13 @@ import { MOST } from '../../../../shared/carCosts/whatIfPlan'
 import { convertWithStaticRates } from '../../../../shared/transactionPageRequest'
 import { writeNumber } from '../../core/typedNumber'
 import styles from './CarCosts.module.css'
-import { asTyped, sourceLink, sourceWords } from './carWords'
+import { asTyped, km } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import { FieldRow, Pick, TypedNumber } from './Fields'
 import Line from './Line'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
-import { CITY_NAMES, km, passLine, rentLine, taxiLine } from './whatIfWords'
+import { CITY_NAMES, passLine, rentLine, taxiLine } from './whatIfWords'
 import type { JSX } from 'solid-js'
 import type { City, Source } from '../../../../shared/carCosts/typical'
 import type { Mix as MixOf } from '../../../../shared/carCosts/whatIf'
@@ -21,6 +23,9 @@ const TAXI_STEP = 20
 
 function Stepper(props: {
   name: string
+  /** What its two buttons are called. */
+  less: string
+  more: string
   value: number
   shown: string
   step: number
@@ -63,11 +68,11 @@ function Stepper(props: {
   return (
     <div class={own.stepper} role="group" aria-labelledby={id}>
       <span id={id}>{props.name}</span>
-      <Press by={-props.step} label={`Less, ${props.name.toLowerCase()}`}>
+      <Press by={-props.step} label={props.less}>
         <path d="M6 12h12" />
       </Press>
       <output data-test-id={props.testId}>{props.shown}</output>
-      <Press by={props.step} label={`More, ${props.name.toLowerCase()}`}>
+      <Press by={props.step} label={props.more}>
         <path d="M6 12h12M12 6v12" />
       </Press>
     </div>
@@ -80,7 +85,7 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
   /** A price in the person's currency, as its field shows it without an answer. */
   const usual = (euros: number) => {
     const amount = convertWithStaticRates(euros, 'EUR', props.currency)
-    return amount === null ? 'Not typed' : money(Math.round(amount * 100) / 100)
+    return amount === null ? CAR_WORDS.notTyped : money(Math.round(amount * 100) / 100)
   }
 
   const Price = (row: {
@@ -90,8 +95,7 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
   }) => (
     <FieldRow
       label={row.label}
-      tip={sourceWords(row.source)}
-      link={sourceLink(row.source)}
+      tip={{ label: WHAT_IF.about(row.name), source: row.source }}
       error={props.state.error(`whatIf.${row.name}`)}
     >
       {(control) => (
@@ -118,7 +122,9 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
     <div class={styles.fields} data-test-id="car-mix">
       <div>
         <Stepper
-          name="Monthly pass"
+          name={WHAT_IF.pass}
+          less={WHAT_IF.passLess}
+          more={WHAT_IF.passMore}
           value={props.mix.passes}
           shown={writeNumber(props.mix.passes)}
           step={1}
@@ -130,15 +136,15 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
         />
         <Line
           words={passLine(props.mix, props.state.plan(), props.currency)}
-          about="What a pass costs"
+          about={WHAT_IF.passCosts}
           testId="car-pass-line"
         >
-          <FieldRow label="City">
+          <FieldRow label={WHAT_IF.city}>
             {(control) => (
               <Pick
                 control={control}
                 value={typed().passCity ?? ''}
-                typical={`Typical, ${CITY_NAMES[USUAL_MIX.city]}`}
+                typical={CAR_WORDS.typically({ answer: CITY_NAMES[USUAL_MIX.city] })}
                 options={CITIES.map((one) => ({ value: one, label: CITY_NAMES[one] }))}
                 testId="car-mix-passCity"
                 onChange={(value) => {
@@ -152,12 +158,14 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
               />
             )}
           </FieldRow>
-          <Price name="passPrice" label="A pass a month" source={passFigure(city())} />
+          <Price name="passPrice" label={WHAT_IF.passPrice} source={passFigure(city())} />
         </Line>
       </div>
       <div>
         <Stepper
-          name="Taxi"
+          name={WHAT_IF.taxi}
+          less={WHAT_IF.taxiLess}
+          more={WHAT_IF.taxiMore}
           value={props.mix.taxiKm}
           shown={km(props.mix.taxiKm)}
           step={TAXI_STEP}
@@ -169,18 +177,20 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
         />
         <Line
           words={taxiLine(props.mix, props.currency)}
-          about="What a taxi costs"
+          about={WHAT_IF.taxiCosts}
           testId="car-taxi-line"
         >
-          <Price name="taxiPrice" label="A kilometre" source={typical('taxiKm')} />
-          <Price name="taxiStart" label="Each ride starts at" source={typical('taxiStart')} />
+          <Price name="taxiPrice" label={WHAT_IF.taxiPrice} source={typical('taxiKm')} />
+          <Price name="taxiStart" label={WHAT_IF.taxiStart} source={typical('taxiStart')} />
         </Line>
       </div>
       <div>
         <Stepper
-          name="Rented car"
+          name={WHAT_IF.rent}
+          less={WHAT_IF.rentLess}
+          more={WHAT_IF.rentMore}
           value={props.mix.rentDays}
-          shown={`${props.mix.rentDays} ${props.mix.rentDays === 1 ? 'day' : 'days'}`}
+          shown={WHAT_IF.days(props.mix.rentDays)}
           step={1}
           most={MOST.rentDays}
           testId="car-rent"
@@ -190,10 +200,10 @@ export default function Mix(props: { state: CarPlanState; mix: MixOf; currency: 
         />
         <Line
           words={rentLine(props.mix, props.currency)}
-          about="What a rented car costs"
+          about={WHAT_IF.rentCosts}
           testId="car-rent-line"
         >
-          <Price name="rentPrice" label="A day" source={typical('rentDay')} />
+          <Price name="rentPrice" label={WHAT_IF.rentPrice} source={typical('rentDay')} />
         </Line>
       </div>
     </div>

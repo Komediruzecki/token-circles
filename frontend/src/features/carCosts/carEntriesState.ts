@@ -10,6 +10,7 @@ import { openScope, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { CAR_COSTS } from './carCosts.messages'
 import type { CarEntries } from '../../../../shared/carCosts/entries'
 import type { PageName } from '../../types/models'
 
@@ -22,7 +23,7 @@ export function createCarEntries(page: PageName) {
   const [found, setFound] = createSignal<CarEntries | null>(null)
   const [settled, setSettled] = createSignal(false)
   const [late, setLate] = createSignal(false)
-  const [problem, setProblem] = createSignal('')
+  const [problem, setProblem] = createSignal<(() => string) | null>(null)
   let loadedFor: string | null = null
   let asked = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -33,7 +34,7 @@ export function createCarEntries(page: PageName) {
     const ask = (asked += 1)
     if (switched) {
       setFound(null)
-      setProblem('')
+      setProblem(null)
       setSettled(false)
       setLate(false)
       clearTimeout(timer)
@@ -45,12 +46,12 @@ export function createCarEntries(page: PageName) {
       if (ask !== asked) return
       loadedFor = scope
       setFound(answer)
-      setProblem('')
+      setProblem(null)
     } catch (err) {
       if (ask !== asked) return
       loadedFor = scope
       // What is on screen stays there when a later read fails.
-      if (!found()) setProblem(plainMessage(err, "Couldn't read your entries."))
+      if (!found()) setProblem(() => () => plainMessage(err, CAR_COSTS.entriesUnread))
     } finally {
       if (ask === asked) setSettled(true)
     }
@@ -78,10 +79,11 @@ export function createCarEntries(page: PageName) {
     /** Answered, or known not to answer. */
     settled,
     late,
-    problem,
+    /** Why they could not be read, or nothing. */
+    problem: () => problem()?.(),
     /** Asks again, with the page as it is until the answer. */
     reload: () => {
-      setProblem('')
+      setProblem(null)
       void load()
     },
   }

@@ -9,20 +9,20 @@ import { CAR_POWERS, energyOf, goesByCo2, USUAL_CAR } from '../../../../shared/c
 import { formatDate } from '../../../../shared/dateFormat'
 import { writeNumber } from '../../core/typedNumber'
 import { localToday } from '../../utils/period'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import {
   carName,
   DISTANCE_SCALE,
-  energyUnit,
-  energyUnitLong,
-  POWER_NAMES,
-  sourceLink,
-  sourceWords,
+  km,
+  rateWords,
   typicalPrice,
   unitPrice,
+  usedWords,
   whole,
   worthScale,
 } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import { FieldRow, Pick, Slider, TypedNumber } from './Fields'
 import { boughtKm, loanWords } from './foundWords'
 import { Chevron } from './icons'
@@ -54,7 +54,6 @@ export default function CarFields(props: {
   const thisYear = () => Number(localToday().slice(0, 4))
   const money = (amount: number) =>
     Number.isInteger(amount) ? whole(amount, props.currency) : unitPrice(amount, props.currency)
-  const km = (value: number) => `${writeNumber(value)} km`
 
   const years = () => {
     const typed = props.state.plan().registeredYear
@@ -81,7 +80,7 @@ export default function CarFields(props: {
     const { worth, worthOn } = props.state.plan()
     if (worth === null || worthOn === null) return undefined
     return addCalendarMonths(worthOn, WORTH_KEEPS_MONTHS) < localToday()
-      ? `From ${formatDate(worthOn)}`
+      ? CAR_COSTS.worthFrom({ date: formatDate(worthOn) })
       : undefined
   }
 
@@ -105,14 +104,10 @@ export default function CarFields(props: {
     kind?: NumberKind
     write: (value: number) => string
     usual?: string
-    source?: Source
+    /** Where the typical figure comes from, and what its i is about. */
+    tip?: { label: string; source: Source }
   }) => (
-    <FieldRow
-      label={field.label}
-      tip={field.source ? sourceWords(field.source) : undefined}
-      link={field.source ? sourceLink(field.source) : undefined}
-      error={props.state.error(field.name)}
-    >
+    <FieldRow label={field.label} tip={field.tip} error={props.state.error(field.name)}>
       {(control) => (
         <TypedNumber
           control={control}
@@ -120,7 +115,7 @@ export default function CarFields(props: {
           decimals={field.decimals}
           kind={field.kind}
           write={field.write}
-          placeholder={field.usual ?? 'Not typed'}
+          placeholder={field.usual ?? CAR_WORDS.notTyped}
           testId={`car-${field.name}`}
           onChange={(value) => {
             props.state.set(field.name, value)
@@ -180,14 +175,14 @@ export default function CarFields(props: {
 
       <div class={styles.fields}>
         <FieldRow
-          label="Worth today"
+          label={CAR_COSTS.worth}
           note={worthFrom()}
           error={props.state.error('worth')}
           below={
             <Slider
               scale={worthScale(props.currency)}
               value={props.car.worth / 100}
-              label="Worth today, slider"
+              label={CAR_COSTS.worthSlider}
               valueText={money}
               testId="car-worth-slider"
               onChange={(value) => {
@@ -215,13 +210,13 @@ export default function CarFields(props: {
         </FieldRow>
 
         <FieldRow
-          label="Distance a year"
+          label={CAR_COSTS.distance}
           error={props.state.error('kmPerYear')}
           below={
             <Slider
               scale={DISTANCE_SCALE}
               value={props.car.kmPerYear}
-              label="Distance a year, slider"
+              label={CAR_COSTS.distanceSlider}
               valueText={km}
               testId="car-km-slider"
               onChange={(value) => {
@@ -233,7 +228,11 @@ export default function CarFields(props: {
             <Show when={bought()}>
               {(distance) => (
                 <p class={styles.bought} data-test-id="car-bought">
-                  <span>{`Your ${power() === 'electric' ? 'charging' : 'fuel'} buys about ${km(distance())}.`}</span>
+                  <span>
+                    {power() === 'electric'
+                      ? CAR_COSTS.chargingBuys({ distance: km(distance()) })
+                      : CAR_COSTS.fuelBuys({ distance: km(distance()) })}
+                  </span>
                   <button
                     type="button"
                     class={styles.link}
@@ -243,7 +242,7 @@ export default function CarFields(props: {
                       props.state.saveNow()
                     }}
                   >
-                    Use it
+                    {CAR_COSTS.useIt}
                   </button>
                 </p>
               )}
@@ -268,12 +267,12 @@ export default function CarFields(props: {
           )}
         </FieldRow>
 
-        <FieldRow label="First registered" error={props.state.error('registeredYear')}>
+        <FieldRow label={CAR_COSTS.registered} error={props.state.error('registeredYear')}>
           {(control) => (
             <Pick
               control={control}
               value={String(draft().registeredYear ?? '')}
-              typical={`Typical, ${usualYear()}`}
+              typical={CAR_WORDS.typically({ answer: usualYear() })}
               options={years().map((year) => ({ value: String(year), label: String(year) }))}
               testId="car-year"
               onChange={(year) => {
@@ -284,13 +283,13 @@ export default function CarFields(props: {
           )}
         </FieldRow>
 
-        <FieldRow label="Runs on">
+        <FieldRow label={CAR_COSTS.runsOn}>
           {(control) => (
             <Pick
               control={control}
               value={draft().power ?? ''}
-              typical={`Typical, ${POWER_NAMES.petrol.toLowerCase()}`}
-              options={CAR_POWERS.map((value) => ({ value, label: POWER_NAMES[value] }))}
+              typical={CAR_COSTS.typicalPetrol}
+              options={CAR_POWERS.map((value) => ({ value, label: CAR_WORDS.power(value) }))}
               testId="car-power"
               onChange={(value) => {
                 props.state.setPower(value === '' ? null : (value as CarPower))
@@ -300,14 +299,14 @@ export default function CarFields(props: {
           )}
         </FieldRow>
 
-        <FieldRow label="Still owed">
+        <FieldRow label={CAR_COSTS.owed}>
           {(control) => (
             <Pick
               control={control}
               value={owes()}
               options={[
-                { value: 'nothing', label: 'Nothing' },
-                { value: 'some', label: 'An amount' },
+                { value: 'nothing', label: CAR_COSTS.owesNothing },
+                { value: 'some', label: CAR_COSTS.owesSome },
                 ...loans().map((one) => ({
                   value: `loan:${one.id}`,
                   label: loanWords(one, props.currency, props.found?.whose(one.profile)),
@@ -327,7 +326,7 @@ export default function CarFields(props: {
           <div
             class={styles.within}
             role="group"
-            aria-label="Still owed"
+            aria-label={CAR_COSTS.owed}
             onFocusOut={(event) => {
               const to = event.relatedTarget as Node | null
               if (!to || !event.currentTarget.contains(to)) props.state.leave('owed')
@@ -335,25 +334,25 @@ export default function CarFields(props: {
           >
             <OwedNumber
               name="amount"
-              label="Amount"
+              label={CAR_COSTS.amount}
               decimals={2}
               write={money}
-              example={`like ${whole(4000, props.currency)}`}
+              example={CAR_COSTS.like({ example: whole(4000, props.currency) })}
             />
             <OwedNumber
               name="rate"
-              label="Yearly rate"
+              label={CAR_COSTS.yearlyRate}
               decimals={2}
               kind="quantity"
-              write={(rate) => `${writeNumber(rate, 2)}%`}
-              example="like 5.4%"
+              write={rateWords}
+              example={CAR_COSTS.like({ example: rateWords(5.4) })}
             />
             <OwedNumber
               name="months"
-              label="Payments left"
+              label={CAR_COSTS.paymentsLeft}
               decimals={0}
               write={(months) => writeNumber(months)}
-              example="like 36"
+              example={CAR_COSTS.like({ example: writeNumber(36) })}
             />
           </div>
         </Show>
@@ -367,15 +366,15 @@ export default function CarFields(props: {
           data-test-id="car-advanced"
           onClick={() => setFolded(!folded())}
         >
-          Advanced
+          {CAR_COSTS.advanced}
           <Show when={folded() && typedFolded() > 0}>
-            <small>{typedFolded()} typed</small>
+            <small>{CAR_COSTS.typed(typedFolded())}</small>
           </Show>
           <Chevron />
         </button>
         <div id={foldId} class={styles.within} hidden={folded()}>
           <Show when={!folded()}>
-            <FieldRow label="Name" error={props.state.error('name')}>
+            <FieldRow label={CAR_COSTS.name} error={props.state.error('name')}>
               {(control) => (
                 <input
                   id={control.id}
@@ -383,7 +382,7 @@ export default function CarFields(props: {
                   class={styles.number}
                   autocomplete="off"
                   maxLength={40}
-                  placeholder="Your car"
+                  placeholder={CAR_WORDS.yourCar}
                   value={draft().name}
                   aria-invalid={control.invalid ? 'true' : undefined}
                   aria-describedby={control.describedBy}
@@ -400,43 +399,48 @@ export default function CarFields(props: {
             </FieldRow>
             <Typing
               name="use"
-              label="Uses for 100 km"
+              label={CAR_COSTS.uses}
               decimals={2}
               kind="quantity"
-              write={(value) => `${writeNumber(value, 2)} ${energyUnit(power())}`}
-              usual={`${writeNumber(energyOf(power()).use.value, 2)} ${energyUnit(power())}`}
-              source={energyOf(power()).use}
+              write={(value) => usedWords(power(), value)}
+              usual={usedWords(power(), energyOf(power()).use.value)}
+              tip={{ label: CAR_COSTS.about('uses'), source: energyOf(power()).use }}
             />
             <Typing
               name="energyPrice"
-              label={`Price of a ${energyUnitLong(power())}`}
+              label={power() === 'electric' ? CAR_COSTS.priceOfKwh : CAR_COSTS.priceOfLitre}
               decimals={4}
               write={(value) => unitPrice(value, props.currency)}
               usual={unitPrice(typicalPrice(power(), props.currency), props.currency)}
-              source={energyOf(power()).price}
+              tip={{
+                label: CAR_COSTS.about(power() === 'electric' ? 'kwh' : 'litre'),
+                source: energyOf(power()).price,
+              }}
             />
             <Show when={power() !== 'electric'}>
               <Typing
                 name="engineCc"
-                label="Engine size"
+                label={CAR_COSTS.engineSize}
                 decimals={0}
-                write={(value) => `${writeNumber(value)} cc`}
-                usual={`${writeNumber(USUAL_CAR.engineCc)} cc`}
+                write={(value) => CAR_WORDS.cc({ n: writeNumber(value) })}
+                usual={CAR_WORDS.cc({ n: writeNumber(USUAL_CAR.engineCc) })}
               />
             </Show>
             <Typing
               name="powerKw"
-              label="Engine power"
+              label={CAR_COSTS.enginePower}
               decimals={0}
-              write={(value) => `${writeNumber(value)} kW`}
-              usual={`${power() === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw} kW`}
+              write={(value) => CAR_WORDS.kw({ n: writeNumber(value) })}
+              usual={CAR_WORDS.kw({
+                n: power() === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw,
+              })}
             />
             <Show when={asksCo2()}>
               <Typing
                 name="co2"
-                label="CO2 a kilometre"
+                label={CAR_COSTS.co2}
                 decimals={0}
-                write={(value) => `${writeNumber(value)} g`}
+                write={(value) => CAR_WORDS.grams({ n: writeNumber(value) })}
               />
             </Show>
           </Show>

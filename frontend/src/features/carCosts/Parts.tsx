@@ -16,18 +16,18 @@ import {
 } from '../../../../shared/carCosts/typical'
 import { writeNumber } from '../../core/typedNumber'
 import { localToday } from '../../utils/period'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import {
-  energyUnitLong,
   partLine,
   partName,
-  sourceLink,
-  sourceWords,
+  rateWords,
   typicalPrice,
   unitPrice,
   whole,
   wholeCents,
 } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import { FieldRow, Pick, SourceTip, TypedNumber } from './Fields'
 import { foundPartLine } from './foundWords'
 import { Chevron } from './icons'
@@ -38,7 +38,7 @@ import type {
   CarPartKey,
   RunningPart,
 } from '../../../../shared/carCosts/model'
-import type { RegistrationCharge, Source } from '../../../../shared/carCosts/typical'
+import type { Source } from '../../../../shared/carCosts/typical'
 import type { CarPlanState, Typed } from './carPlanState'
 import type { KmWords } from './carWords'
 import type { Found } from './foundWords'
@@ -59,13 +59,6 @@ const USUALLY_PER: Record<RunningPart, 'month' | 'year'> = {
   tyres: 'year',
   parking: 'month',
   tolls: 'month',
-}
-
-const CHARGE_NAMES: Record<RegistrationCharge, string> = {
-  station: 'Inspection and papers',
-  roadFee: 'Road fee',
-  environment: 'Environment charge',
-  vehicleTax: 'Vehicle tax',
 }
 
 export interface PartsProps {
@@ -111,13 +104,15 @@ export default function Parts(props: PartsProps) {
   const month = (part: CarPart) => {
     const units = props.figures.month.parts[part.key] ?? 0
     return units === 0 && part.cents > 0
-      ? `under ${whole(1, props.currency)}`
+      ? CAR_COSTS.under({ amount: whole(1, props.currency) })
       : whole(units, props.currency)
   }
   const km = (part: CarPart) => {
     const steps = props.figures.km.parts[part.key] ?? 0
     if (part.cents === 0) return ''
-    return `${steps === 0 ? `under ${props.words.short(1)}` : props.words.short(steps)} a km`
+    return steps === 0
+      ? CAR_COSTS.underAKm({ amount: props.words.short(1) })
+      : CAR_WORDS.aKm({ amount: props.words.short(steps) })
   }
 
   const Row = (row: { key: CarPartKey }) => {
@@ -131,7 +126,10 @@ export default function Parts(props: PartsProps) {
               partLine(part(), props.car, plan(), props.currency)}
           </small>
         </span>
-        <Show when={part().source !== 'missing'} fallback={<span class={styles.rowAdd}>Add</span>}>
+        <Show
+          when={part().source !== 'missing'}
+          fallback={<span class={styles.rowAdd}>{CAR_COSTS.add}</span>}
+        >
           <span class={styles.rowAmount}>
             {month(part())}
             <small>{km(part())}</small>
@@ -189,25 +187,21 @@ export default function Parts(props: PartsProps) {
   return (
     <section class={`${styles.section} ${styles.parts}`} data-test-id="car-parts">
       <div class={styles.head}>
-        <h2>What it is made of</h2>
-        <span class={styles.headEnd}>a month</span>
+        <h2>{CAR_COSTS.parts}</h2>
+        <span class={styles.headEnd}>{CAR_COSTS.perMonth}</span>
       </div>
-      <Group paid name="Paid" />
-      <Group paid={false} name="Lost without a payment" />
+      <Group paid name={CAR_COSTS.paid} />
+      <Group paid={false} name={CAR_COSTS.lostUnpaid} />
     </section>
   )
 }
 
 /** The typical figure behind a part, in words, with its i. */
-function Typical(props: { children: string; name: string; source: Source }) {
+function Typical(props: { children: string; about: string; source: Source }) {
   return (
     <p class={styles.typical}>
       {props.children}
-      <SourceTip
-        name={props.name}
-        text={sourceWords(props.source)}
-        link={sourceLink(props.source)}
-      />
+      <SourceTip label={props.about} source={props.source} />
     </p>
   )
 }
@@ -228,22 +222,34 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
   const own = () => props.found?.costs.running[props.part]
   /** What the row goes back to without the typed figure. */
   const back = () => {
-    if (own()) return own()!.source === 'bill' ? 'Use your bill' : 'Use your entries'
+    if (own()) return own()!.source === 'bill' ? CAR_COSTS.useBill : CAR_COSTS.useEntries
     return props.part === 'parking' || props.part === 'tolls'
-      ? 'Leave it out'
-      : 'Use the typical figure'
+      ? CAR_COSTS.leaveOut
+      : CAR_COSTS.useTypical
   }
   /** What the field stands for while it is empty: the figure counted now, a month or a year of it. */
   const usual = () => {
     const part = props.parts.find((one) => one.key === props.part)
-    if (!part || part.source === 'missing') return 'Not typed'
+    if (!part || part.source === 'missing') return CAR_WORDS.notTyped
     return wholeCents(per() === 'month' ? part.cents / 12 : part.cents, props.currency)
   }
+
+  const typicalEnergyPrice = () => {
+    const price = unitPrice(typicalPrice(power(), props.currency), props.currency)
+    return power() === 'electric' ? CAR_COSTS.priceKwh({ price }) : CAR_COSTS.priceLitre({ price })
+  }
+  const typicalUse = () => {
+    const n = writeNumber(energyOf(power()).use.value, 1)
+    return power() === 'electric' ? CAR_COSTS.useKwh({ n }) : CAR_COSTS.useLitres({ n })
+  }
+  /** A typical figure in Croatia, in cents a km. */
+  const croatianCents = (id: 'service' | 'tyres') =>
+    CAR_COSTS.croatiaKm({ amount: CAR_WORDS.cents(Math.round(typical(id).value * 100)) })
 
   return (
     <>
       <FieldRow
-        label={`Your figure, a ${per()}`}
+        label={CAR_COSTS.yourFigure(per())}
         about={name()}
         error={props.state.error(`${field()}.amount`)}
       >
@@ -264,14 +270,14 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
           />
         )}
       </FieldRow>
-      <FieldRow label="Paid" about={name()}>
+      <FieldRow label={CAR_COSTS.paid} about={name()}>
         {(control) => (
           <Pick
             control={control}
             value={per()}
             options={[
-              { value: 'month', label: 'each month' },
-              { value: 'year', label: 'each year' },
+              { value: 'month', label: CAR_COSTS.each('month') },
+              { value: 'year', label: CAR_COSTS.each('year') },
             ]}
             testId={`car-per-${props.part}`}
             onChange={(value) => {
@@ -289,26 +295,28 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
           <Registration {...props} />
         </Match>
         <Match when={props.part === 'energy'}>
-          <Typical name="the price" source={energyOf(power()).price}>
-            {`Typical price ${unitPrice(typicalPrice(power(), props.currency), props.currency)} a ${energyUnitLong(power())}`}
+          <Typical about={CAR_COSTS.about('price')} source={energyOf(power()).price}>
+            {typicalEnergyPrice()}
           </Typical>
-          <Typical name="the use" source={energyOf(power()).use}>
-            {`Typical use ${writeNumber(energyOf(power()).use.value, 1)} ${power() === 'electric' ? 'kWh' : 'litres'} for 100 km`}
+          <Typical about={CAR_COSTS.about('use')} source={energyOf(power()).use}>
+            {typicalUse()}
           </Typical>
         </Match>
         <Match when={props.part === 'insurance'}>
-          <Typical name="insurance" source={typical('compulsoryInsurance')}>
-            {`Typical in Croatia: €${typical('compulsoryInsurance').value} a year, compulsory only`}
+          <Typical about={CAR_COSTS.about('insurance')} source={typical('compulsoryInsurance')}>
+            {CAR_COSTS.croatiaInsurance({
+              amount: whole(typical('compulsoryInsurance').value, 'EUR'),
+            })}
           </Typical>
         </Match>
         <Match when={props.part === 'service'}>
-          <Typical name="service" source={typical('service')}>
-            {`Typical in Croatia: ${typical('service').value * 100} cents a km`}
+          <Typical about={CAR_COSTS.about('service')} source={typical('service')}>
+            {croatianCents('service')}
           </Typical>
         </Match>
         <Match when={props.part === 'tyres'}>
-          <Typical name="tyres" source={typical('tyres')}>
-            {`Typical in Croatia: ${typical('tyres').value * 100} cent a km`}
+          <Typical about={CAR_COSTS.about('tyres')} source={typical('tyres')}>
+            {croatianCents('tyres')}
           </Typical>
         </Match>
       </Switch>
@@ -334,7 +342,7 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
           data-test-id={`car-choose-${props.part}`}
           onClick={() => props.found?.openList()}
         >
-          Choose what counts
+          {CAR_COSTS.chooseCounts}
         </button>
       </Show>
     </>
@@ -350,17 +358,13 @@ function Registration(props: PartsProps) {
     registrationCents(registeredCar(props.state.plan(), localToday()))
   )
   return (
-    <dl class={styles.charges} aria-label="Registration in Croatia, a year">
+    <dl class={styles.charges} aria-label={CAR_COSTS.registration}>
       <For each={REGISTRATION_CHARGES}>
         {(charge) => (
           <div>
             <dt>
-              {CHARGE_NAMES[charge]}
-              <SourceTip
-                name={CHARGE_NAMES[charge]}
-                text={sourceWords(chargeSource(charge))}
-                link={sourceLink(chargeSource(charge))}
-              />
+              {CAR_COSTS.charge(charge)}
+              <SourceTip label={CAR_COSTS.about(charge)} source={chargeSource(charge)} />
             </dt>
             <dd>{unitPrice(charges()[charge] / 100, 'EUR')}</dd>
           </div>
@@ -385,7 +389,7 @@ function ValueEditor(props: PartsProps) {
   return (
     <>
       <FieldRow
-        label="It will be worth"
+        label={CAR_COSTS.willBeWorth}
         error={props.state.error('later.worth') ?? props.state.error('worth')}
       >
         {(control) => (
@@ -405,14 +409,14 @@ function ValueEditor(props: PartsProps) {
           />
         )}
       </FieldRow>
-      <FieldRow label="In" error={props.state.error('later.years')}>
+      <FieldRow label={CAR_COSTS.within} error={props.state.error('later.years')}>
         {(control) => (
           <TypedNumber
             control={control}
             value={later()?.years ?? null}
             decimals={0}
-            write={(years) => `${writeNumber(years)} ${years === 1 ? 'year' : 'years'}`}
-            placeholder={`${USUAL_YEARS} years`}
+            write={(years) => CAR_WORDS.years(years, { n: writeNumber(years) })}
+            placeholder={CAR_WORDS.years(USUAL_YEARS)}
             testId="car-later-years"
             onChange={(years) => {
               set({ worth: later()?.worth ?? null, years })
@@ -423,8 +427,8 @@ function ValueEditor(props: PartsProps) {
           />
         )}
       </FieldRow>
-      <Typical name="the value lost" source={VALUE_LOST}>
-        {`Typical at this age: ${valueLostPercent(props.car.age)}% a year`}
+      <Typical about={CAR_COSTS.about('value')} source={VALUE_LOST}>
+        {CAR_COSTS.typicalAge({ rate: rateWords(valueLostPercent(props.car.age)) })}
       </Typical>
       <Show when={later()}>
         <button
@@ -436,7 +440,7 @@ function ValueEditor(props: PartsProps) {
             props.state.saveNow()
           }}
         >
-          Use the typical figure
+          {CAR_COSTS.useTypical}
         </button>
       </Show>
     </>
@@ -448,15 +452,15 @@ function DepositEditor(props: PartsProps) {
   const usual = typical('depositRate')
   return (
     <>
-      <FieldRow label="A term deposit pays" error={props.state.error('depositRate')}>
+      <FieldRow label={CAR_COSTS.depositPays} error={props.state.error('depositRate')}>
         {(control) => (
           <TypedNumber
             control={control}
             value={props.state.draft().depositRate}
             decimals={2}
             kind="quantity"
-            write={(rate) => `${writeNumber(rate, 2)}% a year`}
-            placeholder={`${writeNumber(usual.value, 2)}% a year`}
+            write={(rate) => CAR_WORDS.aYear({ amount: rateWords(rate) })}
+            placeholder={CAR_WORDS.aYear({ amount: rateWords(usual.value) })}
             testId="car-deposit"
             onChange={(rate) => {
               props.state.set('depositRate', rate)
@@ -467,8 +471,8 @@ function DepositEditor(props: PartsProps) {
           />
         )}
       </FieldRow>
-      <Typical name="term deposits" source={usual}>
-        {`Typical in Croatia: ${writeNumber(usual.value, 2)}% a year`}
+      <Typical about={CAR_COSTS.about('deposit')} source={usual}>
+        {CAR_COSTS.croatiaYear({ amount: rateWords(usual.value) })}
       </Typical>
     </>
   )

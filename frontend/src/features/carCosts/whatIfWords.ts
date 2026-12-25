@@ -3,44 +3,33 @@
  * comparison in whole units that add up on the page.
  */
 import { typical, USUAL_MIX } from '../../../../shared/carCosts/typical'
-import { formatList } from '../../../../shared/i18n/format'
+import { formatList, formatPercent } from '../../../../shared/i18n/format'
 import { writeNumber } from '../../core/typedNumber'
 import {
   asTyped,
-  energyUnit,
   hasRate,
+  km,
+  rateWords,
   typicalPrice,
   unitPrice,
+  usedWords,
   whole,
   wholeCents,
 } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
+import { WHAT_IF } from './whatIf.messages'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
 import type { City } from '../../../../shared/carCosts/typical'
-import type {
-  Bought,
-  Choice,
-  Compared,
-  Mix,
-  Need,
-  Owning,
-  Side,
-} from '../../../../shared/carCosts/whatIf'
+import type { Bought, Compared, Mix, Need, Owning, Side } from '../../../../shared/carCosts/whatIf'
 
-export const CHOICE_NAMES: Record<Choice, string> = {
-  sell: 'Sell it',
-  cheaper: 'Cheaper car',
-  electric: 'Electric',
-  less: 'Drive less',
-}
-
+/** A city keeps its own name. */
 export const CITY_NAMES: Record<City, string> = {
   zagreb: 'Zagreb',
   split: 'Split',
   rijeka: 'Rijeka',
 }
 
-export const km = (value: number): string => `${writeNumber(value)} km`
-export const yearsWords = (years: number): string => `${years} ${years === 1 ? 'year' : 'years'}`
+export const yearsWords = (years: number): string => CAR_WORDS.years(years)
 
 /** One side in whole units of the currency: an average month, and all the years. */
 export interface ShownSide {
@@ -94,74 +83,71 @@ export function change(saved: number, currency: string): string {
   return `${saved > 0 ? '−' : '+'}${amount}`
 }
 
-/** "less" or "more", after an amount that has no sign. */
-export const lessOrMore = (saved: number): string => (saved < 0 ? 'more' : 'less')
-
-const NEEDS: Record<Need, string> = {
-  car: 'this car’s costs',
-  price: 'the other car’s price',
-  charge: 'the price of a kWh',
-  pass: 'the price of a pass',
-  taxi: 'the price of a taxi',
-  rent: 'the price of a rented car',
-}
-
 /** "Waiting for the price of a pass and the price of a taxi." */
 export const waitingWords = (needs: readonly Need[]): string =>
-  `Waiting for ${formatList(needs.map((need) => NEEDS[need]))}.`
+  WHAT_IF.waiting({ what: formatList(needs.map((need) => WHAT_IF.need(need))) })
 
 // ── The lines that open ──────────────────────────────────────────────────────
 
-const NO_PRICE = 'No price yet'
-
 export function passLine(mix: Mix, plan: CarPlan, currency: string): string {
-  if (mix.pass === null) return NO_PRICE
+  if (mix.pass === null) return WHAT_IF.noPrice
   const { passPrice, passCity } = plan.whatIf
-  const each = `${asTyped(mix.pass / 100, currency)} each`
-  return passPrice === null ? `${CITY_NAMES[passCity ?? USUAL_MIX.city]}, ${each}` : each
+  const amount = asTyped(mix.pass / 100, currency)
+  return passPrice === null
+    ? WHAT_IF.passCity({ city: CITY_NAMES[passCity ?? USUAL_MIX.city], amount })
+    : WHAT_IF.passEach({ amount })
 }
 
 export function taxiLine(mix: Mix, currency: string): string {
-  if (mix.taxiPrice === null) return NO_PRICE
-  const perKm = `${asTyped(mix.taxiPrice / 100, currency)} a km`
+  if (mix.taxiPrice === null) return WHAT_IF.noPrice
+  const perKm = CAR_WORDS.aKm({ amount: asTyped(mix.taxiPrice / 100, currency) })
   if (!mix.taxiStart || mix.rides === 0) return perKm
-  const rides = `${writeNumber(mix.rides)} ${mix.rides === 1 ? 'ride' : 'rides'}`
-  return `${perKm}, ${rides} at ${asTyped(mix.taxiStart / 100, currency)}`
+  const amount = asTyped(mix.taxiStart / 100, currency)
+  return WHAT_IF.taxiRides(mix.rides, { n: writeNumber(mix.rides), perKm, amount })
 }
 
 export function rentLine(mix: Mix, currency: string): string {
-  if (mix.rentPrice === null) return NO_PRICE
-  const day = `${asTyped(mix.rentPrice / 100, currency)} a day`
+  if (mix.rentPrice === null) return WHAT_IF.noPrice
+  const amount = asTyped(mix.rentPrice / 100, currency)
   // Without a price for the petrol, the days are counted without it.
-  return hasRate(currency) ? `${day}, ${km(USUAL_MIX.kmPerRentDay)} of fuel each` : day
+  return hasRate(currency)
+    ? WHAT_IF.rentDayFuel({ amount, distance: km(USUAL_MIX.kmPerRentDay) })
+    : WHAT_IF.rentDay({ amount })
 }
 
 /** "13 years old, 12,000 km a year" */
 export const drivenLine = ({ car }: Bought): string =>
-  `${car.age === 0 ? 'New this year' : `${yearsWords(car.age)} old`}, ${km(car.kmPerYear)} a year`
+  [
+    car.age === 0 ? WHAT_IF.newThisYear : WHAT_IF.yearsOld(car.age),
+    CAR_WORDS.aYear({ amount: km(car.kmPerYear) }),
+  ].join(', ')
 
 /** "€2,400 down, 4 years at 5.37%" */
 export function loanLine({ down, car }: Bought, rate: number, currency: string): string {
-  if (car.owed === 0) return 'Paid at once'
-  return `${wholeCents(down, currency)} down, ${yearsWords(car.debt.length / 12)} at ${writeNumber(rate, 2)}%`
+  if (car.owed === 0) return WHAT_IF.paidAtOnce
+  return WHAT_IF.loanLine({
+    amount: wholeCents(down, currency),
+    years: yearsWords(car.debt.length / 12),
+    rate: rateWords(rate),
+  })
 }
 
 /** "18 kWh at €0.18", what an electric car runs on. */
 export function chargeLine(plan: CarPlan, currency: string): string {
   const { use, energyPrice } = plan.whatIf.electric
-  const used = `${writeNumber(use ?? typical('electricUse').value, 2)} ${energyUnit('electric')}`
-  if (energyPrice === null && !hasRate(currency)) return `${used} for 100 km`
+  const used = usedWords('electric', use ?? typical('electricUse').value)
+  if (energyPrice === null && !hasRate(currency)) return WHAT_IF.usesFor({ used })
   const price = energyPrice ?? typicalPrice('electric', currency)
-  return `${used} for 100 km at ${unitPrice(price, currency)}`
+  return WHAT_IF.usesAt({ used, price: unitPrice(price, currency) })
 }
 
 /** "from 231 km a month" */
 export function owningWords(owning: Owning): string {
-  if (owning === null) return 'never'
-  if ('upTo' in owning) return `up to ${km(owning.upTo)} a month`
-  return owning.from === 0 ? 'at any distance' : `from ${km(owning.from)} a month`
+  if (owning === null) return WHAT_IF.never
+  if ('upTo' in owning) return WHAT_IF.upTo({ distance: km(owning.upTo) })
+  return owning.from === 0 ? WHAT_IF.anyDistance : WHAT_IF.from({ distance: km(owning.from) })
 }
 
 /** "7.5%": a share of net pay, to a tenth while it is small. */
 export const percentWords = (percent: number): string =>
-  `${writeNumber(percent, percent < 100 ? 1 : 0)}%`
+  formatPercent(percent, { maximumFractionDigits: percent < 100 ? 1 : 0 })

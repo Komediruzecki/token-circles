@@ -556,6 +556,12 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   under it, so `core/spotlightStore.ts` says only which steps a tour has, and the words load with the tour's
   own file, once the first screen is up. A tour is called by its page's name (`core/pages.messages.ts`).
   `scripts/walk-tours.mjs` reads the names there.
+- **Car costs has moved** (`features/carCosts/`): the page (`carCosts.messages.ts`), the list of what
+  belongs to the car (`carFound.messages.ts`), What if and Afford (`whatIf.messages.ts`), and how an amount
+  a kilometre is said (`carWords.messages.ts`). `typical.json` names the source and the note of a figure,
+  and `typical.messages.ts` beside it has their words; a test holds that every name has some. Why a field
+  is refused is in `shared/carCosts/plan.messages.ts`; the page checks what was typed again when the
+  language changes. "About price of a kWh" keeps its capital W when it is read aloud.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

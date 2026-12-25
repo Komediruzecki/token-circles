@@ -1,14 +1,16 @@
 /** What the page says of saving: a word at rest, and why it did not work with a way to try again. */
 import { Show } from 'solid-js'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { WORDS } from '../../core/words.messages'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import type { CarPlanState } from './carPlanState'
 
 export function statusWords(state: CarPlanState): string {
-  if (activeIsTotalsOnly()) return 'Totals only: nothing here is saved'
-  if (activeIsReadOnly()) return 'View only: nothing here is saved'
-  if (state.status() === 'saving') return 'Saving'
-  return state.status() === 'saved' ? 'Saved' : ''
+  if (activeIsTotalsOnly()) return CAR_COSTS.totalsOnly
+  if (activeIsReadOnly()) return CAR_COSTS.viewOnly
+  if (state.status() === 'saving') return CAR_COSTS.saving
+  return state.status() === 'saved' ? CAR_COSTS.saved : ''
 }
 
 export function SaveFailed(props: { state: CarPlanState }) {
@@ -23,7 +25,7 @@ export function SaveFailed(props: { state: CarPlanState }) {
             props.state.saveNow()
           }}
         >
-          Try again
+          {WORDS.tryAgain}
         </button>
       </p>
     </Show>

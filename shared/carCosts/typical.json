@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "country": "HR",
   "currency": "EUR",
-  "about": "Typical figures for the Car costs calculator: what a part of a car's cost is taken to be until the person types theirs or their entries show it. Every figure names its source, the day it is valid from and the day it was read there. basis: published = read on that page; secondHand = that page quotes someone else; workedOut = our arithmetic from the figures its note names; chosen = no source was found, so it is a round figure we picked. Amounts are in euros.",
+  "about": "Typical figures for the Car costs calculator: what a part of a car's cost is taken to be until the person types theirs or their entries show it. Every figure names its source, the day it is valid from and the day it was read there. source and note are names: their words are in typical.messages.ts. basis: published = read on that page; secondHand = that page quotes someone else; workedOut = our arithmetic from the figures its note names; chosen = no source was found, so it is a round figure we picked. Amounts are in euros.",
   "figures": {
     "petrolPrice": {
       "value": 1.56,
@@ -10,7 +10,7 @@
       "from": "2026-12-15",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "nafta.hr, the regulated prices",
+      "source": "nafta",
       "url": "https://nafta.hr/sr/zvanicne-nove-cene-goriva-u-hrvatskoj-od-15-decembra-2026/"
     },
     "dieselPrice": {
@@ -19,7 +19,7 @@
       "from": "2026-12-15",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "nafta.hr, the regulated prices",
+      "source": "nafta",
       "url": "https://nafta.hr/sr/zvanicne-nove-cene-goriva-u-hrvatskoj-od-15-decembra-2026/"
     },
     "electricityPrice": {
@@ -28,9 +28,9 @@
       "from": "2026-01-01",
       "checked": "2026-12-22",
       "basis": "secondHand",
-      "source": "euenergyprices.eu, quoting Eurostat for the first half of 2026",
+      "source": "eurostat",
       "url": "https://www.euenergyprices.eu/en/electricity/hr",
-      "note": "Charging at home, taxes included. Public chargers cost two to four times as much."
+      "note": "chargingAtHome"
     },
     "petrolUse": {
       "value": 6.5,
@@ -38,9 +38,9 @@
       "from": "2024-03-01",
       "checked": "2026-12-22",
       "basis": "secondHand",
-      "source": "tonivitali.com, a worked example",
+      "source": "workedExample",
       "url": "https://tonivitali.com/stvaran-trosak-posjedovanja-auta/",
-      "note": "No average for Croatia was found. Cars in Germany average 7.4 litres, petrol and diesel together."
+      "note": "petrolUse"
     },
     "dieselUse": {
       "value": 5.8,
@@ -66,9 +66,9 @@
       "from": "2026-11-05",
       "checked": "2026-12-22",
       "basis": "workedOut",
-      "source": "ADAC's consumption tests",
+      "source": "adac",
       "url": "https://www.adac.de/rund-ums-fahrzeug/tests/elektromobilitaet/stromverbrauch-elektroautos-adac-test/",
-      "note": "16.5 to 17.4 for compact cars and 19.2 across 30 newer models, charging losses included."
+      "note": "electricUse"
     },
     "compulsoryInsurance": {
       "value": 163,
@@ -76,9 +76,9 @@
       "from": "2024-01-01",
       "checked": "2026-12-11",
       "basis": "secondHand",
-      "source": "top7.hr, quoting the Croatian Insurance Bureau for 2024",
+      "source": "insuranceBureau",
       "url": "https://top7.hr/en/finance/cheapest-car-insurance",
-      "note": "Compulsory insurance only."
+      "note": "compulsoryOnly"
     },
     "service": {
       "value": 0.04,
@@ -86,9 +86,9 @@
       "from": "2024-03-01",
       "checked": "2026-12-22",
       "basis": "workedOut",
-      "source": "tonivitali.com, a worked example",
+      "source": "fromWorkedExample",
       "url": "https://tonivitali.com/stvaran-trosak-posjedovanja-auta/",
-      "note": "€600 a year at 15,000 km."
+      "note": "serviceYear"
     },
     "tyres": {
       "value": 0.01,
@@ -96,9 +96,9 @@
       "from": "2026-12-01",
       "checked": "2026-12-22",
       "basis": "workedOut",
-      "source": "shop prices on jeftinije.hr",
+      "source": "tyreShops",
       "url": "https://www.jeftinije.hr/L3/928",
-      "note": "Two sets of about €300 over 60,000 km."
+      "note": "twoSets"
     },
     "depositRate": {
       "value": 1.55,
@@ -106,9 +106,9 @@
       "from": "2026-10-01",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "informator.hr, the central bank's averages for October 2026",
+      "source": "centralBank",
       "url": "https://informator.hr/vijesti/10372",
-      "note": "New household term deposits of up to a year."
+      "note": "newDeposits"
     },
     "loanRate": {
       "value": 5.37,
@@ -116,9 +116,9 @@
       "from": "2026-10-01",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "informator.hr, the central bank's averages for October 2026",
+      "source": "centralBank",
       "url": "https://informator.hr/vijesti/10372",
-      "note": "Household loans without a set purpose, not car loans."
+      "note": "anyLoan"
     },
     "zagrebPass": {
       "value": 47.78,
@@ -126,9 +126,9 @@
       "from": "2026-09-10",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "zet.hr, the ticket prices",
+      "source": "zagrebTickets",
       "url": "https://www.zet.hr/cijene-prodaja-i-placanje/cijene-karata-grad-zagreb/400",
-      "note": "461.88 when paid for a year."
+      "note": "zagrebYear"
     },
     "splitPass": {
       "value": 35,
@@ -136,9 +136,9 @@
       "from": "2026-06-01",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "promet-split.hr, the price list",
+      "source": "splitTickets",
       "url": "https://www.promet-split.hr/cjenik/cjenik-putnih-karata",
-      "note": "Inside the city. 45 to 100 beyond it."
+      "note": "splitCity"
     },
     "rijekaPass": {
       "value": 48,
@@ -146,9 +146,9 @@
       "from": null,
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "autotrolej.hr, the ticket prices",
+      "source": "rijekaTickets",
       "url": "https://www.autotrolej.hr/en/?p=11006",
-      "note": "Zone 1. The page has no date."
+      "note": "rijekaZone"
     },
     "taxiKm": {
       "value": 1.25,
@@ -156,9 +156,9 @@
       "from": "2026-07-30",
       "checked": "2026-12-22",
       "basis": "secondHand",
-      "source": "total-croatia-news.com, quoting prices people sent to Numbeo",
+      "source": "numbeo",
       "url": "https://total-croatia-news.com/news/taxi-fares-croatia/",
-      "note": "Zagreb."
+      "note": "zagreb"
     },
     "taxiStart": {
       "value": 2,
@@ -166,9 +166,9 @@
       "from": "2026-07-30",
       "checked": "2026-12-22",
       "basis": "secondHand",
-      "source": "total-croatia-news.com, quoting prices people sent to Numbeo",
+      "source": "numbeo",
       "url": "https://total-croatia-news.com/news/taxi-fares-croatia/",
-      "note": "Zagreb."
+      "note": "zagreb"
     },
     "rentDay": {
       "value": 45,
@@ -185,9 +185,9 @@
       "from": "2026-06-01",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "the Croatian Bureau of Statistics, for June 2026",
+      "source": "statistics",
       "url": "https://podaci.dzs.hr/media/v4pkjwnm/rad-2026-1-1_6-prosje%C4%8Dne-mjese%C4%8Dne-neto-i-bruto-pla%C4%87e-zaposlenih-u-2026.pdf",
-      "note": "The median net pay: half of the people employed get less, half more. The average is 1,555."
+      "note": "median"
     }
   },
   "usualCar": {
@@ -220,9 +220,9 @@
     "from": null,
     "checked": "2026-12-22",
     "basis": "published",
-    "source": "Tax Administration, the fee on a used car bought in Croatia",
+    "source": "usedCarFee",
     "url": "https://porezna-uprava.gov.hr/hr/kupac-u-tuzemstvu-rabljenog-motornog-vozila/4468",
-    "note": "Euros a kW, by this year less the year it was made. None is due on a car a dealer sells with VAT in its price. The page says nothing of electric cars, and has no date.",
+    "note": "usedCarFee",
     "steps": [
       { "upTo": 1, "perKw": 6.64 },
       { "upTo": 2, "perKw": 5.97 },
@@ -242,9 +242,9 @@
     "from": "2022-03-31",
     "checked": "2026-12-22",
     "basis": "workedOut",
-    "source": "US Bureau of Labor Statistics, cars sold from 1996 to 2022",
+    "source": "labourStatistics",
     "url": "https://www.bls.gov/opub/mlr/2024/highcharts/data/autos-chart-1.stm",
-    "note": "Within 1.4 points of the published curve in each of the first ten years. No curve for Croatia was found.",
+    "note": "valueLost",
     "steps": [
       { "belowAge": 1, "percent": 24 },
       { "belowAge": 7, "percent": 12 },
@@ -256,9 +256,9 @@
       "from": "2024-09-17",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "Official Gazette 105/2024 and 155/2022, fees at inspection stations",
+      "source": "stationFees",
       "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/full/2024_09_105_1812.html",
-      "note": "Before VAT, which is added. Collecting is charged once for each charge collected, but not for the vehicle tax.",
+      "note": "stationFees",
       "vatPercent": 25,
       "inspection": 23.36,
       "emissions": { "petrol": 15.25, "hybrid": 15.25, "diesel": 15.71, "electric": 0 },
@@ -272,9 +272,9 @@
       "until": "2027-02-28",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "Official Gazette 155/2025, the yearly fee for public roads",
+      "source": "roadFee",
       "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/full/2025_12_155_2333.html",
-      "note": "Follows inflation from 1 March 2027.",
+      "note": "roadFee",
       "electric": 38.4,
       "steps": [
         { "upToCc": 1000, "amount": 38.4 },
@@ -288,9 +288,9 @@
       "from": "2021-01-16",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "Official Gazette 114/2014, 147/2014 and 2/2021, the environment fund's charge",
+      "source": "environmentCharge",
       "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/2021_01_2_26.html",
-      "note": "In kuna, at the fixed 7.5345 for a euro. Without a CO2 figure the engine, the fuel and the emission class decide, as the regulation says; the class is taken from the year of first registration.",
+      "note": "environmentCharge",
       "baseKuna": 33.25,
       "kunaPerEuro": 7.5345,
       "distance": [
@@ -341,9 +341,9 @@
       "from": "2017-01-01",
       "checked": "2026-12-22",
       "basis": "published",
-      "source": "Tax Administration, the yearly tax on road vehicles",
+      "source": "vehicleTax",
       "url": "https://porezna-uprava.gov.hr/en/vlasnik-osobnog-automobila/4444",
-      "note": "By engine power and age. Nothing from ten years on.",
+      "note": "vehicleTax",
       "ages": [2, 5, 10],
       "steps": [
         { "upToKw": 55, "amounts": [40, 33, 27] },

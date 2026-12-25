@@ -4,6 +4,7 @@
  */
 import { createMemo, For, Show } from 'solid-js'
 import { createChartBox } from '../../components/charts'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import { partName, roadNames } from './carWords'
 import { drawRoad } from './road'
@@ -47,7 +48,10 @@ export default function Road(props: {
       .map((part) => ({ part, steps: props.figures.km.parts[part.key] ?? 0 }))
       .filter(({ steps }) => steps > 0)
       .map(({ part, steps }) => `${partName(part.key, props.power)} ${props.words.long(steps)}`)
-    return `One kilometre costs ${props.words.long(props.figures.km.total)}: ${each.join(', ')}`
+    return CAR_COSTS.road({
+      total: props.words.long(props.figures.km.total),
+      parts: each.join(', '),
+    })
   }
   const dim = (key: string) => (props.lit !== null && props.lit !== key ? '' : undefined)
 
@@ -98,15 +102,17 @@ export default function Road(props: {
       <figcaption class={styles.key}>
         <span>
           <i class={styles.markPaid} />
-          Paid
+          {CAR_COSTS.paid}
         </span>
         <Show when={parts().some((part) => !part.paid)}>
           <span>
             <i class={styles.markLost} />
-            Lost
+            {CAR_COSTS.lost}
           </span>
         </Show>
-        <span class={styles.keyEnd}>1 dash, {props.words.long(drawing().perDash)}</span>
+        <span class={styles.keyEnd}>
+          {CAR_COSTS.dash({ amount: props.words.long(drawing().perDash) })}
+        </span>
       </figcaption>
     </figure>
   )

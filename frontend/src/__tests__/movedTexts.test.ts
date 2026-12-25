@@ -135,6 +135,7 @@ const MOVED = [
   'features/baseCurrencyForm.ts',
   'features/billsRedesign/MarkPaidSheet.tsx',
   'features/calculatorsRedesign',
+  'features/carCosts',
   'features/dashboardRedesign/ActivityPanel.tsx',
   'features/dashboardRedesign/activityStore.ts',
   'features/dashboardRedesign/DashboardTagFilter.tsx',
@@ -190,6 +191,7 @@ const MOVED = [
   'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
   // What both runtimes say.
+  '../../shared/carCosts',
   '../../shared/articles.ts',
   '../../shared/balanceAnchors.ts',
   '../../shared/bankImport/parse.ts',
@@ -251,6 +253,8 @@ const STAYS: Record<string, readonly string[]> = {
   ],
   // Where the screen counts as left, under the page's header.
   'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
+  // What a city is called.
+  'features/carCosts/whatIfWords.ts': ['Zagreb', 'Split', 'Rijeka'],
   // And where it counts as under the page's foot.
   'features/grossNet/AnswerParts.tsx': ['0px 0px -64px'],
   // Part of the id of what a person dismissed, which has to stay the same in every language.

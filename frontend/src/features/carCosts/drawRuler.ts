@@ -3,8 +3,9 @@
  * lies: the scale grows with the largest share, and a name goes where it covers no other mark.
  */
 
+import { formatPercent } from '../../../../shared/i18n/format'
 import { textWidth } from '../../components/charts/labelLayout'
-import { writeNumber } from '../../core/typedNumber'
+import { WHAT_IF } from './whatIf.messages'
 
 /** The rules' marks, in percent of net pay. */
 export const RULE_AT = 10
@@ -35,8 +36,6 @@ export interface Ruler {
 
 const widthOf = (words: string): number => textWidth(words, 13)
 
-const label = (percent: number): string => `${writeNumber(percent)}%`
-
 /** 25, 50, 100, 200, 500, 1,000 and so on. */
 function maxFor(percent: number): number {
   if (percent <= 25) return 25
@@ -48,17 +47,18 @@ function maxFor(percent: number): number {
   }
 }
 
-export const RULE_NAMES = ['20/4/10', '15 to 20 rule'] as const
+export const ruleNames = () => ['20/4/10', WHAT_IF.rangeRule] as const
 
 export function drawRuler(shares: readonly [Share, Share], width: number): Ruler {
   const max = maxFor(Math.max(0, ...shares.map((share) => share.percent)))
   const at = (percent: number) =>
     EDGE + (Math.min(max, Math.max(0, percent)) / max) * (width - 2 * EDGE)
 
-  const first = Math.max(0, at(RULE_AT) - widthOf(RULE_NAMES[0]) / 2)
+  const names = ruleNames()
+  const first = Math.max(0, at(RULE_AT) - widthOf(names[0]) / 2)
   const second = Math.max(
-    first + widthOf(RULE_NAMES[0]) + GAP,
-    at((RULE_FROM + RULE_TO) / 2) - widthOf(RULE_NAMES[1]) / 2
+    first + widthOf(names[0]) + GAP,
+    at((RULE_FROM + RULE_TO) / 2) - widthOf(names[1]) / 2
   )
 
   /** A mark's name, the longest that fits, right of its line or left; null where none does. */
@@ -89,12 +89,12 @@ export function drawRuler(shares: readonly [Share, Share], width: number): Ruler
 
   // A scale of thousands of percent keeps the numbers at its two ends. The last one ends on its
   // tick and the one before stands on the middle of its own, so they need one and a half widths.
-  const crowded = widthOf(label(max)) * 1.5 + GAP > at(max / 5) - at(0)
+  const crowded = widthOf(formatPercent(max)) * 1.5 + GAP > at(max / 5) - at(0)
   return {
     max,
     ticks: [0, 1, 2, 3, 4, 5].map((step) => ({
       x: at((max / 5) * step),
-      label: crowded && step > 0 && step < 5 ? '' : label((max / 5) * step),
+      label: crowded && step > 0 && step < 5 ? '' : formatPercent((max / 5) * step),
       anchor: step === 0 ? 'start' : step === 5 ? 'end' : 'middle',
     })),
     rule: { x: at(RULE_AT), from: at(RULE_FROM), to: at(RULE_TO) },
