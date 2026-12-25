@@ -15,9 +15,11 @@ import { createSignal } from 'solid-js'
 import { checkProfileCreate, checkProfileRename } from '../../../shared/profileSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
-import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
+import { createdRow } from '../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
 import { apiGet, apiPost, apiPut, showToast } from '../core/api'
 import { isAnswerLost } from '../core/apiError'
+import { PROFILES } from './profiles.messages'
 import type { Form } from '../components/form'
 import type { Profile } from '../types/models'
 
@@ -41,16 +43,16 @@ export function createProfileCreateForm(options: {
         (p) => p.name === values.name.trim()
       )
       if (created === null) {
-        showToast(savedButNotShown(`The profile "${values.name.trim()}"`), 'warning')
+        showToast(SAVED_NOT_SHOWN.profile({ name: values.name.trim() }), 'warning')
         return null
       }
-      showToast(`Added "${created.name}" to your profiles and switched to it.`, 'success')
+      showToast(PROFILES.added({ name: created.name }), 'success')
       return created
     },
     saved: (created) => {
       if (created !== null) options.onCreated(created)
     },
-    failure: "Couldn't create the profile. Try again.",
+    failure: () => PROFILES.notCreated,
   })
 }
 
@@ -85,14 +87,14 @@ export function createProfileRenameForm(options: {
       })
       // Saved with its answer lost: the profile is the one renamed, under the name sent.
       const renamed = isAnswerLost(answer) ? { ...before, name: values.name.trim() } : answer
-      showToast(`Renamed "${before.name}" to "${renamed.name}".`, 'success')
+      showToast(PROFILES.renamed({ before: before.name, after: renamed.name }), 'success')
       return renamed
     },
     saved: (renamed) => {
       options.onRenamed(renamed)
       close()
     },
-    failure: "Couldn't rename the profile. Try again.",
+    failure: () => PROFILES.notRenamed,
   })
 
   const open = (profile: StoredProfile) => {

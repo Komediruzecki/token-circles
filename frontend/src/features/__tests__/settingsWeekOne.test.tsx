@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentPlan } from '../../core/billingStore'
 import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
-import { WEEK_ONE_DESCRIPTION, WEEK_ONE_UNSUBSCRIBED } from '../WeekOneMails'
+
+const WEEK_ONE_DESCRIPTION =
+  'Up to two in your first week: how to export statements from your bank, and what your first import found.'
+const WEEK_ONE_UNSUBSCRIBED =
+  'You unsubscribed from reminder mails with a link in one of them, which stops these two as well. Sign-in and billing mail still arrive.'
 
 const { server, calls } = vi.hoisted(() => ({
   server: {

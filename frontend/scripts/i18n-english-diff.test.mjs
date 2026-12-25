@@ -75,7 +75,21 @@ test('compares strings with one space for white space and {} for every slot', ()
 })
 
 test('reads words a person is shown as copy, and keys, classes and code as not', () => {
-  const copy = ['Save', 'Delete account', 'On course to move up to {}', 'Español', 'OK']
+  const copy = [
+    'Save',
+    'Saving...',
+    'Saving…',
+    'Delete account',
+    'On course to move up to {}',
+    'Español',
+    'OK',
+    // One word beside a value.
+    '{} days',
+    '{} of {}',
+    'Delete {}?',
+    '{} Save',
+    'Deleted “{}”.',
+  ]
   const code = [
     'mp:cloud-offer',
     'card mp-card__title',
@@ -83,8 +97,18 @@ test('reads words a person is shown as copy, and keys, classes and code as not',
     'songsLeft',
     'ICON_NAME',
     'pitch-trail.ts',
-    '{} days',
     '12:30',
+    '{}px',
+    'field-{}',
+    '{}/privacy',
+    '/profiles/{}',
+    'draft:{}',
+    '{}.csv',
+    'accounts[{}]',
+    '600 {}px {}',
+    'GET {}',
+    'LIMIT {}',
+    '{} {}',
   ]
 
   assert.deepEqual(copy.filter(readsAsCopy), copy)
@@ -128,6 +152,51 @@ export function Card(props: { count: number; name: string }) {
   for (const piece of ['Tap', 'to sing', 'You have', 'Merc Pitch', 'card mp-card'])
     assert.equal(english.pool.has(piece), true, piece)
   assert.equal(english.strings[2].line, 9)
+})
+
+test('reads a text a short handler says, and not the names it uses', () => {
+  const source = `export const Row = () => (
+  <button
+    class={busy() ? 'row row--busy' : 'row'}
+    onClick={() => redirect('/api/billing/portal', "Couldn't open it. Try again.", 'manage')}
+    onclick={() => toast('Opened')}
+    on:click={() => toast('Opened here')}
+    onchange={busy() ? undefined : () => toast('Changed again')}
+    onInput={once(() => toast('Typed in it'))}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter') toast('Opened again')
+    }}
+    ref={(el) => watch(el, 'Not a text')}
+  />
+)
+`
+  assert.deepEqual(said('src/features/library/Row.tsx', source), [
+    ["Couldn't open it. Try again.", false],
+    ['Opened', false],
+    ['Opened here', false],
+    ['Changed again', false],
+    ['Typed in it', false],
+    ['Opened again', false],
+  ])
+})
+
+test('reads any word in an element, and in what an element says of itself', () => {
+  const source = `export const Row = () => (
+  <Row kind="primary" title="more">
+    <span class="count">of</span>
+    <option value="csv">CSV</option>
+    <input type="text" placeholder="e.g. Ana" />
+    <b>·</b>
+    <i>x</i>
+  </Row>
+)
+`
+  assert.deepEqual(said('src/features/library/Row.tsx', source), [
+    ['more', false],
+    ['of', false],
+    ['CSV', false],
+    ['e.g. Ana', false],
+  ])
 })
 
 test('reads JSX text and a JSX attribute as they are shown, their entities decoded', () => {
@@ -457,6 +526,59 @@ test('lists the words a line drew beside an element, and sentences a line held w
         '{} Check the connection and try again. You are still practicing on {}.',
       ],
     ]
+  )
+})
+
+test('takes the words beside an icon for the same words, and lists the ones beside a value', () => {
+  const line = (words) => `export const Row = () => (
+  <p>
+    <button>
+      <IconOut />
+      ${words.out}
+    </button>
+    <span>{props.count} ${words.count}</span>
+  </p>
+)
+`
+  const diff = compareEnglish(
+    side({ 'src/Row.tsx': line({ out: 'Sign out', count: 'devices' }) }),
+    side({
+      'src/Row.tsx': line({ out: '{ROW.out}', count: '{ROW.count}' }),
+      'src/row.messages.ts': `const EN = { out: 'Sign out', count: 'devices' } as const
+export const ROW = /* @__PURE__ */ defineCopy('i18n:row', EN)
+`,
+    })
+  )
+
+  assert.deepEqual(
+    diff.dynamic.removed.map(({ text }) => text),
+    ['{} devices']
+  )
+})
+
+test('lists a line that lost the value it had right beside its words', () => {
+  const messagesOf = (text) => `const EN = { a: "${text}" } as const
+export const ROW = /* @__PURE__ */ defineCopy('i18n:row', EN)
+`
+  const removed = (before, after, text) =>
+    compareEnglish(
+      side({ 'src/Row.tsx': `export const Row = () => ${before}` }),
+      side({
+        'src/Row.tsx': `export const Row = () => ${after}`,
+        'src/row.messages.ts': messagesOf(text),
+      })
+    ).dynamic.removed.map((string) => string.text)
+
+  const used = "<p>{name()}'s budget is used up</p>"
+  assert.deepEqual(removed(used, '<p>{ROW.a}</p>', "'s budget is used up"), [
+    "{}'s budget is used up",
+  ])
+  assert.deepEqual(removed(used, '<p>{name()}{ROW.a}</p>', "'s budget is used up"), [
+    "{}'s budget is used up",
+  ])
+  assert.deepEqual(
+    removed('<p>{`${name()}-day trial has ended`}</p>', '<p>{ROW.a}</p>', '-day trial has ended'),
+    ['{}-day trial has ended']
   )
 })
 

@@ -35,6 +35,7 @@ import { BillingView } from './settings/BillingView'
 import { DataSection } from './settings/DataSection'
 import { GeneralSection } from './settings/GeneralSection'
 import { HouseholdSection } from './settings/HouseholdSection'
+import { SETTINGS } from './settings/settings.messages'
 import { createSettingsState } from './settings/settingsState'
 import styles from './SettingsPage.module.css'
 
@@ -45,12 +46,12 @@ export default function Settings() {
     <div class={`page page-settings page-enter ${styles.settingsPage}`}>
       <div class={styles.pageHeader}>
         <h1 data-test-id="settings-header" data-tour="settings-header">
-          Settings
+          {SETTINGS.title}
         </h1>
       </div>
       <div class={styles.pageContent}>
         <div class={styles.layout}>
-          <nav class={styles.rail} data-tour="settings-tabs" aria-label="Settings sections">
+          <nav class={styles.rail} data-tour="settings-tabs" aria-label={SETTINGS.sections}>
             <For each={visibleTabs()}>
               {(tab) => (
                 <button
@@ -58,14 +59,14 @@ export default function Settings() {
                   class={styles.railBtn}
                   classList={{ [styles.railBtnActive]: activeTab() === tab.id }}
                   aria-current={activeTab() === tab.id ? 'page' : undefined}
-                  title={tab.label}
+                  title={SETTINGS[tab.id]}
                   data-test-id={`settings-tab-${tab.id}`}
                   onclick={() => {
                     pickTab(tab.id)
                   }}
                 >
                   {tab.icon()}
-                  <small class={styles.railCaption}>{tab.label}</small>
+                  <small class={styles.railCaption}>{SETTINGS[tab.id]}</small>
                 </button>
               )}
             </For>

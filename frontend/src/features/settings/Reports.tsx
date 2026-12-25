@@ -16,6 +16,7 @@ import { toYYYYMM } from '../../utils/period'
 import { annualSpan, spanMonths } from '../../utils/reportSpan'
 import { saveFile } from '../../utils/saveFile'
 import styles from '../SettingsPage.module.css'
+import { REPORTS } from './reports.messages'
 
 export function Reports() {
   // Seed from the global focus period so Reports opens on the period you were just
@@ -35,7 +36,7 @@ export function Reports() {
   const soFar = () => {
     const full = reportType() === 'annual' || (reportType() === 'monthly' && reportMonth() === 0)
     const span = annualSpan(year())
-    return full && span.soFar ? `${year()} so far: ${spanMonths(span)}.` : null
+    return full && span.soFar ? REPORTS.soFar({ year: year(), months: spanMonths(span) }) : null
   }
 
   // The years come from the transactions table, so any transaction write can add or remove one.
@@ -85,7 +86,7 @@ export function Reports() {
       saveFile(await make(), filename)
     } catch (err) {
       console.error('Report generation failed:', err)
-      toast('Failed to generate report', 'error')
+      toast(REPORTS.failed, 'error')
     } finally {
       setReportLoading(null)
     }
@@ -120,7 +121,7 @@ export function Reports() {
   return (
     <>
       <div class={styles.formGroup}>
-        <label class={styles.formLabel}>Report Type</label>
+        <label class={styles.formLabel}>{REPORTS.type}</label>
         <select
           class={styles.formControl}
           value={reportType()}
@@ -129,14 +130,14 @@ export function Reports() {
           }
           style="max-width: 250px;"
         >
-          <option value="monthly">Monthly Financial Report</option>
-          <option value="annual">Annual Financial Report</option>
-          <option value="tax">Year-End Tax Summary</option>
-          <option value="pl">Year-End Profit &amp; Loss</option>
+          <option value="monthly">{REPORTS.monthly}</option>
+          <option value="annual">{REPORTS.annual}</option>
+          <option value="tax">{REPORTS.tax}</option>
+          <option value="pl">{REPORTS.profitAndLoss}</option>
         </select>
       </div>
       <div class={styles.formGroup}>
-        <label class={styles.formLabel}>Year</label>
+        <label class={styles.formLabel}>{REPORTS.year}</label>
         <select
           class={styles.formControl}
           value={year()}
@@ -153,14 +154,14 @@ export function Reports() {
       </div>
       {reportType() === 'monthly' && (
         <div class={styles.formGroup}>
-          <label class={styles.formLabel}>Month</label>
+          <label class={styles.formLabel}>{REPORTS.month}</label>
           <select
             class={styles.formControl}
             value={reportMonth()}
             onchange={(e) => setReportMonth(Number(e.currentTarget.value))}
             style="max-width: 250px;"
           >
-            <option value="0">All Months (Full Year)</option>
+            <option value="0">{REPORTS.allMonths}</option>
             {Array.from({ length: 12 }, (_, i) => (
               <option value={i + 1}>{monthName(i + 1, 'long')}</option>
             ))}
@@ -173,7 +174,7 @@ export function Reports() {
         disabled={reportLoading() !== null}
         style="margin-top: 8px;"
       >
-        {reportLoading() ? 'Generating...' : 'Generate PDF Report'}
+        {reportLoading() ? REPORTS.generating : REPORTS.generate}
       </button>
     </>
   )

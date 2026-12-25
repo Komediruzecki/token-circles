@@ -633,7 +633,7 @@ export default function Tags() {
         <SubmitButton
           class={styles.primaryButton}
           busy={tagForm.submitting()}
-          busyLabel={tagForm.editing() ? 'Saving…' : 'Creating…'}
+          savingLabel={tagForm.editing() ? 'Saving…' : 'Creating…'}
         >
           {tagForm.editing() ? 'Save' : 'Create'}
         </SubmitButton>

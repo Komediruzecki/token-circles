@@ -1,4 +1,5 @@
 import { onCleanup, onMount, Show } from 'solid-js'
+import { CAPTCHA } from './captcha.messages'
 import styles from './CaptchaCheck.module.css'
 import Turnstile, { captchaStatusMessage, turnstileEnabled } from './Turnstile'
 import type { JSX } from 'solid-js'
@@ -82,13 +83,13 @@ export default function CaptchaCheck(props: {
       data-test-id="captcha-slot"
       data-asking={props.gate.asking() ? 'true' : undefined}
       role={props.gate.asking() ? 'region' : undefined}
-      aria-label={props.gate.asking() ? 'Human verification' : undefined}
+      aria-label={props.gate.asking() ? CAPTCHA.region : undefined}
       class={props.gate.asking() ? styles.bottomSheet : styles.slot}
     >
       <div class={props.gate.asking() ? styles.sheetInner : styles.slotInner}>
         <Show when={props.gate.asking()}>
           <p class={styles.sheetHeading} data-test-id="captcha-sheet-heading">
-            Verify you are human
+            {CAPTCHA.title}
           </p>
         </Show>
         <Turnstile

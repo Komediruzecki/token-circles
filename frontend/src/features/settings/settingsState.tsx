@@ -61,16 +61,13 @@ import {
   notificationValues,
 } from '../notificationsForm'
 import { createProfileRenameForm } from '../profileForm'
-import {
-  CHECKOUT_FAILED,
-  IconAbout,
-  IconAccount,
-  IconExports,
-  IconGeneral,
-  IconUsers,
-  RESTORE_FAILED,
-  TEST_EMAIL_FAILED,
-} from './settingsUi'
+import { ACCOUNT } from './account.messages'
+import { BILLING } from './billing.messages'
+import { DATA } from './data.messages'
+import { GENERAL } from './general.messages'
+import { HOUSEHOLD } from './household.messages'
+import { SETTINGS } from './settings.messages'
+import { IconAbout, IconAccount, IconExports, IconGeneral, IconUsers } from './settingsUi'
 import type { JSX } from 'solid-js'
 import type { ReadState } from '../../components/Figure'
 import type { SettingsTab, SettingsView } from '../../core/settingsStore'
@@ -78,6 +75,10 @@ import type { StorageMode } from '../../core/storage/storageFactory'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
+
+/** What Settings, Data exports on its own. */
+export type ExportKind =
+  'transactions' | 'categories' | 'budgets' | 'accounts' | 'loans' | 'recurring'
 
 /** How long the reload after a restore waits for the browser's answer to "keep this data". */
 const RESTORE_ASK_WAIT_MS = 2_000
@@ -115,12 +116,12 @@ export function createSettingsState() {
   // that opens in place, kept in the address as `view`, so Back returns to the section.
   const [activeTab, setActiveTab] = createSignal<SettingsTab>('general')
   const [view, setView] = createSignal<SettingsView | null>(null)
-  const tabs: Array<{ id: SettingsTab; label: string; icon: () => JSX.Element }> = [
-    { id: 'general', label: 'General', icon: IconGeneral },
-    { id: 'account', label: 'Account', icon: IconAccount },
-    { id: 'household', label: 'Household', icon: IconUsers },
-    { id: 'data', label: 'Data', icon: IconExports },
-    { id: 'about', label: 'About', icon: IconAbout },
+  const tabs: Array<{ id: SettingsTab; icon: () => JSX.Element }> = [
+    { id: 'general', icon: IconGeneral },
+    { id: 'account', icon: IconAccount },
+    { id: 'household', icon: IconUsers },
+    { id: 'data', icon: IconExports },
+    { id: 'about', icon: IconAbout },
   ]
   // getStorageMode(), not the local storageMode() signal: that one is the dropdown's DRAFT and
   // flips before Apply, while apiFetch keeps routing by the committed mode. Showing the tab on
@@ -248,7 +249,7 @@ export function createSettingsState() {
   const apiTokenCountWords = (): string | null => {
     const n = apiTokenCount()
     if (n === null) return null
-    return n === 0 ? 'No tokens' : n === 1 ? '1 token' : `${n} tokens`
+    return n === 0 ? SETTINGS.noTokens : SETTINGS.tokens(n)
   }
 
   // Keep the right section open when the guided tour highlights appearance, currency or storage.
@@ -286,10 +287,10 @@ export function createSettingsState() {
   const [billingRead, setBillingRead] = createSignal<ReadState>('waiting')
   // Real tier name (the per-tier webhook stores 'basic'/'advanced'/'ultimate'; 'premium' is legacy).
   const planLabel = (p: string | undefined): string => {
-    if (p === 'basic') return 'Basic'
-    if (p === 'advanced' || p === 'premium') return 'Advanced'
-    if (p === 'ultimate') return 'Ultimate'
-    return 'Free'
+    if (p === 'basic') return BILLING.basic
+    if (p === 'advanced' || p === 'premium') return BILLING.advanced
+    if (p === 'ultimate') return BILLING.ultimate
+    return BILLING.free
   }
   const fmtBillingDate = (iso: string | null | undefined): string =>
     iso ? formatMoment(iso, { time: false }) : ''
@@ -299,8 +300,7 @@ export function createSettingsState() {
     const b = billing()
     const confirming = billingConfirming()
     if (confirming) return { color: 'var(--text-secondary)', text: confirming }
-    if (!b || b.plan === 'free')
-      return { color: 'var(--text-secondary)', text: "You're on the Free plan." }
+    if (!b || b.plan === 'free') return { color: 'var(--text-secondary)', text: BILLING.onFree }
     const name = planLabel(b.plan)
     // A comped plan was granted directly (support, or testing on dev) and has no Stripe
     // subscription behind it. Say so plainly: nothing is being charged, and there is no card to
@@ -308,33 +308,31 @@ export function createSettingsState() {
     if (b.status === 'comped')
       return {
         color: 'var(--text-secondary)',
-        text: `You're on the ${name} plan, granted${
-          b.renews_at ? ` until ${fmtBillingDate(b.renews_at)}` : ''
-        }. No payment method is attached.`,
+        text: b.renews_at
+          ? BILLING.grantedUntil({ plan: name, date: fmtBillingDate(b.renews_at) })
+          : BILLING.granted({ plan: name }),
       }
     if (b.cancel_at_period_end)
       return {
         color: 'var(--warning-text)',
-        text: `Your ${name} plan is canceled. You keep access until ${fmtBillingDate(b.renews_at)}, then move to Free.`,
+        text: BILLING.canceled({ plan: name, date: fmtBillingDate(b.renews_at) }),
       }
     if (b.status === 'past_due')
       return {
         color: 'var(--danger-text)',
-        text: `Your ${name} plan payment is past due. Update your card to keep access.`,
+        text: BILLING.pastDue({ plan: name }),
       }
     // Which interval, now that the status route returns it. Worth saying: monthly and annual are
     // the same tier at different prices, so "the Basic plan" alone left the one number a person
     // actually wants to check — what comes off the card, and how often — nowhere on the page.
     // Omitted rather than guessed for a row that predates migration 0025 and has no interval yet.
-    const billed =
-      b.interval === 'annual'
-        ? ', billed annually'
-        : b.interval === 'monthly'
-          ? ', billed monthly'
-          : ''
+    const billed = b.interval === 'annual' || b.interval === 'monthly' ? b.interval : 'other'
+    const onPlan = BILLING.onPlan(billed, { plan: name })
     return {
       color: 'var(--text-secondary)',
-      text: `You're on the ${name} plan${billed}.${b.renews_at ? ` It renews on ${fmtBillingDate(b.renews_at)}.` : ''}`,
+      text: b.renews_at
+        ? `${onPlan} ${BILLING.renews({ date: fmtBillingDate(b.renews_at) })}`
+        : onPlan,
     }
   }
   /** See hasManageableSubscription — a comped plan has no Stripe subscription to manage. */
@@ -434,7 +432,7 @@ export function createSettingsState() {
         resumed?: boolean
         error?: string
       } | null
-      if (!res.ok) throw new ApiError(res.status, data?.error || CHECKOUT_FAILED)
+      if (!res.ok) throw new ApiError(res.status, data?.error || BILLING.checkoutFailed)
       // Taken, with its answer broken on the way: no failure. A plan change shows once Stripe
       // confirms it; a first plan's payment page was in that answer, so the slow words say to
       // choose it again (that answers "already on" for a change that went through).
@@ -442,9 +440,9 @@ export function createSettingsState() {
         await awaitBillingActivation({
           expected: plan,
           expectedInterval: interval,
-          pending: 'Updating your plan…',
-          done: (name) => `Switched to the ${name} plan.`,
-          slow: "Token Circles didn't send the next step back. If your plan doesn't show here in a minute, reload and choose it again.",
+          pending: BILLING.updating,
+          done: (name) => BILLING.switchedTo({ plan: name }),
+          slow: BILLING.nextStepLost,
         })
         return
       }
@@ -456,23 +454,21 @@ export function createSettingsState() {
         return
       }
       if (data.changed === false) {
-        toast(`You're already on the ${planLabel(plan)} plan.`, 'info')
+        toast(BILLING.alreadyOn({ plan: planLabel(plan) }), 'info')
         return
       }
       await awaitBillingActivation({
         expected: plan,
         expectedInterval: interval,
-        pending: data.resumed ? 'Restarting your plan…' : 'Updating your plan…',
+        pending: data.resumed ? BILLING.restarting : BILLING.updating,
         // Choosing a plan after cancelling lifts the cancellation, and that is the part worth
         // saying out loud -- it is the thing they would otherwise reload the page to check.
         done: (name) =>
-          data.resumed
-            ? `Back on the ${name} plan. It will renew, not end.`
-            : `Switched to the ${name} plan.`,
-        slow: 'Plan changed. It will show here once Stripe confirms it. Reload if it does not.',
+          data.resumed ? BILLING.resumed({ plan: name }) : BILLING.switchedTo({ plan: name }),
+        slow: BILLING.changedSoon,
       })
     } catch (e) {
-      toast(plainMessage(e, CHECKOUT_FAILED), 'error')
+      toast(plainMessage(e, BILLING.checkoutFailed), 'error')
     } finally {
       if (!leaving) setBillingBusyKey(null)
     }
@@ -561,9 +557,12 @@ export function createSettingsState() {
         throw await apiErrorFrom(res)
       }
       const data = (await res.json().catch(() => ({}))) as { pendingEmail?: string | null }
-      toast(`Link sent again to ${data.pendingEmail ?? notif()?.pendingEmail}.`, 'success')
+      toast(
+        ACCOUNT.linkSentAgain({ email: data.pendingEmail ?? notif()?.pendingEmail ?? '' }),
+        'success'
+      )
     } catch (e) {
-      toast(plainMessage(e, 'Could not send the link. Try again.'), 'error')
+      toast(plainMessage(e, ACCOUNT.linkNotSentAgain), 'error')
     } finally {
       setEmailChangeBusy(false)
     }
@@ -582,9 +581,9 @@ export function createSettingsState() {
       })
       if (!res.ok) throw await apiErrorFrom(res)
       setNotif((n) => (n ? { ...n, unsubscribed: false } : n))
-      toast('Reminder mails are back on.', 'success')
+      toast(GENERAL.remindersBack, 'success')
     } catch (e) {
-      setResubscribeError(plainMessage(e, "Couldn't turn reminder mails back on. Try again."))
+      setResubscribeError(plainMessage(e, GENERAL.remindersNotBack))
     } finally {
       setResubscribeBusy(false)
     }
@@ -601,12 +600,12 @@ export function createSettingsState() {
       setPendingTaken(false)
       toast(
         accountEmail()
-          ? `Email change canceled. Your account keeps ${accountEmail()}.`
-          : 'Email change canceled.',
+          ? ACCOUNT.changeCanceledKeeps({ email: accountEmail() })
+          : ACCOUNT.changeCanceled,
         'success'
       )
     } catch (e) {
-      toast(plainMessage(e, 'Could not cancel the change. Try again.'), 'error')
+      toast(plainMessage(e, ACCOUNT.changeNotCanceled), 'error')
     } finally {
       setEmailChangeBusy(false)
     }
@@ -621,21 +620,21 @@ export function createSettingsState() {
         body: JSON.stringify({ type }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new ApiError(res.status, data.error || TEST_EMAIL_FAILED)
+      if (!res.ok) throw new ApiError(res.status, data.error || GENERAL.testMailFailed)
       toast(
         data.skipped
-          ? 'Email is not configured on the server yet (no-op in dev).'
+          ? GENERAL.mailNotSetUp
           : type === 'spending'
-            ? 'Spending-report preview sent. Check your inbox.'
+            ? GENERAL.spendingSent
             : type === 'budget'
-              ? 'Budget-alert preview sent. Check your inbox.'
+              ? GENERAL.budgetSent
               : type === 'bills'
-                ? 'Bills-reminder preview sent. Check your inbox.'
-                : 'Test email sent. Check your inbox.',
+                ? GENERAL.billsSent
+                : GENERAL.testSent,
         data.skipped ? 'info' : 'success'
       )
     } catch (e) {
-      toast(plainMessage(e, TEST_EMAIL_FAILED), 'error')
+      toast(plainMessage(e, GENERAL.testMailFailed), 'error')
     } finally {
       setNotifBusy(false)
     }
@@ -692,11 +691,11 @@ export function createSettingsState() {
         void awaitBillingActivation({
           expected: billingParams.get('plan'),
           expectedInterval: billingParams.get('interval'),
-          pending: 'Confirming your subscription with Stripe…',
-          done: (name) => `${name} plan activated.`,
-          slow: 'Payment received. Your plan will appear here once Stripe confirms it. Reload if it does not.',
+          pending: BILLING.confirming,
+          done: (name) => BILLING.activated({ plan: name }),
+          slow: BILLING.paymentReceived,
         })
-      else toast('Checkout canceled.', 'info')
+      else toast(BILLING.checkoutCanceled, 'info')
       window.history.replaceState({}, '', window.location.pathname + window.location.hash)
     }
 
@@ -749,7 +748,7 @@ export function createSettingsState() {
         await askToKeepIt(moved.profiles)
       }
       setShowStorageWarning(false)
-      say('Opening your data...')
+      say(DATA.opening)
       await reloadPage()
     } finally {
       setMigrating(false)
@@ -766,23 +765,16 @@ export function createSettingsState() {
       if (asking) return
       asking = true
       const toAccount = target === 'self-hosted'
-      await showConfirm(
-        toAccount
-          ? "Every profile of yours there and everything in it is deleted, and this browser's data takes its place."
-          : "Every profile kept here and everything in it is deleted, and your account's data takes its place.",
-        {
-          title: toAccount
-            ? 'Replace everything in your account?'
-            : 'Replace everything in this browser?',
-          confirmText: 'Replace and switch',
-          danger: true,
-          holds: true,
-          onConfirm: (report) =>
-            moveEverything(target, (label) => {
-              report({ label })
-            }),
-        }
-      )
+      await showConfirm(toAccount ? DATA.replaceAccountInfo : DATA.replaceBrowserInfo, {
+        title: toAccount ? DATA.replaceAccount : DATA.replaceBrowser,
+        confirmText: DATA.replaceAndSwitch,
+        danger: true,
+        holds: true,
+        onConfirm: (report) =>
+          moveEverything(target, (label) => {
+            report({ label })
+          }),
+      })
       asking = false
       return
     }
@@ -797,14 +789,11 @@ export function createSettingsState() {
       setStorageMode(target)
 
       setShowStorageWarning(false)
-      toast(
-        `Database switched to ${target === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
-        'success'
-      )
+      toast(DATA.switched(target), 'success')
       window.location.reload()
     } catch (error) {
       console.error('Failed to switch storage:', error)
-      toast('Failed to switch storage mode.', 'error')
+      toast(DATA.switchFailed, 'error')
     } finally {
       setMigrating(false)
     }
@@ -872,17 +861,14 @@ export function createSettingsState() {
       // it is not. Everything else in the file, including that receipt's transaction, is intact.
       const skipped = Number(response.headers.get('X-Backup-Skipped-Receipts') ?? 0)
       if (skipped > 0) {
-        toast(
-          `Backup saved, without ${skipped} receipt ${skipped === 1 ? 'file' : 'files'} whose stored image could not be read. Everything else is included.`,
-          'warning'
-        )
+        toast(DATA.backupWithout(skipped), 'warning')
       }
     } catch {
-      toast('Failed to export data', 'error')
+      toast(DATA.exportFailed, 'error')
     }
   }
 
-  const handleCsvExport = async (type: string) => {
+  const handleCsvExport = async (type: ExportKind) => {
     const fmt = exportFormat()
     setCsvExporting(type)
     try {
@@ -898,7 +884,7 @@ export function createSettingsState() {
     } catch (error) {
       // A selection that takes in a profile shared as totals only: say why, not just that it failed.
       if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
-      else toast(`Failed to export ${type}`, 'error')
+      else toast(DATA.notExported(type), 'error')
     } finally {
       setCsvExporting(null)
     }
@@ -909,47 +895,45 @@ export function createSettingsState() {
     try {
       data = JSON.parse(await file.text()) as ExportData
     } catch {
-      toast('That file is not valid JSON.', 'error')
+      toast(DATA.notJson, 'error')
       return
     }
 
     // Whether the account may hold the backup although it did not say so.
     let mayBeDone = false
-    const restored = await showConfirm(
-      'Every profile and everything in it is deleted, and what the file holds takes its place.',
-      {
-        title: 'Restore this backup?',
-        confirmText: 'Restore backup',
-        danger: true,
-        holds: true,
-        onConfirm: async (report) => {
-          report({ label: 'Restoring your backup...' })
-          setRestoringBackup(true)
-          try {
-            await restoreBackup(data)
-            report({ label: 'Opening your data...' })
-            await reloadPage()
-          } catch (error) {
-            console.error('Backup restore failed:', error)
-            // The runtime's own words when it refused the file (the Worker says what is wrong with
-            // it); anything else, a reason the person can act on.
-            const why = restoreFailure(error, RESTORE_FAILED)
-            const unsure = mayHaveLanded(error)
-            const said = unsure
-              ? why
-              : mayBeDone
-                ? `An earlier try may have gone through. Close this to see. ${why === RESTORE_FAILED ? '' : why}`
-                : why === RESTORE_FAILED
-                  ? why
-                  : `Nothing was replaced. ${why}`
-            mayBeDone ||= unsure
-            throw new Error(said.trim(), { cause: error })
-          } finally {
-            setRestoringBackup(false)
-          }
-        },
-      }
-    )
+    const restored = await showConfirm(DATA.restoreInfo, {
+      title: DATA.restoreThis,
+      confirmText: DATA.restoreBackup,
+      danger: true,
+      holds: true,
+      onConfirm: async (report) => {
+        report({ label: DATA.restoringBackup })
+        setRestoringBackup(true)
+        try {
+          await restoreBackup(data)
+          report({ label: DATA.opening })
+          await reloadPage()
+        } catch (error) {
+          console.error('Backup restore failed:', error)
+          // The runtime's own words when it refused the file (the Worker says what is wrong with
+          // it); anything else, a reason the person can act on.
+          const notRestored = DATA.restoreFailed
+          const why = restoreFailure(error, notRestored)
+          const unsure = mayHaveLanded(error)
+          const said = unsure
+            ? why
+            : mayBeDone
+              ? `${DATA.mayBeRestored} ${why === notRestored ? '' : why}`
+              : why === notRestored
+                ? why
+                : DATA.nothingReplaced({ why })
+          mayBeDone ||= unsure
+          throw new Error(said.trim(), { cause: error })
+        } finally {
+          setRestoringBackup(false)
+        }
+      },
+    })
     // What the page shows may be gone: it starts again on what the account holds.
     if (!restored && mayBeDone) void reloadPage()
   }
@@ -975,7 +959,7 @@ export function createSettingsState() {
   // What a restore or a move just brought back private or without a file, said once after its reload.
   onMount(() => {
     const notice = takeRestoreNotice()
-    if (notice) toast(notice, 'warning', { title: 'Data restored' })
+    if (notice) toast(notice, 'warning', { title: DATA.restored })
   })
 
   const handleReset = async () => {
@@ -1027,7 +1011,7 @@ export function createSettingsState() {
       })
       if (!res.ok) {
         const data = await res.json()
-        toast(data.error || 'Failed to delete profile', 'error')
+        toast(data.error || HOUSEHOLD.profileNotDeleted, 'error')
         return
       }
 
@@ -1059,7 +1043,7 @@ export function createSettingsState() {
       }
       window.location.reload()
     } catch {
-      toast('Failed to delete profile', 'error')
+      toast(HOUSEHOLD.profileNotDeleted, 'error')
     }
   }
 

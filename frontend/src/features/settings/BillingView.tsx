@@ -8,6 +8,8 @@ import { ResendVerification } from '../../components/ResendVerification'
 import TokenOrbitLink from '../../components/TokenOrbitLink'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import styles from '../SettingsPage.module.css'
+import { BILLING } from './billing.messages'
+import { SETTINGS } from './settings.messages'
 import { CardHead, IconBilling, SubviewHead } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
@@ -26,15 +28,15 @@ export function BillingView(props: { state: SettingsState }) {
   } = props.state
   return (
     <>
-      <SubviewHead section="Account" title="Plan & billing" onBack={closeView} />
+      <SubviewHead section={SETTINGS.account} title={SETTINGS.planAndBilling} onBack={closeView} />
       <div class={styles.card}>
-        <CardHead icon={<IconBilling />} title="Your plan" />
+        <CardHead icon={<IconBilling />} title={BILLING.yourPlan} />
         {/* Waiting on a checkout says so; anything else waits for the status read. */}
         <Show
           when={billingConfirming() || billingRead() !== 'failed'}
           fallback={
             <DidNotLoad testId="settings-billing" onRetry={() => void loadBilling()}>
-              Your plan didn't load.
+              {BILLING.planNotLoaded}
             </DidNotLoad>
           }
         >
@@ -56,19 +58,13 @@ export function BillingView(props: { state: SettingsState }) {
           <p style="margin: 0 0 16px; font-size: 13px;">
             <TokenOrbitLink
               onClick={() =>
-                redirectToStripe(
-                  '/api/billing/portal',
-                  "Couldn't open the billing portal. Try again.",
-                  'manage'
-                )
+                redirectToStripe('/api/billing/portal', BILLING.portalFailed, 'manage')
               }
               disabled={billingBusyKey() !== null}
               busy={billingBusyKey() === 'manage'}
               data-testid="billing-manage-link"
             >
-              {billingBusyKey() === 'manage'
-                ? 'Redirecting…'
-                : 'Manage or cancel your subscription'}
+              {billingBusyKey() === 'manage' ? BILLING.redirecting : BILLING.manage}
             </TokenOrbitLink>
           </p>
         </Show>
@@ -80,8 +76,7 @@ export function BillingView(props: { state: SettingsState }) {
             style="margin: 0 0 16px; font-size: 13px; color: var(--text-secondary);"
             data-testid="billing-verify-email-notice"
           >
-            Confirm your email address before subscribing. Receipts, renewal notices and the way
-            back into your account all go there.{' '}
+            {BILLING.confirmEmailFirst}{' '}
             <ResendVerification variant="inline" data-testid="billing-resend-verification" />
           </p>
         </Show>
@@ -94,19 +89,11 @@ export function BillingView(props: { state: SettingsState }) {
           status={billingRead}
           currentInterval={() => billing()?.interval}
           upgradeBlockedReason={() =>
-            billing()?.email_verification_required === true
-              ? 'Upgrading is available once your email address is confirmed.'
-              : null
+            billing()?.email_verification_required === true ? BILLING.upgradeNeedsEmail : null
           }
           busyKey={billingBusyKey}
           onUpgrade={(plan, interval) => void choosePlan(plan, interval)}
-          onManage={() =>
-            redirectToStripe(
-              '/api/billing/portal',
-              "Couldn't open the billing portal. Try again.",
-              'manage'
-            )
-          }
+          onManage={() => redirectToStripe('/api/billing/portal', BILLING.portalFailed, 'manage')}
         />
       </div>
     </>

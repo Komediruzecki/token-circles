@@ -15,7 +15,8 @@ import { createSignal } from 'solid-js'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { checkTagCreate, checkTagEdit } from '../../../shared/tagSchema'
 import { createForm } from '../components/form'
-import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
+import { createdRow } from '../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
 import { api, showToast } from '../core/api'
 import type { Form } from '../components/form'
 
@@ -81,7 +82,7 @@ export function createTagForm(options: TagFormOptions): TagForm {
         (t) => t.name.trim().toLowerCase() === name.toLowerCase()
       )
       if (created === null) {
-        showToast(savedButNotShown(`The tag "${name}"`), 'warning')
+        showToast(SAVED_NOT_SHOWN.tag({ name }), 'warning')
         return null
       }
       showToast(`Added "${created.name}" to your tags.`, 'success')

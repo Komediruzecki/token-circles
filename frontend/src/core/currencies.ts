@@ -1,26 +1,37 @@
-export const CURRENCY_OPTIONS = [
-  { code: 'USD', name: 'USD - US Dollar' },
-  { code: 'EUR', name: 'EUR - Euro' },
-  { code: 'GBP', name: 'GBP - British Pound' },
-  { code: 'JPY', name: 'JPY - Japanese Yen' },
-  { code: 'CAD', name: 'CAD - Canadian Dollar' },
-  { code: 'AUD', name: 'AUD - Australian Dollar' },
-  { code: 'CHF', name: 'CHF - Swiss Franc' },
-  { code: 'CNY', name: 'CNY - Chinese Yuan' },
-  { code: 'INR', name: 'INR - Indian Rupee' },
-  { code: 'BRL', name: 'BRL - Brazilian Real' },
-  { code: 'MXN', name: 'MXN - Mexican Peso' },
-  { code: 'SGD', name: 'SGD - Singapore Dollar' },
-  { code: 'HKD', name: 'HKD - Hong Kong Dollar' },
-  { code: 'KRW', name: 'KRW - South Korean Won' },
-  { code: 'SEK', name: 'SEK - Swedish Krona' },
-  { code: 'NOK', name: 'NOK - Norwegian Krone' },
-  { code: 'DKK', name: 'DKK - Danish Krone' },
-  { code: 'NZD', name: 'NZD - New Zealand Dollar' },
-  { code: 'ZAR', name: 'ZAR - South African Rand' },
-  { code: 'PLN', name: 'PLN - Polish Zloty' },
-  { code: 'CZK', name: 'CZK - Czech Koruna' },
+import { currencyName } from '../../../shared/i18n/format'
+
+/** The currencies to choose from. */
+const CODES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'CAD',
+  'AUD',
+  'CHF',
+  'CNY',
+  'INR',
+  'BRL',
+  'MXN',
+  'SGD',
+  'HKD',
+  'KRW',
+  'SEK',
+  'NOK',
+  'DKK',
+  'NZD',
+  'ZAR',
+  'PLN',
+  'CZK',
 ] as const
+
+/** The same with what a list of them says: "USD - US Dollar", read when it is drawn. */
+export const CURRENCY_OPTIONS = CODES.map((code) => ({
+  code,
+  get name() {
+    return `${code} - ${currencyName(code)}`
+  },
+}))
 
 export function normalizeCurrencyCode(value: unknown, fallback = 'EUR'): string {
   const code = typeof value === 'string' ? value.trim().toUpperCase() : ''

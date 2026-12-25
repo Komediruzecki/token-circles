@@ -126,6 +126,8 @@ export function normalize(text) {
 }
 
 const hasLetters = (text) => /\p{L}/u.test(text.replaceAll('{}', ''))
+/** Two letters side by side: more than an x or a k. */
+const hasWord = (text) => /\p{L}{2,}/u.test(text)
 
 const STOP = new Set(
   'a an the to of and or your you is are in on for with it its this that not no be can will at as by from up out what when how one more all any here there now'.split(
@@ -134,11 +136,27 @@ const STOP = new Set(
 )
 
 /**
+ * Whether a string is one word beside a value: "{} of {}", "Delete {}?",
+ * "{} days". Not a unit of CSS ("{}px"), an HTTP verb or SQL ("GET {}"), an
+ * id, a path or a file's name ("field-{}", "{}/terms", "{}.csv").
+ */
+function isWordBesideSlot(text) {
+  if (!text.includes('{}') || /\{\}(?:px|r?em|m?s|deg|fr|v[hw])\b/u.test(text)) return false
+  if (!/\s/u.test(text) && /[-_/.:#=&[]/u.test(text)) return false
+  const words = text.split(/\s|\{\}/u).filter((word) => /\p{L}{2,}/u.test(word))
+  return (
+    words.length === 1 &&
+    /^[^\p{L}\d]*\p{Lu}?\p{Ll}+(?:['\u2019]\p{Ll}+)?[^\p{L}\d]*$/u.test(words[0])
+  )
+}
+
+/**
  * Whether a string reads as words a person is shown: not a URL, a key, a
  * class list, a name in camelCase, a file name, CSS, SQL or a number. A slot
  * reads as a number.
  */
 export function readsAsCopy(text) {
+  if (isWordBesideSlot(text)) return true
   const s = text.replaceAll('{}', '0')
   if (s.length < 2 || !/\p{L}/u.test(s)) return false
   if (
@@ -170,7 +188,7 @@ export function readsAsCopy(text) {
     )
   }
   return (
-    /^\p{Lu}\p{Ll}+(?:['\u2019]\p{Ll}+)?[.!?\u2026]?$/u.test(s) ||
+    /^\p{Lu}\p{Ll}+(?:['\u2019]\p{Ll}+)?(?:\.{3}|[.!?\u2026])?$/u.test(s) ||
     /^\p{Lu}\p{Ll}+-\p{Ll}+$/u.test(s) ||
     /^(?:OK|Ok|On|Off|Go|Up|No|Yes)$/u.test(s)
   )
@@ -256,8 +274,14 @@ function silentAt(parent, child) {
 /** Whether nobody reads the string at `node`: a key, a selector, a log. */
 function isSilent(node) {
   let child = node
+  let inFunction = false
   for (let parent = node.parent; parent; parent = parent.parent) {
-    if (ts.isJsxAttribute(parent)) return attributeIsSilent(parent)
+    if (ts.isArrowFunction(parent)) inFunction = true
+    if (ts.isJsxAttribute(parent)) {
+      // What a handler says is code, with a body in braces or without: `onclick={() => toast('…')}`.
+      const says = inFunction && /^on/u.test(parent.name.getText())
+      return !says && attributeIsSilent(parent)
+    }
     if (
       ts.isJsxExpression(parent) &&
       (ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent))
@@ -451,11 +475,11 @@ export function englishOf(file, source) {
     if (text !== '') pool.add(text)
     return text
   }
-  /** Into the pool, and into the English when it reads as copy. */
-  const say = (raw, node, { message = false, counted = false, id = false } = {}) => {
+  /** Into the pool, and into the English when it reads as copy, or is shown whatever it reads as. */
+  const say = (raw, node, { shown = false, counted = false, id = false, words } = {}) => {
     const text = keep(raw)
     if (!hasLetters(text)) return
-    if (!message && (isSilent(node) || !readsAsCopy(text))) return
+    if (!shown && (isSilent(node) || !readsAsCopy(text))) return
     const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
     strings.push({
       text,
@@ -463,26 +487,38 @@ export function englishOf(file, source) {
       file,
       line: line + 1,
       ...(id && { id: true }),
+      ...(words !== undefined && { words: normalize(words) }),
     })
   }
 
-  /** A JSX child list, one line for each run of text and slots. */
+  /**
+   * A JSX child list, one line for each run of text and slots. A run that is
+   * one text with elements right beside it (`<Icon /> Sign out` on two lines)
+   * keeps its words apart too: they are the same words with another icon.
+   */
   const jsxRuns = (children) => {
     let run = ''
     let first
+    const texts = []
+    let values = 0
     for (const child of children) {
       if (ts.isJsxText(child)) {
         const text = jsxText(child.text)
         if (text === '') continue
         keep(text)
         run += text
+        texts.push(text)
         first ??= child
       } else if (!ts.isJsxExpression(child) || child.expression) {
         run += '{}'
+        if (ts.isJsxExpression(child)) values++
         first ??= child
       }
     }
-    if (first !== undefined) say(run, first)
+    if (first !== undefined) {
+      const beside = texts.length === 1 && values === 0 && run !== texts[0]
+      say(run, first, { shown: hasWord(run), ...(beside && { words: texts[0] }) })
+    }
     for (const child of children) if (!ts.isJsxText(child)) visit(child)
   }
 
@@ -527,9 +563,9 @@ export function englishOf(file, source) {
       }
       const value = unwrap(property.initializer)
       if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-        say(value.text, value, { message: true })
+        say(value.text, value, { shown: true })
       } else if (ts.isTemplateExpression(value)) {
-        say(templateText(value), value, { message: true })
+        say(templateText(value), value, { shown: true })
       } else if (ts.isObjectLiteralExpression(value)) {
         leaves(value)
       } else if (
@@ -546,7 +582,7 @@ export function englishOf(file, source) {
             (ts.isStringLiteral(text) || ts.isNoSubstitutionTemplateLiteral(text))
           )
             say(text.text, text, {
-              message: true,
+              shown: true,
               counted,
               id: !counted && form.name.text === text.text && /^\p{L}+$/u.test(text.text),
             })
@@ -588,7 +624,9 @@ export function englishOf(file, source) {
     )
       return undefined
     if (ts.isStringLiteral(node) && ts.isJsxAttribute(node.parent))
-      return say(decodeEntities(node.text), node)
+      return say(decodeEntities(node.text), node, {
+        shown: SHOWN_ATTRIBUTES.has(node.parent.name.getText()) && hasWord(node.text),
+      })
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
       return say(node.text, node)
     if (ts.isTemplateExpression(node)) {
@@ -772,8 +810,11 @@ const partsOf = ({ strings, held }) => ({
  * @param {typeof base} head
  */
 export function compareEnglish(base, head) {
+  // An icon's words are on the other side with or without the icon.
   const only = (side, other) =>
-    firstOfEach(side.strings.filter(({ text }) => !other.pool.has(text)))
+    firstOfEach(
+      side.strings.filter(({ text, words }) => !other.pool.has(text) && !other.pool.has(words))
+    )
   const removed = only(base, head)
   const added = only(head, base)
   const before = counts(base.strings)

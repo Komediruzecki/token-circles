@@ -12,7 +12,10 @@ import { displayVersion, serverVersion, updateAvailable } from '../../core/appVe
 import { startOnboarding } from '../../core/onboardingStore'
 import { setShowShortcuts } from '../../core/shortcutsStore'
 import { resetAllTours } from '../../core/spotlightStore'
+import { WORDS } from '../../core/words.messages'
 import styles from '../SettingsPage.module.css'
+import { ABOUT } from './about.messages'
+import { SETTINGS } from './settings.messages'
 import { CardHead, IconAbout, IconTerminal } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
@@ -21,7 +24,7 @@ export function AboutSection(props: { state: SettingsState }) {
   return (
     <>
       <div class={styles.card}>
-        <CardHead icon={<IconAbout />} title="About" />
+        <CardHead icon={<IconAbout />} title={SETTINGS.about} />
         <div class={styles.formGroup}>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button
@@ -30,13 +33,13 @@ export function AboutSection(props: { state: SettingsState }) {
                 setPage('progress')
               }}
             >
-              Progress and badges
+              {ABOUT.progressAndBadges}
             </button>
             <button class={styles.btnSecondary} onclick={() => setShowChangelog(true)}>
-              View Changelog
+              {ABOUT.changelog}
             </button>
             <button class={styles.btnSecondary} onclick={() => setShowShortcuts(true)}>
-              Keyboard shortcuts
+              {ABOUT.shortcuts}
             </button>
             <button
               class={styles.btnSecondary}
@@ -58,16 +61,16 @@ export function AboutSection(props: { state: SettingsState }) {
                 <circle cx="12" cy="12" r="2.6" />
                 <circle cx="19" cy="6" r="1.3" fill="currentColor" stroke="none" />
               </svg>
-              Run setup wizard
+              {ABOUT.setupWizard}
             </button>
             <button
               class={styles.btnSecondary}
               data-test-id="settings-show-page-tours"
               style="min-height: 44px;"
-              title="Brings back the tour button on every page, and starts every tour over"
+              title={ABOUT.toursHint}
               onclick={() => {
                 resetAllTours()
-                toast('Every page has its tour button again.', 'success')
+                toast(ABOUT.toursBack, 'success')
               }}
             >
               <svg
@@ -84,13 +87,14 @@ export function AboutSection(props: { state: SettingsState }) {
                 <circle cx="12" cy="12" r="9" />
                 <path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z" />
               </svg>
-              Show page tours again
+              {ABOUT.showTours}
             </button>
           </div>
           <p style="margin-top: 8px; color: var(--text-secondary); font-size: 11px; font-family: monospace;">
             v{displayVersion()} {__GIT_SHA__ !== 'unknown' ? `(${__GIT_SHA__})` : ''}
             <Show when={updateAvailable() && serverVersion()}>
-              {'. '}v{serverVersion()} is available and loads on your next navigation.
+              {'. '}
+              {ABOUT.newVersion({ version: serverVersion()! })}
             </Show>
           </p>
           <div style="margin-top: 12px;">
@@ -103,24 +107,24 @@ export function AboutSection(props: { state: SettingsState }) {
       </div>
 
       <div class={styles.card}>
-        <CardHead icon={<IconTerminal />} title="Diagnostics" />
+        <CardHead icon={<IconTerminal />} title={ABOUT.diagnostics} />
         <button
           class={styles.btnSecondary}
           onclick={() => {
             window.location.hash = showLogs() ? '#settings' : '#logs'
           }}
         >
-          {showLogs() ? 'Hide Logs' : 'View Logs'}
+          {showLogs() ? ABOUT.hideLogs : ABOUT.viewLogs}
         </button>
         <Show when={showLogs()}>
           <div style="display: flex; justify-content: space-between; align-items: center; margin: 16px 0;">
-            <div style="font-size: 14px; font-weight: 600;">Application Logs</div>
+            <div style="font-size: 14px; font-weight: 600;">{ABOUT.logs}</div>
             <button
               class={styles.btnSecondary}
               style="padding: 4px 10px; font-size: 12px;"
               onclick={() => (window.location.hash = '#settings')}
             >
-              Close
+              {WORDS.close}
             </button>
           </div>
           <div style="max-height: 500px; overflow-y: auto;">

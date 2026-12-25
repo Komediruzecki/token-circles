@@ -922,7 +922,7 @@ export default function PortfolioRedesign() {
                   data-test-id="portfolio-modal-submit"
                   class={shell.btnPrimary}
                   busy={holdingForm.submitting()}
-                  busyLabel={holdingForm.editing() ? 'Saving...' : 'Adding...'}
+                  savingLabel={holdingForm.editing() ? 'Saving...' : 'Adding...'}
                 >
                   {holdingForm.editing() ? 'Update' : 'Add'} Holding
                 </SubmitButton>

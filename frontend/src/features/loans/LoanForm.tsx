@@ -747,7 +747,7 @@ export default function LoanForm(props: Props) {
             <SubmitButton
               class={styles.buttonPrimary}
               busy={form.submitting()}
-              busyLabel={props.loan ? undefined : 'Adding…'}
+              savingLabel={props.loan ? undefined : 'Adding…'}
             >
               {props.loan ? 'Save changes' : 'Add loan'}
             </SubmitButton>

@@ -1196,7 +1196,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                     class={styles.add}
                     data-test-id="sub-scan-add-btn"
                     busy={form.submitting()}
-                    busyLabel="Adding…"
+                    savingLabel="Adding…"
                     unchanged={chosen().length === 0}
                   >
                     {`Add ${chosen().length || ''}`.trim()}

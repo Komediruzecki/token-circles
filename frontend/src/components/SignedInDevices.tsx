@@ -16,7 +16,9 @@ import { toast } from '../core/api'
 import { apiErrorFrom, isCancelled, plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import { WORDS } from '../core/words.messages'
 import InfoTip from './InfoTip'
+import { DEVICES } from './signedInDevices.messages'
 import styles from './SignedInDevices.module.css'
 import type { Component, JSX } from 'solid-js'
 
@@ -45,17 +47,17 @@ export function parseServerTime(value: string): Date {
 /** Coarse on purpose: "when was I last here" is the question, not the second it happened. */
 export function timeAgo(value: string, now: Date = new Date()): string {
   const then = parseServerTime(value)
-  if (Number.isNaN(then.getTime())) return 'unknown'
+  if (Number.isNaN(then.getTime())) return DEVICES.unknown
   const seconds = Math.round((now.getTime() - then.getTime()) / 1000)
   // Clock skew between the server and this browser can put a fresh stamp slightly in the future.
   // "in 3 seconds" would be alarming for something that just happened; clamp it to "just now".
-  if (seconds < 60) return 'just now'
+  if (seconds < 60) return DEVICES.justNow
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
+  if (minutes < 60) return DEVICES.minutesAgo(minutes)
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  if (hours < 24) return DEVICES.hoursAgo(hours)
   const days = Math.floor(hours / 24)
-  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`
+  if (days < 7) return DEVICES.daysAgo(days)
   return formatDate(then)
 }
 
@@ -103,10 +105,8 @@ export const SignedInDevices: Component = () => {
 
   const endOne = async (device: SignedInDevice): Promise<void> => {
     const confirmed = await showConfirm(
-      device.current
-        ? 'Sign out of this device? You will need to sign in again here. Your other devices stay signed in.'
-        : `Sign out of ${device.device}? That device will need to sign in again. Nothing else changes.`,
-      { confirmText: 'Sign out', danger: true }
+      device.current ? DEVICES.endHere : DEVICES.endThere({ device: device.device }),
+      { confirmText: DEVICES.signOut, danger: true }
     )
     if (!confirmed) return
     setBusy(device.id)
@@ -123,19 +123,19 @@ export const SignedInDevices: Component = () => {
         return
       }
       setDevices((list) => list.filter((d) => d.id !== device.id))
-      toast(`Signed out of ${device.device}`, 'success')
+      toast(DEVICES.signedOut({ device: device.device }), 'success')
     } catch {
-      toast('Could not sign out that device', 'error')
+      toast(DEVICES.notSignedOut, 'error')
     } finally {
       setBusy(null)
     }
   }
 
   const endAll = async (): Promise<void> => {
-    const confirmed = await showConfirm(
-      'Sign out on all devices? Every phone, tablet and computer signed into this account will need to sign in again, including this one.',
-      { confirmText: 'Sign out everywhere', danger: true }
-    )
+    const confirmed = await showConfirm(DEVICES.signOutAllSure, {
+      confirmText: DEVICES.signOutEverywhere,
+      danger: true,
+    })
     if (!confirmed) return
     setSigningOutAll(true)
     try {
@@ -147,22 +147,22 @@ export const SignedInDevices: Component = () => {
       window.location.reload()
     } catch (error) {
       setSigningOutAll(false)
-      if (!isCancelled(error)) toast(plainMessage(error, 'Could not sign out everywhere'), 'error')
+      if (!isCancelled(error)) toast(plainMessage(error, DEVICES.notSignedOutEverywhere), 'error')
     }
   }
 
   return (
     <div class={styles.wrap} data-test-id="signed-in-devices">
-      <h4 class={styles.heading}>Signed in on</h4>
+      <h4 class={styles.heading}>{DEVICES.title}</h4>
 
-      <Show when={!loading()} fallback={<p class={styles.muted}>Loading devices...</p>}>
+      <Show when={!loading()} fallback={<p class={styles.muted}>{DEVICES.loading}</p>}>
         <Show
           when={!failed()}
           fallback={
             <p class={styles.muted} data-test-id="devices-error">
-              Could not load your devices.{' '}
+              {DEVICES.notLoaded}{' '}
               <button type="button" class={styles.linkButton} onClick={() => void load()}>
-                Try again
+                {WORDS.tryAgain}
               </button>
             </p>
           }
@@ -173,7 +173,7 @@ export const SignedInDevices: Component = () => {
               // A token issued before this list existed has no row to show. Saying so beats an
               // empty list that reads as "you are signed in nowhere" on the device you are using.
               <p class={styles.muted} data-test-id="devices-empty">
-                No devices to show yet. This list fills in as you sign in.
+                {DEVICES.none}
               </p>
             }
           >
@@ -189,21 +189,21 @@ export const SignedInDevices: Component = () => {
                         {device.device}
                         <Show when={device.current}>
                           <span class={styles.badge} data-test-id="device-current">
-                            This device
+                            {DEVICES.thisDevice}
                           </span>
                         </Show>
                       </span>
                       <span class={styles.meta}>
                         {[
                           device.provider === 'google'
-                            ? 'Google account'
+                            ? DEVICES.google
                             : device.provider === 'email'
-                              ? 'Email code'
+                              ? DEVICES.emailCode
                               : device.provider === 'passkey'
-                                ? 'Passkey'
+                                ? DEVICES.passkey
                                 : null,
                           device.ip,
-                          `last active ${timeAgo(device.last_seen_at)}`,
+                          DEVICES.lastActive({ when: timeAgo(device.last_seen_at) }),
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -216,7 +216,7 @@ export const SignedInDevices: Component = () => {
                       disabled={busy() === device.id}
                       onClick={() => void endOne(device)}
                     >
-                      {busy() === device.id ? 'Signing out...' : 'Sign out'}
+                      {busy() === device.id ? DEVICES.signingOut : DEVICES.signOut}
                     </button>
                   </li>
                 )}
@@ -238,15 +238,15 @@ export const SignedInDevices: Component = () => {
           disabled={signingOutAll()}
           onClick={() => void endAll()}
         >
-          {signingOutAll() ? 'Signing out...' : 'Sign out on all devices'}
+          {signingOutAll() ? DEVICES.signingOut : DEVICES.signOutAll}
         </button>
         <InfoTip
-          text="Use it if you have lost a device or think someone else has your password."
-          label="About Sign out on all devices"
+          text={DEVICES.signOutAllInfo}
+          label={DEVICES.aboutSignOutAll}
           testId="settings-logout-all-info"
         />
       </div>
-      <p class={styles.muted}>Ends every signed-in session, including this one.</p>
+      <p class={styles.muted}>{DEVICES.signOutAllNote}</p>
     </div>
   )
 }

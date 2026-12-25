@@ -11,20 +11,6 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Four themes: Dark, Dusk, Patina and Patina light.** Pick one in Settings, Appearance, or let your device decide between dark and light. The one you pick is on your other devices too.
-- **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
-- **Put a row right in your sheet and its entry follows.** Change a date, an amount, the words or the account there, and the next import updates the entry you have. It used to come in a second time.
-- **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
-- **Dashboard and Accounts show what net worth is made of.** Money, property and loans, each with its sum and what's behind it.
-- **Gross to Net, for Croatia.** It turns a gross pay into a net one, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.
-- **Car Costs: what your car really costs you.** By the month, the kilometre and the year, with the value it loses counted too. It finds the fuel, bills and loan among your own entries, and What if compares it with selling it, a cheaper car or an electric one.
-- **Free alternatives to a subscription.** Open one in Bills to see what's free instead, what you'd give up and how long the move takes. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
-- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"), and one press leaves out what isn't the loan's. The schedule then shows which months are paid, and when: Show, after each link, takes you there. An expense you left out can still be linked: "This is a loan payment", in its details.
-- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them. File a payee in the import's preview and it offers the same for every payee with that word.
-- **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
-- **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
-- **All four articles are in the app.** Progress ends with them, from What Token Circles is to Your first cushion. Three open as lessons: eight cards, with something to try.
-- **Where It Went: shareable 100-coin spending card (`/where-it-went`).** Build a monthly, yearly or combined spending card where 100 struck metal coins stand on a circular groove floor, spent groups fall in domino order, and what you kept remains standing with verdigris patina. Export a crisp landscape or 4:5 portrait PNG, an 8-second looping GIF or video, or copy a source comment. On phones, edit any group straight from the ring or key and share from a dedicated mobile layout. Sign in or open it with local entries to fill any month or year straight from your own transactions, with a Shares only switch that hides every amount.
-- **In the Jar: shareable savings and investment core sample (`/in-the-jar`).** Stack your savings or investments by year or custom layer inside a glass core cylinder filled with poured struck copper and patinated coins, crinkled paper notes, and engraved brass year rings, set beside a real everyday scale comparison such as loaves of bread, cookies, coffee, or a custom copper medallion with your own item and price. The jar pours itself once when you open it, unless your device asks for less motion or draws it slowly, and Pour again repeats it. Export a landscape or 4:5 portrait PNG, an 8-second pour loop GIF or video, or copy a comment, with a Hide amounts switch that strips every figure and price.
 
 ### Changed
 
@@ -34,8 +20,30 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.
 - **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
 - **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
-- **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
+
+## [6.1.0] — 2026-12-25
+
+### Added
+
+- **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
+- **Dashboard and Accounts show what net worth is made of.** Money, property and loans, each with its sum and what's behind it.
+- **Gross to Net, for Croatia.** It turns a gross pay into a net one, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.
+- **Car Costs: what your car really costs you.** By the month, the kilometre and the year, with the value it loses counted too. It finds the fuel, bills and loan among your own entries, and What if compares it with selling it, a cheaper car or an electric one.
+- **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
+- **Put a row right in your sheet and its entry follows.** Change a date, an amount, the words or the account there, and the next import updates the entry you have. It used to come in a second time.
+- **Free alternatives to a subscription.** Open one in Bills to see what's free instead, what you'd give up and how long the move takes. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
+- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"), and one press leaves out what isn't the loan's. The schedule then shows which months are paid, and when: Show, after each link, takes you there. An expense you left out can still be linked: "This is a loan payment", in its details.
+- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them. File a payee in the import's preview and it offers the same for every payee with that word.
+- **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
+- **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
+- **All four articles are in the app.** Progress ends with them, from What Token Circles is to Your first cushion. Three open as lessons: eight cards, with something to try.
+- **Where It Went: your month or year as 100 coins.** What you spent falls over group by group, and what you kept stays standing. Make one at tokencircles.com/where-it-went and share it as a picture, a GIF or a video, with the amounts hidden if you like.
+- **In the Jar: your savings as layers of coins.** The jar fills year by year, beside something you know, such as cookies or an item of your own. It's at tokencircles.com/in-the-jar, and you share it the same way.
+
+### Changed
+
+- **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **The example households repay their loans.** Every installment is in their entries and linked, so Loans shows what a full history looks like. Refresh example data brings it in.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 - **Shorter forms.** What a field means now sits behind the (i) beside its name, in accounts, categories, loans, bills and import rules.

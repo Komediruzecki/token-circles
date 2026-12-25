@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { resetLanguageForTests, withLanguage } from '../../../../shared/i18n/testing'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../api'
 import { CURRENCY_OPTIONS, normalizeCurrencyCode } from '../currencies'
 
@@ -57,5 +58,41 @@ describe('money in cents', () => {
     expect(formatCurrency(-0.005, 'EUR')).toBe('-€0.01')
     expect(formatCurrency(-2350, 'EUR')).toBe('-€2,350.00')
     expect(formatCurrency(1191, 'USD')).toBe('$1,191.00')
+  })
+})
+
+describe('the currencies to choose from', () => {
+  afterEach(resetLanguageForTests)
+
+  it('read by code and name in English, as the list was written out', () => {
+    expect(CURRENCY_OPTIONS.map((option) => option.name)).toEqual([
+      'USD - US Dollar',
+      'EUR - Euro',
+      'GBP - British Pound',
+      'JPY - Japanese Yen',
+      'CAD - Canadian Dollar',
+      'AUD - Australian Dollar',
+      'CHF - Swiss Franc',
+      'CNY - Chinese Yuan',
+      'INR - Indian Rupee',
+      'BRL - Brazilian Real',
+      'MXN - Mexican Peso',
+      'SGD - Singapore Dollar',
+      'HKD - Hong Kong Dollar',
+      'KRW - South Korean Won',
+      'SEK - Swedish Krona',
+      'NOK - Norwegian Krone',
+      'DKK - Danish Krone',
+      'NZD - New Zealand Dollar',
+      'ZAR - South African Rand',
+      'PLN - Polish Zloty',
+      'CZK - Czech Koruna',
+    ])
+  })
+
+  it('have their Croatian names in Croatian, and marked ones in the test language', () => {
+    const names = () => CURRENCY_OPTIONS.slice(0, 2).map((option) => option.name)
+    expect(withLanguage('hr', names)).toEqual(['USD - američki dolar', 'EUR - euro'])
+    expect(withLanguage('en-XA', names)).toEqual(['USD - ⟦ÛŜ Ďöļļàŕ⟧', 'EUR - ⟦Éûŕö⟧'])
   })
 })

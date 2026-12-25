@@ -219,6 +219,26 @@ none` as a declaration without a value, so in the build every date row kept its 
   state, a new key of `user_state` with no migration (`core/badgeChoice.ts`). What both share, the choice not
   sent yet and the read at start, is `core/choiceOnAccount.ts`, which `themeChoice.ts` now uses too.
 
+### The English of the app moves to messages files, a part at a time
+
+- **What a person reads stays the same, letter for letter.** This is step 3 of
+  [the languages plan](docs/plans/languages.md), which lists the parts that have moved. How to write a
+  text: [docs/languages.md](docs/languages.md).
+- **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
+  The names of currencies are the browser's own (`currencyName`), the same in English.
+- **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
+  (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
+- **A plan's card names the tier below from the list the API sends**, not from a table of its own.
+- **The plans and a message to support name the page's language** (`X-Language`). They are asked for
+  without `apiFetch`, which names it for every other request.
+- **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
+  `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
+  plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
+  kinds of text it went past: what a handler without braces says, one word beside a value, and a word in
+  lower case in an element.
+
+## [6.1.0] — 2026-12-25
+
 ### Sign out stands in Account's first card (6.1.0)
 
 - **Where.** A small button at the top right of "Email and sign-in", in the look of that card's other
@@ -228,6 +248,11 @@ none` as a declaration without a value, so in the build every date row kept its 
   too long for its place breaks.
 - What the press does is unchanged (`core/signOutRequest.ts`): it asks when entries still wait on the
   device. Test: `settings-sections.spec.ts`, at 320 px, with longer words too.
+
+### The page for a new password carries the app's name (6.1.0)
+
+- `ResetPassword.tsx` draws the sign-in screen's brand row (`LogoMark` and the name) in place of the old
+  name.
 
 ### The app can be written in more than one language
 

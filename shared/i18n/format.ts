@@ -99,6 +99,20 @@ export function currencySymbol(currency: string): string {
 export const shortSymbol = (currency: string): string =>
   currencySymbol(currency).replace(/[\s.]/g, '');
 
+const currencyNames = new Map<Language, Intl.DisplayNames>();
+
+/** A currency by its name: "US Dollar" in English, "američki dolar" in Croatian. */
+export function currencyName(currency: string): string {
+  const now = intlTag(language());
+  let names = currencyNames.get(now);
+  if (names === undefined) {
+    names = new Intl.DisplayNames(now, { type: 'currency' });
+    currencyNames.set(now, names);
+  }
+  const name = names.of(currency) ?? currency;
+  return testWriterNow()?.mark(name) ?? name;
+}
+
 /** "a, b and c" in English, "a, b i c" in Croatian. */
 export function formatList(items: readonly string[]): string {
   const format = new Intl.ListFormat(LISTS[intlTag(language())], {

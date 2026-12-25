@@ -1,7 +1,9 @@
 import { Show } from 'solid-js'
 import { countProfileMadeAsDecided } from '../core/onboardingStore'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { createProfileCreateForm } from '../features/profileForm'
+import { PROFILES } from '../features/profiles.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import { Field, FormNotice, SubmitButton } from './form'
 import styles from './ProfileModal.module.css'
@@ -60,19 +62,19 @@ export default function ProfileModal(props: ProfileModalProps) {
         aria-labelledby="profile-modal-title"
       >
         <h3 class={styles.title} id="profile-modal-title">
-          Create Profile
+          {PROFILES.title}
         </h3>
         <form {...form.attrs}>
           <FormNotice form={form} />
           <Show when={isPlanCapError()}>
             <button class={styles.upgradeBtn} onClick={goToBilling} type="button">
-              Upgrade
+              {PROFILES.upgrade}
             </button>
           </Show>
           <Field
             form={form}
             name="name"
-            label="Profile Name"
+            label={PROFILES.name}
             class={styles.field}
             labelClass={styles.label}
           >
@@ -82,7 +84,7 @@ export default function ProfileModal(props: ProfileModalProps) {
                 type="text"
                 class={styles.input}
                 data-test-id="profile-name-input"
-                placeholder="Holiday house, Side business..."
+                placeholder={PROFILES.nameExample}
                 value={form.values.name}
                 onInput={(e) => form.set('name', e.currentTarget.value)}
                 required
@@ -97,15 +99,15 @@ export default function ProfileModal(props: ProfileModalProps) {
                 props.onClose()
               }}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
             <SubmitButton
               class={styles.btnSubmit}
               data-test-id="profile-create-submit"
               busy={form.submitting()}
-              busyLabel="Creating…"
+              savingLabel={PROFILES.creating}
             >
-              Create
+              {PROFILES.create}
             </SubmitButton>
           </div>
         </form>

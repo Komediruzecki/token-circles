@@ -1,15 +1,19 @@
 import { createSignal, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
+import { language } from '../../../shared/i18n/languages'
 import { supportProblems } from '../../../shared/signInSchema'
 import { apiErrorFrom, networkError } from '../core/apiError'
 import { withinTime } from '../core/loadFailure'
+import { slots, withSlots } from '../core/richText'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import styles from './SignInSteps.module.css'
+import { SUPPORT } from './support.messages'
 import type { JSX } from 'solid-js'
 
 // Hits the worker directly (not apiFetch) so it works in any storage mode and while signed out.
@@ -37,9 +41,6 @@ function LifebuoyIcon() {
     </svg>
   )
 }
-
-/** The notice for a send that failed in a way the Worker did not put into words. */
-const MESSAGE_NOT_SENT = "Your message didn't send. Try again in a moment."
 
 /**
  * "Contact support" button + modal. Posts to the worker's /api/support/contact, which relays the
@@ -88,7 +89,7 @@ export default function SupportContact(props: {
           response = await withinTime(
             fetch(`${API}/api/support/contact`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'X-Language': language() },
               body: JSON.stringify({
                 email: values.email.trim(),
                 message: values.message.trim(),
@@ -110,7 +111,7 @@ export default function SupportContact(props: {
       setTicketId(ticket)
       setStatus('sent')
     },
-    failure: MESSAGE_NOT_SENT,
+    failure: () => SUPPORT.notSent,
   })
 
   const start = () => {
@@ -146,7 +147,7 @@ export default function SupportContact(props: {
         onClick={start}
       >
         <LifebuoyIcon />
-        {props.label ?? 'Contact support'}
+        {props.label ?? SUPPORT.title}
       </button>
 
       <Show when={open()}>
@@ -198,7 +199,7 @@ export default function SupportContact(props: {
                 id="support-contact-heading"
                 style={{ margin: '0 0 4px', 'font-size': '18px', color: 'var(--text)' }}
               >
-                Contact support
+                {SUPPORT.title}
               </h3>
               <Show
                 when={status() !== 'sent'}
@@ -211,11 +212,13 @@ export default function SupportContact(props: {
                         margin: '8px 0 16px',
                       }}
                     >
-                      Thanks. Your message is on its way, and we'll reply to your email.
+                      {SUPPORT.thanks}
                     </p>
                     <Show when={ticketId()}>
                       <p style={{ 'font-size': '13px', margin: '0 0 16px', color: 'var(--text)' }}>
-                        Your reference number: <strong>{ticketId()}</strong>
+                        {withSlots(SUPPORT.reference(slots('ticket')), {
+                          ticket: () => <strong>{ticketId()}</strong>,
+                        })}
                       </p>
                     </Show>
                     <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
@@ -230,7 +233,7 @@ export default function SupportContact(props: {
                           'font-size': '14px',
                         }}
                       >
-                        Done
+                        {SUPPORT.done}
                       </button>
                     </div>
                   </>
@@ -243,15 +246,14 @@ export default function SupportContact(props: {
                     margin: '0 0 14px',
                   }}
                 >
-                  {props.intro ??
-                    "Trouble signing in or didn't receive an email? Send us a message and we'll get back to you."}
+                  {props.intro ?? SUPPORT.intro}
                 </p>
                 <FormNotice form={form} testId="support-error" />
                 <form {...form.attrs}>
                   <Field
                     form={form}
                     name="email"
-                    label="Your email address"
+                    label={SUPPORT.yourEmail}
                     class={styles.field}
                     labelClass={styles.label}
                   >
@@ -269,14 +271,14 @@ export default function SupportContact(props: {
                   <Field
                     form={form}
                     name="message"
-                    label="Message"
+                    label={SUPPORT.message}
                     class={styles.field}
                     labelClass={styles.label}
                   >
                     {(control) => (
                       <textarea
                         {...control}
-                        placeholder="How can we help?"
+                        placeholder={SUPPORT.howCanWeHelp}
                         value={form.values.message}
                         onInput={(e) => form.set('message', e.currentTarget.value)}
                         rows={5}
@@ -307,13 +309,13 @@ export default function SupportContact(props: {
                         'font-size': '14px',
                       }}
                     >
-                      Cancel
+                      {WORDS.cancel}
                     </button>
                     <SubmitButton
                       busy={form.submitting()}
                       blocked={captcha.asking()}
                       aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-                      busyLabel={captcha.busyLabel('Sending…')}
+                      busyLabel={captcha.busyLabel(SUPPORT.sending)}
                       class="tc-primary"
                       style={{
                         padding: '9px 16px',
@@ -322,7 +324,7 @@ export default function SupportContact(props: {
                         'font-size': '14px',
                       }}
                     >
-                      Send message
+                      {SUPPORT.send}
                     </SubmitButton>
                   </div>
                 </form>

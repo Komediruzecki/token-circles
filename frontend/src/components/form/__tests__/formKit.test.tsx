@@ -13,7 +13,7 @@ import { createSignal, Index, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../core/apiError'
-import { createForm, Field, FormNotice, NOT_SENT, SAVING, SubmitButton } from '..'
+import { createForm, Field, FormNotice, NOT_SENT, SubmitButton } from '..'
 import type { FieldErrors } from '../../../../../shared/refusal'
 import type { Form } from '..'
 
@@ -250,7 +250,7 @@ describe('while the form sends', () => {
     submitButton().click()
     await tick()
 
-    expect(submitButton().textContent).toBe(SAVING)
+    expect(submitButton().textContent).toBe('Saving…')
     expect(submitButton().getAttribute('aria-disabled')).toBe('true')
     expect(submitButton().disabled).toBe(false)
     expect(document.activeElement).toBe(submitButton())
@@ -319,7 +319,7 @@ describe('while the form sends', () => {
     type(labelled('Name'), 'Coffee')
     type(labelled('Amount'), '3')
     await submit()
-    expect(submitButton().textContent).toBe(SAVING)
+    expect(submitButton().textContent).toBe('Saving…')
 
     fail(NOT_SENT)
     await tick()
@@ -600,6 +600,19 @@ describe('a refusal from the server', () => {
 
     expect(notice().textContent).toBe("Couldn't save it. Try again.")
     expect(logged).toHaveBeenCalled()
+  })
+
+  it('reads the failure sentence when it says it, in the language of then', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let words = "Couldn't save it. Try again."
+    const form = createForm<Values>({
+      initial: INITIAL,
+      send: () => Promise.reject(new TypeError('Load failed')),
+      failure: () => words,
+    })
+    words = 'Spremanje nije uspjelo.'
+    await form.submit()
+    expect(form.notice()).toBe('Spremanje nije uspjelo.')
   })
 
   it('clears the notice when the form is sent again', async () => {

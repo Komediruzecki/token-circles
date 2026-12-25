@@ -7,13 +7,16 @@ import DangerZone from '../../components/DangerZone'
 import Toggle from '../../components/Toggle'
 import { SwitchToOwnProfile } from '../../components/TotalsOnlyPage'
 import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { PAGES } from '../../core/pages.messages'
 import { activeIsTotalsOnly, isOwn } from '../../core/profileAccess'
 import { isViewVisible } from '../../core/settingsStore'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { saveChartExportSettings } from '../../utils/chartExportSettings'
 import styles from '../SettingsPage.module.css'
-import { KEPT_INFO, KeptHere } from './KeptHere'
+import { DATA } from './data.messages'
+import { KeptHere } from './KeptHere'
 import { Reports } from './Reports'
+import { SETTINGS } from './settings.messages'
 import {
   CardHead,
   IconApi,
@@ -24,7 +27,7 @@ import {
   SubviewRow,
 } from './settingsUi'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
-import type { SettingsState } from './settingsState'
+import type { ExportKind, SettingsState } from './settingsState'
 
 export function DataSection(props: { state: SettingsState }) {
   const {
@@ -53,14 +56,27 @@ export function DataSection(props: { state: SettingsState }) {
     openView,
   } = props.state
   let restoreBackupInput: HTMLInputElement | undefined
+  const exportable = (): { type: ExportKind; label: string }[] => [
+    { type: 'transactions', label: PAGES.transactions },
+    { type: 'categories', label: PAGES.categories },
+    { type: 'budgets', label: PAGES.budgets },
+    { type: 'accounts', label: PAGES.accounts },
+    { type: 'loans', label: PAGES.loans },
+    { type: 'recurring', label: DATA.recurring },
+  ]
   return (
     <>
       <div class={styles.card} data-test-id="settings-backup">
         <CardHead
           icon={<IconDownload />}
-          title="Backup"
+          title={DATA.backup}
           info={{
-            text: `A backup holds every profile. Restoring one replaces every profile in the current storage location.${getStorageMode() === 'serverless' ? ` ${KEPT_INFO}` : ''}`,
+            // In local-first it says how long the browser keeps the data too: one "i" per card
+            // keeps KeptHere's rows on one line at 320 px.
+            text:
+              getStorageMode() === 'serverless'
+                ? `${DATA.backupInfo} ${DATA.keptInfo}`
+                : DATA.backupInfo,
             testId: 'settings-backup-info',
           }}
         />
@@ -70,7 +86,7 @@ export function DataSection(props: { state: SettingsState }) {
         </Show>
         <div class={styles.actionsRow}>
           <button class={styles.btnSecondary} onclick={handleExport}>
-            Export full backup (JSON)
+            {DATA.exportBackup}
           </button>
           <input
             ref={restoreBackupInput}
@@ -88,7 +104,7 @@ export function DataSection(props: { state: SettingsState }) {
             onclick={() => restoreBackupInput?.click()}
             disabled={restoringBackup()}
           >
-            {restoringBackup() ? 'Restoring...' : 'Restore backup'}
+            {restoringBackup() ? DATA.restoring : DATA.restoreBackup}
           </button>
         </div>
       </div>
@@ -96,9 +112,9 @@ export function DataSection(props: { state: SettingsState }) {
       <div class={styles.card} data-test-id="settings-export">
         <CardHead
           icon={<IconFileText />}
-          title="Export"
+          title={DATA.export}
           info={{
-            text: 'Each export holds the profiles shown together (Household).',
+            text: DATA.exportInfo,
             testId: 'settings-household-export-info',
           }}
         />
@@ -117,7 +133,7 @@ export function DataSection(props: { state: SettingsState }) {
         >
           <div class={styles.actionsRow} style="margin-bottom: 12px;">
             <label class={styles.rowLabel} for="settings-export-format">
-              Format
+              {DATA.format}
             </label>
             <select
               id="settings-export-format"
@@ -130,30 +146,23 @@ export function DataSection(props: { state: SettingsState }) {
               <option value="json">JSON</option>
             </select>
             <Show when={exportFormat() === 'json'}>
-              <span class={styles.rowLabel}>Format JSON</span>
+              <span class={styles.rowLabel}>{DATA.prettyJson}</span>
               <Toggle
                 checked={prettyPrintJson}
                 onChange={setPrettyPrintJson}
-                aria-label="Format JSON"
+                aria-label={DATA.prettyJson}
               />
             </Show>
           </div>
           <div class={styles.actionsRow}>
-            {[
-              { type: 'transactions', label: 'Transactions' },
-              { type: 'categories', label: 'Categories' },
-              { type: 'budgets', label: 'Budgets' },
-              { type: 'accounts', label: 'Accounts' },
-              { type: 'loans', label: 'Loans' },
-              { type: 'recurring', label: 'Recurring' },
-            ].map(({ type, label }) => (
+            {exportable().map(({ type, label }) => (
               <button
                 class={styles.btnSecondary}
                 onclick={() => handleCsvExport(type)}
                 disabled={csvExporting() === type}
               >
                 {csvExporting() === type
-                  ? 'Exporting...'
+                  ? DATA.exporting
                   : `${label} (${exportFormat().toUpperCase()})`}
               </button>
             ))}
@@ -162,20 +171,20 @@ export function DataSection(props: { state: SettingsState }) {
       </div>
 
       <div class={styles.card}>
-        <CardHead icon={<IconFileText />} title="PDF reports" />
+        <CardHead icon={<IconFileText />} title={DATA.pdfReports} />
         <Reports />
       </div>
       <div class={styles.card}>
         <CardHead
           icon={<IconImage />}
-          title="Chart export"
+          title={DATA.chartExport}
           info={{
-            text: 'The background of charts exported as PNG. Transparent works best on light backgrounds; White or Dark look the same wherever the image goes.',
+            text: DATA.chartExportInfo,
             testId: 'settings-chart-export-info',
           }}
         />
         <div class={styles.formGroup}>
-          <label class={styles.formLabel}>Background</label>
+          <label class={styles.formLabel}>{DATA.background}</label>
           <select
             class={styles.formControl}
             value={chartExportSettings().background}
@@ -189,15 +198,15 @@ export function DataSection(props: { state: SettingsState }) {
             }}
             style="max-width: 340px;"
           >
-            <option value="transparent">Transparent</option>
-            <option value="white">White</option>
-            <option value="dark">Dark</option>
-            <option value="theme">Match Theme</option>
+            <option value="transparent">{DATA.transparent}</option>
+            <option value="white">{DATA.white}</option>
+            <option value="dark">{DATA.dark}</option>
+            <option value="theme">{DATA.matchTheme}</option>
           </select>
         </div>
       </div>
       <div class={styles.card} data-tour="settings-storage">
-        <CardHead icon={<IconDatabase />} title="Storage" />
+        <CardHead icon={<IconDatabase />} title={DATA.storage} />
         <select
           class={styles.formControl}
           value={storageMode()}
@@ -205,24 +214,23 @@ export function DataSection(props: { state: SettingsState }) {
           disabled={migrating()}
           style="max-width: 340px;"
         >
-          <option value="self-hosted">Server (Cloud Database)</option>
-          <option value="serverless">Local (Browser Storage)</option>
+          <option value="self-hosted">{DATA.onServer}</option>
+          <option value="serverless">{DATA.inBrowser}</option>
         </select>
         {showStorageWarning() && storageMode() === 'serverless' && (
           <div class={styles.warningBox}>
-            <strong>Switch to Local Mode</strong>
+            <strong>{DATA.toLocal}</strong>
             <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will stay in this browser. Your other devices won't see it unless you export
-              it here and import it there.
+              {DATA.toLocalInfo}
             </p>
             <div class={styles.row}>
               <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
-                Migrate all profiles from cloud storage to this browser
+                {DATA.takeToBrowser}
               </span>
               <Toggle
                 checked={migrateDataEnabled}
                 onChange={(v) => setMigrateDataEnabled(v)}
-                aria-label="Migrate existing data to browser storage"
+                aria-label={DATA.takeToBrowserLabel}
               />
             </div>
             <button
@@ -232,27 +240,27 @@ export function DataSection(props: { state: SettingsState }) {
               style="margin-top: 12px;"
             >
               {migrating()
-                ? 'Migrating...'
+                ? DATA.migrating
                 : migrateDataEnabled()
-                  ? 'Migrate & Switch'
-                  : 'Switch to Local Mode'}
+                  ? DATA.migrateAndSwitch
+                  : DATA.toLocal}
             </button>
           </div>
         )}
         {showStorageWarning() && storageMode() === 'self-hosted' && (
           <div class={styles.warningBox}>
-            <strong>Switch to Server Mode</strong>
+            <strong>{DATA.toServer}</strong>
             <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will be kept in your account, the same on every device you sign in on.
+              {DATA.toServerInfo}
             </p>
             <div class={styles.row}>
               <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
-                Migrate all browser profiles to your cloud account
+                {DATA.takeToAccount}
               </span>
               <Toggle
                 checked={migrateDataEnabled}
                 onChange={(v) => setMigrateDataEnabled(v)}
-                aria-label="Migrate existing browser data to cloud storage"
+                aria-label={DATA.takeToAccountLabel}
               />
             </div>
             <button
@@ -262,28 +270,28 @@ export function DataSection(props: { state: SettingsState }) {
               style="margin-top: 12px;"
             >
               {migrating()
-                ? 'Migrating...'
+                ? DATA.migrating
                 : migrateDataEnabled()
-                  ? 'Migrate & Switch'
-                  : 'Switch to Server Mode'}
+                  ? DATA.migrateAndSwitch
+                  : DATA.toServer}
             </button>
           </div>
         )}
         {!showStorageWarning() && storageMode() === 'serverless' && (
           <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
-            Local mode: your data stays in this browser and works offline.
+            {DATA.localNow}
           </p>
         )}
         {!showStorageWarning() && storageMode() === 'self-hosted' && (
           <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
-            Your data is kept in your account, the same on every device you sign in on.
+            {DATA.serverNow}
           </p>
         )}
       </div>
       <Show when={isViewVisible('api', getStorageMode())}>
         <SubviewRow
           icon={<IconApi />}
-          title="API access"
+          title={SETTINGS.apiAccess}
           state={apiTokenCountWords()}
           testId="settings-row-api"
           onOpen={() => {

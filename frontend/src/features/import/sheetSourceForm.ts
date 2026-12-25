@@ -14,7 +14,7 @@ import { rememberedImport } from '../../../../shared/importChoices'
 import { checkImportSourceCreate } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
-import { savedButNotShown } from '../../core/afterLostAnswer'
+import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { ApiError } from '../../core/apiError'
 import { autoDetectMapping, mappingToHeaderNames } from '../../core/importMapping'
 import { createImportSource } from '../../core/importSources'
@@ -98,7 +98,7 @@ export function createSheetSourceForm(options: {
           )
           // Saved with its answer lost and not found again (core/importSources.ts): said, not shown.
           if (created === null) {
-            addToast(flow.headed(savedButNotShown('The sheet')), 'warning')
+            addToast(flow.headed(SAVED_NOT_SHOWN.sheet), 'warning')
             return null
           }
           const syncIt = flow.leftBehind() === null ? ' Sync it from here whenever you like.' : ''

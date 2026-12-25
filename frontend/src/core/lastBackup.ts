@@ -13,6 +13,7 @@
 import { createSignal } from 'solid-js'
 import { dayOfMoment, parseMoment } from '../../../shared/dateFormat'
 import { dayText } from '../utils/dayText'
+import { BACKUP } from './backup.messages'
 
 export const LAST_BACKUP_KEY = 'finance_last_backup'
 
@@ -62,5 +63,5 @@ export function forgetLastBackup(): void {
 /** "22 Dec", "31 Dec 2025" on the person's calendar, or "None yet". */
 export function lastBackupText(at: string | null): string {
   const day = at === null ? '' : dayOfMoment(at)
-  return day === '' ? 'None yet' : dayText(day)
+  return day === '' ? BACKUP.none : dayText(day)
 }

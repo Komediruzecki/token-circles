@@ -248,7 +248,7 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
               class={shell.btnPrimary}
               data-test-id="holding-drawer-save"
               busy={form.submitting()}
-              busyLabel="Saving..."
+              savingLabel="Saving..."
             >
               Save position
             </SubmitButton>

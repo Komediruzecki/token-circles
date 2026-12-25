@@ -1750,7 +1750,7 @@ export default function AccountsRedesign() {
                 <SubmitButton
                   class={shell.btnPrimary}
                   busy={accountForm.submitting()}
-                  busyLabel={modalMode() === 'edit' ? 'Saving...' : 'Adding...'}
+                  savingLabel={modalMode() === 'edit' ? 'Saving...' : 'Adding...'}
                 >
                   {modalMode() === 'edit' ? 'Save Changes' : 'Add Account'}
                 </SubmitButton>

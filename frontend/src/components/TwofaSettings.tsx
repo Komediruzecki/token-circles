@@ -5,12 +5,15 @@ import { toast } from '../core/api'
 import { apiErrorFrom, isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import { slots, withSlots } from '../core/richText'
+import { WORDS } from '../core/words.messages'
 import { saveFile } from '../utils/saveFile'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import InfoTip from './InfoTip'
 import layoutStyles from './Layout.module.css'
 import { SIGN_IN_FAILED } from './signInForm'
+import { TWOFA } from './twofa.messages'
 import styles from './TwofaSettings.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
 
@@ -25,10 +28,6 @@ import type { FieldErrors } from '../../../shared/refusal'
  * Worker says (no setup in progress, a limit reached) is the form's notice.
  */
 type Status = { enabled: boolean; recoveryCodesLeft: number }
-
-/** 2FA turned on, with its answer, and so its recovery codes, lost on the way. */
-const RECOVERY_CODES_LOST =
-  "Two-factor sign-in is on, but Token Circles didn't send your recovery codes back. Turn it off and on again to get a new set."
 
 async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
   const res = await apiFetch(url, {
@@ -90,7 +89,7 @@ export default function TwofaSettings() {
     saved: (codes) => {
       void loadStatus()
       if (codes === null) {
-        toast(RECOVERY_CODES_LOST, 'warning')
+        toast(TWOFA.codesLost, 'warning')
         setView('idle')
         return
       }
@@ -115,13 +114,13 @@ export default function TwofaSettings() {
     try {
       const { ok, data } = await postJson('/api/auth/2fa/setup')
       if (!ok) {
-        toast(errorOf(data, 'Could not start 2FA setup'), 'error')
+        toast(errorOf(data, TWOFA.notStarted), 'error')
         return
       }
       const d = data as { secret?: unknown; otpauthUri?: unknown }
       // An answer that broke on the way has no secret to scan: set up again (nothing is on yet).
       if (typeof d.secret !== 'string' || typeof d.otpauthUri !== 'string') {
-        toast("Couldn't start 2FA setup. Try again.", 'error')
+        toast(TWOFA.notStartedTryAgain, 'error')
         return
       }
       setSecret(d.secret)
@@ -129,29 +128,30 @@ export default function TwofaSettings() {
       enrollForm.reset()
       setView('enroll')
     } catch (error) {
-      if (!isCancelled(error)) toast('Network problem. Try again.', 'error')
+      if (!isCancelled(error)) toast(TWOFA.networkProblem, 'error')
     } finally {
       setBusy(false)
     }
   }
 
   const disable = async () => {
-    const sure = await showConfirm(
-      'Signing in will no longer ask for a code, and your recovery codes stop working.',
-      { title: 'Turn off two-factor authentication?', confirmText: 'Turn off', danger: true }
-    )
+    const sure = await showConfirm(TWOFA.turnOffMeans, {
+      title: TWOFA.turnOffSure,
+      confirmText: TWOFA.turnOff,
+      danger: true,
+    })
     if (!sure) return
     setBusy(true)
     try {
       const { ok, data } = await postJson('/api/auth/2fa/disable')
       if (!ok) {
-        toast(errorOf(data, "Couldn't turn two-factor authentication off. Try again."), 'error')
+        toast(errorOf(data, TWOFA.notTurnedOff), 'error')
         return
       }
-      toast('Two-factor authentication disabled', 'success')
+      toast(TWOFA.turnedOff, 'success')
       void loadStatus()
     } catch (error) {
-      if (!isCancelled(error)) toast('Network problem. Try again.', 'error')
+      if (!isCancelled(error)) toast(TWOFA.networkProblem, 'error')
     } finally {
       setBusy(false)
     }
@@ -160,21 +160,18 @@ export default function TwofaSettings() {
   const copyCodes = async () => {
     try {
       await window.navigator.clipboard.writeText(recoveryCodes().join('\n'))
-      toast('Recovery codes copied', 'success')
+      toast(TWOFA.codesCopied, 'success')
     } catch {
-      toast("Couldn't copy them. Select and copy them by hand.", 'error')
+      toast(TWOFA.codesNotCopied, 'error')
     }
   }
 
   // A file the user can drop somewhere safe — clipboard alone is unavailable in non-secure
   // contexts and pastes get lost; these codes are unrecoverable once this view unmounts.
   const downloadCodes = () => {
-    const blob = new Blob(
-      [
-        `Token Circles recovery codes\nEach code signs you in once.\n\n${recoveryCodes().join('\n')}\n`,
-      ],
-      { type: 'text/plain' }
-    )
+    const blob = new Blob([`${TWOFA.codesFile}\n\n${recoveryCodes().join('\n')}\n`], {
+      type: 'text/plain',
+    })
     saveFile(blob, 'token-circles-recovery-codes.txt')
   }
 
@@ -191,12 +188,8 @@ export default function TwofaSettings() {
           'font-size': '14px',
         }}
       >
-        Two-factor authentication
-        <InfoTip
-          text="Sign-in asks for a 6-digit code from an authenticator app (Aegis, Google Authenticator, 1Password) on top of your password."
-          label="About Two-factor authentication"
-          testId="twofa-info"
-        />
+        {TWOFA.title}
+        <InfoTip text={TWOFA.info} label={TWOFA.about} testId="twofa-info" />
         <Show when={status()?.enabled}>
           <span
             data-test-id="twofa-enabled-badge"
@@ -210,7 +203,7 @@ export default function TwofaSettings() {
               background: 'color-mix(in oklab, var(--success, #22c55e) 12%, transparent)',
             }}
           >
-            Enabled
+            {TWOFA.on}
           </span>
         </Show>
       </div>
@@ -223,15 +216,14 @@ export default function TwofaSettings() {
           disabled={busy()}
           onClick={() => void beginEnroll()}
         >
-          Enable two-factor authentication
+          {TWOFA.enable}
         </button>
       </Show>
 
       {/* ── Enabled, idle: status + disable ── */}
       <Show when={view() === 'idle' && status()?.enabled}>
         <p style={{ margin: '6px 0 10px', 'font-size': '13px', color: 'var(--text-secondary)' }}>
-          Signing in asks for an authenticator code. {status()!.recoveryCodesLeft} recovery
-          {status()!.recoveryCodesLeft === 1 ? ' code remains' : ' codes remain'}.
+          {TWOFA.codesLeft(status()!.recoveryCodesLeft)}
         </p>
         <Show when={status()!.recoveryCodesLeft <= 3}>
           {/* The codes are the only way in after a lost authenticator; at zero the account is
@@ -247,9 +239,7 @@ export default function TwofaSettings() {
               'font-size': '13px',
             }}
           >
-            {status()!.recoveryCodesLeft === 0
-              ? 'No recovery codes left. If you lose the authenticator now, this account cannot be recovered. Turn two-factor off and on again to get a fresh set while you still can.'
-              : 'Recovery codes are running low. Disable and re-enable two-factor to get a fresh set before they run out.'}
+            {status()!.recoveryCodesLeft === 0 ? TWOFA.noCodesLeft : TWOFA.codesLow}
           </p>
         </Show>
         <button
@@ -258,14 +248,14 @@ export default function TwofaSettings() {
           disabled={busy()}
           onClick={() => void disable()}
         >
-          Disable…
+          {TWOFA.disable}
         </button>
       </Show>
 
       {/* ── Enroll: secret + confirm ── */}
       <Show when={view() === 'enroll'}>
         <div style={{ margin: '8px 0 0', 'font-size': '13px', color: 'var(--text-secondary)' }}>
-          <p style={{ margin: '0 0 8px' }}>1. Scan this with your authenticator app:</p>
+          <p style={{ margin: '0 0 8px' }}>{TWOFA.scan}</p>
           {/* Rendered locally by uqr — the shared secret must never leave the page, so no
               external QR image service is an option here. White backing keeps it scannable
               in dark mode. */}
@@ -281,15 +271,17 @@ export default function TwofaSettings() {
             innerHTML={renderSVG(otpauth(), { border: 0, pixelSize: 4 })}
           />
           <p style={{ margin: '10px 0 8px' }}>
-            On this device,{' '}
-            <a
-              data-test-id="twofa-otpauth"
-              href={otpauth()}
-              style={{ color: 'var(--primary-text)', 'font-weight': 600 }}
-            >
-              open it directly
-            </a>
-            , or enter this key manually:
+            {withSlots(TWOFA.orEnterKey(slots('link')), {
+              link: () => (
+                <a
+                  data-test-id="twofa-otpauth"
+                  href={otpauth()}
+                  style={{ color: 'var(--primary-text)', 'font-weight': 600 }}
+                >
+                  {TWOFA.openDirectly}
+                </a>
+              ),
+            })}
           </p>
           <code
             data-test-id="twofa-secret"
@@ -312,7 +304,7 @@ export default function TwofaSettings() {
             <Field
               form={enrollForm}
               name="code"
-              label="2. Enter the 6-digit code the app shows:"
+              label={TWOFA.enterCode}
               labelClass={styles.stepLabel}
             >
               {(control) => (
@@ -337,17 +329,17 @@ export default function TwofaSettings() {
                   <SubmitButton
                     data-test-id="twofa-enroll-confirm"
                     busy={enrollForm.submitting()}
-                    busyLabel="Turning on…"
+                    busyLabel={TWOFA.turningOn}
                     class={`${layoutStyles.btn} ${layoutStyles.btnPrimary}`}
                   >
-                    Turn on
+                    {TWOFA.turnOn}
                   </SubmitButton>
                   <button
                     type="button"
                     class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
                     onClick={resetFlow}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                 </div>
               )}
@@ -360,9 +352,11 @@ export default function TwofaSettings() {
       <Show when={view() === 'codes'}>
         <div style={{ margin: '8px 0 0', 'font-size': '13px' }}>
           <p style={{ margin: '0 0 8px', color: 'var(--text-secondary)' }}>
-            Two-factor authentication is on. Save these recovery codes somewhere safe. Each signs
-            you in once if you lose the authenticator, and{' '}
-            <strong style={{ color: 'var(--text)' }}>they will not be shown again</strong>.
+            {withSlots(TWOFA.saveCodes(slots('warning')), {
+              warning: () => (
+                <strong style={{ color: 'var(--text)' }}>{TWOFA.notShownAgain}</strong>
+              ),
+            })}
           </p>
           <div
             data-test-id="twofa-recovery-codes"
@@ -386,21 +380,21 @@ export default function TwofaSettings() {
               class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
               onClick={() => void copyCodes()}
             >
-              Copy codes
+              {TWOFA.copyCodes}
             </button>
             <button
               data-test-id="twofa-download-codes"
               class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
               onClick={downloadCodes}
             >
-              Download codes
+              {TWOFA.downloadCodes}
             </button>
             <button
               data-test-id="twofa-codes-done"
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary}`}
               onClick={resetFlow}
             >
-              I saved them
+              {TWOFA.savedThem}
             </button>
           </div>
         </div>

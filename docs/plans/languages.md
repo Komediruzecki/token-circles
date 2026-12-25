@@ -24,13 +24,16 @@ No other language is offered yet.
 yes, its fine!" What it means for a text is under [Croatian](#croatian). And the base is built now,
 before the native shell, so that its texts start in the right place.
 
+Decided on 24 December 2026, too: the Croatian of the pages that share a word. Accounts and bills are both
+_računi_, and that is what they are called. Bills stands as _Računi i pretplate_ wherever Accounts is beside
+it. [The words](#words-to-settle-first) have the rest.
+
 Still open:
 
 | #   | Question                                                            | Proposal                                                                                                       |
 | --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 2   | Once Croatian is ready, does a Croatian phone open in it by itself? | Yes: "Same as this device" is the setting everybody starts with, and English is one press away.                |
 | 3   | When does the Croatian come, beside the native app?                 | At the pace of normal work, and paused from the native app's feature freeze until the stores have approved it. |
-| 4   | What are Bills and Accounts called? Both are _računi_ in Croatian.  | Accounts: _Računi_. Bills: _Redovna plaćanja_. The other words to settle are [below](#words-to-settle-first).  |
 | 5   | Are the legal pages and the about site's lessons translated too?    | After the app, as a step of their own. The legal pages need a lawyer's read.                                   |
 
 ## How much text there is
@@ -75,8 +78,15 @@ Ready:
 
 In the way:
 
-1. **The texts themselves.** Moved so far: Settings, Appearance, and what the settings check says. The
-   numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
+1. **The texts themselves.** `movedTexts.test.ts` lists the files that have moved. So far: Settings with
+   its account cards (two-step sign-in, passkeys, devices, plans, API tokens, support, deleting the
+   account), a backup and its restore, the form kit and the question before something happens. Not yet in
+   Settings: the household's members, Danger Zone, the log, About this space, the install button, why a
+   part did not load, and the note for who sees totals only.
+   The cards that have moved still take some words from files that have not: what is wrong with a field
+   (`shared/signInSchema.ts`, `profileSchema.ts`), why a request failed (`core/apiError.ts`) and why a
+   sign-in did (`signInForm.ts`, `emailVerification.ts`, `shared/reauth.ts`).
+   The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
 3. **The browser draws some words itself:** the 27 date and month fields, the 6 file fields and the
@@ -86,6 +96,20 @@ In the way:
    `shared/` that repeat a query's order (`autoCategorize.ts`, `billSchedule.ts`, `householdOrder.ts`,
    `transactionPage.ts`), and two that only decide between equals (`cashFlow.ts`, and the alerts in
    `householdOrder.ts`).
+6. **Code that decides by an English text** does something else once the text is in another language. Each
+   of these gets a code, an id or a field of its own when its part moves:
+   - `ProfileModal.tsx` offers the bigger plan when the API's refusal says "Upgrade for more".
+   - `pageAdds.ts` reads what a page adds from its label ("Add bill"), and `NextStepCard.tsx` cuts "After
+     this: " off a sentence. `growthShape.ts` shortens one by its last words ("a month", "reached").
+   - `DashboardRedesign.tsx` and `AnalyticsRedesign.tsx` know a card by its title ("Net Worth") and a
+     filter by its label ("Tag:").
+   - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
+     `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
+   - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
+   - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
+     "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
+   - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
+     name stays in the language it was added in.
 
 ## How it works
 
@@ -161,19 +185,24 @@ Product names, the MCP server and the account API, logs, the self-hosting guides
 
 ### Words to settle first
 
-Proposals, for a native speaker to correct before any screen is translated:
+The first five are settled. The others are proposals, for a native speaker to correct before any screen is
+translated.
 
-| English        | Croatian            |                                        |
-| -------------- | ------------------- | -------------------------------------- |
-| Accounts       | Računi              |                                        |
-| Bills          | Redovna plaćanja    | _Računi_ is taken                      |
-| Entry          | Stavka              |                                        |
-| Budget         | Budžet              | _Proračun_ sounds official             |
-| Loan           | Kredit; Posudba     | from a bank; between people            |
-| Emergency fund | Financijska rezerva | _Pričuva_ is also what flat owners pay |
-| Net worth      | Neto imovina        |                                        |
-| Circle         | Krug                |                                        |
-| Payee          | Primatelj           | wrong for money coming in              |
+| English                     | Croatian                             |                                                                      |
+| --------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| Accounts                    | Računi                               |                                                                      |
+| Bills & Subscriptions       | Računi i pretplate                   | the page, and Bills in the menu and in Search: always the whole name |
+| Bills, the tab in that page | Računi                               | beside _Pretplate_ it can only mean bills                            |
+| Subscriptions               | Pretplate                            |                                                                      |
+| Utilities                   | Režije                               | the starter category, in a space made in Croatian                    |
+| Add account; Add bill       | Dodaj račun; Dodaj račun za plaćanje | they stand in one + menu                                             |
+| Entry                       | Stavka                               |                                                                      |
+| Budget                      | Budžet                               | _Proračun_ sounds official                                           |
+| Loan                        | Kredit; Posudba                      | from a bank; between people                                          |
+| Emergency fund              | Financijska rezerva                  | _Pričuva_ is also what flat owners pay                               |
+| Net worth                   | Neto imovina                         |                                                                      |
+| Circle                      | Krug                                 |                                                                      |
+| Payee                       | Primatelj                            | wrong for money coming in                                            |
 
 Gross to Net has its official words already. They stood beside the English until this change, and
 come back as the Croatian: _bruto_, _neto_, _bruto 2_, _MIO I. i II. stup_, _porez na dohodak_, _vrsta

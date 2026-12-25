@@ -461,7 +461,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     class={shell.btnPrimary}
                     data-test-id="bill-form-submit"
                     busy={props.form.submitting()}
-                    busyLabel={props.editing ? 'Saving...' : 'Adding...'}
+                    savingLabel={props.editing ? 'Saving...' : 'Adding...'}
                   >
                     {props.editing ? 'Update' : 'Add'}{' '}
                     {props.form.values.type === 'subscription' ? 'Subscription' : 'Bill'}
@@ -583,7 +583,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 <SubmitButton
                   class={shell.btnPrimary}
                   busy={props.categoryForm.submitting()}
-                  busyLabel="Adding..."
+                  savingLabel="Adding..."
                 >
                   Add Category
                 </SubmitButton>

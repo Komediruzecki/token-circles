@@ -3,6 +3,7 @@ import { toast } from '../core/api'
 import { apiErrorFrom, isCancelled, plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import { PASSKEYS } from '../core/passkeys.messages'
 import { passkeysSupported, registerPasskey } from '../core/webauthn'
 import InfoTip from './InfoTip'
 import layoutStyles from './Layout.module.css'
@@ -41,9 +42,9 @@ export default function PasskeySettings() {
   const add = async () => {
     setBusy(true)
     try {
-      const result = await registerPasskey('This device')
+      const result = await registerPasskey(PASSKEYS.thisDevice)
       if (result.ok) {
-        toast('Passkey added. You can sign in with it now.', 'success')
+        toast(PASSKEYS.added, 'success')
         void load()
       } else if (!result.aborted) {
         toast(result.error, 'error')
@@ -55,8 +56,8 @@ export default function PasskeySettings() {
 
   const remove = async (row: PasskeyRow) => {
     const confirmed = await showConfirm(
-      `Remove "${row.name ?? 'Unnamed passkey'}"? It will no longer sign you in on that device.`,
-      { confirmText: 'Remove', danger: true }
+      PASSKEYS.removeSure({ name: row.name ?? PASSKEYS.unnamed }),
+      { confirmText: PASSKEYS.remove, danger: true }
     )
     if (!confirmed) return
     try {
@@ -64,7 +65,7 @@ export default function PasskeySettings() {
       if (!res.ok) throw await apiErrorFrom(res)
       setPasskeys((list) => (list ?? []).filter((p) => p.id !== row.id))
     } catch (error) {
-      if (!isCancelled(error)) toast(plainMessage(error, 'Could not remove the passkey'), 'error')
+      if (!isCancelled(error)) toast(plainMessage(error, PASSKEYS.notRemoved), 'error')
     }
   }
 
@@ -79,12 +80,8 @@ export default function PasskeySettings() {
           'font-size': '14px',
         }}
       >
-        Passkeys
-        <InfoTip
-          text="Sign in with your device's screen lock: no password, nothing to phish, and it counts as two-factor on its own."
-          label="About Passkeys"
-          testId="passkey-info"
-        />
+        {PASSKEYS.title}
+        <InfoTip text={PASSKEYS.info} label={PASSKEYS.about} testId="passkey-info" />
       </div>
       <Show when={(passkeys() ?? []).length > 0}>
         <div
@@ -105,9 +102,9 @@ export default function PasskeySettings() {
                 }}
               >
                 <span style={{ flex: 1 }}>
-                  {row.name ?? 'Unnamed passkey'}
+                  {row.name ?? PASSKEYS.unnamed}
                   <span style={{ color: 'var(--text-secondary)' }}>
-                    {row.backed_up ? ' · synced' : ' · this device only'}
+                    {` · ${row.backed_up ? PASSKEYS.synced : PASSKEYS.onlyHere}`}
                   </span>
                 </span>
                 <button
@@ -115,7 +112,7 @@ export default function PasskeySettings() {
                   class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
                   onClick={() => void remove(row)}
                 >
-                  Remove
+                  {PASSKEYS.remove}
                 </button>
               </div>
             )}
@@ -128,7 +125,7 @@ export default function PasskeySettings() {
         disabled={busy()}
         onClick={() => void add()}
       >
-        {busy() ? 'Waiting for the device…' : 'Add a passkey'}
+        {busy() ? PASSKEYS.waiting : PASSKEYS.add}
       </button>
     </div>
   )
