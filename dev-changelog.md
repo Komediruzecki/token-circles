@@ -138,8 +138,10 @@ All notable changes to Token Circles are documented here. The format is based on
   (`--on-heat`).
 - **The ground** (`components/Ground/`, `core/ground.ts`). One WebGL2 pass in a worker, on a canvas
   behind the page, over the stylesheet's still picture of the same place. It loads after the first
-  screen and draws only while something moves: at one and a half pixels to a CSS pixel while it does,
-  and once more with all of them when it rests. A renderer that draws in software (a virtual machine, a
+  screen and draws only while the pointer moves or a dialog takes the light: at one and a half pixels to
+  a CSS pixel while it does, and once more with all of them when it rests. It stands still while the page
+  scrolls. Drawn again for each step of the scroll, it came a frame or two after the page, in jumps of 10
+  to 19 px, and gave way to a second moon in the corner once the month line had left. A renderer that draws in software (a virtual machine, a
   blocked driver) took 7 to 8 seconds a picture on GitHub's machines and swallowed taps, so it is told
   by its name and the still picture stays. It comes back too when the graphics chip lets go of the
   canvas, as after a sleep or a driver's restart. That picture (`styles/ground.css`) keeps the drawn

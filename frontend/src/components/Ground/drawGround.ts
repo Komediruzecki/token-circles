@@ -91,23 +91,17 @@ export function drawGround(): () => void {
     const line = on?.line.getBoundingClientRect()
     // The Dashboard stays on the page behind another one: a line with no width is not on screen.
     if (!on || !line?.width) return OFF_STAGE
-    const y0 = line.top + LINE_Y0
+    // Where the line stands with the page at its top: the place stands still while the page moves over
+    // it. A place that followed the page came a frame or two after it, in steps.
+    const y0 = line.top + window.scrollY + LINE_Y0
     return {
       on: true,
       x0: line.left,
       y0,
       x1: line.right,
       today: line.left + on.today() * line.width,
-      band: y0 - on.box.getBoundingClientRect().top,
+      band: line.top + LINE_Y0 - on.box.getBoundingClientRect().top,
     }
-  }
-  // Under a finger the place stands still behind the page: nothing is drawn while it scrolls.
-  const touch = window.matchMedia('(pointer: coarse)').matches
-  const readScroll = () => {
-    if (touch) return 0
-    const page = document.scrollingElement ?? root
-    const length = Math.max(1, page.scrollHeight - window.innerHeight)
-    return Math.min(1, Math.max(0, page.scrollTop / length))
   }
 
   const show = () => {
@@ -129,7 +123,6 @@ export function drawGround(): () => void {
   const first: GroundInput = {
     place: PLACE[themeOnPage()],
     size: readSize(),
-    scroll: readScroll(),
     reduce: reduce.matches,
     visible: !document.hidden,
     stage: readStage(),
@@ -179,19 +172,18 @@ export function drawGround(): () => void {
 
   // At most one look a frame at what the page moved, and nothing said when nothing did.
   let frame = 0
-  let said = JSON.stringify([first.scroll, first.stage])
+  let said = JSON.stringify(first.stage)
   let stage = first.stage
   const look = () => {
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      const scroll = readScroll()
       // While a picture of the page is held, the stage waits; it eases in after.
       if (!groundHeld()) stage = readStage()
-      const now = JSON.stringify([scroll, stage])
+      const now = JSON.stringify(stage)
       if (now === said) return
       said = now
-      send?.({ scroll, stage })
+      send?.({ stage })
     })
   }
   undo.push(() => {
@@ -232,7 +224,6 @@ export function drawGround(): () => void {
     themes.disconnect()
   })
 
-  listen(window, 'scroll', look, { passive: true })
   listen(
     window,
     'pointermove',

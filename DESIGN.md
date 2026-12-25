@@ -205,9 +205,10 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
 
 - **The ground** is the place itself, drawn behind every page (`components/Ground/`). On the Dashboard
   it is composed on the month line. The stylesheet paints a still picture of the same place first,
-  and the drawn one takes over once the first screen is there. **Nothing is drawn at rest:** it draws
-  while the page scrolls, the pointer moves or a dialog takes the light, and then stops. A browser
-  without a graphics chip keeps the still picture.
+  and the drawn one takes over once the first screen is there. **The place stands still:** the page
+  scrolls over it, as a line sails over a horizon, and nothing is drawn for that. One that followed the
+  page came a frame or two after it, in steps. It draws while the pointer moves or a dialog takes the
+  light, and then stops. A browser without a graphics chip keeps the still picture.
 - **Materials** are written once in `styles/materials.css` and `controls.css`: card, dialog, scrim, the
   main action, delete, what is chosen, a switcher's track and segments, a badge's seal, ticks. What runs
   along a section line is in `lines.css`. A module takes one with `composes: tc-card from global;` and

@@ -3,8 +3,8 @@
  * where a browser cannot hand a canvas over.
  *
  * It draws when something changes. The light arrives once (FIRST_LIGHT_MS); after that the picture is
- * drawn again only while the scroll, the pointer or a dialog's light still eases to where it was
- * asked to be, and nothing runs once it has.
+ * drawn again only while the pointer or a dialog's light still eases to where it was asked to be, and
+ * nothing runs once it has. The page scrolls over it: that draws nothing.
  *
  * On a fine screen (two or three pixels to a CSS pixel) it draws at MOVING_DPR while something moves
  * and stretches that, then once more with every pixel when it has come to rest: a phone's graphics
@@ -17,7 +17,10 @@ const MOVING_DPR = 1.5
 /** How long nothing has to move before the sharp picture is drawn. */
 const REST_MS = 140
 
-/** The line the place is composed on, in CSS px: its ends, today's place on it, the band over it. */
+/**
+ * The line the place is composed on, in CSS px from the top of the page: its ends, today's place on it,
+ * the band over it.
+ */
 export interface GroundStage {
   on: boolean
   x0: number
@@ -32,8 +35,6 @@ export interface GroundInput {
   /** Which theme's place to draw (uPlace in the shader). */
   place?: number
   size?: { w: number; h: number; dpr: number }
-  /** How far down the page is, 0 to 1. */
-  scroll?: number
   /** The mouse, -1 to 1 across and down the window. */
   pointer?: { x: number; y: number }
   /** An open dialog's centre, 0 to 1 across and down the window. */
@@ -123,7 +124,6 @@ export function createGroundLoop(
     dpr: u('uDpr'),
     place: u('uPlace'),
     light: u('uLight'),
-    scroll: u('uScroll'),
     pointer: u('uPointer'),
     focus: u('uFocus'),
     line: u('uLine'),
@@ -138,7 +138,6 @@ export function createGroundLoop(
   let visible = true
   let lightStart = clock.now()
   let light = 0
-  const scroll = { v: 0, to: 0 }
   const px = { v: 0, to: 0 }
   const py = { v: 0, to: 0 }
   const focus = { x: 0.5, y: 0.5, v: 0, to: 0 }
@@ -148,8 +147,8 @@ export function createGroundLoop(
   /** Whether `drawnPlace` has heard of the place asked for last. */
   let told = false
   let stage = { on: false, x0: 0, y0: 0, x1: 1, today: 0, band: 0 }
-  // How much of the stage's composition shows: all of it while the month line is in view, none
-  // once it has scrolled away, eased between.
+  // How much of the stage's composition shows: all of it on a page with a month line, none on any
+  // other, eased between.
   const blend = { v: 0, to: 0 }
 
   const ease = (s: { v: number; to: number }, dt: number, tau: number) => {
@@ -191,7 +190,6 @@ export function createGroundLoop(
     gl.uniform1f(U.dpr, dpr * scale)
     gl.uniform1i(U.place, place)
     gl.uniform1f(U.light, light)
-    gl.uniform1f(U.scroll, scroll.v)
     gl.uniform2f(U.pointer, px.v, py.v)
     gl.uniform3f(U.focus, focus.x, focus.y, focus.v)
     gl.uniform4f(U.line, stage.x0, stage.y0, stage.x1, stage.today)
@@ -229,7 +227,6 @@ export function createGroundLoop(
     let moving = false
     if (reduce) {
       light = 1
-      scroll.v = scroll.to
       px.v = px.to
       py.v = py.to
       focus.v = focus.to
@@ -239,7 +236,6 @@ export function createGroundLoop(
       // The light comes up quickly and settles slowly, like an eye adjusting.
       light = 1 - Math.pow(1 - t, 3)
       moving = t < 1
-      moving = ease(scroll, dt, 0.35) || moving
       moving = ease(px, dt, 0.7) || moving
       moving = ease(py, dt, 0.7) || moving
       moving = ease(focus, dt, 0.18) || moving
@@ -267,11 +263,6 @@ export function createGroundLoop(
         canvas.height = m.size.h
       }
     }
-    if (m.scroll !== undefined) {
-      scroll.to = m.scroll
-      // Before the first picture there is nothing to ease from.
-      if (!drawn) scroll.v = m.scroll
-    }
     if (m.pointer) {
       px.to = m.pointer.x
       py.to = m.pointer.y
@@ -285,12 +276,12 @@ export function createGroundLoop(
     }
     // Off the stage, and staying off it: nothing about the place has changed.
     const away = m.stage && !m.stage.on && !stage.on && blend.v === 0 && drawn && !m.lit
-    // The line moves with the page: the picture is drawn where it is now, at once.
+    // What stands over the line came or went: the picture is drawn where the line is now, at once.
     if (m.stage && !away) {
-      // A line that is out of view hands over to the place's own composition.
+      // A page without a line hands over to the place's own composition.
       if (m.stage.on) stage = m.stage
       else stage = { ...stage, on: false }
-      blend.to = m.stage.on ? Math.min(1, Math.max(0, (m.stage.y0 + 120) / 180)) : 0
+      blend.to = m.stage.on ? 1 : 0
       if (!drawn || m.lit) blend.v = blend.to
       if (visible && drawn) draw(reduce)
     }

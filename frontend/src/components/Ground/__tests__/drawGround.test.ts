@@ -6,7 +6,7 @@
  * The worker and the canvases are stand-ins: jsdom draws nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdGround, prepareGround, swapGround } from '../../../core/ground'
+import { composeOn, holdGround, prepareGround, swapGround } from '../../../core/ground'
 import { stampTheme } from '../../../core/screenTheme'
 import { drawGround } from '../drawGround'
 import { createGroundLoop } from '../groundLoop'
@@ -112,6 +112,61 @@ describe('the drawn ground', () => {
   })
 })
 
+/** The page `y` px down, as a browser says it: its blocks stand that much higher in the window. */
+let down = 0
+const scrollTo = (y: number) => {
+  down = y
+  window.dispatchEvent(new Event('scroll'))
+}
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+
+/** The Dashboard's month line, whose top stands 200 px down the page, in a block that starts at 150. */
+function monthLine() {
+  const at = (top: number, height: number) => () => new DOMRect(100, top - down, 800, height)
+  const box = document.createElement('div')
+  const line = document.createElement('div')
+  box.getBoundingClientRect = at(150, 80)
+  line.getBoundingClientRect = at(200, 24)
+  return { box, line, today: () => 0.5 }
+}
+
+describe('while the page scrolls', () => {
+  let leave: () => void
+
+  beforeEach(async () => {
+    down = 0
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => down)
+    leave = composeOn(monthLine())
+    await nextFrame()
+  })
+
+  afterEach(() => {
+    leave()
+    vi.restoreAllMocks()
+  })
+
+  it('stands still: the page says nothing to it', async () => {
+    expect(worker.heard.at(-1)?.stage?.on).toBe(true)
+    worker.heard.length = 0
+    for (const y of [40, 160, 420, 900]) {
+      scrollTo(y)
+      await nextFrame()
+    }
+    expect(worker.heard).toEqual([])
+  })
+
+  it('stands where it stood when the line is looked at again further down', async () => {
+    const atTheTop = worker.heard.at(-1)?.stage
+    scrollTo(420)
+    await nextFrame()
+    leave()
+    await nextFrame()
+    leave = composeOn(monthLine())
+    await nextFrame()
+    expect(worker.heard.at(-1)?.stage).toEqual(atTheTop)
+  })
+})
+
 describe('the drawing loop', () => {
   it('says so when the graphics chip lets go of its canvas', () => {
     // A WebGL2 whose every call succeeds and draws nothing.
@@ -129,5 +184,31 @@ describe('the drawing loop', () => {
     expect(lost).not.toHaveBeenCalled()
     canvas.dispatchEvent(new Event('webglcontextlost'))
     expect(lost).toHaveBeenCalledOnce()
+  })
+
+  it('draws one place on a page with a month line, however high the line stands', () => {
+    // How much of the place on the line shows, over the one every other page has.
+    let blend = -1
+    const calls: Record<string, unknown> = {
+      getParameter: () => 'A graphics chip',
+      getUniformLocation: (_: unknown, name: string) => name,
+      uniform1f: (name: string, value: number) => {
+        if (name === 'uStageBlend') blend = value
+      },
+    }
+    const gl = new Proxy({}, { get: (_, name) => calls[String(name)] ?? (() => ({})) })
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(gl as WebGL2RenderingContext)
+    const loop = createGroundLoop(
+      canvas,
+      { now: () => 0, frame: () => 1 },
+      () => {},
+      () => {}
+    )
+    const line = { on: true, x0: 100, x1: 900, today: 500, band: 20 }
+    for (const y0 of [20, 215]) {
+      loop?.({ place: 0, size: { w: 10, h: 10, dpr: 1 }, stage: { ...line, y0 }, lit: true })
+      expect(blend, `a line ${String(y0)} px down`).toBe(1)
+    }
   })
 })

@@ -143,6 +143,12 @@
   color: var(--text-secondary);
   font: 600 12px/1 var(--font-inter);
   font-variant-numeric: tabular-nums;
+  /* The marks' hair of ground, for letters: the page scrolls over a light that stands still. */
+  text-shadow:
+    0 0 1px var(--bg),
+    0 0 2px var(--bg),
+    0 0 3px var(--bg),
+    0 0 5px var(--bg);
   transition: opacity 200ms ease;
 }
 .month[data-state='pre'] .dot {

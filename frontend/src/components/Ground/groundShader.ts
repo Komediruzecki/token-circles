@@ -39,7 +39,6 @@ uniform vec2 uRes;      // canvas size in device pixels
 uniform float uDpr;     // device pixels per CSS pixel on the canvas
 uniform int uPlace;     // the theme: 0 Dark, 1 Dusk, 2 Patina, 3 Patina light
 uniform float uLight;   // first light, 0 to 1
-uniform float uScroll;  // 0 to 1 down the page
 uniform vec2 uPointer;  // -1 to 1, eased
 uniform vec3 uFocus;    // a dialog's centre (0 to 1, y down) and how much the light narrows to it
 uniform vec4 uLine;     // the month line in CSS px: its start x, its ends' y, its end x, today's x
@@ -144,7 +143,7 @@ float stageMask(vec2 p) {
 vec3 eclipse(vec2 p, float aspect, float px, float L) {
   float big = clamp(aspect, 0.55, 1.0);
   float a = 0.52 * big;
-  vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004) + vec2(0.0, -0.05 * uScroll);
+  vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004);
   // Off the stage the eclipse keeps to the corner: its edge stays right of the content's text
   // (x 1350 at 1440: W - 0.1 of the height) and above the title on a phone.
   float R = length(vec2(a + 0.1 * big, a));
@@ -190,9 +189,8 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float wide = max(aspect, 1.0);
   // Off the stage the horizon lies on the screen's bottom edge: its light is a low band under
   // the page, not behind text that scrolls past.
-  float yH = 1.0 - 0.012 * uScroll;
   float R = 2.6 * wide;
-  vec2 C = vec2(aspect * 0.60 + uPointer.x * 0.012 * wide, yH + R);
+  vec2 C = vec2(aspect * 0.60 + uPointer.x * 0.012 * wide, 1.0 + R);
   vec2 d = p - C;
   float h = length(d) - R;                           // height above the horizon
   float ang = atan(d.x, -d.y);
@@ -228,7 +226,7 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float t = clamp(base + glow, 0.0, 1.0);
   vec3 sky = ramp5(${lab('#080b26')}, ${lab('#1b1b4c')}, ${lab('#4a2c68')}, ${lab('#bd5e74')}, ${lab('#ffbf86')}, t);
   // Stars, high up only, fixed in the sky.
-  vec2 sp = (p + vec2(0.0, 0.03 * uScroll)) * uRes.y / uDpr / 46.0;
+  vec2 sp = p * uRes.y / uDpr / 46.0;
   vec2 cell = floor(sp);
   float hs = hash(cell * 1.31 + 7.0);
   if (hs > 0.86) {
@@ -253,7 +251,7 @@ struct Coin { float r; float R; float u; vec2 rad; float lit; float edge; };
 Coin coin(vec2 p, float aspect) {
   float big = clamp(aspect, 0.55, 1.05);
   float a = 0.60 * big;
-  vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.004, 0.003) + vec2(0.0, -0.04 * uScroll);
+  vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.004, 0.003);
   Coin c;
   c.R = length(vec2(a + 0.70 * big, a));
   if (ST) {
