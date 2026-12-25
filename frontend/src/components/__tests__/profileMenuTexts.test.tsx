@@ -201,6 +201,12 @@ describe('the profiles menu, word for word', () => {
     expect(words()[0]).toBe(name)
   })
 
+  it('and what the chip shows, with none in view', async () => {
+    await play(SCENES, 'the rail, signed in, none in view')
+    const [chip] = document.querySelectorAll('[aria-label="No profile selected"]')
+    expect(chip.textContent).toContain('No profile selected')
+  })
+
   it.each([
     ['the rail, signed in, no profile', 'Manage Account'],
     ['the rail, not signed in, no profile', 'Login'],

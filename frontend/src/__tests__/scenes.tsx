@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { confirmRequests, resolveConfirm } from '../core/confirmStore'
 import { openLanguage } from '../core/language'
 import { removeToast, toasts } from '../core/toastStore'
-import { serverSays } from './fakeServer'
+import { endWhatWaits, serverSays } from './fakeServer'
 import { unmovedTexts } from './unmovedTexts'
 import type { JSX } from 'solid-js'
 import type { Answer } from './fakeServer'
@@ -180,6 +180,8 @@ export function setTheStage({ now }: { now: Date }) {
     for (const { id } of confirmRequests()) resolveConfirm(id, false)
     for (const dispose of disposals) dispose()
     disposals = []
+    endWhatWaits()
+    await settle()
     document.body.replaceChildren()
     vi.useRealTimers()
     vi.unstubAllGlobals()
