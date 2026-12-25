@@ -26,13 +26,25 @@ export function asked(root: ParentNode, label: string): HTMLElement {
   return found
 }
 
-/** What it is answered with, as the form holds it: a choice's value, a day as YYYY-MM-DD, the text typed. */
-export function answerTo(root: ParentNode, label: string): string {
-  const control = asked(root, label)
+/** What a control holds, as the form does: a choice's value, a day as YYYY-MM-DD, the text typed. */
+export function valueOf(control: HTMLElement): string {
   if (control.dataset.value !== undefined) return control.dataset.value
   if (control.getAttribute('role') === 'switch')
     return String(control.getAttribute('aria-checked') === 'true')
   return (control as HTMLInputElement).value
+}
+
+/** What a question is answered with. */
+export const answerTo = (root: ParentNode, label: string): string => valueOf(asked(root, label))
+
+/** The words of the answer, as they stand on the question's row. */
+export function shownOf(control: HTMLElement): string {
+  if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)
+    return control.value
+  return [...control.children]
+    .filter((part) => !part.hasAttribute('data-label'))
+    .map(words)
+    .join(' ')
 }
 
 /** Types into it, over what was there. */
@@ -43,25 +55,39 @@ export function type(field: HTMLElement, text: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-/** Answers a question: types a text or a day, or opens the choices and presses the one with this value. */
-export function answer(root: ParentNode, label: string, value: string): void {
-  const control = asked(root, label)
-  const press = (options: Iterable<HTMLElement>) => {
-    const choice = [...options].find((option) => option.dataset.value === value)
-    if (!choice) throw new Error(`"${label}" has no choice "${value}"`)
-    choice.click()
-  }
-  if (control.getAttribute('role') === 'radiogroup') {
-    press(control.querySelectorAll<HTMLElement>('[role="radio"]'))
-    return
-  }
+/** What is open under a question: its choices are opened for it, when they are not. */
+export function openedOf(control: HTMLElement): HTMLElement {
+  if (control.getAttribute('aria-expanded') !== 'true') control.click()
+  const list = document.getElementById(control.getAttribute('aria-controls') ?? '')
+  if (!list) throw new Error(`"${words(control)}" opens nothing`)
+  return list
+}
+
+/** The choices it offers, and the one that makes a new one is not among them. */
+export function choicesOf(control: HTMLElement): { value: string; label: string }[] {
+  return [...openedOf(control).querySelectorAll<HTMLElement>('[role="option"]')].map((option) => ({
+    value: option.dataset.value ?? '',
+    label: words(option),
+  }))
+}
+
+/** Answers it: types a text or a day, or opens the choices and presses the one with this value. */
+export function give(control: HTMLElement, value: string): void {
   if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) {
     type(control, value)
     return
   }
-  if (control.getAttribute('aria-expanded') !== 'true') control.click()
-  const list = document.getElementById(control.getAttribute('aria-controls') ?? '')
-  press(list?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])
+  const options =
+    control.getAttribute('role') === 'radiogroup'
+      ? control.querySelectorAll<HTMLElement>('[role="radio"]')
+      : openedOf(control).querySelectorAll<HTMLElement>('[role="option"]')
+  const choice = [...options].find((option) => option.dataset.value === value)
+  if (!choice) throw new Error(`"${words(control)}" has no choice "${value}"`)
+  choice.click()
+}
+
+export const answer = (root: ParentNode, label: string, value: string): void => {
+  give(asked(root, label), value)
 }
 
 /** The words that describe a control: what is wrong with its answer, a warning under it. */

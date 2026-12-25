@@ -27,6 +27,8 @@ export interface MoreLine {
   /** It has an answer, so its line is there from the start. */
   filled: () => boolean
   draw: () => JSX.Element
+  /** What a press on its button already says: a switch is on. */
+  onAdd?: () => void
 }
 
 export default function LineForm(props: { children: JSX.Element; more?: readonly MoreLine[] }) {
@@ -83,7 +85,10 @@ export default function LineForm(props: { children: JSX.Element; more?: readonly
   let path!: HTMLDivElement
   const add = (line: MoreLine, chip: HTMLElement) => {
     const from = chip.getBoundingClientRect()
-    lines.settle(() => setAdded((names) => [...names, line.name]))
+    lines.settle(() => {
+      line.onAdd?.()
+      setAdded((names) => [...names, line.name])
+    })
     const drawn = [...path.children].find(
       (el): el is HTMLElement => el instanceof HTMLElement && el.dataset.line === line.name
     )

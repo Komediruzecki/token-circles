@@ -29,6 +29,7 @@ export interface DateLineProps<T extends FormValues> extends AskedLine {
   onInput: (value: string) => void
   /** Which way the days its calendar offers lie: ahead for what falls due, behind for what happened. */
   looks: 'ahead' | 'behind'
+  disabled?: boolean
   id?: string
 }
 
@@ -110,6 +111,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           aria-invalid={parts.message() === undefined ? undefined : 'true'}
           aria-describedby={parts.describedBy()}
           required={props.required ?? props.optional !== true}
+          disabled={props.disabled}
           autocomplete="off"
           // The calendar is there to press: no keyboard over it.
           inputmode={touch ? 'none' : undefined}
