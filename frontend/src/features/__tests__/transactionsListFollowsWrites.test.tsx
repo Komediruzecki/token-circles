@@ -194,12 +194,10 @@ vi.mock('../../core/api', async (importOriginal) => {
     getTransactionTags: (id: number) => readTransactionTags(id),
     getRecurring: async () => [RULE],
     getCategoryMappings: async () => [],
-    getReconciliationSummary: async () => ({
-      reconciled_count: 0,
-      unreconciled_count: 4,
-      reconciled_total: 0,
-      unreconciled_total: 40,
-    }),
+    getTransactionEssentials: async () => [
+      { id: 1, date: '2026-03-10', reconciled: false },
+      { id: 2, date: '2026-03-11', reconciled: false },
+    ],
     getReceipt: async () => RECEIPT,
     getReceiptFile: async () => new Blob(['receipt'], { type: 'image/png' }),
     getPeople: async () => ({
@@ -628,24 +626,26 @@ describe("the page's own writes refetch the list once, through the counter they 
     expect(listReads).toBe(2)
   })
 
-  it.each([
-    { action: 'reconciling the selection', control: 'Reconcile Selected', write: 'reconcileByIds' },
-    {
-      action: 'reconciling everything',
-      control: 'Mark All Unreconciled as Reconciled',
-      write: 'reconcileByDateRange',
-    },
-  ] as const)('$action', async ({ control, write }) => {
+  it('reconciling the selection', async () => {
     await mountTransactions()
     tick('Books')
     await flush()
 
     fromBulkMenu('bulk-reconcile-btn')
     await settle()
-    button(control).click()
+
+    expect(writes.reconcileByIds).toHaveBeenCalledTimes(1)
+    expect(listReads).toBe(2)
+  })
+
+  it('reconciling everything', async () => {
+    await mountTransactions()
+
+    byTestId('tx-tools').click()
+    byTestId('tx-reconcile-all', document).click()
     await settle()
 
-    expect(writes[write]).toHaveBeenCalledTimes(1)
+    expect(writes.reconcileByDateRange).toHaveBeenCalledTimes(1)
     expect(listReads).toBe(2)
   })
 
@@ -674,7 +674,8 @@ describe("the page's own writes refetch the list once, through the counter they 
 
   it('applying auto-categorize picks to two rows: two requests, one refetch', async () => {
     await mountTransactions()
-    byTestId('auto-categorize-btn').click()
+    byTestId('tx-tools').click()
+    byTestId('auto-categorize-btn', document).click()
     await settle()
     const picks = host.querySelectorAll<HTMLSelectElement>(
       '[data-test-id="auto-cat-manual-select"]'

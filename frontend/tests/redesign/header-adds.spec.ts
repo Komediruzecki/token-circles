@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { colourOf, openGate, orbitAdd, sameColour, waitForApp } from './orbit-add-helpers'
+import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
@@ -54,43 +54,33 @@ for (const viewport of [
 test.describe('the tools the headers held, with the gate open, at 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
-  test('Transactions: Auto-categorize in the filter row opens its dialog', async ({ page }) => {
+  test("Transactions: Auto-categorize is in the filter row's three dots and opens its dialog", async ({
+    page,
+  }) => {
     await openGate(page)
     await waitForApp(page, 'transactions')
     const row = page.getByTestId('filter-bar')
     await expect(row.getByRole('button', { name: 'Clear filters' })).toBeVisible()
-    await row.getByRole('button', { name: 'Auto-categorize' }).click()
-    await expect(
-      page
-        .getByRole('dialog')
-        .filter({ hasText: /categor/i })
-        .first()
-    ).toBeVisible()
+    await row.getByRole('button', { name: 'More for Transactions' }).click()
+    await page.getByRole('menuitem', { name: /^Auto-categorize/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Auto-categorize' })).toBeVisible()
   })
 
-  test('Transactions: Auto-categorize is drawn in the accent outline on its tint', async ({
+  test('Transactions: the three dots close the filter row, on the line of the filters', async ({
     page,
   }) => {
-    await openGate(page, { theme: 'light' })
+    await openGate(page)
     await waitForApp(page, 'transactions')
-    const button = page.getByTestId('filter-bar').getByRole('button', { name: 'Auto-categorize' })
-    await expect(button).toBeVisible()
-    const drawn = await button.evaluate((el) => {
-      const style = window.getComputedStyle(el)
-      const root = window.getComputedStyle(document.documentElement)
-      return {
-        border: style.borderTopColor,
-        background: style.backgroundColor,
-        primary: root.getPropertyValue('--primary').trim(),
-        tint: root.getPropertyValue('--primary-bg').trim(),
-      }
-    })
-    const [primary, border, background, tint] = await Promise.all(
-      [drawn.primary, drawn.border, drawn.background, drawn.tint].map((c) => colourOf(page, c))
+    const row = page.getByTestId('filter-bar')
+    const dots = row.getByTestId('tx-tools')
+    await expect(dots).toBeVisible()
+    const [bar, clear, last] = await Promise.all(
+      [row, row.getByRole('button', { name: 'Clear filters' }), dots].map((l) => l.boundingBox())
     )
-    // The accent, at 45 % over nothing.
-    expect(sameColour(border, [primary[0], primary[1], primary[2], 0.45])).toBe(true)
-    expect(sameColour(background, tint)).toBe(true)
+    expect(last!.x).toBeGreaterThan(clear!.x + clear!.width)
+    expect(last!.x + last!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 1)
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+    expect(Math.abs(middle(last!) - middle(clear!))).toBeLessThanOrEqual(2)
   })
 
   test('Bills: the subscription tools sit under the tabs on Subscriptions', async ({ page }) => {

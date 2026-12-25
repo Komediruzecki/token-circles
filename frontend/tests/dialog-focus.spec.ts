@@ -4,6 +4,7 @@ import {
   navigateToRoute,
   openFullTransactionForm,
   openPageAdd,
+  pickTool,
   pressInMenu,
 } from './test-helpers'
 
@@ -87,7 +88,8 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: 'Escape',
     })
     await roundTrip(page, {
-      opener: page.getByTestId('auto-categorize-btn'),
+      opener: page.getByTestId('tx-tools'),
+      open: () => pickTool(page, 'auto-categorize-btn'),
       inside: page.getByTestId('auto-cat-modal'),
       shut: 'Escape',
     })
@@ -113,8 +115,8 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await roundTrip(page, {
       opener: more,
       open: () => pressInMenu(more, 'bulk-reconcile-btn'),
-      inside: page.getByTestId('reconcile-modal'),
-      shut: 'Escape',
+      inside: page.getByRole('alertdialog', { name: 'Mark 1 entry as reconciled?' }),
+      shut: page.getByTestId('confirm-cancel'),
     })
     const byCategory = page.getByTestId('bulk-category-modal')
     await roundTrip(page, {

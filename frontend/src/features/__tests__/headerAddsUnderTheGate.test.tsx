@@ -250,12 +250,18 @@ describe('with the default OrbitAdd button', () => {
     })
   }
 
-  it('puts Auto-categorize in the filter row, and draws no Reconcile', async () => {
+  it("puts Transactions' three dots at the end of the filter row, Auto-categorize first in them, and draws no Reconcile", async () => {
     await mount(PAGES[0])
-    const auto = byTestId('auto-categorize-btn')!
-    expect(auto.textContent?.trim()).toBe('Auto-categorize')
-    expect(byTestId('filter-bar')!.contains(auto)).toBe(true)
-    expect(byTestId('transactions-header')!.contains(auto)).toBe(false)
+    const dots = byTestId('tx-tools') as HTMLButtonElement
+    expect(dots.getAttribute('aria-label')).toBe('More for Transactions')
+    expect(byTestId('filter-bar')!.contains(dots)).toBe(true)
+    expect(byTestId('transactions-header')!.contains(dots)).toBe(false)
+    dots.click()
+    const items = [...document.querySelectorAll('[data-test-id="tx-tools-list"] [role="menuitem"]')]
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      'Auto-categorize',
+      'Mark all as reconciled',
+    ])
     expect(byTestId('filter-clear')?.textContent?.trim()).toBe('Clear filters')
     expect(
       Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Reconcile')

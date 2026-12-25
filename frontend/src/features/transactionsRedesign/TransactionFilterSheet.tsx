@@ -1,15 +1,13 @@
 /**
  * TransactionFilterSheet: mobile bottom sheet holding multi-select Category, Account, and Tag
- * chip pickers (44px touch targets, color dots + category icons, zero native OS select popups),
- * Reconciled visibility toggle, Auto-categorize action, and bulk-select mode toggle. Flat
- * --card-bg surface with 1px --border-dialog, circular close button, useSheetViewport, and
- * touch-safe dialogFocus.
+ * chip pickers (44px touch targets, color dots + category icons, zero native OS select popups) and
+ * the Reconciled visibility toggle. It filters and nothing else: what is done to the list
+ * (Auto-categorize, Select multiple) is in the page's three-dot menu (TransactionTools.tsx).
  */
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { compareText } from '../../../../shared/i18n/format'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import Toggle from '../../components/Toggle'
-import { Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
 import { ownColour, tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -17,6 +15,7 @@ import { dialogFocus } from '../../utils/dialogFocus'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import { TOOLS } from './transactionTools.messages'
 import type { ReadState } from '../../components/Figure'
 import type { Category, Tag } from '../../types/models'
 
@@ -49,15 +48,11 @@ export interface TransactionFilterSheetProps {
   selectedAccountIds: number[]
   selectedTags: number[]
   showReconciled: boolean
-  uncategorizedCount: number
-  mobileSelectMode: boolean
   matchCount: number
   onCategoriesChange: (ids: number[]) => void
   onAccountsChange: (ids: number[]) => void
   onTagsChange: (ids: number[]) => void
   onToggleReconciled: () => void
-  onOpenAutoCategorize: () => void
-  onToggleMobileSelectMode: () => void
   onResetFilters: () => void
   onClose: () => void
 }
@@ -130,7 +125,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
         <div class={styles.drawerHead}>
           <div class={styles.drawerIdentity}>
             <h2 id="tx-filter-sheet-title" class={styles.drawerTitle}>
-              Filters &amp; tools
+              {TOOLS.filters}
             </h2>
             <div class={styles.drawerSub}>
               {props.matchCount} {props.matchCount === 1 ? 'entry matches' : 'entries match'}
@@ -431,7 +426,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
             </Show>
           </div>
 
-          <div class={styles.toggleRow}>
+          <div class={styles.filterToggle}>
             <div class={styles.toggleCopy}>
               <span class={styles.toggleTitle}>Show reconciled</span>
             </div>
@@ -444,46 +439,12 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
               }}
             />
           </div>
-
-          <Writable>
-            <div class={styles.sheetSectionLabel}>Tools</div>
-            <div class={styles.sheetToolGrid}>
-              <button
-                type="button"
-                class={styles.sheetToolBtn}
-                data-test-id="filter-sheet-auto-categorize"
-                onClick={() => {
-                  props.onClose()
-                  props.onOpenAutoCategorize()
-                }}
-              >
-                Auto-categorize
-                <Show when={props.uncategorizedCount > 0}>
-                  <span>({props.uncategorizedCount})</span>
-                </Show>
-              </button>
-
-              <button
-                type="button"
-                class={styles.sheetToolBtn}
-                classList={{ [styles.sheetToolBtnActive]: props.mobileSelectMode }}
-                aria-pressed={props.mobileSelectMode}
-                data-test-id="filter-sheet-select-mode"
-                onClick={() => {
-                  props.onToggleMobileSelectMode()
-                  props.onClose()
-                }}
-              >
-                {props.mobileSelectMode ? 'Exit selection' : 'Select multiple'}
-              </button>
-            </div>
-          </Writable>
         </div>
 
         <div class={styles.drawerFooter}>
           <button
             type="button"
-            class={shell.btnSecondary}
+            class={styles.sheetWord}
             data-test-id="filter-sheet-reset"
             onClick={() => {
               props.onResetFilters()

@@ -1,5 +1,5 @@
 /**
- * The phone's Filters & tools sheet and its tags: "No tags created yet." only once a read says so.
+ * The phone's filter sheet and its tags: "No tags created yet." only once a read says so.
  * It stood there while the tags were still out, and for good after a read that failed.
  */
 import { createSignal } from 'solid-js'
@@ -40,15 +40,11 @@ function mount(read: ReadState) {
         selectedAccountIds={[]}
         selectedTags={[]}
         showReconciled={false}
-        uncategorizedCount={0}
-        mobileSelectMode={false}
         matchCount={0}
         onCategoriesChange={() => {}}
         onAccountsChange={() => {}}
         onTagsChange={() => {}}
         onToggleReconciled={() => {}}
-        onOpenAutoCategorize={() => {}}
-        onToggleMobileSelectMode={() => {}}
         onResetFilters={() => {}}
         onClose={() => {}}
       />
@@ -61,7 +57,28 @@ function mount(read: ReadState) {
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const group = () => byTestId('filter-sheet-tag')!
 
-describe('the tags in the Filters & tools sheet', () => {
+describe('the sheet', () => {
+  it('filters and nothing else: the tools are in the menu of the page', () => {
+    mount('ready')
+    const sheet = byTestId('tx-filter-sheet')!
+    expect(sheet.querySelector('h2')!.textContent?.trim()).toBe('Filters')
+    // The cross, "All" of each list there is, the switch and the foot's two.
+    expect(
+      [...sheet.querySelectorAll('button, input')].map(
+        (b) => b.getAttribute('aria-label') ?? b.textContent?.trim()
+      )
+    ).toEqual([
+      'Close filters',
+      'All categories',
+      'All accounts',
+      'Show reconciled transactions',
+      'Reset filters',
+      'Show 0 entries',
+    ])
+  })
+})
+
+describe('the tags in the filter sheet', () => {
   it('are loading until a read answers, and then there are none or the tags', () => {
     const { setTags, setTagsRead } = mount('waiting')
     expect(group().textContent).toContain('Loading tags...')

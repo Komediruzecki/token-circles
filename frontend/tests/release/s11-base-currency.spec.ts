@@ -9,7 +9,8 @@
  * arranged after the currency is set, in pounds.
  */
 import { onboardingDecided } from '../onboarding-decided'
-import { arrangeCategory, arrangeExpense, localIso, reloadOn, shownPage } from './follow-helpers'
+import { pickTool } from '../test-helpers'
+import { arrangeCategory, arrangeExpense, localIso, reloadOn } from './follow-helpers'
 import { recurringSection } from './page-handles'
 import { both, expect } from './release-fixtures'
 import { createProfileFromSidebar, goPage } from './release-helpers'
@@ -285,7 +286,7 @@ for (const [pass, test] of both) {
       })
 
       await goPage(page, 'transactions', 'transactions-header')
-      await shownPage(page).getByTestId('auto-categorize-btn').click()
+      await pickTool(page, 'auto-categorize-btn')
       const row = (description: string) =>
         page.getByTestId('auto-cat-row').filter({ hasText: description })
       await expect(row(plain)).toHaveCount(1, { timeout: 15_000 })

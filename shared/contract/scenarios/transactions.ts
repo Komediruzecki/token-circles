@@ -327,7 +327,7 @@ export const transactions = [
       expect(summary.body).toMatchObject({ reconciled_count: 2, unreconciled_count: 2 });
       expectMoney(expect, summary.body.unreconciled_total, 7.75, 'unreconciled total');
 
-      // The Reconciliation dialog's "reconcile all" sends the widest range (ReconciliationModal).
+      // "Mark all as reconciled" sends the widest range (features/transactionsRedesign/reconcile.ts).
       const all = await api.post('/api/transactions/reconcile/bulk', {
         date_from: '2000-01-01',
         date_to: '2099-12-31',

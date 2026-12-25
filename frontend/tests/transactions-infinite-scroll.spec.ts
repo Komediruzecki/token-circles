@@ -18,6 +18,7 @@ import {
   gotoServerless,
   login,
   navigateToRoute,
+  pickTool,
   pressInMenu,
 } from './test-helpers'
 import type { CDPSession, Page, Request } from '@playwright/test'
@@ -594,8 +595,7 @@ for (const screen of WIDTHS) {
         ledger(page).getByTestId('bulk-action-bar').locator('span').first().textContent()
 
       if (screen.phone) {
-        await ledger(page).getByTestId('transactions-filter-toggle').click()
-        await page.getByTestId('filter-sheet-select-mode').click()
+        await pickTool(page, 'tx-select-mode')
         await entry(page, 2).click()
         await entry(page, 3).click()
         await expect.poll(count).toContain('2 selected')
@@ -640,8 +640,7 @@ for (const screen of WIDTHS) {
       const bar = ledger(page).getByTestId('bulk-action-bar')
       const add = page.getByTestId('orbit-add-btn')
       if (screen.phone) {
-        await ledger(page).getByTestId('transactions-filter-toggle').click()
-        await page.getByTestId('filter-sheet-select-mode').click()
+        await pickTool(page, 'tx-select-mode')
         await entry(page, 2).click()
         await entry(page, 3).click()
       } else {
@@ -835,8 +834,7 @@ for (const sized of [
       const bar = ledger(page).getByTestId('bulk-action-bar')
       if (!sized.pinned) {
         // With rows selected the bulk bar floats at the foot of a short screen.
-        await ledger(page).getByTestId('transactions-filter-toggle').click()
-        await page.getByTestId('filter-sheet-select-mode').click()
+        await pickTool(page, 'tx-select-mode')
         await entry(page, 1).click()
         await expect(bar).toBeVisible()
       } else {
@@ -1080,8 +1078,7 @@ for (const size of [
     test('keeps its count and buttons on one line, what is rare in its menu', async ({ page }) => {
       profileId = await openCloud(page, 200)
       if (size.width <= 768) {
-        await ledger(page).getByTestId('transactions-filter-toggle').click()
-        await page.getByTestId('filter-sheet-select-mode').click()
+        await pickTool(page, 'tx-select-mode')
         await entry(page, 1).click()
       } else {
         await ledger(page).getByLabel('Select Sample entry 1', { exact: true }).check()

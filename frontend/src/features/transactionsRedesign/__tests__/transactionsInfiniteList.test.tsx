@@ -342,7 +342,8 @@ describe('an old link with ?page=', () => {
 
 describe('Auto-categorize over the list it reads', () => {
   const openAutoCategorize = () => {
-    byTestId('auto-categorize-btn')!.click()
+    byTestId('tx-tools')!.click()
+    document.querySelector<HTMLElement>('[data-test-id="auto-categorize-btn"]')!.click()
   }
 
   it('says that its read failed, not that nothing is left, and reads again', async () => {

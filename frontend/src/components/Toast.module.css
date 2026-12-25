@@ -45,9 +45,9 @@ html {
 
 /* A dialog open, a drawer or the quick add sheet among them: then the foot of the screen is its
    own (its Save and Close, the sheet's keypad and Add button, a form's last fields), and the toasts
-   stand at the top, above its overlay. A dialog says it is open with aria-modal="true"; the seven
+   stand at the top, above its overlay. A dialog says it is open with aria-modal="true"; the six
    that stay in the page while closed (GuidedOrbit, CommandBar, Transactions' form, Auto Categorize,
-   Reconciliation, Bills' subscription catalog and scan) carry it only while open. The add button's
+   Bills' subscription catalog and scan) carry it only while open. The add button's
    fan (OrbitAdd) takes the foot of the screen too while it is open: its chips stand where the
    toasts would. Its button says so with aria-expanded, on the control of the menu
    ORBIT_ADD_MENU_ID names. */

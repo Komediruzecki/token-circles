@@ -409,7 +409,8 @@ describe('Auto Categorize, with two profiles ticked', () => {
     )
 
   async function openAutoCategorize() {
-    host.querySelector<HTMLButtonElement>('[data-test-id="auto-categorize-btn"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-tools"]')!.click()
+    document.querySelector<HTMLButtonElement>('[data-test-id="auto-categorize-btn"]')!.click()
     await settle()
   }
 
