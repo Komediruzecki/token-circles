@@ -173,6 +173,24 @@ describe('Balance check', () => {
     ])
   })
 
+  it('says it by what is owed on an account below zero', async () => {
+    for (const [as_of_date, balance] of [
+      ['2026-11-30', -500],
+      ['2026-12-01', -523.6],
+      ['2026-12-02', -480],
+    ] as const)
+      await apiPost(`/api/accounts/${everyday}/anchors`, { as_of_date, balance })
+    show()
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="balance-check-difference"]').length).toBe(4)
+    })
+    const ways = [...host.querySelectorAll('[data-test-id="balance-check-difference"]')]
+    expect(ways.slice(0, 2).map((way) => way.textContent)).toEqual([
+      expect.stringMatching(/^You owe .?43\.60.? less than the app counted\.$/),
+      expect.stringMatching(/^You owe .?23\.60.? more than the app counted\.$/),
+    ])
+  })
+
   it('keeps focus on the check once its difference is accepted', async () => {
     show()
     await shown('balance-check-accept')

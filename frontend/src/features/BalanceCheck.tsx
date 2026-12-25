@@ -88,11 +88,19 @@ function givenBy(source: string): string {
   }
 }
 
-/** By how much a check is off, and which way. Drift is the person's balance less the app's count. */
-function offBy(drift: number): string {
-  return drift < 0
-    ? BALANCE_CHECK.lessThanCounted({ amount: formatCurrency(-drift) })
-    : BALANCE_CHECK.moreThanCounted({ amount: formatCurrency(drift) })
+/**
+ * By how much a check is off, and which way. Drift is the person's balance less the app's count, and of
+ * what is owed, by both of them, it says how much more or less that is.
+ */
+function offBy({ balance, computed, drift }: AnchorView): string {
+  const off = drift ?? 0
+  const amount = formatCurrency(Math.abs(off))
+  if (balance < 0 && (computed ?? 0) < 0) {
+    return off < 0 ? BALANCE_CHECK.owesMore({ amount }) : BALANCE_CHECK.owesLess({ amount })
+  }
+  return off < 0
+    ? BALANCE_CHECK.lessThanCounted({ amount })
+    : BALANCE_CHECK.moreThanCounted({ amount })
 }
 
 /** "15 Oct to 30 Nov 2026, 23 rows": the days a check's period covers, and its rows. */
@@ -185,7 +193,7 @@ function CheckLine(props: {
       <Show when={anchor().flagged && anchor().drift !== null}>
         <div data-test-id="balance-check-reset">
           <p class={styles.offBy} data-test-id="balance-check-difference">
-            {offBy(anchor().drift ?? 0)}
+            {offBy(anchor())}
           </p>
           <dl class={styles.figures}>
             <div>
