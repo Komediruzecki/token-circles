@@ -89,6 +89,20 @@ describe('likelyCharge', () => {
     expect(likely([grocer, dearer])).toBe(2)
   })
 
+  it('is none that shares only a word with the bill, at an amount that is nowhere near', () => {
+    // The catalogue reads both as Amazon, and "insurance" and "pass" are what is paid for.
+    const no = [
+      ['Amazon Prime', 8.99, 'AMAZON EU SARL', 126.1],
+      ['Contents insurance', 12, 'Health insurance', 80],
+      ['Transport pass', 49, 'Xbox Game Pass', 12.99],
+    ] as const
+    for (const [name, amount, text, charged] of no)
+      expect(likely([at(1, text, charged)], { name, amount }), name).toBeNull()
+    // Its price went up a little: still its own.
+    expect(likely([at(1, 'AMAZON PRIME', 9.99)], { name: 'Amazon Prime', amount: 8.99 })).toBe(1)
+    expect(likely([at(1, 'CITY POWER CO', 95)], { name: 'City Power', amount: 60 })).toBe(1)
+  })
+
   it('is one of another name when it alone has the amount, by the rule that links charges', () => {
     // 5% or 0.50, the larger (shared/billMatcher.ts).
     expect(likely([at(1, 'CORNER GROCER', 126.1), at(2, 'LANDLORD', 10.49)])).toBe(2)

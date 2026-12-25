@@ -274,9 +274,14 @@ const NEAR_AMOUNT = 0.2;
 /**
  * Whether a charge from the bill's payee, at an amount that is not the bill's, may well be its
  * payment: the bill's payee words found it, its texts name the bill (payeeText.ts nameSureness), or
- * they name part of it and the amount is near.
+ * they name part of it and the amount is near. Mark paid chooses a charge beforehand by it as well
+ * (frontend/src/features/billCharges.ts).
  */
-function mayBeTheBills(bill: MatchBill, charge: PayeeTexts, amount: number): boolean {
+export function mayBeTheBills(
+  bill: Pick<MatchBill, 'name' | 'amount' | 'payee_pattern' | 'amount_min' | 'amount_max'>,
+  charge: PayeeTexts,
+  amount: number
+): boolean {
   if (typeof bill.payee_pattern === 'string' && bill.payee_pattern.trim() !== '') return true;
   const sure = nameSureness(bill.name, charge);
   if (sure !== 'partly') return sure === 'payee';
