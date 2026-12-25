@@ -238,6 +238,24 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
     return { headers, rows }
   }
 
+  /**
+   * The names and the rows of the Visualization API's answer. Google guesses which rows hold the
+   * names, and can find none in a sheet whose cells are all text. They are in the first row that
+   * isn't empty then, where the CSV ways and the Worker take them from. Every entry the import can
+   * bring in has an amount it can read, so a first row with a number in it stays an entry.
+   */
+  const withNames = (
+    headers: string[],
+    rows: string[][]
+  ): { headers: string[]; rows: string[][] } => {
+    if (headers.some(Boolean)) return { headers, rows }
+    const at = rows.findIndex((row) => row.some((cell) => cell.trim() !== ''))
+    const first: string[] | undefined = rows[at]
+    if (!first || first.some((cell) => parseImportNumber(cell) !== null)) return { headers, rows }
+    // The answer may leave out a row's last empty cells, so the columns count, not the cells.
+    return { headers: headers.map((_, i) => (first[i] ?? '').trim()), rows: rows.slice(at + 1) }
+  }
+
   // Every way below asks Google itself. No other service may come between: it would see the sheet's
   // link, and the sheet with it (audit M-11).
 
@@ -273,7 +291,7 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
       if (!label && /^[A-Z]{1,2}$/.test(id)) return ''
       return label || id
     })
-    const dataRows = (parsed.table.rows || []).map((r: Record<string, unknown>) =>
+    const dataRows: string[][] = (parsed.table.rows || []).map((r: Record<string, unknown>) =>
       (r.c as Array<{ v: unknown }>).map((cell) => {
         const v = cell?.v
         if (v === null || v === undefined) return ''
@@ -286,7 +304,8 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
               : JSON.stringify(v)
       })
     )
-    const gvizCleaned = cleanColumns(rawCols, dataRows)
+    const named = withNames(rawCols, dataRows)
+    const gvizCleaned = cleanColumns(named.headers, named.rows)
     return json({
       headers: gvizCleaned.headers,
       rows: gvizCleaned.rows,

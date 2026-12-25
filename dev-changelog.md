@@ -462,6 +462,18 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   at every address asked. The contract suite doesn't answer for corsproxy.io any more
   (`shared/contract/outbound.ts`), but its refusal alone wouldn't show: the handler turns it into the 422.
 
+### A Google Sheet that is all text keeps its column names
+
+- **Local-first takes the names from the first row that isn't empty when Google finds none** (`withNames` in
+  `importGoogleSheet`, `core/storage/handlers/importFlow.ts`). The Visualization API guesses which rows hold
+  the names, and Google's documentation says it may miss them when every column is text, as dates and amounts
+  are in a sheet whose locale writes them another way. The columns then came without a name and the names as
+  the first entry. The CSV ways and the Worker take the names from that row in every sheet.
+- **Why not `headers=1`:** it replaces the guess for every sheet. On Google's own samples (25 Dec 2026) it
+  turned the second of two header rows into an entry, and read the first entry of a sheet without names as its
+  names. So a first row with a number in any cell stays an entry, even if it holds the names, and where Google
+  finds any name nothing changes.
+
 ## [6.1.0] — 2026-12-25
 
 ### Sign out stands in Account's first card (6.1.0)
