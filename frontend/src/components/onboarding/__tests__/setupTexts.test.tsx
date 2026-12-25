@@ -96,7 +96,7 @@ vi.mock('../FirstImport', () => ({
         loadBankAccounts: () => Promise.resolve(),
         reloadBankRulesIfProfileChanged: () => {},
         loading: () => false,
-        // The Import page's label, which has not moved.
+        // The Import page's label, whose texts are the Import page's own (importAction.ts).
         importAction: () => ({ label: '…', disabled: false }),
       },
       state: () => local.import,

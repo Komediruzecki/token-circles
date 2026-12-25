@@ -5,7 +5,7 @@
  */
 import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
-import { serverSays } from '../../../__tests__/fakeServer'
+import { sentTo, serverNowSays, serverSays } from '../../../__tests__/fakeServer'
 import { draw, setTheStage, settle, words } from '../../../__tests__/scenes'
 import { openProfile } from '../../../core/apiProfileScope'
 import { setProfiles } from '../../../core/appStore'
@@ -19,7 +19,7 @@ import { createSheetLinkForm } from '../sheetLinkForm'
 import { createUploadForm } from '../uploadForm'
 import type { Answer } from '../../../__tests__/fakeServer'
 import type { ApiError } from '../../../core/apiError'
-import type { ImportFlow, ImportFlowOptions } from '../importFlow'
+import type { ImportFlow, ImportFlowOptions, ImportSummary } from '../importFlow'
 
 vi.mock(
   '../../../core/apiFetch',
@@ -57,6 +57,8 @@ const file = (name: string, text: string) => new File([text], name)
 const unreadable = (name: string) =>
   Object.assign(file(name, ''), { arrayBuffer: () => Promise.reject(new Error('gone')) })
 
+/** The flow the case under way has opened last. */
+let opened: ImportFlow
 const open = async (answers: Record<string, Answer>, options: Partial<ImportFlowOptions> = {}) => {
   serverSays({ ...HOME, ...answers })
   setProfiles([
@@ -65,6 +67,7 @@ const open = async (answers: Record<string, Answer>, options: Partial<ImportFlow
   ] as never)
   openProfile(1)
   const flow = createRoot(() => createImportFlow({ initialTab: 'paste-csv', ...options }))
+  opened = flow
   await flow.loadBankAccounts()
   return flow
 }
@@ -83,8 +86,11 @@ const statement = async (answers: Record<string, Answer> = {}, text = STATEMENT)
   flow.updateBankFile(0, { targetAccount: 'BANK-A' })
   return flow
 }
-const previewed = async (answers: Record<string, Answer>) => {
-  const flow = await open({ [DRY]: IMPORTED, ...answers })
+const previewed = async (
+  answers: Record<string, Answer>,
+  onImported?: ImportFlowOptions['onImported']
+) => {
+  const flow = await open({ [DRY]: IMPORTED, ...answers }, { onImported })
   flow.parsePastedData(PASTED)
   flow.goToMapping()
   await flow.goToPreview()
@@ -335,6 +341,114 @@ describe('what an import says on the way', () => {
       expect(text).not.toBe('')
       expect(text).not.toBe(says[at])
     }
+  })
+})
+
+describe('what is kept of an import', () => {
+  const NOT_IN_THE_BANNER = [
+    'a preview worked out again',
+    'a sheet that is not read, on the page and in a form',
+    'a sheet with nothing in it',
+    'a category that is not changed',
+    'an import whose answer broke on the way',
+    'an import that set the budgets of 1',
+    'an import that set the budgets of 3',
+    // The browser's own words, which no language of the app has.
+    'an import that fails once another profile is open, and its own is gone',
+  ]
+  const failures: (readonly [string, () => Promise<unknown>])[] = [
+    ...CASES.filter(([name]) => !NOT_IN_THE_BANNER.includes(name)).map(
+      ([name, act]) => [name, act] as const
+    ),
+    ...(
+      [
+        ['a sheet that is not read', 'breaks'],
+        ['a sheet the server refuses without a word', 500],
+      ] as const
+    ).map(
+      ([name, answer]) =>
+        [
+          name,
+          async () => {
+            const flow = await open({ 'POST /api/import/googlesheet': answer })
+            flow.setSheetUrl(LINK)
+            await flow.fetchGoogleSheet()
+          },
+        ] as const
+    ),
+  ]
+  it.each(failures)('follows the language, when it is what went wrong: %s', async (_, act) => {
+    await act()
+    const before = opened.failure()!()
+    await openLanguage('en-XA')
+    expect(opened.failure()!()).not.toBe(before)
+  })
+
+  it('follows the language, when it is what went wrong with the rules', async () => {
+    const flow = await open({ 'GET /api/import-rules': 'lost' })
+    await flow.saveBankRules()
+    const before = flow.rulesSyncError()
+    expect(before).toBeTruthy()
+    await openLanguage('en-XA')
+    expect(flow.rulesSyncError()).not.toBe(before)
+  })
+
+  it('follows the language, when it is what its card says', async () => {
+    let summary: ImportSummary | undefined
+    const flow = await previewed({}, (made) => {
+      summary = made
+    })
+    serverNowSays({
+      [REAL]: {
+        ...{ ...IMPORTED, unnamed_loan_rows: 2, to_check: 0, linked_indices: [0] },
+        issues: [
+          { kind: 'mirrored_move', rows: [0], names: ['BANK-A', 'BANK-B'], pairs: [[0, 1]] },
+        ],
+      },
+    })
+    await flow.handleImport('selected')
+    const said = () => [summary!.text, summary!.mirrored, summary!.unnamedLoanMessage]
+    const before = said()
+    expect(before.every(Boolean)).toBe(true)
+    await openLanguage('en-XA')
+    for (const [at, text] of said().entries()) expect(text).not.toBe(before[at])
+  })
+
+  const KEPT: [name: string, start: () => Promise<ImportFlow>, source: string][] = [
+    ['rows pasted', () => previewed({}), 'Pasted CSV'],
+    [
+      'a sheet',
+      async () => {
+        const [headers, ...rows] = PASTED.split('\n').map((line) => line.split(','))
+        const sheet = { headers, rows, sheetNames: ['TAB-A'], selectedSheet: 'TAB-A' }
+        const flow = await open(
+          { [DRY]: IMPORTED, 'POST /api/import/googlesheet': sheet },
+          { initialTab: 'google-sheets' }
+        )
+        flow.setSheetUrl(LINK)
+        await flow.fetchGoogleSheet()
+        return flow
+      },
+      'Google Sheet (TAB-A)',
+    ],
+    [
+      'two statements',
+      async () => {
+        const flow = await statement({ [DRY]: IMPORTED })
+        await flow.addBankFiles([file('FILE-B.csv', STATEMENT)])
+        flow.updateBankFile(1, { targetAccount: 'BANK-A' })
+        await flow.processBankFiles()
+        return flow
+      },
+      '2 statements',
+    ],
+  ]
+  it.each(KEPT)('is in English, when it is its name in the history: %s', async (_, start, name) => {
+    await openLanguage('en-XA')
+    const flow = await start()
+    serverNowSays({ [REAL]: IMPORTED })
+    await flow.handleImport('selected')
+    expect(sentTo('POST /api/import-logs')).toMatchObject([{ source: name }])
   })
 })
 

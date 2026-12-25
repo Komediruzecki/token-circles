@@ -599,6 +599,23 @@ const SCENES: Scene[] = [
     },
   ],
   [
+    'an import from the page, with a move found twice and loans without a name',
+    {
+      ...{ ...HOME, [DRY]: { ...IMPORTED, imported_indices: [0, 1] } },
+      [REAL]: {
+        ...{ ...IMPORTED, linked_indices: [0], unnamed_loan_rows: 2 },
+        issues: [
+          { kind: 'mirrored_move', rows: [0], names: ['BANK-A', 'BANK-B'], pairs: [[0, 1]] },
+        ],
+      },
+    },
+    async () => {
+      await preview()
+      await press('import-execute')
+      await shows('import-after')
+    },
+  ],
+  [
     'an import that runs, from the page',
     { ...HOME, [DRY]: { ...IMPORTED, imported_indices: [0, 1] }, [REAL]: 'waits' },
     async () => {
@@ -2016,6 +2033,20 @@ describe('the preview, in English', () => {
 })
 
 describe('the card an import leaves, in English', () => {
+  it('an import from the page, with a move found twice and loans without a name', async () => {
+    await play(SCENES, 'an import from the page, with a move found twice and loans without a name')
+    const row = (name: string) => words(byId(`import-after-${name}`))
+    expect([...row('mirrored'), ...row('unnamed-loans')]).toMatchInlineSnapshot(`
+      [
+        "Moves between your accounts",
+        "1 move between your accounts came in twice, once from each account (BANK-A and BANK-B). The two rows were linked into one transfer, so it counts once.",
+        "Not named yet",
+        "2 loan rows have no name yet. Name them in Who owes whom.",
+        "Open Who owes whom",
+      ]
+    `)
+  })
+
   it('the card, with all of it', async () => {
     await play(SCENES, 'the card, with all of it')
     expect(words(await said())).toMatchInlineSnapshot(`

@@ -36,6 +36,9 @@ const EN = {
   sheet: 'Google Sheet',
   sheetTab: 'Google Sheet ({tab})',
   sheetDaily: 'Google Sheet (daily sync)',
+  // Of a file that came by mail, or through the API.
+  email: 'Email import ({file})',
+  api: 'API import ({file})',
 } as const
 
 export type ImportResultMessages = typeof EN

@@ -88,8 +88,8 @@ In the way:
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
    `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
    Settings, where their answers are, and what is wrong with a profile's name
-   (`shared/profileSchema.ts`). And setup itself, but for what it shows of other parts: the import's
-   button and why an account is refused (`shared/accountSchema.ts`). Getting started has moved with its
+   (`shared/profileSchema.ts`). And setup itself, but for why an account is refused
+   (`shared/accountSchema.ts`), which it shows of another part. Getting started has moved with its
    steps (`shared/orientation.ts`), which the day-7 mail reads in English (`inMailLanguage`); the
    articles' names have not. And the smaller parts of the app's frame: the profiles menu, the buttons at
    the top right with the panels they open, the entries that wait on the device, and the note over the
@@ -112,7 +112,8 @@ In the way:
    An import's log keeps what it said in the language the import ran in.
    And what an import says while it reads and once it ran, the button that starts it, and
    the summary a bank's statement opens on. The history keeps the name an import was given in English.
-   And the Import page, but for its saved sheets and the editor of its rules: the ways in, Map columns,
+   And the Import page, but for its saved sheets, the editor of its rules, and the review of the
+   categories that the preview draws (`features/categoryReview/`): the ways in, Map columns,
    the preview with what the import found, the card it leaves, and the imports and deleted rows so far.
    Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
