@@ -43,7 +43,7 @@ const withSlowPaints = (page: Page, ms: number) =>
     } as typeof HTMLCanvasElement.prototype.getContext
   }, ms)
 
-test.describe('In the Jar: Core Sample', () => {
+test.describe('In the Jar', () => {
   test('@smoke opens /in-the-jar directly without sign-in, survives round-trip switch, and keeps Hide amounts live', async ({
     page,
   }) => {
@@ -114,7 +114,7 @@ test.describe('In the Jar: Core Sample', () => {
     expect([w, h]).toEqual([2400, 1800])
   })
 
-  test('renders native mobile Core Sample at 390x844 @3x and 320px with zero sideways scroll and working sheets', async ({
+  test('renders native mobile In the Jar at 390x844 @3x and 320px with zero sideways scroll and working sheets', async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -178,21 +178,22 @@ test.describe('In the Jar: Core Sample', () => {
     await page.getByTestId('jar-pour-again').click()
     await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '1')
     // Observe live playback on-frame inside the browser so slow SwiftShader CI cannot finish the
-    // 5.6 s pour and enter the 6.8..8.0 s rest hold between separate Playwright IPC calls.
+    // pour and enter the rest hold between separate Playwright IPC calls.
+    // Headline steps through real running sums while the top year band stays hidden (opacity < 0.5)
+    // until its year closes — never displaying a fake rolling figure.
     await page.waitForFunction(
-      ({ expectedHeadline, expectedTopBand, before }) => {
+      ({ expectedHeadline, before }) => {
         const hl = document.querySelector('[data-test-id="jar-headline"]')?.textContent?.trim()
-        const band = document
-          .querySelector('[data-test-id="jar-layer-band-5"]')
-          ?.textContent?.trim()
+        const bandEl = document.querySelector('[data-test-id="jar-layer-band-5"]')
         const canvas = document.querySelector<HTMLCanvasElement>(
           '[data-test-id="in-the-jar-canvas"]'
         )
         const ctx = canvas?.getContext('2d')
-        if (!hl || !band || !canvas || !ctx || canvas.width === 0 || canvas.height === 0) {
+        if (!hl || !bandEl || !canvas || !ctx || canvas.width === 0 || canvas.height === 0) {
           return false
         }
-        if (hl === expectedHeadline || band === expectedTopBand) return false
+        const bandOpacity = Number.parseFloat(getComputedStyle(bandEl).opacity)
+        if (hl === expectedHeadline || bandOpacity >= 0.5) return false
         const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
         let h = 2166136261
         for (let i = 0; i < data.length; i += 64) {
@@ -200,16 +201,17 @@ test.describe('In the Jar: Core Sample', () => {
         }
         return `${canvas.width}x${canvas.height}:${h >>> 0}` !== before
       },
-      { expectedHeadline: restHeadline, expectedTopBand: restTopBand, before: beforeFingerprint },
+      { expectedHeadline: restHeadline, before: beforeFingerprint },
       { timeout: 10_000, polling: 'raf' }
     )
 
-    // Wait for one-shot Pour again to complete and verify exact model figures return
+    // Wait for one-shot Pour again to complete and verify exact model figures and opacity return
     await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '0', {
       timeout: 15_000,
     })
     await expect(page.getByTestId('jar-headline')).toHaveText(restHeadline)
     await expect(page.getByTestId('jar-layer-band-5')).toHaveText(restTopBand)
+    await expect(page.getByTestId('jar-layer-band-5')).toHaveCSS('opacity', '1')
 
     // Narrow 320px viewport keeps zero sideways scroll
     await page.setViewportSize({ width: 320, height: 640 })

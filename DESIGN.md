@@ -115,7 +115,8 @@ fill, the one under the pointer included (`onPrimaryContrast.test.ts`, `brandTex
 Today.
 
 **The logo is blue in every theme.** So are the report, the export and a badge shared as a picture:
-what leaves the app wears the brand's own colours. Today.
+what leaves the app wears the brand's own colours. A shared public card (`/where-it-went`,
+`/in-the-jar`) wears the look its maker chose, while the mark stays blue. Today.
 
 **The Money Colour Rule.** Income green and expense red (`--income`, `--expense`,
 `--text-positive`, `--text-negative`) colour figures, signs and their sparklines. They never fill a
@@ -542,9 +543,10 @@ beside the Holdings heading.
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
-animation library enters the app bundle. WebGL runs in two places, each in a lazy chunk of its own:
-the ground behind the app (section 5) and the coins on `/where-it-went`, where Play runs once on the
-page and only exported GIF/video files repeat.
+animation library enters the app bundle. WebGL runs in three places, each in a lazy chunk of its
+own: the ground behind the app (section 5), the coins on `/where-it-went`, and the glass tokens on
+`/in-the-jar`, where Play or Pour again runs once on the page and only exported GIF/video files
+repeat.
 
 ### Tokens (Today)
 
@@ -848,3 +850,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |
 | 2026-12-25 | Cards have a dialog's three shades, one step under it, and small things in a card have no outline                    | The owner found a form's ground richer than the app's. The cards were 19 to 24% darker than the dialogs with up to 40% less colour, and boxes cut both up                                        |
 | 2026-12-25 | With a dialog open, news waits until it is shut; other messages stand clear of its title and its cross               | On a phone a message covered the name and the cross of a tall sheet; at the bottom it covered the buttons                                                                                        |
+| 2026-12-25 | `/in-the-jar` stacks luminous glass tokens (amber only on the newest money); both public cards share the four looks  | Replaces coins, notes and brass bands in the jar with countable ray-traced glass tokens (1 token = round unit), clean studio cut-outs, stepped figures, and the app's four looks and `Ground`    |

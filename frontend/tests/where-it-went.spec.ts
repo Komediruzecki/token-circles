@@ -90,7 +90,7 @@ test.describe('Where It Went public card maker @smoke', () => {
     await expect(page.getByTestId('where-it-went-page')).toBeVisible({ timeout: 30_000 })
   })
 
-  test('exports a 2400x1800 Still Standing PNG with PBR metal luminance range, data-standing=35, and #100F0D ground', async ({
+  test('exports a 2400x1800 Still Standing PNG with PBR metal luminance range, data-standing=35, and Dark look ground', async ({
     page,
   }) => {
     await page.goto('/where-it-went')
@@ -200,8 +200,9 @@ test.describe('Where It Went public card maker @smoke', () => {
         }
         const meanNeighborDiff = neighborDiffSum / Math.max(1, copperMeans.length - 1)
 
-        let keptGreenPixels = 0
-        let keptCopperPixels = 0
+        let keptBluePixels = 0
+        let keptLumaSum = 0
+        let keptPixelCount = 0
         for (const p of keptPts) {
           const sx = Math.max(0, Math.round(p.x - 10))
           const sy = Math.max(0, Math.round(p.y - 10))
@@ -210,8 +211,10 @@ test.describe('Where It Went public card maker @smoke', () => {
             const r = data[i]!
             const g = data[i + 1]!
             const b = data[i + 2]!
-            if (g > r + 8 && g > 40) keptGreenPixels += 1
-            if (r > g + 12 && g > b + 6 && r > 50) keptCopperPixels += 1
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            keptLumaSum += lum
+            keptPixelCount += 1
+            if (b > r + 20 && b > 80) keptBluePixels += 1
           }
         }
 
@@ -221,8 +224,8 @@ test.describe('Where It Went public card maker @smoke', () => {
           ground,
           copperRange: copperMax - copperMin,
           meanNeighborDiff,
-          keptGreenPixels,
-          keptCopperPixels,
+          keptBluePixels,
+          keptMeanLuma: keptLumaSum / Math.max(1, keptPixelCount),
         }
       },
       { url: dataUrl, copperPts: copperPoints, keptPts: keptPoints }
@@ -230,11 +233,13 @@ test.describe('Where It Went public card maker @smoke', () => {
 
     expect(analysis.w).toBe(2400)
     expect(analysis.h).toBe(1800)
-    expect(analysis.ground).toEqual([16, 15, 13]) // #100F0D
+    // Dark look lit navy ground (#0f1c40 card + top-right #d4e5ff lamp)
+    expect(analysis.ground[2]!).toBeGreaterThan(analysis.ground[0]! + 25)
+    expect(analysis.ground[2]!).toBeGreaterThan(analysis.ground[1]! + 15)
     expect(analysis.copperRange).toBeGreaterThanOrEqual(100)
     expect(analysis.meanNeighborDiff).toBeGreaterThanOrEqual(3)
-    expect(analysis.keptGreenPixels).toBeGreaterThanOrEqual(400)
-    expect(analysis.keptCopperPixels).toBeGreaterThanOrEqual(300)
+    expect(analysis.keptBluePixels).toBeGreaterThanOrEqual(400)
+    expect(analysis.keptMeanLuma).toBeGreaterThanOrEqual(47)
   })
 
   test('exports a valid endless 8.00s GIF loop', async ({ page }) => {

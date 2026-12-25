@@ -9,6 +9,12 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Public cards four-look overhaul (`/in-the-jar` and `/where-it-went`)
+
+- **Shared looks, Ground, and materials (`features/publicCards/{cardLooks,documentLook,paintSurface,LookSwitch}.*`, `PublicCards.tsx`).** Both public cards now read `<html data-theme>` (`finance-theme`) directly, load the lazy `Ground` after first paint, wear `tc-card` / `tc-dialog` / `tc-scrim` / `tc-track` / `tc-choice` / `tc-primary` / `tc-word` / `tc-bare` / `tc-close`, and keep the blue `LogoMark` across all four looks (`Dark`, `Dusk`, `Patina`, `Patina light`). Removed `data-wiw-theme`, `PatinaMark`, `ThemeSwitch`, `ThemePolarity`, and `restoreScreenTheme()` with a source guard test (`noLegacyCardTheme.test.ts`).
+- **In the Jar glass tokens and studio cut-outs (`features/inTheJar/column/{looks,plan,pour,webglColumn,flatColumn}.ts`, `scale/{goods,goodsImages,initialDisc}.*`, `scripts/in-the-jar/cut_goods.py`).** Replaced the coin/note/brass heap and opaque plates with a ray-traced glass token column (1 token = round unit; 50 tokens in Hide amounts; amber reserved for arriving/newest token with etched brand mark), 6 alpha-cutout studio WebP goods on the jar floor with contact shadows and reflections, and an 8-second deterministic stepped pour (real running sums per closed year, no bounce, no rolling numbers).
+- **Where It Went transparent floor, lamp lighting, and stepped figures (`features/whereItWent/run/{looks,floor,timeline}.ts`, `publicCards/mint/{studio,alloys,coinMaterial,chips}.ts`).** Replaced the stone slab with a transparent `ShadowMaterial` shadow/groove/light-pool plane over the card ground, moved the shadow key to the lamp's side with per-look lamp tinting, shifted kept-coin oxide crust and floor inlay colours per look, and stepped headlines, numerals, and breakdown rows once per finished group in resting wording.
+
 ### Five more lessons in the list of articles
 
 - **`ARTICLES` holds the site's nine articles, in its order** (`shared/articles.ts`): the introduction, then

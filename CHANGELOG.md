@@ -17,6 +17,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A new look.** Every page stands in the light of its theme. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
 - **Cards have more light and colour in the three dark themes.** They're lit from the same side as the forms that open over them, and a day's entries on a phone, tags, import results and balance checks are cards like the rest.
+- **In the Jar and Where It Went share the app's four looks.** In the Jar now stacks luminous glass tokens (each one a round amount, with amber on the newest money) beside clean studio goods on the jar's floor, and both public cards step their figures cleanly by real group or year instead of rolling intermediate counts.
 - **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it.
 - **Charts are drawn with strings.** On Analytics each month's strings are as long as what came in, and the lit part is what you kept. Tap a month and its figures stand above the chart. The Dashboard, People, Tags and the calculators are drawn the same way.
 - **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.

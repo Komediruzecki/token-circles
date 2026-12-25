@@ -116,8 +116,8 @@ export interface MintCoinMaterialHandle {
 }
 
 /**
- * Shared PBR metal coin material (`MeshStandardMaterial` + `onBeforeCompile`) used by BOTH
- * Where It Went: Still Standing and In the Jar: Core Sample.
+ * Shared PBR metal coin material (`MeshStandardMaterial` + `onBeforeCompile`) used by
+ * Where It Went: Still Standing.
  *
  * Expects per-instance attributes on the instanced geometry:
  * - `aAlloy` (`vec3`): linear F0 reflectance RGB
