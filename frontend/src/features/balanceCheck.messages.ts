@@ -93,6 +93,9 @@ const EN = {
   // By how much a check is off, and which way: the person's balance beside what the app counted.
   lessThanCounted: '{amount} less than the app counted.',
   moreThanCounted: '{amount} more than the app counted.',
+  // The same where both are below zero: a card, a loan.
+  owesMore: 'You owe {amount} more than the app counted.',
+  owesLess: 'You owe {amount} less than the app counted.',
 } as const
 
 export type BalanceCheckMessages = typeof EN

@@ -208,6 +208,13 @@ const CHECKS: readonly Scene[] = [
     ])
   ),
   scene('a check that is over', report([{ ...OFF, computed: 87.6, drift: 12.4 }])),
+  scene(
+    'checks of what is owed',
+    report([
+      { ...OFF, id: 2, balance: -100, computed: -112.4, drift: 12.4 },
+      { ...OFF, balance: -100, computed: -87.6, drift: -12.4 },
+    ])
+  ),
   scene('a check that is off', report([OFF])),
   scene(
     'checks that are off, one after a day and one with no start',
@@ -453,6 +460,14 @@ describe('the checks, word for word', () => {
     expect(part('balance-check-reset').slice(0, 3)).toEqual([
       '€12.40 more than the app counted.',
       ...['The app counted', '€87.60'],
+    ])
+  })
+
+  it('checks of what is owed', async () => {
+    await play(SCENES, 'checks of what is owed')
+    expect(lines('[data-test-id="balance-check-difference"]')).toEqual([
+      'You owe €12.40 more than the app counted.',
+      'You owe €12.40 less than the app counted.',
     ])
   })
 
