@@ -1,48 +1,52 @@
 /**
- * The Recurring section's "Add Recurring" and "Edit Recurring" form, written down once: its
- * values, the check it runs before sending, the calls, and the toast that says it worked.
+ * The form a recurring transaction is added and changed in (transactionsRedesign/RecurringDialog.tsx),
+ * written down once: its values, the check it runs before sending, the calls, and the toast that says it
+ * worked.
  *
  * The check is the one both runtimes run (shared/recurringSchema.ts), so a blank description, an
- * amount of zero, a day of the month that is not one or a transfer without its accounts is said
- * under its field, in the same words, before anything is sent. A refused save used to say what
+ * amount of zero or a transfer without its accounts is said under its field, in the same words, before
+ * anything is sent. A refused save used to say what
  * the transaction rules or zod said, in a toast ("Transaction amount must be a positive number",
  * "Validation failed"), with nothing in the dialog marked, and a description or a next date left
  * blank was saved on the Worker.
  *
- * The amount is read as every amount is (core/typedNumber.ts: "1.150" is 1150), and the
- * day of the month is the text typed: the old number fields dropped letters before anything could
- * say so. An edit opens with the amount to the cent, so a rule stored with a sum's float error
- * (0.30000000000000004) opens as 0.3 and saves, and one of 123.456 opens as 123.46, not as a text
- * that reads back as 123456.
+ * The amount is read as every amount is (core/typedNumber.ts: "1.150" is 1150). An edit opens with
+ * the amount to the cent, so a rule stored with a sum's float error (0.30000000000000004) opens as 0.3
+ * and saves, and one of 123.456 opens as 123.46, not as a text that reads back as 123456.
+ *
+ * The day of the month is not asked: it is the next date's. It is saved with a monthly one, so that one
+ * due on the 31st goes back to the 31st after a short month (shared/calendarMonths.ts), and left as it is
+ * stored until its next date is changed.
  *
  * An edit checks only what it changes, as the runtimes do: a rule an older version stored (no
  * description, a type or a frequency the form does not offer, another profile's account) opens
  * with that select blank and can still have its amount changed.
  */
 import { createSignal } from 'solid-js'
+import { calendarDay } from '../../../shared/dateFormat'
 import { checkRecurringCreate, checkRecurringEdit } from '../../../shared/recurringSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { api, showToast } from '../core/api'
-import { sentAmount, typedQuantity, writeAmount } from '../core/typedNumber'
+import { sentAmount, writeAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
+import { RECURRING_FORM } from './recurringForm.messages'
 import type { Form } from '../components/form'
 import type { RecurringTransaction } from '../types/models'
 
 export interface RecurringFormValues {
   description: string
   amount: string
-  /** expense, income or transfer, as the select's value. */
+  /** expense, income or transfer. */
   type: string
-  /** daily, weekly, monthly or yearly, as the select's value. */
+  /** daily, weekly, monthly or yearly. */
   frequency: string
-  day_of_month: string
   next_date: string
-  /** An account's id as the select's value, or '' for none. */
+  /** An account's id, or '' for none. */
   account_id: string
   /** A transfer's destination account's id, or ''. */
   transfer_account_id: string
-  /** A category's id as the select's value, or '' for none. */
+  /** A category's id, or '' for none. */
   category_id: string
   notes: string
 }
@@ -81,7 +85,6 @@ const blank = (): RecurringFormValues => ({
   amount: '',
   type: 'expense',
   frequency: 'monthly',
-  day_of_month: '',
   next_date: localToday(),
   account_id: '',
   transfer_account_id: '',
@@ -89,32 +92,37 @@ const blank = (): RecurringFormValues => ({
   notes: '',
 })
 
-/** A select's id, or null for its "none" option. */
+/** An id, or null for none. */
 const idOf = (value: string): number | null => (value ? Number(value) : null)
+
+/** What a stored one decides about the body: its amount to the cent, and its day while the date stays. */
+type Stored = Pick<ListedRule, 'amount'> &
+  Partial<Pick<ListedRule, 'day_of_month' | 'next_date' | 'frequency'>>
+
+/** The day of the month a monthly one keeps to. */
+function dayOf(values: RecurringFormValues, stored: Stored | null): number | null {
+  if (stored && values.next_date === stored.next_date && values.frequency === stored.frequency)
+    return stored.day_of_month ?? null
+  return values.frequency === 'monthly' ? (calendarDay(values.next_date)?.day ?? null) : null
+}
 
 /** The body the dialog sends. Only a transfer goes to a second account. */
 export function recurringBody(
   values: RecurringFormValues,
-  stored: { amount: number } | null = null
+  stored: Stored | null = null
 ): Record<string, unknown> {
   return {
     description: values.description,
     amount: sentAmount(values.amount, stored?.amount),
     type: values.type,
     frequency: values.frequency,
-    day_of_month: typedQuantity(values.day_of_month),
+    day_of_month: dayOf(values, stored),
     next_date: values.next_date,
     category_id: idOf(values.category_id),
     account_id: idOf(values.account_id),
     transfer_account_id: values.type === 'transfer' ? idOf(values.transfer_account_id) : null,
     notes: values.notes.trim() || null,
   }
-}
-
-/** The rule as a toast names it. */
-export function ruleName(description: string): string {
-  const name = description.trim()
-  return name ? `"${name}"` : 'the recurring transaction'
 }
 
 const text = (value: number | null | undefined): string =>
@@ -134,18 +142,19 @@ export function createRecurringForm(): RecurringForm {
     send: async (values) => {
       const stored = editing()
       const body = recurringBody(values, stored) as Partial<RecurringTransaction>
+      const name = values.description.trim()
       if (stored) {
         await api.updateRecurring(stored.id, body)
-        showToast(`Saved your changes to ${ruleName(values.description)}.`, 'success')
+        showToast(name ? RECURRING_FORM.saved({ name }) : RECURRING_FORM.savedUnnamed, 'success')
         return
       }
       await api.createRecurring(body as Parameters<typeof api.createRecurring>[0])
-      showToast(`Added ${ruleName(values.description)} to your recurring transactions.`, 'success')
+      showToast(RECURRING_FORM.added({ name }), 'success')
     },
     saved: () => {
       close()
     },
-    failure: "Couldn't save the recurring transaction. Try again.",
+    failure: () => RECURRING_FORM.failure,
   })
 
   const openNew = () => {
@@ -162,7 +171,6 @@ export function createRecurringForm(): RecurringForm {
       amount: writeAmount(rule.amount),
       type: rule.type,
       frequency: rule.frequency,
-      day_of_month: text(rule.day_of_month),
       next_date: rule.next_date || localToday(),
       account_id: text(rule.account_id),
       transfer_account_id: text(rule.transfer_account_id),

@@ -1,7 +1,7 @@
 /**
- * The Transactions page's recurring rules strip (RecurringStrip): its "Add recurring rule" and
- * "Edit recurring rule" dialog, and its delete and "Add to transactions", run against the real
- * local-first router on fake-indexeddb.
+ * The Transactions page's Recurring strip (RecurringStrip): the dialog that adds and changes one
+ * (RecurringDialog), and its delete and "Add to transactions", run against the real local-first router on
+ * fake-indexeddb.
  *
  * A refused save said what the transaction rules or zod said, in a toast ("Transaction amount
  * must be a positive number", "Validation failed"), with nothing in the dialog marked. A failed
@@ -16,6 +16,14 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RECURRING_MESSAGES as M } from '../../../../../shared/recurringSchema'
+import {
+  asked,
+  choicesOf,
+  give,
+  saidOf,
+  shownOf,
+  valueOf,
+} from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
@@ -157,33 +165,22 @@ async function openEdit(): Promise<void> {
 
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="recurring-modal"]')
 
-type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-
-/** The control under the label that reads `text`, as a person finds it. */
-function field(text: string): Control {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return label.parentElement!.querySelector<Control>('input, select, textarea')!
+/** A note is asked for once its button under the line is pressed. */
+const note = (): HTMLElement => {
+  dialog()!.querySelector<HTMLElement>('[data-test-id="line-add-notes"]')?.click()
+  return field('Note')
 }
 
-function type(el: Control, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
+/** The kinds on the track at the head. */
+const offered = (track: HTMLElement) =>
+  Array.from(track.querySelectorAll('[role="radio"]'), (kind) => kind.textContent)
+
+/** The control of the question asked in these words. */
+const field = (words: string): HTMLElement => asked(dialog()!, words)
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -209,25 +206,26 @@ describe('adding a recurring transaction', () => {
 
     const description = field('Description')
     expect(description.getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(description)).toBe(M.description)
-    expect(describedBy(field('Amount'))).toBe(M.amount)
+    expect(saidOf(description)).toBe(M.description)
+    expect(saidOf(field('Amount'))).toBe(M.amount)
     expect(field('Next date').getAttribute('aria-invalid')).toBeNull()
     expect(document.activeElement).toBe(description)
     expect(await rules()).toEqual([])
     expect(failureToasts()).toEqual([])
   })
 
-  it('marks an amount that is not a number and a day that is not one, under each', async () => {
+  it('marks an amount that is not a number and a date that is none, under each', async () => {
     await openAdd()
-    type(field('Description'), 'Sample Gym')
-    type(field('Amount'), 'thirty')
-    type(field('Day of month'), '32')
+    give(field('Description'), 'Sample Gym')
+    give(field('Amount'), 'thirty')
+    give(field('Next date'), '32')
+    field('Next date').blur()
 
     submit()
     await settle()
 
-    expect(describedBy(field('Amount'))).toBe(M.amountNumber)
-    expect(describedBy(field('Day of month'))).toBe(M.dayOfMonth)
+    expect(saidOf(field('Amount'))).toBe(M.amountNumber)
+    expect(saidOf(field('Next date'))).toBe(M.nextDateReal)
     expect(document.activeElement).toBe(field('Amount'))
     expect(await rules()).toEqual([])
     expect(failureToasts()).toEqual([])
@@ -235,33 +233,40 @@ describe('adding a recurring transaction', () => {
 
   it('marks a transfer without the accounts it moves money between', async () => {
     await openAdd()
-    type(field('Description'), 'Sample Savings Plan')
-    type(field('Amount'), '100')
-    type(field('Type'), 'transfer')
+    give(field('Description'), 'Sample Savings Plan')
+    give(field('Amount'), '100')
+    give(field('Type'), 'transfer')
 
     submit()
     await settle()
 
-    expect(describedBy(field('From account'))).toBe(M.transferFrom)
-    expect(describedBy(field('To account'))).toBe(M.transferTo)
+    expect(saidOf(field('From account'))).toBe(M.transferFrom)
+    expect(saidOf(field('To account'))).toBe(M.transferTo)
 
-    type(field('From account'), String(GIRO))
-    type(field('To account'), String(GIRO))
-    submit()
-    await settle()
-
+    // The account the money leaves is none it can go to.
+    give(field('From account'), String(GIRO))
     expect(field('From account').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('To account'))).toBe(M.transferSame)
+    expect(choicesOf(field('To account')).map((account) => account.label)).toEqual([
+      'Sample Savings',
+      'Sample Elsewhere',
+    ])
+    // Chosen the other way round, the form says so.
+    give(field('To account'), String(SAVINGS))
+    give(field('From account'), String(SAVINGS))
+    submit()
+    await settle()
+
+    expect(saidOf(field('To account'))).toBe(M.transferSame)
     expect(await rules()).toEqual([])
     expect(failureToasts()).toEqual([])
   })
 
-  it('adds a rule with a comma for the cents and no day of the month, says so, and closes', async () => {
+  it('adds one with a comma for the cents, on the day of its next date, says so, and closes', async () => {
     await openAdd()
-    type(field('Description'), 'Sample Gym')
-    type(field('Amount'), '29,90')
-    type(field('Account'), String(GIRO))
-    type(field('Category'), String(HOME))
+    give(field('Description'), 'Sample Gym')
+    give(field('Amount'), '29,90')
+    give(field('Account'), String(GIRO))
+    give(field('Category'), String(HOME))
 
     submit()
 
@@ -272,7 +277,7 @@ describe('adding a recurring transaction', () => {
           amount: 29.9,
           type: 'expense',
           frequency: 'monthly',
-          day_of_month: null,
+          day_of_month: Number(localToday().slice(8)),
           next_date: localToday(),
           account_id: GIRO,
           category_id: HOME,
@@ -290,14 +295,14 @@ describe('adding a recurring transaction', () => {
 
   it("marks the account when the runtime says it is not the profile's, in the runtime's words", async () => {
     await openAdd()
-    type(field('Description'), 'Sample Gym')
-    type(field('Amount'), '30')
-    type(field('Account'), String(ELSEWHERE_ACCOUNT))
+    give(field('Description'), 'Sample Gym')
+    give(field('Amount'), '30')
+    give(field('Account'), String(ELSEWHERE_ACCOUNT))
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Account'))).toBe(M.account)
+      expect(saidOf(field('Account'))).toBe(M.account)
     })
     expect(field('Account').getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(field('Account'))
@@ -311,10 +316,9 @@ describe('editing a recurring transaction', () => {
   it('opens a sum with a float error to the cent, saves a change to something else, and says so', async () => {
     await seed({ amount: 0.1 + 0.2 })
     await openEdit()
-    expect(field('Amount').value).toBe('0.3')
-    expect(field('Day of month').value).toBe('1')
+    expect(valueOf(field('Amount'))).toBe('0.30')
 
-    type(field('Notes'), 'Flat 5')
+    give(note(), 'Flat 5')
     submit()
 
     await vi.waitFor(async () => {
@@ -339,7 +343,7 @@ describe('editing a recurring transaction', () => {
     })
     await openEdit()
 
-    type(field('Notes'), 'Still here')
+    give(note(), 'Still here')
     submit()
 
     await vi.waitFor(async () => {
@@ -361,17 +365,16 @@ describe('editing a recurring transaction', () => {
     await seed({ type: 'deduction', frequency: 'biweekly' })
     await openEdit()
 
-    const kind = field('Type') as HTMLSelectElement
-    const often = field('Frequency') as HTMLSelectElement
-    expect([kind.value, kind.selectedOptions[0]?.textContent]).toEqual(['deduction', 'Deduction'])
-    expect([often.value, often.selectedOptions[0]?.textContent]).toEqual(['biweekly', 'Biweekly'])
+    expect(shownOf(field('Repeats'))).toBe('Biweekly')
+    expect(valueOf(field('Type'))).toBe('deduction')
+    expect(offered(field('Type'))).toEqual(['Deduction', 'Expense', 'Income', 'Transfer'])
 
     // Changed and changed back, it is still there to choose.
-    type(kind, 'expense')
-    type(kind, 'deduction')
-    expect(kind.value).toBe('deduction')
+    give(field('Type'), 'expense')
+    give(field('Type'), 'deduction')
+    expect(valueOf(field('Type'))).toBe('deduction')
 
-    type(field('Notes'), 'Every other Friday')
+    give(note(), 'Every other Friday')
     submit()
 
     await vi.waitFor(async () => {
@@ -389,25 +392,63 @@ describe('editing a recurring transaction', () => {
   it('offers a new rule only the types and frequencies it can save', async () => {
     await openAdd()
 
-    const offered = (select: HTMLSelectElement) => Array.from(select.options).map((o) => o.value)
-    expect(offered(field('Type') as HTMLSelectElement)).toEqual(['expense', 'income', 'transfer'])
-    expect(offered(field('Frequency') as HTMLSelectElement)).toEqual([
-      'daily',
-      'weekly',
-      'monthly',
-      'yearly',
+    expect(offered(field('Type'))).toEqual(['Expense', 'Income', 'Transfer'])
+    expect(choicesOf(field('Repeats')).map((often) => often.label)).toEqual([
+      'Daily',
+      'Weekly',
+      'Monthly',
+      'Yearly',
     ])
+  })
+
+  it('takes the day from a changed date, and keeps the stored one with an unchanged one', async () => {
+    // Due on the 31st, and in February on the 28th.
+    await seed({ day_of_month: 31, next_date: '2026-02-28' })
+    await openEdit()
+    give(field('Amount'), '900')
+    submit()
+    await vi.waitFor(async () => {
+      expect(await rules()).toEqual([expect.objectContaining({ amount: 900, day_of_month: 31 })])
+    })
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull()
+    })
+
+    button('Edit').click()
+    await settle()
+    give(field('Next date'), '2026-03-15')
+    submit()
+    await vi.waitFor(async () => {
+      expect(await rules()).toEqual([
+        expect.objectContaining({ day_of_month: 15, next_date: '2026-03-15' }),
+      ])
+    })
+  })
+
+  it('asks for a category of its own type, and for none of money that only moves', async () => {
+    await openAdd()
+    expect(choicesOf(field('Category')).map((category) => category.label)).toEqual([
+      'Sample Home',
+      'None',
+    ])
+    give(field('Category'), String(HOME))
+    give(field('Type'), 'transfer')
+    expect(() => field('Category')).toThrow()
+
+    give(field('Type'), 'income')
+    // The expense category went with the change.
+    expect(valueOf(field('Category'))).toBe('')
   })
 
   it('marks an amount changed to zero, and keeps the rule as it was', async () => {
     await seed({})
     await openEdit()
 
-    type(field('Amount'), '0')
+    give(field('Amount'), '0')
     submit()
     await settle()
 
-    expect(describedBy(field('Amount'))).toBe(M.amountPositive)
+    expect(saidOf(field('Amount'))).toBe(M.amountPositive)
     expect(await rules()).toEqual([expect.objectContaining({ amount: 850.5 })])
     expect(failureToasts()).toEqual([])
   })
@@ -548,7 +589,6 @@ describe('the body the dialog sends', () => {
       amount: '30',
       type: 'expense',
       frequency: 'monthly',
-      day_of_month: '',
       next_date: '2026-03-05',
       account_id: String(GIRO),
       transfer_account_id: String(SAVINGS),
