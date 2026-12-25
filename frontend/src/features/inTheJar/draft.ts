@@ -94,7 +94,7 @@ export function loadJarDraftWithMeta(): RestoredJarDraft | null {
       : []
     return {
       input: {
-        theme: readDocumentLook() === 'light' ? 'light' : 'dark',
+        theme: readDocumentLook(),
         display: parsed.display === 'shares' ? 'shares' : 'amounts',
         currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'EUR',
         layers,

@@ -4,24 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { ensureCardFonts } from '../../whereItWent/card/fonts'
 import { createJarStore } from '../createJar'
 import { AUTO_POUR_DELAY_MS, JarStage, SLOW_PAINT_MS } from '../stage/JarStage'
-import type * as PourData from '../column/pourData'
 import type { ColumnRenderer } from '../column/types'
-import type * as ScaleObjects from '../scale/scaleObjects'
 import type { JarStageHandle } from '../stage/JarStage'
 
 vi.mock('../../whereItWent/card/fonts', () => ({
   ensureCardFonts: vi.fn(async () => undefined),
 }))
-
-vi.mock('../column/pourData', async () => {
-  const actual = await vi.importActual<typeof PourData>('../column/pourData')
-  return {
-    ...actual,
-    loadPileAtlas: vi.fn(async () => null),
-    onPileAtlasReady: vi.fn(() => () => undefined),
-    getLoadedPileAtlas: vi.fn(() => null),
-  }
-})
 
 /** The WebGL renderer the stage gets, or none: jsdom has no WebGL. */
 const webgl = vi.hoisted(() => ({
@@ -43,15 +31,10 @@ vi.mock('../column/webglColumn', () => ({
   },
 }))
 
-vi.mock('../scale/scaleObjects', async () => ({
-  ...(await vi.importActual<typeof ScaleObjects>('../scale/scaleObjects')),
-  getLoadedScalePlate: () => null,
-  loadScalePlate: vi.fn(async () => null),
-}))
-
-vi.mock('../scale/customCoinLoader', () => ({
-  getLoadedCustomScaleCoin: () => null,
-  loadCustomScaleCoin: vi.fn(async () => null),
+vi.mock('../scale/goodsImages', () => ({
+  GOOD_PHOTOS: {},
+  getLoadedGoodImage: () => null,
+  loadGoodImage: vi.fn(async () => null),
 }))
 
 async function flushMicrotasks(turns = 6): Promise<void> {
@@ -307,7 +290,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
         spent += slow
         return document.createElement('canvas')
       })
-      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      webgl.renderer = { kind: 'webgl', draw, setLook: () => undefined, dispose: () => undefined }
       const jar = showJar()
       await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
       expect(draw).toHaveBeenCalled()
@@ -332,7 +315,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
         spent += slow
         return document.createElement('canvas')
       })
-      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      webgl.renderer = { kind: 'webgl', draw, setLook: () => undefined, dispose: () => undefined }
       const jar = showJar()
       await vi.advanceTimersByTimeAsync(1500)
       webgl.lose()
@@ -366,7 +349,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
         spent += slow
         return document.createElement('canvas')
       })
-      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      webgl.renderer = { kind: 'webgl', draw, setLook: () => undefined, dispose: () => undefined }
       const jar = showJar()
       await vi.advanceTimersByTimeAsync(20)
       webgl.lose()
@@ -396,7 +379,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
         spent += took.at(-1)!
         return document.createElement('canvas')
       })
-      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      webgl.renderer = { kind: 'webgl', draw, setLook: () => undefined, dispose: () => undefined }
       const jar = showJar()
       await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
       expect(took[0]).toBe(800)

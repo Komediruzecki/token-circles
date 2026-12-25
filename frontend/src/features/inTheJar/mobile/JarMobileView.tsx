@@ -17,18 +17,21 @@ import wiw from '../../whereItWent/WhereItWent.module.css'
 import { JarDataBar } from '../builder/JarDataBar'
 import { JarGoodsEditor } from '../builder/JarGoodsEditor'
 import { layerScreenY, phoneStageGeometry } from '../column/geometry'
+import { JAR } from '../column/plan'
 import { useJarExport } from '../export/useJarExport'
 import { pourStepsForCurrency } from '../goods'
 import styles from '../InTheJar.module.css'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from '../model'
 import { JAR_PRESETS } from '../presets'
+import { GOOD_PHOTOS } from '../scale/goodsImages'
+import { initialCharFor } from '../scale/initialDisc'
 import { JarStage } from '../stage/JarStage'
 import type { Accessor } from 'solid-js'
 import type { ThemeId } from '../../../core/themes'
 import type { CardRoute, PublicCardShellContext } from '../../publicCards/types'
 import type { CardShape } from '../../whereItWent/card/shape'
 import type { JarStore } from '../createJar'
-import type { JarFrameReadout, JarStageHandle } from '../stage/JarStage'
+import type { JarFrameReadout, JarPourOpacity, JarStageHandle } from '../stage/JarStage'
 
 type ActiveSheet = 'edit' | 'goods' | 'options' | 'share' | null
 
@@ -69,12 +72,23 @@ export function JarMobileView(props: {
 
   let stageHandle: JarStageHandle | undefined
   let columnEl: HTMLDivElement | undefined
+  let headlineEl: HTMLParagraphElement | undefined
+  let sublineWrapEl: HTMLDivElement | undefined
+  const goodsTextRefs: (HTMLSpanElement | undefined)[] = []
   let editPanelEl: HTMLDivElement | undefined
   let amountInputEl: HTMLInputElement | undefined
   let optionsBtnEl: HTMLButtonElement | undefined
   let shareBtnEl: HTMLButtonElement | undefined
   let returnFocusEl: HTMLElement | undefined
   let returnLayerId: string | null = null
+
+  const applyPourOpacity = (op: JarPourOpacity) => {
+    if (headlineEl) headlineEl.style.opacity = op.headAlpha < 0.999 ? String(op.headAlpha) : ''
+    if (sublineWrapEl) sublineWrapEl.style.opacity = op.subAlpha < 0.999 ? String(op.subAlpha) : ''
+    for (const el of goodsTextRefs) {
+      if (el) el.style.opacity = op.goodsAlpha < 0.999 ? String(op.goodsAlpha) : ''
+    }
+  }
 
   const anySheetOpen = createMemo(() => sheet() !== null)
   useSheetViewport(anySheetOpen)
@@ -195,8 +209,8 @@ export function JarMobileView(props: {
       const panelRect = editPanelEl.getBoundingClientRect()
       if (canvasRect.height <= 0 || panelRect.height <= 0) return
 
-      const geom = phoneStageGeometry(canvasRect.width, 556)
-      const layerBottomLocal = layerScreenY(geom.footY, layer.discBottom, geom.pxPerUnit)
+      const geom = phoneStageGeometry(canvasRect.width, JAR.h)
+      const layerBottomLocal = layerScreenY(geom.footY, layer.bottom, geom.pxPerUnit)
       const live = readLiveTranslateY(columnEl, shiftY())
       const unshiftedTop = canvasRect.top - live
       const bottomPx = unshiftedTop + (layerBottomLocal / geom.h) * canvasRect.height
@@ -285,6 +299,7 @@ export function JarMobileView(props: {
         <main class={wiw.mobileMain}>
           <div class={wiw.mobileClaimBlock}>
             <p
+              ref={headlineEl}
               class={wiw.mobileClaim}
               classList={{ [wiw.mobileClaimCompact]: copy().headline.length > 15 }}
               style={{ 'font-variant-numeric': 'tabular-nums' }}
@@ -292,8 +307,7 @@ export function JarMobileView(props: {
             >
               {liveReadout()?.headline ?? copy().headline}
             </p>
-            <div class={styles.sublineWrap}>
-              <span class={styles.sublineRule} aria-hidden="true" />
+            <div ref={sublineWrapEl} class={styles.sublineWrap}>
               <p class={wiw.mobileSub} data-test-id="jar-subline">
                 {copy().subline}
               </p>
@@ -312,6 +326,7 @@ export function JarMobileView(props: {
             litLayerIndex={litLayerIndex()}
             userInteracting={anySheetOpen()}
             onFrame={setLiveReadout}
+            onPourOpacity={applyPourOpacity}
             onPickLayer={(visibleIdx) => {
               const target = layout().layers[visibleIdx]
               if (!target) return
@@ -334,7 +349,7 @@ export function JarMobileView(props: {
               <For each={copy().pageRows}>
                 {(row, rowIdx) => {
                   const editable = () => inp().display === 'amounts'
-                  const rightText = () => liveReadout()?.rowRights[rowIdx()] ?? row.right
+                  const thumbWidth = () => (rowIdx() === 0 ? 70 : 56)
                   return (
                     <button
                       type="button"
@@ -350,8 +365,38 @@ export function JarMobileView(props: {
                         setSheet('goods')
                       }}
                     >
-                      <span class={styles.goodsLeft}>{row.left}</span>
-                      <span class={styles.goodsRight}>{rightText()}</span>
+                      <Show when={row.kind === 'good' && row.goodId}>
+                        {(gid) => (
+                          <span class={styles.goodsThumbWrap} aria-hidden="true">
+                            <Show
+                              when={gid() !== 'custom'}
+                              fallback={
+                                <span class={styles.goodsThumbDisc}>
+                                  {initialCharFor(inp().customGood.name)}
+                                </span>
+                              }
+                            >
+                              <img
+                                src={GOOD_PHOTOS[gid() as keyof typeof GOOD_PHOTOS].url}
+                                alt=""
+                                class={styles.goodsThumbImg}
+                                style={{ 'max-width': `${thumbWidth()}px` }}
+                              />
+                            </Show>
+                          </span>
+                        )}
+                      </Show>
+                      <span
+                        ref={(el) => {
+                          goodsTextRefs[rowIdx()] = el
+                        }}
+                        class={styles.goodsCopyCol}
+                      >
+                        <span class={styles.goodsBig}>
+                          {row.needsPrice ? row.right : row.landscapeBig || row.right}
+                        </span>
+                        <span class={styles.goodsSub}>{row.left}</span>
+                      </span>
                     </button>
                   )
                 }}
@@ -627,7 +672,13 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Theme</span>
-            <LookSwitch look={props.look} testIdPrefix="jar" />
+            <LookSwitch
+              look={props.look}
+              testIdPrefix="jar"
+              onBeforeReveal={(next) => {
+                stageHandle?.redrawLook(next)
+              }}
+            />
           </div>
 
           <div class={wiw.optionGroup}>

@@ -15,11 +15,8 @@ import { JarStage } from './stage/JarStage'
 import type { Accessor } from 'solid-js'
 import type { ThemeId } from '../../core/themes'
 import type { PublicCardShellContext } from '../publicCards/types'
-import type { ThemePolarity } from '../whereItWent/model'
 import type { JarStore } from './createJar'
 import type { JarStageHandle } from './stage/JarStage'
-
-const toPolarity = (id: ThemeId): ThemePolarity => (id === 'light' ? 'light' : 'dark')
 
 // Preserve the visitor's jar store across view switches while unmounting WebGL canvases when hidden
 const shellStores = new WeakMap<PublicCardShellContext, JarStore>()
@@ -106,7 +103,13 @@ function JarDesktopView(props: {
 
           <div class={wiw.exportBar}>
             <div class={wiw.styleControls}>
-              <LookSwitch look={props.look} testIdPrefix="jar" />
+              <LookSwitch
+                look={props.look}
+                testIdPrefix="jar"
+                onBeforeReveal={(next) => {
+                  stageHandle?.redrawLook(next)
+                }}
+              />
               <DisplaySwitch store={props.store} testIdPrefix="jar" sharesLabel="Hide amounts" />
             </div>
 
@@ -151,7 +154,7 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
       const created = createRoot((dispose) => {
         shell.registerCleanup(dispose)
         return createJarStore({
-          theme: toPolarity(shell.theme()),
+          theme: shell.theme(),
           currency: shell.currency(),
           source: shell.source,
           onCurrencyChange: (c) => {
@@ -191,8 +194,8 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
 
   // Keep look and example-only currency synced with the document and sibling shell views
   createEffect(() => {
-    const polarity = toPolarity(look())
-    if (store.input().theme !== polarity) store.setTheme(polarity)
+    const nextLook = look()
+    if (store.input().theme !== nextLook) store.setTheme(nextLook)
   })
   createEffect(() => {
     if (!props.shell) return

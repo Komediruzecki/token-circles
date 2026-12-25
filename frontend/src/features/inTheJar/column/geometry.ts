@@ -1,16 +1,17 @@
-import { COLUMN_PITCH_RAD, GLASS_INNER_RADIUS, GLASS_OUTER_RADIUS } from '../model'
+import { GLASS_OUTER_RADIUS } from '../model'
+import { JAR, JAR_COS, JAR_SIN, JAR_WIN } from './plan'
 import type { JarLayoutModel } from '../model'
 
-export const COS_PITCH = Math.cos(COLUMN_PITCH_RAD)
-export const SIN_PITCH = Math.sin(COLUMN_PITCH_RAD)
+export const COS_PITCH = JAR_COS
+export const SIN_PITCH = JAR_SIN
 
-/** Renderer window padding in column units (x: -112..112, y: -14 below foot to H+46 above rim). */
-export const COL_WIN_HALF_W = 112
-export const COL_WIN_W = 224
-export const COL_WIN_BELOW_FOOT = 14
-export const COL_WIN_ABOVE_RIM = 46
+/** Renderer window in column units: x in [-124..124], y from 46 below foot to 92 above rim. */
+export const COL_WIN_W = JAR_WIN.w
+export const COL_WIN_HALF_W = JAR_WIN.w * 0.5
+export const COL_WIN_BELOW_FOOT = JAR_WIN.below
+export const COL_WIN_ABOVE_RIM = 92
 
-export function columnWindow(columnHeight: number): {
+export function columnWindow(columnHeight: number = JAR.h): {
   w: number
   h: number
   belowFoot: number
@@ -18,26 +19,13 @@ export function columnWindow(columnHeight: number): {
 } {
   return {
     w: COL_WIN_W,
-    h: columnHeight + COL_WIN_BELOW_FOOT + COL_WIN_ABOVE_RIM,
+    h: JAR_WIN.h(columnHeight),
     belowFoot: COL_WIN_BELOW_FOOT,
     aboveRim: COL_WIN_ABOVE_RIM,
   }
 }
 
-/**
- * Exact cylindrical Snell refraction through the 6-unit borosilicate glass wall (n = 1.5,
- * inner radius 94, outer radius 100). Maps normalized horizontal coordinate `s = x / 100`
- * (|s| <= 0.94) to the inner sampling x coordinate in column units.
- */
-export function refractX(s: number): number {
-  const clamped = Math.max(-0.94, Math.min(0.94, s))
-  const n = 1.5
-  const rRatio = GLASS_INNER_RADIUS / GLASS_OUTER_RADIUS // 0.94
-  const th = Math.asin(clamped) + Math.asin(clamped / (n * rRatio)) - Math.asin(clamped / n)
-  return GLASS_INNER_RADIUS * Math.sin(th)
-}
-
-/** Screen Y pixel for a column height `y` (units above the glass foot) at scale `k`. */
+/** Screen Y pixel for a column height `yUnits` (units above the glass foot) at scale `pxPerUnit`. */
 export function layerScreenY(footY: number, yUnits: number, pxPerUnit: number): number {
   return footY - yUnits * COS_PITCH * pxPerUnit
 }
@@ -52,59 +40,87 @@ export interface CardStageGeometry {
   colCenterX: number
   footY: number
   rimY: number
-  objectLeft: number
-  objectMaxWidth: number
+  leaderStartX: number
+  leaderEndX: number
   amountRight: number
+  labelFontSize: number
   amountFontSize: number
+  minLabelGap: number
+  objectCenterX: number
+  objectMaxWidth: number
+  objectMaxHeight: number
+  mirrorUnits: number
 }
 
 export const LANDSCAPE_STAGE: CardStageGeometry = {
   w: 1200,
   h: 900,
-  columnHeight: 556,
-  pxPerUnit: 1.24,
-  colLeft: 96,
-  colWidth: 248,
-  colCenterX: 96 + 124,
-  footY: 790,
-  rimY: 104,
-  objectLeft: 372,
-  objectMaxWidth: 216,
-  amountRight: 700,
-  amountFontSize: 28,
+  columnHeight: JAR.h,
+  pxPerUnit: 1.44,
+  colLeft: 76,
+  colWidth: GLASS_OUTER_RADIUS * 2 * 1.44,
+  colCenterX: 220,
+  footY: 756,
+  rimY: Math.round(756 - JAR.h * COS_PITCH * 1.44),
+  leaderStartX: 220 + 156,
+  leaderEndX: 220 + 186,
+  amountRight: 618,
+  labelFontSize: 24,
+  amountFontSize: 29,
+  minLabelGap: 34,
+  objectCenterX: 942,
+  objectMaxWidth: 306,
+  objectMaxHeight: 250,
+  mirrorUnits: 40,
 }
 
 export const PORTRAIT_STAGE: CardStageGeometry = {
   w: 1080,
   h: 1350,
-  columnHeight: 516,
-  pxPerUnit: 1.62,
-  colLeft: 136,
-  colWidth: 324,
-  colCenterX: 136 + 162,
-  footY: 1062,
-  rimY: 230,
-  objectLeft: 500,
-  objectMaxWidth: 320,
-  amountRight: 1016,
-  amountFontSize: 40,
+  columnHeight: JAR.h,
+  pxPerUnit: 1.7,
+  colLeft: 72,
+  colWidth: GLASS_OUTER_RADIUS * 2 * 1.7,
+  colCenterX: 242,
+  footY: 1146,
+  rimY: Math.round(1146 - JAR.h * COS_PITCH * 1.7),
+  leaderStartX: 242 + 182,
+  leaderEndX: 242 + 214,
+  amountRight: 690,
+  labelFontSize: 28,
+  amountFontSize: 35,
+  minLabelGap: 42,
+  objectCenterX: 866,
+  objectMaxWidth: 290,
+  objectMaxHeight: 240,
+  mirrorUnits: 40,
 }
 
-/** Compute live phone stage geometry inside content width `contentW` (350px on a 390px iPhone). */
-export function phoneStageGeometry(contentW: number, columnHeight = 556): CardStageGeometry {
-  const safeW = Math.max(280, contentW)
-  const pxPerUnit = 0.0017 * safeW
+/**
+ * Compute live phone stage geometry inside content width `contentW` (350 px on a 390 px phone,
+ * 280 px on a 320 px phone, after `.mobileColumn`'s 20 px side margins).
+ * Uses `k = 0.0019 * viewportWidth` and 30 px minimum label separation (Section 4.3).
+ */
+export function phoneStageGeometry(
+  contentW: number,
+  columnHeight: number = JAR.h
+): CardStageGeometry {
+  const safeContentW = Math.max(260, contentW)
+  const viewportW = safeContentW + 40
+  const pxPerUnit = 0.0019 * viewportW
   const colWidth = GLASS_OUTER_RADIUS * 2 * pxPerUnit
-  const colLeft = Math.round(safeW * 0.085)
-  const colCenterX = colLeft + colWidth * 0.5
-  const topPad = Math.round(COL_WIN_ABOVE_RIM * pxPerUnit * 0.65)
+  const colCenterX = 100 * pxPerUnit + 4
+  const colLeft = colCenterX - 100 * pxPerUnit
+  const topPad = 26
   const footY = Math.round(topPad + columnHeight * COS_PITCH * pxPerUnit)
   const rimY = Math.round(footY - columnHeight * COS_PITCH * pxPerUnit)
-  const objectLeft = Math.round(colLeft + colWidth + safeW * 0.04)
-  const objectMaxWidth = Math.round(Math.min(148, safeW * 0.38))
-  const h = Math.round(footY + COL_WIN_BELOW_FOOT * pxPerUnit + 8)
+  const frontFootY = footY + 100 * SIN_PITCH * pxPerUnit
+  const mirrorUnits = 26
+  const h = Math.round(frontFootY + mirrorUnits * pxPerUnit + 6)
+  const tight = viewportW < 350
+
   return {
-    w: safeW,
+    w: safeContentW,
     h,
     columnHeight,
     pxPerUnit,
@@ -113,14 +129,55 @@ export function phoneStageGeometry(contentW: number, columnHeight = 556): CardSt
     colCenterX,
     footY,
     rimY,
-    objectLeft,
-    objectMaxWidth,
-    amountRight: safeW,
-    amountFontSize: safeW < 310 ? 15 : 17,
+    leaderStartX: colCenterX + 100 * pxPerUnit + (tight ? 6 : 8),
+    leaderEndX: colCenterX + 100 * pxPerUnit + (tight ? 18 : 26),
+    amountRight: safeContentW,
+    labelFontSize: tight ? 13 : 15,
+    amountFontSize: tight ? 16 : 19,
+    minLabelGap: 30,
+    objectCenterX: 0,
+    objectMaxWidth: 0,
+    objectMaxHeight: 0,
+    mirrorUnits,
   }
 }
 
-/** Exact amount centre Y for every layer in `layout` for the given stage geometry. */
+/**
+ * Spread leader label Y positions vertically (bottom-to-top) so adjacent labels stay at least
+ * `minGap` px apart without rising above `topBound`. Mirrors `REF/card.js` L61-64.
+ */
+export function resolveLeaderYs(
+  rawYs: readonly number[],
+  minGap: number,
+  topBound: number,
+  isGoal = false
+): number[] {
+  if (rawYs.length === 0) return []
+  const ys = [...rawYs]
+  for (let i = 1; i < ys.length; i++) {
+    ys[i] = Math.min(ys[i]!, ys[i - 1]! - minGap)
+  }
+  const over = topBound - ys[ys.length - 1]!
+  if (over > 0) {
+    ys[ys.length - 1] = topBound
+    for (let i = ys.length - 2; i >= 0; i--) {
+      ys[i] = Math.max(ys[i]!, ys[i + 1]! + minGap)
+    }
+  }
+  if (isGoal && rawYs.length >= 2 && rawYs[0]! < rawYs[1]!) {
+    ys[0] = Math.min(rawYs[0]!, rawYs[1]! - minGap)
+    ys[1] = rawYs[1]!
+  }
+  return ys
+}
+
+/** Exact resolved label/amount centre Y for every layer (plus goal line if active). */
 export function amountCenters(layout: JarLayoutModel, stage: CardStageGeometry): number[] {
-  return layout.layers.map((layer) => layerScreenY(stage.footY, layer.midY, stage.pxPerUnit))
+  const rawYs = layout.layers.map((layer) => layerScreenY(stage.footY, layer.midY, stage.pxPerUnit))
+  const isGoal = Boolean(layout.plan.goal && layout.layers.length > 0)
+  if (isGoal && layout.plan.goal) {
+    rawYs.push(layerScreenY(stage.footY, layout.plan.goal.y, stage.pxPerUnit))
+  }
+  const topBound = layerScreenY(stage.footY, layout.columnHeight, stage.pxPerUnit) + 8
+  return resolveLeaderYs(rawYs, stage.minLabelGap, topBound, isGoal)
 }

@@ -31,7 +31,7 @@ export async function recordLoopVideo(
   const stream = canvas.captureStream(30)
   const recorder = new MediaRecorder(stream, {
     mimeType: format.mimeType,
-    videoBitsPerSecond: 4_000_000,
+    videoBitsPerSecond: 8_000_000,
   })
   const chunks: BlobPart[] = []
   recorder.ondataavailable = (ev) => {

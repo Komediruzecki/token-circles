@@ -1,20 +1,23 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { ensureCardFonts } from '../../whereItWent/card/fonts'
 import { formatMoneyWhole } from '../../whereItWent/copy'
-import { CARD_PALETTES } from '../../whereItWent/tones'
-import { paintColumnStage, resolveStagePlacements } from '../card/paintColumn'
+import { paintColumnStage } from '../card/paintColumn'
 import { paintJarLandscape } from '../card/paintLandscape'
 import { createFlatColumnRenderer } from '../column/flatColumn'
-import { LANDSCAPE_STAGE, layerScreenY, phoneStageGeometry } from '../column/geometry'
-import { getLoadedPileAtlas, loadPileAtlas, onPileAtlasReady } from '../column/pourData'
-import { buildColumnScene, poseScene } from '../column/scene'
+import {
+  LANDSCAPE_STAGE,
+  layerScreenY,
+  phoneStageGeometry,
+  resolveLeaderYs,
+} from '../column/geometry'
+import { JAR } from '../column/plan'
+import { poseAt } from '../column/pour'
 import { JAR_LOOP_DURATION_MS } from '../column/timeline'
 import { jarCopy } from '../copy'
-import { resolveGoodPriceCents } from '../goods'
 import styles from '../InTheJar.module.css'
-import { getLoadedCustomScaleCoin, loadCustomScaleCoin } from '../scale/customCoinLoader'
-import { getLoadedScalePlate, loadScalePlate } from '../scale/scaleObjects'
-import type { ColumnRenderer } from '../column/types'
+import { getLoadedGoodImage, loadGoodImage } from '../scale/goodsImages'
+import type { ThemeId } from '../../../core/themes'
+import type { ColumnFrame, ColumnRenderer } from '../column/types'
 import type { JarStore } from '../createJar'
 
 /** How long the loaded jar rests before the one-shot presentation pour. */
@@ -31,9 +34,14 @@ export const SLOW_PAINT_MS = 150
 const autoPourConsumed = new WeakSet<JarStore>()
 
 export interface JarFrameReadout {
+  /** Stepped headline string (always one of the real running sums, never rolled). */
   headline: string
-  layerValues: string[]
-  rowRights: string[]
+}
+
+export interface JarPourOpacity {
+  headAlpha: number
+  subAlpha: number
+  goodsAlpha: number
 }
 
 export interface JarStageHandle {
@@ -43,14 +51,14 @@ export interface JarStageHandle {
   togglePlay: () => void
   pourAgain: () => void
   cancelAutoPour: () => void
+  /** Synchronously switch renderer uniforms and paint one frame inside `openTheme`'s callback. */
+  redrawLook: (look: ThemeId) => void
 }
 
 /**
- * Live Core Sample stage for both desktop (4:3 editorial card) and phone (live column + accessible
- * full-width tap bands for every layer).
- * Paints immediately with the 2D flat renderer, lazy-loads the 25-height-class Rapier3D binary
- * `piles.bin`, and upgrades lazily to Three.js WebGL PBR post-paint.
- * Emits `onFrame(readout)` whenever formatted headline/layer/goods figures change during playback.
+ * Live In the Jar stage for both desktop (transparent 4:3 card canvas over `tc-card`) and
+ * phone (transparent column canvas over page `Ground` + full-width >= 30 px accessible tap bands).
+ * Paints synchronously with the 2D glass renderer, then cross-fades to WebGL at rest (120 ms).
  */
 export function JarStage(props: {
   store: JarStore
@@ -62,22 +70,23 @@ export function JarStage(props: {
   userInteracting?: boolean
   onPickLayer?: (index: number) => void
   onFrame?: (readout: JarFrameReadout | null) => void
+  onPourOpacity?: (opacity: JarPourOpacity) => void
   onBind: (handle: JarStageHandle) => void
 }) {
   let canvasEl: HTMLCanvasElement | undefined
+  let handoffCanvasEl: HTMLCanvasElement | undefined
   let frameEl: HTMLDivElement | undefined
+  const bandRefs: (HTMLButtonElement | undefined)[] = []
 
   const [webglReady, setWebglReady] = createSignal(false)
-  const [plateTick, setPlateTick] = createSignal(0)
-  const [atlasTick, setAtlasTick] = createSignal(getLoadedPileAtlas() ? 1 : 0)
+  const [goodTick, setGoodTick] = createSignal(0)
   const [stageWidth, setStageWidth] = createSignal(350)
   const [hoverLayer, setHoverLayer] = createSignal<number | null>(null)
-  const [overlayAmountFont, setOverlayAmountFont] = createSignal(17)
-  const [liveLayerValues, setLiveLayerValues] = createSignal<string[] | null>(null)
 
   const flatRenderer = createFlatColumnRenderer(props.store.input().theme)
   let webglRenderer: ColumnRenderer | null = null
   let webglAvailable = false
+  let pendingWebglSwap = false
   const activeRenderer = (): ColumnRenderer =>
     webglAvailable && webglRenderer ? webglRenderer : flatRenderer
   let resolveUpgrade: ((r: ColumnRenderer) => void) | null = null
@@ -91,6 +100,7 @@ export function JarStage(props: {
   }
 
   let rafId = 0
+  let handoffRaf = 0
   let disposed = false
   let loopStartMs: number | null = null
   let loopInitialOffsetMs = 0
@@ -101,45 +111,77 @@ export function JarStage(props: {
   let autoPourWaitCleanup: (() => void) | null = null
   let openingStartMs: number | null = null
   let openingDone = false
-  let lastReadoutKey: string | null = null
+  let lastHeadlineKey: string | null = null
 
-  // Smooth dim interpolation toward active/lit layer (200ms)
-  let dimCurrent: number[] = []
+  // Smooth 200 ms highlight blend toward active/hovered year (Section 5.3)
+  let hiBlendCurrent = 0
+  let hiLayerTarget: number | null = null
   let lastPaintMs = 0
 
-  // The quickest paint with the renderer in use, but for its first, which also builds the shaders.
+  // Paint-speed tracking: quickest non-first paint (for SLOW_PAINT_MS) + rolling 10-frame median (for 2x cap)
   let paintedWith: ColumnRenderer | null = null
   let quickestPaintMs: number | null = null
+  const recentPaints: number[] = []
+  let wasCappedMoving = false
 
   const stageGeom = createMemo(() =>
-    props.view === 'card' ? LANDSCAPE_STAGE : phoneStageGeometry(stageWidth(), 556)
+    props.view === 'card' ? LANDSCAPE_STAGE : phoneStageGeometry(stageWidth(), JAR.h)
   )
 
   const currentLayout = createMemo(() => props.store.layout(stageGeom().columnHeight))
-  const currentScene = createMemo(() => {
-    // Subscribe to atlas readiness so scene rebuilds immediately once `piles.bin` decodes
-    void atlasTick()
-    const inp = props.store.input()
-    const goodPricesCents = inp.goods.map((g) =>
-      resolveGoodPriceCents(g, inp, props.store.eurRegion)
-    )
-    return buildColumnScene(currentLayout(), inp.theme, { goodPricesCents })
-  })
   const currentCopy = createMemo(() =>
     jarCopy(props.store.input(), currentLayout(), props.store.isExample(), props.store.eurRegion)
   )
 
-  const emitReadout = (next: JarFrameReadout | null, key: string | null) => {
-    if (key === lastReadoutKey) return
-    lastReadoutKey = key
-    if (props.view === 'column') {
-      setLiveLayerValues(next ? next.layerValues : null)
-    }
-    props.onFrame?.(next)
+  const emitSteppedHeadline = (headline: string | null) => {
+    if (headline === lastHeadlineKey) return
+    lastHeadlineKey = headline
+    props.onFrame?.(headline !== null ? { headline } : null)
   }
 
-  const paintNow = (nowMs: number) => {
-    rafId = 0
+  const medianRecentPaintMs = (): number => {
+    if (recentPaints.length === 0) return 0
+    const sorted = [...recentPaints].sort((a, b) => a - b)
+    return sorted[sorted.length >> 1] ?? 0
+  }
+
+  const completePendingWebglHandoff = () => {
+    if (!pendingWebglSwap || !webglRenderer || props.playing || disposed) return
+    pendingWebglSwap = false
+
+    // Snapshot the current 2D canvas into the hand-off layer for a 120 ms cross-fade at rest
+    if (
+      !props.reducedMotion &&
+      canvasEl &&
+      handoffCanvasEl &&
+      canvasEl.width > 0 &&
+      canvasEl.height > 0
+    ) {
+      const overlay = handoffCanvasEl
+      overlay.width = canvasEl.width
+      overlay.height = canvasEl.height
+      const hctx = overlay.getContext('2d')
+      if (hctx) {
+        hctx.clearRect(0, 0, overlay.width, overlay.height)
+        hctx.drawImage(canvasEl, 0, 0)
+        overlay.style.transition = 'none'
+        overlay.style.opacity = '1'
+        if (handoffRaf) cancelAnimationFrame(handoffRaf)
+        handoffRaf = requestAnimationFrame(() => {
+          handoffRaf = 0
+          if (disposed) return
+          overlay.style.transition = ''
+          overlay.style.opacity = '0'
+        })
+      }
+    }
+
+    webglAvailable = true
+    setWebglReady(true)
+    schedulePaint()
+  }
+
+  const paintFrame = (nowMs: number, lookOverride?: ThemeId) => {
     const canvas = canvasEl
     if (!canvas) return
     const paintStart = window.performance.now()
@@ -147,10 +189,12 @@ export function JarStage(props: {
     if (!ctx) return
 
     const inp = props.store.input()
+    const activeLook: ThemeId = lookOverride ?? inp.theme
     const geom = stageGeom()
-    const scene = currentScene()
+    const layout = currentLayout()
     const copy = currentCopy()
-    const n = scene.layers.length
+    const renderer = activeRenderer()
+    renderer.setLook(activeLook)
 
     // Sync canvas backing resolution to exact devicePixelRatio
     const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1))
@@ -163,27 +207,32 @@ export function JarStage(props: {
       canvas.height = targetH
     }
 
-    // Update smooth 200ms dim vector
+    // Update smooth 200 ms year highlight blend
     const litIdx =
       props.litLayerIndex !== undefined && props.litLayerIndex !== null
         ? props.litLayerIndex
         : hoverLayer()
-    if (dimCurrent.length !== n) {
-      dimCurrent = Array.from({ length: n }, (_, i) => (litIdx !== null && litIdx !== i ? 1 : 0))
-    }
     const dt = lastPaintMs > 0 ? Math.min(100, Math.max(0, nowMs - lastPaintMs)) : 16
     lastPaintMs = nowMs
-    const step = props.reducedMotion ? 1 : dt / 200
-    let dimAnimating = false
-    for (let i = 0; i < n; i++) {
-      const want = litIdx !== null && litIdx !== i ? 1 : 0
-      const cur = dimCurrent[i]!
-      if (Math.abs(want - cur) > 0.005) {
-        dimCurrent[i] = cur + Math.sign(want - cur) * Math.min(Math.abs(want - cur), step)
-        dimAnimating = true
+    const blendStep = props.reducedMotion ? 1 : dt / 200
+    let hiAnimating = false
+    if (litIdx !== null) {
+      hiLayerTarget = litIdx
+      if (hiBlendCurrent < 0.995) {
+        hiBlendCurrent = Math.min(1, hiBlendCurrent + blendStep)
+        hiAnimating = true
       } else {
-        dimCurrent[i] = want
+        hiBlendCurrent = 1
       }
+    } else if (hiBlendCurrent > 0.005) {
+      hiBlendCurrent = Math.max(0, hiBlendCurrent - blendStep)
+      hiAnimating = true
+      if (hiBlendCurrent <= 0.005) {
+        hiBlendCurrent = 0
+        hiLayerTarget = null
+      }
+    } else {
+      hiLayerTarget = null
     }
 
     // Determine timeline time (anchor on first rAF tick so Safari/iOS timestamps never skew)
@@ -204,115 +253,155 @@ export function JarStage(props: {
       }
     } else {
       loopStartMs = null
-      // Reduced motion only holds a pour: it is still the one that ends by itself.
       if (!props.playing) {
         autoPourActive = false
         oneShotPlay = false
       }
     }
 
+    // Opening light rise (590 ms once on first paint, Section 5.3)
     let openingMs: number | null = null
-    if (!openingDone && !props.reducedMotion && !props.playing && !scene.layout.isEmpty) {
+    if (!openingDone && !props.reducedMotion && !props.playing && !layout.isEmpty) {
       if (openingStartMs === null) openingStartMs = nowMs
       const el = nowMs - openingStartMs
-      if (el < 870) {
+      if (el < 590) {
         openingMs = el
       } else {
         openingDone = true
       }
     }
 
+    // Live tactile pour burst overlay when pressing +100 / +1,000 at rest (Section 5.4)
     const activeBursts = props.store.bursts().filter((b) => nowMs - b.startMs < 1100)
-    const frame = poseScene(scene, loopMs, dimCurrent, {
+    const latestBurst = activeBursts.length > 0 ? activeBursts[activeBursts.length - 1]! : null
+    const liveBurst = latestBurst
+      ? {
+          layerIndex: latestBurst.layerIndex,
+          elapsedMs: Math.max(0, nowMs - latestBurst.startMs),
+          count: latestBurst.isLarge ? 3 : 1,
+        }
+      : null
+
+    const pose = poseAt(layout.plan, loopMs, {
+      phone: props.view === 'column',
       openingMs,
-      bursts: activeBursts,
-      nowMs,
+      highlightLayer: hiLayerTarget,
+      highlightBlend: hiBlendCurrent,
+      liveBurst,
     })
 
-    // Emit live synced headline, layer amounts, and goods counts during rewind/pour; null at rest
-    const isMovingLoop = props.playing && !props.reducedMotion && loopMs > 1200 && loopMs < 6800
-    if (isMovingLoop && !frame.layout.isEmpty) {
-      if (inp.display === 'shares') {
-        // Hide amounts invariant: emit shares-only copy with zero currency symbols or amounts
-        const layerValues = copy.layers.map((l) => l.value)
-        const rowRights = copy.pageRows.map((r) => r.right)
-        const readout: JarFrameReadout = { headline: copy.headline, layerValues, rowRights }
-        emitReadout(
-          readout,
-          `shares:${copy.headline}|${layerValues.join(',')}|${rowRights.join(',')}`
-        )
-      } else {
-        const headline = formatMoneyWhole(frame.displayTotalCents, inp.currency)
-        const layerValues = frame.layerCents.map((c) => formatMoneyWhole(c, inp.currency))
-        const liveCopy =
-          frame.displayTotalCents === frame.layout.totalCents
-            ? copy
-            : jarCopy(
-                inp,
-                { ...frame.layout, totalCents: frame.displayTotalCents },
-                props.store.isExample(),
-                props.store.eurRegion
-              )
-        const rowRights = liveCopy.pageRows.map((r) => r.right)
-        const readout: JarFrameReadout = { headline, layerValues, rowRights }
-        emitReadout(readout, `${headline}|${layerValues.join(',')}|${rowRights.join(',')}`)
-      }
-    } else {
-      emitReadout(null, null)
+    const frame: ColumnFrame = {
+      look: activeLook,
+      plan: layout.plan,
+      pose,
+      layout,
     }
 
-    const plateImage = copy.scaleObject ? getLoadedScalePlate(copy.scaleObject, inp.theme) : null
-    const customCoinBitmap =
-      copy.scaleObject === 'custom'
-        ? getLoadedCustomScaleCoin(inp.customGood.name.trim() || 'I', inp.theme)
+    // Emit stepped running sum ONLY when a closed year changes, and push opacities via refs (zero 60fps re-renders)
+    const isMoving =
+      (props.playing && !props.reducedMotion) ||
+      openingMs !== null ||
+      activeBursts.length > 0 ||
+      hiAnimating
+
+    if (props.view === 'column') {
+      for (let i = 0; i < layout.layers.length; i++) {
+        const el = bandRefs[i]
+        if (el) {
+          const bandAlpha = pose.years[i] ?? 1
+          el.style.opacity = bandAlpha < 0.999 ? String(bandAlpha) : ''
+        }
+      }
+      const headAlpha =
+        pose.kept < 0 ? pose.head : pose.step[0] > 0.01 ? pose.step[0] : pose.step[1]
+      const subAlpha = pose.kept < 0 ? pose.head : pose.kept === 0 ? pose.step[1] : 1
+      props.onPourOpacity?.({ headAlpha, subAlpha, goodsAlpha: pose.goods })
+
+      const isMovingPour = props.playing && !props.reducedMotion && loopMs >= 1200 && loopMs < 6900
+      if (isMovingPour && !layout.isEmpty && inp.display === 'amounts' && !layout.plan.goal) {
+        const steppedCents =
+          pose.kept < 0
+            ? layout.totalCents
+            : pose.step[0] > 0.01 && pose.prevRunningCents !== null
+              ? pose.prevRunningCents
+              : pose.runningCents
+        emitSteppedHeadline(formatMoneyWhole(steppedCents, inp.currency))
+      } else {
+        emitSteppedHeadline(null)
+      }
+    }
+
+    // Dynamic min(dpr, 2) cap while moving if median of last 10 paints > 10 ms (Section 3.9)
+    const shouldCap = isMoving && dpr > 2 && medianRecentPaintMs() > 10
+    const rendererScale = shouldCap ? (cssW / geom.w) * 2 : scale
+    wasCappedMoving = shouldCap
+
+    const goodImage =
+      copy.scaleObject && copy.scaleObject !== 'custom'
+        ? getLoadedGoodImage(copy.scaleObject, activeLook)
         : null
 
     if (props.view === 'card') {
-      paintJarLandscape(ctx, inp, frame, activeRenderer(), scale, {
+      paintJarLandscape(ctx, { ...inp, theme: activeLook }, frame, renderer, scale, {
         isExample: props.store.isExample(),
         eurRegion: props.store.eurRegion,
-        plateImage,
-        customCoinBitmap,
-        highlightLayerIndex: litIdx,
+        goodImage,
+        paintSurface: false,
+        rendererScale,
       })
     } else {
-      const pal = CARD_PALETTES[inp.theme]
       ctx.save()
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
-      ctx.fillStyle = pal.ground
-      ctx.fillRect(0, 0, geom.w, geom.h)
-      const placement = resolveStagePlacements(ctx, geom, copy, copy.scaleObject)
-      if (placement.amountFontSize !== overlayAmountFont()) {
-        setOverlayAmountFont(placement.amountFontSize)
-      }
-      paintColumnStage(ctx, inp, frame, copy, geom, activeRenderer(), scale, {
-        plateImage,
-        customCoinBitmap,
+      ctx.clearRect(0, 0, geom.w, geom.h)
+      paintColumnStage(ctx, frame, copy, geom, renderer, scale, {
         drawAmounts: false,
-        customInitial: inp.customGood.name.trim() || 'I',
+        rendererScale,
       })
       ctx.restore()
     }
 
     const paintMs = window.performance.now() - paintStart
-    const renderer = activeRenderer()
-    if (renderer !== paintedWith) quickestPaintMs = null
-    else quickestPaintMs = Math.min(quickestPaintMs ?? paintMs, paintMs)
+    if (renderer !== paintedWith) {
+      quickestPaintMs = null
+      recentPaints.length = 0
+    } else {
+      quickestPaintMs = Math.min(quickestPaintMs ?? paintMs, paintMs)
+      recentPaints.push(paintMs)
+      if (recentPaints.length > 10) recentPaints.shift()
+    }
     paintedWith = renderer
 
-    const needsNext =
-      (props.playing && !props.reducedMotion) ||
-      openingMs !== null ||
-      activeBursts.length > 0 ||
-      dimAnimating
+    if (!props.playing && pendingWebglSwap) {
+      completePendingWebglHandoff()
+    }
+
+    // Pause frame loop while tab is hidden (Section 5.3)
+    const tabHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+    const needsNext = !tabHidden && (isMoving || wasCappedMoving)
     if (needsNext && !disposed) {
+      if (!isMoving && wasCappedMoving) {
+        // Trigger one final full-resolution paint at rest
+        wasCappedMoving = false
+      }
       rafId = requestAnimationFrame(paintNow)
     }
+  }
+
+  const paintNow = (nowMs: number) => {
+    rafId = 0
+    paintFrame(nowMs)
   }
 
   const schedulePaint = () => {
     if (disposed || rafId !== 0) return
     rafId = requestAnimationFrame(paintNow)
+  }
+
+  const redrawLook = (nextLook: ThemeId) => {
+    if (disposed) return
+    flatRenderer.setLook(nextLook)
+    webglRenderer?.setLook(nextLook)
+    paintFrame(window.performance.now(), nextLook)
   }
 
   const clearAutoPourSchedule = () => {
@@ -334,7 +423,7 @@ export function JarStage(props: {
       autoPourActive = false
       oneShotPlay = false
       loopStartMs = null
-      emitReadout(null, null)
+      emitSteppedHeadline(null)
       props.setPlaying(false)
       schedulePaint()
     }
@@ -345,9 +434,9 @@ export function JarStage(props: {
     openingDone = true
     oneShotPlay = true
     autoPourActive = isAuto
-    // Start just past the 1200 ms rest hold so the very first rAF frame enters the rewind
+    // Section 5.3: "Pour again" starts at 1200 ms (beginning of leave -> empty -> pour)
     loopStartMs = null
-    loopInitialOffsetMs = 1240
+    loopInitialOffsetMs = 1200
     props.setPlaying(true)
     schedulePaint()
   }
@@ -361,7 +450,7 @@ export function JarStage(props: {
     oneShotPlay = false
     if (props.playing) {
       loopStartMs = null
-      emitReadout(null, null)
+      emitSteppedHeadline(null)
       props.setPlaying(false)
       schedulePaint()
     } else {
@@ -381,23 +470,15 @@ export function JarStage(props: {
     startPour(false)
   }
 
-  // Trigger photographic scale plate OR lazy 3D custom copper coin preloading on change
+  // Load studio good cut-out on demand whenever the chosen first good or look changes
   createEffect(() => {
     const obj = currentCopy().scaleObject
     const theme = props.store.input().theme
-    if (!obj) return
-    if (obj === 'custom') {
-      const initial = props.store.input().customGood.name.trim() || 'I'
-      if (getLoadedCustomScaleCoin(initial, theme)) return
-      void loadCustomScaleCoin(initial, theme).then(() => {
-        if (!disposed) setPlateTick((t) => t + 1)
-      })
-      return
-    }
-    if (getLoadedScalePlate(obj, theme)) return
-    void loadScalePlate(obj, theme, 5000).then((img) => {
+    if (!obj || obj === 'custom') return
+    if (getLoadedGoodImage(obj, theme)) return
+    void loadGoodImage(obj, theme, 5000).then((img) => {
       if (img && !disposed) {
-        setPlateTick((t) => t + 1)
+        setGoodTick((t) => t + 1)
       }
     })
   })
@@ -406,10 +487,9 @@ export function JarStage(props: {
     // Registers reactive Solid reads for createEffect tracking.
   }
 
-  // Repaint on any reactive state change
   createEffect(() => {
     trackDeps(
-      currentScene(),
+      currentLayout(),
       currentCopy(),
       props.store.input(),
       props.store.isExample(),
@@ -419,8 +499,7 @@ export function JarStage(props: {
       props.litLayerIndex,
       hoverLayer(),
       webglReady(),
-      plateTick(),
-      atlasTick(),
+      goodTick(),
       stageWidth()
     )
     schedulePaint()
@@ -455,13 +534,18 @@ export function JarStage(props: {
       togglePlay,
       pourAgain,
       cancelAutoPour,
+      redrawLook,
     })
 
-    // Lazy-fetch the 25-height-class Rapier3D binary pile atlas
-    const unsubAtlas = onPileAtlasReady(() => {
-      if (!disposed) setAtlasTick((t) => t + 1)
-    })
-    const atlasReady = loadPileAtlas()
+    // Resume frame loop cleanly if tab becomes visible again
+    const onVisibilityResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        schedulePaint()
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityResume)
+    }
 
     const observedEl = frameEl
     if (observedEl && typeof ResizeObserver !== 'undefined') {
@@ -510,7 +594,6 @@ export function JarStage(props: {
         return
       }
 
-      // Only a second paint tells how quickly this device draws.
       if (quickestPaintMs === null) schedulePaint()
       autoPourTimer = window.setTimeout(() => {
         autoPourTimer = null
@@ -520,7 +603,6 @@ export function JarStage(props: {
           return
         }
         if (quickestPaintMs === null && paintedWith !== null) {
-          // WebGL took over in a hidden tab and has painted once since: rest again, for its second.
           schedulePresentationPour()
           return
         }
@@ -531,12 +613,12 @@ export function JarStage(props: {
     }
 
     if (canAutoPour()) {
-      void Promise.allSettled([ensureReady(), atlasReady, fontsReady]).then(() => {
+      void Promise.allSettled([ensureReady(), fontsReady]).then(() => {
         schedulePresentationPour()
       })
     }
 
-    // Lazy upgrade to Three.js PBR WebGL after first paint
+    // Lazy upgrade to WebGL ray-traced glass after first paint (never swaps mid-pour)
     const upgradeTimer = window.setTimeout(() => {
       if (disposed) {
         resolveUpgrade?.(flatRenderer)
@@ -553,6 +635,7 @@ export function JarStage(props: {
               props.store.input().theme,
               () => {
                 webglAvailable = false
+                pendingWebglSwap = false
                 setWebglReady(false)
                 schedulePaint()
               },
@@ -561,16 +644,23 @@ export function JarStage(props: {
               },
               () => {
                 if (disposed || !webglRenderer) return
-                webglAvailable = true
-                setWebglReady(true)
-                schedulePaint()
+                if (props.playing) {
+                  pendingWebglSwap = true
+                } else {
+                  webglAvailable = true
+                  setWebglReady(true)
+                  schedulePaint()
+                }
               }
             )
             webglRenderer = gl
-            webglAvailable = true
-            setWebglReady(true)
             resolveUpgrade?.(gl)
-            schedulePaint()
+            if (props.playing) {
+              pendingWebglSwap = true
+            } else {
+              pendingWebglSwap = true
+              completePendingWebglHandoff()
+            }
           } catch {
             resolveUpgrade?.(flatRenderer)
           }
@@ -583,7 +673,10 @@ export function JarStage(props: {
     onCleanup(() => {
       disposed = true
       clearAutoPourSchedule()
-      unsubAtlas()
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityResume)
+      }
+      if (handoffRaf) cancelAnimationFrame(handoffRaf)
       window.clearTimeout(upgradeTimer)
       if (rafId) cancelAnimationFrame(rafId)
       webglRenderer?.dispose()
@@ -592,7 +685,7 @@ export function JarStage(props: {
     })
   })
 
-  // Desktop hit-testing on 4:3 card canvas (column or right-aligned layer amount)
+  // Desktop hit-testing on 4:3 card canvas (glass tokens OR bent leader label/amount)
   const hitTestDesktop = (clientX: number, clientY: number): number | null => {
     if (props.view !== 'card' || !canvasEl) return null
     const rect = canvasEl.getBoundingClientRect()
@@ -601,26 +694,48 @@ export function JarStage(props: {
     const y = ((clientY - rect.top) / rect.height) * LANDSCAPE_STAGE.h
     if (x < LANDSCAPE_STAGE.colLeft - 12 || x > LANDSCAPE_STAGE.amountRight + 16) return null
     const layout = currentLayout()
+    const rawYs = layout.layers.map((l) =>
+      layerScreenY(LANDSCAPE_STAGE.footY, l.midY, LANDSCAPE_STAGE.pxPerUnit)
+    )
+    const topBound =
+      layerScreenY(LANDSCAPE_STAGE.footY, layout.columnHeight, LANDSCAPE_STAGE.pxPerUnit) + 8
+    const resolvedYs = resolveLeaderYs(rawYs, LANDSCAPE_STAGE.minLabelGap, topBound)
+
     for (let i = 0; i < layout.layers.length; i++) {
       const l = layout.layers[i]!
-      const topY = layerScreenY(LANDSCAPE_STAGE.footY, l.contentTop, LANDSCAPE_STAGE.pxPerUnit)
-      const botY = layerScreenY(LANDSCAPE_STAGE.footY, l.discBottom, LANDSCAPE_STAGE.pxPerUnit)
-      if (y >= topY - 4 && y <= botY + 4) return i
+      if (x <= LANDSCAPE_STAGE.colLeft + LANDSCAPE_STAGE.colWidth + 8) {
+        const topY = layerScreenY(LANDSCAPE_STAGE.footY, l.top, LANDSCAPE_STAGE.pxPerUnit)
+        const botY = layerScreenY(LANDSCAPE_STAGE.footY, l.bottom, LANDSCAPE_STAGE.pxPerUnit)
+        if (y >= topY - 4 && y <= botY + 4) return i
+      } else {
+        const ly = resolvedYs[i]
+        if (ly !== undefined && Math.abs(y - ly) <= LANDSCAPE_STAGE.minLabelGap * 0.5) return i
+      }
     }
     return null
   }
 
-  // Phone full-width accessible tap bands aligned to each layer's exact screen Y
+  // Phone full-width accessible tap bands (>= 30 px) aligned strictly to resolved leader Y centers
   const phoneLayerBands = createMemo(() => {
     if (props.view !== 'column') return []
     const geom = stageGeom()
     const layout = currentLayout()
     const copy = currentCopy()
+    if (layout.layers.length === 0) return []
+
+    const isGoal = Boolean(layout.plan.goal)
+    const rawYs = layout.layers.map((l) => layerScreenY(geom.footY, l.midY, geom.pxPerUnit))
+    if (isGoal && layout.plan.goal) {
+      rawYs.push(layerScreenY(geom.footY, layout.plan.goal.y, geom.pxPerUnit))
+    }
+    const topBound = layerScreenY(geom.footY, layout.columnHeight, geom.pxPerUnit) + 8
+    const resolvedYs = resolveLeaderYs(rawYs, geom.minLabelGap, topBound, isGoal)
+
     return layout.layers.map((layer, idx) => {
-      const topY = layerScreenY(geom.footY, layer.contentTop, geom.pxPerUnit)
-      const botY = layerScreenY(geom.footY, layer.discBottom, geom.pxPerUnit)
-      const midY = layerScreenY(geom.footY, layer.midY, geom.pxPerUnit)
-      const height = Math.max(31, botY - topY)
+      const topY = layerScreenY(geom.footY, layer.top, geom.pxPerUnit)
+      const botY = layerScreenY(geom.footY, layer.bottom, geom.pxPerUnit)
+      const midY = resolvedYs[idx] ?? layerScreenY(geom.footY, layer.midY, geom.pxPerUnit)
+      const height = Math.max(30, Math.min(Math.max(30, botY - topY), geom.minLabelGap + 6))
       const top = Math.max(0, midY - height * 0.5)
       return {
         id: layer.id,
@@ -668,6 +783,8 @@ export function JarStage(props: {
         }}
       />
 
+      <canvas ref={handoffCanvasEl} class={styles.handoffCanvas} aria-hidden="true" />
+
       <Show when={props.view === 'column' && phoneLayerBands().length > 0}>
         <div class={styles.layerOverlay} role="group" aria-label="Jar layers">
           <For each={phoneLayerBands()}>
@@ -676,23 +793,20 @@ export function JarStage(props: {
                 props.litLayerIndex !== undefined &&
                 props.litLayerIndex !== null &&
                 props.litLayerIndex === band.idx
-              const isDim = () =>
-                props.litLayerIndex !== undefined &&
-                props.litLayerIndex !== null &&
-                props.litLayerIndex !== band.idx
-              const displayValue = () => liveLayerValues()?.[band.idx] ?? band.value
               return (
                 <button
+                  ref={(el) => {
+                    bandRefs[band.idx] = el
+                  }}
                   type="button"
                   class={styles.layerBandBtn}
                   classList={{
                     [styles.layerBandLit]: isLit(),
-                    [styles.layerBandDim]: isDim(),
                   }}
                   style={{
                     top: `${band.top}px`,
                     height: `${band.height}px`,
-                    'font-size': `${overlayAmountFont()}px`,
+                    'font-size': `${stageGeom().amountFontSize}px`,
                   }}
                   data-test-id={`jar-layer-band-${band.idx}`}
                   data-layer-id={band.id}
@@ -703,7 +817,7 @@ export function JarStage(props: {
                     props.onPickLayer?.(band.idx)
                   }}
                 >
-                  <span class={styles.layerBandAmount}>{displayValue()}</span>
+                  <span class={styles.layerBandAmount}>{band.value}</span>
                 </button>
               )
             }}

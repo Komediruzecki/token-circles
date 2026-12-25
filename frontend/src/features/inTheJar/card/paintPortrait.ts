@@ -1,32 +1,18 @@
-import { paintBrandMark } from '../../whereItWent/card/paintMark'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
+import { fitText, paintGround, paintLogoMark } from '../../publicCards/paintSurface'
 import { formatMoneyWhole } from '../../whereItWent/copy'
-import { CARD_PALETTES } from '../../whereItWent/tones'
 import { PORTRAIT_STAGE } from '../column/geometry'
 import { jarCopy } from '../copy'
-import { paintColumnStage } from './paintColumn'
+import { paintColumnStage, paintFloorGood } from './paintColumn'
 import type { ColumnFrame, ColumnRenderer } from '../column/types'
 import type { JarInput } from '../model'
 
 const DISPLAY_FONT = 'Jost, "IBM Plex Sans", system-ui, sans-serif'
 const UI_FONT = '"IBM Plex Sans", system-ui, sans-serif'
 
-function fitEllipsis(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text
-  const ell = '...'
-  let lo = 0
-  let hi = text.length
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2)
-    if (ctx.measureText(text.slice(0, mid) + ell).width <= maxW) lo = mid
-    else hi = mid - 1
-  }
-  return lo > 0 ? text.slice(0, lo).trimEnd() + ell : ell
-}
-
 /**
- * Paint the 1080 x 1350 (4:5 feed-native) portrait Core Sample card matching Mockup 4.
- * Exact coordinates follow Opus's Section 2.8 spec (headline 80..56px at y=132, subline 34px at
- * y=184, column 324px wide from rim 230 to foot 1062, goods rows at 1152 & 1228, footer at 1306).
+ * Paint the 1080 x 1350 (4:5 feed-native) portrait In the Jar card at `scale`.
+ * Exact coordinates match Plan Section 4.2 and `REF/card.js`.
  */
 export function paintJarPortrait(
   ctx: CanvasRenderingContext2D,
@@ -37,124 +23,131 @@ export function paintJarPortrait(
   opts?: {
     isExample?: boolean
     eurRegion?: 'EUR' | 'EUR_DE' | 'EUR_HR'
-    plateImage?: HTMLImageElement | null
-    customCoinBitmap?: HTMLCanvasElement | null
+    goodImage?: HTMLCanvasElement | null
+    paintSurface?: boolean
+    rendererScale?: number
   }
 ): void {
-  const pal = CARD_PALETTES[input.theme]
-  const isDark = input.theme === 'dark'
-  const hairline = isDark ? '#35322C' : '#D9D6CE'
+  const look = CARD_LOOKS[frame.look]
   const isExample = opts?.isExample ?? false
   const eurRegion = opts?.eurRegion ?? 'EUR'
-
-  const displayTotal =
-    input.display === 'amounts' && frame.displayTotalCents !== frame.layout.totalCents
-      ? frame.displayTotalCents
-      : frame.layout.totalCents
-  const baseCopy = jarCopy(input, frame.layout, isExample, eurRegion)
-  const headlineText =
-    input.display === 'amounts' && !frame.layout.isEmpty
-      ? formatMoneyWhole(displayTotal, input.currency)
-      : baseCopy.headline
-
-  const liveLayout =
-    input.display === 'amounts' && displayTotal !== frame.layout.totalCents && !frame.layout.isEmpty
-      ? { ...frame.layout, totalCents: displayTotal }
-      : frame.layout
-  const rowsCopy =
-    liveLayout === frame.layout ? baseCopy : jarCopy(input, liveLayout, isExample, eurRegion)
-
-  const left = 64
-  const right = 1016
-  const contentW = right - left
+  const copy = jarCopy(input, frame.layout, isExample, eurRegion)
+  const pose = frame.pose
 
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.imageSmoothingQuality = 'high'
 
-  // 1. Flat Patina ground
-  ctx.fillStyle = pal.ground
-  ctx.fillRect(0, 0, PORTRAIT_STAGE.w, PORTRAIT_STAGE.h)
-
-  // 2. Headline (x = 64, baseline 132, Jost 600, 80 down to 56)
-  let headSize = 80
-  while (headSize > 56) {
-    ctx.font = `600 ${headSize}px ${DISPLAY_FONT}`
-    if (ctx.measureText(headlineText).width <= contentW) break
-    headSize -= 2
+  // 1. Surface ground (exports & share preview)
+  if (opts?.paintSurface !== false) {
+    paintGround(ctx, frame.look, PORTRAIT_STAGE.w, PORTRAIT_STAGE.h)
+  } else {
+    ctx.clearRect(0, 0, PORTRAIT_STAGE.w, PORTRAIT_STAGE.h)
   }
-  ctx.font = `600 ${headSize}px ${DISPLAY_FONT}`
-  ctx.fillStyle = pal.ink
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  ctx.fillText(fitEllipsis(ctx, headlineText, contentW), left, 132)
 
-  // Subline (baseline 184, 34px) with crisp short rule prefix matching Mockup 4
-  ctx.strokeStyle = hairline
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(left, 173)
-  ctx.lineTo(left + 44, 173)
-  ctx.stroke()
-
-  ctx.font = `400 34px ${UI_FONT}`
-  ctx.fillStyle = pal.secondary
-  ctx.fillText(fitEllipsis(ctx, baseCopy.subline, contentW - 60), left + 60, 184)
-
-  // 3. Column, scale object, and aligned right-edge layer amounts
-  paintColumnStage(ctx, input, frame, baseCopy, PORTRAIT_STAGE, renderer, scale, {
-    plateImage: opts?.plateImage ?? null,
-    customCoinBitmap: opts?.customCoinBitmap ?? null,
-    drawAmounts: true,
-    customInitial: input.customGood.name.trim() || 'I',
-  })
-
-  // 4. Goods / stats hairline rows at baselines 1152 and 1228 (hairline at 1178)
-  const rows = rowsCopy.cardRows.slice(0, 2)
-  const baselines = [1152, 1228] as const
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!
-    const by = baselines[i]!
-    const rowAlpha = 1
-
-    if (i === 1) {
-      ctx.strokeStyle = hairline
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(left, 1178.5)
-      ctx.lineTo(right, 1178.5)
-      ctx.stroke()
-    }
-
+  // 2. Headline (x = 72, baseline 186, Jost 600, 164 down to 84) & subline (+58, 36px)
+  const useSteppedMoney = input.display === 'amounts' && !frame.layout.isEmpty && !frame.plan.goal
+  const headSz = fitText(ctx, copy.headline, 600, DISPLAY_FONT, 164, 84, 936)
+  const drawHead = (text: string, alpha: number) => {
+    if (alpha < 0.01) return
     ctx.save()
-    ctx.globalAlpha = rowAlpha
-    ctx.textBaseline = 'alphabetic'
-    ctx.font = `500 36px ${UI_FONT}`
-    const rightW = ctx.measureText(row.right).width
-    ctx.fillStyle = pal.ink
-    ctx.textAlign = 'right'
-    ctx.fillText(row.right, right, by)
-
-    ctx.font = `400 36px ${UI_FONT}`
-    ctx.fillStyle = pal.secondary
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = look.text
+    ctx.font = `600 ${headSz}px ${DISPLAY_FONT}`
     ctx.textAlign = 'left'
-    const leftMaxW = Math.max(120, contentW - rightW - 28)
-    ctx.fillText(fitEllipsis(ctx, row.left, leftMaxW), left, by)
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(text, 72 - headSz * 0.035, 186)
     ctx.restore()
   }
 
-  // 5. Footer at baseline 1306
-  ctx.font = `400 34px ${UI_FONT}`
-  ctx.fillStyle = pal.secondary
+  if (pose.kept < 0) {
+    drawHead(copy.headline, pose.head)
+  } else if (useSteppedMoney) {
+    if (pose.prevRunningCents !== null) {
+      drawHead(formatMoneyWhole(pose.prevRunningCents, input.currency), pose.step[0])
+    }
+    drawHead(formatMoneyWhole(pose.runningCents, input.currency), pose.step[1])
+  } else {
+    drawHead(copy.headline, pose.kept === 0 ? pose.step[1] : 1)
+  }
+
+  const subAlpha = pose.kept < 0 ? pose.head : pose.kept === 0 ? pose.step[1] : 1
+  if (subAlpha >= 0.01) {
+    ctx.save()
+    ctx.globalAlpha = subAlpha
+    ctx.fillStyle = look.secondary
+    ctx.font = `400 36px ${UI_FONT}`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(copy.subline, 72, 186 + 58)
+    ctx.restore()
+  }
+
+  // 3. Glass column, floor mirror/shadow, and bent year leaders
+  const { frontFootY } = paintColumnStage(ctx, frame, copy, PORTRAIT_STAGE, renderer, scale, {
+    drawAmounts: true,
+    rendererScale: opts?.rendererScale,
+  })
+
+  // 4. Goods / stats rows at x = 742..1008 from y = 424, 136 px apart
+  const X = 742
+  const X1 = 1008
+  const room = X1 - X
+  const rows = copy.cardRows.slice(0, 2)
+  if (rows.length > 0 && pose.goods >= 0.01) {
+    ctx.save()
+    ctx.globalAlpha = pose.goods
+    let y = 424
+    for (const row of rows) {
+      ctx.strokeStyle = look.rule
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(X, Math.round(y) + 0.5)
+      ctx.lineTo(X1, Math.round(y) + 0.5)
+      ctx.stroke()
+
+      ctx.fillStyle = look.text
+      fitText(ctx, row.landscapeBig, 500, DISPLAY_FONT, 44, 28, room)
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillText(row.landscapeBig, X, y + 60)
+
+      ctx.fillStyle = look.secondary
+      fitText(ctx, row.landscapeSub, 400, UI_FONT, 28, 22, room)
+      ctx.fillText(row.landscapeSub, X, y + 100)
+      y += 136
+    }
+    ctx.restore()
+  }
+
+  // 5. First good photograph (or custom initial disc) standing at x = 866 on the floor line
+  if (copy.scaleObject) {
+    paintFloorGood(
+      ctx,
+      frame.look,
+      copy.scaleObject,
+      input.customGood.name,
+      opts?.goodImage ?? null,
+      PORTRAIT_STAGE.objectCenterX,
+      frontFootY - 6,
+      PORTRAIT_STAGE.objectMaxWidth,
+      PORTRAIT_STAGE.objectMaxHeight,
+      40
+    )
+  }
+
+  // 6. Footer at baseline 1292 (28 px)
+  const fz = 28
+  ctx.fillStyle = look.secondary
+  ctx.font = `400 ${fz}px ${UI_FONT}`
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
-  ctx.fillText(baseCopy.footerLeft, left, 1306)
+  ctx.fillText(copy.footerLeft, 72, 1292)
 
   ctx.textAlign = 'right'
-  const urlW = ctx.measureText(baseCopy.footerRight).width
-  const markSize = 34
-  ctx.fillText(baseCopy.footerRight, right, 1306)
-  paintBrandMark(ctx, right - urlW - markSize * 0.5 - 12, 1306 - 10, markSize, input.theme)
+  const urlW = ctx.measureText(copy.footerRight).width
+  ctx.fillText(copy.footerRight, X1, 1292)
+  paintLogoMark(ctx, X1 - urlW - fz * 1.05, 1292 - fz * 0.34, fz * 1.35, frame.look)
 
   ctx.restore()
 }

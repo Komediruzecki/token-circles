@@ -64,7 +64,6 @@ const ON_DEMAND = [
   'src/features/whereItWent/WhereItWentPage.tsx',
   'src/features/inTheJar/view.tsx',
   'src/features/inTheJar/column/webglColumn.ts',
-  'src/features/inTheJar/column/pourData.ts',
 ]
 
 // `import x from`, `import { a, b } from`, `import 'side-effect'`, `export { a } from`; not

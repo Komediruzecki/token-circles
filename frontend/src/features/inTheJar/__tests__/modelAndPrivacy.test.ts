@@ -1,81 +1,30 @@
-/* eslint-disable security/detect-non-literal-fs-filename -- reads noteArt.ts and piles.bin in this package */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
-import { layerOxidations } from '../ageing'
-import { amountCenters, LANDSCAPE_STAGE, PORTRAIT_STAGE, refractX } from '../column/geometry'
+import { describe, expect, it } from 'vitest'
 import {
-  parsePilesBinary,
-  POUR_COIN_HEIGHT,
-  POUR_COIN_RADIUS,
-  POUR_HEIGHT_CLASSES,
-  POUR_INNER_RADIUS,
-  setPileAtlasForTests,
-} from '../column/pourData'
-import { buildColumnScene, isFrameSettled, poseScene } from '../column/scene'
+  amountCenters,
+  LANDSCAPE_STAGE,
+  phoneStageGeometry,
+  PORTRAIT_STAGE,
+} from '../column/geometry'
+import { JAR } from '../column/plan'
+import { AT, LOOP, poseAt } from '../column/pour'
 import { JAR_LOOP_DURATION_MS, jarGifSchedule } from '../column/timeline'
 import { jarCopy } from '../copy'
-import { formatGoodCount, resolveGoodPriceCents } from '../goods'
-import { layerHeights, layerMixes, layoutJar } from '../layout'
+import { formatGoodCount } from '../goods'
+import { layoutJar } from '../layout'
 import { jarInputFromPreset } from '../presets'
-import type { DecodedPileAtlas } from '../column/pourData'
 import type { JarInput } from '../model'
 
-describe('In the Jar Core Sample math, physics, refraction, loop, and privacy', () => {
-  const defaultCents = [310000, 540000, 430000, 1650000, 770000, 1120000]
-  let atlas: DecodedPileAtlas
-
-  beforeAll(() => {
-    const bin = readFileSync(resolve(__dirname, '../column/piles.bin'))
-    atlas = parsePilesBinary(bin)
-    setPileAtlasForTests(atlas)
-  })
-
-  it('computes exact proportional layerHeights with 30-unit minimum floor', () => {
-    const h556 = layerHeights(defaultCents, 556)
-    expect(h556.map((v) => Number(v.toFixed(1)))).toEqual([30, 40.7, 32.4, 124.4, 58.0, 84.4])
-
-    const h516 = layerHeights(defaultCents, 516)
-    expect(h516.map((v) => Number(v.toFixed(1)))).toEqual([30, 35.7, 30, 109.2, 51.0, 74.1])
-
-    expect(layerHeights([500000], 556)[0]).toBeCloseTo(480, 1)
-
-    const eight = layerHeights([100, 200, 300, 400, 500, 600, 700, 500000], 556)
-    expect(eight).toHaveLength(8)
-    for (const h of eight) expect(h).toBeGreaterThanOrEqual(30)
-  })
-
-  it('ages oxidation smoothly for year stacks and keeps plain alloys for non-year buckets', () => {
-    const ox6 = layerOxidations(['2021', '2022', '2023', '2024', '2025', '2026'])
-    expect(ox6.map((v) => Number(v.toFixed(3)))).toEqual([1, 0.844, 0.5, 0.156, 0, 0])
-
-    const ox3 = layerOxidations(['2024', '2025', '2026'])
-    expect(ox3.map((v) => Number(v.toFixed(3)))).toEqual([0.624, 0.074, 0])
-
-    expect(layerOxidations(['Cash', 'Invested'])).toEqual([0, 0])
-    expect(layerOxidations(['2024', 'Bonus'])).toEqual([0, 0])
-  })
-
-  it('assigns notes, some, and coins layer mixes deterministically', () => {
-    expect(layerMixes(defaultCents)).toEqual(['coins', 'coins', 'coins', 'notes', 'some', 'some'])
-    expect(layerMixes([500000])).toEqual(['some'])
-    expect(layerMixes([300000, 700000])).toEqual(['some', 'notes'])
-    expect(layerMixes([100, 100, 100, 100, 100, 100, 100, 100])).toEqual([
-      'coins',
-      'coins',
-      'coins',
-      'coins',
-      'coins',
-      'coins',
-      'coins',
-      'coins',
-    ])
-  })
-
-  it('computes exact default shares and purchasing power counts', () => {
+describe('In the Jar glass token layout, goods, stepped pour, and Hide amounts privacy', () => {
+  it('computes exact default shares, token counts, and purchasing power counts', () => {
     const inp = jarInputFromPreset('six-years')
-    const layout = layoutJar(inp, 556)
+    const layout = layoutJar(inp, JAR.h)
     expect(layout.layers.map((l) => l.share)).toEqual([7, 11, 9, 34, 16, 23])
+    expect(layout.layers.map((l) => l.tokens)).toEqual([3, 5, 4, 17, 8, 11])
+    expect(layout.unit).toBe(1000)
+
+    const copy = jarCopy(inp, layout, true)
+    expect(copy.footerLeft).toBe('Example card, 1 token = €1,000')
+    expect(copy.altText).not.toMatch(/Core Sample/i)
 
     expect(formatGoodCount(4820000, 250, 'loaf', 'loaves')).toBe('19,280 loaves')
     expect(formatGoodCount(4820000, 200, 'cookie', 'cookies')).toBe('24,100 cookies')
@@ -88,129 +37,80 @@ describe('In the Jar Core Sample math, physics, refraction, loop, and privacy', 
     expect(formatGoodCount(80, 250, 'loaf', 'loaves')).toBe('less than half a loaf')
   })
 
-  it('matches exact Snell refraction and landscape/portrait amount centres', () => {
-    expect(refractX(0.3)).toBeCloseTo(29.4, 1)
-    expect(refractX(0.6)).toBeCloseTo(58.5, 1)
-    expect(refractX(0.8)).toBeCloseTo(77.4, 1)
-    expect(refractX(0.9)).toBeCloseTo(86.5, 1)
-    expect(refractX(0.94)).toBeCloseTo(89.9, 1)
-
+  it('keeps leader labels separated by at least minLabelGap across landscape, portrait, and phone', () => {
     const inp = jarInputFromPreset('six-years')
-    const landCenters = amountCenters(layoutJar(inp, LANDSCAPE_STAGE.columnHeight), LANDSCAPE_STAGE)
-    expect(landCenters.map((y) => Math.round(y))).toEqual([702, 632, 559, 435, 296, 181])
+    const layout = layoutJar(inp, JAR.h)
 
-    const portCenters = amountCenters(layoutJar(inp, PORTRAIT_STAGE.columnHeight), PORTRAIT_STAGE)
-    expect(portCenters.map((y) => Math.round(y))).toEqual([948, 859, 771, 623, 458, 322])
-  })
-
-  it('keeps every baked height class inside radius 94, above floor, sorted by top, and notes layers coin-free', () => {
-    const hh = POUR_COIN_HEIGHT * 0.5
-    expect(atlas.heights).toHaveLength(POUR_HEIGHT_CLASSES.length)
-    expect(atlas.mixes.coins).toHaveLength(POUR_HEIGHT_CLASSES.length)
-    expect(atlas.mixes.notes).toHaveLength(POUR_HEIGHT_CLASSES.length)
-
-    for (const cls of atlas.mixes.coins) {
-      expect(cls.coins.length).toBeGreaterThan(50)
-      for (let i = 0; i < cls.coins.length; i++) {
-        const c = cls.coins[i]!
-        const r = Math.hypot(c.x, c.z)
-        expect(r).toBeLessThanOrEqual(POUR_INNER_RADIUS + 0.5)
-        const sinY = Math.sqrt(Math.max(0, 1 - c.ny * c.ny))
-        const bottom = c.y - (POUR_COIN_RADIUS * sinY + hh * Math.abs(c.ny))
-        expect(bottom).toBeGreaterThanOrEqual(-1.2)
-        if (i > 0) {
-          expect(c.top).toBeGreaterThanOrEqual(cls.coins[i - 1]!.top - 0.15)
-        }
+    for (const stage of [
+      LANDSCAPE_STAGE,
+      PORTRAIT_STAGE,
+      phoneStageGeometry(350),
+      phoneStageGeometry(280),
+    ]) {
+      const ys = amountCenters(layout, stage)
+      expect(ys).toHaveLength(6)
+      for (let i = 1; i < ys.length; i++) {
+        expect(ys[i - 1]! - ys[i]!).toBeGreaterThanOrEqual(stage.minLabelGap - 0.01)
       }
     }
+  })
 
-    // Pure crinkled 5-plate cotton notes layers contain ZERO coins
-    for (const cls of atlas.mixes.notes) {
-      expect(cls.coins).toHaveLength(0)
-      expect(cls.notes.length).toBeGreaterThanOrEqual(20)
+  it('uses Saved % and Goal leaders while keeping both goods rows in goal mode', () => {
+    const inp: JarInput = {
+      ...jarInputFromPreset('rainy-day'),
+      layers: [{ id: 'g', label: 'Summer trip', cents: 865_000 }],
+      singleMode: false,
+      singleCents: null,
+      goal: { id: 1, name: 'Summer trip', targetCents: 1_200_000 },
     }
+    const layout = layoutJar(inp, JAR.h)
+    const copy = jarCopy(inp, layout, false)
+    expect(copy.layers.map((l) => [l.label, l.value])).toEqual([
+      ['Saved', '72%'],
+      ['Goal', '€12,000'],
+    ])
+    expect(copy.cardRows.every((r) => r.kind === 'good')).toBe(true)
+    expect(copy.cardRows).toHaveLength(2)
 
-    const inp = jarInputFromPreset('six-years')
-    const scene = buildColumnScene(layoutJar(inp, 556), 'dark')
-    const notesLayer = scene.layers.find((l) => l.mix === 'notes')
-    expect(notesLayer).toBeDefined()
-    expect(notesLayer!.coins).toHaveLength(0)
-    expect(notesLayer!.notes.length).toBeGreaterThanOrEqual(70)
+    const sharesInp: JarInput = { ...inp, display: 'shares' }
+    const sharesLayout = layoutJar(sharesInp, JAR.h)
+    const sharesCopy = jarCopy(sharesInp, sharesLayout, false)
+    expect(sharesCopy.headline).toBe('72% of the way')
+    expect(sharesCopy.layers.map((l) => [l.label, l.value])).toEqual([
+      ['Saved', '72%'],
+      ['Goal', '100%'],
+    ])
+    expect(sharesCopy.footerLeft).toBe('1 token = 2%')
+    expect(sharesCopy.scaleObject).toBeNull()
   })
 
-  it('never calls fillText or strokeText in bespoke Circle note art', () => {
-    const src = readFileSync(resolve(__dirname, '../column/noteArt.ts'), 'utf8')
-    expect(src).not.toMatch(/\b(?:fillText|strokeText)\b/)
-  })
-
-  it('runs a deterministic 93-frame 8,000 ms seamless loop whose figures sum to the total in every frame', () => {
+  it('runs a deterministic 93-frame 8,000 ms seamless loop whose figures stay real running sums', () => {
     const schedule = jarGifSchedule()
     expect(schedule).toHaveLength(93)
     expect(schedule.reduce((s, f) => s + f.delayMs, 0)).toBe(JAR_LOOP_DURATION_MS)
 
     const inp = jarInputFromPreset('six-years')
-    const layout = layoutJar(inp, 556)
-    const prices = inp.goods.map((g) => resolveGoodPriceCents(g, inp, 'EUR'))
-    const scene = buildColumnScene(layout, 'dark', { goodPricesCents: prices })
+    const layout = layoutJar(inp, JAR.h)
+    const validSums = new Set([310_000, 850_000, 1_280_000, 2_930_000, 3_700_000, 4_820_000])
 
-    const f0 = poseScene(scene, 0)
-    const f8000 = poseScene(scene, 8000)
-    expect(f8000.coins.length).toBe(f0.coins.length)
-    expect(f8000.notes.length).toBe(f0.notes.length)
-    expect(f8000.displayTotalCents).toBe(f0.displayTotalCents)
-    expect(f8000.layerCents).toEqual(f0.layerCents)
+    const f0 = poseAt(layout.plan, 0)
+    const f8000 = poseAt(layout.plan, LOOP)
+    expect(f8000).toEqual(f0)
 
-    // Empty glass frame (2100..2400 ms) has zero pieces and zero total
-    const fEmpty = poseScene(scene, 2250)
-    expect(fEmpty.coins).toHaveLength(0)
-    expect(fEmpty.notes).toHaveLength(0)
-    expect(fEmpty.discs).toHaveLength(0)
-    expect(fEmpty.displayTotalCents).toBe(0)
-    expect(fEmpty.layerCents.every((c) => c === 0)).toBe(true)
-    expect(fEmpty.objectDropY).toBe(0)
-    expect(fEmpty.objectAlpha).toBe(1)
+    const fEmpty = poseAt(layout.plan, AT.leave + 50)
+    expect(fEmpty.tokens.every((t) => t.alpha === 0)).toBe(true)
+    expect(fEmpty.head).toBe(0)
+    expect(fEmpty.goods).toBe(0)
 
-    // Every sampled frame across the 8,000 ms loop sums layerCents strictly to displayTotalCents
-    for (let ms = 0; ms <= 8000; ms += 100) {
-      const f = poseScene(scene, ms)
-      const sum = f.layerCents.reduce((a, b) => a + b, 0)
-      expect(f.displayTotalCents).toBe(sum)
-      expect(f.objectDropY).toBe(0)
-      expect(f.objectAlpha).toBe(1)
+    for (let ms = 0; ms <= LOOP; ms += 50) {
+      const p = poseAt(layout.plan, ms)
+      if (p.head > 0.01) {
+        expect(validSums.has(p.runningCents)).toBe(true)
+      }
+      if (p.prevRunningCents !== null) {
+        expect(validSums.has(p.prevRunningCents)).toBe(true)
+      }
     }
-
-    // Settled cleanly by 6800 ms (after hero last-coin Euler spin-down)
-    const f6800 = poseScene(scene, 6800)
-    expect(isFrameSettled(scene, f6800)).toBe(true)
-  })
-
-  it('gives every year layer a distinct coin arrangement even when multiple layers share a height class', () => {
-    const eightYears: JarInput = {
-      ...jarInputFromPreset('six-years'),
-      layers: [
-        { id: 'y19', label: '2019', cents: 120_000 },
-        { id: 'y20', label: '2020', cents: 90_000 },
-        { id: 'y21', label: '2021', cents: 310_000 },
-        { id: 'y22', label: '2022', cents: 540_000 },
-        { id: 'y23', label: '2023', cents: 430_000 },
-        { id: 'y24', label: '2024', cents: 650_000 },
-        { id: 'y25', label: '2025', cents: 770_000 },
-        { id: 'y26', label: '2026', cents: 820_000 },
-      ],
-    }
-    const layout = layoutJar(eightYears, 556)
-    const scene = buildColumnScene(layout, 'dark')
-    const signatures = new Set<string>()
-    for (const layer of scene.layers) {
-      if (layer.coins.length === 0) continue
-      const sig = layer.coins
-        .slice(0, 8)
-        .map((c) => `${c.x.toFixed(1)},${c.z.toFixed(1)}`)
-        .join('|')
-      expect(signatures.has(sig)).toBe(false)
-      signatures.add(sig)
-    }
-    expect(signatures.size).toBeGreaterThanOrEqual(6)
   })
 
   it('leaks zero amounts, prices, counts, or monthly spending across 300 random jars in Hide amounts mode', () => {
@@ -237,8 +137,12 @@ describe('In the Jar Core Sample math, physics, refraction, loop, and privacy', 
         spendingPerMonthCents: trial % 2 === 0 ? spendingCents : null,
         showSpendingRow: trial % 2 === 0,
       }
-      const layout = layoutJar(inp, 556)
+      const layout = layoutJar(inp, JAR.h)
       const copy = jarCopy(inp, layout, false)
+
+      expect(copy.scaleObject).toBeNull()
+      expect(copy.footerLeft).toBe('1 token = 2%')
+      expect(layout.plan.tokens).toHaveLength(50)
 
       const allText = [
         copy.headline,
@@ -254,7 +158,6 @@ describe('In the Jar Core Sample math, physics, refraction, loop, and privacy', 
         ...copy.cardRows.map((r) => `${r.left} ${r.right} ${r.landscapeBig} ${r.landscapeSub}`),
       ].join('\n')
 
-      // Must contain no currency signs, no raw total, no layer amount, no monthly spending, no bread/cookie prices or counts
       expect(allText).not.toMatch(/[€$£]/)
       expect(allText).not.toMatch(/\bloaves\b|\bcookies\b|\blitres\b|\bcups\b/)
       const totalWhole = Math.round(layout.totalCents / 100).toLocaleString('en-US')

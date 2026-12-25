@@ -5,7 +5,7 @@ import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import NumberField from '../../../components/NumberField'
 import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import wiw from '../../whereItWent/WhereItWent.module.css'
-import { agedMetalHex } from '../ageing'
+import { jarLayerColorHex } from '../column/looks'
 import { pourStepsForCurrency } from '../goods'
 import styles from '../InTheJar.module.css'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from '../model'
@@ -208,7 +208,7 @@ export function JarBuilder(props: {
                 const swatchColor = () => {
                   const ll = layoutLayer()
                   if (!ll) return 'var(--border)'
-                  return agedMetalHex(inp().theme, ll.oxidation, ll.isYear, ll.alloyTone)
+                  return jarLayerColorHex(inp().theme, ll.age)
                 }
                 return (
                   <Show when={layer()}>
