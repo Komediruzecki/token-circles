@@ -1,7 +1,7 @@
 /**
  * Settings, Data, PDF reports: the year a report is made for is the year the picker shows.
  *
- * The panel seeds its year from the app's focus period, from the month that period starts in.
+ * The panel seeds its year from the app's focus period, once from the month that period starts in.
  * "All time" starts on 1970-01-01, so the seed was 1970. No year select offers 1970, so the browser
  * showed the first option (this year) while the panel kept 1970: picking this year changed nothing,
  * and the annual report came out as "Annual Financial Report 1970" with every figure at zero.

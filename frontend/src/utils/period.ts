@@ -240,22 +240,10 @@ export function toRange(p: Period, now: Date = new Date()): { from: string; to: 
 }
 
 /**
- * `YYYY-MM` for the focus month: the month itself, or the month a year or a range starts in. All
- * time is the exception. Its 1970-01-01 start stands in for "everything" and is no month anyone
- * means, so it resolves to the month it reaches, this month.
- */
-export function toYYYYMM(p: Period, now: Date = new Date()): string {
-  if (p.mode === 'month') return `${p.year}-${pad2((p.month ?? now.getMonth()) + 1)}`
-  const { from, to } = toRange(p, now)
-  return (p.preset === 'all' ? to : from).slice(0, 7)
-}
-
-/**
- * The one month a monthly page (Budgets, the Dashboard's Spending view) shows for a period. A
- * month is itself. A year or a range carried over from another page is the month in it that is
- * today, when it has today, and otherwise its last month: "2025" opens on December 2025, Year to
- * date on this month. Budgets used to take the month the period starts in, and showed January
- * under a "2025" label.
+ * The one month shown for a period, wherever one month is shown (Budgets, the bill calendar,
+ * Categories' limits, Search, a PDF report, the Dashboard's Spending view). A month is itself. A
+ * year or a range carried over from another page is the month in it that is today, when it has
+ * today, and otherwise its last month: "2025" opens on December 2025, Year to date on this month.
  */
 export function monthIn(p: Period, now: Date = new Date()): Period {
   if (p.mode === 'month') return monthPeriod(p.year, p.month ?? now.getMonth())
@@ -263,6 +251,15 @@ export function monthIn(p: Period, now: Date = new Date()): Period {
   const today = isoDate(now)
   const day = from <= today && today <= to ? today : to
   return monthPeriod(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1)
+}
+
+/**
+ * `YYYY-MM` of that one month. It used to be the month the period starts in, which put January under
+ * "2025" and under Year to date, and bills and limits looked gone.
+ */
+export function toYYYYMM(p: Period, now: Date = new Date()): string {
+  const { year, month } = monthIn(p, now)
+  return `${year}-${pad2((month ?? 0) + 1)}`
 }
 
 /** At most this many monthly bars in a chart of a period. */
