@@ -118,13 +118,17 @@ function standClear(el: HTMLDivElement): void {
   const sheet = toasts().length > 0 ? sheetOnTop() : undefined
   if (!sheet) return
   const own = restingEdges(el)
-  const head = headOf(sheet)
-  const over =
-    own.left < head.right &&
-    own.right > head.left &&
-    own.top < head.bottom &&
-    own.bottom + GAP_PX > head.top
-  if (over) el.style.setProperty('--message-top', `${String(Math.round(head.bottom + GAP_PX))}px`)
+  let top = own.top
+  // Part by part, from the top: a title under a picture (a badge, a year) is not where the cross is.
+  for (const part of headOf(sheet)) {
+    const over =
+      own.left < part.right &&
+      own.right > part.left &&
+      top < part.bottom &&
+      top + el.offsetHeight + GAP_PX > part.top
+    if (over) top = part.bottom + GAP_PX
+  }
+  if (top !== own.top) el.style.setProperty('--message-top', `${String(Math.round(top))}px`)
 }
 
 export default function ToastContainer() {
