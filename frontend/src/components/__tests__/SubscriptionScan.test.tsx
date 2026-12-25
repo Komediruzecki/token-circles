@@ -1717,8 +1717,8 @@ describe('bills the person already has under another name', () => {
 describe('a find that pays a loan', () => {
   const PROFILE = 4
 
-  // The button's chunk loads on demand (LoanPaymentAction). Loaded here, so the test that it is
-  // not offered fails when the check breaks, whatever ran first.
+  // The picker loads on demand (LoanPaymentAction). Loaded here, so the test that it is not offered
+  // fails when the check breaks, whatever ran first.
   beforeAll(async () => {
     await import('../../features/loans/LoanPaymentPicker')
   })

@@ -84,7 +84,7 @@ describe('profile request scopes', () => {
       currency: 'EUR',
       balance: 0,
     } as Parameters<typeof api.createAccount>[0])
-    await api.getReconciliationSummary()
+    await api.getTransactionEssentials()
 
     expect(headersForCall(0).get('X-Profile-Id')).toBe('2')
     expect(headersForCall(0).get('X-Profile-Ids')).toBe('[2,3]')

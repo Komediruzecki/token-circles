@@ -1298,20 +1298,6 @@ export class ApiClient {
   }
 
   /**
-   * Get reconciliation summary for all transactions
-   */
-  async getReconciliationSummary(): Promise<{
-    reconciled_count: number
-    unreconciled_count: number
-    reconciled_total: number
-    unreconciled_total: number
-  }> {
-    return this.request(`/transactions/reconcile/summary`, undefined, {
-      profileScope: 'active',
-    })
-  }
-
-  /**
    * The active profile's entries with what the badges, the circles and Getting started read of
    * each (core/achievementsStore.ts): the full list is about 770 bytes an entry, and the badges
    * read again after every write.
