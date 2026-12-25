@@ -190,7 +190,10 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: scan.getByRole('button', { name: 'Close' }),
       shutDone: faded(scan),
     })
-    const catalog = page.getByRole('dialog', { name: 'Subscription catalog' })
+    const catalog = page.getByRole('dialog', {
+      name: 'Subscription catalog',
+      includeHidden: true,
+    })
     await roundTrip(page, {
       opener: page.getByTestId('browse-catalog-btn'),
       inside: catalog,
