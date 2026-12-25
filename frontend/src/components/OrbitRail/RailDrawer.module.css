@@ -172,11 +172,12 @@ html:has([data-rail='drawer']) {
 }
 
 /* A toast across the top, while a dialog or the add fan is open, lands under the strip, clear of
-   the toggle. */
+   the toggle, or under the title of a dialog that stands that high (--message-top,
+   ToastContainer.tsx). */
 html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container],
 html:has([data-rail='drawer']):has([aria-controls='orbit-add-menu'][aria-expanded='true'])
   [data-toast-container] {
-  top: calc(env(safe-area-inset-top, 0px) + 44px + 0.5rem);
+  top: var(--message-top, calc(env(safe-area-inset-top, 0px) + 44px + 0.5rem));
 }
 
 /* No slide: the drawer is there, or gone. The scrim's fade stays, at --motion-fast; the strip's

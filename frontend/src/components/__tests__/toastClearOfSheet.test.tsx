@@ -2,6 +2,9 @@
  * A message that comes while a sheet is open never lies over the sheet's title or its cross: at the
  * top of the screen while there is room over the sheet, and just under its title where there is not.
  */
+/* eslint-disable security/detect-non-literal-fs-filename -- the stylesheets of src/, no other input. */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addToast, removeToast, toasts } from '../../core/toastStore'
@@ -96,6 +99,22 @@ describe('a message while a sheet is open', () => {
     over.focus()
     addToast('Category saved', 'success')
     expect(top()).toBe('')
+  })
+
+  /** The phone's strip places them too (RailDrawer.module.css): there --message-top did nothing. */
+  it('gives way to that place in every stylesheet that puts the messages at the top', () => {
+    const src = join(import.meta.dirname, '../..')
+    const placed = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.css'))
+      .flatMap((file) => {
+        const css = readFileSync(join(src, file), 'utf8').replace(/\/\*[^]*?\*\//g, '')
+        return [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+          .filter(([, selector]) => /\.toastContainer\b|\[data-toast-container\]/.test(selector!))
+          .flatMap(([, , rules]) => /(?:^|[;\s])top:([^;]+);/.exec(rules!)?.[1]?.trim() ?? [])
+          .map((top) => `${file}: ${top}`)
+      })
+    expect(placed.length).toBeGreaterThan(1)
+    expect(placed.filter((top) => !top.includes(': var(--message-top,'))).toEqual([])
   })
 
   it('leaves one beside the message alone', () => {
