@@ -32,10 +32,14 @@
 import { isPropertyAccount } from './accountKinds';
 import { storedAccountType } from './accountSchema';
 import { addDays } from './calendarMonths';
+import { ANCHOR_MESSAGES } from './balanceAnchors.messages';
 import { formatDate } from './dateFormat';
+import { formatFixed } from './i18n/format';
 import { toCents } from './money';
 import { isCalendarDate } from './transactionSchema';
 import type { Checked, FieldErrors } from './refusal';
+
+export { ANCHOR_MESSAGES } from './balanceAnchors.messages';
 
 /** Where an anchor came from. `migrated` is the opening the migration (or a first anchor) wrote. */
 export const ANCHOR_SOURCES = ['you', 'statement', 'bank_api', 'migrated'] as const;
@@ -808,39 +812,19 @@ export function checkDayLabel(date: string): string {
 
 /** An amount as the lock's message shows it: two decimals, no sign. */
 function plainAmount(amount: number): string {
-  return Math.abs(toCents(amount)).toFixed(2);
+  return formatFixed(Math.abs(toCents(amount)), 2);
 }
 
 /** The words of a refused change to a checked period, naming the first check it changes. */
 export function checkChangeMessage(changes: readonly AnchorChange[]): string {
-  if (changes.length === 0) return 'This changes a balance check. Change it anyway?';
-  const first = changes[0];
-  const more = changes.length > 1 ? ` and ${changes.length - 1} more` : '';
-  return `This changes your ${checkDayLabel(first.as_of_date)} check by ${plainAmount(first.change)}${more}. Change it anyway?`;
+  if (changes.length === 0) return ANCHOR_MESSAGES.changesACheck;
+  const [first, ...more] = changes;
+  const day = checkDayLabel(first.as_of_date);
+  const amount = plainAmount(first.change);
+  return more.length === 0
+    ? ANCHOR_MESSAGES.changes({ day, amount })
+    : ANCHOR_MESSAGES.changesMore(more.length, { day, amount });
 }
-
-/** The words for each refused anchor field. */
-export const ANCHOR_MESSAGES = {
-  date: 'Enter the day as a real date, written like 2026-10-14.',
-  balance: 'Enter the balance as a number, like 1250.00.',
-  holds: 'Enter the holds as an amount of 0 or more, like 25.00, or leave them blank.',
-  note: 'Write the note as text.',
-  source: 'Choose you, statement or bank_api as the source.',
-  currency: 'Use a three-letter currency code, like EUR.',
-  tolerance: 'Enter the tolerance as an amount of 0 or more, like 0.01, or leave it blank.',
-  driftCheck: 'Turn the drift check on (1) or off (0).',
-  list: `Send between 1 and ${MAX_ANCHORS_PER_REQUEST} balances.`,
-  migrated: 'The opening balance is set from your starting balance and cannot be accepted.',
-  dayTaken: 'This account already has a balance for that day. Change that one instead.',
-  notFound: 'This account has no balance check with that id.',
-  followsCheck:
-    "This account's balance follows its latest balance check, so it can't be typed here. Enter today's balance instead.",
-  openingTaken: 'This account already has an opening balance.',
-  openingNoCheck: 'Enter a balance check first: the opening balance comes before it.',
-  openingDay: 'The account has to open before its first balance check.',
-  openingBalanceDay:
-    'Give the balance for the opening day or a later one, up to its first balance check.',
-} as const;
 
 /**
  * How an account edit moves its opening: by what it changes the starting balance by, or, when it
@@ -1507,11 +1491,11 @@ export type AnchorMovePlan =
  * from it on.
  */
 export function checkNotYoursMessage(anchor: Pick<AnchorLike, 'as_of_date' | 'source'>): string {
-  if (anchor.source === 'migrated') {
-    return `This account's count starts again at its opening balance on ${checkDayLabel(anchor.as_of_date)}, so its checks can't move with rows from before. Import them with the checks kept as they are.`;
-  }
-  const from = anchor.source === 'bank_api' ? 'your bank' : 'a statement';
-  return `Your ${checkDayLabel(anchor.as_of_date)} check came from ${from}, so it can't move with the rows. Import them with the check kept as it is.`;
+  const day = checkDayLabel(anchor.as_of_date);
+  if (anchor.source === 'migrated') return ANCHOR_MESSAGES.countStartsAgain({ day });
+  return anchor.source === 'bank_api'
+    ? ANCHOR_MESSAGES.fromBank({ day })
+    : ANCHOR_MESSAGES.fromStatement({ day });
 }
 
 /**

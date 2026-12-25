@@ -583,14 +583,14 @@ export function planReviewLink(args: {
 }): ReviewLinkPlan | PlanRefusal {
   const { review, first, second } = args;
   if (review.status !== 'open') {
-    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notOpen(review.id) };
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notOpen({ id: review.id }) };
   }
   // One row, and nothing to link it with until an import brings the move that funded it.
   if (review.kind === 'waiting') {
-    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.waiting(review.id) };
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.waiting({ id: review.id }) };
   }
   if (!first || !second || first.id === second.id) {
-    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id) };
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone({ id: review.id }) };
   }
   const detail = readReviewDetail(review.detail);
   let to = review.proposed_to_account_id;
@@ -598,13 +598,13 @@ export function planReviewLink(args: {
     const choices = detail.destinations.filter((id): id is number => id !== null);
     const picked = args.to ?? to;
     if (picked === null || !choices.includes(picked)) {
-      return { status: 400, error: TRANSFER_REVIEW_MESSAGES.pickAccount(review.id) };
+      return { status: 400, error: TRANSFER_REVIEW_MESSAGES.pickAccount({ id: review.id }) };
     }
     to = picked;
   }
   const from = review.proposed_from_account_id;
   if (from === null || to === null || from === to) {
-    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id) };
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone({ id: review.id }) };
   }
   // Dated by the legs: the day the money left, and the day it arrived when that differs.
   const leaving = detail.secondLeg === 'from' ? second : first;
@@ -757,7 +757,7 @@ export function planUnlink(args: {
   const { transaction: t, record } = args;
   const sources = [...args.sources].sort((a, b) => a.id - b.id);
   if (sources.length < 2) {
-    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notLinked(t.id) };
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notLinked({ id: t.id }) };
   }
   const named =
     record && record.second_source_id !== null
@@ -844,14 +844,6 @@ export function sourceRowFields(source: ReviewSource): ImportRowFields {
   };
 }
 
-/** Why the second row cannot be read again. */
-export const UNLINK_MESSAGES = {
-  unreadable: (id: number) =>
-    `The second row of transaction ${id} no longer reads as a row with the rules of today, so it cannot be split off.`,
-  accountGone: (id: number) =>
-    `The second row of transaction ${id} names an account that is no longer in the app, so it cannot be split off.`,
-} as const;
-
 /**
  * The second row read again by the planner (planImport over `UnlinkPlan.row`, with no stored rows,
  * no sources, nothing linked and no category made): its one planned row, or why there is none.
@@ -859,11 +851,11 @@ export const UNLINK_MESSAGES = {
 export function rebuiltRow(plan: ImportPlan, transactionId: number): PlannedRow | PlanRefusal {
   const row = plan.rows[0];
   if (plan.rows.length !== 1 || !row) {
-    return { status: 422, error: UNLINK_MESSAGES.unreadable(transactionId) };
+    return { status: 422, error: TRANSFER_REVIEW_MESSAGES.unreadable({ id: transactionId }) };
   }
   const planned = (ref: PlannedRow['account']) => ref !== null && 'planned' in ref;
   if (planned(row.account) || planned(row.transferAccount) || row.account === null) {
-    return { status: 422, error: UNLINK_MESSAGES.accountGone(transactionId) };
+    return { status: 422, error: TRANSFER_REVIEW_MESSAGES.accountGone({ id: transactionId }) };
   }
   return row;
 }
@@ -1417,8 +1409,6 @@ export interface StoredTransferScanPlan {
 }
 
 const MAX_SCAN_PREVIEW_ITEMS = 20;
-const MANUAL_LINK_REASON =
-  'Both rows look like one move between your accounts. Review and link them into one transfer, or keep them apart.';
 
 /**
  * Cleanup pass over already-stored rows: builds candidates for every stored transaction with one
@@ -1586,7 +1576,7 @@ export function planStoredTransferScan<
       const reason =
         match.outcome === 'review'
           ? transferReviewReason(match.reasons, args.settings)
-          : MANUAL_LINK_REASON;
+          : TRANSFER_REVIEW_MESSAGES.lookLikeOne;
       reviews.push({
         kind,
         first_transaction_id: first.id,

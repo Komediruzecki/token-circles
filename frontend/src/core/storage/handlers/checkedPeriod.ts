@@ -77,7 +77,7 @@ async function chosen(
 ): Promise<TransferReviewRow[] | { error: string }> {
   const items = chosenItems(await openItems(pid), request)
   const missing = request.ids?.find((id) => !items.some((item) => item.id === id))
-  if (missing !== undefined) return { error: CHECKED_PERIOD_MESSAGES.notFound(missing) }
+  if (missing !== undefined) return { error: CHECKED_PERIOD_MESSAGES.notFound({ id: missing }) }
   return items
 }
 
@@ -162,7 +162,10 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
   for (const review of items) {
     const source = review.first_source_id === null ? undefined : sources.get(review.first_source_id)
     if (!source) {
-      result.refused.push({ id: review.id, error: CHECKED_PERIOD_MESSAGES.notOpen(review.id) })
+      result.refused.push({
+        id: review.id,
+        error: CHECKED_PERIOD_MESSAGES.notOpen({ id: review.id }),
+      })
       continue
     }
     ready.push({ review, source, detail: readCheckedPeriodDetail(review.detail) })
@@ -207,7 +210,7 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
       for (const item of group) {
         result.refused.push({
           id: item.review.id,
-          error: CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+          error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.review.id }),
         })
       }
       continue
@@ -248,7 +251,7 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
       else {
         result.refused.push({
           id: item.review.id,
-          error: skipped.get(index) ?? CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+          error: skipped.get(index) ?? CHECKED_PERIOD_MESSAGES.notOpen({ id: item.review.id }),
         })
       }
     })
@@ -298,7 +301,10 @@ export async function checkedPeriodSkip(body: unknown, headers?: HeadersInit): P
       if (item.first_source_id !== null && sources.has(item.first_source_id)) {
         result.items.push({ id: item.id, outcome: 'skipped' })
       } else {
-        result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) })
+        result.refused.push({
+          id: item.id,
+          error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.id }),
+        })
       }
     }
     return json(countOutcomes(result))
@@ -314,7 +320,7 @@ export async function checkedPeriodSkip(body: unknown, headers?: HeadersInit): P
         : ((await tx.objectStore(SOURCES_STORE).get(item.first_source_id)) as Row | undefined)
     const stored = (await tx.objectStore(REVIEWS_STORE).get(item.id)) as Row | undefined
     if (source?.profile_id !== pid || source.status !== 'held' || stored?.status !== 'open') {
-      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) })
+      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.id }) })
       continue
     }
     await tx

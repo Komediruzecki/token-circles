@@ -19,6 +19,7 @@
  */
 import { checkDayLabel } from './balanceAnchors';
 import { dayNumber } from './calendarMonths';
+import { CHECKED_PERIOD_MESSAGES } from './checkedPeriod.messages';
 import { formatDate } from './dateFormat';
 import { readName } from './filing/words';
 import {
@@ -303,8 +304,8 @@ export function waitingCheckLine(
 ): string {
   const day = checkShortLabel(line.as_of_date, today);
   return choice === 'move'
-    ? `${day} check ${money(line.from)} → ${money(line.to)}`
-    : `${day} check stays ${money(line.from)}`;
+    ? CHECKED_PERIOD_MESSAGES.moves({ day, from: money(line.from), to: money(line.to) })
+    : CHECKED_PERIOD_MESSAGES.stays({ day, amount: money(line.from) });
 }
 
 /** Which of the two figures a typed balance is nearer: `keep` on a tie. */
@@ -314,5 +315,5 @@ export function nearerFigure(figures: Pick<WaitingFigures, 'keep' | 'move'>, typ
 
 /** The question an account's block asks. */
 export function waitingQuestion(type: string | null): string {
-  return type === 'cash' ? 'How much is in it now?' : 'What does your bank show now?';
+  return type === 'cash' ? CHECKED_PERIOD_MESSAGES.askCash : CHECKED_PERIOD_MESSAGES.askBank;
 }

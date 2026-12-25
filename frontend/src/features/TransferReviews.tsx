@@ -5,6 +5,7 @@
  */
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { formatList } from '../../../shared/i18n/format'
 import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip from '../components/InfoTip'
 import PageTitle from '../components/PageTitle'
@@ -26,9 +27,12 @@ import {
   scanOutcomeLine,
   scanTransferReviews,
 } from '../core/transferReviews'
+import { REVIEW_OUTCOMES } from '../core/transferReviews.messages'
 import { stickyPeriodBar } from '../core/uiPrefs'
+import { WORDS } from '../core/words.messages'
 import shell from './redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from './redesignShell/useStickyHeader'
+import { TRANSFERS } from './transferReviews.messages'
 import styles from './TransferReviews.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
@@ -44,7 +48,7 @@ import type { TransferReviewListResponse } from '../core/transferReviews'
  * (core/apiError.ts), that it is done and the list below shows what changed.
  */
 function savedLine<T>(answer: T, summary: (answer: T) => string): string {
-  return isAnswerLost(answer) ? 'Saved. The list shows what changed.' : summary(answer)
+  return isAnswerLost(answer) ? TRANSFERS.savedShown : summary(answer)
 }
 
 const EMPTY_REVIEWS: TransferReviewListResponse = {
@@ -61,9 +65,9 @@ const EMPTY_WAITING: CheckedPeriodList = {
 
 function rowAccountLabel(row: TransferReviewRowView): string {
   if (row.type === 'transfer' && row.account && row.transfer_account) {
-    return `${row.account} to ${row.transfer_account}`
+    return TRANSFERS.route({ from: row.account, to: row.transfer_account })
   }
-  return row.account ?? row.transfer_account ?? 'No account'
+  return row.account ?? row.transfer_account ?? TRANSFERS.noAccount
 }
 
 function rowFormattedAmount(row: TransferReviewRowView): string {
@@ -75,25 +79,21 @@ function rowFormattedAmount(row: TransferReviewRowView): string {
 
 function proposalSummaryLine(item: TransferReviewItem): string {
   const p = item.proposal
-  const from = p.from_account ?? 'Account'
-  const to = p.to_account ?? 'Account'
+  const from = p.from_account ?? TRANSFERS.account
+  const to = p.to_account ?? TRANSFERS.account
   const amount = formatCurrency(Math.abs(p.amount), p.currency || getLocalCurrency())
-  const date = formatDate(p.date)
-  const arrived = p.transfer_date ? ` (arrives ${formatDate(p.transfer_date)})` : ''
-  return `${from} to ${to}, ${amount}, ${date}${arrived}`
+  const day = formatDate(p.date)
+  return p.transfer_date
+    ? TRANSFERS.asOneArrives({ from, to, amount, day, arrives: formatDate(p.transfer_date) })
+    : TRANSFERS.asOne({ from, to, amount, day })
 }
 
 function scanPreviewLine(item: TransferScanPreviewItem): string {
-  const prefix = item.action === 'link' ? 'Link' : 'Review'
-  const from = item.from_account ?? 'Account'
-  const to = item.to_account ?? 'Account'
+  const from = item.from_account ?? TRANSFERS.account
+  const to = item.to_account ?? TRANSFERS.account
   const amount = formatCurrency(Math.abs(item.amount), item.currency || getLocalCurrency())
-  const date = formatDate(item.date)
-  return `${prefix}: ${from} to ${to}, ${amount} (${date})`
-}
-
-function plural(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${n} ${many}`
+  const line = { from, to, amount, day: formatDate(item.date) }
+  return item.action === 'link' ? TRANSFERS.willLink(line) : TRANSFERS.willOpen(line)
 }
 
 function RowSummaryBox(props: { row: TransferReviewRowView }) {
@@ -104,7 +104,7 @@ function RowSummaryBox(props: { row: TransferReviewRowView }) {
         <span class={styles.rowAmount}>{rowFormattedAmount(props.row)}</span>
       </div>
       <div class={styles.rowAccount}>{rowAccountLabel(props.row)}</div>
-      <div class={styles.rowDescription}>{props.row.description || 'No description'}</div>
+      <div class={styles.rowDescription}>{props.row.description || TRANSFERS.noDescription}</div>
     </div>
   )
 }
@@ -130,7 +130,7 @@ function PairReviewCard(props: {
       <p class={styles.reasonText}>{props.item.reason}</p>
 
       <p class={styles.proposalLine} data-test-id="review-proposal">
-        <span class={styles.proposalLabel}>One transfer: </span>
+        <span class={styles.proposalLabel}>{TRANSFERS.oneTransfer} </span>
         {proposalSummaryLine(props.item)}
       </p>
 
@@ -143,7 +143,7 @@ function PairReviewCard(props: {
             data-test-id="review-link"
             onClick={() => void props.onDecide(props.item, 'link')}
           >
-            {props.busy === mark('link') ? 'Linking...' : 'Link'}
+            {props.busy === mark('link') ? TRANSFERS.linking : TRANSFERS.link}
           </button>
           <button
             type="button"
@@ -152,7 +152,7 @@ function PairReviewCard(props: {
             data-test-id="review-keep-apart"
             onClick={() => void props.onDecide(props.item, 'keep_apart')}
           >
-            {props.busy === mark('keep_apart') ? 'Saving...' : 'Keep apart'}
+            {props.busy === mark('keep_apart') ? TRANSFERS.saving : TRANSFERS.keepApart}
           </button>
           <button
             type="button"
@@ -161,7 +161,7 @@ function PairReviewCard(props: {
             data-test-id="review-dismiss"
             onClick={() => void props.onDecide(props.item, 'dismiss')}
           >
-            {props.busy === mark('dismiss') ? 'Dismissing...' : 'Dismiss'}
+            {props.busy === mark('dismiss') ? TRANSFERS.dismissing : WORDS.dismiss}
           </button>
         </div>
       </Writable>
@@ -192,6 +192,12 @@ function CardWalletReviewCard(props: {
       props.item.proposal.currency || getLocalCurrency()
     )
 
+  const pick = () => {
+    const { from_account: account, date } = props.item.proposal
+    const it = { amount: amount(), day: formatDate(date) }
+    return account === null ? TRANSFERS.pickYours(it) : TRANSFERS.pick({ ...it, account })
+  }
+
   return (
     <article
       class={styles.reviewCard}
@@ -202,21 +208,21 @@ function CardWalletReviewCard(props: {
         <For each={props.item.rows}>{(row) => <RowSummaryBox row={row} />}</For>
       </div>
 
-      <p class={styles.reasonText}>One top-up or two? {props.item.reason}</p>
+      <p class={styles.reasonText}>
+        {TRANSFERS.oneOrTwo} {props.item.reason}
+      </p>
 
       <p class={styles.proposalLine} data-test-id="review-proposal">
         <Show
           when={props.item.proposal.to_account !== null}
           fallback={
             <>
-              <span class={styles.proposalLabel}>Choose destination: </span>
-              Pick which account received {amount()} from{' '}
-              {props.item.proposal.from_account ?? 'your account'} on{' '}
-              {formatDate(props.item.proposal.date)}.
+              <span class={styles.proposalLabel}>{TRANSFERS.choose} </span>
+              {pick()}
             </>
           }
         >
-          <span class={styles.proposalLabel}>One transfer: </span>
+          <span class={styles.proposalLabel}>{TRANSFERS.oneTransfer} </span>
           {proposalSummaryLine(props.item)}
         </Show>
       </p>
@@ -232,17 +238,14 @@ function CardWalletReviewCard(props: {
               data-test-id="review-same-route"
               onChange={(e) => setSameRoute(e.currentTarget.checked)}
             />
-            <span>
-              Do the same for the {props.item.same_route}{' '}
-              {props.item.same_route === 1 ? 'other' : 'others'} like this
-            </span>
+            <span>{TRANSFERS.sameRoute(props.item.same_route)}</span>
           </label>
         </Show>
 
         <div class={styles.actionsRow}>
           <For each={props.item.destinations}>
             {(dest) => {
-              const label = dest.account ?? `Account #${dest.account_id}`
+              const label = () => dest.account ?? TRANSFERS.accountNumber({ id: dest.account_id })
               const suggested = props.item.proposal.to_account_id === dest.account_id
               return (
                 <button
@@ -252,10 +255,10 @@ function CardWalletReviewCard(props: {
                   data-test-id="review-pick-destination"
                   data-destination-id={dest.account_id}
                   onClick={() =>
-                    void props.onPickDestination(props.item, dest.account_id, label, sameRoute())
+                    void props.onPickDestination(props.item, dest.account_id, label(), sameRoute())
                   }
                 >
-                  {label}
+                  {label()}
                 </button>
               )
             }}
@@ -267,7 +270,7 @@ function CardWalletReviewCard(props: {
             data-test-id="review-keep-apart"
             onClick={() => void props.onDecideOther(props.item, 'keep_apart', sameRoute())}
           >
-            Two moves
+            {TRANSFERS.twoMoves}
           </button>
           <button
             type="button"
@@ -276,7 +279,7 @@ function CardWalletReviewCard(props: {
             data-test-id="review-dismiss"
             onClick={() => void props.onDecideOther(props.item, 'dismiss', sameRoute())}
           >
-            Dismiss
+            {WORDS.dismiss}
           </button>
         </div>
       </Writable>
@@ -312,7 +315,7 @@ function WaitingLegCard(props: {
             data-test-id="review-keep-apart"
             onClick={() => void props.onDecide(props.item, 'keep_apart')}
           >
-            Keep apart
+            {TRANSFERS.keepApart}
           </button>
           <button
             type="button"
@@ -321,7 +324,7 @@ function WaitingLegCard(props: {
             data-test-id="review-dismiss"
             onClick={() => void props.onDecide(props.item, 'dismiss')}
           >
-            Dismiss
+            {WORDS.dismiss}
           </button>
         </div>
       </Writable>
@@ -338,7 +341,7 @@ export default function TransferReviews() {
   const [waiting, setWaiting] = createSignal<CheckedPeriodList>(EMPTY_WAITING)
   const [initialLoad, setInitialLoad] = createSignal(true)
   /** The sentence under "did not load", while neither list could be read. */
-  const [loadFailed, setLoadFailed] = createSignal<string | null>(null)
+  const [loadFailed, setLoadFailed] = createSignal<(() => string) | null>(null)
   const [busy, setBusy] = createSignal<string | null>(null)
 
   let loadAsked = 0
@@ -361,7 +364,7 @@ export default function TransferReviews() {
         if (shownForProfile !== profileVer) {
           setReviews(EMPTY_REVIEWS)
           setWaiting(EMPTY_WAITING)
-          setLoadFailed(failureFollowUp(describeFailure(err)))
+          setLoadFailed(() => () => failureFollowUp(describeFailure(err)))
         }
       } finally {
         if (asked === loadAsked) {
@@ -428,7 +431,7 @@ export default function TransferReviews() {
       toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
-      toast(plainMessage(err, "Couldn't update that transfer. Try again."), 'error')
+      toast(plainMessage(err, TRANSFERS.transferNotUpdated), 'error')
       await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
@@ -455,17 +458,14 @@ export default function TransferReviews() {
         })
         const count = preview.linked.length
         if (count === 0) {
-          toast('No matching top-ups could be linked.', 'info')
+          toast(TRANSFERS.noTopUps, 'info')
           return
         }
         const confirmed = await showConfirm(
-          [
-            `Link ${plural(count, 'top-up', 'top-ups')} on this route into transfers to ${toName}.`,
-            'Each pair keeps both source records and can be unlinked later.',
-          ],
+          [TRANSFERS.linkRoute(count, { account: toName }), TRANSFERS.linkRouteKeeps],
           {
-            title: `Link ${plural(count, 'top-up', 'top-ups')} to ${toName}?`,
-            confirmText: `Link ${count} to ${toName}`,
+            title: TRANSFERS.linkRouteTitle(count, { account: toName }),
+            confirmText: TRANSFERS.linkRouteYes({ n: count, account: toName }),
           }
         )
         if (!confirmed) return
@@ -479,7 +479,7 @@ export default function TransferReviews() {
       toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
-      toast(plainMessage(err, "Couldn't link that top-up. Try again."), 'error')
+      toast(plainMessage(err, TRANSFERS.topUpNotLinked), 'error')
       await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
@@ -502,18 +502,16 @@ export default function TransferReviews() {
           dryRun: true,
         })
         const count = action === 'keep_apart' ? preview.kept_apart.length : preview.dismissed.length
-        const verb = action === 'keep_apart' ? 'Keep apart' : 'Dismiss'
-        const confirmed = await showConfirm(
-          [
-            action === 'keep_apart'
-              ? `Keep ${plural(count, 'item', 'items')} on this route as separate moves. Future imports will not propose them again.`
-              : `Dismiss ${plural(count, 'item', 'items')} on this route without deciding.`,
-          ],
-          {
-            title: `${verb} ${plural(count, 'item', 'items')}?`,
-            confirmText: `${verb} ${count}`,
-          }
-        )
+        const confirmed =
+          action === 'keep_apart'
+            ? await showConfirm([TRANSFERS.keepRoute(count)], {
+                title: TRANSFERS.keepRouteTitle(count),
+                confirmText: TRANSFERS.keepRouteYes({ n: count }),
+              })
+            : await showConfirm([TRANSFERS.dismissRoute(count)], {
+                title: TRANSFERS.dismissRouteTitle(count),
+                confirmText: TRANSFERS.dismissRouteYes({ n: count }),
+              })
         if (!confirmed) return
       }
       askedBefore = loadAsked
@@ -521,7 +519,7 @@ export default function TransferReviews() {
       toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
-      toast(plainMessage(err, "Couldn't update that item. Try again."), 'error')
+      toast(plainMessage(err, TRANSFERS.itemNotUpdated), 'error')
       await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
@@ -536,24 +534,21 @@ export default function TransferReviews() {
       const preview = await decideTransferSection({ kind, action: 'link', dryRun: true })
       const count = preview.linked.length
       if (count === 0) {
-        toast('No suggested items are ready to link.', 'info')
+        toast(TRANSFERS.noneSuggested, 'info')
         return
       }
       const sourceList = kind === 'pair' ? pairItems() : cardWalletItems()
       const byId = new Map(sourceList.map((it) => [it.id, it]))
       const sampleLines = preview.linked.slice(0, 5).map((entry) => {
         const found = byId.get(entry.review_id)
-        return found ? proposalSummaryLine(found) : `Review #${entry.review_id}`
+        return found ? proposalSummaryLine(found) : TRANSFERS.reviewNumber({ id: entry.review_id })
       })
-      const lines = [
-        `This links ${plural(count, 'pair', 'pairs')} into single transfers, keeping both source records on each transfer.`,
-        ...sampleLines,
-      ]
-      if (count > 5) lines.push(`And ${count - 5} more.`)
+      const lines = [TRANSFERS.linkSuggested(count), ...sampleLines]
+      if (count > 5) lines.push(TRANSFERS.andMore({ n: count - 5 }))
 
       const confirmed = await showConfirm(lines, {
-        title: `Link ${plural(count, 'pair', 'pairs')} as suggested?`,
-        confirmText: `Link ${count}`,
+        title: TRANSFERS.linkSuggestedTitle(count),
+        confirmText: TRANSFERS.linkYes({ n: count }),
       })
       if (!confirmed) return
 
@@ -562,13 +557,13 @@ export default function TransferReviews() {
       toast(savedLine(applied, decisionOutcomeLine), 'success')
       if (!isAnswerLost(applied) && applied.skipped.length > 0) {
         toast(
-          `${plural(applied.skipped.length, 'item was', 'items were')} skipped: ${applied.skipped[0]!.error}`,
+          TRANSFERS.skipped(applied.skipped.length, { why: applied.skipped[0]!.error }),
           'warning'
         )
       }
       await reloadAfterMutation(askedBefore)
     } catch (err) {
-      toast(plainMessage(err, "Couldn't link the suggested pairs. Try again."), 'error')
+      toast(plainMessage(err, TRANSFERS.pairsNotLinked), 'error')
       await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
@@ -582,32 +577,28 @@ export default function TransferReviews() {
     try {
       const preview = await scanTransferReviews({ dryRun: true })
       if (preview.linked === 0 && preview.opened === 0) {
-        toast('No unlinked transfer pairs found.', 'info')
+        toast(REVIEW_OUTCOMES.noneFound, 'info')
         return
       }
-      const summaryParts: string[] = []
-      if (preview.linked > 0) {
-        summaryParts.push(`${plural(preview.linked, 'clear pair', 'clear pairs')} to link`)
-      }
-      if (preview.opened > 0) {
-        summaryParts.push(`${plural(preview.opened, 'pair', 'pairs')} to open for review`)
-      }
+      const found: string[] = []
+      if (preview.linked > 0) found.push(TRANSFERS.foundToLink(preview.linked))
+      if (preview.opened > 0) found.push(TRANSFERS.foundToOpen(preview.opened))
       const lines = [
-        `Found ${summaryParts.join(' and ')} in your existing imported transactions.`,
+        TRANSFERS.found({ found: formatList(found) }),
         ...preview.items_preview.slice(0, 5).map(scanPreviewLine),
       ]
       const total = preview.linked + preview.opened
-      if (total > 5) lines.push(`And ${total - 5} more.`)
+      if (total > 5) lines.push(TRANSFERS.andMore({ n: total - 5 }))
 
       const confirmText =
         preview.linked > 0 && preview.opened > 0
-          ? 'Link and open'
+          ? TRANSFERS.linkAndOpen
           : preview.linked > 0
-            ? `Link ${plural(preview.linked, 'pair', 'pairs')}`
-            : `Open ${plural(preview.opened, 'pair', 'pairs')}`
+            ? TRANSFERS.linkFound(preview.linked)
+            : TRANSFERS.openFound(preview.opened)
 
       const confirmed = await showConfirm(lines, {
-        title: 'Check existing transactions',
+        title: TRANSFERS.search,
         confirmText,
       })
       if (!confirmed) return
@@ -617,7 +608,7 @@ export default function TransferReviews() {
       toast(savedLine(applied, scanOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
-      toast(plainMessage(err, "Couldn't scan existing transactions. Try again."), 'error')
+      toast(plainMessage(err, TRANSFERS.notSearched), 'error')
       await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
@@ -636,7 +627,7 @@ export default function TransferReviews() {
         data-test-id="transfer-reviews-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Transfers to check</PageTitle>
+          <PageTitle>{TRANSFERS.title}</PageTitle>
         </div>
 
         <div class={shell.headerRight}>
@@ -648,7 +639,7 @@ export default function TransferReviews() {
               data-test-id="transfer-reviews-scan"
               onClick={() => void handleScanExisting()}
             >
-              {busy() === 'scan' ? 'Checking...' : 'Check existing transactions'}
+              {busy() === 'scan' ? TRANSFERS.checking : TRANSFERS.search}
             </button>
           </Writable>
           <GlobalHeaderActions page="transferReviews" />
@@ -670,8 +661,8 @@ export default function TransferReviews() {
             role="alert"
             data-test-id="transfer-reviews-error"
           >
-            <h2 class={shell.emptyTitle}>Transfers to check did not load.</h2>
-            <p class={shell.emptyCopy}>{loadFailed()}</p>
+            <h2 class={shell.emptyTitle}>{TRANSFERS.didNotLoad}</h2>
+            <p class={shell.emptyCopy}>{loadFailed()?.()}</p>
             <div class={styles.emptyActions}>
               <button
                 type="button"
@@ -682,7 +673,7 @@ export default function TransferReviews() {
                   void loadAll()
                 }}
               >
-                Try again
+                {WORDS.tryAgain}
               </button>
             </div>
           </div>
@@ -690,13 +681,13 @@ export default function TransferReviews() {
 
         <Match when={totalOpen() === 0}>
           <div class={`${shell.card} ${shell.emptyCard}`} data-test-id="transfer-reviews-empty">
-            <h2 class={shell.emptyTitle}>Nothing waiting to check</h2>
-            <p class={shell.emptyCopy}>Every transfer between your accounts is settled.</p>
+            <h2 class={shell.emptyTitle}>{TRANSFERS.empty}</h2>
+            <p class={shell.emptyCopy}>{TRANSFERS.emptyLead}</p>
             {/* "Check existing transactions" stays in the header alone: it is there before the list
                 is in, and it stood here a second time. */}
             <div class={styles.emptyActions}>
               <a href="#transactions" class={styles.backLink}>
-                Back to Transactions
+                {TRANSFERS.back}
               </a>
             </div>
           </div>
@@ -714,16 +705,16 @@ export default function TransferReviews() {
                 <div class={styles.sectionHeader}>
                   <div class={styles.sectionTitleGroup}>
                     <h2 id="heading-pairs" class={styles.sectionHeading}>
-                      Possible pairs
+                      {TRANSFERS.pairs}
                     </h2>
                     <span class={styles.countBadge} data-test-id="count-pair">
                       {pairItems().length}
                     </span>
                     <InfoTip
                       overhang
-                      label="About possible pairs"
+                      label={TRANSFERS.pairsAbout}
                       testId="transfer-reviews-pair-info"
-                      text="Two imported rows that may record the same move between your accounts. Linking merges them into one transfer and keeps both source records."
+                      text={TRANSFERS.pairsInfo}
                     />
                   </div>
                   <Show when={suggestedPairs().length > 0}>
@@ -736,8 +727,8 @@ export default function TransferReviews() {
                         onClick={() => void handleBulkLinkSection('pair')}
                       >
                         {busy() === 'bulk:pair'
-                          ? 'Checking...'
-                          : `Link all ${suggestedPairs().length} as suggested`}
+                          ? TRANSFERS.checking
+                          : TRANSFERS.linkAll({ n: suggestedPairs().length })}
                       </button>
                     </Writable>
                   </Show>
@@ -762,16 +753,16 @@ export default function TransferReviews() {
                 <div class={styles.sectionHeader}>
                   <div class={styles.sectionTitleGroup}>
                     <h2 id="heading-card-wallet" class={styles.sectionHeading}>
-                      Card or wallet
+                      {TRANSFERS.cardOrWallet}
                     </h2>
                     <span class={styles.countBadge} data-test-id="count-card-wallet">
                       {cardWalletItems().length}
                     </span>
                     <InfoTip
                       overhang
-                      label="About card or wallet"
+                      label={TRANSFERS.cardOrWalletAbout}
                       testId="transfer-reviews-card-wallet-info"
-                      text="A card top-up booked to one account while another wallet recorded the arrival. Pick which account got the money, or keep both moves separate."
+                      text={TRANSFERS.cardOrWalletInfo}
                     />
                   </div>
                   <Show when={suggestedCardWallets().length > 0}>
@@ -784,8 +775,8 @@ export default function TransferReviews() {
                         onClick={() => void handleBulkLinkSection('card_wallet')}
                       >
                         {busy() === 'bulk:card_wallet'
-                          ? 'Checking...'
-                          : `Link all ${suggestedCardWallets().length} as suggested`}
+                          ? TRANSFERS.checking
+                          : TRANSFERS.linkAll({ n: suggestedCardWallets().length })}
                       </button>
                     </Writable>
                   </Show>
@@ -815,16 +806,16 @@ export default function TransferReviews() {
                 <div class={styles.sectionHeader}>
                   <div class={styles.sectionTitleGroup}>
                     <h2 id="heading-waiting" class={styles.sectionHeading}>
-                      Waiting for the other side
+                      {TRANSFERS.otherSide}
                     </h2>
                     <span class={styles.countBadge} data-test-id="count-waiting">
                       {waitingLegItems().length}
                     </span>
                     <InfoTip
                       overhang
-                      label="About waiting for the other side"
+                      label={TRANSFERS.otherSideAbout}
                       testId="transfer-reviews-waiting-info"
-                      text="Sub-account moves held out of your totals until the matching statement arrives."
+                      text={TRANSFERS.otherSideInfo}
                     />
                   </div>
                 </div>
@@ -852,16 +843,16 @@ export default function TransferReviews() {
                 <div class={styles.sectionHeader}>
                   <div class={styles.sectionTitleGroup}>
                     <h2 id="heading-checked-period" class={styles.sectionHeading}>
-                      Waiting at a balance check
+                      {TRANSFERS.atCheck}
                     </h2>
                     <span class={styles.countBadge} data-test-id="count-checked-period">
                       {waiting().items.length}
                     </span>
                     <InfoTip
                       overhang
-                      label="About waiting at a balance check"
+                      label={TRANSFERS.atCheckAbout}
                       testId="transfer-reviews-checked-period-info"
-                      text="Imported rows dated inside a balance check that counts. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already."
+                      text={TRANSFERS.atCheckInfo}
                     />
                   </div>
                 </div>

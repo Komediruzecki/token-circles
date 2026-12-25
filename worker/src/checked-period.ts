@@ -89,7 +89,7 @@ async function chosen(
   const items = chosenItems(await openItems(DB, pid), request);
   const missing = request.ids?.find((id) => !items.some((item) => item.id === id));
   if (missing !== undefined) {
-    return { status: 404, error: CHECKED_PERIOD_MESSAGES.notFound(missing) };
+    return { status: 404, error: CHECKED_PERIOD_MESSAGES.notFound({ id: missing }) };
   }
   return items;
 }
@@ -177,7 +177,10 @@ export async function importCheckedPeriod(
     const source =
       review.first_source_id === null ? undefined : sources.get(review.first_source_id);
     if (!source) {
-      result.refused.push({ id: review.id, error: CHECKED_PERIOD_MESSAGES.notOpen(review.id) });
+      result.refused.push({
+        id: review.id,
+        error: CHECKED_PERIOD_MESSAGES.notOpen({ id: review.id }),
+      });
       continue;
     }
     ready.push({ review, source, detail: readCheckedPeriodDetail(review.detail) });
@@ -225,7 +228,7 @@ export async function importCheckedPeriod(
       for (const item of group) {
         result.refused.push({
           id: item.review.id,
-          error: CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+          error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.review.id }),
         });
       }
       continue;
@@ -270,7 +273,7 @@ export async function importCheckedPeriod(
       else {
         result.refused.push({
           id: item.review.id,
-          error: skipped.get(index) ?? CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+          error: skipped.get(index) ?? CHECKED_PERIOD_MESSAGES.notOpen({ id: item.review.id }),
         });
       }
     });
@@ -331,7 +334,7 @@ export async function skipCheckedPeriod(
   );
   for (const item of items) {
     if (!ready.includes(item)) {
-      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) });
+      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.id }) });
     }
   }
   if (request.dryRun || ready.length === 0) {
@@ -359,7 +362,8 @@ export async function skipCheckedPeriod(
   );
   for (const item of ready) {
     if (done.has(item.first_source_id!)) result.items.push({ id: item.id, outcome: 'skipped' });
-    else result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) });
+    else
+      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen({ id: item.id }) });
   }
   return { status: 200, body: countOutcomes(result) };
 }

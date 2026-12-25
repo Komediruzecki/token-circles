@@ -18,7 +18,7 @@
  * drawer (AccountDetailDrawer.tsx) and on Transfers to check (TransferReviews.tsx).
  */
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { checkDayLabel } from '../../../shared/balanceAnchors'
+import { ANCHOR_MESSAGES, checkDayLabel } from '../../../shared/balanceAnchors'
 import { toCents } from '../../../shared/money'
 import {
   checkShortLabel,
@@ -33,7 +33,6 @@ import { apiPost, formatCurrency, toast } from '../core/api'
 import { isAnswerLost, plainMessage } from '../core/apiError'
 import {
   balanceNowLine,
-  IMPORT_KEPT,
   importAnswered,
   importedLine,
   importWaiting,
@@ -41,8 +40,11 @@ import {
   skipWaiting,
   stillWaitingLine,
 } from '../core/checkedPeriod'
+import { WAITING_OUTCOMES } from '../core/checkedPeriod.messages'
+import { slots, withSlots } from '../core/richText'
 import { readAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
+import { WAITING_ROWS } from './waitingRows.messages'
 import styles from './WaitingRows.module.css'
 import type { CheckedPeriodItemView, CheckedPeriodResult } from '../../../shared/checkedPeriod'
 import type { WaitingAccountView } from '../../../shared/waitingQuestion'
@@ -50,7 +52,9 @@ import type { WaitingChoice } from '../core/checkedPeriod'
 
 /** The accounts a row moves money between, as it reads: "Everyday", "Everyday to Jar". */
 export function waitingAccounts(item: CheckedPeriodItemView): string {
-  if (item.from_account && item.to_account) return `${item.from_account} to ${item.to_account}`
+  if (item.from_account && item.to_account) {
+    return WAITING_ROWS.route({ from: item.from_account, to: item.to_account })
+  }
   return item.from_account ?? item.to_account ?? ''
 }
 
@@ -73,8 +77,6 @@ type Busy = string | null
 
 /** The answer picked: one of the two figures, or another amount. */
 type Picked = 'keep' | 'move' | 'other'
-
-const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
 
 export function WaitingRows(props: {
   /** One line per check the rows wait at: "2 rows wait at your 30 Nov 2026 check on Everyday." */
@@ -202,11 +204,11 @@ export function WaitingRows(props: {
     setBusy(mark)
     try {
       const result = await importWaiting(choice)
-      if (result.kept) toast(IMPORT_KEPT, 'info')
-      else if (isAnswerLost(result.value)) await doneWithoutAnswer('Imported the rows.')
+      if (result.kept) toast(WAITING_OUTCOMES.kept, 'info')
+      else if (isAnswerLost(result.value)) await doneWithoutAnswer(WAITING_ROWS.imported)
       else await done(result.value, importedLine(result.value))
     } catch (err) {
-      await failed(err, "Couldn't import the rows. Nothing changed.")
+      await failed(err, WAITING_ROWS.notImported)
     } finally {
       setBusy(null)
     }
@@ -216,10 +218,10 @@ export function WaitingRows(props: {
     setBusy(mark)
     try {
       const result = await skipWaiting(choice)
-      if (isAnswerLost(result)) await doneWithoutAnswer('Skipped the rows.')
+      if (isAnswerLost(result)) await doneWithoutAnswer(WAITING_ROWS.skipped)
       else await done(result, skippedLine(result))
     } catch (err) {
-      await failed(err, "Couldn't skip the rows. Nothing changed.")
+      await failed(err, WAITING_ROWS.notSkipped)
     } finally {
       setBusy(null)
     }
@@ -236,7 +238,7 @@ export function WaitingRows(props: {
     try {
       const result = await importAnswered(f.counted, check)
       if (isAnswerLost(result)) {
-        await doneWithoutAnswer('Imported the rows.')
+        await doneWithoutAnswer(WAITING_ROWS.imported)
         return
       }
       const now = balanceNowLine(result, account.account_id)
@@ -249,13 +251,13 @@ export function WaitingRows(props: {
           const difference = toCents(today - (check === 'move' ? f.move : f.keep))
           toast(
             difference === 0
-              ? "Today's balance saved. It matches the app's count."
-              : `Today's balance saved. Difference ${signedAmount(difference)}.`,
+              ? WAITING_ROWS.todayMatches
+              : WAITING_ROWS.todayDiffers({ amount: signedAmount(difference) }),
             'success'
           )
         } catch (err) {
           toast(
-            `The rows are in. Today's balance isn't saved: ${plainMessage(err, "it couldn't be sent.")}`,
+            WAITING_ROWS.todayNotSaved({ why: plainMessage(err, WAITING_ROWS.notSent) }),
             'error'
           )
         }
@@ -264,7 +266,7 @@ export function WaitingRows(props: {
       setTyped('')
       await tell(result.items.map((item) => item.id))
     } catch (err) {
-      await failed(err, "Couldn't import the rows. Nothing changed.")
+      await failed(err, WAITING_ROWS.notImported)
     } finally {
       setBusy(null)
     }
@@ -280,7 +282,7 @@ export function WaitingRows(props: {
       shown: choice !== null,
     }))
   }
-  const importLabel = () => `Import ${rows(figures()?.counted.length ?? 0)}`
+  const importLabel = () => WAITING_ROWS.importCounted(figures()?.counted.length ?? 0)
   const plainImportIds = () =>
     props.items.filter((item) => !twinOpen(item) && ownButtons(item)).map((item) => item.id)
 
@@ -298,8 +300,9 @@ export function WaitingRows(props: {
       <ul class={styles.list}>
         <For each={props.items}>
           {(item) => {
-            const name = () => item.description || 'No description'
+            const name = () => item.description || WAITING_ROWS.noDescription
             const day = () => checkDayLabel(item.date)
+            const said = () => ({ row: name(), day: day() })
             return (
               <li class={styles.row} data-test-id="waiting-row">
                 <div class={styles.text}>
@@ -324,22 +327,24 @@ export function WaitingRows(props: {
                         type="button"
                         class={styles.button}
                         disabled={busy() !== null}
-                        aria-label={`Import anyway: ${name()}, ${day()}`}
+                        aria-label={WAITING_ROWS.importAnywayOf(said())}
                         data-test-id="waiting-row-import"
                         onClick={() => void importRows({ ids: [item.id] }, `import:${item.id}`)}
                       >
-                        {busy() === `import:${item.id}` ? 'Working…' : 'Import anyway'}
+                        {busy() === `import:${item.id}`
+                          ? WAITING_ROWS.working
+                          : WAITING_ROWS.importAnyway}
                       </button>
                     </Show>
                     <button
                       type="button"
                       class={styles.button}
                       disabled={busy() !== null}
-                      aria-label={`Skip: ${name()}, ${day()}`}
+                      aria-label={WAITING_ROWS.skipOf(said())}
                       data-test-id="waiting-row-skip"
                       onClick={() => void skipRows({ ids: [item.id] }, `skip:${item.id}`)}
                     >
-                      {busy() === `skip:${item.id}` ? 'Working…' : 'Skip'}
+                      {busy() === `skip:${item.id}` ? WAITING_ROWS.working : WAITING_ROWS.skip}
                     </button>
                   </div>
                 </Writable>
@@ -347,8 +352,19 @@ export function WaitingRows(props: {
                   {(twin) => (
                     <div class={styles.twin} data-test-id="waiting-twin">
                       <span class={styles.twinText}>
-                        Already in: {twin().description || 'No description'},{' '}
-                        <span class={styles.nowrap}>{checkShortLabel(twin().date, today)}</span>
+                        {withSlots(
+                          WAITING_ROWS.alreadyIn({
+                            row: twin().description || WAITING_ROWS.noDescription,
+                            ...slots('day'),
+                          }),
+                          {
+                            day: () => (
+                              <span class={styles.nowrap}>
+                                {checkShortLabel(twin().date, today)}
+                              </span>
+                            ),
+                          }
+                        )}
                       </span>
                       <Writable>
                         <div class={styles.actions}>
@@ -356,21 +372,23 @@ export function WaitingRows(props: {
                             type="button"
                             class={styles.button}
                             disabled={busy() !== null}
-                            aria-label={`Same payment: ${name()}, ${day()}`}
+                            aria-label={WAITING_ROWS.sameOf(said())}
                             data-test-id="waiting-twin-same"
                             onClick={() => void skipRows({ ids: [item.id] }, `skip:${item.id}`)}
                           >
-                            {busy() === `skip:${item.id}` ? 'Working…' : 'Same payment'}
+                            {busy() === `skip:${item.id}`
+                              ? WAITING_ROWS.working
+                              : WAITING_ROWS.same}
                           </button>
                           <button
                             type="button"
                             class={styles.button}
                             disabled={busy() !== null}
-                            aria-label={`Another payment: ${name()}, ${day()}`}
+                            aria-label={WAITING_ROWS.anotherOf(said())}
                             data-test-id="waiting-twin-another"
                             onClick={() => setAnother(new Set([...another(), item.id]))}
                           >
-                            Another payment
+                            {WAITING_ROWS.another}
                           </button>
                         </div>
                       </Writable>
@@ -432,13 +450,15 @@ export function WaitingRows(props: {
                 data-test-id="waiting-figure-other"
                 onClick={() => setPicked('other')}
               >
-                Another amount
+                {WAITING_ROWS.anotherAmount}
               </button>
             </div>
             <Show when={picked() === 'other'}>
               <div class={styles.other}>
                 <FloatingInput
-                  label={props.account?.type === 'cash' ? 'Cash now' : "Your bank's balance now"}
+                  label={
+                    props.account?.type === 'cash' ? WAITING_ROWS.cashNow : WAITING_ROWS.bankNow
+                  }
                   inputmode="decimal"
                   value={typed()}
                   onInput={setTyped}
@@ -446,7 +466,7 @@ export function WaitingRows(props: {
                 />
                 <Show when={typed().trim() !== '' && typedAmount() === null}>
                   <p class={styles.error} role="alert">
-                    Enter the balance as a number, like 1250.00.
+                    {ANCHOR_MESSAGES.balance}
                   </p>
                 </Show>
               </div>
@@ -489,7 +509,7 @@ export function WaitingRows(props: {
                       )
                     }
                   >
-                    {busy() === 'import-all' ? 'Working…' : 'Import all anyway'}
+                    {busy() === 'import-all' ? WAITING_ROWS.working : WAITING_ROWS.importAll}
                   </button>
                 </Show>
                 <button
@@ -501,7 +521,7 @@ export function WaitingRows(props: {
                     void skipRows({ ids: props.items.map((item) => item.id) }, 'skip-all')
                   }
                 >
-                  {busy() === 'skip-all' ? 'Working…' : 'Skip all'}
+                  {busy() === 'skip-all' ? WAITING_ROWS.working : WAITING_ROWS.skipAll}
                 </button>
               </div>
             </Show>
@@ -515,7 +535,7 @@ export function WaitingRows(props: {
               data-test-id="waiting-import-answer"
               onClick={() => void importAnswer()}
             >
-              {busy() === 'answer' ? 'Working…' : importLabel()}
+              {busy() === 'answer' ? WAITING_ROWS.working : importLabel()}
             </button>
             <Show when={props.items.length > 1}>
               <button
@@ -527,7 +547,7 @@ export function WaitingRows(props: {
                   void skipRows({ ids: props.items.map((item) => item.id) }, 'skip-all')
                 }
               >
-                {busy() === 'skip-all' ? 'Working…' : 'Skip all'}
+                {busy() === 'skip-all' ? WAITING_ROWS.working : WAITING_ROWS.skipAll}
               </button>
             </Show>
           </div>

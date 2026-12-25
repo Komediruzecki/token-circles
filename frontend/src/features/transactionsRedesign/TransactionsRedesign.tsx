@@ -60,7 +60,8 @@ import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../../core/apiProfileScope'
 import { bumpTagsVersion, useAppState } from '../../core/appStore'
 import { ownColour, tagColour } from '../../core/categoryColour'
-import { CHECK_KEPT, withCheckChange } from '../../core/checkChange'
+import { withCheckChange } from '../../core/checkChange'
+import { CHECK_CHANGE } from '../../core/checkChange.messages'
 import { showConfirm } from '../../core/confirmStore'
 import { isEstimatedBaseValue, originalAmountLabel, txBaseValue } from '../../core/currency'
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
@@ -587,7 +588,7 @@ export default function TransactionsRedesign() {
               ? api.updateTransaction(id, data, { confirmCheckChange })
               : api.updateTransaction(id, data)
           )
-          if (done.kept) throw new ApiError(409, CHECK_KEPT)
+          if (done.kept) throw new ApiError(409, () => CHECK_CHANGE.kept)
         }
 
         let savedId: number

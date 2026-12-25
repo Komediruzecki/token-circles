@@ -1280,6 +1280,9 @@ describe('a change inside a checked period asks first', () => {
 
     expect(writes.updateTransaction).toHaveBeenCalledTimes(1)
     expect(drawerIsOpen(), 'the drawer stays open with the edit in it').toBe(true)
-    expect(host.textContent).toContain('Not saved. Your balance check stays as it was.')
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map(
+      ({ textContent }) => textContent
+    )
+    expect(alerts).toContain('Not saved. Your balance check stays as it was.')
   })
 })

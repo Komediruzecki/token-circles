@@ -209,9 +209,11 @@ export function noPlainWordIsLeft(scenes: readonly Scene[], theirs: readonly str
       serverSays(answers)
       turnsLast = true
       await act()
-      // Two keep the words they came with: a message in the corner, and a question that is still open.
-      for (const toast of toasts()) removeToast(toast.id)
+      // Two keep the words they came with: a question that is still open, and a message in the corner,
+      // such as the one a "no" to the question brings.
       for (const { id } of confirmRequests()) resolveConfirm(id, false)
+      await settle()
+      for (const toast of toasts()) removeToast(toast.id)
       files.length = 0
       await openLanguage('en-XA')
       await settle()

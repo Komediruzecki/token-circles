@@ -433,10 +433,19 @@ export const transferLinks = [
       expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
       expect(await sourcesOf(api)).toBe(2);
       expect((await toCheck(api, expect)).items).toEqual([]);
-      // A decided item is decided.
+      // A decided item is decided, and one there never was says so.
       expect(
-        (await api.post(`/api/transfer-reviews/${item.id}/decide`, { action: 'link' })).status
-      ).toBe(409);
+        await api.post(`/api/transfer-reviews/${item.id}/decide`, { action: 'link' })
+      ).toMatchObject({
+        status: 409,
+        body: { error: `Transfer to check ${item.id} is decided already.` },
+      });
+      expect(
+        await api.post(`/api/transfer-reviews/${item.id + 1000}/decide`, { action: 'link' })
+      ).toMatchObject({
+        status: 404,
+        body: { error: `This profile has no transfer to check with id ${item.id + 1000}.` },
+      });
     }
   ),
 

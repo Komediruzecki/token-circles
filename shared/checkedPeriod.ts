@@ -19,6 +19,7 @@
  */
 import { anchorsInOrder, checkDayLabel, rowEffects } from './balanceAnchors';
 import { addDays } from './calendarMonths';
+import { CHECKED_PERIOD_MESSAGES } from './checkedPeriod.messages';
 import { readCategoryChoice } from './filing/planFiling';
 import { LOOK_ALIKE_DAYS } from './lookAlikes';
 import { isCalendarDate } from './transactionSchema';
@@ -35,6 +36,8 @@ import type { Checked, FieldErrors } from './refusal';
 import type { TransferReviewRow } from './transferReviews';
 import { asksAbout, fallbackTwins, twinStillThere } from './waitingQuestion';
 import type { WaitingAccountView, WaitingStoredRow } from './waitingQuestion';
+
+export { CHECKED_PERIOD_MESSAGES } from './checkedPeriod.messages';
 
 /** The review kind of a row waiting at a balance check. */
 export const CHECKED_PERIOD_KIND = 'checked_period';
@@ -499,18 +502,6 @@ export interface CheckedPeriodRequest {
   check: 'keep' | 'move';
 }
 
-export const CHECKED_PERIOD_MESSAGES = {
-  choose: 'Name the rows by id, or give an account_id, with an as_of_date for one check.',
-  ids: `Send between 1 and ${MAX_CHECKED_PERIOD_IDS} ids, each a whole number.`,
-  account: 'Give the account as its id, a whole number.',
-  asOfDate: 'Give the check day as a real date, written like 2026-10-14, with its account_id.',
-  notFound: (id: number) => `No row waits at a balance check with id ${id}.`,
-  notOpen: (id: number) => `Row ${id} no longer waits at a balance check.`,
-  check: "Send check as 'keep' or 'move', or leave it out to keep the checks.",
-  decideHere:
-    'This row waits at a balance check: choose Import anyway or Skip for it, not a transfer decision.',
-} as const;
-
 /** Reads a list, Import anyway or Skip request (query values arrive as strings). */
 export function readCheckedPeriodRequest(body: unknown): Checked<CheckedPeriodRequest> {
   const given = asRecord(body) ?? {};
@@ -591,27 +582,31 @@ export function checkedPeriodReason(
   accountName: (id: number | null) => string | null
 ): string {
   const [first] = checks;
-  if (!first) return 'This row is dated inside a balance check, so importing it would change it.';
-  const name = accountName(first.account_id);
-  const where = name ? ` on ${name}` : '';
-  return `This row is dated inside your ${checkDayLabel(first.as_of_date)} check${where}, so importing it would change that check.`;
+  if (!first) return CHECKED_PERIOD_MESSAGES.insideACheck;
+  const day = checkDayLabel(first.as_of_date);
+  const account = accountName(first.account_id);
+  return account
+    ? CHECKED_PERIOD_MESSAGES.insideOn({ day, account })
+    : CHECKED_PERIOD_MESSAGES.inside({ day });
 }
 
 /** "3 rows wait at your 14 Oct 2026 check on Everyday." */
 export function waitingAtCheckLine(rows: number, asOfDate: string, account: string | null): string {
-  const what = rows === 1 ? '1 row waits' : `${rows} rows wait`;
-  const where = account ? ` on ${account}` : '';
-  return `${what} at your ${checkDayLabel(asOfDate)} check${where}.`;
+  const day = checkDayLabel(asOfDate);
+  return account
+    ? CHECKED_PERIOD_MESSAGES.waitOn(rows, { day, account })
+    : CHECKED_PERIOD_MESSAGES.wait(rows, { day });
 }
 
 /** Before an import: "3 rows will wait at your 14 Oct 2026 check on Everyday, for you to import or skip." */
 export function willWaitAtCheckLine(
   check: { rows: number; as_of_date: string; account: string | null },
-  [one, many]: readonly [string, string] = ['row', 'rows']
+  calledHere: 'rows' | 'entries' | 'transactions' = 'rows'
 ): string {
-  const what = `${check.rows} ${check.rows === 1 ? one : many}`;
-  const where = check.account ? ` on ${check.account}` : '';
-  return `${what} will wait at your ${checkDayLabel(check.as_of_date)} check${where}, for you to import or skip.`;
+  const day = checkDayLabel(check.as_of_date);
+  return check.account
+    ? CHECKED_PERIOD_MESSAGES[`${calledHere}WillOn`](check.rows, { day, account: check.account })
+    : CHECKED_PERIOD_MESSAGES[`${calledHere}Will`](check.rows, { day });
 }
 
 /** One waiting row as the lists show it. */
