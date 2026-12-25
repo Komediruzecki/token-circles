@@ -4,17 +4,20 @@
  * fake-indexeddb. A holding's row opens its drawer, and Edit there opens the form in the drawer's place.
  *
  * A refused save said "Please fill all required fields" or "Failed to save holding" in a toast,
- * with nothing in the dialog marked. Now the dialog checks the values with the rules both runtimes
- * run (shared/holdingSchema.ts) and marks the field in their words. The one check the dialog cannot
- * make is a merge's: the merged shares are an edit of the holding already there, and the runtime
- * refuses one past one trillion at the shares field.
+ * with nothing in the dialog marked. Now the form checks the values with the rules both runtimes
+ * run (shared/holdingSchema.ts) and says at the question what is wrong, in their words. The one check
+ * it cannot make is a merge's: the merged shares are an edit of the holding already there, and the
+ * runtime refuses one past one trillion at the shares.
+ *
+ * Whether a buy of a ticker already held joins it was asked by a dialog over the form, once Add was
+ * pressed. The form asks it itself, as soon as the ticker names a holding.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOLDING_MESSAGES as M } from '../../../../shared/holdingSchema'
+import { answer, asked, choicesOf, saidOf, type, valueOf } from '../../components/lineForm/testing'
 import { formatCurrency } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
-import { chooseAlternative, confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
@@ -43,7 +46,6 @@ beforeEach(async () => {
   await db.add('profiles', { id: 1, name: 'Me', created_at: '2026-01-01T00:00:00.000Z' })
   await db.put('settings', { key: 'currency', value: 'EUR' })
   for (const toast of toasts()) removeToast(toast.id)
-  for (const request of confirmRequests()) resolveConfirm(request.id, false)
 
   setProfiles([{ id: 1, name: 'Me' }] as never)
   setCurrentProfile({ id: 1, name: 'Me' } as never)
@@ -85,27 +87,17 @@ async function seed(values: Row): Promise<void> {
   } as never)
 }
 
-/** The page, and with `asks` the dialog that asks the merge question, as App has them. */
-async function showPage(asks = false): Promise<void> {
+async function showPage(): Promise<void> {
   const { default: PortfolioRedesign } = await import('../portfolioRedesign/PortfolioRedesign')
-  const { default: ConfirmDialog } = await import('../../components/ConfirmDialog')
-  dispose = render(
-    () => (
-      <>
-        <PortfolioRedesign />
-        {asks && <ConfirmDialog />}
-      </>
-    ),
-    host
-  )
+  dispose = render(() => <PortfolioRedesign />, host)
   await vi.waitFor(() => {
     expect(host.querySelector('[data-test-id="page-portfolio"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="loading-state"]')).toBeNull()
   })
 }
 
-async function openAdd(asks = false): Promise<void> {
-  await showPage(asks)
+async function openAdd(): Promise<void> {
+  await showPage()
   pageAdds('portfolio')
     .find((a) => a.testId === 'add-holding-btn')!
     .run()
@@ -136,47 +128,22 @@ async function openEdit(): Promise<void> {
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="portfolio-modal"]')
 const drawer = () => host.querySelector<HTMLElement>('[data-test-id="holding-detail-drawer"]')
 
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return document.getElementById(label.htmlFor) as HTMLInputElement
-}
+const field = (label: string) => asked(dialog()!, label) as HTMLInputElement
 
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
+/** Types a note, whose question is a button until one wants it. */
+function note(text: string): void {
+  dialog()!.querySelector<HTMLElement>('[data-test-id="line-add-notes"]')?.click()
+  type(field('Notes'), text)
 }
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
 
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
-
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 async function holdings(): Promise<Row[]> {
   return (await (await getDB()).getAll('portfolioHoldings')) as Row[]
-}
-
-/** Answer the merge question the dialog asks: Merge, or Add separately. */
-async function answerMerge(answer: 'merge' | 'separately'): Promise<string> {
-  await vi.waitFor(() => {
-    expect(confirmRequests()).toHaveLength(1)
-  })
-  const [request] = confirmRequests()
-  if (answer === 'merge') resolveConfirm(request.id, true)
-  else chooseAlternative(request.id)
-  return typeof request.message === 'string' ? request.message : request.message.join(' ')
 }
 
 const failureToasts = () =>
@@ -190,10 +157,10 @@ const successToasts = () =>
 
 /** Fill in a buy of `ticker`. */
 function fillBuy(ticker: string, shares: string, price: string, date: string): void {
-  type(field('Ticker Symbol'), ticker)
+  type(field('Ticker symbol'), ticker)
   type(field('Shares'), shares)
-  type(field('Purchase Price'), price)
-  type(field('Purchase Date'), date)
+  type(field('Price per share'), price)
+  type(field('Purchase date'), date)
 }
 
 describe('adding a holding', () => {
@@ -203,12 +170,12 @@ describe('adding a holding', () => {
     submit()
     await settle()
 
-    const ticker = field('Ticker Symbol')
+    const ticker = field('Ticker symbol')
     expect(ticker.getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(ticker)).toBe(M.ticker)
-    expect(describedBy(field('Shares'))).toBe(M.shares)
-    expect(describedBy(field('Purchase Price'))).toBe(M.price)
-    expect(describedBy(field('Purchase Date'))).toBe(M.date)
+    expect(saidOf(ticker)).toBe(M.ticker)
+    expect(saidOf(field('Shares'))).toBe(M.shares)
+    expect(saidOf(field('Price per share'))).toBe(M.price)
+    expect(saidOf(field('Purchase date'))).toBe(M.date)
     expect(document.activeElement).toBe(ticker)
     expect(await holdings()).toEqual([])
     expect(failureToasts()).toEqual([])
@@ -221,8 +188,8 @@ describe('adding a holding', () => {
     submit()
     await settle()
 
-    expect(describedBy(field('Shares'))).toBe(M.sharesPositive)
-    expect(describedBy(field('Purchase Price'))).toBe(M.priceNumber)
+    expect(saidOf(field('Shares'))).toBe(M.sharesPositive)
+    expect(saidOf(field('Price per share'))).toBe(M.priceNumber)
     expect(document.activeElement).toBe(field('Shares'))
     expect(await holdings()).toEqual([])
     expect(failureToasts()).toEqual([])
@@ -233,16 +200,16 @@ describe('adding a holding', () => {
     submit()
     await settle()
 
-    type(field('Ticker Symbol'), 'sampl')
+    type(field('Ticker symbol'), 'sampl')
 
-    expect(field('Ticker Symbol').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('Shares'))).toBe(M.shares)
+    expect(field('Ticker symbol').getAttribute('aria-invalid')).toBeNull()
+    expect(saidOf(field('Shares'))).toBe(M.shares)
   })
 
   it('adds a holding with a comma for the decimals, says so, and closes', async () => {
     await openAdd()
     fillBuy('sampl', '2,5', '101,25', '2026-03-02')
-    expect(field('Ticker Symbol').value).toBe('SAMPL')
+    expect(saidOf(field('Price per share'))).toBe(`${formatCurrency(253.125)} in all`)
 
     submit()
 
@@ -265,15 +232,33 @@ describe('adding a holding', () => {
 })
 
 describe('a buy of a ticker already held', () => {
+  const HELD = 'With the 10 you hold'
+
+  it('is asked about once the ticker names one, with what the two make together', async () => {
+    await seed({})
+    await openAdd()
+    type(field('Ticker symbol'), 'exmp')
+    expect(() => field(HELD)).toThrow()
+
+    type(field('Ticker symbol'), 'exmpl')
+    expect(choicesOf(field(HELD)).map((c) => c.label)).toEqual(['Merge', 'Keep separate'])
+
+    type(field('Shares'), '2')
+    type(field('Price per share'), '110')
+    expect(choicesOf(field(HELD)).map((c) => c.label)).toEqual([
+      `Merge 12 at ${formatCurrency(101.66666667)}`,
+      'Keep separate',
+    ])
+  })
+
   it('merges into that holding at the average price, rounded, from the earliest date', async () => {
     await seed({})
     await openAdd()
     fillBuy('exmpl', '2', '110', '2026-01-05')
+    answer(dialog()!, HELD, 'merge')
 
     submit()
-    const question = await answerMerge('merge')
 
-    expect(question).toContain('You already hold 10 shares of EXMPL')
     await vi.waitFor(async () => {
       expect(await holdings()).toEqual([
         expect.objectContaining({
@@ -292,18 +277,44 @@ describe('a buy of a ticker already held', () => {
     ])
   })
 
-  it('is added as a holding of its own on Add separately', async () => {
+  it('is added as a holding of its own when it is kept separate', async () => {
     await seed({})
     await openAdd()
     fillBuy('exmpl', '2', '110', '2026-03-02')
+    answer(dialog()!, HELD, 'separate')
 
     submit()
-    await answerMerge('separately')
 
     await vi.waitFor(async () => {
       expect((await holdings()).map((h) => h.shares)).toEqual([10, 2])
     })
     expect(successToasts()).toEqual(['Added "EXMPL" to your portfolio.'])
+  })
+
+  it('saves nothing until that is answered, and says so there', async () => {
+    await seed({})
+    await openAdd()
+    fillBuy('exmpl', '2', '110', '2026-03-02')
+
+    submit()
+    await settle()
+
+    expect(saidOf(field(HELD))).toBe('Merge it with the shares you hold, or keep it separate.')
+    expect(document.activeElement).toBe(field(HELD))
+    expect((await holdings()).map((h) => h.shares)).toEqual([10])
+    expect(successToasts()).toEqual([])
+  })
+
+  it('asks again for another ticker: an answer is for the holding it was given for', async () => {
+    await seed({})
+    await seed({ ticker: 'SAMPL', shares: 4 })
+    await openAdd()
+    fillBuy('exmpl', '2', '110', '2026-03-02')
+    answer(dialog()!, HELD, 'merge')
+
+    type(field('Ticker symbol'), 'sampl')
+
+    expect(valueOf(field('With the 4 you hold'))).toBe('')
   })
 
   it("is not offered as a merge into another profile's holding the household view lists", async () => {
@@ -323,6 +334,7 @@ describe('a buy of a ticker already held', () => {
       expect(dialog()).not.toBeNull()
     })
     fillBuy('exmpl', '2', '110', '2026-03-02')
+    expect(() => field(HELD)).toThrow()
 
     submit()
 
@@ -332,7 +344,6 @@ describe('a buy of a ticker already held', () => {
         [1, 2],
       ])
     })
-    expect(confirmRequests()).toEqual([])
     expect(successToasts()).toEqual(['Added "EXMPL" to your portfolio.'])
     expect(failureToasts()).toEqual([])
   })
@@ -341,12 +352,12 @@ describe('a buy of a ticker already held', () => {
     await seed({ shares: 600_000_000_000 })
     await openAdd()
     fillBuy('exmpl', '500000000000', '110', '2026-03-02')
+    answer(dialog()!, 'With the 600000000000 you hold', 'merge')
 
     submit()
-    await answerMerge('merge')
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Shares'))).toBe(M.sharesMax)
+      expect(saidOf(field('Shares'))).toBe(M.sharesMax)
     })
     expect(field('Shares').getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(field('Shares'))
@@ -356,86 +367,14 @@ describe('a buy of a ticker already held', () => {
   })
 })
 
-describe('the merge question, answered in its dialog', () => {
-  const question = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
-
-  /** Submits a buy of the held ticker and waits for the question. */
-  async function ask(): Promise<HTMLElement> {
-    await seed({})
-    await openAdd(true)
-    fillBuy('exmpl', '2', '110', '2026-03-02')
-    submit()
-    return vi.waitFor(() => {
-      expect(question()).not.toBeNull()
-      return question()!
-    })
-  }
-
-  /** Waits for the submit to end: the form no longer busy, or shut. */
-  async function submitEnded(): Promise<void> {
-    await vi.waitFor(() => {
-      expect(dialog()?.querySelector('form')?.getAttribute('aria-busy') ?? 'shut').not.toBe('true')
-    })
-    await settle()
-  }
-
-  /** Nothing saved, and the form still open with the buy as it was typed. */
-  async function nothingSaved(): Promise<void> {
-    await submitEnded()
-    expect(question()).toBeNull()
-    expect((await holdings()).map((h) => h.shares)).toEqual([10])
-    expect(dialog()).not.toBeNull()
-    expect(field('Shares').value).toBe('2')
-    expect(field('Purchase Price').value).toBe('110')
-    expect(field('Purchase Date').value).toBe('2026-03-02')
-    expect(successToasts()).toEqual([])
-  }
-
-  it('saves nothing on Escape, and the form keeps what was typed', async () => {
-    await ask()
-    ;(document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-    )
-    await nothingSaved()
-  })
-
-  it('saves nothing on a click outside it, or on Cancel', async () => {
-    const asked = await ask()
-    asked.parentElement!.click()
-    await nothingSaved()
-
-    submit()
-    await vi.waitFor(() => {
-      expect(question()).not.toBeNull()
-    })
-    question()!.querySelector<HTMLButtonElement>('[data-test-id="confirm-cancel"]')!.click()
-    await nothingSaved()
-  })
-
-  it('offers Merge, Add separately and Cancel, and Add separately adds a holding of its own', async () => {
-    const asked = await ask()
-    expect([...asked.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'Cancel',
-      'Add separately',
-      'Merge',
-    ])
-    asked.querySelector<HTMLButtonElement>('[data-test-id="confirm-alternative"]')!.click()
-
-    await vi.waitFor(async () => {
-      expect((await holdings()).map((h) => h.shares)).toEqual([10, 2])
-    })
-    expect(successToasts()).toEqual(['Added "EXMPL" to your portfolio.'])
-  })
-})
-
 describe('editing a holding', () => {
   it('opens a sum with float error rounded, saves a change, and says so', async () => {
     await seed({ shares: 0.1 + 0.2, purchase_price: (30.3 + 71.4) / 10, notes: 'Plan' })
     await openEdit()
     expect(field('Shares').value).toBe('0.3')
-    expect(field('Purchase Price').value).toBe('10.17')
+    expect(field('Price per share').value).toBe('10.17')
 
-    type(field('Notes'), 'Paused')
+    note('Paused')
     submit()
 
     await vi.waitFor(async () => {
@@ -458,9 +397,9 @@ describe('editing a holding', () => {
     await seed({ shares: 1.123456789123, purchase_price: 0.000012345678 })
     await openEdit()
     expect(field('Shares').value).toBe('1.123456789123')
-    expect(field('Purchase Price').value).toBe('0.000012345678')
+    expect(field('Price per share').value).toBe('0.000012345678')
 
-    type(field('Notes'), 'Paused')
+    note('Paused')
     submit()
 
     await vi.waitFor(async () => {
@@ -479,9 +418,9 @@ describe('editing a holding', () => {
     await seed({ shares: 0.0000001, purchase_price: 0.00000025 })
     await openEdit()
     expect(field('Shares').value).toBe('0.0000001')
-    expect(field('Purchase Price').value).toBe('0.00000025')
+    expect(field('Price per share').value).toBe('0.00000025')
 
-    type(field('Notes'), 'Dust')
+    note('Dust')
     submit()
 
     await vi.waitFor(async () => {
@@ -496,7 +435,7 @@ describe('editing a holding', () => {
     await seed({ ticker: 'EXAMPLE-FUND-CLASS-A.XX', purchase_price: -5 })
     await openEdit()
 
-    type(field('Notes'), 'Still here')
+    note('Still here')
     submit()
 
     await vi.waitFor(async () => {
@@ -520,7 +459,7 @@ describe('editing a holding', () => {
     await settle()
 
     expect(field('Shares').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Shares'))).toBe(M.shares)
+    expect(saidOf(field('Shares'))).toBe(M.shares)
     expect((await holdings())[0]).toMatchObject({ ticker: 'EXMPL', shares: 10 })
     expect(successToasts()).toEqual([])
     expect(failureToasts()).toEqual([])
@@ -529,7 +468,7 @@ describe('editing a holding', () => {
   it('keeps what is typed when the page reads its list again behind the form', async () => {
     await seed({})
     await openEdit()
-    type(field('Notes'), 'Half typed')
+    note('Half typed')
 
     // Written elsewhere: another tab, or a sync.
     const db = await getDB()

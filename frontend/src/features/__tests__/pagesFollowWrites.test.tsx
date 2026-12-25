@@ -249,14 +249,12 @@ vi.mock('../../core/api', async (importOriginal) => {
   }
 })
 
-// Deletes ask first through the shared modal, and a buy of a ticker already held asks whether to
-// merge. Answer yes and Merge, so the click runs the write.
+// Deletes ask first through the shared modal. Answer yes, so the click runs the write.
 vi.mock('../../core/confirmStore', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
   return {
     ...original,
     showConfirm: vi.fn(async () => true),
-    showChoice: vi.fn(async () => 'confirm'),
   }
 })
 
@@ -539,8 +537,8 @@ async function openRecurring(root: HTMLElement, id: number) {
   await settle()
 }
 
-/** Fill the Portfolio add form with one buy of `ticker` and save it. */
-async function addHolding(root: HTMLElement, ticker: string) {
+/** Fill the Portfolio add form with one buy of `ticker` and save it, merged when it is `held`. */
+async function addHolding(root: HTMLElement, ticker: string, held = false) {
   pageAdds('portfolio')
     .find((a) => a.testId === 'add-holding-btn')!
     .run()
@@ -549,6 +547,7 @@ async function addHolding(root: HTMLElement, ticker: string) {
   typeInto(root, '[data-test-id="portfolio-form-shares"]', '1')
   typeInto(root, '[data-test-id="portfolio-form-price"]', '12')
   typeInto(root, '[data-test-id="portfolio-form-date"]', '2026-02-01')
+  if (held) give(root.querySelector<HTMLElement>('[data-test-id="portfolio-form-held"]')!, 'merge')
   submit(root, '[data-test-id="portfolio-modal-submit"]')
 }
 
@@ -705,11 +704,11 @@ const OWN_WRITES: OwnWrite[] = [
     url: '/api/portfolio/holdings/1',
   },
   {
-    // A buy of a ticker already held is merged into that holding, once the user agrees.
+    // A buy of a ticker already held is merged into that holding, when the form is told to.
     does: 'merges a buy into the holding it adds to',
     page: 'portfolio',
     reads: '/api/portfolio/holdings',
-    act: (root) => addHolding(root, 'ACME'),
+    act: (root) => addHolding(root, 'ACME', true),
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/portfolio/holdings/1',

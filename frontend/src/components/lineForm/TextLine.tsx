@@ -7,7 +7,13 @@
  * is 10,000 and 126,5 is 126.50. A long amount is set smaller, so it is never cut off.
  */
 import { createEffect, For, Show } from 'solid-js'
-import { amountAtRest, quantityAtRest, readAmount, writeAmount } from '../../core/typedNumber'
+import {
+  amountAtRest,
+  quantityAtRest,
+  readAmount,
+  unitPriceAtRest,
+  writeAmount,
+} from '../../core/typedNumber'
 import { fieldParts } from '../form/fieldParts'
 import Line, { Asked } from './Line'
 import styles from './lineForm.module.css'
@@ -28,6 +34,10 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   sign?: string
   /** Stands after it, a number that is no money: "%", "months". */
   unit?: string
+  /** A count or, with its `sign`, a price of one of many: any number of decimals (readQuantity). */
+  exact?: boolean
+  /** Its letters are drawn as capitals; the form holds them as they were typed. */
+  capitals?: boolean
   /**
    * The word for an amount below zero: "Owed". It is a button under it that turns the sign, since a phone's
    * keys for numbers have no minus.
@@ -91,7 +101,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       return props.spellcheck
     },
     get autocapitalize() {
-      return props.autocapitalize
+      return props.capitals ? ('characters' as const) : props.autocapitalize
     },
     // Its letters are 17 px and more: the rule that keeps a phone from zooming in lets it be.
     'data-allow-large-font': '',
@@ -172,9 +182,14 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
   )
   /** A number: an amount of money, or a quantity with its unit. */
   const isNumber = () =>
-    props.look === 'amount' || props.sign !== undefined || props.unit !== undefined
-  const atRest = (text: string) =>
-    props.unit === undefined ? amountAtRest(text) : quantityAtRest(text)
+    props.look === 'amount' ||
+    props.sign !== undefined ||
+    props.unit !== undefined ||
+    props.exact === true
+  const atRest = (text: string) => {
+    if (props.exact && props.sign !== undefined) return unitPriceAtRest(text)
+    return props.exact || props.unit !== undefined ? quantityAtRest(text) : amountAtRest(text)
+  }
   const Numeric = () => {
     // Written while nobody types in it, and left alone while they do.
     createEffect(() => {
@@ -215,7 +230,11 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
     )
   }
   const Words = () => (
-    <span class={styles.grow} data-words={props.value}>
+    <span
+      class={styles.grow}
+      classList={{ [styles.capitals]: props.capitals }}
+      data-words={props.value}
+    >
       <textarea
         {...common}
         ref={(el) => {
@@ -285,7 +304,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         style={{
           '--signs':
             props.look === 'amount'
-              ? amountAtRest(props.value).length + (props.sign ?? '').length || 1
+              ? atRest(props.value).length + (props.sign ?? '').length || 1
               : undefined,
         }}
       >
