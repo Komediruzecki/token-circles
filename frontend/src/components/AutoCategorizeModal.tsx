@@ -120,7 +120,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
   const stageAllMatches = () => {
     setPendingUpdates((prev) => {
       const next = { ...prev }
-      for (const tx of uncategorized()) {
+      for (const tx of suggested()) {
         if (tx.id in next) continue
         const match = findMatchingCategory(tx.description)
         if (match) next[tx.id] = match.category_id
@@ -170,9 +170,11 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
 
   const uncategorized = createMemo(() => props.uncategorizedTransactions())
   const shown = createMemo(() => uncategorized().slice(0, drawn()))
-  const matchCount = createMemo(
-    () => uncategorized().filter((tx) => findMatchingCategory(tx.description)).length
+  const suggested = createMemo(() =>
+    uncategorized().filter((tx) => findMatchingCategory(tx.description))
   )
+  /** Whether a suggestion is left to use. */
+  const someUnused = createMemo(() => suggested().some((tx) => !(tx.id in pendingUpdates())))
   const stagedCount = createMemo(() => Object.keys(pendingUpdates()).length)
 
   /** The list, or why there is none. */
@@ -214,6 +216,9 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     return from ?? to ?? null
   }
 
+  /** Whether they are all of one account, which then tells none from another. */
+  const ofOneAccount = createMemo(() => new Set(uncategorized().map(accountLine)).size < 2)
+
   /** Categories a row can take: its own type's where the type is known, all otherwise. */
   const categoriesFor = (tx: AutoCategorizeTransaction) => {
     const all = props.categories?.() ?? []
@@ -233,11 +238,11 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     },
   })
 
-  // A button that leaves with what it stood under (Try again, once the read is on its way) would drop
-  // the focus to the page behind.
+  // A button that leaves once it is pressed (Try again as the read sets out, and the one for all
+  // suggestions with the last of them) would drop the focus to the page behind.
   createEffect(
     on(
-      state,
+      [state, someUnused],
       () => {
         queueMicrotask(() => {
           if (props.isOpen() && document.activeElement === document.body)
@@ -402,7 +407,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                   n: formatNumber(uncategorized().length),
                 })}
               </span>
-              <Show when={matchCount() > 0}>
+              <Show when={someUnused()}>
                 <button
                   class={styles.useAll}
                   type="button"
@@ -410,7 +415,9 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                   disabled={applying()}
                   onClick={stageAllMatches}
                 >
-                  {AUTO_CATEGORIZE.useAll(matchCount(), { n: formatNumber(matchCount()) })}
+                  {AUTO_CATEGORIZE.useAll(suggested().length, {
+                    n: formatNumber(suggested().length),
+                  })}
                 </button>
               </Show>
             </div>
@@ -422,7 +429,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
             >
               {/* By entry, not by place: a pick is kept apart from the entries, so none is made anew as it
                   is changed, and one that saved leaves without its field turning into the next one's. */}
-              <ul class={styles.list}>
+              <ul class={styles.list} classList={{ [styles.oneAccount]: ofOneAccount() }}>
                 <For each={shown()}>{(tx) => <Row tx={tx} />}</For>
               </ul>
             </div>
