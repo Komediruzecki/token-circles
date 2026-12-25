@@ -24,7 +24,9 @@ import { formatDate } from '../../../shared/dateFormat'
 import { api, formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { asOneWrite } from '../core/dataVersions'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocusWhile } from '../utils/dialogFocus'
+import { AUTO_CATEGORIZE } from './autoCategorize.messages'
 import autoCategorizeModalStyles from './AutoCategorizeModal.module.css'
 import type { CategoryMapping } from '../types/models'
 
@@ -138,7 +140,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     }
     // What saved leaves the list as it reloads. What did not stays staged, so Apply tries it again.
     setPendingUpdates(failed)
-    toast(`Couldn't categorize ${failures} of ${staged.length}. Try again.`, 'error')
+    toast(AUTO_CATEGORIZE.notAll({ n: failures, total: staged.length }), 'error')
   }
 
   const uncategorized = createMemo(() => props.uncategorizedTransactions())
@@ -203,14 +205,14 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
       >
         <div class={autoCategorizeModalStyles.header}>
           <h2 class={autoCategorizeModalStyles.title} id="auto-categorize-heading">
-            Auto Categorize
+            {AUTO_CATEGORIZE.title}
           </h2>
           <button
             class={autoCategorizeModalStyles.closeButton}
             onClick={props.onClose}
             disabled={applying()}
             type="button"
-            aria-label="Close modal"
+            aria-label={AUTO_CATEGORIZE.close}
           >
             <svg
               width="20"
@@ -228,9 +230,11 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
         <div class={autoCategorizeModalStyles.content}>
           <div class={autoCategorizeModalStyles.stats}>
             <span class={autoCategorizeModalStyles.statItem} data-test-id="auto-cat-count">
-              {uncategorized().length} uncategorized
+              {AUTO_CATEGORIZE.uncategorized(uncategorized().length)}
             </span>
-            <span class={autoCategorizeModalStyles.statItem}>{stagedCount()} selected</span>
+            <span class={autoCategorizeModalStyles.statItem}>
+              {AUTO_CATEGORIZE.selected(stagedCount())}
+            </span>
             <Show when={matchCount() > 0}>
               <button
                 class={autoCategorizeModalStyles.stageAllBtn}
@@ -239,13 +243,13 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                 disabled={applying()}
                 onClick={stageAllMatches}
               >
-                Select all {matchCount()} match{matchCount() === 1 ? '' : 'es'}
+                {AUTO_CATEGORIZE.selectAll(matchCount())}
               </button>
             </Show>
           </div>
 
           {loading() ? (
-            <div class={autoCategorizeModalStyles.loading}>Loading category suggestions...</div>
+            <div class={autoCategorizeModalStyles.loading}>{AUTO_CATEGORIZE.loading}</div>
           ) : uncategorized().length === 0 ? (
             <div class={autoCategorizeModalStyles.empty}>
               <svg
@@ -258,7 +262,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
               >
                 <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <p>All transactions are categorized!</p>
+              <p>{AUTO_CATEGORIZE.none}</p>
             </div>
           ) : (
             <div class={autoCategorizeModalStyles.transactionList}>
@@ -309,7 +313,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                                   stage(tx.id, v ? Number(v) : null)
                                 }}
                               >
-                                <option value="">Pick a category…</option>
+                                <option value="">{AUTO_CATEGORIZE.pick}</option>
                                 <For each={categoriesFor(tx)}>
                                   {(c) => (
                                     <option value={c.id} selected={staged() === c.id}>
@@ -338,10 +342,10 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                         type="button"
                         aria-label={
                           isStaged()
-                            ? 'Remove from selection'
+                            ? AUTO_CATEGORIZE.remove
                             : matching
-                              ? `Use ${matching.category_name}`
-                              : 'Pick a category first'
+                              ? AUTO_CATEGORIZE.use({ category: matching.category_name ?? '' })
+                              : AUTO_CATEGORIZE.pickFirst
                         }
                       >
                         {isStaged() ? (
@@ -374,7 +378,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
             disabled={applying()}
             type="button"
           >
-            Cancel
+            {WORDS.cancel}
           </button>
           <button
             class={`${autoCategorizeModalStyles.applyButton} ${stagedCount() === 0 ? autoCategorizeModalStyles.disabled : ''}`}
@@ -398,7 +402,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
                 </svg>
               </span>
             ) : (
-              `Apply ${stagedCount()}`
+              AUTO_CATEGORIZE.apply({ n: stagedCount() })
             )}
           </button>
         </div>

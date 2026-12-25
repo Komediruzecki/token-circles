@@ -30,17 +30,12 @@ import {
 import { dashboardBills } from '../../features/dashboardRedesign/dashboardBills'
 import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
 import { railMode } from '../OrbitRail/railState'
+import { UTILITY } from './globalUtility.messages'
 import styles from './GlobalUtilityHost.module.css'
 import ProfilePanel from './ProfilePanel'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
 import type { BillEditorLauncher } from '../../features/billsRedesign/billEditorLauncher'
 import type { GlobalHouseholdActions } from './ProfilePanel'
-
-const PANEL_TITLE: Record<GlobalUtilityPanelKind, string> = {
-  search: 'Search',
-  activity: 'Activity',
-  profile: 'Profiles',
-}
 
 export interface GlobalUtilityHostProps {
   readonly household?: GlobalHouseholdActions
@@ -113,15 +108,15 @@ function GlobalPanelFrame(props: {
       ref={panelRef}
       class={styles.dialog}
       role="dialog"
-      aria-label={PANEL_TITLE[props.kind]}
+      aria-label={UTILITY.panel(props.kind)}
       data-test-id={`dashboard-panel-${props.kind}`}
     >
       <div class={styles.panelHeader}>
-        <h2 class={styles.panelTitle}>{PANEL_TITLE[props.kind]}</h2>
+        <h2 class={styles.panelTitle}>{UTILITY.panel(props.kind)}</h2>
         <button
           type="button"
           class={styles.closeBtn}
-          aria-label={`Close ${PANEL_TITLE[props.kind]}`}
+          aria-label={UTILITY.closePanel(props.kind)}
           onClick={() => {
             props.onClose(true)
           }}

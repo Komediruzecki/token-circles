@@ -12,7 +12,8 @@ import * as queue from '../../core/entryQueue'
 import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
 import { takeTransactionDraft } from '../../core/transactionDraft'
 import { blankTransaction, draftValues, transactionBody } from '../../features/transactionForm'
-import WaitingEntriesDialog, { DROP_TITLE } from '../WaitingEntriesDialog'
+import { WAITING } from '../waitingEntries.messages'
+import WaitingEntriesDialog from '../WaitingEntriesDialog'
 
 const ACCOUNT = 'account-12'
 
@@ -119,7 +120,7 @@ describe('WaitingEntriesDialog', () => {
       expect(confirmRequests()).toHaveLength(1)
     })
     const request = confirmRequests()[0]
-    expect(request.title).toBe(DROP_TITLE)
+    expect(request.title).toBe(WAITING.dropTitle)
 
     resolveConfirm(request.id, false)
     await Promise.resolve()

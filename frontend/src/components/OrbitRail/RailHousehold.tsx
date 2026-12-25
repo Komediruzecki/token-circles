@@ -22,6 +22,7 @@ import { isExampleProfileName } from '../../core/demoMode'
 import { isTotalsOnly, isViewOnly } from '../../core/profileAccess'
 import { initialsOf } from '../../utils/profileInitials'
 import profileStyles from '../Profile.module.css'
+import { PROFILE_MENU } from '../profileMenu.messages'
 import { CONTROL_ICONS, RailIcon } from './icons'
 import { satelliteAngle } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
@@ -62,9 +63,6 @@ const POPOVER_ID = 'rail-household'
 /** Past this many, the satellites stop and the count on the label carries the rest. */
 const MAX_SATELLITES = 8
 
-/** The chip's words with profiles to choose from and none in view. */
-const NONE_IN_VIEW = 'No profile selected'
-
 /**
  * A profile's name wherever the rail shows or says it: on the chip and in its name, and in the
  * popover's rows and their checkboxes. A blank one reads "Unnamed profile": a local-first rename
@@ -72,7 +70,7 @@ const NONE_IN_VIEW = 'No profile selected'
  * keeps it.
  */
 function displayNameOf(profile: HouseholdProfile): string {
-  return profile.name.trim() || 'Unnamed profile'
+  return profile.name.trim() || PROFILE_MENU.unnamed
 }
 
 export function RailHousehold(props: RailHouseholdProps) {
@@ -95,10 +93,10 @@ export function RailHousehold(props: RailHouseholdProps) {
   )
   const accessibleName = () => {
     const first = primary()
-    if (!first) return NONE_IN_VIEW
+    if (!first) return PROFILE_MENU.noneInView
     const more = others()
     if (more === 0) return displayNameOf(first)
-    return `${displayNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
+    return PROFILE_MENU.andMore(more, { name: displayNameOf(first) })
   }
 
   const close = (refocus: boolean) => {
@@ -113,7 +111,7 @@ export function RailHousehold(props: RailHouseholdProps) {
         fallback={
           <RailToken
             glyph={props.signedIn() ? CONTROL_ICONS.user : CONTROL_ICONS.login}
-            label={props.signedIn() ? 'Manage Account' : 'Login'}
+            label={props.signedIn() ? PROFILE_MENU.manageAccount : PROFILE_MENU.logIn}
             onClick={() => {
               if (props.signedIn()) props.onManageAccount()
               else props.onLogin()
@@ -173,7 +171,7 @@ export function RailHousehold(props: RailHouseholdProps) {
             </span>
             <span class={styles.pill}>
               <span class={styles.chipName}>
-                {primary() ? displayNameOf(primary()!) : NONE_IN_VIEW}
+                {primary() ? displayNameOf(primary()!) : PROFILE_MENU.noneInView}
               </span>
               <Show when={others() > 0}>
                 <span class={styles.chipMore}>{` + ${others()}`}</span>
@@ -234,16 +232,21 @@ function Popover(
     })
     el.querySelector<HTMLElement>('input, button')?.focus()
   })
-  const count = () => `${props.selectedIds().length} of ${props.profiles().length} selected`
+  const count = () =>
+    PROFILE_MENU.selected(props.selectedIds().length, { total: props.profiles().length })
   const activeProfile = () =>
     props.profiles().find((p) => p.id === props.currentId()) ?? props.profiles()[0]
   const localStatus = () =>
-    isExampleProfileName(activeProfile()?.name) ? 'Example data' : 'This browser only'
+    isExampleProfileName(activeProfile()?.name)
+      ? PROFILE_MENU.exampleData
+      : PROFILE_MENU.thisBrowser
   return (
-    <div ref={el} id={POPOVER_ID} class={own.popover} role="dialog" aria-label="Profiles">
+    <div ref={el} id={POPOVER_ID} class={own.popover} role="dialog" aria-label={PROFILE_MENU.title}>
       <div class={own.popHead}>
-        <span class={own.popTitle}>Profiles</span>
-        <span class={own.popCount}>{props.profiles().length > 0 ? count() : 'No profiles'}</span>
+        <span class={own.popTitle}>{PROFILE_MENU.title}</span>
+        <span class={own.popCount}>
+          {props.profiles().length > 0 ? count() : PROFILE_MENU.none}
+        </span>
       </div>
       <For each={props.profiles()}>
         {(profile) => (
@@ -251,7 +254,7 @@ function Popover(
             <label class={own.popCheck}>
               <input
                 type="checkbox"
-                aria-label={`Include ${displayNameOf(profile)}`}
+                aria-label={PROFILE_MENU.include({ name: displayNameOf(profile) })}
                 checked={props.selectedIds().includes(profile.id)}
                 onChange={(e) => {
                   props.onToggleProfile(profile.id)
@@ -264,7 +267,7 @@ function Popover(
             <button
               type="button"
               class={own.popPick}
-              title="Set as primary profile"
+              title={PROFILE_MENU.setPrimary}
               onClick={() => {
                 props.onSelectProfile(profile.id)
                 props.chip()?.focus()
@@ -272,24 +275,24 @@ function Popover(
             >
               <span class={own.popName}>{displayNameOf(profile)}</span>
               <Show when={props.currentId() === profile.id}>
-                <span class={own.popTag}>primary</span>
+                <span class={own.popTag}>{PROFILE_MENU.primary}</span>
               </Show>
               <Show when={isTotalsOnly(profile)}>
                 <span
                   class={own.popTag}
                   data-test-id="profile-totals-only-tag"
-                  title="Its owner shares totals and charts only"
+                  title={PROFILE_MENU.totalsOnlyTip}
                 >
-                  totals only
+                  {PROFILE_MENU.totalsOnly}
                 </span>
               </Show>
               <Show when={isViewOnly(profile)}>
                 <span
                   class={own.popTag}
                   data-test-id="profile-view-only-tag"
-                  title="Its owner shares every record to see, none to change"
+                  title={PROFILE_MENU.viewOnlyTip}
                 >
-                  view only
+                  {PROFILE_MENU.viewOnly}
                 </span>
               </Show>
             </button>
@@ -309,7 +312,7 @@ function Popover(
           }}
         >
           <RailIcon glyph={CONTROL_ICONS.plus} size={18} class={own.popIcon} />
-          Create Profile
+          {PROFILE_MENU.create}
         </button>
         <Show
           when={props.signedIn()}
@@ -330,7 +333,7 @@ function Popover(
                 }}
               >
                 <RailIcon glyph={CONTROL_ICONS.login} size={18} class={own.popIcon} />
-                Sign In
+                {PROFILE_MENU.signIn}
               </button>
             </>
           }
@@ -344,18 +347,18 @@ function Popover(
             }}
           >
             <RailIcon glyph={CONTROL_ICONS.user} size={18} class={own.popIcon} />
-            Manage Account
+            {PROFILE_MENU.manageAccount}
           </button>
           <button
             type="button"
             class={own.popAct}
-            title="Logout"
+            title={PROFILE_MENU.logOut}
             onClick={() => {
               props.onLogout()
             }}
           >
             <RailIcon glyph={CONTROL_ICONS.logout} size={18} class={own.popIcon} />
-            Logout
+            {PROFILE_MENU.logOut}
           </button>
         </Show>
       </div>

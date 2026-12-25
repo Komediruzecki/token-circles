@@ -1,6 +1,6 @@
 /**
  * The words on the Orbit rail (components/OrbitRail): every string literal and every run of JSX
- * text in its source. None carries an em dash or a word the product voice retired: the mood
+ * text in its source, and in the messages files beside its folder that it reads. None carries an em dash or a word the product voice retired: the mood
  * words, the sales filler of the owner's two approved batches, the stock phrasing. Nothing on the
  * rail names end-to-end encryption, which the app does not claim.
  */
@@ -75,10 +75,23 @@ const RETIRED = [
   'e2ee',
 ]
 
+const read = (name: string) => [name, readFileSync(join(DIR, name), 'utf8')] as const
+
 /** The rail's source files, tests left out. */
-const sources = readdirSync(DIR)
+const own = readdirSync(DIR)
   .filter((name) => /\.tsx?$/.test(name))
-  .map((name) => [name, readFileSync(join(DIR, name), 'utf8')] as const)
+  .map(read)
+
+/** The messages files next to the rail's folder that its files take their words from. */
+const messages = [
+  ...new Set(
+    own.flatMap(([, source]) =>
+      [...source.matchAll(/from '(\.\.\/[\w-]+\.messages)'/g)].map((m) => `${m[1]}.ts`)
+    )
+  ),
+].map(read)
+
+const sources = [...own, ...messages]
 
 /** String literals and JSX text, comments taken out first. */
 function words(source: string): string[] {

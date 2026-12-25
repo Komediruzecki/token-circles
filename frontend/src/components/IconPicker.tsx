@@ -2,6 +2,7 @@ import { createMemo, createSignal, For } from 'solid-js'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { iconSvgByKey, PICKABLE_ICON_NAMES } from './CategoryIcon'
+import { ICONS } from './iconPicker.messages'
 import styles from './IconPicker.module.css'
 
 interface IconPickerProps {
@@ -57,17 +58,17 @@ export default function IconPicker(props: IconPickerProps) {
         class={styles.picker}
         role="dialog"
         aria-modal="true"
-        aria-label="Choose an icon"
+        aria-label={ICONS.title}
         onclick={(e) => {
           e.stopPropagation()
         }}
       >
         <div class={styles.pickerHeader}>
-          <h4 class={styles.pickerTitle}>Choose an icon</h4>
+          <h4 class={styles.pickerTitle}>{ICONS.title}</h4>
           <button
             type="button"
             class={styles.pickerClose}
-            aria-label="Close icon gallery"
+            aria-label={ICONS.close}
             data-test-id="icon-picker-close"
             onClick={() => {
               props.onClose()
@@ -83,8 +84,8 @@ export default function IconPicker(props: IconPickerProps) {
           <input
             type="text"
             class={styles.pickerSearchInput}
-            placeholder="Filter icons"
-            aria-label="Filter icons"
+            placeholder={ICONS.filter}
+            aria-label={ICONS.filter}
             data-test-id="icon-picker-filter"
             // Deliberately uncontrolled: binding `value` back to the signal would write to the
             // field while it has focus, which is how this frontend's inputs lose characters.
@@ -116,7 +117,7 @@ export default function IconPicker(props: IconPickerProps) {
 
         {matches().length === 0 && (
           <p class={styles.pickerEmpty} data-test-id="icon-picker-empty">
-            No icon matches that. Clear the filter to see all {PICKABLE_ICON_NAMES.length}.
+            {ICONS.none({ n: PICKABLE_ICON_NAMES.length })}
           </p>
         )}
       </div>

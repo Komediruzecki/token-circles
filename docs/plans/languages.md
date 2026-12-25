@@ -92,7 +92,12 @@ In the way:
    regular payments, the import's own words (its button, the rows that wait at a balance check) and why
    an account is refused (`shared/accountSchema.ts`). Getting started has moved with its steps
    (`shared/orientation.ts`), which the day-7 mail reads in English (`inMailLanguage`); the articles'
-   names have not. Any other refusal the API words itself is in English until its own texts move.
+   names have not. And the smaller parts of the app's frame: the profiles menu, the buttons at the top
+   right with the panels they open, the entries that wait on the device, and the note over the example
+   data. And parts that several pages draw: the menu of accounts, the gallery of icons (an icon's name
+   is its key, and stays), the entries without a category, the tip on what a figure counts, the menus of
+   a month, and the changelog's frame (what is in it stays in English). Any other refusal the API words
+   itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.

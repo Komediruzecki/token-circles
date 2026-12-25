@@ -30,6 +30,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
 import { MONEY_ACCOUNT_TYPES } from '../../../../shared/accountSchema'
 import { formatFixed, formatNumber } from '../../../../shared/i18n/format'
+import { ACCOUNT_TYPE_NAMES } from '../../core/accountTypes.messages'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
 import { createdRow } from '../../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
@@ -1075,7 +1076,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               <For each={MONEY_ACCOUNT_TYPES}>
                 {(type) => (
                   <option value={type} selected={type === accountForm.values.type}>
-                    {SETUP.accountType(type)}
+                    {ACCOUNT_TYPE_NAMES.short(type)}
                   </option>
                 )}
               </For>

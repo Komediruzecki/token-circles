@@ -128,6 +128,7 @@ import {
   clearUpgradeBlocked,
 } from './connectionNotices'
 import { DB_VERSION } from './dbVersion'
+import { EDITS } from './exampleEdits.messages'
 import { EXAMPLE_TIERS, exampleProfilesAmong, forgetProfileLocalKeys } from './exampleProfiles'
 import {
   EXAMPLE_CATEGORY_COLORS,
@@ -5104,18 +5105,18 @@ export async function exampleDataStale(): Promise<boolean> {
 }
 
 /** The stores a person can change on an example profile, as a refresh names them. */
-const EXAMPLE_EDIT_STORES: ReadonlyArray<readonly [store: string, one: string, many: string]> = [
-  ['transactions', 'transaction', 'transactions'],
-  ['accounts', 'account', 'accounts'],
-  ['bills', 'bill', 'bills'],
-  ['budgets', 'budget', 'budgets'],
-  ['goals', 'goal', 'goals'],
-  ['loans', 'loan', 'loans'],
-  ['categories', 'category', 'categories'],
-  [PEOPLE_STORE, 'person', 'people'],
-  [ANCHORS_STORE, 'balance check', 'balance checks'],
-  ['portfolioHoldings', 'holding', 'holdings'],
-  ['tags', 'tag', 'tags'],
+const EXAMPLE_EDIT_STORES: ReadonlyArray<readonly [store: string, kind: keyof typeof EDITS]> = [
+  ['transactions', 'transactions'],
+  ['accounts', 'accounts'],
+  ['bills', 'bills'],
+  ['budgets', 'budgets'],
+  ['goals', 'goals'],
+  ['loans', 'loans'],
+  ['categories', 'categories'],
+  [PEOPLE_STORE, 'people'],
+  [ANCHORS_STORE, 'balanceChecks'],
+  ['portfolioHoldings', 'holdings'],
+  ['tags', 'tags'],
 ]
 
 /**
@@ -5131,7 +5132,7 @@ export async function exampleEdits(): Promise<string[]> {
     examples.map((p) => [p.id, (p.created_at ? Date.parse(p.created_at) : 0) + 60_000])
   )
   const counts: Array<[number, string]> = []
-  for (const [store, one, many] of EXAMPLE_EDIT_STORES) {
+  for (const [store, kind] of EXAMPLE_EDIT_STORES) {
     if (!db.objectStoreNames.contains(store as never)) continue
     const rows = (await db.getAll(store as never)) as Array<Record<string, unknown>>
     let count = 0
@@ -5142,7 +5143,7 @@ export async function exampleEdits(): Promise<string[]> {
       const written = Math.max(stamp(row.updated_at), stamp(row.created_at))
       if (written > cutoff) count += 1
     }
-    if (count > 0) counts.push([count, `${count} ${count === 1 ? one : many}`])
+    if (count > 0) counts.push([count, EDITS[kind](count)])
   }
   return counts.sort((a, b) => b[0] - a[0]).map(([, label]) => label)
 }

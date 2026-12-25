@@ -92,6 +92,30 @@ describe('refresh', () => {
     expect(await exampleEdits()).toEqual(['2 transactions', '1 bill'])
   })
 
+  it.each([
+    ['transactions', '1 transaction', '2 transactions'],
+    ['accounts', '1 account', '2 accounts'],
+    ['bills', '1 bill', '2 bills'],
+    ['budgets', '1 budget', '2 budgets'],
+    ['goals', '1 goal', '2 goals'],
+    ['loans', '1 loan', '2 loans'],
+    ['categories', '1 category', '2 categories'],
+    ['people', '1 person', '2 people'],
+    ['account_anchors', '1 balance check', '2 balance checks'],
+    ['portfolioHoldings', '1 holding', '2 holdings'],
+    ['tags', '1 tag', '2 tags'],
+  ])('names what was added to %s', async (store, one, two) => {
+    const later = new Date(Date.now() + 120_000).toISOString()
+    const profile_id = (await profiles()).get('Example Mid Income')
+    const db = await getDB()
+    const said: string[][] = []
+    for (const id of [900_001, 900_002]) {
+      await db.put(store as never, { id, profile_id, created_at: later } as never)
+      said.push(await exampleEdits())
+    }
+    expect(said).toEqual([[one], [two]])
+  })
+
   it('replaces only the examples, and keeps the one in use', async () => {
     const db = await getDB()
     const own = (await db.add('profiles', {

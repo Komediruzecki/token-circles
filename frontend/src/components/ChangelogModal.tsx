@@ -11,6 +11,7 @@ import rawChangelog from '../../../CHANGELOG.md?raw'
 import { formatDate } from '../../../shared/dateFormat'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
+import { CHANGES } from './changelog.messages'
 import styles from './ChangelogModal.module.css'
 import type { JSX } from 'solid-js'
 
@@ -128,12 +129,12 @@ export default function ChangelogModal(props: { onClose: () => void }) {
         }}
       >
         <div class={styles.header}>
-          <h2 id="changelog-heading">Changelog</h2>
+          <h2 id="changelog-heading">{CHANGES.title}</h2>
           <button
             type="button"
             class={styles.closeBtn}
             onClick={props.onClose}
-            aria-label="Close changelog"
+            aria-label={CHANGES.close}
           >
             <svg
               width="20"
@@ -155,7 +156,7 @@ export default function ChangelogModal(props: { onClose: () => void }) {
                   <div class={styles.versionLeft}>
                     <span class={styles.version}>v{entry.version}</span>
                     <Show when={i() === 0}>
-                      <span class={styles.latest}>Latest</span>
+                      <span class={styles.latest}>{CHANGES.latest}</span>
                     </Show>
                   </div>
                   <Show when={entry.date}>
