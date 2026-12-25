@@ -6,8 +6,8 @@
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { entityVersion, sharedRead } from '../../core/dataVersions'
 import { getStorageMode } from '../../core/storage/storageFactory'
-import { loansOf, payingOf } from './loanPaymentBinding'
 import { LOAN_PAYMENT } from './loanPayment.messages'
+import { loansOf, payingOf } from './loanPaymentBinding'
 import { loanShownHash } from './loanRoute'
 import type { Paying } from './loanPaymentBinding'
 
