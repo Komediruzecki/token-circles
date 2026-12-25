@@ -659,6 +659,9 @@ export default function AnalyticsRedesign() {
     const raw = trace()
     if (!raw) return null
     const tag = activeTag()
+    // The heatmap's answer names every category left out: on this device the ranking's has only the
+    // ones for expenses, which are not all that is left out of income.
+    const scope = heatmapData()?.dataScope ?? dataScope()
     const shouldExclude = !includeExcluded()
     const shouldNet = householdProfileIds().length > 1
     const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
@@ -672,7 +675,7 @@ export default function AnalyticsRedesign() {
     }
     return {
       ...raw,
-      facts: [...(raw.facts ?? []), ...scopeFacts(raw.filter, tag?.name, dataScope())],
+      facts: [...(raw.facts ?? []), ...scopeFacts(raw.filter, tag?.name, scope)],
       filter: attachScope(raw.filter),
       breakdown: raw.breakdown?.map((item) => ({
         ...item,

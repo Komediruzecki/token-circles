@@ -318,6 +318,16 @@ describe('the figures on Analytics', () => {
     expect(parts()).toEqual([])
   }, 60_000)
 
+  it('names every category that stays out of totals, over income as over expenses', async () => {
+    await category(21, 'Lent to friends', { exclude_from_totals: true })
+    await category(22, 'Borrowed', { type: 'income', exclude_from_totals: true })
+    await analytics()
+    await openFigure('analytics-monthly-income', '€2,000')
+    await vi.waitFor(() => {
+      expect(facts()).toEqual([['Not counted', 'Borrowed, Lent to friends']])
+    })
+  }, 60_000)
+
   it('says how the savings rate is made, which its two amounts do not', async () => {
     await analytics()
     await openFigure('analytics-monthly-savings', '30.0%')

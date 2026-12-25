@@ -212,7 +212,7 @@ function Words(props: { name: JSX.Element; whole?: string; under?: JSX.Element; 
   )
 }
 
-/** A line that opens nothing: a press shows all of a name that was cut off. */
+/** A line that opens nothing: a press shows all of what was cut off. */
 function StillLine(props: { testId?: string; children: JSX.Element }) {
   const [whole, setWhole] = createSignal(false)
   return (
@@ -244,7 +244,13 @@ function Parts(props: {
         name={item.label}
         whole={item.label}
         opens={opens}
-        under={item.detail && <span data-test-id="trace-drawer-detail">{item.detail}</span>}
+        under={
+          item.detail && (
+            <span class={styles.detail} data-test-id="trace-drawer-detail">
+              {item.detail}
+            </span>
+          )
+        }
       />
       <Show when={item.share}>
         <span class={styles.share}>{item.share}</span>
