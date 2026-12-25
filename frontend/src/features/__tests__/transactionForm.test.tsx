@@ -433,6 +433,102 @@ describe('an edit whose categories did not load', () => {
   })
 })
 
+/**
+ * The form offered "Uncategorized" and refused it: "Choose a category from the list." So an entry filed
+ * wrong could only be filed under something else, and one an import left without a category could not
+ * have as much as its note changed.
+ */
+describe('an entry without a category', () => {
+  const UNFILED = 45
+
+  beforeEach(async () => {
+    await (
+      await getDB()
+    ).add('transactions', {
+      ...(await stored(PLAIN)),
+      id: UNFILED,
+      description: 'Corner shop',
+      category_id: null,
+    } as never)
+  })
+
+  /** What Auto-categorize lists, opened from the page's three dots. */
+  async function autoCategorizeLists(): Promise<string[]> {
+    byTestId('tx-tools').click()
+    document.querySelector<HTMLElement>('[data-test-id="auto-categorize-btn"]')!.click()
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-test-id="auto-cat-row"]')]
+    await vi.waitFor(() => {
+      expect(rows().length).toBeGreaterThan(0)
+    })
+    return rows().map((row) => row.textContent ?? '')
+  }
+
+  it('goes back to Uncategorized, and Auto-categorize finds it there', async () => {
+    await mountPage()
+    await editRow('Weekly groceries')
+    const uncategorized = choicesOf(byTestId('tx-category')).find(
+      (choice) => choice.label === 'Uncategorized'
+    )
+    expect(uncategorized).toBeDefined()
+    give(byTestId('tx-category'), uncategorized!.value)
+    expect(shownOf(byTestId('tx-category'))).toBe('Uncategorized')
+    save()
+
+    await vi.waitFor(async () => {
+      expect((await stored(PLAIN)).category_id).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(modalOpen()).toBe(false)
+    })
+    expect(await autoCategorizeLists()).toEqual(
+      expect.arrayContaining([expect.stringContaining('Weekly groceries')])
+    )
+  })
+
+  it('is not asked for one when something else is changed', async () => {
+    await mountPage()
+    await editRow('Corner shop')
+    expect(shownOf(byTestId('tx-category'))).toBe('Uncategorized')
+    type(byTestId('tx-notes'), 'Paid in coins')
+    save()
+
+    await vi.waitFor(async () => {
+      expect(await stored(UNFILED)).toMatchObject({ notes: 'Paid in coins', category_id: null })
+    })
+  })
+
+  it('is made when that is the answer, and a new entry is asked for one until then', async () => {
+    await mountPage()
+    await openAddFormWithAccount()
+    type(byTestId('tx-description'), 'Kiosk')
+    type(byTestId('tx-amount'), '3')
+    save()
+    await flush()
+    expect(saidOf(byTestId('tx-category'))).toBe(F.category)
+    expect(await storedBy('Kiosk')).toBeUndefined()
+
+    give(
+      byTestId('tx-category'),
+      choicesOf(byTestId('tx-category')).find((choice) => choice.label === 'Uncategorized')!.value
+    )
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Kiosk')).toMatchObject({ amount: 3, category_id: null })
+    })
+  })
+
+  it('stays the answer when an expense turns out to be income', async () => {
+    await mountPage()
+    await editRow('Corner shop')
+    byTestId('tx-type-income').click()
+    expect(shownOf(byTestId('tx-category'))).toBe('Uncategorized')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(UNFILED)).toMatchObject({ type: 'income', category_id: null })
+    })
+  })
+})
+
 describe('a new entry the form refuses', () => {
   it('marks every field that is wrong, focuses the first, and sends nothing', async () => {
     await (await getDB()).clear('accounts')

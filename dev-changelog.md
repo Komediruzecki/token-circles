@@ -352,6 +352,17 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
+### An entry without a category
+
+- **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not
+  asked yet" and for no category, and its check refused null, which both runtimes take. So no entry could go back, and
+  one an import left without a category was asked for one before its note could change. A new entry is still asked. The
+  contract suite holds the save and what Auto-categorize reads for both runtimes (`scenarios/transactionPages.ts`).
+- **Three card payments on the example data have no category** (`UNFILED`, `core/storage/exampleSeed.ts`), and two of them
+  a suggestion, so Auto-categorize has something to show there. They come out of the month's Shopping, so no total moves.
+  `EXAMPLE_SEED_VERSION` is 6: a browser with older examples is offered a refresh.
+- **No category has one mark**: the crossed circle in lists and in the form, where lists had the gear of "Other".
+
 ### What a reading of the sheets found
 
 - **The arrows leave the period alone behind an open sheet** (`App.tsx` asks `dialogOpen`). They changed the month

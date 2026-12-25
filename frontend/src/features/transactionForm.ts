@@ -9,7 +9,8 @@
  * answer with, before anything is sent. The form asks for more than the runtimes do, as it always
  * has: a description and a date, and for income and expenses a category and an account. Imports,
  * the MCP tools and API clients send rows without them, so the runtimes take them; a person
- * adding one by hand is asked.
+ * adding one by hand is asked. "Uncategorized" is an answer to that, and what a row saved without a
+ * category opens with.
  *
  * An edit checks only what it changes, against the row it opened (decision 2), as the runtimes do:
  * a row an import stored with an amount of three decimals can still have its description changed.
@@ -32,6 +33,9 @@ import type { TransactionDefaults } from '../../../shared/transactionSchema'
 import type { TransactionDraft } from '../core/transactionDraft'
 import type { Category, Transaction, TransactionType } from '../types/models'
 
+/** The answer "Uncategorized". A category that was not asked for yet is null. */
+export const UNCATEGORIZED = 'none'
+
 /** What the form holds, under the names the body and a refusal's `fields` use. */
 export interface TransactionFormValues {
   type: TransactionType
@@ -40,7 +44,7 @@ export interface TransactionFormValues {
   amount: string
   currency: string
   date: string
-  category_id: number | null
+  category_id: number | typeof UNCATEGORIZED | null
   transfer_account_id: number | null
   account_id: number | null
   beneficiary: string
@@ -98,7 +102,7 @@ export function transactionValues(row: Transaction): TransactionFormValues {
     amount: writeAmount(row.amount),
     currency: row.currency || getLocalCurrency(),
     date: row.date,
-    category_id: row.category_id || null,
+    category_id: row.category_id || (row.type === 'transfer' ? null : UNCATEGORIZED),
     transfer_account_id: row.transfer_account_id || null,
     account_id: row.account_id || null,
     beneficiary: row.beneficiary || '',
@@ -165,7 +169,7 @@ export function transactionBody(
     amount: amountOf(values.amount, opened?.amount),
     currency: values.currency || getLocalCurrency(),
     date: values.date,
-    category_id: transfer ? null : values.category_id,
+    category_id: transfer || values.category_id === UNCATEGORIZED ? null : values.category_id,
     transfer_account_id: transfer ? (values.transfer_account_id ?? undefined) : undefined,
     account_id: values.account_id ?? undefined,
     beneficiary: values.beneficiary,
@@ -189,7 +193,7 @@ export function inLoanCategory(
   categories: readonly Pick<Category, 'id' | 'holds_loans'>[],
   opened: Transaction | null
 ): boolean {
-  if (values.type === 'transfer' || values.category_id === null) return false
+  if (values.type === 'transfer' || typeof values.category_id !== 'number') return false
   const chosen = categories.find((category) => category.id === values.category_id)
   if (chosen) return Boolean(chosen.holds_loans)
   return values.category_id === opened?.category_id && Boolean(opened.category_holds_loans)

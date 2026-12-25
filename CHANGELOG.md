@@ -46,6 +46,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
 - **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so Balance check has a button for it, and so have rows that wait at one: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
 - **The arrow keys no longer change the month behind an open window.**

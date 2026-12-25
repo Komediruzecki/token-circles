@@ -46,7 +46,7 @@ import { LoanOfCharge, LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import { makeCategory } from '../newCategory'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
-import { inLoanCategory } from '../transactionForm'
+import { inLoanCategory, UNCATEGORIZED } from '../transactionForm'
 import ReceiptLine from './ReceiptLine'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import { TX_SHEET } from './transactionSheet.messages'
@@ -111,7 +111,7 @@ export interface TransactionDetailDrawerProps {
 }
 
 const idOf = (value: string) => (value === '' ? null : Number(value))
-const valueOf = (id: number | null) => (id === null ? '' : String(id))
+const valueOf = (id: TransactionFormValues['category_id']) => (id === null ? '' : String(id))
 
 export default function TransactionDetailDrawer(props: TransactionDetailDrawerProps) {
   const form = () => props.txForm
@@ -136,12 +136,16 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     // The row's own while the categories are not read: its name came with the row.
     const id = values().category_id
     const name = id !== null && id === from()?.category_id ? from()?.category_name : null
-    return name && !read.some((category) => category.value === String(id))
-      ? [{ value: String(id), label: name, icon: () => <CategoryMark name={name} /> }, ...read]
-      : read
+    const every =
+      name && !read.some((category) => category.value === String(id))
+        ? [{ value: String(id), label: name, icon: () => <CategoryMark name={name} /> }, ...read]
+        : read
+    if (props.categoriesRead === 'waiting' && id !== UNCATEGORIZED) return every
+    const none = TX_SHEET.uncategorized
+    return [...every, { value: UNCATEGORIZED, label: none, icon: () => <LineIcon name="none" /> }]
   })
   const chooseCategory = (value: string) => {
-    form().set('category_id', idOf(value))
+    form().set('category_id', value === UNCATEGORIZED ? UNCATEGORIZED : idOf(value))
     const chosen = props.filteredCategories.find((category) => String(category.id) === value)
     if (chosen?.holds_loans) {
       if (!values().loan_role)

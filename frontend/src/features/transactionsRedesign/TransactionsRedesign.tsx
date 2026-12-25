@@ -101,6 +101,7 @@ import {
   savedMessage,
   transactionBody,
   transactionValues,
+  UNCATEGORIZED,
 } from '../transactionForm'
 import { TRANSACTION_FORM } from '../transactionForm.messages'
 import BulkBar from './BulkBar'
@@ -4157,7 +4158,8 @@ export default function TransactionsRedesign() {
             onRemoveReceipt={handleRemoveReceiptInDrawer}
             onChooseType={(next) => {
               txForm.set('type', next)
-              txForm.set('category_id', null)
+              // One of the other kind does not fit. "Uncategorized" does.
+              if (txForm.values.category_id !== UNCATEGORIZED) txForm.set('category_id', null)
               txForm.set('person_id', null)
               txForm.set('person_name', '')
               txForm.set('loan_role', null)
