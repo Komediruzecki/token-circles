@@ -19,16 +19,30 @@ export interface CatalogItem {
   name: string
   /** Typical monthly price — the default when no specific plan is chosen. */
   price: number
-  /** Optional tier note shown under the name (e.g. "Standard"). */
+  /** The tier the price is for (e.g. "Workers Paid"), said beside a service without `plans`. */
   tier?: string
-  /** Preset tiers the service offers, shown as quick-pick pills. */
+  /** The plans the service offers, one track under it once it is ticked. */
   plans?: CatalogPlan[]
   /** Candidate category names, tried in order against the user's categories. */
   categoryHints: string[]
 }
 
+/** What a part of the list is about. Its heading is in SubscriptionCatalogModal.messages.ts. */
+export type CatalogGroupId =
+  | 'streaming'
+  | 'music'
+  | 'storage'
+  | 'software'
+  | 'ai'
+  | 'developer'
+  | 'security'
+  | 'gaming'
+  | 'reading'
+  | 'health'
+  | 'utilities'
+
 export interface CatalogGroup {
-  label: string
+  id: CatalogGroupId
   items: CatalogItem[]
 }
 
@@ -41,7 +55,7 @@ const SEC = ['Security', 'Software', 'Subscriptions']
 
 export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
   {
-    label: 'Streaming',
+    id: 'streaming',
     items: [
       {
         name: 'Netflix',
@@ -102,7 +116,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Music',
+    id: 'music',
     items: [
       {
         name: 'Spotify',
@@ -131,7 +145,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Cloud & Storage',
+    id: 'storage',
     items: [
       {
         name: 'iCloud+',
@@ -168,7 +182,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Software & Productivity',
+    id: 'software',
     items: [
       {
         name: 'Notion',
@@ -197,7 +211,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'AI',
+    id: 'ai',
     items: [
       {
         name: 'ChatGPT',
@@ -268,7 +282,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Developer',
+    id: 'developer',
     items: [
       { name: 'RunPod', price: 10.0, categoryHints: DEV },
       {
@@ -290,7 +304,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Privacy & Security',
+    id: 'security',
     items: [
       {
         name: 'Proton',
@@ -316,7 +330,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Gaming',
+    id: 'gaming',
     items: [
       {
         name: 'Xbox Game Pass',
@@ -343,7 +357,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'News & Reading',
+    id: 'reading',
     items: [
       { name: 'NYTimes', price: 4.25, categoryHints: SUBS },
       { name: 'Audible', price: 9.95, categoryHints: ENT },
@@ -352,7 +366,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Health & Fitness',
+    id: 'health',
     items: [
       { name: 'Gym membership', price: 29.99, categoryHints: HEALTH },
       { name: 'Peloton', price: 12.99, categoryHints: HEALTH },
@@ -362,7 +376,7 @@ export const SUBSCRIPTION_CATALOG: CatalogGroup[] = [
     ],
   },
   {
-    label: 'Utilities',
+    id: 'utilities',
     items: [
       { name: 'Internet', price: 45.0, categoryHints: UTIL },
       { name: 'Mobile plan', price: 25.0, categoryHints: UTIL },

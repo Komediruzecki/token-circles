@@ -896,11 +896,11 @@ const OWN_WRITES: OwnWrite[] = [
       await settle()
       typeInto(document.body, 'input[aria-label="Search the catalog"]', 'Netflix')
       await settle()
-      const row = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((r) =>
-        r.textContent?.includes('Netflix')
+      const tick = document.querySelector<HTMLElement>(
+        '[data-test-id="catalog-row"][data-name="Netflix"] [data-test-id="catalog-tick"]'
       )
-      expect(row, 'the catalog offers no Netflix').toBeDefined()
-      row!.click()
+      expect(tick, 'the catalog offers no Netflix').not.toBeNull()
+      tick!.click()
       await settle()
       clickText('Add 1')
     },

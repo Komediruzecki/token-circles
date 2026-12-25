@@ -71,7 +71,7 @@ for (const mode of MODES) {
       await sweepProfiles(page, mode, stamp)
     })
 
-    test('the catalog marks a price of zero under its token and sends nothing, and says in its notice why a subscription was refused', async ({
+    test('the catalog marks a price of zero under its row and sends nothing, and says in its notice why a subscription was refused', async ({
       page,
     }) => {
       const errors = watchErrors(page, REFUSAL_LOG)
@@ -86,10 +86,7 @@ for (const mode of MODES) {
       const catalog = page.getByRole('dialog', { name: 'Subscription catalog' })
       await expect(catalog).toBeVisible()
       await catalog.getByLabel('Search the catalog').fill('Linear')
-      await catalog
-        .locator('[role="button"][aria-pressed="false"]')
-        .filter({ hasText: 'Linear' })
-        .click()
+      await catalog.getByRole('checkbox', { name: /^Linear / }).check()
       const price = catalog.getByRole('textbox', { name: 'Linear price', exact: true })
       const add = catalog.getByRole('button', { name: 'Add 1', exact: true })
 

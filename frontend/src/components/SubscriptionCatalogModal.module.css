@@ -1,5 +1,8 @@
 /**
- * SubscriptionCatalogModal — the bulk subscription shelf.
+ * SubscriptionCatalogModal: services to tick. The rows stand on the dialog itself, a hairline between
+ * them: a tick, the service's mark, its name on one line and what it costs. A ticked one has its price
+ * in a field and its plans on one track under the name. Drawn as the sheet beside it is, which finds
+ * them in the charges (SubscriptionScan.module.css).
  */
 
 .overlay {
@@ -11,26 +14,34 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  padding-top: calc(16px + var(--safe-top));
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.16s ease;
+  transition:
+    opacity 0.16s ease,
+    visibility 0s linear 0.16s;
 }
+
 .overlay.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transition: none;
 }
 
+/* As tall whatever the search leaves in the list: the field stayed under the finger while it was typed
+   in only as long as the list was longer than the screen. */
 .modal {
   composes: tc-dialog from global;
-  width: min(720px, 100%);
+  width: min(620px, 100%);
   max-width: 100%;
-  max-height: calc(100vh - 2rem);
-  max-height: calc(var(--vvh, 100dvh) - 2rem);
+  height: min(720px, calc(100dvh - 2rem));
+  height: min(720px, calc(var(--vvh, 100dvh) - 2rem - var(--safe-top)));
   box-sizing: border-box;
   margin: auto;
   display: flex;
@@ -41,8 +52,9 @@
   transform: translateY(8px) scale(0.99);
   transition: transform var(--motion-base) var(--ease-standard);
 }
+
 .overlay.open .modal {
-  transform: translateY(0) scale(1);
+  transform: none;
 }
 
 .head {
@@ -50,314 +62,358 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 14px;
+  padding: 20px 22px 12px;
 }
+
 .title {
   font: var(--dialog-title);
   margin: 0;
   word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
+
 .close {
   composes: tc-close from global;
 }
 
-.searchRow {
-  padding: 0 22px 12px;
-}
-.search {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-  background: var(--budget-bar-bg, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-field);
-  border-radius: 10px;
-  padding: 9px 13px;
-  color: var(--text);
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  outline: none;
-}
-.search:focus {
-  border-color: var(--primary);
-}
-.search::placeholder {
-  color: var(--text-secondary);
-}
-
-.body {
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 22px 16px;
-  flex: 1;
-}
-.group {
-  margin-bottom: 18px;
-}
-.groupLabel {
-  margin: 0 0 10px;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-.tokens {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-@media (max-width: 560px) {
-  .tokens {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* The padding is the row's own, so a press anywhere on the card is a press on the row. */
-.tok {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--budget-bar-bg, rgba(255, 255, 255, 0.03));
-  transition:
-    border-color 0.15s,
-    box-shadow 0.2s,
-    background 0.15s;
-  min-width: 0;
-}
-.tok:hover {
-  border-color: color-mix(in oklab, var(--tc) 45%, var(--border));
-}
-.tok.on {
-  border-color: var(--tc);
-  box-shadow: 0 0 0 1px var(--tc);
-  background: color-mix(in oklab, var(--tc) 9%, var(--card-bg));
-}
-.tokRow {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 12px;
-  cursor: pointer;
-  min-width: 0;
-}
-
-/* Plan tiers */
-.plans {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 12px;
-  padding: 9px 0;
-  border-top: 1px dashed color-mix(in oklab, var(--tc) 22%, var(--border));
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 9px;
-  cursor: pointer;
-  transition:
-    border-color 0.14s,
-    color 0.14s,
-    background 0.14s;
-}
-.pill:hover {
-  border-color: color-mix(in oklab, var(--tc) 45%, var(--border));
-  color: var(--text);
-}
-.pillOn {
-  border-color: var(--tc);
-  background: color-mix(in oklab, var(--tc) 14%, transparent);
-  color: var(--tc);
-}
-.pillPrice {
-  font-variant-numeric: tabular-nums;
-}
-
-.badge {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  font-family: var(--font-mono, monospace);
-  font-weight: 700;
-  font-size: 15px;
-}
-.info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-.name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tier {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.price {
-  font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  flex: none;
-}
-.priceEdit {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--tc) 40%, var(--border-field));
-  border-radius: 7px;
-  padding: 3px 7px;
-  flex: none;
-}
-.priceEditError {
-  border-color: var(--danger, #ef4444);
-}
-.cur {
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.priceInput {
-  composes: tc-bare from global;
-  width: 58px;
-  background: transparent;
-  border: 0;
-  outline: 0;
-  color: var(--text);
-  font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-.priceError {
-  margin: -3px 43px 9px 55px;
-  color: var(--danger-text);
-  font-size: 12px;
-  line-height: 1.35;
-}
-/* Selected indicator + "apply price" button. Transparent and inert until the
-   token is selected; then it turns brand-tinted and becomes a real control. */
-.check {
-  font-family: var(--font-mono, monospace);
-  font-weight: 700;
-  font-size: 13px;
-  color: transparent;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  pointer-events: none;
-}
-.tok.on .check {
-  color: var(--tc);
-  pointer-events: auto;
-  cursor: pointer;
-  transition:
-    background 0.14s,
-    transform 0.08s;
-}
-.tok.on .checkDirty {
-  background: color-mix(in oklab, var(--tc) 18%, transparent);
-}
-.tok.on .checkApplied {
-  opacity: 0.72;
-}
-.tok.on .check:hover {
-  background: color-mix(in oklab, var(--tc) 16%, transparent);
-}
-.tok.on .check:active {
-  transform: scale(0.86);
-}
-.tok.on .check:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--tc) 70%, transparent);
-  outline-offset: 1px;
-}
-
-.empty {
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-align: center;
-  padding: 20px;
-}
-
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px 22px;
-  border-top: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border));
-  background: color-mix(in oklab, var(--budget-bar-bg, #000) 40%, transparent);
-}
-.tot {
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.tot b {
-  color: var(--text-positive, var(--success));
-}
-.add {
-  composes: tc-primary from global;
-  padding: 10px 18px;
-  font-family: var(--font-mono, monospace);
-  font-weight: 700;
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.add:active {
-  transform: translateY(1px);
-}
-.add:disabled {
-  cursor: not-allowed;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .modal,
-  .tok,
-  .add {
-    transition: none;
-  }
-}
-
-/* The form holds the search, the shelf and the footer: it takes the column the modal lays out, so
-   the shelf still scrolls between them. */
+/* The form holds the search, the list and the foot: it takes the column the modal lays out, so the
+   list scrolls between them. */
 .form {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  flex: 1;
   min-height: 0;
 }
 
-/* The form's notice, between the shelf and the footer: what a price cannot fix. */
-.noticeRow {
-  padding: 0 22px;
+.search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin: 0 22px 6px;
+  padding: 0 0 0 12px;
+  border: 1px solid var(--border-field);
+  border-radius: 10px;
+  box-sizing: border-box;
+  background: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  color: var(--text-secondary);
+}
+
+.search:focus-within {
+  border-color: var(--primary);
+}
+
+.search > svg {
+  flex: none;
+}
+
+.searchInput {
+  composes: tc-bare from global;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.searchInput:focus {
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-secondary);
+}
+
+.searchClear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  /* As tall as the box with its line. */
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.searchClear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+
+/* The scrollbar at the modal's edge, the rows 22 px in from it. */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 12px;
+}
+
+.groupLabel {
+  margin: 18px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.scroll > section:first-child > .groupLabel {
+  margin-top: 10px;
+}
+
+.empty {
+  margin: 0;
+  padding: 34px 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* ---- a service ---- */
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+/* The tick's target: all of the row until it is ticked, then all of it but the price. */
+.main {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  cursor: pointer;
+}
+
+.row:has(.priceWrap) > .main {
+  grid-column: 1;
+}
+
+.check {
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.badge svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* The letter of a service without a mark: --avatar-letter reads 4.5:1 on the tint behind it. */
+.badge > b {
+  color: var(--avatar-letter);
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the price is for. It gives way before the name does. */
+.tier {
+  flex: 0 1000 auto;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listed {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* The same field as in the sheet that finds them in the charges. */
+.priceWrap {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: 6px;
+  width: 122px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-field);
+  border-radius: 10px;
+  box-sizing: border-box;
+  background: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.priceWrap:focus-within {
+  border-color: var(--primary);
+}
+
+.price {
+  composes: tc-bare from global;
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.price:focus {
+  outline: none;
+}
+
+.cur {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* A price the bill rules refuse: the field's border, and the words on a line of their own. */
+.priceWrapError,
+.priceWrapError:focus-within {
+  border-color: var(--danger);
+}
+
+.priceError {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 2px 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: right;
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+/* Under the name, at the left edge of its letters. */
+.plans {
+  composes: tc-track-row from global;
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0 0 12px 78px;
+}
+
+.track {
+  composes: tc-track from global;
+}
+
+.segment {
+  composes: tc-segment tc-choice from global;
+}
+
+/* ---- the foot ---- */
+
+.footer {
+  flex: none;
+  padding: 12px 22px 18px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+/* A failed add, its own line above the button. */
+.footerNotice {
+  margin: 0 0 10px;
+}
+
+/* What it comes to at the left, the one filled button at the right. */
+.footerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.total {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.total b {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.add {
+  composes: tc-primary from global;
+  flex: none;
+  min-height: 44px;
+  min-width: 92px;
+  padding: 8px 22px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* While it adds, a tick and a plan keep focus, so they are aria-disabled, not disabled. */
+.check[aria-disabled='true'],
+.segment[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+@media (hover: hover) {
+  .searchClear:hover {
+    color: var(--text);
+  }
 }
 
 @media (max-width: 768px) {
@@ -370,7 +426,7 @@
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+    height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
     border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
     --dialog-rim: var(--sheet-rim);
@@ -378,68 +434,51 @@
   }
 
   .head {
-    padding: 16px 16px 12px;
+    padding: 16px 16px 10px;
   }
 
-  .searchRow {
+  .search {
+    margin-inline: 16px;
+  }
+
+  .scroll {
     padding: 0 16px 12px;
-  }
-
-  .body {
-    padding: 4px 16px 12px;
-  }
-
-  .noticeRow {
-    padding: 0 16px;
   }
 
   .footer {
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   }
+
+  .row {
+    column-gap: 8px;
+  }
+
+  .priceWrap {
+    width: 108px;
+  }
+
+  /* From the mark on, where four plans have the room they need. */
+  .plans {
+    margin-left: 32px;
+  }
 }
 
+/* A finger and iOS Safari: a field under 16 px zooms the page when it takes focus. */
 @media (max-width: 768px), (pointer: coarse) {
-  .search {
-    font-size: max(16px, 1rem);
-    min-height: 44px;
-  }
-
-  /* 32 px tall, each with a 44 px fingertip that ends where the next line's begins. */
-  .plans {
-    gap: 12px 6px;
-    padding-block: 12px;
-  }
-
-  .pill {
-    position: relative;
-    min-height: 32px;
-    padding: 3px 11px;
-    font-size: 12px;
-  }
-
-  .pill::after {
-    position: absolute;
-    inset: -7px -3px;
-    content: '';
-  }
-
   .check {
-    position: relative;
+    width: 20px;
+    height: 20px;
   }
 
-  .check::after {
-    position: absolute;
-    inset: -12px -12px -12px -11px;
-    content: '';
+  .searchInput,
+  .price {
+    font-size: 16px;
   }
+}
 
-  .priceInput {
-    min-width: 72px;
-    min-height: 44px;
-    font-size: max(16px, 1rem);
-  }
-
-  .add {
-    min-height: 44px;
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .modal {
+    transition: none;
   }
 }

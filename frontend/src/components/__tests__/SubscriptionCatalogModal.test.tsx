@@ -22,37 +22,62 @@ let host: HTMLDivElement
 let dispose: () => void
 const onClose = vi.fn()
 
-/** Choose the catalog's `name` token: search for it and click it. */
+const searchField = () =>
+  host.querySelector<HTMLInputElement>('input[aria-label="Search the catalog"]')!
+const rowOf = (name: string) =>
+  host.querySelector<HTMLElement>(`[data-test-id="catalog-row"][data-name="${name}"]`)!
+const tickOf = (name: string) =>
+  rowOf(name).querySelector<HTMLInputElement>('[data-test-id="catalog-tick"]')!
+const priceOf = (name: string) =>
+  host.querySelector<HTMLInputElement>(`input[aria-label="${name} price"]`)
+/** The plans of a row, the one chosen in brackets, or null where it shows none. */
+const plansOf = (name: string) => {
+  const track = rowOf(name).querySelector('[data-test-id="catalog-plans"]')
+  if (!track) return null
+  return [...track.querySelectorAll('button')].map((plan) =>
+    plan.getAttribute('aria-pressed') === 'true' ? `[${plan.textContent}]` : plan.textContent
+  )
+}
+/** The amount at the foot and how many are ticked, or what it says with none. */
+const total = () =>
+  [...host.querySelector('[data-test-id="catalog-total"]')!.childNodes]
+    .map((part) => part.textContent?.replaceAll('\u00a0', ' ').trim())
+    .filter(Boolean)
+    .join(', ')
+
+/** Tick a service, or take its tick off: search for it and press its row. */
 function choose(name: string) {
-  const search = host.querySelector<HTMLInputElement>('input[aria-label="Search the catalog"]')!
-  input(search, name)
-  const row = Array.from(host.querySelectorAll<HTMLElement>('[role="button"]')).find(
-    (element) => element.querySelector('[class*="name"]')?.textContent === name
-  )!
-  click(row)
+  input(searchField(), name)
+  click(rowOf(name).querySelector('label')!)
 }
 
-function mountCatalog() {
+/** Leave a field, as a press anywhere else does. */
+const leave = (field: HTMLElement) => {
+  field.blur()
+}
+
+const press = (field: HTMLElement, key: string) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+  field.dispatchEvent(event)
+  return event
+}
+
+function openCatalog() {
   host = document.createElement('div')
   document.body.appendChild(host)
   dispose = render(
     () => <SubscriptionCatalogModal isOpen={() => true} onClose={onClose} categories={() => []} />,
     host
   )
+}
 
+function mountCatalog() {
+  openCatalog()
   choose('Netflix')
 
   return {
-    price: host.querySelector<HTMLInputElement>('input[aria-label="Netflix price"]')!,
-    apply: host.querySelector<HTMLButtonElement>('button[aria-label="Apply Netflix price"]')!,
-    add: () =>
-      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-        /^Add \d+$/.test(button.textContent?.trim() ?? '')
-      )!,
-    total: () =>
-      Array.from(host.querySelectorAll<HTMLElement>('span')).find((element) =>
-        element.textContent?.includes('selected ·')
-      )!,
+    price: priceOf('Netflix')!,
+    add: () => host.querySelector<HTMLButtonElement>('[data-test-id="catalog-add"]')!,
   }
 }
 
@@ -64,7 +89,7 @@ function input(element: HTMLInputElement, value: string) {
 }
 
 function click(element: Element) {
-  element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
 }
 
 beforeEach(() => {
@@ -89,6 +114,102 @@ afterEach(() => {
   host?.remove()
 })
 
+// Every service was a card with its plans on it, and the plan that was chosen a tint of its own.
+describe('SubscriptionCatalogModal rows', () => {
+  it('has a service on one row: its name, what its price is for, and the price', () => {
+    openCatalog()
+
+    expect(rowOf('Netflix').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Netflix Standard €13.99'
+    )
+    expect(rowOf('Cloudflare').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Cloudflare Workers Paid €5.00'
+    )
+    expect(rowOf('Netflix').querySelector('button')).toBeNull()
+    expect(host.querySelectorAll('[data-test-id="catalog-plans"]')).toHaveLength(0)
+    expect(total()).toBe('Nothing selected')
+  })
+
+  it('shows the plans once it is ticked, on one track, and takes them away with the tick', () => {
+    mountCatalog()
+
+    expect(plansOf('Netflix')).toEqual(['With ads', '[Standard]', 'Premium'])
+    const track = rowOf('Netflix').querySelector('[data-test-id="catalog-plans"]')!
+    expect(track.getAttribute('role')).toBe('group')
+    expect(track.getAttribute('aria-label')).toBe('Netflix plan')
+    expect([...track.children].map((plan) => plan.getAttribute('aria-label'))).toEqual([
+      'With ads, €5.99',
+      'Standard, €13.99',
+      'Premium, €19.99',
+    ])
+    // The track says it now.
+    expect(rowOf('Netflix').querySelector('label')!.textContent?.trim()).toBe('Netflix')
+
+    choose('Netflix')
+    expect(plansOf('Netflix')).toBeNull()
+    expect(rowOf('Netflix').textContent).toContain('Standard')
+  })
+
+  it('shows no track for a service without plans', () => {
+    openCatalog()
+    choose('Adobe Creative Cloud')
+
+    expect(priceOf('Adobe Creative Cloud')!.value).toBe('59.99')
+    expect(plansOf('Adobe Creative Cloud')).toBeNull()
+  })
+
+  it("takes a plan's price, and lights the plan a typed price is the price of, or none", () => {
+    const { price } = mountCatalog()
+
+    click(rowOf('Netflix').querySelectorAll('[data-test-id="catalog-plans"] button')[2]!)
+    expect(price.value).toBe('19.99')
+    expect(plansOf('Netflix')).toEqual(['With ads', 'Standard', '[Premium]'])
+    expect(total()).toBe('€19.99 a month, 1 selected')
+
+    input(price, '5,99')
+    expect(plansOf('Netflix')).toEqual(['[With ads]', 'Standard', 'Premium'])
+    input(price, '17,49')
+    expect(plansOf('Netflix')).toEqual(['With ads', 'Standard', 'Premium'])
+  })
+
+  it('ticks with Enter as with Space, and does not add the batch', () => {
+    openCatalog()
+    tickOf('Hulu').focus()
+
+    // A browser submits a form on Enter in a checkbox unless the keydown is cancelled.
+    expect(press(tickOf('Hulu'), 'Enter').defaultPrevented).toBe(true)
+    expect(tickOf('Hulu').checked).toBe(true)
+    expect(document.activeElement).toBe(tickOf('Hulu'))
+    press(tickOf('Hulu'), 'Enter')
+    expect(tickOf('Hulu').checked).toBe(false)
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('has the price that was typed when a row is ticked again', () => {
+    const { price } = mountCatalog()
+    input(price, '17,49')
+    leave(price)
+
+    choose('Netflix')
+    expect(priceOf('Netflix')).toBeNull()
+    choose('Netflix')
+    expect(priceOf('Netflix')!.value).toBe('17.49')
+  })
+
+  it('keeps what is ticked while the search shows something else', () => {
+    mountCatalog()
+    choose('Spotify')
+
+    expect(rowOf('Netflix')).toBeNull()
+    expect(total()).toBe('€25.98 a month, 2 selected')
+
+    click(host.querySelector('button[aria-label="Clear search"]')!)
+    expect(searchField().value).toBe('')
+    expect(document.activeElement).toBe(searchField())
+    expect(tickOf('Netflix').checked).toBe(true)
+  })
+})
+
 describe('SubscriptionCatalogModal custom prices', () => {
   it('keeps comma-decimal input untouched and preserves the caret while typing', () => {
     const catalog = mountCatalog()
@@ -96,19 +217,17 @@ describe('SubscriptionCatalogModal custom prices', () => {
 
     expect(catalog.price.value).toBe('12,')
     expect(catalog.price.selectionStart).toBe(3)
-    expect(catalog.total().textContent).toContain('13.99')
   })
 
-  it('commits the draft with the checkmark and submits the committed amount', async () => {
+  // The total stood at the catalog's price until a tick beside the field was pressed.
+  it('counts a price as it is typed, writes it as money when the field is left, and sends it', async () => {
     const catalog = mountCatalog()
     input(catalog.price, '17,49')
+    expect(total()).toBe('€17.49 a month, 1 selected')
+    expect(catalog.price.value).toBe('17,49')
 
-    // Drafting does not silently change the committed total.
-    expect(catalog.total().textContent).toContain('13.99')
-    click(catalog.apply)
-
+    leave(catalog.price)
     expect(catalog.price.value).toBe('17.49')
-    expect(catalog.total().textContent).toContain('17.49')
 
     click(catalog.add())
     await vi.waitFor(() => {
@@ -119,11 +238,29 @@ describe('SubscriptionCatalogModal custom prices', () => {
     })
   })
 
-  it("says what is wrong with a malformed draft under the token, in the bill rules' words", () => {
+  it("puts the catalog's price back in a field left empty", () => {
+    const catalog = mountCatalog()
+    input(catalog.price, '')
+    expect(total()).toBe('€13.99 a month, 1 selected')
+
+    leave(catalog.price)
+    expect(catalog.price.value).toBe('13.99')
+  })
+
+  it('leaves a price that is wrong as it was typed, and says nothing until it is asked for', () => {
     const catalog = mountCatalog()
     input(catalog.price, '12,3,4')
-    catalog.apply.focus()
-    click(catalog.apply)
+    leave(catalog.price)
+
+    expect(catalog.price.value).toBe('12,3,4')
+    expect(catalog.price.getAttribute('aria-invalid')).toBeNull()
+    expect(total()).toBe('€0.00 a month, 1 selected')
+  })
+
+  it("says what is wrong with it under the row, in the bill rules' words, on Enter", () => {
+    const catalog = mountCatalog()
+    input(catalog.price, '12,3,4')
+    press(catalog.price, 'Enter')
 
     expect(catalog.price.value).toBe('12,3,4')
     expect(catalog.price.getAttribute('aria-invalid')).toBe('true')
@@ -146,7 +283,23 @@ describe('SubscriptionCatalogModal custom prices', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('takes a mark away with the token when it is unchosen, and leaves none in the notice', async () => {
+  // The search had left the row out: "Enter an amount more than zero.", of nothing on the screen.
+  it('brings back the row of a wrong price that the search left out', () => {
+    const catalog = mountCatalog()
+    input(catalog.price, '0')
+    choose('Spotify')
+    expect(rowOf('Netflix')).toBeNull()
+
+    click(catalog.add())
+
+    expect(searchField().value).toBe('')
+    expect(document.activeElement).toBe(priceOf('Netflix'))
+    expect(describedBy(priceOf('Netflix')!)).toBe(BILL_MESSAGES.amountPositive)
+    expect(notice()).toBe('')
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('takes a mark away with the tick, and leaves none in the notice', async () => {
     const catalog = mountCatalog()
     input(catalog.price, '0')
     click(catalog.add())
@@ -156,24 +309,16 @@ describe('SubscriptionCatalogModal custom prices', () => {
 
     choose('Netflix')
 
-    expect(host.querySelector('input[aria-label="Netflix price"]')).toBeNull()
+    expect(priceOf('Netflix')).toBeNull()
     expect(notice()).toBe('')
   })
 
   it('keeps Enter in the search and in a price from adding the batch', () => {
     const catalog = mountCatalog()
-    const enter = () =>
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
-    const search = host.querySelector<HTMLInputElement>('input[aria-label="Search the catalog"]')!
-
-    const inSearch = enter()
-    search.dispatchEvent(inSearch)
-    const inPrice = enter()
-    catalog.price.dispatchEvent(inPrice)
 
     // A browser submits a form on Enter in a text field unless the keydown is cancelled.
-    expect(inSearch.defaultPrevented).toBe(true)
-    expect(inPrice.defaultPrevented).toBe(true)
+    expect(press(searchField(), 'Enter').defaultPrevented).toBe(true)
+    expect(press(catalog.price, 'Enter').defaultPrevented).toBe(true)
   })
 
   it('takes the mark away once the price is fixed', async () => {
@@ -194,7 +339,7 @@ describe('SubscriptionCatalogModal custom prices', () => {
 // price when the price is the reason, in the notice, naming it, when it is not. The catalog said
 // "Some subscriptions could not be added", whatever the reason, named none, and closed.
 describe('SubscriptionCatalogModal refusals', () => {
-  it("marks a price the runtime refuses under its token, in the runtime's words", async () => {
+  it("marks a price the runtime refuses under its row, in the runtime's words", async () => {
     apiMocks.apiPost.mockRejectedValue(
       new ApiError(400, BILL_MESSAGES.amountCents, { amount: BILL_MESSAGES.amountCents })
     )
@@ -230,10 +375,35 @@ describe('SubscriptionCatalogModal refusals', () => {
     expect(apiMocks.showToast).toHaveBeenCalledWith('1 subscription added', 'success')
     expect(apiMocks.showToast).toHaveBeenCalledTimes(1)
     // Netflix was added and is no longer chosen; Spotify is, to try again.
-    expect(host.querySelector('input[aria-label="Netflix price"]')).toBeNull()
-    expect(host.querySelector('input[aria-label="Spotify price"]')).not.toBeNull()
+    expect(priceOf('Netflix')).toBeNull()
+    expect(priceOf('Spotify')).not.toBeNull()
+    expect(total()).toBe('€11.99 a month, 1 selected')
     expect(catalog.add().textContent?.trim()).toBe('Add 1')
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('takes no tick and no plan while it adds, and keeps focus where it was', async () => {
+    let answer = (_row: { id: number }) => {}
+    apiMocks.apiPost.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const catalog = mountCatalog()
+    tickOf('Netflix').focus()
+    click(catalog.add())
+    await vi.waitFor(() => {
+      expect(catalog.add().textContent).toBe('Adding…')
+    })
+
+    expect(tickOf('Netflix').getAttribute('aria-disabled')).toBe('true')
+    expect(tickOf('Netflix').disabled).toBe(false)
+    click(tickOf('Netflix'))
+    click(rowOf('Netflix').querySelectorAll('[data-test-id="catalog-plans"] button')[2]!)
+    expect(tickOf('Netflix').checked).toBe(true)
+    expect(catalog.price.value).toBe('13.99')
+    expect(document.activeElement).toBe(tickOf('Netflix'))
+
+    answer({ id: 1 })
+    await vi.waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('closes once everything chosen was added', async () => {
@@ -258,17 +428,9 @@ describe('SubscriptionCatalogModal currency', () => {
     localStorage.setItem('localCurrency', 'GBP')
     const catalog = mountCatalog()
 
-    // The price field's prefix, and the running total.
-    expect(catalog.price.previousElementSibling?.textContent).toBe('£')
-    expect(catalog.total().textContent).toBe('1 selected · £13.99/mo')
-  })
-
-  it('shows the code as the prefix where the currency has no shorter symbol', () => {
-    localStorage.setItem('localCurrency', 'CHF')
-    const catalog = mountCatalog()
-
-    expect(catalog.price.previousElementSibling?.textContent).toBe('CHF')
-    expect(catalog.total().textContent).toMatch(/^1 selected · CHF\s13\.99\/mo$/)
+    // The code after the price, as in the sheet that finds them in the charges, and the total.
+    expect(catalog.price.nextElementSibling?.textContent).toBe('GBP')
+    expect(total()).toBe('£13.99 a month, 1 selected')
   })
 
   it('reads the new base currency in what was picked before it changed', () => {
@@ -277,8 +439,8 @@ describe('SubscriptionCatalogModal currency', () => {
 
     showCurrency('CHF')
     expect(catalog.price.isConnected).toBe(true)
-    expect(catalog.price.previousElementSibling?.textContent).toBe('CHF')
-    expect(catalog.total().textContent).toMatch(/^1 selected · CHF\s13\.99\/mo$/)
+    expect(catalog.price.nextElementSibling?.textContent).toBe('CHF')
+    expect(total()).toBe('CHF 13.99 a month, 1 selected')
   })
 })
 
