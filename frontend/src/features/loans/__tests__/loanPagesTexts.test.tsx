@@ -104,6 +104,12 @@ const PAID: StoredLoan = {
   term_months: 6,
   start_date: '2025-01-15',
 }
+/** Paid off, by a server that names no day it ended on. */
+const SETTLED: StoredLoan = {
+  ...CAR,
+  ...{ id: 7, name: 'Settled loan', start_date: '' },
+  ...{ remaining_balance: 0, monthly_payment: 0, next_payment_date: null, payoff_date: null },
+}
 const UNDATED: StoredLoan = { ...CAR, id: 4, name: 'Undated loan', start_date: '' }
 const THEIRS: StoredLoan = { ...HOME, id: 5, name: 'Their loan', profile_id: 2 }
 const NOBODYS: StoredLoan = { ...CAR, id: 6, name: 'Lost loan', profile_id: 9 }
@@ -239,6 +245,7 @@ const OVERVIEW: readonly Scene[] = [
   page('one loan left to pay', '#loans', { loans: [HOME, PAID] }),
   page('every loan paid off', '#loans', { loans: [PAID] }),
   page('no loan with a date', '#loans', { loans: [UNDATED] }),
+  page('a loan paid off, on no known day', '#loans', { loans: [SETTLED] }),
   page("a card's menu", '#loans', { act: on('loans-item-menu') }),
   page('a loan to delete', '#loans', { act: menu('delete') }),
   page('a loan deleted', '#loans', { act: then(menu('delete'), confirmed) }),
@@ -286,6 +293,7 @@ const DETAIL: readonly Scene[] = [
     says: { 'GET /api/loans/1': 'breaks' },
   }),
   page('a loan', '#loans/1'),
+  page('a loan to delete, from its page', '#loans/1', { act: removeButton('loans-detail-delete') }),
   page('a loan paid off', '#loans/3', { loans: [PAID] }),
   page('a loan with no dates', '#loans/4', { loans: [UNDATED] }),
   page("someone else's loan", '#loans/5', { loans: [THEIRS] }),
@@ -318,6 +326,9 @@ const EXTRAS: readonly Scene[] = [
   page('extra payments and rate periods', '#loans/1/extras'),
   page('rate periods of a loan with no dates', '#loans/4/extras', {
     loans: [{ ...UNDATED, rate_periods: HOME.rate_periods, prepayments: HOME.prepayments }],
+  }),
+  page('a rate period today is in', '#loans/1/extras', {
+    loans: [{ ...HOME, rate_periods: [{ rate: 2.95, start_month: 13, end_month: 48 }] }],
   }),
   page("someone else's extra payments", '#loans/5/extras', { loans: [THEIRS] }),
   page('an extra payment being changed', '#loans/1/extras', { act: on('loans-extra-edit') }),
@@ -491,6 +502,23 @@ const FORM: readonly Scene[] = [
   form('a loan not added', null, then(filled, saved), { 'POST /api/loans': 'breaks' }),
   form('a loan refused', null, then(filled, saved), { 'POST /api/loans': REFUSED }),
   form('a loan changed', HOME, saved),
+  form('the bank section, to tell us more', HOME, () =>
+    click('[data-test-id="loans-modal"] p button')
+  ),
+  [
+    'a loan added for a payment, its answer lost',
+    {
+      'GET /api/dashboard/net-worth?parts=1': WORTH,
+      'POST /api/loans': 'unread',
+      'GET /api/loans': [],
+    },
+    async () => {
+      here()
+      await draw(() => <LoanForm loan={null} onClose={() => {}} onCreated={async () => {}} />)
+      await filled()
+      await saved()
+    },
+  ],
   [
     'a new loan, from a payment',
     { 'GET /api/dashboard/net-worth?parts=1': { accounts: [], loanLines: [] } },
@@ -576,6 +604,20 @@ const CARDS: readonly Scene[] = [
         rate: 6,
       }}
       interimPaid={{ kind: 'outside', payments: [] }}
+    />
+  )),
+  card('the interim interest, paid', () => () => (
+    <LoanSchedule
+      rows={schedule.rows}
+      loanName="Car loan"
+      neverPaysOffFrom={null}
+      formats={f}
+      paid={PAID_CELLS}
+      interim={{
+        ...{ amount: 25.5, days: 17, principal: 9000, rate: 6 },
+        ...{ from: '2026-04-14', to: '2026-05-01' },
+      }}
+      interimPaid={{ kind: 'paid', day: '2026-05-02', amounts: [25.5], payments: [] }}
     />
   )),
   card('a schedule with nothing in it', () => () => (
@@ -805,7 +847,8 @@ describe('in English', () => {
       ],
     ],
     ['a yearly bonus', ['Amount', 'Every']],
-    ['a one-off payment', ['When']],
+    ['a one-off payment', ['Amount', 'When']],
+    ['one extra installment a year', ['Every']],
     ['the installment rounded up', ['Pay each month']],
     [
       'done by a date',
@@ -1165,6 +1208,18 @@ describe('in English', () => {
     ['a loan being added', ['Adding…']],
     ['a loan not added', ["Couldn't save the loan. Try again."]],
     ['a loan refused', ['REFUSED-A']],
+    [
+      'the bank section, to tell us more',
+      [
+        "Tell us what your bank calls the loan, and what its plan shows that this form can't take or where its figures differ from these. We'll write back to your email.",
+      ],
+    ],
+    [
+      'a loan added for a payment, its answer lost',
+      [
+        'The loan "LOAN-C" was saved, but Token Circles didn\'t send it back, so this screen can\'t show it yet. Reload to see it.',
+      ],
+    ],
     ['a new loan, from a payment', ['The earliest payment found is 5 Oct 2026.']],
   ])('says so in a form: %s', async (name, sentences) => {
     const shown = await says(name)
@@ -1369,12 +1424,84 @@ describe('in English', () => {
       'What the extra payment with payment 40 did',
       'What the rate change with payment 61 did',
     ])
-    expect(byId('loans-schedule-bank').textContent).toContain('Rounded as the bank does')
+  })
+
+  it.each([
+    ['the loans', 'loans-header', ['Loans']],
+    ['the chart, not read yet', 'loans-item-chart', ['Home loan: payments over time', 'Close']],
+    [
+      'the chart, not read',
+      'loans-chart-error',
+      ["This loan's payments did not load. Try again in a moment.", 'Try again'],
+    ],
+    [
+      "a loan's payments, not read",
+      'loans-detail-error',
+      ["This loan's payments did not load. Try again in a moment.", 'Try again'],
+    ],
+    ['a loan', 'loans-detail-edit', ['Edit']],
+    ['a loan', 'loans-detail-delete', ['Delete']],
+    ['a policy and a fee being changed', 'loans-policy-form', ['Save changes', 'Cancel']],
+    ['a policy and a fee being changed', 'loans-fee-form', ['Save changes', 'Cancel']],
+    ['a rate period today is in', 'loans-rate-period', ['Now']],
+    [
+      'Month by month, on the bank plan',
+      'loans-schedule-bank',
+      ['Rounded as the bank does', "How the bank's rounding is followed"],
+    ],
+    [
+      'the interim interest, paid',
+      'loans-schedule-table',
+      ['Interim interest, paid on 2 May 2026'],
+    ],
+    ['a loan paid off, on no known day', 'loans-item', ['Paid off']],
+  ])('in its own part: %s, %s', async (name, part, sentences) => {
+    await play(SCENES, name)
+    const own = byId(part).cloneNode(true) as HTMLElement
+    const said = document.createElement('div')
+    said.append(own)
+    expect(words(said)).toEqual(expect.arrayContaining(sentences))
+  })
+
+  it.each([
+    ['a loan with its costs', 'loans-policy-change'],
+    ['a loan with its costs', 'loans-fee-change'],
+    ['extra payments and rate periods', 'loans-extra-edit'],
+  ])('says "Change" over the pencil: %s, %s', async (name, button) => {
+    await play(SCENES, name)
+    expect(byId(button).title).toBe('Change')
+  })
+
+  it('links back to every loan from the page of one', async () => {
+    expect((await says('a loan'))[0]).toBe('All loans')
+  })
+
+  it('names what has no words of its own', async () => {
+    await play(SCENES, 'the loans')
+    expect(byId('loans-summary').getAttribute('aria-label')).toBe('All loans')
+  })
+
+  it('names the chart, and says so until it is read', async () => {
+    const shown = await says('the chart, not read yet')
+    expect(shown.filter((line) => line === 'Home loan: payments over time')).toHaveLength(2)
+    expect(byId('loans-chart-close').title).toBe('Close')
+  })
+
+  it('names the form that changes an extra payment', async () => {
+    await play(SCENES, 'an extra payment being changed')
+    expect(byId('loans-extra-edit-form').getAttribute('aria-label')).toBe(
+      'Change the extra payment with payment 10'
+    )
   })
 
   it.each([
     [
       'a loan to delete',
+      'Delete Home loan? Its extra payments and rate periods go with it. This cannot be undone.',
+      'Delete',
+    ],
+    [
+      'a loan to delete, from its page',
       'Delete Home loan? Its extra payments and rate periods go with it. This cannot be undone.',
       'Delete',
     ],
@@ -1436,7 +1563,7 @@ describe('in English', () => {
 })
 
 noPlainWordIsLeft(SCENES, [
-  ...[HOME, CAR, PAID, UNDATED, THEIRS, NOBODYS].map(({ name }) => name),
+  ...[HOME, CAR, PAID, UNDATED, THEIRS, NOBODYS, SETTLED].map(({ name }) => name),
   ...['HOUSE-A', 'LOAN-B', 'LOAN-C', 'LOAN-D', 'OWNER-B', 'NOTE-A', 'NOTE-B', 'REFUSED-A'],
   ...['POLICY-A', 'POLICY-B', 'POLICY-C'],
   // The two sides of Compare, and the thousands on a chart's axis: "5K".
