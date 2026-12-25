@@ -17,9 +17,11 @@
  * Refresh example data when there is newer data.
  */
 import { createResource, createSignal, onCleanup, Show } from 'solid-js'
+import { formatList } from '../../../shared/i18n/format'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { isExampleProfileName } from '../core/demoMode'
+import { EXAMPLE_DATA } from './exampleData.messages'
 import styles from './ExampleDataBanner.module.css'
 import type { Component } from 'solid-js'
 
@@ -37,12 +39,6 @@ export interface ExampleDataBannerProps {
   readonly compact?: boolean
 }
 
-/** "a", "a and b", "a, b and c". */
-function listed(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-}
-
 /**
  * Replaces the example profiles with today's seed, after asking when the person changed them, and
  * reloads onto the fresh data. Resolves false when they keep what they have.
@@ -51,11 +47,8 @@ export async function refreshExampleData(): Promise<boolean> {
   const edits = await (await localDb()).exampleEdits()
   if (edits.length > 0) {
     const go = await showConfirm(
-      [
-        `The three example profiles start over with fresh data, dated to today. Your changes to them go too: ${listed(edits)}.`,
-        'Your own profiles stay as they are.',
-      ],
-      { title: 'Refresh the example data?', confirmText: 'Refresh', danger: true }
+      [EXAMPLE_DATA.startOver({ edits: formatList(edits) }), EXAMPLE_DATA.ownStay],
+      { title: EXAMPLE_DATA.question, confirmText: EXAMPLE_DATA.confirm, danger: true }
     )
     if (!go) return false
   }
@@ -126,7 +119,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
       disabled={busy()}
       onClick={() => void refresh()}
     >
-      {busy() ? 'Refreshing…' : 'Refresh example data'}
+      {busy() ? EXAMPLE_DATA.refreshing : EXAMPLE_DATA.refresh}
     </button>
   )
 
@@ -144,11 +137,9 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
             <div class={styles.copy}>
               <span class={styles.dot} aria-hidden="true" />
               <p class={styles.text}>
-                <strong class={styles.lead}>Showing example data.</strong>{' '}
+                <strong class={styles.lead}>{EXAMPLE_DATA.showing}</strong>{' '}
                 <span class={styles.detail}>
-                  {stale()
-                    ? 'Newer example data is ready.'
-                    : 'Create a free account to get started.'}
+                  {stale() ? EXAMPLE_DATA.newer : EXAMPLE_DATA.getStarted}
                 </span>
               </p>
             </div>
@@ -162,7 +153,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
                   props.onCreateAccount()
                 }}
               >
-                Create account
+                {EXAMPLE_DATA.createAccount}
               </button>
             </div>
           </div>
@@ -182,7 +173,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
             class={styles.stripToggle}
             aria-expanded={open()}
             aria-controls="example-data-panel"
-            aria-label={stale() ? 'Example data, newer data ready' : 'Example data'}
+            aria-label={stale() ? EXAMPLE_DATA.buttonNewer : EXAMPLE_DATA.button}
             data-test-id="example-data-toggle"
             data-stale={stale() ? '' : undefined}
             onClick={() => {
@@ -191,17 +182,14 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
           >
             <span class={styles.stripPill}>
               <span class={styles.dot} aria-hidden="true" />
-              <span class={styles.stripText}>Example data</span>
+              <span class={styles.stripText}>{EXAMPLE_DATA.button}</span>
             </span>
           </button>
           <Show when={open()}>
             <div id="example-data-panel" class={styles.panel} data-test-id="example-data-panel">
-              <p class={styles.panelText}>
-                This is example data, made up so you can try every page. Create an account to start
-                on your own.
-              </p>
+              <p class={styles.panelText}>{EXAMPLE_DATA.about}</p>
               <Show when={stale()}>
-                <p class={styles.panelText}>Newer example data is ready.</p>
+                <p class={styles.panelText}>{EXAMPLE_DATA.newer}</p>
                 {refreshButton(styles.panelSecondary)}
               </Show>
               <button
@@ -213,7 +201,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
                   props.onCreateAccount()
                 }}
               >
-                Create account
+                {EXAMPLE_DATA.createAccount}
               </button>
             </div>
           </Show>

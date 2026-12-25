@@ -30,7 +30,9 @@ import {
   startTour,
 } from '../../core/spotlightStore'
 import { railMode } from '../OrbitRail/railState'
+import { PROFILE_MENU } from '../profileMenu.messages'
 import styles from './GlobalHeaderActions.module.css'
+import { UTILITY } from './globalUtility.messages'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
 
 export type HeaderUtilityPanelKind = 'search' | 'activity'
@@ -122,8 +124,8 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
           <button
             type="button"
             class={isStrip ? `${btnClass} ${styles.stripTourBtn}` : btnClass}
-            aria-label="Tour this page"
-            title={`Tour this page: ${pageTourFor(tourPage())?.label ?? ''}`}
+            aria-label={UTILITY.tour}
+            title={UTILITY.tourNamed({ name: pageTourFor(tourPage())?.label ?? '' })}
             data-read-only-ok=""
             data-test-id="page-tour-btn"
             onClick={() => {
@@ -161,10 +163,10 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
           type="button"
           class={btnClass}
           classList={{ [activeClass]: activePanel() === 'search' }}
-          aria-label="Search"
+          aria-label={UTILITY.panel('search')}
           aria-expanded={activePanel() === 'search'}
           aria-haspopup="dialog"
-          title="Search (/)"
+          title={UTILITY.searchKey({ key: '/' })}
           data-header-panel-trigger=""
           data-global-utility="search"
           data-read-only-ok=""
@@ -192,10 +194,10 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
           type="button"
           class={btnClass}
           classList={{ [activeClass]: activePanel() === 'activity' }}
-          aria-label={unread() > 0 ? `Activity (${unread()} unread)` : 'Activity'}
+          aria-label={unread() > 0 ? UTILITY.unread(unread()) : UTILITY.panel('activity')}
           aria-expanded={activePanel() === 'activity'}
           aria-haspopup="dialog"
-          title="Activity"
+          title={UTILITY.panel('activity')}
           data-header-panel-trigger=""
           data-global-utility="activity"
           data-read-only-ok=""
@@ -230,10 +232,14 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
             type="button"
             class={`${styles.stripBtn} ${styles.stripProfileBtn}`}
             classList={{ [styles.stripProfileBtnActive]: activePanel() === 'profile' }}
-            aria-label={activeProfileName() ? `Profile: ${activeProfileName()}` : 'Profiles'}
+            aria-label={
+              activeProfileName()
+                ? PROFILE_MENU.open({ name: activeProfileName() })
+                : PROFILE_MENU.title
+            }
             aria-expanded={activePanel() === 'profile'}
             aria-haspopup="dialog"
-            title={activeProfileName() || 'Profiles'}
+            title={activeProfileName() || PROFILE_MENU.title}
             data-header-panel-trigger=""
             data-global-utility="profile"
             data-read-only-ok=""

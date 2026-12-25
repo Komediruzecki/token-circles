@@ -24,13 +24,12 @@ import { isReadOnly, PROFILE_SELECT_EVENT } from '../core/profileAccess'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { WAITING } from './waitingEntries.messages'
 import styles from './WaitingEntriesDialog.module.css'
 import { entryStatus } from './waitingEntryStatus'
 import type { WaitingEntry } from '../core/entryQueue'
-
-export const DROP_TITLE = 'Drop this entry?'
-export const DROP_MESSAGE = 'It never reached your account, so dropping it deletes it for good.'
 
 // What the line under an entry says: its own module, as the Transactions list's waiting rows say
 // it too (features/transactionsRedesign/QueuedRows.tsx) and this dialog stays a chunk of its own.
@@ -38,7 +37,7 @@ export { entryStatus } from './waitingEntryStatus'
 
 /** The profile an entry was made in, by name. */
 export function entryProfileName(entry: WaitingEntry): string {
-  return getProfiles().find((p) => p.id === entry.profileId)?.name ?? 'A profile you no longer have'
+  return getProfiles().find((p) => p.id === entry.profileId)?.name ?? WAITING.profileGone
 }
 
 /**
@@ -56,18 +55,18 @@ async function fix(entry: WaitingEntry): Promise<void> {
     }
   } else {
     if (here === null || isReadOnly(here)) {
-      toast('Open a profile you can add entries to, then fix this one there.', 'warning')
+      toast(WAITING.openAnother, 'warning')
       return
     }
     const sure = await showConfirm(
       [
-        `${made?.name ?? 'The profile it was made in'} can't take this entry any more.`,
-        `Save it in ${here.name} instead? You pick its category and account there.`,
+        made ? WAITING.cannotTake({ profile: made.name }) : WAITING.cannotTakeUnknown,
+        WAITING.saveHere({ here: here.name }),
       ],
       {
-        title: 'Save it in another profile?',
-        confirmText: `Fix it in ${here.name}`,
-        cancelText: 'Keep it waiting',
+        title: WAITING.saveElsewhere,
+        confirmText: WAITING.fixIn({ here: here.name }),
+        cancelText: WAITING.keepWaiting,
       }
     )
     if (!sure) return
@@ -93,10 +92,10 @@ async function fix(entry: WaitingEntry): Promise<void> {
 }
 
 async function drop(entry: WaitingEntry): Promise<void> {
-  const sure = await showConfirm(DROP_MESSAGE, {
-    title: DROP_TITLE,
-    confirmText: 'Drop entry',
-    cancelText: 'Keep it',
+  const sure = await showConfirm(WAITING.dropQuestion, {
+    title: WAITING.dropTitle,
+    confirmText: WAITING.dropIt,
+    cancelText: WAITING.keepIt,
     danger: true,
   })
   if (sure) dropWaitingEntry(entry.key)
@@ -121,12 +120,12 @@ export default function WaitingEntriesDialog() {
         }}
       >
         <div class={styles.header}>
-          <h2 id="waiting-entries-title">Entries waiting</h2>
+          <h2 id="waiting-entries-title">{WAITING.title}</h2>
           <button
             type="button"
             class={styles.closeBtn}
             onClick={closeWaitingEntries}
-            aria-label="Close"
+            aria-label={WORDS.close}
           >
             <svg
               width="20"
@@ -144,15 +143,9 @@ export default function WaitingEntriesDialog() {
         <div class={styles.body}>
           <Show
             when={waitingEntries().length > 0}
-            fallback={
-              <p class={styles.lead}>Nothing is waiting. Every entry is in your account.</p>
-            }
+            fallback={<p class={styles.lead}>{WAITING.none}</p>}
           >
-            <p class={styles.lead}>
-              {refusedCount() > 0
-                ? "Fix or drop the ones Token Circles didn't take. The rest go to your account once it answers, oldest first."
-                : 'They go to your account once Token Circles answers, oldest first.'}
-            </p>
+            <p class={styles.lead}>{refusedCount() > 0 ? WAITING.leadRefused : WAITING.lead}</p>
             <ul class={styles.list}>
               <For each={waitingEntries()}>
                 {(entry) => (
@@ -181,7 +174,7 @@ export default function WaitingEntriesDialog() {
                             void fix(entry)
                           }}
                         >
-                          Fix
+                          {WAITING.fix}
                         </button>
                       </Show>
                       <button
@@ -192,7 +185,7 @@ export default function WaitingEntriesDialog() {
                           void drop(entry)
                         }}
                       >
-                        Drop
+                        {WAITING.drop}
                       </button>
                     </div>
                   </li>

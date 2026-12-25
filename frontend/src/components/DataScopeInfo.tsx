@@ -8,6 +8,7 @@
  */
 import { createMemo, Show } from 'solid-js'
 import { formatCurrency, getLocalCurrency } from '../core/api'
+import { SCOPE } from './dataScope.messages'
 import styles from './DataScopeInfo.module.css'
 import InfoTip from './InfoTip'
 import type { DataScopeSummary, ExcludedCategorySummary } from '../../../shared/dataScope'
@@ -85,13 +86,17 @@ export default function DataScopeInfo(props: DataScopeInfoProps) {
 
   const ariaLabel = createMemo(() => {
     const parts = [props.text]
-    if (hasMultiProfiles()) parts.push(`Profiles: ${props.profiles!.join(', ')}.`)
-    if (hasTagFilter()) parts.push(`Tag: ${props.tagName}.`)
+    if (hasMultiProfiles()) parts.push(SCOPE.profilesAre({ names: props.profiles!.join(', ') }))
+    if (hasTagFilter()) parts.push(SCOPE.tagIs({ name: props.tagName! }))
     if (props.metricKind === 'balance' && hasExcludedCategories()) {
-      parts.push('Account balances always include all categories.')
+      parts.push(SCOPE.balancesShort)
     } else if (hasExcludedCategories()) {
-      const prefix = includeExcluded() ? 'Showing excluded categories' : 'Excluded'
-      parts.push(`${prefix}: ${excludedBreakdown().join(', ')}.`)
+      const categories = excludedBreakdown().join(', ')
+      parts.push(
+        includeExcluded()
+          ? SCOPE.showingExcluded({ categories })
+          : SCOPE.excludedAre({ categories })
+      )
     }
     return parts.join(' ')
   })
@@ -121,28 +126,29 @@ export default function DataScopeInfo(props: DataScopeInfoProps) {
           <div class={styles.scopeBody} data-test-id="data-scope-details">
             <Show when={hasMultiProfiles()}>
               <div class={styles.scopeRow}>
-                <span class={styles.scopeKey}>Profiles:</span>{' '}
+                <span class={styles.scopeKey}>{SCOPE.profiles}</span>{' '}
                 <span>{props.profiles!.join(', ')}</span>
               </div>
             </Show>
             <Show when={hasTagFilter()}>
               <div class={styles.scopeRow}>
-                <span class={styles.scopeKey}>Tag:</span> <span>{props.tagName}</span>
+                <span class={styles.scopeKey}>{SCOPE.tag}</span> <span>{props.tagName}</span>
               </div>
             </Show>
             <Show when={props.metricKind === 'balance' && hasExcludedCategories()}>
-              <div class={styles.scopeNote}>
-                Account balances always include all transactions, including excluded categories.
-              </div>
+              <div class={styles.scopeNote}>{SCOPE.balances}</div>
             </Show>
             <Show when={props.metricKind !== 'balance' && hasExcludedCategories()}>
               <div class={styles.scopeRow} data-test-id="data-scope-excluded-list">
                 <span class={styles.scopeKey}>
-                  {includeExcluded() ? 'Including excluded:' : 'Excluded:'}
+                  {includeExcluded() ? SCOPE.including : SCOPE.excluded}
                 </span>{' '}
                 <span>{excludedBreakdown().join(', ')}</span>
                 <Show when={excludedPeriodSum() > 0 && excludedList().length > 1}>
-                  <span class={styles.scopeTotal}> ({money(excludedPeriodSum())} total)</span>
+                  <span class={styles.scopeTotal}>
+                    {' '}
+                    {SCOPE.total({ amount: money(excludedPeriodSum()) })}
+                  </span>
                 </Show>
               </div>
             </Show>
@@ -156,7 +162,7 @@ export default function DataScopeInfo(props: DataScopeInfoProps) {
                   props.onToggleIncludeExcluded?.()
                 }}
               >
-                {includeExcluded() ? 'Hide excluded in this view' : 'Include excluded in this view'}
+                {includeExcluded() ? SCOPE.hide : SCOPE.include}
               </button>
             </Show>
           </div>

@@ -43,16 +43,6 @@ describe('an account type choice', () => {
   })
 
   it.each([
-    [
-      'the new-account row',
-      () => readFileSync(ACCOUNT_SELECT, 'utf8'),
-      'data-test-id="account-select-type"',
-    ],
-  ])('in %s offers every type the app has', (_, source, marker) => {
-    expect(selectOptions(source(), marker)).toEqual([...MONEY_ACCOUNT_TYPES])
-  })
-
-  it.each([
     ['the import mapping step', () => readFileSync(MAPPING, 'utf8'), 'accountTypeSelect'],
     [
       "setup's question about a YNAB account below zero",
@@ -69,10 +59,13 @@ describe('an account type choice', () => {
     )
   })
 
-  it('in the setup wizard offers every type the app has', () => {
-    const source = readFileSync(WIZARD, 'utf8')
-    const start = source.indexOf('onboarding-account-type')
-    expect(start).toBeGreaterThan(-1)
+  it.each([
+    ['the new-account row', ACCOUNT_SELECT, 'account-select-type'],
+    ['the setup wizard', WIZARD, 'onboarding-account-type'],
+  ])('in %s offers every type the app has', (_, file, marker) => {
+    const source = readFileSync(file, 'utf8')
+    const start = source.indexOf(marker)
+    expect(start, marker).toBeGreaterThan(-1)
     expect(source.slice(start, source.indexOf('</select>', start))).toContain(
       '<For each={MONEY_ACCOUNT_TYPES}>'
     )

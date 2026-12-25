@@ -7,7 +7,8 @@
  * ALLOWED with the file and the exact text, not by loosening a pattern.
  *
  * It covers the pages redesigned so far and widens as more are: add a page's files to SCOPE when
- * its copy has been through the pass.
+ * its copy has been through the pass. And it covers every messages file, wherever that is: a page's
+ * words stay under this check when they move out of its folder.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from SCOPE,
    not supplied by anything outside this file. */
@@ -82,7 +83,10 @@ function sourceFiles(path: string, found: string[] = []): string[] {
   return found
 }
 
-const files = SCOPE.flatMap((path) => sourceFiles(path))
+const messages = ['.', '../../shared']
+  .flatMap((path) => sourceFiles(path))
+  .filter((file) => file.endsWith('.messages.ts'))
+const files = [...new Set([...SCOPE.flatMap((path) => sourceFiles(path)), ...messages])]
 const copy = files.flatMap((full) =>
   shownText(full, readFileSync(full, 'utf8')).map((text) => ({ file: relative(SRC, full), text }))
 )
@@ -96,6 +100,9 @@ describe('product voice on redesigned pages', () => {
     expect(texts).toContain('What if')
     // A template literal's text, from the sentences loanCopy.ts builds.
     expect(texts.some((t) => t.includes('would never be repaid'))).toBe(true)
+    // A messages file beside its page's folder, and one in shared/.
+    expect(texts).toContain('Manage Account')
+    expect(texts).toContain('Deleted rows your imports skip')
   })
 
   it('catches each banned word, its inflections and an em dash', () => {

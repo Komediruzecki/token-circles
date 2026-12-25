@@ -7,10 +7,15 @@
  * survives balance recomputes).
  */
 import { createSignal, For, Show } from 'solid-js'
+import { MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
+import { ACCOUNT_TYPE_NAMES } from '../core/accountTypes.messages'
 import { createdRow } from '../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
 import { apiGet, apiPost, getLocalCurrency, toast } from '../core/api'
+import { plainMessage } from '../core/apiError'
 import { readAmount } from '../core/typedNumber'
+import { WORDS } from '../core/words.messages'
+import { ACCOUNT_SELECT } from './accountSelect.messages'
 import styles from './AccountSelect.module.css'
 import type { AccountType } from '../types/models'
 
@@ -49,7 +54,7 @@ export function AccountSelect(props: AccountSelectProps) {
   const [type, setType] = createSignal<AccountType>('giro')
   const [currency, setCurrency] = createSignal(getLocalCurrency())
   const [balance, setBalance] = createSignal('')
-  const [formError, setFormError] = createSignal<string | null>(null)
+  const [formError, setFormError] = createSignal<(() => string) | null>(null)
 
   const openCreate = () => {
     setName(props.suggestedName?.() ?? '')
@@ -68,11 +73,11 @@ export function AccountSelect(props: AccountSelectProps) {
   const submit = async () => {
     const trimmed = name().trim()
     if (!trimmed) {
-      setFormError('Account name is required')
+      setFormError(() => () => ACCOUNT_SELECT.nameNeeded)
       return
     }
     if (props.accounts().some((a) => a.name.toLowerCase() === trimmed.toLowerCase())) {
-      setFormError('An account with this name already exists. Pick it from the list.')
+      setFormError(() => () => ACCOUNT_SELECT.nameTaken)
       return
     }
     setSubmitting(true)
@@ -94,13 +99,13 @@ export function AccountSelect(props: AccountSelectProps) {
       )
       if (created === null) toast(SAVED_NOT_SHOWN.account({ name: trimmed }), 'warning')
       else {
-        toast(`Account "${trimmed}" created`, 'success')
+        toast(ACCOUNT_SELECT.created({ name: trimmed }), 'success')
         await props.onCreated?.({ id: created.id, name: trimmed })
       }
       props.onChange(trimmed)
       setCreating(false)
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to create the account')
+      setFormError(() => () => plainMessage(err, ACCOUNT_SELECT.notCreated))
     } finally {
       setSubmitting(false)
     }
@@ -123,7 +128,7 @@ export function AccountSelect(props: AccountSelectProps) {
           props.onChange(v)
         }}
       >
-        <option value="">Choose account…</option>
+        <option value="">{ACCOUNT_SELECT.choose}</option>
         <For each={props.accounts()}>
           {(a) => (
             <option value={a.name} selected={!creating() && a.name === props.value()}>
@@ -131,12 +136,12 @@ export function AccountSelect(props: AccountSelectProps) {
             </option>
           )}
         </For>
-        <option value={CREATE_SENTINEL}>New account…</option>
+        <option value={CREATE_SENTINEL}>{ACCOUNT_SELECT.another}</option>
       </select>
 
       <Show when={props.invalid?.()}>
         <p class={styles.error} data-test-id="account-select-invalid">
-          {props.invalidMessage?.() ?? 'Choose an account'}
+          {props.invalidMessage?.() ?? ACCOUNT_SELECT.chooseOne}
         </p>
       </Show>
 
@@ -145,7 +150,7 @@ export function AccountSelect(props: AccountSelectProps) {
           <div class={styles.createGrid}>
             <input
               class={styles.field}
-              placeholder="Account name"
+              placeholder={ACCOUNT_SELECT.name}
               value={name()}
               data-test-id="account-select-name"
               onInput={(e) => setName(e.currentTarget.value)}
@@ -159,11 +164,13 @@ export function AccountSelect(props: AccountSelectProps) {
               data-test-id="account-select-type"
               onChange={(e) => setType(e.currentTarget.value as AccountType)}
             >
-              <option value="giro">Giro / Checking</option>
-              <option value="savings">Savings</option>
-              <option value="ib">Investment</option>
-              <option value="cash">Cash</option>
-              <option value="credit">Credit Card</option>
+              <For each={MONEY_ACCOUNT_TYPES}>
+                {(kind) => (
+                  <option value={kind} selected={kind === type()}>
+                    {ACCOUNT_TYPE_NAMES.short(kind)}
+                  </option>
+                )}
+              </For>
             </select>
             <select
               class={styles.field}
@@ -179,14 +186,14 @@ export function AccountSelect(props: AccountSelectProps) {
               class={styles.field}
               type="text"
               inputmode="decimal"
-              placeholder="Opening balance (optional)"
+              placeholder={ACCOUNT_SELECT.opening}
               value={balance()}
               data-test-id="account-select-balance"
               onInput={(e) => setBalance(e.currentTarget.value)}
             />
           </div>
           <Show when={formError()}>
-            <p class={styles.error}>{formError()}</p>
+            <p class={styles.error}>{formError()!()}</p>
           </Show>
           <div class={styles.createActions}>
             <button
@@ -195,10 +202,10 @@ export function AccountSelect(props: AccountSelectProps) {
               data-test-id="account-select-submit"
               onClick={() => void submit()}
             >
-              {submitting() ? 'Creating…' : 'Create account'}
+              {submitting() ? ACCOUNT_SELECT.creating : ACCOUNT_SELECT.create}
             </button>
             <button class={styles.cancelBtn} disabled={submitting()} onClick={closeCreate}>
-              Cancel
+              {WORDS.cancel}
             </button>
           </div>
         </div>

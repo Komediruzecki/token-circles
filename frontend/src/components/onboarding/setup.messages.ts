@@ -59,13 +59,6 @@ const EN = {
   accountName: 'Account name',
   accountNameExample: 'e.g. Main checking',
   type: 'Type',
-  accountType: select({
-    giro: 'Giro / Checking',
-    savings: 'Savings',
-    ib: 'Investment',
-    cash: 'Cash',
-    credit: 'Credit Card',
-  }),
   balance: 'Balance today',
   balanceHint: 'What your bank shows now. Entries you import here are worked back from it.',
   accountCurrency: 'Account currency',

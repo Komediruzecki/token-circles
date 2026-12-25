@@ -7,6 +7,7 @@
 import { For, onCleanup, Show, untrack } from 'solid-js'
 import { isExampleProfileName } from '../../core/demoMode'
 import { isTotalsOnly, isViewOnly } from '../../core/profileAccess'
+import { PROFILE_MENU } from '../profileMenu.messages'
 import styles from './ProfilePanel.module.css'
 import type { Profile } from '../../types/models'
 
@@ -38,7 +39,7 @@ export interface ProfilePanelProps {
 }
 
 function displayNameOf(profile: GlobalProfileItem): string {
-  return profile.name.trim() || 'Unnamed profile'
+  return profile.name.trim() || PROFILE_MENU.unnamed
 }
 
 function selectionKey(ids: readonly number[]): string {
@@ -63,8 +64,8 @@ export default function ProfilePanel(props: ProfilePanelProps) {
 
   const countLabel = () => {
     const total = props.household.profiles().length
-    if (total === 0) return 'No profiles'
-    return `${props.household.selectedIds().length} of ${total} selected`
+    if (total === 0) return PROFILE_MENU.none
+    return PROFILE_MENU.selected(props.household.selectedIds().length, { total })
   }
 
   const activeProfile = () => {
@@ -74,7 +75,9 @@ export default function ProfilePanel(props: ProfilePanelProps) {
   }
 
   const localStatus = () =>
-    isExampleProfileName(activeProfile()?.name) ? 'Example data' : 'This browser only'
+    isExampleProfileName(activeProfile()?.name)
+      ? PROFILE_MENU.exampleData
+      : PROFILE_MENU.thisBrowser
 
   const handleSignIn = () => {
     skipCommitOnClose = true
@@ -123,7 +126,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   stroke-linejoin="round"
                 />
               </svg>
-              {props.household.signedIn() ? 'Manage Account' : 'Sign In'}
+              {props.household.signedIn() ? PROFILE_MENU.manageAccount : PROFILE_MENU.signIn}
             </button>
           </div>
         }
@@ -143,7 +146,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   >
                     <input
                       type="checkbox"
-                      aria-label={`Include ${name()}`}
+                      aria-label={PROFILE_MENU.include({ name: name() })}
                       checked={isSelected()}
                       disabled={isSoleSelected()}
                       onChange={(e) => {
@@ -156,7 +159,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   <button
                     type="button"
                     class={styles.pickBtn}
-                    title="Set as primary profile"
+                    title={PROFILE_MENU.setPrimary}
                     onClick={() => {
                       skipCommitOnClose = true
                       props.household.onSelectProfile(profile.id)
@@ -165,24 +168,24 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   >
                     <span class={styles.name}>{name()}</span>
                     <Show when={props.household.currentId() === profile.id}>
-                      <span class={styles.primaryTag}>primary</span>
+                      <span class={styles.primaryTag}>{PROFILE_MENU.primary}</span>
                     </Show>
                     <Show when={isTotalsOnly(profile)}>
                       <span
                         class={styles.primaryTag}
                         data-test-id="profile-totals-only-tag"
-                        title="Its owner shares totals and charts only"
+                        title={PROFILE_MENU.totalsOnlyTip}
                       >
-                        totals only
+                        {PROFILE_MENU.totalsOnly}
                       </span>
                     </Show>
                     <Show when={isViewOnly(profile)}>
                       <span
                         class={styles.primaryTag}
                         data-test-id="profile-view-only-tag"
-                        title="Its owner shares every record to see, none to change"
+                        title={PROFILE_MENU.viewOnlyTip}
                       >
-                        view only
+                        {PROFILE_MENU.viewOnly}
                       </span>
                     </Show>
                   </button>
@@ -219,7 +222,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                 stroke-linecap="round"
               />
             </svg>
-            Create Profile
+            {PROFILE_MENU.create}
           </button>
 
           <Show
@@ -252,7 +255,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                       stroke-linejoin="round"
                     />
                   </svg>
-                  Sign In
+                  {PROFILE_MENU.signIn}
                 </button>
               </>
             }
@@ -283,7 +286,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                 />
                 <circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
               </svg>
-              Manage Account
+              {PROFILE_MENU.manageAccount}
             </button>
             <button
               type="button"
@@ -311,7 +314,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   stroke-linejoin="round"
                 />
               </svg>
-              Logout
+              {PROFILE_MENU.logOut}
             </button>
           </Show>
         </div>

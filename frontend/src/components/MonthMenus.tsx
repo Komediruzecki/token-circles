@@ -10,6 +10,7 @@
  */
 import { createMemo, For } from 'solid-js'
 import { monthNames } from '../../../shared/dateFormat'
+import { MONTH_MENUS } from './monthMenus.messages'
 import styles from './MonthMenus.module.css'
 import type { FieldControl } from './form'
 
@@ -60,7 +61,7 @@ export default function MonthMenus(props: MonthMenusProps) {
     <div {...props.control} class={styles.menus} data-test-id={props.testId}>
       <select
         class={props.class}
-        aria-label="Month"
+        aria-label={MONTH_MENUS.month}
         autocomplete="bday-month"
         data-test-id={`${props.testId}-month`}
         onChange={(e) => {
@@ -68,7 +69,7 @@ export default function MonthMenus(props: MonthMenusProps) {
         }}
       >
         <option value="" selected={picked().month === ''}>
-          Month
+          {MONTH_MENUS.month}
         </option>
         <For each={months()}>
           {(month) => (
@@ -84,7 +85,7 @@ export default function MonthMenus(props: MonthMenusProps) {
       </select>
       <select
         class={props.class}
-        aria-label="Year"
+        aria-label={MONTH_MENUS.year}
         autocomplete="bday-year"
         data-test-id={`${props.testId}-year`}
         onChange={(e) => {
@@ -92,7 +93,7 @@ export default function MonthMenus(props: MonthMenusProps) {
         }}
       >
         <option value="" selected={picked().year === ''}>
-          Year
+          {MONTH_MENUS.year}
         </option>
         <For each={years()}>
           {(year) => (

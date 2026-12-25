@@ -300,6 +300,9 @@ none` as a declaration without a value, so in the build every date row kept its 
   already, with the same date and amount".
 - **A step of Getting started reads its texts when they are asked for** (`shared/orientation.ts`), so the
   card follows the language, and the day-7 mail reads them in its own (`worker/src/weekOne.ts`).
+- **A new account made in the import offers the app's one list of kinds** (`MONEY_ACCOUNT_TYPES`,
+  `components/AccountSelect.tsx`), and names them as setup does (`core/accountTypes.messages.ts`). An error
+  nobody foresaw says that the account was not created, where it showed the browser's own words.
 - **Words held back from production stay out of its build** now that they are in messages files
   (`shared/guidance/heldBackQuestions.messages.ts`, `components/guidance/regionWords.messages.ts`). For
   that, `plural`, `ordinal` and `select` are marked free of side effects, as `defineCopy` is: without the
