@@ -109,6 +109,7 @@ function GlobalPanelFrame(props: {
       class={styles.dialog}
       role="dialog"
       aria-label={UTILITY.panel(props.kind)}
+      data-holds-news=""
       data-test-id={`dashboard-panel-${props.kind}`}
     >
       <div class={styles.panelHeader}>

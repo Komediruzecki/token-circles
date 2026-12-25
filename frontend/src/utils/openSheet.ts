@@ -16,6 +16,15 @@ export function openSheets(): HTMLElement[] {
   )
 }
 
+/**
+ * Whether news waits (core/toastStore.ts): behind a sheet, and behind a panel under the header
+ * (Activity, Search: data-holds-news), which has no aria-modal and whose foot a message would cover
+ * on a phone.
+ */
+export function newsWaits(): boolean {
+  return openSheets().length > 0 || document.querySelector('[data-holds-news]') !== null
+}
+
 /** Runs `look` each time a sheet may have opened or shut, until what it returns is called. */
 export function watchSheets(look: () => void): () => void {
   const changes = new MutationObserver(look)
