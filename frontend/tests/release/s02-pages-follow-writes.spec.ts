@@ -8,7 +8,7 @@
  * counts the requests a write makes on the page it was made on. Local-first reads never touch the
  * network, so there the visible outcome is the whole check.
  */
-import { openPageAdd } from '../test-helpers'
+import { openPageAdd, pressInMenu } from '../test-helpers'
 import {
   acceptConfirm,
   accountCard,
@@ -197,7 +197,7 @@ async function openRecurringDrawer(page: Page, name: string): Promise<Locator> {
 /** Bills: delete a bill or subscription from its drawer. */
 async function deleteRecurring(page: Page, name: string): Promise<void> {
   const drawer = await openRecurringDrawer(page, name)
-  await drawer.getByTestId('drawer-delete-btn').click()
+  await pressInMenu(drawer.getByTestId('recurring-drawer-more'), 'drawer-delete-btn')
   await acceptConfirm(page)
   await expect(drawer).toBeHidden()
 }
@@ -562,8 +562,8 @@ for (const [pass, test] of both) {
       // moves to the Paused filter, and it leaves the calendar.
       await page.getByTestId('bills-tab-subscriptions').click()
       const drawer = await openRecurringDrawer(page, toPause)
-      await drawer.getByTestId('drawer-pause-btn').click()
-      await expect(drawer.getByTestId('drawer-pause-btn')).toHaveText('Resume')
+      await pressInMenu(drawer.getByTestId('recurring-drawer-more'), 'drawer-pause-btn')
+      await expect(drawer.getByTestId('drawer-resume-btn')).toHaveText('Resume')
       await drawer.getByTestId('recurring-drawer-close').click()
       await expect(drawer).toBeHidden()
       await expect(subCard(page, toPause)).toHaveCount(0)

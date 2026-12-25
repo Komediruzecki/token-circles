@@ -12,7 +12,14 @@
 import { expect, test } from '@playwright/test'
 import { sql } from './db'
 import { caseStamp, leaveOnboarding, newCloudProfile } from './form-errors-helpers'
-import { E2E_BASE, firstProfileId, gotoServerless, login, navigateToRoute } from './test-helpers'
+import {
+  E2E_BASE,
+  firstProfileId,
+  gotoServerless,
+  login,
+  navigateToRoute,
+  pressInMenu,
+} from './test-helpers'
 import type { CDPSession, Page, Request } from '@playwright/test'
 
 // In order, in one worker: each case writes thousands of rows straight into the local D1, and a
@@ -620,10 +627,7 @@ for (const screen of WIDTHS) {
       await expect.poll(count).toContain(`${String(PAGE)} selected`)
 
       // A bulk delete takes exactly those 50: the other 350 stay.
-      await ledger(page)
-        .getByTestId('bulk-action-bar')
-        .getByRole('button', { name: 'Delete', exact: true })
-        .click()
+      await pressInMenu(ledger(page).getByTestId('bulk-more'), 'bulk-delete-btn')
       await page.getByTestId('confirm-accept').click()
       await expectEntries(page, 350)
       await expect(rows(page).first()).toContainText(`Sample entry ${String(PAGE + 1)}`)
@@ -665,7 +669,7 @@ for (const screen of WIDTHS) {
       await expect(back).toBeVisible()
       expect(apart((await back.boundingBox())!, box, 4)).toBe(true)
       // It still acts on what is selected, from where it floats.
-      await bar.getByRole('button', { name: 'Delete', exact: true }).click()
+      await pressInMenu(bar.getByTestId('bulk-more'), 'bulk-delete-btn')
       await page.getByTestId('confirm-accept').click()
       await expectEntries(page, 398)
       await expect(bar).toBeHidden()
@@ -1057,10 +1061,9 @@ for (const screen of [WIDTHS[1]!, WIDTHS[3]!]) {
   })
 }
 
-// The bulk bar keeps its count and its buttons on one line on landscape phones wide enough for
-// it, "This is a loan payment" included: at 667x375 it wrapped once that button was added, and
-// the row the arrows were on went under the bar (the test above). A container query on the bar
-// shows that button's icon alone, and sets the buttons closer, where the bar is narrow.
+// The bulk bar stays one line on a landscape phone: at 667x375 it wrapped once "This is a loan
+// payment" was a button on it, and the row the arrows were on went under the bar (the test above).
+// What is rare is in its menu now, by name, and opens over the page.
 for (const size of [
   { width: 932, height: 430 },
   { width: 740, height: 360 },
@@ -1074,9 +1077,7 @@ for (const size of [
       profileId = undefined
     })
 
-    test('keeps its count and buttons on one line, "This is a loan payment" named', async ({
-      page,
-    }) => {
+    test('keeps its count and buttons on one line, what is rare in its menu', async ({ page }) => {
       profileId = await openCloud(page, 200)
       if (size.width <= 768) {
         await ledger(page).getByTestId('transactions-filter-toggle').click()
@@ -1086,17 +1087,20 @@ for (const size of [
         await ledger(page).getByLabel('Select Sample entry 1', { exact: true }).check()
       }
       const bar = ledger(page).getByTestId('bulk-action-bar')
-      const loan = bar.getByTestId('bulk-loan-payment-btn')
-      await expect(loan).toBeVisible()
-      await expect(loan).toHaveAccessibleName('This is a loan payment')
-      const lines = await bar.evaluate((el) => {
-        const tops = [...el.children].map((child) => child.getBoundingClientRect())
-        const count = tops[0]!
-        const actions = tops[1]!
-        return { count: count.top + count.height / 2, actions: actions.top + actions.height / 2 }
-      })
+      await expect(bar.getByTestId('bulk-more')).toBeVisible()
+      const middles = await bar.evaluate((el) =>
+        [...el.children].map((child) => {
+          const box = child.getBoundingClientRect()
+          return box.top + box.height / 2
+        })
+      )
       // Side by side: their middles are level, where a wrap puts the buttons a line below.
-      expect(Math.abs(lines.count - lines.actions)).toBeLessThan(8)
+      expect(middles.length).toBeGreaterThanOrEqual(5)
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(8)
+      await bar.getByTestId('bulk-more').click()
+      const loan = page.getByTestId('bulk-loan-payment-btn')
+      await expect(loan).toHaveAccessibleName('This is a loan payment')
+      await expect(loan).toBeInViewport({ ratio: 1 })
     })
   })
 }

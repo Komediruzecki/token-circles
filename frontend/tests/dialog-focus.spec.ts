@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
+import {
+  login,
+  navigateToRoute,
+  openFullTransactionForm,
+  openPageAdd,
+  pressInMenu,
+} from './test-helpers'
 
 /**
  * Every dialog takes focus when it opens and gives it back when it shuts (utils/dialogFocus.ts).
@@ -103,8 +109,10 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await page.locator('tbody input[type="checkbox"]').first().check()
     const bar = page.getByTestId('bulk-action-bar')
     await expect(bar).toBeVisible()
+    const more = bar.getByTestId('bulk-more')
     await roundTrip(page, {
-      opener: bar.getByRole('button', { name: 'Reconcile', exact: true }),
+      opener: more,
+      open: () => pressInMenu(more, 'bulk-reconcile-btn'),
       inside: page.getByTestId('reconcile-modal'),
       shut: 'Escape',
     })
@@ -116,7 +124,8 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
     const byType = page.getByTestId('bulk-type-modal')
     await roundTrip(page, {
-      opener: bar.getByRole('button', { name: 'Type', exact: true }),
+      opener: more,
+      open: () => pressInMenu(more, 'bulk-type-btn'),
       inside: byType,
       shut: byType.getByRole('button', { name: 'Cancel' }),
     })
