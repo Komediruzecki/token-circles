@@ -163,11 +163,14 @@
   white-space: nowrap;
 }
 
-/* One line: the account gives way, the day and the amount stay whole. */
+/* One line: the account gives way, the day and the amount stay whole. Each has a dot before it, and a
+   line's first one is left of the row's edge, where it is clipped away. */
 .meta {
+  --dot: 14px;
   display: flex;
   min-width: 0;
-  margin: 0;
+  margin: 0 0 0 calc(-1 * var(--dot));
+  clip-path: inset(0 0 0 var(--dot));
   color: var(--text-secondary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -177,12 +180,16 @@
 
 .meta > * {
   flex: none;
+  padding-left: var(--dot);
 }
 
-.meta > * + *::before {
+.meta > *::before {
   content: '·';
-  margin-inline: 5px;
+  display: inline-block;
+  width: var(--dot);
+  margin-left: calc(-1 * var(--dot));
   color: var(--text-secondary);
+  text-align: center;
 }
 
 .meta > .account {
@@ -209,6 +216,15 @@
 :is(.whole, .row:has(:focus-visible)) .meta > .account {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* The account they are all of tells none from another: a row names it once it is shown whole, and a
+   screen reader reads it in each. */
+.oneAccount .row:not(:has(:focus-visible)) .info:not(.whole) .account {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 
 /* The category: a field to pick one, or the one the app suggests. */

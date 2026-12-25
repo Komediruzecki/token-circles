@@ -115,6 +115,26 @@ describe('identifying an imported row', () => {
   })
 })
 
+describe('the account of a row', () => {
+  const list = () => host.querySelector('ul')!
+
+  it('stands in every row where there are several', async () => {
+    mount({})
+    await flush()
+    expect(list().className).not.toContain('oneAccount')
+  })
+
+  it('waits for a row to be shown whole where they are all of the same one', async () => {
+    mount({ txs: TXS.map((tx) => ({ ...tx, account_id: 1 })) })
+    await flush()
+    // Out of sight, by the list's class, and in each row for a screen reader.
+    expect(list().className).toContain('oneAccount')
+    expect(host.querySelectorAll('[data-test-id="auto-cat-meta"]')[1]!.textContent).toContain(
+      'Erste Current'
+    )
+  })
+})
+
 describe('the currency of an amount', () => {
   afterEach(() => {
     localStorage.removeItem('localCurrency')
@@ -221,13 +241,27 @@ describe('staging and applying are separate', () => {
     expect(apply.disabled).toBe(true)
   })
 
-  it('one press takes every suggestion', async () => {
-    mount({})
+  it('one press takes every suggestion, and is offered while one is left to take', async () => {
+    mount({ txs: [TXS[0]!, { ...TXS[0]!, id: 13, description: 'NETFLIX' }, TXS[1]!] })
     await flush()
-    host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-select-matches"]')!.click()
+    const all = () =>
+      host.querySelector<HTMLButtonElement>('[data-test-id="auto-cat-select-matches"]')
+    const uses = [...host.querySelectorAll<HTMLButtonElement>('[data-test-id="auto-cat-use"]')]
+    expect(all()!.textContent).toBe('Use all 2 suggestions')
+    uses[0]!.click()
+    expect(all()).not.toBeNull()
+
+    all()!.focus()
+    all()!.click()
+    expect(uses.map((use) => use.getAttribute('aria-pressed'))).toEqual(['true', 'true'])
+    expect(host.querySelector('[data-test-id="auto-cat-apply"]')!.textContent).toContain('Apply 2')
+    // It would do nothing now. The focus it had stays in the dialog.
+    expect(all()).toBeNull()
     await flush()
-    // One of the two rows matches the mapping fixture.
-    expect(host.querySelector('[data-test-id="auto-cat-apply"]')!.textContent).toContain('Apply 1')
+    expect(document.activeElement).toBe(host.querySelector('[data-test-id="auto-cat-modal"]'))
+
+    uses[1]!.click()
+    expect(all()).not.toBeNull()
   })
 })
 
