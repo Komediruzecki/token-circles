@@ -13,6 +13,7 @@ import { createForm } from '../../components/form'
 import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { createImportSource, parseSheetUrl } from '../../core/importSources'
 import { addToast } from '../../core/toastStore'
+import { SOURCES } from './connectedSources.messages'
 import type { ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { Form } from '../../components/form'
 import type { ImportSource } from '../../core/importSources'
@@ -87,6 +88,6 @@ export function createKeepSheetForm(options: {
       if (source === null) addToast(SAVED_NOT_SHOWN.sheet, 'warning')
       else options.onSaved(source)
     },
-    failure: "Couldn't save the sheet. Try again.",
+    failure: () => SOURCES.notSaved,
   })
 }

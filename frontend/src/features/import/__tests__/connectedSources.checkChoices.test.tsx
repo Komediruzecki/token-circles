@@ -16,7 +16,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { mappingByHeader } from '../../../../../shared/importChoices'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
-import { CHECK_DAILY_WAITS, CHECK_REASON_ROWS } from '../ConnectedSources'
+import { SOURCES } from '../connectedSources.messages'
 import { IMPORT_MAPPING } from '../importMappingStep.messages'
 import type { ImportCheckReason, ImportChoicesRecord } from '../../../../../shared/importChoices'
 import type { ImportSource } from '../../../core/importSources'
@@ -217,7 +217,7 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
       remembered = rememberedWith(reason)
       await mount()
 
-      expect(rowCheck()?.textContent).toBe(CHECK_REASON_ROWS[reason])
+      expect(rowCheck()?.textContent).toBe(SOURCES.check(reason))
 
       syncButton()!.click()
       await waitFor(() => continueButton() !== null, 'Map columns to open on Sync')
@@ -314,7 +314,7 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
   it('shows the daily-sync pause note on a marked row only when schedule is daily', async () => {
     sources = [{ ...BASE_SOURCE, schedule: 'daily', check_reason: 'deleted' }]
     await mount()
-    expect(rowCheck()?.textContent).toBe(`${CHECK_REASON_ROWS.deleted} ${CHECK_DAILY_WAITS}`)
+    expect(rowCheck()?.textContent).toBe(`${SOURCES.check('deleted')} ${SOURCES.dailyWaits}`)
   })
 
   it('uses loaded accounts, categories and import-rule roles for typeHints on Sync', async () => {

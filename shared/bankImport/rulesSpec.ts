@@ -23,7 +23,6 @@ import {
   readImportHandling,
   readImportHandlingSetting,
 } from '../importPlan';
-import { MAX_LINK_WINDOW_DAYS } from '../transferLinks';
 import type { AccountType } from '../accountSchema';
 import type { ImportValueType } from '../importCategoryTypes';
 import type { ImportHandling } from '../importPlan';
@@ -39,12 +38,8 @@ import {
   rulesForGroup,
 } from './categoryRules';
 import { splitDelimited } from './parse';
-import {
-  MAX_SUB_ACCOUNT_PHRASE_LEN,
-  MAX_SUB_ACCOUNT_PHRASES,
-  readSubAccountPhrase,
-  subAccountMatcher,
-} from './subAccounts';
+import { BANK_IMPORT_RULES_MESSAGES } from './rulesSpec.messages';
+import { MAX_SUB_ACCOUNT_PHRASES, readSubAccountPhrase, subAccountMatcher } from './subAccounts';
 import { DEFAULT_TRANSFER_RULES } from './transferRules';
 import type { CategoryRule, CategoryRuleSet, TransferRuleSet } from './types';
 
@@ -184,53 +179,23 @@ export interface RuleTestOutcome {
   warnings: string[];
 }
 
-export const BANK_IMPORT_RULES_MESSAGES = {
-  body: 'Send the bank import rules as a JSON object.',
-  version: 'Only rules version 1 is supported.',
-  mode: 'Choose mode "extend" or "replace".',
-  baseGroup: `Choose a supported base group: ${RULE_GROUPS.map((g) => g.id).join(', ')}.`,
-  notes: `Keep notes to ${MAX_NOTES_LEN} characters or fewer.`,
-  categoryRules: 'Send categoryRules as a list of { category, keywords } rules.',
-  tooManyRules: `Keep categoryRules to ${MAX_CATEGORY_RULES} rules or fewer.`,
-  category: `Give each rule a category name (1 to ${MAX_CATEGORY_NAME_LEN} characters).`,
-  formerly: 'Send formerly as a list of previous category names.',
-  keywords: `Give each rule 1 to ${MAX_KEYWORDS_PER_RULE} non-empty keywords.`,
-  keyword: `Keep each keyword between 1 and ${MAX_KEYWORD_LEN} characters.`,
-  transferRules: 'Send transferRules as an object with ownAccounts, keywords, and counterparts.',
-  ownAccounts: `Send up to ${MAX_OWN_ACCOUNTS} non-empty account names in transferRules.ownAccounts.`,
-  transferKeywords: `Send up to ${MAX_TRANSFER_KEYWORDS} non-empty keywords in transferRules.keywords.`,
-  counterparts: `Send up to ${MAX_COUNTERPARTS} signature-to-account mappings in transferRules.counterparts.`,
-  strategy: 'Choose strategy "merge" or "replace".',
-  csvEmpty: 'Provide at least one category,keyword row in the CSV.',
-  csvRow:
-    'Each CSV row needs a category and a keyword (category,keyword), or a category and a role (category,,role).',
-  csvRole:
-    'Set the role column to "account", "income", "expense", "excluded" or "loan", or leave it empty.',
-  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income", "expense", "excluded" or "loan".`,
-  nameRole: 'Set each name in nameRoles to "account", "income", "expense", "excluded" or "loan".',
-  accountTypes: `Send accountTypes as an object of up to ${MAX_ACCOUNT_TYPES} account names, each set to an account type.`,
-  accountType: `Set each account in accountTypes to one of: ${ACCOUNT_TYPES.join(', ')}.`,
-  handling: `Send handling as an object with any of: ${IMPORT_HANDLING_SETTINGS.join(', ')}.`,
-  windowDays: (setting: string) =>
-    `Set handling.${setting} to a whole number of days from 0 to ${MAX_LINK_WINDOW_DAYS}.`,
-  autoLinkFrom:
-    'Set handling.autoLinkFrom to a day as YYYY-MM-DD, or to an empty value so every pair may link on its own.',
-  subAccountPhrases: `Send subAccountPhrases as a list of up to ${MAX_SUB_ACCOUNT_PHRASES} phrases.`,
-  subAccountPhrase: `Write each phrase as the start of the bank's own wording, such as "To pocket", in ${MAX_SUB_ACCOUNT_PHRASE_LEN} characters or fewer: some words of it, with <CCY> for a currency code and <name> for a sub-account's name (twice at most).`,
-} as const;
-
+export { BANK_IMPORT_RULES_MESSAGES } from './rulesSpec.messages';
 const M = BANK_IMPORT_RULES_MESSAGES;
+/** One of the category rules, as a body writes it. */
+const A_RULE = '{ category, keywords }';
+
+const handlingMessage = () => M.handling({ settings: IMPORT_HANDLING_SETTINGS.join(', ') });
 
 /**
  * The refusal for a handling setting given a value it does not take. `keep-one`, the setting
  * before linking, is still read (as `link`) but no longer offered.
  */
 function handlingChoiceMessage(setting: string, choices: readonly string[]): string {
-  const offered = choices.filter((choice) => choice !== 'keep-one');
-  return `Choose ${offered.map((choice) => `"${choice}"`).join(' or ')} for handling.${setting}.`;
+  const [first, second] = choices.filter((choice) => choice !== 'keep-one');
+  return M.handlingChoice({ first, second, setting });
 }
 
-const VALID_GROUP_IDS = new Set(RULE_GROUPS.map((g) => g.id));
+const VALID_GROUP_IDS = new Set<string>(RULE_GROUPS.map((g) => g.id));
 const fold = (value: string): string => value.trim().toLowerCase();
 
 function dedupeStrings(values: readonly string[]): string[] {
@@ -408,7 +373,8 @@ function readNamePart<T extends string>(
   fields: FieldErrors
 ): Record<string, T> | undefined {
   const shapeMessage = part === 'nameRoles' ? M.nameRoles : M.accountTypes;
-  const valueMessage = part === 'nameRoles' ? M.nameRole : M.accountType;
+  const valueMessage =
+    part === 'nameRoles' ? M.nameRole : M.accountType({ types: ACCOUNT_TYPES.join(', ') });
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     fields[part] = shapeMessage;
     return undefined;
@@ -454,20 +420,20 @@ function readHandlingPart(
   fields: FieldErrors
 ): Partial<ImportHandling> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    fields.handling = M.handling;
+    fields.handling = handlingMessage();
     return undefined;
   }
   const out: Record<string, unknown> = {};
   for (const [setting, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!(IMPORT_HANDLING_SETTINGS as readonly string[]).includes(setting)) {
-      fields[`handling.${setting}`] = M.handling;
+      fields[`handling.${setting}`] = handlingMessage();
       continue;
     }
     const read = readImportHandlingSetting(setting, raw);
     if (read === undefined) {
       fields[`handling.${setting}`] =
         setting === 'linkWindowDays' || setting === 'reviewWindowDays'
-          ? M.windowDays(setting)
+          ? M.windowDays({ setting })
           : setting === 'autoLinkFrom'
             ? M.autoLinkFrom
             : handlingChoiceMessage(
@@ -623,7 +589,7 @@ export function checkBankImportRulesSpec(body: unknown): Checked<BankImportRules
   if (raw.baseGroup !== undefined) {
     const candidate = typeof raw.baseGroup === 'string' ? raw.baseGroup.trim().toLowerCase() : '';
     if (VALID_GROUP_IDS.has(candidate)) baseGroup = candidate;
-    else fields.baseGroup = M.baseGroup;
+    else fields.baseGroup = M.baseGroup({ groups: RULE_GROUPS.map((g) => g.id).join(', ') });
   }
 
   let notes: string | undefined;
@@ -639,13 +605,13 @@ export function checkBankImportRulesSpec(body: unknown): Checked<BankImportRules
   const categoryRules: CategoryRuleSet = [];
   if (raw.categoryRules !== undefined) {
     if (!Array.isArray(raw.categoryRules)) {
-      fields.categoryRules = M.categoryRules;
+      fields.categoryRules = M.categoryRules({ rule: A_RULE });
     } else if (raw.categoryRules.length > MAX_CATEGORY_RULES) {
       fields.categoryRules = M.tooManyRules;
     } else {
       raw.categoryRules.forEach((entry, index) => {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-          fields[`categoryRules.${index}`] = M.categoryRules;
+          fields[`categoryRules.${index}`] = M.categoryRules({ rule: A_RULE });
           return;
         }
         const row = entry as Record<string, unknown>;
@@ -1053,9 +1019,7 @@ export function collectRuleWarnings(categoryRules: CategoryRuleSet): string[] {
       const wholeWord = pattern.wordStart && pattern.wordEnd;
       if (!wholeWord && pattern.text.length <= 3 && !shortSeen.has(k)) {
         shortSeen.add(k);
-        warnings.push(
-          `Short keyword "${kw.trim()}" (${pattern.text.length} chars) may match inside unrelated descriptions.`
-        );
+        warnings.push(M.shortKeyword(pattern.text.length, { keyword: kw.trim() }));
       }
       let owners = keywordOwners.get(k);
       if (!owners) {
@@ -1068,9 +1032,7 @@ export function collectRuleWarnings(categoryRules: CategoryRuleSet): string[] {
 
   for (const [kw, owners] of keywordOwners) {
     if (owners.size > 1) {
-      warnings.push(
-        `Keyword "${kw}" appears in multiple categories (${[...owners].join(', ')}); earlier rule wins.`
-      );
+      warnings.push(M.inSeveral({ keyword: kw, categories: [...owners].join(', ') }));
     }
   }
 
@@ -1259,16 +1221,12 @@ export function mergeBankImportRulesSpec(
       (sig) => !Object.prototype.hasOwnProperty.call(next.transferRules.counterparts, sig)
     ).length;
     if (removedCounterparts > 0) {
-      warnings.push(
-        `Replacing stored rules will remove ${removedCounterparts} existing transfer counterpart ${removedCounterparts === 1 ? 'mapping' : 'mappings'}.`
-      );
+      warnings.push(M.removesCounterparts(removedCounterparts));
     }
     const nextTrKw = new Set(next.transferRules.keywords.map(fold));
     const removedTrKw = current.transferRules.keywords.filter((k) => !nextTrKw.has(fold(k))).length;
     if (removedTrKw > 0) {
-      warnings.push(
-        `Replacing stored rules will remove ${removedTrKw} existing transfer ${removedTrKw === 1 ? 'keyword' : 'keywords'}.`
-      );
+      warnings.push(M.removesKeywords(removedTrKw));
     }
   }
 

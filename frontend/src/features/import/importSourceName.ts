@@ -1,8 +1,8 @@
 /**
- * What an import is called where no file names it. The history keeps the name it was given, in English,
- * in both runtimes: also by the daily sync, by mail and by the API (worker/src/import-sync.ts,
- * import-email.ts and routes/v1.ts), so a screen that shows a kept name asks here for its words. A
- * file's own name comes back as it is.
+ * What an import is called that has more to say than its file's name, or no file. The history keeps the
+ * name it was given, in English, in both runtimes: also by the daily sync, by mail and by the API
+ * (worker/src/import-sync.ts, import-email.ts and routes/v1.ts), so a screen that shows a kept name asks
+ * here for its words. A file's own name comes back as it is.
  */
 import { IMPORT_RESULT } from './importResult.messages'
 

@@ -60,7 +60,7 @@ function nearDuplicate(a: string, b: string): boolean {
 
 describe('bank-import rule category names', () => {
   for (const group of RULE_GROUPS) {
-    it(`the ${group.label} rules give only default or general category names`, () => {
+    it(`the ${group.id} rules give only default or general category names`, () => {
       const unexpected = group.rules.map((r) => r.category).filter((name) => !ALLOWED.has(name))
       expect(unexpected).toEqual([])
     })
@@ -96,7 +96,7 @@ describe('bank-import rule category names', () => {
   })
 
   for (const group of RULE_GROUPS) {
-    it(`the ${group.label} rules remember every name they gave before`, () => {
+    it(`the ${group.id} rules remember every name they gave before`, () => {
       // A rule that forgot one would file a space's rows under the default beside it.
       for (const [old, now] of RETIRED[group.id] ?? []) {
         const keeper = group.rules.find((r) => r.category === now && r.formerly?.includes(old))

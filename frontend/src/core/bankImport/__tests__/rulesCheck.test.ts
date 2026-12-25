@@ -3,7 +3,8 @@
  * rule and every message.
  */
 import { describe, expect, it } from 'vitest'
-import { BANK_RULE_MESSAGES as M, checkBankRuleDrafts, keywordsOf } from '../rulesCheck'
+import { checkBankRuleDrafts, keywordsOf } from '../rulesCheck'
+import { BANK_RULE_MESSAGES as M } from '../rulesCheck.messages'
 
 const rule = (category: string, keywords: string) => ({ category, keywords })
 const counterpart = (signature: string, account: string) => ({ signature, account })

@@ -701,7 +701,7 @@ const SCENES: Scene[] = [
       await press('import-after-save-sheet')
     },
   ],
-  ...(['unread'] as const).map((answer): Scene => [
+  ...(['breaks', 'unread'] as const).map((answer): Scene => [
     `the card, with a sheet to keep that ${answer}`,
     { 'GET /api/import-sources': [], 'POST /api/import-sources': answer },
     async () => {
@@ -984,6 +984,8 @@ describe('the ways in, in English', () => {
         "Detected subscriptions",
         "Detected subscriptions",
         "Close",
+        "Share the sheet so anyone with the link can view it. It reads the tab your link opens on: for another tab, open that tab and copy its link.",
+        "Share the sheet so anyone with the link can view it. It reads the tab your link opens on: for another tab, open that tab and copy its link.",
       ]
     `)
   })
@@ -1655,9 +1657,11 @@ describe('the preview, in English', () => {
         "Detected subscriptions",
         "Detected subscriptions",
         "Close",
+        "Sets each month's budget to what was spent that month, so the budget-vs-spent charts aren't empty for imported history. Overwrites any budgets you already set for those months.",
         "Rows outside this period are skipped. Leave a side blank for no bound.",
-        "Rows outside this period are skipped. Leave a side blank for no bound.",
-        "Rows outside this period are skipped. Leave a side blank for no bound.",
+        "These rows stay out until they are fixed in the sheet.",
+        "A row whose category you untick imports without one.",
+        "Sets each month's budget to what was spent that month, so the budget-vs-spent charts aren't empty for imported history. Overwrites any budgets you already set for those months.",
         "Rows outside this period are skipped. Leave a side blank for no bound.",
         "These rows stay out until they are fixed in the sheet.",
         "A row whose category you untick imports without one.",
@@ -2207,6 +2211,11 @@ describe('the card an import leaves, in English', () => {
         "Sync brings in every row of the sheet that isn't in Token Circles yet.",
       ]
     `)
+  })
+
+  it('the card, with a sheet not kept', async () => {
+    await play(SCENES, 'the card, with a sheet to keep that breaks')
+    expect(words(await said())).toContain("Couldn't save the sheet. Try again.")
   })
 
   it('the card, with a sheet kept that cannot be shown', async () => {

@@ -32,11 +32,16 @@ import {
   saveRuleGroup,
 } from '../../core/bankImport'
 import { checkBankRuleDrafts } from '../../core/bankImport/rulesCheck'
+import { slots, withSlots } from '../../core/richText'
 import { getStorageMode } from '../../core/storage/storageFactory'
+import { WORDS } from '../../core/words.messages'
 import styles from '../Import.module.css'
+import { BANK_RULES } from './bankRules.messages'
 import type { BankImportRulesStrategy } from '../../core/bankImport'
 import type { CategoryRuleDraft, CounterpartDraft } from '../../core/bankImport/rulesCheck'
-import type { BankRulesImportPreview, ImportFlow } from './importFlow'
+import type { BankRulesImportPreview, ImportFlow, SyncedBankRulesMeta } from './importFlow'
+
+type Says = () => string
 
 interface BankRuleValues {
   categoryRules: CategoryRuleDraft[]
@@ -53,23 +58,42 @@ const copyRule = (rule: CategoryRuleDraft): CategoryRuleDraft => ({
 })
 
 /**
- * What a rule file changes in the sheet parts the editor does not show: names given a type,
- * account types, handling settings and sub-account phrases. Empty when it changes none, or the
- * answer has no counts.
+ * What a rule file changes, in one line: keywords, categories and counterparts, and the sheet parts
+ * the editor does not show (names given a type, account types, handling settings and sub-account
+ * phrases), each only when it changes some.
  */
-export function sheetPartsSummary(diff: BankRulesImportPreview['diff']): string {
+function changesOf(diff: BankRulesImportPreview['diff']): string {
   const names = diff.nameRolesChanged ?? 0
   const accounts = diff.accountTypesChanged ?? 0
   const settings = diff.handlingChanged ?? []
   const phrases = diff.subAccountPhrasesChanged ?? 0
   return [
-    names > 0 ? ` · Types for ${names} ${names === 1 ? 'name' : 'names'}` : '',
-    accounts > 0
-      ? ` · Account types for ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`
-      : '',
-    settings.length > 0 ? ` · Handling: ${settings.join(', ')}` : '',
-    phrases > 0 ? ` · Sub-account phrases: ${phrases}` : '',
-  ].join('')
+    BANK_RULES.addsKeywords(diff.addedKeywords),
+    diff.addedCategories.length > 0 &&
+      BANK_RULES.addsCategories({ names: diff.addedCategories.join(', ') }),
+    diff.updatedCategories.length > 0 &&
+      BANK_RULES.updates({ names: diff.updatedCategories.join(', ') }),
+    diff.addedCounterparts > 0 && BANK_RULES.addsCounterparts(diff.addedCounterparts),
+    names > 0 && BANK_RULES.namesTyped(names),
+    accounts > 0 && BANK_RULES.accountsTyped(accounts),
+    settings.length > 0 && BANK_RULES.handling({ settings: settings.join(', ') }),
+    phrases > 0 && BANK_RULES.phrases(phrases),
+  ]
+    .filter((part) => part !== false)
+    .join(' · ')
+}
+
+/** What is stored, in one line: the group, the mode and how many rules and keywords. */
+function storedLine(info: SyncedBankRulesMeta): string {
+  return [
+    BANK_RULES.group(info.baseGroup === 'worldwide' ? 'worldwide' : 'croatian'),
+    BANK_RULES.mode(info.mode === 'extend' ? 'extend' : 'replace'),
+    info.hasStoredRules
+      ? BANK_RULES.custom(info.customCategoryRuleCount, {
+          keywords: BANK_RULES.activeKeywords(info.effectiveKeywordCount),
+        })
+      : BANK_RULES.builtIn(info.effectiveKeywordCount),
+  ].join(' · ')
 }
 
 export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () => void }) {
@@ -86,9 +110,9 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
    * down a scrolling step — in onboarding especially — and a message rendered above the fold is a
    * message nobody sees. Cleared after a few seconds; the timer dies with the component.
    */
-  const [confirmation, setConfirmation] = createSignal<string | null>(null)
+  const [confirmation, setConfirmation] = createSignal<Says | null>(null)
   const [importBusy, setImportBusy] = createSignal(false)
-  const [importError, setImportError] = createSignal<string | null>(null)
+  const [importError, setImportError] = createSignal<Says | null>(null)
   const [importStrategy, setImportStrategy] = createSignal<BankImportRulesStrategy>('merge')
   const [pendingImport, setPendingImport] = createSignal<{
     filename: string
@@ -97,8 +121,8 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
   } | null>(null)
   let fileInputRef: HTMLInputElement | undefined
   let confirmationTimer: ReturnType<typeof setTimeout> | undefined
-  const confirm = (text: string) => {
-    setConfirmation(text)
+  const confirm = (says: Says) => {
+    setConfirmation(() => says)
     clearTimeout(confirmationTimer)
     confirmationTimer = setTimeout(() => setConfirmation(null), 4000)
   }
@@ -118,7 +142,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
   // What a save that passes does next: confirm beside the buttons, or, from Recalculate, run the
   // preview again with the rules it saved.
   const confirmSaved = () => {
-    confirm('Rules saved.')
+    confirm(() => BANK_RULES.saved)
   }
   const runRecalculate = () => {
     props.onRecalculate?.()
@@ -132,7 +156,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
       const next = afterSave
       const outcome = await flow.saveBankRules()
       if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
-        throw new Error(outcome.error)
+        throw new Error(outcome.says())
       }
       return next
     },
@@ -142,7 +166,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
       form.reset(drafts())
       next()
     },
-    failure: "Couldn't save the rules. Try again.",
+    failure: () => BANK_RULES.notSaved,
   })
   // The flow loads its drafts again without the form: when it first reaches them (the onboarding
   // wizard mounts this before it does), on a reset to defaults, another mapping group, another
@@ -204,7 +228,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
     try {
       const outcome = await flow.previewBankRulesImport(rawText, filename, strategy)
       if (!outcome.ok) {
-        setImportError(outcome.error)
+        setImportError(() => outcome.says)
         setPendingImport(null)
         return
       }
@@ -232,11 +256,11 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
         importStrategy()
       )
       if (!outcome.ok) {
-        setImportError(outcome.error)
+        setImportError(() => outcome.says)
         return
       }
       setPendingImport(null)
-      confirm('Rules imported and synced.')
+      confirm(() => BANK_RULES.applied)
       props.onRecalculate?.()
     } finally {
       setImportBusy(false)
@@ -252,7 +276,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
     setImportError(null)
     const outcome = await flow.exportBankRules?.(format)
     if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
-      setImportError(outcome.error)
+      setImportError(() => outcome.says)
     }
   }
 
@@ -265,18 +289,12 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           data-test-id="bank-rules-toggle"
           onClick={() => flow.setShowBankRules(!flow.showBankRules())}
         >
-          {flow.showBankRules() ? 'Hide' : 'Edit'} categorization &amp; transfer rules
+          {flow.showBankRules() ? BANK_RULES.hide : BANK_RULES.show}
         </button>
         <Show when={meta()}>
           {(info) => (
             <span data-test-id="bank-rules-sync-summary" class={styles.rulesSyncSummary}>
-              {info().baseGroup === 'worldwide' ? 'Worldwide' : 'Croatian'}
-              {' · '}
-              {info().mode === 'extend' ? 'Extend built-in' : 'Custom full set'}
-              {' · '}
-              {info().hasStoredRules
-                ? `${info().customCategoryRuleCount} custom ${info().customCategoryRuleCount === 1 ? 'rule' : 'rules'} (${info().effectiveKeywordCount} active keywords)`
-                : `${info().effectiveKeywordCount} built-in keywords`}
+              {storedLine(info())}
             </span>
           )}
         </Show>
@@ -287,8 +305,8 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           <div data-test-id="bank-rules-conflict-banner" class={styles.rulesBanner} role="status">
             <span class={styles.rulesBannerText}>
               {isCloud()
-                ? `This browser has custom rules (${info().localCategoryRuleCount} rules) that differ from your synced account rules. Merge them or switch to the account copy?`
-                : `This browser has cached rules (${info().localCategoryRuleCount} rules) that differ from the stored profile rules. Merge them or use the stored copy?`}
+                ? BANK_RULES.differAccount(info().localCategoryRuleCount)
+                : BANK_RULES.differProfile(info().localCategoryRuleCount)}
             </span>
             <div class={styles.rulesBannerActions}>
               <button
@@ -299,14 +317,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                   setImportError(null)
                   void flow.mergeLocalRulesIntoServer?.().then((outcome) => {
                     if (outcome && !outcome.ok) {
-                      setImportError(outcome.error)
+                      setImportError(() => outcome.says)
                       return
                     }
-                    confirm('Local rules merged.')
+                    confirm(() => BANK_RULES.merged)
                   })
                 }}
               >
-                Merge local rules
+                {BANK_RULES.merge}
               </button>
               <button
                 type="button"
@@ -314,10 +332,10 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 data-test-id="bank-rules-conflict-server"
                 onClick={() => {
                   flow.keepServerRules?.()
-                  confirm(isCloud() ? 'Loaded account rules.' : 'Loaded stored rules.')
+                  confirm(() => (isCloud() ? BANK_RULES.accountLoaded : BANK_RULES.profileLoaded))
                 }}
               >
-                {isCloud() ? 'Use account rules' : 'Use stored rules'}
+                {isCloud() ? BANK_RULES.useAccount : BANK_RULES.useProfile}
               </button>
             </div>
           </div>
@@ -327,9 +345,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
       <Show when={legacyLocal()}>
         <div data-test-id="bank-rules-legacy-banner" class={styles.rulesBanner}>
           <span class={styles.rulesBannerText}>
-            {isCloud()
-              ? 'Local browser rules found for this profile. Sync them to your account so they follow every device and API import.'
-              : 'Older browser-cached rules found for this profile. Save them to profile storage so export and import include them.'}
+            {isCloud() ? BANK_RULES.olderAccount : BANK_RULES.olderProfile}
           </span>
           <div class={styles.rulesBannerActions}>
             <button
@@ -340,16 +356,16 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 setImportError(null)
                 void flow.syncLegacyLocalRules?.().then((outcome) => {
                   if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
-                    setImportError(outcome.error)
+                    setImportError(() => outcome.says)
                     return
                   }
-                  confirm(
-                    isCloud() ? 'Local rules synced to account.' : 'Local rules saved to profile.'
+                  confirm(() =>
+                    isCloud() ? BANK_RULES.syncedToAccount : BANK_RULES.savedToProfile
                   )
                 })
               }}
             >
-              {isCloud() ? 'Sync to account' : 'Save to profile'}
+              {isCloud() ? BANK_RULES.syncToAccount : BANK_RULES.saveToProfile}
             </button>
             <button
               type="button"
@@ -358,7 +374,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 flow.dismissLegacyLocalRules?.()
               }}
             >
-              Dismiss
+              {WORDS.dismiss}
             </button>
           </div>
         </div>
@@ -370,9 +386,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           <Show when={flow.exportBankRules || flow.previewBankRulesImport}>
             <div data-test-id="bank-rules-io-bar" class={styles.rulesIoBar}>
               <span class={styles.rulesSyncSummary}>
-                {isCloud()
-                  ? 'Rules sync per profile and apply to browser, API, and MCP statement imports.'
-                  : 'Rules are stored per profile in this browser and can be exported or imported as JSON or CSV.'}
+                {isCloud() ? BANK_RULES.keptAccount : BANK_RULES.keptProfile}
               </span>
               <div class={styles.rulesIoActions}>
                 <input
@@ -395,7 +409,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     disabled={importBusy()}
                     onClick={() => fileInputRef?.click()}
                   >
-                    Import JSON / CSV
+                    {BANK_RULES.importFile}
                   </button>
                 </Show>
                 <Show when={flow.exportBankRules}>
@@ -407,7 +421,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                       void handleExport('json')
                     }}
                   >
-                    Export JSON
+                    {BANK_RULES.exportJson}
                   </button>
                   <button
                     type="button"
@@ -417,31 +431,33 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                       void handleExport('csv')
                     }}
                   >
-                    Export CSV
+                    {BANK_RULES.exportCsv}
                   </button>
                 </Show>
               </div>
             </div>
             <details class={styles.rulesGuide} data-test-id="bank-rules-guide">
-              <summary class={styles.rulesGuideSummary}>How rules export &amp; import work</summary>
+              <summary class={styles.rulesGuideSummary}>{BANK_RULES.guide}</summary>
               <div class={styles.rulesGuideBody}>
                 <p>
-                  <strong>Extend vs. Replace:</strong> By default (<em>Extend built-in</em>), only
-                  your added keywords and category overrides are saved on top of the selected
-                  built-in group, so future merchant updates keep arriving automatically. Removing
-                  built-in keywords switches to a standalone custom full set (<em>Replace</em>).
+                  {withSlots(BANK_RULES.guideModes(slots('title', 'extend', 'replace')), {
+                    title: () => <strong>{BANK_RULES.guideModesTitle}</strong>,
+                    extend: () => <em>{BANK_RULES.guideExtend}</em>,
+                    replace: () => <em>{BANK_RULES.guideReplace}</em>,
+                  })}
                 </p>
                 <p>
-                  <strong>JSON vs. CSV:</strong> Export JSON backs up the full profile rule set
-                  (mode, base group, category rules, transfer counterparts, and how a sheet import
-                  reads names, account types and rows). Export CSV creates a two-column{' '}
-                  <code>category,keyword</code> sheet for quick spreadsheet editing.
+                  {withSlots(BANK_RULES.guideFiles(slots('title', 'columns')), {
+                    title: () => <strong>{BANK_RULES.guideFilesTitle}</strong>,
+                    columns: () => <code>category,keyword</code>,
+                  })}
                 </p>
                 <p>
-                  <strong>Import preview:</strong> Uploading a file always previews changes before
-                  saving. <em>Merge with existing</em> adds new keywords and moves reassigned ones
-                  without removing your other rules; <em>Replace stored rules</em> replaces the
-                  entire saved set.
+                  {withSlots(BANK_RULES.guidePreview(slots('title', 'merge', 'replace')), {
+                    title: () => <strong>{BANK_RULES.guidePreviewTitle}</strong>,
+                    merge: () => <em>{BANK_RULES.strategyMerge}</em>,
+                    replace: () => <em>{BANK_RULES.strategyReplace}</em>,
+                  })}
                 </p>
               </div>
             </details>
@@ -449,7 +465,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
 
           <Show when={importError() || syncError()}>
             <p data-test-id="bank-rules-import-error" role="alert" class={styles.rulesError}>
-              {importError() || syncError()}
+              {importError()?.() || syncError()}
             </p>
           </Show>
 
@@ -458,10 +474,10 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
               <div data-test-id="bank-rules-import-preview" class={styles.rulesImportPreview}>
                 <div class={styles.rulesImportHeader}>
                   <strong class={styles.rulesImportTitle}>
-                    Preview import: {pending().filename}
+                    {BANK_RULES.previewOf({ file: pending().filename })}
                   </strong>
                   <label class={styles.rulesStrategyLabel}>
-                    Strategy
+                    {BANK_RULES.strategy}
                     <select
                       class={styles.pageSize}
                       data-test-id="bank-rules-import-strategy"
@@ -472,24 +488,12 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                         void runImportPreview(pending().rawText, pending().filename, nextStrategy)
                       }}
                     >
-                      <option value="merge">Merge with existing</option>
-                      <option value="replace">Replace stored rules</option>
+                      <option value="merge">{BANK_RULES.strategyMerge}</option>
+                      <option value="replace">{BANK_RULES.strategyReplace}</option>
                     </select>
                   </label>
                 </div>
-                <p class={styles.rulesDiffSummary}>
-                  +{pending().preview.diff.addedKeywords} keywords
-                  {pending().preview.diff.addedCategories.length > 0
-                    ? ` · New categories: ${pending().preview.diff.addedCategories.join(', ')}`
-                    : ''}
-                  {pending().preview.diff.updatedCategories.length > 0
-                    ? ` · Updated: ${pending().preview.diff.updatedCategories.join(', ')}`
-                    : ''}
-                  {pending().preview.diff.addedCounterparts > 0
-                    ? ` · +${pending().preview.diff.addedCounterparts} counterparts`
-                    : ''}
-                  {sheetPartsSummary(pending().preview.diff)}
-                </p>
+                <p class={styles.rulesDiffSummary}>{changesOf(pending().preview.diff)}</p>
                 <Show when={pending().preview.diff.warnings.length > 0}>
                   <ul class={styles.rulesWarnings}>
                     <For each={pending().preview.diff.warnings}>{(w) => <li>{w}</li>}</For>
@@ -503,7 +507,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     disabled={importBusy()}
                     onClick={() => void applyPendingImport()}
                   >
-                    Apply import
+                    {BANK_RULES.apply}
                   </button>
                   <button
                     type="button"
@@ -513,7 +517,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                       setImportError(null)
                     }}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                 </div>
               </div>
@@ -521,12 +525,8 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           </Show>
           <div>
             <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
-              <label for={mappingSelectId}>Mapping</label>
-              <InfoTip
-                text="Choose the base rules: Croatian merchants, or a general Worldwide (English) set. Switching replaces the editable rules below with that set; refine them afterward."
-                testId="bank-rules-mapping-info"
-                onLabel
-              />
+              <label for={mappingSelectId}>{BANK_RULES.mapping}</label>
+              <InfoTip text={BANK_RULES.mappingInfo} testId="bank-rules-mapping-info" onLabel />
             </div>
             <select
               id={mappingSelectId}
@@ -539,12 +539,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 const customized =
                   JSON.stringify(loadCategoryRules()) !==
                   JSON.stringify(rulesForGroup(flow.ruleGroup()))
-                if (
-                  customized &&
-                  !window.confirm(
-                    "Switching the mapping replaces your edited category rules with the selected group's defaults. Your edits will be lost. Continue?"
-                  )
-                ) {
+                if (customized && !window.confirm(BANK_RULES.switchAsk)) {
                   e.currentTarget.value = flow.ruleGroup()
                   return
                 }
@@ -559,17 +554,15 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 props.onRecalculate?.()
               }}
             >
-              <For each={RULE_GROUPS}>{(g) => <option value={g.id}>{g.label}</option>}</For>
+              <For each={RULE_GROUPS}>
+                {(g) => <option value={g.id}>{BANK_RULES.mappingChoice(g.id)}</option>}
+              </For>
             </select>
           </div>
           <div>
             <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
-              <span>Category keyword rules</span>
-              <InfoTip
-                text="A transaction gets the category whose longest matching keyword appears in its description (most specific wins). Pick an existing category or type a new one; comma-separate keywords, and put one in [brackets] to match only the whole word."
-                testId="bank-rules-category-info"
-                onLabel
-              />
+              <span>{BANK_RULES.rules}</span>
+              <InfoTip text={BANK_RULES.rulesInfo} testId="bank-rules-category-info" onLabel />
             </div>
             <div class={styles.rulesStack}>
               <Index each={form.values.categoryRules}>
@@ -578,7 +571,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     <Field
                       form={form}
                       name={`categoryRules.${i}.category`}
-                      label="Category"
+                      label={BANK_RULES.category}
                       class={styles.ruleCategoryField}
                       labelClass={styles.visuallyHidden}
                     >
@@ -587,7 +580,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                           {...control}
                           class={styles.ruleField}
                           list={categoryListId}
-                          placeholder="Category (pick or type)"
+                          placeholder={BANK_RULES.categoryHint}
                           value={rule().category}
                           onInput={(e) => {
                             setRule(i, 'category', e.currentTarget.value)
@@ -598,7 +591,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     <Field
                       form={form}
                       name={`categoryRules.${i}.keywords`}
-                      label="Keywords"
+                      label={BANK_RULES.keywords}
                       class={styles.ruleKeywordsField}
                       labelClass={styles.visuallyHidden}
                     >
@@ -606,7 +599,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                         <input
                           {...control}
                           class={styles.ruleField}
-                          placeholder="keyword1, keyword2, ..."
+                          placeholder={BANK_RULES.keywordsHint}
                           value={rule().keywords}
                           onInput={(e) => {
                             setRule(i, 'keywords', e.currentTarget.value)
@@ -621,7 +614,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                         setRules(form.values.categoryRules.filter((_, j) => j !== i))
                       }}
                     >
-                      Remove
+                      {BANK_RULES.remove}
                     </button>
                   </div>
                 )}
@@ -637,23 +630,19 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 setRules([...form.values.categoryRules, { category: '', keywords: '' }])
               }}
             >
-              Add category rule
+              {BANK_RULES.addRule}
             </button>
           </div>
 
           <div>
             <div class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
-              <span>Transfer rules</span>
-              <InfoTip
-                text="A movement is treated as a transfer when its text contains one of these keywords or one of your account names. Map a counterpart signature (a keyword or a card's last 4 digits) to the account it represents so both sides are linked."
-                testId="bank-rules-transfer-info"
-                onLabel
-              />
+              <span>{BANK_RULES.transfers}</span>
+              <InfoTip text={BANK_RULES.transfersInfo} testId="bank-rules-transfer-info" onLabel />
             </div>
             <Field
               form={form}
               name="transferKeywords"
-              label="Transfer keywords"
+              label={BANK_RULES.transferKeywords}
               class={styles.ruleTransferField}
               labelClass={styles.visuallyHidden}
             >
@@ -661,7 +650,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 <input
                   {...control}
                   class={`${styles.ruleField} ${styles.ruleTransferInput}`}
-                  placeholder="Transfer keywords: top-up, transfer, ibkr, ..."
+                  placeholder={BANK_RULES.transferKeywordsHint}
                   value={form.values.transferKeywords}
                   onInput={(e) => {
                     const text = e.currentTarget.value
@@ -680,7 +669,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     <Field
                       form={form}
                       name={`counterparts.${i}.signature`}
-                      label="Signature"
+                      label={BANK_RULES.signature}
                       class={styles.ruleSignatureField}
                       labelClass={styles.visuallyHidden}
                     >
@@ -688,7 +677,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                         <input
                           {...control}
                           class={styles.ruleField}
-                          placeholder="Signature (e.g. 1111)"
+                          placeholder={BANK_RULES.signatureHint}
                           value={counterpart().signature}
                           onInput={(e) => {
                             setCounterpart(i, 'signature', e.currentTarget.value)
@@ -702,7 +691,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     <Field
                       form={form}
                       name={`counterparts.${i}.account`}
-                      label="Account"
+                      label={BANK_RULES.account}
                       class={styles.ruleAccountField}
                       labelClass={styles.visuallyHidden}
                     >
@@ -715,7 +704,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                             setCounterpart(i, 'account', e.currentTarget.value)
                           }}
                         >
-                          <option value="">Account…</option>
+                          <option value="">{BANK_RULES.accountHint}</option>
                           <For each={flow.bankAccounts()}>
                             {(a) => (
                               <option value={a.name} selected={a.name === counterpart().account}>
@@ -733,7 +722,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                         setCounterparts(form.values.counterparts.filter((_, j) => j !== i))
                       }}
                     >
-                      Remove
+                      {BANK_RULES.remove}
                     </button>
                   </div>
                 )}
@@ -746,7 +735,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 setCounterparts([...form.values.counterparts, { signature: '', account: '' }])
               }}
             >
-              Add counterpart
+              {BANK_RULES.addCounterpart}
             </button>
           </div>
 
@@ -758,7 +747,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 disabled={flow.loading()}
                 onClick={recalculate}
               >
-                Recalculate preview
+                {BANK_RULES.recalculate}
               </button>
             </Show>
             <SubmitButton
@@ -766,7 +755,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
               busy={form.submitting()}
               data-test-id="bank-rules-save"
             >
-              Save rules
+              {BANK_RULES.save}
             </SubmitButton>
             <button
               type="button"
@@ -775,14 +764,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 setImportError(null)
                 void Promise.resolve(flow.resetBankRules()).then((outcome) => {
                   if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
-                    setImportError(outcome.error)
+                    setImportError(() => outcome.says)
                     return
                   }
-                  confirm('Rules reset to defaults.')
+                  confirm(() => BANK_RULES.wasReset)
                 })
               }}
             >
-              Reset to defaults
+              {BANK_RULES.reset}
             </button>
             <Show when={confirmation()}>
               <span
@@ -801,7 +790,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                {confirmation()}
+                {confirmation()?.()}
               </span>
             </Show>
           </div>

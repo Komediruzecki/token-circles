@@ -16,6 +16,7 @@ import {
   MAX_KEYWORDS_PER_RULE,
   MAX_TRANSFER_KEYWORDS,
 } from '../../../../shared/bankImport/rulesSpec'
+import { BANK_RULE_MESSAGES } from './rulesCheck.messages'
 import type { FieldErrors } from '../../../../shared/refusal'
 
 /** A category rule as the editor holds it: the keywords as the person typed them. */
@@ -50,13 +51,6 @@ export interface CounterpartDraft {
   signature: string
   account: string
 }
-
-export const BANK_RULE_MESSAGES = {
-  category: 'Name the category these keywords file into, or remove the rule.',
-  keywords: 'Add a keyword to match, like "konzum", or remove the rule.',
-  account: 'Choose the account this signature stands for, or remove it.',
-  signature: "Add the text that marks this account, like a card's last 4 digits, or remove it.",
-} as const
 
 /** The keywords a person typed, as the rule keeps them: comma-separated, trimmed, none empty. */
 export function keywordsOf(text: string): string[] {

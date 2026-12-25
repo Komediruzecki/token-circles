@@ -766,15 +766,14 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
 
 /** A named, selectable category-rule group (mapping). */
 export interface RuleGroup {
-  id: string;
-  label: string;
+  id: 'croatian' | 'worldwide';
   rules: CategoryRuleSet;
 }
 
 /** Built-in mapping groups the user can pick from in the import UI. */
 export const RULE_GROUPS: RuleGroup[] = [
-  { id: 'croatian', label: 'Croatian', rules: DEFAULT_CATEGORY_RULES },
-  { id: 'worldwide', label: 'Worldwide (English)', rules: DEFAULT_CATEGORY_RULES_WORLDWIDE },
+  { id: 'croatian', rules: DEFAULT_CATEGORY_RULES },
+  { id: 'worldwide', rules: DEFAULT_CATEGORY_RULES_WORLDWIDE },
 ];
 
 export const DEFAULT_RULE_GROUP_ID = 'croatian';

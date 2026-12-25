@@ -23,33 +23,20 @@ import { deleteImportSource, listImportSources, updateImportSource } from '../..
 import { refetchOnActive } from '../../core/pageVisibility'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { addToast } from '../../core/toastStore'
+import { WORDS } from '../../core/words.messages'
 import importStyles from '../Import.module.css'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
+import { SOURCES } from './connectedSources.messages'
 import styles from './ConnectedSources.module.css'
 import { createImportFlow } from './importFlow'
 import { ImportPreviewModal } from './ImportPreviewModal'
 import { createSheetSourceForm } from './sheetSourceForm'
-import type { ImportCheckReason } from '../../../../shared/importChoices'
 import type { ReadState } from '../../components/Figure'
 import type { ImportSource } from '../../core/importSources'
 import type { ImportSummary } from './importFlow'
 
-/** A sheet the flow could not read, when it said nothing itself. */
-const SHEET_NOT_READ = "Couldn't read the sheet. Try again."
-
-/**
- * Why a saved sheet's Sync opens Map columns before it imports, said at its row while the mark is
- * set (F4): its rows were deleted, or a saved copy of it was removed.
- */
-export const CHECK_REASON_ROWS: Record<ImportCheckReason, string> = {
-  deleted:
-    'Rows from this sheet were deleted. Sync opens Map columns first, so you can check its choices before the rows come back.',
-  removed:
-    'This sheet was removed from your saved sheets. Sync opens Map columns first, so you can check its choices.',
-}
-
-/** Said after the reason on a sheet that syncs daily: the Worker's sync waits (import-sync.ts). */
-export const CHECK_DAILY_WAITS = 'The daily sync skips it until you import it.'
+/** Said of a sheet the flow could not read, when it said nothing itself. */
+const notRead = () => SOURCES.notRead
 
 export function ConnectedSources(props: {
   /** Before a Sync's or a preview's import runs: the page's card goes (Import.tsx). */
@@ -68,7 +55,7 @@ export function ConnectedSources(props: {
   const [activeSource, setActiveSource] = createSignal<ImportSource | null>(null)
   // What went wrong with a source's last Sync or Fetch & preview, said at its row until the next
   // try (review of 19 Nov): a toast was gone in six seconds, from the corner of the screen.
-  const [failed, setFailed] = createSignal<{ id: number; message: string } | null>(null)
+  const [failed, setFailed] = createSignal<{ id: number; says: () => string } | null>(null)
   // The daily auto-sync runs on the Worker cron, so only offer it in self-hosted / cloud mode.
   const canSchedule = getStorageMode() !== 'serverless'
 
@@ -92,10 +79,12 @@ export function ConnectedSources(props: {
       if (flow.leftBehind() !== null) return
       const text =
         summary.imported > 0
-          ? `${summary.imported} imported${summary.duplicatesSkipped ? ` · ${summary.duplicatesSkipped} skipped` : ''}`
+          ? summary.duplicatesSkipped
+            ? SOURCES.importedSkipped(summary.imported, { skipped: summary.duplicatesSkipped })
+            : SOURCES.imported(summary.imported)
           : summary.duplicatesSkipped
-            ? `Nothing new: ${summary.duplicatesSkipped} already imported`
-            : 'Nothing new to import'
+            ? SOURCES.nothingNew(summary.duplicatesSkipped)
+            : SOURCES.nothing
       addToast(text, summary.imported > 0 ? 'success' : 'info')
     },
   })
@@ -177,10 +166,10 @@ export function ConnectedSources(props: {
     prime(src)
     const ok = await flow.fetchGoogleSheet({ navigate: false })
     if (!ok) {
-      const message = flow.error() ?? SHEET_NOT_READ
-      setFailed({ id: src.id, message })
+      const says = flow.failure() ?? notRead
+      setFailed({ id: src.id, says })
       // The row that says it went with its profile.
-      if (flow.leftBehind() !== null) addToast(flow.headed(message), 'error')
+      if (flow.leftBehind() !== null) addToast(flow.headed(says()), 'error')
       setBusy(null)
       return
     }
@@ -192,7 +181,7 @@ export function ConnectedSources(props: {
     const reason = flow.rememberedChoices()?.check_reason
     if (reason) {
       // The profile it is another's by now cannot check them: that one's row says it too.
-      if (flow.leftBehind() !== null) addToast(flow.headed(CHECK_REASON_ROWS[reason]), 'warning')
+      if (flow.leftBehind() !== null) addToast(flow.headed(SOURCES.check(reason)), 'warning')
       openMapping()
       return
     }
@@ -210,8 +199,8 @@ export function ConnectedSources(props: {
     // handleImport swallows failures into flow.error() and never calls onImported. A Sync has
     // no preview or result screen, so without this a rejected import ends in silence — the
     // spinner stops and the button just looks like it did nothing.
-    const importError = flow.error()
-    if (importError) setFailed({ id: src.id, message: importError })
+    const says = flow.failure()
+    if (says) setFailed({ id: src.id, says })
     setBusy(null)
   }
 
@@ -223,7 +212,7 @@ export function ConnectedSources(props: {
     prime(src)
     const ok = await flow.fetchGoogleSheet({ navigate: false })
     if (!ok) {
-      setFailed({ id: src.id, message: flow.error() ?? SHEET_NOT_READ })
+      setFailed({ id: src.id, says: flow.failure() ?? notRead })
       setBusy(null)
       return
     }
@@ -248,44 +237,41 @@ export function ConnectedSources(props: {
   }
 
   async function removeSource(src: ImportSource) {
-    const ok = await showConfirm(
-      `Remove "${src.label}"? This deletes only the saved link. Your imported transactions stay.`,
-      { danger: true, confirmText: 'Remove' }
-    )
+    const ok = await showConfirm(SOURCES.removeAsk({ name: src.label }), {
+      danger: true,
+      confirmText: SOURCES.remove,
+    })
     if (!ok) return
     if (!(await deleteImportSource(src.id))) {
-      addToast('Could not remove the source', 'error')
+      addToast(SOURCES.notRemoved, 'error')
       return
     }
     setSources((list) => list.filter((s) => s.id !== src.id))
-    addToast('Source removed', 'success')
+    addToast(SOURCES.removed, 'success')
   }
 
   async function toggleSchedule(src: ImportSource) {
     const next: ImportSource['schedule'] = src.schedule === 'daily' ? 'manual' : 'daily'
     const updated = await updateImportSource(src.id, { schedule: next })
     if (!updated) {
-      addToast('Could not change the schedule', 'error')
+      addToast(SOURCES.dailyNotSet, 'error')
       return
     }
     setSources((list) => list.map((s) => (s.id === src.id ? { ...s, schedule: next } : s)))
-    addToast(
-      next === 'daily' ? 'This sheet will auto-sync daily' : 'Daily auto-sync turned off',
-      'success'
-    )
+    addToast(next === 'daily' ? SOURCES.dailyOn : SOURCES.dailyOff, 'success')
   }
 
   const relTime = (iso?: string | null): string => {
-    if (!iso) return 'never synced'
+    if (!iso) return SOURCES.neverSynced
     const then = new Date(iso).getTime()
-    if (Number.isNaN(then)) return 'never synced'
+    if (Number.isNaN(then)) return SOURCES.neverSynced
     const s = Math.max(0, Math.round((Date.now() - then) / 1000))
-    if (s < 60) return 'synced just now'
+    if (s < 60) return SOURCES.syncedNow
     const m = Math.round(s / 60)
-    if (m < 60) return `synced ${m}m ago`
+    if (m < 60) return SOURCES.syncedMinutes(m)
     const h = Math.round(m / 60)
-    if (h < 24) return `synced ${h}h ago`
-    return `synced ${Math.round(h / 24)}d ago`
+    if (h < 24) return SOURCES.syncedHours(h)
+    return SOURCES.syncedDays(Math.round(h / 24))
   }
 
   // When it last synced. It led with six characters of the sheet's id and its tab's gid, which
@@ -301,14 +287,9 @@ export function ConnectedSources(props: {
         <InfoTipRow>
           <h2 class={styles.title}>
             <span class={styles.kickerDot} aria-hidden="true" />
-            Connected sources
+            {SOURCES.title}
           </h2>
-          <InfoTip
-            overhang
-            label="About connected sources"
-            testId="sources-info"
-            text="Share the sheet so anyone with the link can view it. We fetch it once to remember its columns."
-          />
+          <InfoTip overhang label={SOURCES.about} testId="sources-info" text={SOURCES.info} />
         </InfoTipRow>
         <Show when={!showAdd()}>
           <button class={styles.addBtn} type="button" onClick={() => setShowAdd(true)}>
@@ -323,7 +304,7 @@ export function ConnectedSources(props: {
             >
               <path stroke-linecap="round" d="M12 5v14M5 12h14" />
             </svg>
-            Add a sheet
+            {SOURCES.add}
           </button>
         </Show>
       </div>
@@ -335,7 +316,7 @@ export function ConnectedSources(props: {
             <Field
               form={addForm}
               name="url"
-              label="Google Sheets link"
+              label={SOURCES.link}
               class={styles.addField}
               labelClass={styles.visuallyHidden}
             >
@@ -345,7 +326,7 @@ export function ConnectedSources(props: {
                   class={styles.input}
                   type="url"
                   inputmode="url"
-                  placeholder="Google Sheets link"
+                  placeholder={SOURCES.link}
                   required
                   data-test-id="source-url-input"
                   value={addForm.values.url}
@@ -356,7 +337,7 @@ export function ConnectedSources(props: {
             <Field
               form={addForm}
               name="label"
-              label="Name"
+              label={SOURCES.name}
               class={`${styles.addField} ${styles.addLabelField}`}
               labelClass={styles.visuallyHidden}
             >
@@ -364,7 +345,7 @@ export function ConnectedSources(props: {
                 <input
                   {...control}
                   class={styles.input}
-                  placeholder="Name (optional)"
+                  placeholder={SOURCES.nameHint}
                   data-test-id="source-label-input"
                   value={addForm.values.label}
                   onInput={(e) => addForm.set('label', e.currentTarget.value)}
@@ -379,14 +360,14 @@ export function ConnectedSources(props: {
               disabled={addForm.submitting()}
               onClick={closeAdd}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
             <SubmitButton
               class={`${importStyles.btn} ${importStyles.btnPrimary} ${importStyles.btnSm}`}
               busy={addForm.submitting()}
               data-test-id="source-save"
             >
-              Save sheet
+              {SOURCES.save}
             </SubmitButton>
           </div>
         </form>
@@ -400,14 +381,14 @@ export function ConnectedSources(props: {
               when={sourcesRead() !== 'failed'}
               fallback={
                 <DidNotLoad testId="connected-sources" onRetry={() => void refresh()}>
-                  Your saved sheets didn't load.
+                  {SOURCES.unread}
                 </DidNotLoad>
               }
             >
               <div class={styles.list}>
                 <div class={styles.empty}>
                   <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
-                    No saved sheets yet. Add a Google Sheets link to sync it with one click.
+                    {SOURCES.none}
                   </Show>
                 </div>
               </div>
@@ -438,7 +419,7 @@ export function ConnectedSources(props: {
                   <div class={styles.name}>
                     {src.label}
                     <Show when={src.last_synced_at}>
-                      <span class={styles.live} title="synced" aria-hidden="true" />
+                      <span class={styles.live} title={SOURCES.synced} aria-hidden="true" />
                     </Show>
                   </div>
                   <div class={styles.sub}>{sheetMeta(src)}</div>
@@ -451,21 +432,25 @@ export function ConnectedSources(props: {
                     type="button"
                     disabled={busy() !== null}
                     aria-pressed={src.schedule === 'daily' ? 'true' : 'false'}
-                    title="Auto-sync this sheet once a day on the server"
+                    title={SOURCES.dailyAbout}
                     onClick={() => void toggleSchedule(src)}
                   >
                     <span class={styles.dot} aria-hidden="true" />
-                    Daily
+                    {SOURCES.daily}
                   </button>
                 </Show>
 
-                <div class={styles.actions} role="group" aria-label={`Actions for ${src.label}`}>
+                <div
+                  class={styles.actions}
+                  role="group"
+                  aria-label={SOURCES.actions({ name: src.label })}
+                >
                   <button
                     class={`${styles.btn} ${styles.sync}`}
                     classList={{ [styles.spin]: isSyncing(src.id) }}
                     type="button"
                     disabled={busy() !== null}
-                    aria-label={`Sync ${src.label}`}
+                    aria-label={SOURCES.syncNamed({ name: src.label })}
                     onClick={() => void autoSync(src)}
                   >
                     <svg
@@ -481,13 +466,13 @@ export function ConnectedSources(props: {
                     >
                       <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                     </svg>
-                    {isSyncing(src.id) ? 'Syncing…' : 'Sync'}
+                    {isSyncing(src.id) ? SOURCES.syncing : SOURCES.sync}
                   </button>
                   <button
                     class={`${styles.btn} ${styles.preview}`}
                     type="button"
                     disabled={busy() !== null}
-                    aria-label={`Fetch and preview ${src.label}`}
+                    aria-label={SOURCES.previewNamed({ name: src.label })}
                     onClick={() => void preview(src)}
                   >
                     <svg
@@ -504,14 +489,14 @@ export function ConnectedSources(props: {
                       <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
-                    Preview
+                    {SOURCES.preview}
                   </button>
                 </div>
 
                 <button
                   class={styles.rowDelete}
                   type="button"
-                  aria-label={`Remove ${src.label}`}
+                  aria-label={SOURCES.removeNamed({ name: src.label })}
                   disabled={busy() !== null}
                   onClick={() => void removeSource(src)}
                 >
@@ -532,8 +517,8 @@ export function ConnectedSources(props: {
                 <Show when={src.check_reason}>
                   {(reason) => (
                     <p class={styles.rowCheck} data-test-id="source-check">
-                      {CHECK_REASON_ROWS[reason()]}
-                      {src.schedule === 'daily' && canSchedule ? ` ${CHECK_DAILY_WAITS}` : ''}
+                      {SOURCES.check(reason())}
+                      {src.schedule === 'daily' && canSchedule ? ` ${SOURCES.dailyWaits}` : ''}
                     </p>
                   )}
                 </Show>
@@ -541,7 +526,7 @@ export function ConnectedSources(props: {
                 <Show when={failed()?.id === src.id ? failed() : null}>
                   {(failure) => (
                     <p class={styles.rowError} role="alert" data-test-id="source-error">
-                      {failure().message}
+                      {failure().says()}
                     </p>
                   )}
                 </Show>
@@ -554,7 +539,7 @@ export function ConnectedSources(props: {
       <ImportPreviewModal
         flow={flow}
         isOpen={previewOpen}
-        title={flow.activeStep() === 'mapping' ? 'Check the choices' : 'Preview import'}
+        title={flow.activeStep() === 'mapping' ? SOURCES.checkChoices : SOURCES.previewImport}
         subtitle={activeSource()?.label}
         onClose={() => setPreviewOpen(false)}
       />
