@@ -388,6 +388,18 @@ none` as a declaration without a value, so in the build every date row kept its 
   pull request's preview say Token Circles, and their links go to this repository's address. The names of
   the Workers, the databases, the buckets and the packages stay as they are.
 
+### Google is the only one asked for a Google Sheet
+
+- **corsproxy.io is out of `importGoogleSheet`** (`core/storage/handlers/importFlow.ts`, audit M-11). Local-first
+  asked it for the CSV export once Publish to web, the Visualization API and the CSV export had all failed.
+  A sheet shared by its link doesn't need it: Google answers the last two to a browser on another site
+  (checked on 25 Dec 2026 in Chromium, Firefox and WebKit, with Google's own sample sheet). A sheet that
+  isn't shared gets `SHEET_UNREADABLE`, as it did. The Worker fetches a sheet itself and never used the
+  service.
+- **What fails if a service comes back:** `googleSheetReader.test.ts` and `sheetForms.test.tsx`, which look
+  at every address asked. The contract suite doesn't answer for corsproxy.io any more
+  (`shared/contract/outbound.ts`), but its refusal alone wouldn't show: the handler turns it into the 422.
+
 ## [6.1.0] — 2026-12-25
 
 ### Sign out stands in Account's first card (6.1.0)

@@ -238,27 +238,10 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
     return { headers, rows }
   }
 
-  // CORS-proxy fallback: routes the user's sheet through the third-party corsproxy.io, which
-  // then sees the sheet URL and contents. Kept as a LAST resort and created lazily so it never
-  // fires when a direct-to-Google method works (audit S5). Google doesn't set CORS on the raw
-  // /export endpoint, so this is the fallback for non-published sheets.
-  const rawUrl = gid
-    ? `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`
-    : `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`
-  const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(rawUrl)}`
-  const proxyFallback = () =>
-    tryStrategy(proxyUrl, (text) => {
-      const { headers, rows } = parseCSV(text)
-      const cleaned = cleanColumns(headers, rows)
-      return json({
-        headers: cleaned.headers,
-        rows: cleaned.rows,
-        sheetNames: [],
-        selectedSheet: '',
-      })
-    })
+  // Every way below asks Google itself. No other service may come between: it would see the sheet's
+  // link, and the sheet with it (audit M-11).
 
-  // Strategy 1: Published CSV
+  // Strategy 1: Published CSV, which Google answers for a published sheet only
   const pubUrl = gid
     ? `https://docs.google.com/spreadsheets/d/${sheetId}/pub?output=csv&gid=${gid}`
     : `https://docs.google.com/spreadsheets/d/${sheetId}/pub?output=csv`
@@ -312,7 +295,7 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
     })
   })
 
-  // Strategy 3: CSV export (rarely works from browser, but try)
+  // Strategy 3: CSV export
   const csvUrl = gid
     ? `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`
     : `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`
@@ -335,8 +318,6 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
     }, GOOGLE_SHEETS_TIMEOUT + 500)
   })
 
-  // Direct-to-Google strategies (no third party) are tried first; the CORS proxy is only
-  // used if they all fail (audit S5).
   const strategies: Promise<ReturnType<typeof json>>[] = [strategy1, strategy2, strategy3]
   // All three are under way at once and awaited in turn below. One that fails after an earlier one
   // answered has no one waiting for it any more: its failure is handled here, as nothing.
@@ -351,11 +332,10 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
           try {
             return await s
           } catch {
-            // Direct method failed — try the next one.
+            // This way failed. Any after it are under way already.
           }
         }
-        // All direct methods failed — fall back to the third-party CORS proxy as a last resort.
-        return await proxyFallback()
+        throw new Error('No way into the sheet worked')
       })(),
       deadline,
     ])

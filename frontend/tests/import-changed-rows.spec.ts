@@ -82,7 +82,6 @@ for (const width of [390, 1280]) {
         body: [HEADER, ...rows].join('\n'),
       })
     )
-    await page.route('https://corsproxy.io/**', (route) => route.abort())
     await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
     await page.getByTestId('onboarding-skip').click()
     await page.getByTestId('confirm-accept').click()

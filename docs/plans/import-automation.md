@@ -36,7 +36,7 @@ Traced end-to-end; anchor files:
   flow — **reuse is proven, not theoretical.**
 - **Google Sheet fetch already works** (public sheets only): serverless
   `core/storage/handlers/importFlow.ts:importGoogleSheet` races published-CSV +
-  gviz-JSON + export-CSV + a corsproxy fallback; Worker
+  gviz-JSON + export-CSV; Worker
   `worker/src/routes/imports.ts:280` does CSV-export only. Reached from the flow
   via `flow.setSheetUrl(url)` + `flow.fetchGoogleSheet()`.
 - **Duplicate-skipping already works**, in both runtimes, on every execute:

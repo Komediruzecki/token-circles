@@ -1,7 +1,8 @@
 /**
  * The services the runtimes call out to, answered here so that no contract scenario reaches the
  * network. Each runner routes its runtime's own `fetch` through `outbound`. A request to anything
- * not listed fails the scenario.
+ * not listed is refused, which fails the scenario unless the handler catches it, as
+ * importGoogleSheet does.
  */
 
 /** Quotes the price service knows: anything else is a ticker it has never heard of. */
@@ -19,13 +20,9 @@ export const SHEETS: Readonly<Record<string, string>> = {
 
 /** The answer to one outbound request a runtime makes, by its URL. */
 export async function outbound(url: string): Promise<Response> {
-  // Local-first's last way into a sheet the browser cannot read directly: the same CSV export,
-  // through corsproxy.io (importGoogleSheet in frontend/src/core/storage/handlers/importFlow.ts).
-  const proxied = /^https:\/\/corsproxy\.io\/\?(.+)$/.exec(url);
-  if (proxied) return outbound(decodeURIComponent(proxied[1]));
-
   // A Google Sheet's CSV export (worker/src/routes/imports.ts, fetchGoogleSheetRows, and the
-  // strategies of local-first's importGoogleSheet). Its other endpoints answer 404 here.
+  // strategies of local-first's importGoogleSheet in
+  // frontend/src/core/storage/handlers/importFlow.ts). Its other endpoints answer 404 here.
   const sheet =
     /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([^/]+)\/(export\?format=csv)?/.exec(url);
   if (sheet) {

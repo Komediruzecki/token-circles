@@ -84,7 +84,6 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
         body: CSV,
       })
     )
-    await page.route('https://corsproxy.io/**', (route) => route.abort())
     await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
     await page.getByTestId('onboarding-skip').click()
     await page.getByTestId('confirm-accept').click()

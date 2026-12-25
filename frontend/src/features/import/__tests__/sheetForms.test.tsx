@@ -164,12 +164,11 @@ const describedBy = (el: HTMLElement): string =>
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-/** What local-first asked Google, or the proxy in front of it, for. */
-const googleAsked = () =>
+/** Every address local-first asked, Google's or another's. */
+const asked = () =>
   vi
     .mocked(globalThis.fetch)
     .mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))
-    .filter((url) => url.includes('docs.google.com') || url.includes('corsproxy'))
 const inputOf = (id: string) => byTestId(id) as HTMLInputElement
 const buttonOf = (id: string) => byTestId(id) as HTMLButtonElement
 
@@ -245,7 +244,7 @@ describe('Connected Sources: Add a sheet', () => {
     expect(describedBy(urlInput())).toContain(M.published)
     expect(describedBy(urlInput())).not.toContain(M.url)
     expect(net.sent).toEqual([])
-    expect(googleAsked()).toEqual([])
+    expect(asked()).toEqual([])
     expect(await storedSources()).toEqual([])
   })
 
@@ -499,7 +498,7 @@ describe("the Import page's Google Sheets link", () => {
     expect(describedBy(urlInput())).not.toContain(M.url)
     expect(document.activeElement).toBe(urlInput())
     expect(net.sent).toEqual([])
-    expect(googleAsked()).toEqual([])
+    expect(asked()).toEqual([])
     expect(flow.error()).toBeNull()
     expect(failureToasts()).toEqual([])
   })
@@ -525,6 +524,8 @@ describe("the Import page's Google Sheets link", () => {
     expect(flow.error()).toBeNull()
     expect(flow.activeStep()).toBe('upload')
     expect(failureToasts()).toEqual([])
+    // Google refused, and no one else was asked.
+    expect([...new Set(asked().map((url) => new URL(url).host))]).toEqual(['docs.google.com'])
   })
 
   it("marks the Worker's answer for a sheet it cannot read, or an empty one, at the link", async () => {

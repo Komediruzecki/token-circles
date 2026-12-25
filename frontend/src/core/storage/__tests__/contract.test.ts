@@ -40,7 +40,7 @@ afterAll(() => {
 })
 
 // Local-first's own requests to other services (a spreadsheet) are answered from
-// shared/contract/outbound.ts, so no scenario reaches the network; anything else fails it.
+// shared/contract/outbound.ts, so no scenario reaches the network; anything else is refused.
 beforeAll(() => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) =>
     outbound(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
