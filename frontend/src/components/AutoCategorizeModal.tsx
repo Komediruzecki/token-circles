@@ -358,7 +358,8 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
         aria-labelledby="auto-categorize-heading"
-        aria-busy={applying() || state() === 'loading' ? 'true' : undefined}
+        // Shut, it reads nothing and waits for nothing.
+        aria-busy={props.isOpen() && (applying() || state() === 'loading') ? 'true' : undefined}
         data-test-id="auto-cat-modal"
       >
         <div class={styles.header}>
