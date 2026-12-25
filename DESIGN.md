@@ -268,8 +268,10 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
 - **Text is 4.5:1 or more** on every shade of what it stands on, the lit side of a gradient included.
   A word is not dimmed by opacity: a quieter one takes `--text-secondary` at full strength. A whole row
   that is dealt with (paused, ticked off, revoked) goes back by `--settled-opacity`, and its words still
-  hold 4.5:1. The one exception is the last light in Dusk, along the lowest 5% of the screen: a line
-  that scrolls through it reads at 2 to 4:1 until it moves up.
+  hold 4.5:1. There are two exceptions, both while the page scrolls over the ground. In Dusk the last
+  light runs along the lowest 5% of the screen: a line in it reads at 2 to 4:1 until it moves up. In
+  Dark, in the first days of a month, the moon's edge passes behind the Dashboard's month name and
+  section names: 2:1 at worst, on a tenth of a word at a time.
 - **A dialog's edge** reads 3:1 on the dimmed page in the dark themes, all the way round. In Patina
   light the dialog is the brightest thing on the page and stands off it at 2:1 (`dialogEdges.test.ts`).
 
@@ -611,7 +613,7 @@ or more on a card, so it is seen and stays behind them (`circleColours.test.ts`)
 | The wheel of bills | follows the finger; let go or tapped, the category comes round to where the wheel opens, `--move-turn`, and its bills come out of it one after the other, `--move-open`   | the bills belong to that circle                        |
 | Add transaction    | the next step slides in from the side it comes from, 16 px, `--move-slide`, and the main button grows round "Add" and the amount, `--move-open`                           | shows which way you went, and what the press will do   |
 | Saved              | in Add transaction the progress ring closes round a tick, `--move-turn`, and the sheet goes; elsewhere a ring as wide as the message does                                 | the thing is in, and where it went is said beside it   |
-| The ground         | its light comes up once, 1.4 s; then it follows the scroll and the mouse a little                                                                                         | the page stands in a place                             |
+| The ground         | its light comes up once, 1.4 s; then it follows the mouse a little                                                                                                        | the page stands in a place                             |
 | A dialog           | grows from the tap that opened it, and the light narrows toward it; from the keyboard it is there at once                                                                 | shows what opened it                                   |
 | Toasts             | sent to the top by a dialog, or back, they fade in at their new place                                                                                                     | they do not jump                                       |
 | Theme change       | opens over the page as a circle from the picture that was tapped, 620 ms                                                                                                  | shows what changed, and from where                     |

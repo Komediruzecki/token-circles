@@ -114,19 +114,26 @@ describe('the drawn ground', () => {
 
 /** The page `y` px down, as a browser says it: its blocks stand that much higher in the window. */
 let down = 0
+/** Where the month line's top stands on the page. */
+let lineAt = 200
+/** Hears the page change its size. */
+let resized: () => void = () => {}
+/** Hears the line come into the window or leave it. */
+let crossed: () => void = () => {}
 const scrollTo = (y: number) => {
   down = y
   window.dispatchEvent(new Event('scroll'))
 }
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
-/** The Dashboard's month line, whose top stands 200 px down the page, in a block that starts at 150. */
+/** The Dashboard's month line, in a block that starts 50 px over it. */
 function monthLine() {
-  const at = (top: number, height: number) => () => new DOMRect(100, top - down, 800, height)
+  const at = (over: number, height: number) => () =>
+    new DOMRect(100, lineAt - over - down, 800, height)
   const box = document.createElement('div')
   const line = document.createElement('div')
-  box.getBoundingClientRect = at(150, 80)
-  line.getBoundingClientRect = at(200, 24)
+  box.getBoundingClientRect = at(50, 80)
+  line.getBoundingClientRect = at(0, 24)
   return { box, line, today: () => 0.5 }
 }
 
@@ -135,7 +142,33 @@ describe('while the page scrolls', () => {
 
   beforeEach(async () => {
     down = 0
-    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => down)
+    lineAt = 200
+    const observer = (hears: (hear: () => void) => void) =>
+      class {
+        constructor(hear: (entries: unknown[]) => void) {
+          hears(() => {
+            hear([])
+          })
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    vi.stubGlobal(
+      'ResizeObserver',
+      observer((hear) => (resized = hear))
+    )
+    vi.stubGlobal(
+      'IntersectionObserver',
+      observer((hear) => (crossed = hear))
+    )
+    // Safari says a scroll in whole pixels, while a box stands between two.
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => Math.floor(down))
+    vi.spyOn(root, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, -down, 1000, 5000)
+    )
+    stop()
+    stop = drawGround()
     leave = composeOn(monthLine())
     await nextFrame()
   })
@@ -164,6 +197,31 @@ describe('while the page scrolls', () => {
     leave = composeOn(monthLine())
     await nextFrame()
     expect(worker.heard.at(-1)?.stage).toEqual(atTheTop)
+  })
+
+  it('stands still between two pixels, when something under the line grows', async () => {
+    scrollTo(120.6)
+    await nextFrame()
+    worker.heard.length = 0
+    resized()
+    await nextFrame()
+    expect(worker.heard).toEqual([])
+  })
+
+  it('waits for the line to be back when a notice pushes it down out of sight', async () => {
+    scrollTo(900)
+    await nextFrame()
+    worker.heard.length = 0
+    // The notice comes over the line, and the browser keeps the words being read where they are.
+    lineAt = 258
+    scrollTo(958)
+    resized()
+    await nextFrame()
+    expect(worker.heard).toEqual([])
+    scrollTo(100)
+    crossed()
+    await nextFrame()
+    expect(worker.heard.map((message) => message.stage?.y0)).toEqual([273])
   })
 })
 
