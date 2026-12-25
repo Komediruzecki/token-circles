@@ -136,6 +136,8 @@ const MOVED = [
   'features/baseCurrencyForm.ts',
   'features/billsRedesign/BillEditorDialog.tsx',
   'features/billsRedesign/MarkPaidSheet.tsx',
+  'features/budgetForm.ts',
+  'features/budgetsRedesign/BudgetDialog.tsx',
   'features/calculatorsRedesign',
   'features/carCosts',
   'features/categoriesRedesign/CategoryDialog.tsx',
@@ -361,6 +363,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/loans/loanReview.ts': ['Another way'],
   // A style.
   'features/retirementRedesign/RetirementRedesign.tsx': ['display: none'],
+  // Thrown, and caught by the form, which says in its own words that nothing was saved.
+  'features/budgetForm.ts': ['The budget has no id to turn rollover on by'],
   // The names of the two kinds of file.
   'features/settings/DataSection.tsx': ['CSV', 'JSON'],
   // The circle a new theme opens as.

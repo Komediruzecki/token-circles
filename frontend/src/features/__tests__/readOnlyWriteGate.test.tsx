@@ -236,7 +236,7 @@ describe('the write gate on every page made of records', () => {
     expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
   })
 
-  it("opens Budgets' phone limit sheet with nothing to change on a View only profile", async () => {
+  it('opens a budget from its row on a phone with nothing to change on a View only profile', async () => {
     setProfiles([VIEW_ONLY, MEMBERS_OWN] as unknown as Profile[])
     setCurrentProfile(VIEW_ONLY as unknown as Profile)
     await open('budgets')
@@ -245,12 +245,12 @@ describe('the write gate on every page made of records', () => {
     )!
     row.click()
     const sheet = await vi.waitFor(() => {
-      const found = host.querySelector<HTMLElement>('[data-test-id="budgets-limit-sheet"]')
+      const found = host.querySelector<HTMLElement>('[data-test-id="budgets-allocate-modal"]')
       expect(found).not.toBeNull()
       return found!
     })
     expect(sheet.textContent).toContain('Sample Groceries')
-    const shutters = new Set(['Close category budget editor', 'Cancel'])
+    const shutters = new Set(['Close budget dialog', 'Close'])
     const live = Array.from(sheet.querySelectorAll<HTMLElement>('button, input, select, textarea'))
       .filter((el) => !el.matches(':disabled') && !shutters.has(nameOf(el)))
       .map((el) => nameOf(el) || el.tagName.toLowerCase())

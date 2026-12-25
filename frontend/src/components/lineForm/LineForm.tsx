@@ -13,11 +13,11 @@
  * `more` are the questions a form can well go without. Each is a dashed button under the line until it is
  * pressed, or has an answer already; then it is a line like the others.
  */
-import { createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { MOVE, reducedMotion } from '../../core/motion'
 import styles from './lineForm.module.css'
 import LineIcon from './lineIcons'
-import { createLines, LinesContext } from './lines'
+import { createLines, LinesContext, useLines } from './lines'
 import type { JSX } from 'solid-js'
 
 export interface MoreLine {
@@ -31,7 +31,21 @@ export interface MoreLine {
   onAdd?: () => void
 }
 
-export default function LineForm(props: { children: JSX.Element; more?: readonly MoreLine[] }) {
+/** Stands after the questions, so that they are there once this goes to one of them. */
+function Start(props: { at: string }) {
+  const lines = useLines()
+  onMount(() => {
+    lines.begin(props.at)
+  })
+  return null
+}
+
+export default function LineForm(props: {
+  children: JSX.Element
+  more?: readonly MoreLine[]
+  /** The question that opens with the form: one to choose at, before there is anything to type. */
+  start?: string
+}) {
   const lines = createLines()
   const [added, setAdded] = createSignal<readonly string[]>([])
   const more = createMemo(() => props.more ?? [])
@@ -129,6 +143,7 @@ export default function LineForm(props: { children: JSX.Element; more?: readonly
         }}
       >
         {props.children}
+        {untrack(() => (props.start === undefined ? null : <Start at={props.start} />))}
         <For each={shown()}>
           {(name) =>
             untrack(() =>

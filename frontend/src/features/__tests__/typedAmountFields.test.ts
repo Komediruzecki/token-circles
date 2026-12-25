@@ -301,7 +301,7 @@ describe('a form opened on a stored amount and saved untouched sends it as store
     const form = made(() =>
       createBudgetForm({ month: () => '2026-12', nameOf: () => 'Food', onSaved: () => {} })
     )
-    form.open(3, stored)
+    form.open({ category_id: 3, id: 9, amount: stored, rollover_enabled: false })
     await form.submit()
     expect(sent).toEqual([])
     form.set('amount', '250,5')

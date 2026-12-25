@@ -180,6 +180,7 @@
 /* A switch that is off reads as a question without an answer. */
 .pressed[role='switch'] {
   grid-column-end: 4;
+  gap: 8px;
 }
 .pressed[aria-checked='false'] .value {
   color: var(--text-secondary);
@@ -210,6 +211,14 @@
   width: 12px;
   height: 24px;
   content: '';
+}
+/* What a fact is stays in sight: with no room beside it, it stands under it. */
+.line[data-answered] .fact > .label {
+  flex-shrink: 1;
+  height: auto;
+}
+.line[data-answered] .fact > .label::before {
+  content: none;
 }
 
 .value {
@@ -392,6 +401,12 @@
 }
 .foot:not(:empty) {
   padding: 0 0 10px;
+}
+/* A press on one changes the amount above it: nothing to type. */
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 /* A place a fact leads to, in its own words. */
 .link {

@@ -20,6 +20,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUDGET_MESSAGES as M } from '../../../../shared/budgetSchema'
+import { answerTo, asked, choicesOf, give, saidOf, type } from '../../components/lineForm/testing'
 import { getPage, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -128,12 +129,6 @@ const byText = (root: ParentNode, text: string): HTMLButtonElement => {
   return button
 }
 
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
 const allocateDialog = () =>
   host.querySelector<HTMLElement>('[data-test-id="budgets-allocate-modal"]')
 
@@ -157,22 +152,6 @@ function thisMonthStart(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 }
-
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(root: HTMLElement, text: string): HTMLInputElement {
-  const label = Array.from(root.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return document.getElementById(label.htmlFor) as HTMLInputElement
-}
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -208,9 +187,9 @@ describe('Allocate', () => {
     setPeriod(other.period)
     await mountBudgets()
     const dialog = await openAllocate()
-    type(field(dialog, 'Monthly limit'), '250')
+    type(asked(dialog, 'Monthly limit'), '250')
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
 
     await vi.waitFor(async () => {
       expect(await budgets()).toEqual([
@@ -231,7 +210,7 @@ describe('Allocate', () => {
     await vi.waitFor(() => {
       expect(allocateDialog()).not.toBeNull()
     })
-    expect(field(allocateDialog()!, 'Category').value).toBe(String(GROCERIES))
+    expect(answerTo(allocateDialog()!, 'Category')).toBe(String(GROCERIES))
 
     allocateDialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 
@@ -243,18 +222,70 @@ describe('Allocate', () => {
   })
 })
 
+describe('Allocate, with several categories', () => {
+  const TRAVEL = 2
+  const PETS = 3
+  const addCategory = async (id: number, name: string) => {
+    await (
+      await getDB()
+    ).add('categories', { id, profile_id: 1, name, type: 'expense', color: '', icon: '' } as never)
+  }
+
+  it('asks which one first, when more than one has no budget', async () => {
+    await addCategory(TRAVEL, 'Travel')
+    await addCategory(PETS, 'Pets')
+    await budgetThisMonth(300)
+    await mountBudgets()
+    const dialog = await openAllocate()
+
+    const category = asked(dialog, 'Category')
+    expect(answerTo(dialog, 'Category')).toBe('')
+    expect(category.getAttribute('aria-expanded')).toBe('true')
+    expect(choicesOf(category)).toHaveLength(3)
+    const list = document.getElementById(category.getAttribute('aria-controls')!)
+    expect(list?.contains(document.activeElement)).toBe(true)
+
+    byText(dialog, 'Save').click()
+    await settle()
+    expect(saidOf(category)).toContain(M.category)
+  })
+
+  it('shows the budget a chosen category has, and keeps an amount typed before', async () => {
+    await addCategory(TRAVEL, 'Travel')
+    await addCategory(PETS, 'Pets')
+    await budgetThisMonth(300)
+    await mountBudgets()
+    const dialog = await openAllocate()
+
+    give(asked(dialog, 'Category'), String(GROCERIES))
+    expect(answerTo(dialog, 'Monthly limit')).toBe('300')
+    give(asked(dialog, 'Category'), String(TRAVEL))
+    expect(answerTo(dialog, 'Monthly limit')).toBe('')
+
+    type(asked(dialog, 'Monthly limit'), '80')
+    give(asked(dialog, 'Category'), String(GROCERIES))
+    expect(answerTo(dialog, 'Monthly limit')).toBe('80')
+    byText(dialog, 'Save').click()
+    await vi.waitFor(async () => {
+      expect(await budgets()).toEqual([
+        expect.objectContaining({ category_id: GROCERIES, amount: 80 }),
+      ])
+    })
+  })
+})
+
 describe('Allocate, when the amount is wrong', () => {
   it('marks an amount it cannot read, under the amount, focuses it, and sends nothing', async () => {
     await mountBudgets()
     const dialog = await openAllocate()
-    type(field(dialog, 'Monthly limit'), 'lots')
+    type(asked(dialog, 'Monthly limit'), 'lots')
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
     await settle()
 
-    expect(field(dialog, 'Monthly limit').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field(dialog, 'Monthly limit'))).toContain(M.amountNumber)
-    expect(document.activeElement).toBe(field(dialog, 'Monthly limit'))
+    expect(asked(dialog, 'Monthly limit').getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(asked(dialog, 'Monthly limit'))).toContain(M.amountNumber)
+    expect(document.activeElement).toBe(asked(dialog, 'Monthly limit'))
     expect(await budgets()).toEqual([])
     expect(failureToasts()).toEqual([])
   })
@@ -262,21 +293,21 @@ describe('Allocate, when the amount is wrong', () => {
   it('marks an amount below zero', async () => {
     await mountBudgets()
     const dialog = await openAllocate()
-    type(field(dialog, 'Monthly limit'), '-5')
+    type(asked(dialog, 'Monthly limit'), '-5')
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
     await settle()
 
-    expect(describedBy(field(dialog, 'Monthly limit'))).toContain(M.amountNegative)
+    expect(saidOf(asked(dialog, 'Monthly limit'))).toContain(M.amountNegative)
     expect(await budgets()).toEqual([])
   })
 
   it('says what it set, for which month, and closes', async () => {
     await mountBudgets()
     const dialog = await openAllocate()
-    type(field(dialog, 'Monthly limit'), '250,50')
+    type(asked(dialog, 'Monthly limit'), '250,50')
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
 
     await vi.waitFor(() => {
       expect(allocateDialog()).toBeNull()
@@ -291,13 +322,13 @@ describe('Allocate, when the amount is wrong', () => {
   it('marks a category deleted while the dialog was open, under the category', async () => {
     await mountBudgets()
     const dialog = await openAllocate()
-    type(field(dialog, 'Monthly limit'), '250')
+    type(asked(dialog, 'Monthly limit'), '250')
     await (await getDB()).delete('categories', GROCERIES)
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
 
     await vi.waitFor(() => {
-      expect(describedBy(field(dialog, 'Category'))).toBe(M.category)
+      expect(saidOf(asked(dialog, 'Category'))).toContain(M.category)
     })
     expect(allocateDialog()).not.toBeNull()
     expect(await budgets()).toEqual([])
@@ -390,68 +421,120 @@ describe("a category's limit typed into its row", () => {
   })
 })
 
-describe('the phone sheet a row opens', () => {
-  const sheet = () => host.querySelector<HTMLElement>('[data-test-id="budgets-limit-sheet"]')
-  const openSheet = async () => {
-    host
-      .querySelector<HTMLButtonElement>('button[aria-label="Edit Groceries limit and rollover"]')!
-      .click()
-    await vi.waitFor(() => {
-      expect(sheet()).not.toBeNull()
-    })
-    return sheet()!
-  }
-  const sheetAmount = () =>
-    sheet()!.querySelector<HTMLInputElement>('input[aria-label="Groceries monthly limit"]')!
+/** Presses a category's row, as it stands on a phone: the same form, for that category. */
+async function openRow(): Promise<HTMLElement> {
+  host
+    .querySelector<HTMLButtonElement>('button[aria-label="Edit Groceries limit and rollover"]')!
+    .click()
+  await vi.waitFor(() => {
+    expect(allocateDialog()).not.toBeNull()
+  })
+  return allocateDialog()!
+}
 
-  it("opens on the month's budget, saves a new one in its place, and says so", async () => {
+describe("the form a category's row opens on a phone", () => {
+  const rollover = (dialog: HTMLElement) =>
+    dialog.querySelector<HTMLButtonElement>('[data-test-id="budget-form-rollover"]')!
+  const shut = () =>
+    vi.waitFor(() => {
+      expect(allocateDialog()).toBeNull()
+    })
+
+  it("stands on the month's budget without asking which category, saves a new one, and says so", async () => {
     await budgetThisMonth(250)
     await mountBudgets()
-    await openSheet()
-    expect(sheetAmount().value).toBe('250')
+    const dialog = await openRow()
+    expect(dialog.querySelector('h2')?.textContent).toBe('Groceries')
+    expect(dialog.querySelector('[data-test-id="budget-form-category"]')).toBeNull()
+    expect(answerTo(dialog, 'Monthly limit')).toBe('250')
 
-    type(sheetAmount(), '320')
-    byText(sheet()!, 'Save limit').click()
+    type(asked(dialog, 'Monthly limit'), '320')
+    byText(dialog, 'Save').click()
 
-    await vi.waitFor(() => {
-      expect(sheet()).toBeNull()
-    })
+    await shut()
     expect(await budgets()).toEqual([
       expect.objectContaining({ amount: 320, start_date: thisMonthStart() }),
     ])
     expect(successToasts()).toEqual([
-      `Set Groceries budget for ${periodLabel(defaultPeriod())} to €320.00.`,
+      `Set the Groceries budget for ${periodLabel(defaultPeriod())} to €320.00.`,
     ])
     expect(failureToasts()).toEqual([])
   })
 
-  it('stays open on an amount it cannot read, and sends nothing', async () => {
+  it('takes 50 off and puts 50 on with a press, and never goes below nothing', async () => {
+    await budgetThisMonth(80.5)
+    await mountBudgets()
+    const dialog = await openRow()
+    byText(dialog, '€50 more').click()
+    expect(answerTo(dialog, 'Monthly limit')).toBe('130.50')
+    byText(dialog, '€50 less').click()
+    byText(dialog, '€50 less').click()
+    expect(answerTo(dialog, 'Monthly limit')).toBe('30.50')
+    byText(dialog, '€50 less').click()
+    expect(answerTo(dialog, 'Monthly limit')).toBe('0')
+  })
+
+  it('says under the amount what is wrong with it, and sends nothing', async () => {
     await budgetThisMonth(250)
     await mountBudgets()
-    await openSheet()
+    const dialog = await openRow()
 
-    type(sheetAmount(), 'abc')
-    byText(sheet()!, 'Save limit').click()
+    type(asked(dialog, 'Monthly limit'), 'abc')
+    byText(dialog, 'Save').click()
+    await settle()
 
-    await vi.waitFor(() => {
-      expect(failureToasts()).toEqual(['Enter a valid amount.'])
-    })
-    expect(sheet()).not.toBeNull()
+    expect(saidOf(asked(dialog, 'Monthly limit'))).toContain(M.amountNumber)
+    expect(failureToasts()).toEqual([])
     expect(await budgets()).toEqual([expect.objectContaining({ amount: 250 })])
   })
 
   it('shuts on Escape without saving', async () => {
     await budgetThisMonth(250)
     await mountBudgets()
-    await openSheet()
-    type(sheetAmount(), '999')
+    const dialog = await openRow()
+    type(asked(dialog, 'Monthly limit'), '999')
 
-    sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 
-    await vi.waitFor(() => {
-      expect(sheet()).toBeNull()
-    })
+    await shut()
     expect(await budgets()).toEqual([expect.objectContaining({ amount: 250 })])
+  })
+
+  it('turns carrying over on with Save, and sends the amount only when it moved', async () => {
+    const id = await budgetThisMonth(250)
+    await mountBudgets()
+    const dialog = await openRow()
+    rollover(dialog).click()
+    expect(rollover(dialog).getAttribute('aria-checked')).toBe('true')
+    // Nothing is sent before Save.
+    await settle()
+    expect((await budgets())[0]!.rollover_enabled).toBeFalsy()
+
+    byText(dialog, 'Save').click()
+    await shut()
+    const [saved, ...more] = await budgets()
+    expect(more).toEqual([])
+    expect(saved).toMatchObject({ id, amount: 250 })
+    expect(saved!.rollover_enabled).toBeTruthy()
+    expect(successToasts()).toEqual(['Groceries: what is left of its budget is carried over.'])
+  })
+
+  it('sets a first budget and carries it over in one save', async () => {
+    await mountBudgets()
+    const dialog = await openRow()
+    expect(answerTo(dialog, 'Monthly limit')).toBe('')
+    type(asked(dialog, 'Monthly limit'), '90')
+    rollover(dialog).click()
+    byText(dialog, 'Save').click()
+
+    await shut()
+    const saved = await budgets()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ category_id: GROCERIES, amount: 90 })
+    expect(saved[0]!.rollover_enabled).toBeTruthy()
+    expect(successToasts()).toEqual([
+      `Set the Groceries budget for ${periodLabel(defaultPeriod())} to €90.00.`,
+    ])
   })
 })
 
@@ -465,55 +548,35 @@ describe('a budget stored with a float error', () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
     const dialog = await openAllocate()
-    expect(field(dialog, 'Monthly limit').value).toBe('0.6')
+    expect(answerTo(dialog, 'Monthly limit')).toBe('0.60')
 
-    byText(dialog, 'Save budget').click()
+    byText(dialog, 'Save').click()
 
     await vi.waitFor(() => {
       expect(allocateDialog()).toBeNull()
     })
     // An edit changes what the person changed: the budget stays as it was stored.
     expect(await budgets()).toEqual([expect.objectContaining({ amount: NOISY })])
-    expect(successToasts()).toEqual([
-      `Set the Groceries budget for ${monthName(localMonth())} to €0.60.`,
-    ])
-    expect(failureToasts()).toEqual([])
+    expect(toasts()).toEqual([])
   })
 
-  it('shows the amount to the cent in the row and in the phone sheet', async () => {
+  it("shows the amount to the cent in the row and in the row's form", async () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
-    const rowValue = limitInput()!.value
-    host
-      .querySelector<HTMLButtonElement>('button[aria-label="Edit Groceries limit and rollover"]')!
-      .click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="budgets-limit-sheet"]')).not.toBeNull()
-    })
-    expect(
-      host.querySelector<HTMLInputElement>('input[aria-label="Groceries monthly limit"]')!.value
-    ).toBe('0.6')
-    expect(rowValue).toBe('0.6')
+    expect(limitInput()!.value).toBe('0.6')
+    expect(answerTo(await openRow(), 'Monthly limit')).toBe('0.60')
   })
 
-  it('saves the phone sheet left as it opened without refusing it', async () => {
+  it("saves the row's form left as it opened, and writes nothing", async () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
-    host
-      .querySelector<HTMLButtonElement>('button[aria-label="Edit Groceries limit and rollover"]')!
-      .click()
-    const sheet = () => host.querySelector<HTMLElement>('[data-test-id="budgets-limit-sheet"]')
-    await vi.waitFor(() => {
-      expect(sheet()).not.toBeNull()
-    })
-
-    byText(sheet()!, 'Save limit').click()
+    byText(await openRow(), 'Save').click()
 
     await vi.waitFor(() => {
-      expect(sheet()).toBeNull()
+      expect(allocateDialog()).toBeNull()
     })
-    expect(await budgets()).toHaveLength(1)
-    expect(failureToasts()).toEqual([])
+    expect(await budgets()).toEqual([expect.objectContaining({ amount: NOISY })])
+    expect(toasts()).toEqual([])
   })
 })
 

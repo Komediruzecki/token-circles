@@ -40,14 +40,12 @@ import {
   scaleX,
   scaleY,
 } from '../../components/charts'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
-import Toggle from '../../components/Toggle'
 import { Writable } from '../../components/WriteGate'
 import { answered } from '../../core/answered'
 import {
@@ -75,15 +73,14 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { readAmount, writeAmount } from '../../core/typedNumber'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { createViewChoice } from '../../core/viewChoice'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, monthIn, shift, stepLabel, toYYYYMM } from '../../utils/period'
-import { createBudgetForm } from '../budgetForm'
+import { createBudgetForm, monthName } from '../budgetForm'
 import { fromSpendingToast } from '../budgetToasts'
 import { copyLastMonthToast } from '../copyLastMonth'
 import { dashboardBills } from '../dashboardRedesign/dashboardBills'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import BudgetDialog from './BudgetDialog'
 import { BUDGETS } from './budgets.messages'
 import {
   adherenceSeries as adherenceSeriesOf,
@@ -113,6 +110,7 @@ import styles from './BudgetsRedesign.module.css'
 import type { DueBill } from '../../../../shared/billsDue'
 import type { TooltipEntry } from '../../components/charts'
 import type { BudgetImprovement, ZeroBasedResponse } from '../../types/models'
+import type { StoredBudget } from '../budgetForm'
 import type { FromSpendingAnswer } from '../budgetToasts'
 import type { CopyLastMonthAnswer } from '../copyLastMonth'
 import type { AllocFilter, BillsOfCategory, CategoryAllocation, RawAllocation } from './budgetsMath'
@@ -191,11 +189,9 @@ export default function BudgetsRedesign() {
   const [allocFilter, setAllocFilter] = createSignal<AllocFilter>('all')
   const [pendingFocusCategoryId, setPendingFocusCategoryId] = createSignal<number | null>(null)
   const [focusedCategoryId, setFocusedCategoryId] = createSignal<number | null>(null)
-  const [editingLimitRow, setEditingLimitRow] = createSignal<CategoryAllocation | null>(null)
-  const [sheetAmount, setSheetAmount] = createSignal('')
-  const [sheetSaving, setSheetSaving] = createSignal(false)
   const [orbitPickerOpen, setOrbitPickerOpen] = createSignal(false)
-  const [showAllocateModal, setShowAllocateModal] = createSignal(false)
+  /** The budget form is open, for a category's row or to ask which. */
+  const [budgetOpen, setBudgetOpen] = createSignal<{ row?: CategoryAllocation } | null>(null)
   const [copying, setCopying] = createSignal(false)
   const [draftLimits, setDraftLimits] = createSignal<Record<number, string>>({})
   const [savingRowId, setSavingRowId] = createSignal<number | null>(null)
@@ -206,8 +202,6 @@ export default function BudgetsRedesign() {
     yPercent: number
   } | null>(null)
   const [adherenceHover, setAdherenceHover] = createSignal<number | null>(null)
-
-  useSheetViewport(() => showAllocateModal() || editingLimitRow() !== null)
 
   const [budgetResource, { refetch: reloadBudgets }] = createResource(
     gatedSource('budgets', () => ({
@@ -291,25 +285,6 @@ export default function BudgetsRedesign() {
   const filteredAllocations = createMemo(() =>
     filterAllocations(allocations(), allocQuery(), allocFilter())
   )
-
-  const activeSheetRow = createMemo(() => {
-    const current = editingLimitRow()
-    if (!current) return null
-    return allocations().find((a) => a.category_id === current.category_id) ?? current
-  })
-
-  const openLimitSheet = (row: CategoryAllocation) => {
-    setEditingLimitRow(row)
-    const liveVal = effectiveAllocated(row)
-    // To the cent, as Allocate opens: a stored 0.6000000000000001 reads 0.6.
-    setSheetAmount(liveVal > 0 ? writeAmount(liveVal) : '0')
-  }
-
-  const nudgeSheetAmount = (delta: number) => {
-    const parsed = readAmount(sheetAmount()) ?? 0
-    const next = Math.max(0, Math.round((parsed + delta) * 100) / 100)
-    setSheetAmount(Number.isInteger(next) ? String(next) : next.toFixed(2))
-  }
 
   const readPendingFocusCategory = () => {
     const raw = takeHashParam('budgets', 'focusCategory')
@@ -457,25 +432,37 @@ export default function BudgetsRedesign() {
       ? `${row.category_name} (${profileNameOf(row.profile_id) ?? 'Another profile'})`
       : row.category_name
 
-  const allocateForm = createBudgetForm({
+  const budgetForm = createBudgetForm({
     month,
     nameOf: (id) => allocationOf(id)?.category_name,
     profileOf: (id) => allocationOf(id)?.profile_id,
     onSaved: () => {
-      setShowAllocateModal(false)
+      setBudgetOpen(null)
     },
   })
-
-  const openAllocateModal = (row: CategoryAllocation) => {
-    allocateForm.open(row.category_id, row.is_budgeted && row.allocated > 0 ? row.allocated : null)
-    setShowAllocateModal(true)
+  const storedBudget = (row: CategoryAllocation): StoredBudget => ({
+    category_id: row.category_id,
+    id: row.budget_id,
+    amount: row.budget_id === null ? null : row.allocated,
+    rollover_enabled: row.rollover_enabled,
+  })
+  const openLimitSheet = (row: CategoryAllocation) => {
+    budgetForm.open(storedBudget(row))
+    setBudgetOpen({ row })
   }
 
   // OrbitAdd "Add allocation" chip contract (budgetsAddAllocationWaits.test.tsx)
   const addAllocation = () => {
-    const target = allocatable().find((a) => !a.is_budgeted && a.can_allocate) ?? allocatable()[0]
-    if (target) openAllocateModal(target)
-    else showToast('Add an expense category first, then give it a budget here.', 'info')
+    if (allocatable().length === 0) {
+      showToast('Add an expense category first, then give it a budget here.', 'info')
+      return
+    }
+    // Picked beforehand only where there is one it can be.
+    const without = allocatable().filter((a) => !a.is_budgeted && a.can_allocate)
+    const only = without.length > 0 ? without : allocatable()
+    const row = only.length === 1 ? only[0] : undefined
+    budgetForm.open(row ? storedBudget(row) : null)
+    setBudgetOpen({})
   }
   const [allocationWaits, setAllocationWaits] = createSignal(false)
   createEffect(() => {
@@ -546,19 +533,6 @@ export default function BudgetsRedesign() {
       return false
     } finally {
       setSavingRowId(null)
-    }
-  }
-
-  const handleSheetSave = async (e: Event) => {
-    e.preventDefault()
-    const row = activeSheetRow()
-    if (!row || rowReadOnly(row) || sheetSaving()) return
-    setSheetSaving(true)
-    try {
-      const ok = await commitInlineLimit(row, sheetAmount())
-      if (ok) setEditingLimitRow(null)
-    } finally {
-      setSheetSaving(false)
     }
   }
 
@@ -902,12 +876,7 @@ export default function BudgetsRedesign() {
                   class={`${shell.ctrlBtn} ${styles.headerActionBtn}`}
                   data-test-id="budgets-add-allocation-btn"
                   disabled={allocations().length === 0}
-                  onClick={() => {
-                    const target =
-                      allocations().find((a) => !a.is_budgeted && a.can_allocate) ??
-                      allocations()[0]
-                    if (target) openAllocateModal(target)
-                  }}
+                  onClick={addAllocation}
                 >
                   Add allocation
                 </button>
@@ -2073,274 +2042,25 @@ export default function BudgetsRedesign() {
         </Show>
       </Show>
 
-      {/* Allocate modal (opened from OrbitAdd "Add allocation" or fallback button) */}
-      <Show when={showAllocateModal()}>
-        <div
-          class={shell.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="budgets-allocate-title"
-          data-test-id="budgets-allocate-modal"
-          ref={(el) => {
-            dialogFocus(el, {
-              onEscape: () => {
-                setShowAllocateModal(false)
-              },
-            })
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAllocateModal(false)
-          }}
-        >
-          <div class={shell.modal}>
-            <div class={shell.modalHeader}>
-              <h2 id="budgets-allocate-title" class={shell.modalTitle}>
-                Set category budget
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close budget dialog"
-                onClick={() => {
-                  setShowAllocateModal(false)
-                }}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form class={shell.formGrid} {...allocateForm.attrs}>
-              <FormNotice form={allocateForm} testId="budgets-allocate-notice" />
-
-              <Field form={allocateForm} name="category_id" label="Category">
-                {(control) => (
-                  <select
-                    {...control}
-                    class={shell.ctrlSelect}
-                    value={allocateForm.values.category_id}
-                    onChange={(e) => {
-                      allocateForm.set('category_id', e.currentTarget.value)
-                    }}
-                  >
-                    <option value="" selected={allocateForm.values.category_id === ''}>
-                      Select category
-                    </option>
-                    <For each={allocatable()}>
-                      {(cat) => (
-                        <option
-                          value={String(cat.category_id)}
-                          selected={allocateForm.values.category_id === String(cat.category_id)}
-                        >
-                          {allocationLabel(cat)}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                )}
-              </Field>
-
-              <Field form={allocateForm} name="amount" label={`Monthly limit (${budgetLabel()})`}>
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputMode="decimal"
-                    class={shell.textInput}
-                    value={allocateForm.values.amount}
-                    placeholder="0.00"
-                    onInput={(e) => {
-                      allocateForm.set('amount', e.currentTarget.value)
-                    }}
-                  />
-                )}
-              </Field>
-
-              <div class={shell.modalFooter}>
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  onClick={() => {
-                    setShowAllocateModal(false)
-                  }}
-                >
-                  Cancel
-                </button>
-                <SubmitButton busy={allocateForm.submitting()} class={shell.btnPrimary}>
-                  Save budget
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Show>
-
-      {/* Compact mobile Category Limit bottom sheet (steppers, 16px limit input, rollover) */}
-      <Show when={activeSheetRow()}>
-        {(row) => (
-          <div
-            class={shell.modalOverlay}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="budgets-limit-sheet-title"
-            data-test-id="budgets-limit-sheet"
-            ref={(el) => {
-              dialogFocus(el, {
-                onEscape: () => {
-                  setEditingLimitRow(null)
-                },
-              })
+      {/* From the add button's "Add allocation" (or the page's own while that one can't load), and on a
+          phone from a category's row. */}
+      <Show when={budgetOpen()}>
+        {(open) => (
+          <BudgetDialog
+            form={budgetForm}
+            month={monthName(month())}
+            row={open().row}
+            owner={open().row && multiProfile() ? open().row?.profile_id : undefined}
+            categories={allocatable()}
+            labelOf={allocationLabel}
+            locked={open().row !== undefined && rowReadOnly(open().row)}
+            onChoose={(row) => {
+              budgetForm.choose(storedBudget(row))
             }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setEditingLimitRow(null)
+            onClose={() => {
+              setBudgetOpen(null)
             }}
-          >
-            <div class={shell.modal}>
-              <div class={shell.modalHeader}>
-                <div class={styles.sheetHeadIdentity}>
-                  <span
-                    class={styles.catGlyph}
-                    style={
-                      row().category_color
-                        ? { '--cat-accent': categoryColour(row().category_color) }
-                        : undefined
-                    }
-                    aria-hidden="true"
-                  >
-                    {getCategorySvg(row().category_name, 16, row().category_icon)}
-                  </span>
-                  <h2 id="budgets-limit-sheet-title" class={shell.modalTitle}>
-                    {row().category_name}
-                  </h2>
-                  <Show when={multiProfile()}>
-                    <ProfileOwnerBadge
-                      profileId={row().profile_id}
-                      testId="budgets-limit-sheet-owner"
-                    />
-                  </Show>
-                </div>
-                <button
-                  type="button"
-                  class={shell.modalClose}
-                  aria-label="Close category budget editor"
-                  onClick={() => {
-                    setEditingLimitRow(null)
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                    <path
-                      d="M6 6l12 12M18 6L6 18"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-
-              <p class={styles.sheetSummary}>
-                Spent {formatCurrency(row().spent, getLocalCurrency())} in {budgetLabel()}
-              </p>
-
-              <form
-                class={shell.formGrid}
-                onSubmit={(e) => {
-                  void handleSheetSave(e)
-                }}
-              >
-                <div class={styles.sheetField}>
-                  <label class={styles.sheetLabel} for="budgets-sheet-limit-input">
-                    Monthly limit ({symbol()})
-                  </label>
-                  <div class={styles.sheetStepperRow}>
-                    <button
-                      type="button"
-                      class={styles.stepperBtn}
-                      data-test-id="budgets-sheet-minus-50"
-                      disabled={rowReadOnly(row()) || sheetSaving()}
-                      onClick={() => {
-                        nudgeSheetAmount(-50)
-                      }}
-                    >
-                      -{symbol()}50
-                    </button>
-                    <input
-                      id="budgets-sheet-limit-input"
-                      type="text"
-                      inputMode="decimal"
-                      class={`${shell.textInput} ${styles.sheetAmountInput}`}
-                      value={sheetAmount()}
-                      disabled={rowReadOnly(row()) || sheetSaving()}
-                      aria-label={`${row().category_name} monthly limit`}
-                      onInput={(e) => {
-                        setSheetAmount(e.currentTarget.value)
-                      }}
-                    />
-                    <button
-                      type="button"
-                      class={styles.stepperBtn}
-                      data-test-id="budgets-sheet-plus-50"
-                      disabled={rowReadOnly(row()) || sheetSaving()}
-                      onClick={() => {
-                        nudgeSheetAmount(50)
-                      }}
-                    >
-                      +{symbol()}50
-                    </button>
-                  </div>
-                </div>
-
-                <div class={styles.sheetRolloverRow}>
-                  <div class={styles.sheetRolloverCopy}>
-                    <span id="budgets-sheet-rollover-label" class={styles.sheetLabel}>
-                      Rollover unused budget
-                    </span>
-                    <Show when={!row().budget_id}>
-                      <span class={styles.statusText}>Save a limit first to turn on rollover</span>
-                    </Show>
-                  </div>
-                  <Toggle
-                    checked={row().rollover_enabled}
-                    aria-labelledby="budgets-sheet-rollover-label"
-                    data-test-id="budgets-sheet-rollover"
-                    disabled={
-                      rowReadOnly(row()) || !row().budget_id || savingRowId() === row().category_id
-                    }
-                    onChange={() => {
-                      void toggleRollover(row())
-                    }}
-                  />
-                </div>
-
-                <div class={shell.modalFooter}>
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    onClick={() => {
-                      setEditingLimitRow(null)
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    class={shell.btnPrimary}
-                    disabled={rowReadOnly(row()) || sheetSaving()}
-                  >
-                    {sheetSaving() ? 'Saving...' : 'Save limit'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+          />
         )}
       </Show>
 
