@@ -223,10 +223,11 @@ describe('a bank import when the categories cannot be read', () => {
   it('says so and files nothing, rather than guessing', async () => {
     await addCategories(1, [...DEFAULT_NAMES, 'Car (Gas)', 'Transport'])
     categoriesFail.on = true
-    const { BANK_CATEGORIES_UNREAD } = await import('../importFlow')
     const flow = await previewStatement()
 
-    expect(flow.error()).toBe(BANK_CATEGORIES_UNREAD)
+    expect(flow.error()).toBe(
+      "Couldn't read your categories, which the rules need to file each row. Try again."
+    )
     expect(flow.activeStep()).toBe('upload')
     expect(flow.currentRows()).toEqual([])
   })

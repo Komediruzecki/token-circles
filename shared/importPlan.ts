@@ -1165,7 +1165,8 @@ function dayBefore(iso: string | undefined): string {
   return iso ? addDays(iso, -1) : '';
 }
 
-function listOf(names: readonly string[]): string {
+/** Up to three names, then how many more: "A, B and C", "A, B, C and 2 more". */
+export function listOf(names: readonly string[]): string {
   const shown = names.slice(0, 3);
   const more = names.length - shown.length;
   return more > 0 ? IMPORT_PLAN.more(more, { names: shown.join(', ') }) : formatList(shown);

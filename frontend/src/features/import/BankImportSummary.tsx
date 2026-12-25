@@ -6,9 +6,12 @@
  * the other steps.
  */
 import { For, Show } from 'solid-js'
+import { WORDS } from '../../core/words.messages'
 import pageStyles from '../Import.module.css'
 import styles from './BankImportSummary.module.css'
 import { bankSummary } from './bankSummary'
+import { BANK_SUMMARY } from './bankSummary.messages'
+import { IMPORT_RESULT } from './importResult.messages'
 import { JoinPairs } from './JoinPairs'
 import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
@@ -47,7 +50,7 @@ export function BankImportSummary(props: {
   /** The file's name, or how many statements were read together. */
   const title = () => {
     const files = flow.bankFiles()
-    return files.length === 1 ? files[0].file.name : `${files.length} statements`
+    return files.length === 1 ? files[0].file.name : IMPORT_RESULT.statementCount(files.length)
   }
 
   return (
@@ -55,7 +58,7 @@ export function BankImportSummary(props: {
       <section
         class={`${pageStyles.settingsCard} ${styles.summary}`}
         data-test-id="import-bank-summary"
-        aria-label="What the import brings in"
+        aria-label={BANK_SUMMARY.about}
       >
         <h2 class={`${pageStyles.settingsCardTitle} ${styles.title}`}>{title()}</h2>
         <p class={styles.line} data-test-id="import-summary-line">
@@ -78,7 +81,7 @@ export function BankImportSummary(props: {
                     props.onOtherAccount()
                   }}
                 >
-                  Switch to {flow.otherAccount()?.name}
+                  {BANK_SUMMARY.switchTo({ account: flow.otherAccount()?.name ?? '' })}
                 </button>
               </Show>
             </div>
@@ -121,7 +124,7 @@ export function BankImportSummary(props: {
                 props.onCheckColumns()
               }}
             >
-              Check the columns
+              {BANK_SUMMARY.checkColumns}
             </button>
             <button
               type="button"
@@ -132,7 +135,7 @@ export function BankImportSummary(props: {
                 props.onCancel()
               }}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
           </div>
         </Show>

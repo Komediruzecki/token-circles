@@ -110,6 +110,8 @@ In the way:
    choices are refused, what Map columns calls each column, and what the reader of a bank's statement
    says of a file, and that rows a change was planned from have changed since (`shared/rowGuard.ts`).
    An import's log keeps what it said in the language the import ran in.
+   And what an import says while it reads and once it ran, the button that starts it, and
+   the summary a bank's statement opens on. The history keeps the name an import was given in English.
    Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
@@ -136,8 +138,8 @@ In the way:
      (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too
      (`shared/billSchema.ts`), and `DashboardCard.tsx` "no reason of its own" by the one that says so.
    - `loanPaymentLater.ts` tells a deleted loan from an older server by the refusal "Loan not found".
-   - `importFlow.ts` and `sheetSourceForm.ts` make a new `ApiError` out of another's `message`, which
-     keeps the language of that moment: they pass its `says` on when the import moves.
+   - `sheetSourceForm.ts` makes a new `ApiError` out of another's `message`, which keeps the language of
+     that moment: it passes its `says` on when the saved sheets move.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its

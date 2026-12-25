@@ -8,16 +8,13 @@
  * keeps focus, and nothing is parsed.
  */
 import { createForm } from '../../components/form'
+import { PASTE_MESSAGES } from './pasteForm.messages'
 import type { Form } from '../../components/form'
 import type { ImportFlow } from './importFlow'
 
 export interface PasteValues {
   text: string
 }
-
-export const PASTE_MESSAGES = {
-  text: 'Paste a header row and at least one row of data under it, like "date,description,amount".',
-} as const
 
 /** A pasted line that holds a value: not blank, and not only separators and quotes. */
 const holdsValue = (line: string) => line.replace(/[\s,;"]/g, '') !== ''
@@ -38,6 +35,6 @@ export function createPasteForm(flow: ImportFlow): Form<PasteValues> {
     send: (values) => {
       flow.parsePastedData(values.text)
     },
-    failure: "Couldn't read the pasted rows. Try again.",
+    failure: () => PASTE_MESSAGES.unread,
   })
 }

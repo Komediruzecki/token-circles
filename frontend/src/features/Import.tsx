@@ -142,13 +142,17 @@ export default function Import() {
     }
     setTouched([])
     setAfter({
-      text: summary.text,
+      get text() {
+        return summary.text
+      },
       imported: summary.imported,
       scan: !waiting && summary.imported > 0,
       sheet,
       importId: summary.importId,
       leftOut: summary.leftOut,
-      mirrored: summary.mirrored ?? '',
+      get mirrored() {
+        return summary.mirrored ?? ''
+      },
       lookAlike: summary.lookAlike ?? '',
       keptEdits: summary.keptEdits ?? [],
       toCheck: summary.toCheck ?? 0,
@@ -157,7 +161,9 @@ export default function Import() {
       teachFailed: summary.teachFailed ?? null,
       excluded: summary.excluded ?? [],
       unnamedLoanRows: summary.unnamedLoanRows,
-      unnamedLoanMessage: summary.unnamedLoanMessage,
+      get unnamedLoanMessage() {
+        return summary.unnamedLoanMessage
+      },
       waiting: summary.waiting ?? null,
     })
     const before = heldBefore

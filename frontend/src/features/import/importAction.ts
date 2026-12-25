@@ -7,6 +7,7 @@
  * Framework-free, so it is testable without a reactive root.
  */
 import { formatNumber } from '../../../../shared/i18n/format'
+import { IMPORT_ACTION } from './importAction.messages'
 
 export interface ImportActionInput {
   /** The rows the import inserts, from the send set's dry run. Null until the first answer. */
@@ -33,23 +34,20 @@ export function importAction(input: ImportActionInput): ImportAction {
   const waits = input.counting || input.importing
   // Without a count the button still does what it always did, import the ticked rows, and says
   // that instead of a number. The import itself still skips rows already in the app.
-  if (input.countFailed) return { label: 'Import selected rows', disabled: waits }
-  if (input.newRows === null) return { label: 'Counting new rows', disabled: true }
+  if (input.countFailed) return { label: IMPORT_ACTION.selected, disabled: waits }
+  if (input.newRows === null) return { label: IMPORT_ACTION.counting, disabled: true }
   const changed = input.changedRows ?? 0
   if (input.newRows > 0) {
-    const n = input.newRows
-    const updates = changed > 0 ? `, update ${formatNumber(changed)}` : ''
-    return {
-      label: `Import ${formatNumber(n)} new ${n === 1 ? 'row' : 'rows'}${updates}`,
-      disabled: waits,
-    }
+    const n = formatNumber(input.newRows)
+    const label =
+      changed > 0
+        ? IMPORT_ACTION.rowsAndUpdate(input.newRows, { n, changed: formatNumber(changed) })
+        : IMPORT_ACTION.rows(input.newRows, { n })
+    return { label, disabled: waits }
   }
   if (changed > 0) {
-    return {
-      label: `Update ${formatNumber(changed)} ${changed === 1 ? 'transaction' : 'transactions'}`,
-      disabled: waits,
-    }
+    return { label: IMPORT_ACTION.update(changed, { n: formatNumber(changed) }), disabled: waits }
   }
-  if (input.otherChanges) return { label: 'Import (no new rows)', disabled: waits }
-  return { label: 'Nothing new to import', disabled: true }
+  if (input.otherChanges) return { label: IMPORT_ACTION.noNewRows, disabled: waits }
+  return { label: IMPORT_ACTION.nothing, disabled: true }
 }

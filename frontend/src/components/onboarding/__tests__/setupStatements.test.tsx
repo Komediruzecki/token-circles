@@ -555,7 +555,6 @@ describe('a statement step that cannot read its files', () => {
   })
 
   it('says why the files were not read, at the step, and Try again reads them', async () => {
-    const { BANK_CATEGORIES_UNREAD } = await import('../../../features/import/importFlow')
     await makeMainAccount('Main checking')
     categoriesFail.on = true
     choose([['revolut.csv', REVOLUT_MAY]])
@@ -567,7 +566,9 @@ describe('a statement step that cannot read its files', () => {
     ])
 
     const alert = host.querySelector('[role="alert"]')
-    expect(alert?.textContent).toContain(BANK_CATEGORIES_UNREAD)
+    expect(alert?.textContent).toContain(
+      "Couldn't read your categories, which the rules need to file each row. Try again."
+    )
     expect(host.textContent).not.toContain("We couldn't read any transactions")
     expect(one('onboarding-import-open')).toBeNull()
     const retry = one('onboarding-import-retry')

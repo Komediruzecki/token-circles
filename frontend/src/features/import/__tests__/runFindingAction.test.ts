@@ -11,7 +11,7 @@ vi.mock('../../../core/api', async (importOriginal) => ({
   apiPut: (...args: unknown[]) => apiPut(...(args as [])),
 }))
 
-const { FINDING_ACTION_REFUSED, isTurnOnAction, runFindingAction } = await import('../importFlow')
+const { isTurnOnAction, runFindingAction } = await import('../importFlow')
 const { ApiError } = await import('../../../core/apiError')
 
 const TURN_ON = {
@@ -58,7 +58,9 @@ describe("a finding's action", () => {
       expect(isTurnOnAction(action), JSON.stringify(action)).toBe(false)
       const error = await runFindingAction(action as typeof TURN_ON).catch((err: unknown) => err)
       expect(error, JSON.stringify(action)).toBeInstanceOf(ApiError)
-      expect((error as Error).message).toBe(FINDING_ACTION_REFUSED)
+      expect((error as Error).message).toBe(
+        'Nothing was changed: the Import page only turns on Exclude from totals & charts for a category.'
+      )
     }
     expect(apiPut).not.toHaveBeenCalled()
   })

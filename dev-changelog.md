@@ -435,6 +435,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   sheet that could not be read says is with the other refusals of a source (`IMPORT_SOURCE_MESSAGES`), and
   the constants that held one sentence (`MISSING_DATE_WARNING`, `REVERTED_WITHOUT_PENDING`,
   `TURN_EXCLUDED_ON`) are gone.
+- **An import's flow keeps an error as what says it** (`importFlow.ts`), so it follows the language, and its
+  result, a move it found twice and its loan rows without a name are worded as the card is drawn
+  (`importResult.ts`). The history keeps the name an import was given in English, in both runtimes and by
+  the daily sync: `importSourceName.ts` holds those names, and the words a screen has for them.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

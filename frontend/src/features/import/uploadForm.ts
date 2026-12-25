@@ -11,6 +11,7 @@
  */
 import { uploadRefusal } from '../../../../shared/importUpload'
 import { createForm } from '../../components/form'
+import { IMPORT_FLOW } from './importFlow.messages'
 import type { Form } from '../../components/form'
 import type { ImportFlow } from './importFlow'
 
@@ -31,7 +32,7 @@ export function createUploadForm(flow: ImportFlow): UploadForm {
     send: async (values) => {
       if (values.file) await flow.uploadFile(values.file)
     },
-    failure: "Couldn't read that file. Try again, or upload it as a CSV file.",
+    failure: () => IMPORT_FLOW.fileUnread,
   })
   const pick = (file: File | undefined) => {
     if (!file) return
