@@ -535,30 +535,40 @@ describe("the page's own writes refetch the list once, through the counter they 
   })
 
   it.each([
-    ['', 'Marked 2 rows as loan rows.'],
-    ['2', 'Marked 2 rows as loan rows for Ben.'],
-  ])('marking the selection as loans, the answer lost (person "%s")', async (person, says) => {
-    await mountTransactions()
-    writes.markTransactionsAsLoan.mockImplementationOnce(async () => {
-      wrote('/api/transactions/mark-loan', 'POST')
-      return lostAnswer()
-    })
-    tick('Coffee')
-    tick('Books')
-    await flush()
+    ['', '', 'Marked 2 rows as loan rows.'],
+    ['2', '', 'Marked 2 rows as loan rows for Ben.'],
+    ['__new__', 'Cleo', 'Marked 2 rows as loan rows for Cleo.'],
+  ])(
+    'marking the selection as loans, the answer lost (person "%s%s")',
+    async (person, typed, says) => {
+      await mountTransactions()
+      writes.markTransactionsAsLoan.mockImplementationOnce(async () => {
+        wrote('/api/transactions/mark-loan', 'POST')
+        return lostAnswer()
+      })
+      tick('Coffee')
+      tick('Books')
+      await flush()
 
-    byTestId('bulk-mark-loan-btn').click()
-    await flush()
-    const select = selectById('bulk-loan-person-select')
-    select.value = person
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
-    byTestId('bulk-loan-apply').click()
-    await settle()
+      byTestId('bulk-mark-loan-btn').click()
+      await flush()
+      const select = selectById('bulk-loan-person-select')
+      select.value = person
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      await flush()
+      if (typed) {
+        const name = byTestId('bulk-loan-person-input') as HTMLInputElement
+        name.value = typed
+        name.dispatchEvent(new Event('input', { bubbles: true }))
+        await flush()
+      }
+      byTestId('bulk-loan-apply').click()
+      await settle()
 
-    expect(vi.mocked(toast).mock.calls).toEqual([[says, 'success']])
-    expect(listReads).toBe(2)
-  })
+      expect(vi.mocked(toast).mock.calls).toEqual([[says, 'success']])
+      expect(listReads).toBe(2)
+    }
+  )
 
   it('changing the category of the selection', async () => {
     await mountTransactions()

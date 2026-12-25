@@ -213,7 +213,10 @@ const STEADY: readonly Scene[] = [
   deleted('a goal is not deleted, without a reason', 'breaks'),
 ]
 const nameless = () => type('[data-test-id="retirement-lifestyles"] input[type="text"]', '')
-/** A lifestyle the app named: its name is the person's from then on, in the language it was made in. */
+/**
+ * A lifestyle the app named: its name is the person's from then on, in the language it was made in. One
+ * whose own name was taken out has none until it is saved, so what stands for it follows the language.
+ */
 const NAMED: readonly Scene[] = [
   scene('the plan is not read', { says: 500 }),
   scene('the plan is reset', { act: () => press('retirement-reset-defaults') }),
@@ -597,7 +600,7 @@ describe('the goals, word for word', () => {
 })
 
 noPlainWordIsLeft(STEADY, THEIRS)
-noPlainWordIsLeft(NAMED, [...THEIRS, 'Retirement', 'New lifestyle', 'Lifestyle 1'])
+noPlainWordIsLeft(NAMED, [...THEIRS, 'Retirement', 'New lifestyle'])
 
 describe('a lifestyle the app names', () => {
   it.each(NAMED)('%s: in the language of the moment', async (_name, answers, act) => {
