@@ -550,9 +550,7 @@ describe("the page's own writes refetch the list once, through the counter they 
 
       fromBulkMenu('bulk-mark-loan-btn')
       await flush()
-      const select = selectById('bulk-loan-person-select')
-      select.value = person
-      select.dispatchEvent(new Event('change', { bubbles: true }))
+      choose(byTestId('bulk-loan-person-select') as HTMLSelectElement, person)
       await flush()
       if (typed) {
         const name = byTestId('bulk-loan-person-input') as HTMLInputElement
