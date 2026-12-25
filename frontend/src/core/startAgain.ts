@@ -58,6 +58,8 @@ export async function startAgainOnceAnswered(inApp: boolean, closed: () => boole
   }
   toast(FAILURE.answersAgain, 'info', {
     durationMs: 60_000,
+    // Reload would lose what is typed in an open sheet.
+    waits: true,
     action: {
       label: WORDS.reload,
       onClick: () => {

@@ -56,6 +56,8 @@ describe('start-up answered at last', () => {
     unsaved.holdInput(form)
     await startAgainOnceAnswered(true, () => false)
     expect(offeredReload()).toBe(true)
+    // Behind an open sheet it waits: there its Reload would empty what is typed.
+    expect(toast.mock.calls[0]?.[2]).toMatchObject({ waits: true })
     unsaved.releaseInput(form)
   })
 
