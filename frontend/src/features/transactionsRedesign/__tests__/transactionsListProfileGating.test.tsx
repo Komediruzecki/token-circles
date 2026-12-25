@@ -146,8 +146,8 @@ describe("another profile's rows", () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).not.toBeNull()
     })
-    expect(host.querySelector('[data-test-id="tx-duplicate-btn"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="tx-delete-btn"]')).toBeNull()
+    // Duplicate and Delete are behind the three dots, which are not there either.
+    expect(host.querySelector('[data-test-id="tx-drawer-more"]')).toBeNull()
     expect(host.querySelector('[data-test-id="tx-save-btn"]')).toBeNull()
   })
 
@@ -161,6 +161,7 @@ describe("another profile's rows", () => {
       expect(host.querySelector('[data-test-id="tx-save-btn"]')).not.toBeNull()
     })
     expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-more"]')!.click()
     expect(host.querySelector('[data-test-id="tx-delete-btn"]')).not.toBeNull()
   })
 })

@@ -6,31 +6,36 @@
 import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { receiptPreview } from '../../../../shared/receiptFiles'
-import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
-import Toggle from '../../components/Toggle'
+import { MENU_ICONS } from '../../components/menuIcon'
+import SheetMenu from '../../components/SheetMenu'
+import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
 import { accountTypeBadge } from '../../core/accountTypes'
-import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { getLocalCurrency } from '../../core/api'
 import { receiptsLocked } from '../../core/billingStore'
 import { tagColour } from '../../core/categoryColour'
+import { showConfirm } from '../../core/confirmStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
-import { readAmount } from '../../core/typedNumber'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { LoanPaymentAction } from '../loans/LoanPaymentAction'
+import { LoanIcon } from '../loans/LoanIcon'
+import { LoanOfCharge, LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { inLoanCategory } from '../transactionForm'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
+import { TX_SHEET } from './transactionSheet.messages'
 import styles from './TransactionsRedesign.module.css'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { ReadState } from '../../components/Figure'
 import type { Form } from '../../components/form'
+import type { OverflowMenuItem } from '../../components/OverflowMenu'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../../types/models'
+import type { ChargesPick } from '../loans/loanPaymentCharges'
 import type { TransactionFormValues } from '../transactionForm'
 
 const CURRENCY_CODES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR'] as const
@@ -136,15 +141,6 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     return props.mode === 'add' ? 'New entry' : 'Transaction details'
   })
 
-  const heroAmountLabel = createMemo(() => {
-    const val = Math.abs(readAmount(props.txForm.values.amount) ?? 0)
-    const cur = props.txForm.values.currency || getLocalCurrency()
-    const formatted = formatCurrency(val, cur)
-    if (currentType() === 'income') return `+${formatted}`
-    if (currentType() === 'expense') return `-${formatted}`
-    return formatted
-  })
-
   const unpickedTags = createMemo(() =>
     props.ownTags.filter((tag) => !props.formTags.some((t) => t.id === tag.id))
   )
@@ -155,6 +151,66 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     const cur = props.txForm.values.currency
     return cur && !(CURRENCY_CODES as readonly string[]).includes(cur) ? cur : null
   })
+
+  const attached = () => props.receiptPreviewUrl !== null || props.existingReceipt !== null
+  const receiptName = () =>
+    props.selectedFile?.name || props.existingReceipt?.original_name || TX_SHEET.attached
+  /** The attached receipt's picture, for one that is a picture. */
+  const receiptPicture = () =>
+    receiptPreview(props.selectedFile?.type || props.existingReceipt?.file_type) === 'image'
+      ? props.receiptPreviewUrl
+      : null
+
+  /** A saved expense, as a loan's payment is read from one (loanPaymentBinding.ts). */
+  const charge = createMemo(() =>
+    isEditing() && props.transaction ? chargeOfTransaction(props.transaction) : null
+  )
+  /** The loan it pays, once read. */
+  const [paysLoan, setPaysLoan] = createSignal<{ id: number; name: string } | null>(null)
+  const [loanPick, setLoanPick] = createSignal<ChargesPick | null>(null)
+
+  const askToDelete = async (tx: Transaction) => {
+    const sure = await showConfirm(transactionDeleteLine(1, isImported(tx) ? 1 : 0), {
+      title: TX_SHEET.deleteThis({ name: tx.description }),
+      confirmText: TX_SHEET.delete,
+      danger: true,
+    })
+    if (sure) await props.onDelete(tx)
+  }
+
+  /** What is done to a saved one once in a while. */
+  const rarely = (): OverflowMenuItem[] => {
+    const tx = isEditing() ? props.transaction : null
+    if (!tx) return []
+    const payment = charge()
+    return [
+      ...(payment && !paysLoan()
+        ? [
+            {
+              label: TX_SHEET.loanPayment,
+              icon: () => <LoanIcon size={16} />,
+              testId: 'tx-loan-payment',
+              onSelect: () => setLoanPick({ charge: payment, others: [] }),
+            },
+          ]
+        : []),
+      {
+        label: TX_SHEET.duplicate,
+        icon: MENU_ICONS.duplicate,
+        testId: 'tx-duplicate-btn',
+        onSelect: () => {
+          props.onDuplicate(tx)
+        },
+      },
+      {
+        label: TX_SHEET.delete,
+        icon: MENU_ICONS.delete,
+        danger: true,
+        testId: 'tx-delete-btn',
+        onSelect: () => void askToDelete(tx),
+      },
+    ]
+  }
 
   return (
     <div
@@ -189,6 +245,17 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
             </h2>
             <div class={styles.drawerSub}>{headingSub()}</div>
           </div>
+          <Writable>
+            <SheetMenu
+              label={
+                props.transaction?.description
+                  ? TX_SHEET.more({ name: props.transaction.description })
+                  : TX_SHEET.moreForThis
+              }
+              testId="tx-drawer-more"
+              items={rarely()}
+            />
+          </Writable>
           <button
             type="button"
             class={styles.drawerClose}
@@ -211,65 +278,51 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
         </div>
 
         <div class={styles.drawerBody}>
-          <div class={styles.drawerHero}>
-            <div
-              class={styles.drawerHeroAmount}
-              classList={{
-                [styles.toneIncome]: currentType() === 'income',
-                [styles.toneExpense]: currentType() === 'expense',
-                [styles.toneTransfer]: currentType() === 'transfer',
+          <div
+            class={styles.segType}
+            role="group"
+            aria-label="Transaction type"
+            data-test-id="tx-type-selector"
+          >
+            <button
+              type="button"
+              class={styles.segBtn}
+              classList={{ [styles.segBtnActive]: currentType() === 'expense' }}
+              aria-pressed={currentType() === 'expense'}
+              disabled={isReadOnly()}
+              data-test-id="tx-type-expense"
+              onClick={() => {
+                props.onChooseType('expense')
               }}
-              data-test-id="tx-drawer-hero-amount"
             >
-              {heroAmountLabel()}
-            </div>
-
-            <div
-              class={styles.segType}
-              role="group"
-              aria-label="Transaction type"
-              data-test-id="tx-type-selector"
+              Expense
+            </button>
+            <button
+              type="button"
+              class={styles.segBtn}
+              classList={{ [styles.segBtnActive]: currentType() === 'income' }}
+              aria-pressed={currentType() === 'income'}
+              disabled={isReadOnly()}
+              data-test-id="tx-type-income"
+              onClick={() => {
+                props.onChooseType('income')
+              }}
             >
-              <button
-                type="button"
-                class={styles.segBtn}
-                classList={{ [styles.segBtnActive]: currentType() === 'expense' }}
-                aria-pressed={currentType() === 'expense'}
-                disabled={isReadOnly()}
-                data-test-id="tx-type-expense"
-                onClick={() => {
-                  props.onChooseType('expense')
-                }}
-              >
-                Expense
-              </button>
-              <button
-                type="button"
-                class={styles.segBtn}
-                classList={{ [styles.segBtnActive]: currentType() === 'income' }}
-                aria-pressed={currentType() === 'income'}
-                disabled={isReadOnly()}
-                data-test-id="tx-type-income"
-                onClick={() => {
-                  props.onChooseType('income')
-                }}
-              >
-                Income
-              </button>
-              <button
-                type="button"
-                class={styles.segBtn}
-                classList={{ [styles.segBtnActive]: currentType() === 'transfer' }}
-                aria-pressed={currentType() === 'transfer'}
-                disabled={isReadOnly()}
-                data-test-id="tx-type-transfer"
-                onClick={() => {
-                  props.onChooseType('transfer')
-                }}
-              >
-                Transfer
-              </button>
-            </div>
+              Income
+            </button>
+            <button
+              type="button"
+              class={styles.segBtn}
+              classList={{ [styles.segBtnActive]: currentType() === 'transfer' }}
+              aria-pressed={currentType() === 'transfer'}
+              disabled={isReadOnly()}
+              data-test-id="tx-type-transfer"
+              onClick={() => {
+                props.onChooseType('transfer')
+              }}
+            >
+              Transfer
+            </button>
           </div>
 
           <Show when={isReadOnly() && props.readOnlyReason}>
@@ -865,156 +918,105 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               )}
             </Field>
 
-            {/* Reconciled switch */}
-            <div class={styles.toggleRow}>
-              <div class={styles.toggleCopy}>
-                <span class={styles.toggleTitle}>Reconciled</span>
-                <span class={styles.toggleHint}>Matched against your bank statement</span>
-              </div>
-              <Toggle
-                checked={props.reconciled}
-                aria-label="Toggle reconciled status"
-                data-test-id="tx-reconciled-switch"
+            <div class={styles.sheetRows}>
+              <ToggleField
+                title={TX_SHEET.reconciled}
+                info={TX_SHEET.reconciledInfo}
+                checked={() => props.reconciled}
                 disabled={isReadOnly()}
+                data-test-id="tx-reconciled-switch"
                 onChange={() => {
                   props.onToggleReconciled()
                 }}
               />
-            </div>
 
-            {/* Receipt */}
-            <div class={styles.fieldGroup}>
-              <span class={styles.fieldLabel}>Receipt</span>
-              <div class={styles.receiptBox}>
-                <Show when={props.receiptPreviewUrl}>
-                  {(url) => (
-                    <>
-                      <Show
-                        when={
-                          receiptPreview(
-                            props.selectedFile?.type || props.existingReceipt?.file_type
-                          ) === 'image'
-                        }
-                      >
-                        <img src={url()} alt="Receipt preview" class={styles.receiptThumb} />
+              <Show when={attached() || !isReadOnly()}>
+                <div class={styles.sheetRow}>
+                  <span>{TX_SHEET.receipt}</span>
+                  <Show when={attached()}>
+                    <div class={styles.receiptHeld}>
+                      <Show when={receiptPicture()}>
+                        {(url) => <img src={url()} alt="" class={styles.receiptThumb} />}
                       </Show>
-                      <div class={styles.receiptRow}>
-                        <span class={styles.receiptName}>
-                          <svg
-                            width="14"
-                            height="14"
+                      <Show
+                        when={props.existingReceipt && props.transaction}
+                        fallback={<span class={styles.receiptName}>{receiptName()}</span>}
+                      >
+                        {(tx) => (
+                          <button
+                            type="button"
+                            class={`${styles.receiptName} ${styles.rowLink}`}
+                            aria-label={TX_SHEET.viewReceipt({ name: receiptName() })}
+                            data-test-id="tx-receipt-view"
+                            onClick={() => {
+                              props.onViewReceipt(tx())
+                            }}
+                          >
+                            {receiptName()}
+                          </button>
+                        )}
+                      </Show>
+                    </div>
+                  </Show>
+                  <Show when={!isReadOnly()}>
+                    <Show
+                      when={!receiptsLocked()}
+                      fallback={
+                        <a class={styles.rowLink} href="#settings" data-test-id="tx-receipt-locked">
+                          {TX_SHEET.receiptsLocked}
+                        </a>
+                      }
+                    >
+                      <label class={styles.rowLink} data-test-id="tx-receipt-label">
+                        {attached() ? TX_SHEET.replaceReceipt : TX_SHEET.addReceipt}
+                        <input
+                          id="tx-drawer-receipt-file"
+                          type="file"
+                          class={styles.receiptFileInput}
+                          accept="image/*,.pdf"
+                          onChange={(e) => {
+                            props.onReceiptFileSelect(e)
+                          }}
+                        />
+                      </label>
+                    </Show>
+                    <Show when={attached()}>
+                      <button
+                        type="button"
+                        class={styles.receiptRemove}
+                        aria-label={TX_SHEET.removeReceipt}
+                        data-test-id="tx-receipt-remove"
+                        onClick={() => {
+                          void props.onRemoveReceipt()
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                          <path
+                            d="M6 6l12 12M18 6L6 18"
                             fill="none"
                             stroke="currentColor"
                             stroke-width="2"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                          >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
-                            />
-                          </svg>
-                          {props.selectedFile?.name ||
-                            props.existingReceipt?.original_name ||
-                            'Attached receipt'}
-                        </span>
-                        <div class={styles.receiptActionBtns}>
-                          <Show when={props.existingReceipt && props.transaction}>
-                            <button
-                              type="button"
-                              class={shell.btnSecondary}
-                              onClick={() => {
-                                if (props.transaction) props.onViewReceipt(props.transaction)
-                              }}
-                            >
-                              View
-                            </button>
-                          </Show>
-                          <Show when={!isReadOnly()}>
-                            <button
-                              type="button"
-                              class={shell.btnSecondary}
-                              onClick={() => {
-                                void props.onRemoveReceipt()
-                              }}
-                            >
-                              Remove
-                            </button>
-                          </Show>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </Show>
-
-                <Show when={!isReadOnly()}>
-                  <Show
-                    when={!receiptsLocked()}
-                    fallback={
-                      <a
-                        class={styles.receiptUploadLabel}
-                        href="#settings"
-                        data-test-id="tx-receipt-locked"
-                      >
-                        Receipts require Premium. Upgrade in Settings
-                      </a>
-                    }
-                  >
-                    <label
-                      class={styles.receiptUploadLabel}
-                      for="tx-drawer-receipt-file"
-                      data-test-id="tx-receipt-label"
-                    >
-                      <svg
-                        width="15"
-                        height="15"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
-                        />
-                      </svg>
-                      {props.receiptPreviewUrl ? 'Replace receipt' : 'Upload receipt'}
-                    </label>
-                    <input
-                      id="tx-drawer-receipt-file"
-                      type="file"
-                      class={styles.receiptFileInput}
-                      accept="image/*,.pdf"
-                      onChange={(e) => {
-                        props.onReceiptFileSelect(e)
-                      }}
-                    />
+                            stroke-linecap="round"
+                          />
+                        </svg>
+                      </button>
+                    </Show>
                   </Show>
-                </Show>
-              </div>
-            </div>
+                </div>
+              </Show>
 
-            {/* A saved expense the bank took for a loan: bind it to the loan (loanPaymentBinding.ts),
-                in the transaction's own profile. Its category stays as it is. */}
-            <Show when={isEditing() && props.transaction}>
-              {(tx) => (
-                <Writable profileId={tx().profile_id}>
-                  <div class={styles.loanPaymentRow}>
-                    <LoanPaymentAction
-                      holdPlace
-                      testId="tx-loan-payment"
-                      pick={() => {
-                        const charge = chargeOfTransaction(tx())
-                        return charge ? { charge, others: [] } : null
-                      }}
-                    />
-                  </div>
-                </Writable>
-              )}
-            </Show>
+              <Show when={charge()}>
+                {(payment) => (
+                  <LoanOfCharge
+                    chargeId={payment().id}
+                    profileId={payment().profile_id}
+                    class={styles.sheetRow}
+                    linkClass={styles.rowLink}
+                    onLoan={setPaysLoan}
+                  />
+                )}
+              </Show>
+            </div>
 
             {/* Currency / FX and Counterparty details */}
             <button
@@ -1171,7 +1173,6 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
           </form>
         </div>
 
-        {/* Pinned footer outside <form> so ConfirmButton and secondary buttons never submit */}
         <div class={styles.drawerFooter}>
           <Show
             when={!isReadOnly()}
@@ -1188,50 +1189,23 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               </button>
             }
           >
-            <div class={styles.drawerFooterGroup}>
-              <Show
-                when={isEditing() && props.transaction}
-                fallback={
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    data-test-id="tx-cancel-btn"
-                    onClick={() => {
-                      props.onClose()
-                    }}
-                  >
-                    Cancel
-                  </button>
-                }
+            <Show when={!isEditing()}>
+              <button
+                type="button"
+                class={shell.btnSecondary}
+                data-test-id="tx-cancel-btn"
+                onClick={() => {
+                  props.onClose()
+                }}
               >
-                <Writable>
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    data-test-id="tx-duplicate-btn"
-                    onClick={() => {
-                      if (props.transaction) props.onDuplicate(props.transaction)
-                    }}
-                  >
-                    Duplicate
-                  </button>
-                  <ConfirmButton
-                    class={styles.dangerBtn}
-                    data-test-id="tx-delete-btn"
-                    aria-label={`Delete ${props.transaction!.description || 'transaction'}`}
-                    title={`Delete transaction "${props.transaction!.description}"?`}
-                    message={transactionDeleteLine(1, isImported(props.transaction!) ? 1 : 0)}
-                    label="Delete"
-                    onConfirm={() => props.onDelete(props.transaction!)}
-                  />
-                </Writable>
-              </Show>
-            </div>
+                Cancel
+              </button>
+            </Show>
 
             <Writable>
               <SubmitButton
                 form="tx-drawer-form"
-                class={shell.btnPrimary}
+                class={isEditing() ? `${shell.btnPrimary} ${styles.drawerSave}` : shell.btnPrimary}
                 data-test-id="tx-save-btn"
                 busy={props.txForm.submitting()}
               >
@@ -1241,6 +1215,10 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
           </Show>
         </div>
       </div>
+
+      <Show when={loanPick()} keyed>
+        {(pick) => <LoanPaymentPick pick={pick} onClose={() => setLoanPick(null)} />}
+      </Show>
     </div>
   )
 }

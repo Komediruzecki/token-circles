@@ -393,9 +393,10 @@ async function save() {
   await settle()
 }
 
-/** Delete the row from its drawer: the drawer's Delete, then the confirmation. */
+/** Delete the row from its drawer: Delete in the drawer's menu, then the confirmation. */
 async function deleteRow(description: string) {
   await openEditor(description)
+  byTestId('tx-drawer-more').click()
   byTestId('tx-delete-btn').click()
   await settle()
 }
@@ -660,7 +661,7 @@ describe("the page's own writes refetch the list once, through the counter they 
     await mountTransactions()
     await openEditor('Coffee')
 
-    button('Remove', byTestId('tx-detail-drawer')).click()
+    byTestId('tx-receipt-remove').click()
     await settle()
 
     expect(writes.deleteReceipt).toHaveBeenCalledWith(3)
@@ -943,6 +944,7 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     tagBooks([HOLIDAY])
     await mountTransactions()
     await openEditor('Books')
+    byTestId('tx-drawer-more').click()
     byTestId('tx-duplicate-btn').click()
     await settle()
 

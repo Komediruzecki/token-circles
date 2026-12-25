@@ -107,7 +107,7 @@ test.describe('a profile shared as View only @smoke', () => {
       await expect(drawer.getByTestId('tx-readonly-notice')).toContainText(VIEW_ONLY_REFUSAL)
       await expect(drawer.getByTestId('tx-amount')).toBeDisabled()
       await expect(drawer.getByTestId('tx-save-btn')).toHaveCount(0)
-      await expect(drawer.getByTestId('tx-delete-btn')).toHaveCount(0)
+      await expect(drawer.getByTestId('tx-drawer-more')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
 

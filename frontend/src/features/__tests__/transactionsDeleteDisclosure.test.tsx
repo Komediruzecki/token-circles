@@ -123,6 +123,7 @@ async function deleteFromDrawer(root: HTMLElement, description: string) {
     .querySelector<HTMLButtonElement>('[data-test-id="transactions-cell-description"] button')!
     .click()
   await flush()
+  root.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-more"]')!.click()
   root.querySelector<HTMLButtonElement>('[data-test-id="tx-delete-btn"]')!.click()
   await flush()
 }

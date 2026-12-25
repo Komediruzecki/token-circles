@@ -105,7 +105,7 @@ test.describe('Transactions CRUD Operations', () => {
     // test, scoped to the receipt-label test-id.
     const receiptLabel = page.getByTestId('tx-receipt-label')
     if (await receiptLabel.isVisible().catch(() => false)) {
-      await expect(receiptLabel).toHaveText(/Click to upload receipt/i)
+      await expect(receiptLabel).toHaveText('Add receipt')
     }
   })
 

@@ -1706,30 +1706,14 @@
   gap: 14px;
 }
 
-.drawerHero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.drawerHeroAmount {
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
 .segType {
   composes: tc-track from global;
+  display: flex;
 }
 
 .segBtn {
   composes: tc-segment from global;
+  flex: 1 1 0;
 }
 
 .segBtn:disabled {
@@ -2059,77 +2043,118 @@ select.fieldControl {
   color: var(--text-primary, var(--text));
 }
 
-.toggleHint {
-  font-size: 12px;
-  color: var(--text-secondary);
+/* The rows under a sheet's fields: a name, and what it holds at the right (Reconciled, Receipt, Loan). */
+.sheetRows > * + * {
+  border-top: 1px solid var(--border);
 }
 
-/* Receipt box inside drawer */
-.receiptBox {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-}
-
-.receiptRow {
+.sheetRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 4px 14px;
+  min-height: 52px;
+  color: var(--text);
+  font-size: 14px;
 }
 
-.receiptName {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--text-primary, var(--text));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* As ToggleField names a row. */
+.sheetRow > :first-child {
+  flex: none;
+  margin-right: auto;
+  font-weight: 600;
 }
 
-.receiptThumb {
-  width: 100%;
-  max-height: 148px;
-  object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+/* A row's own word (Add receipt, Replace) stays whole; a loan's long name may take two lines. */
+.sheetRow > label {
+  flex: none;
 }
 
-.receiptUploadLabel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px dashed var(--border-dialog);
-  border-radius: var(--radius-button);
+/* What a row opens: a word, with a finger's 44 px round it. */
+.rowLink {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--primary-text);
-  font-size: 13px;
+  font: inherit;
   font-weight: 500;
+  text-align: right;
+  text-decoration: none;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.receiptUploadLabel:hover {
-  background: var(--primary-bg);
+.rowLink::after {
+  position: absolute;
+  inset: -13px -7px;
+  content: '';
 }
 
-.receiptFileInput {
-  display: none;
+.rowLink:hover {
+  text-decoration: underline;
 }
 
-.receiptActionBtns {
-  display: inline-flex;
+.rowLink:is(:focus-visible, :focus-within) {
+  border-radius: 4px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.receiptHeld {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* A long file name ends in dots. */
+.receiptName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receiptThumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* Over its words, so a press or a key on them opens the file picker. */
+.receiptFileInput {
+  position: absolute;
+  inset: -13px -7px;
+  z-index: 1;
+  opacity: 0;
+  font-size: 0;
+  cursor: pointer;
+}
+
+.receiptRemove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -14px 0 -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.receiptRemove:hover {
+  color: var(--text);
+}
+
+.receiptRemove:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
 }
 
 .moreToggle {
@@ -2183,10 +2208,9 @@ select.fieldControl {
   flex-shrink: 0;
 }
 
-.drawerFooterGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+/* The one button of a saved entry's sheet. */
+.drawerSave {
+  flex: 1;
 }
 
 .dangerBtn {
@@ -2679,11 +2703,4 @@ select.fieldControl {
   .moreChevron {
     transition: none;
   }
-}
-
-/* "This is a loan payment" in a saved expense's drawer. */
-.loanPaymentRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
