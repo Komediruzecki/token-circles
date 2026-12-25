@@ -39,6 +39,7 @@ import { compareText } from '../../../../shared/i18n/format'
 import {
   formatPersonBalancePhrase,
   loanCategoryDefaults,
+  PERSON_MESSAGES,
   pickLoanCategoryName,
 } from '../../../../shared/peopleLedger'
 import { sameProfileName } from '../../../../shared/profileSchema'
@@ -66,13 +67,15 @@ import { rowsOfProfile } from '../../core/quickEntryLists'
 import { readAmount, writeAmount } from '../../core/typedNumber'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { PEOPLE } from './people.messages'
 import styles from './PeoplePage.module.css'
 import { takePersonFromAddress, UNNAMED_ROW } from './peopleRoute'
-import PersonPanel, { ROLE_LABELS } from './PersonPanel'
+import PersonPanel from './PersonPanel'
 import type { JSX } from 'solid-js'
 import type {
   CurrencyOpenBalance,
@@ -158,7 +161,7 @@ export default function PeoplePage() {
   const active = usePageActive('people')
 
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<(() => string) | null>(null)
 
   const [summary, setSummary] = createSignal<PeopleListSummary | null>(null)
   // The loan rows that name nobody, read while "Not named yet" is open.
@@ -184,7 +187,7 @@ export default function PeoplePage() {
   const [personName, setPersonName] = createSignal('')
   const [personNote, setPersonNote] = createSignal('')
   const [personLinkedProfile, setPersonLinkedProfile] = createSignal('')
-  const [personFormError, setPersonFormError] = createSignal<string | null>(null)
+  const [personFormError, setPersonFormError] = createSignal<(() => string) | null>(null)
   const [savingPerson, setSavingPerson] = createSignal(false)
 
   // The assign dialog, for loan rows that name nobody
@@ -200,7 +203,7 @@ export default function PeoplePage() {
   } | null>(null)
   const [nameTargetChoice, setNameTargetChoice] = createSignal('')
   const [nameNewInput, setNameNewInput] = createSignal('')
-  const [nameFormError, setNameFormError] = createSignal<string | null>(null)
+  const [nameFormError, setNameFormError] = createSignal<(() => string) | null>(null)
   const [savingName, setSavingName] = createSignal(false)
 
   // Record loan / repayment modal
@@ -212,13 +215,13 @@ export default function PeoplePage() {
   const [recordDate, setRecordDate] = createSignal(localToday())
   const [recordAccountId, setRecordAccountId] = createSignal('')
   const [recordDescription, setRecordDescription] = createSignal('')
-  const [recordFormError, setRecordFormError] = createSignal<string | null>(null)
+  const [recordFormError, setRecordFormError] = createSignal<(() => string) | null>(null)
   const [savingRecord, setSavingRecord] = createSignal(false)
 
   // Merge person modal
   const [mergeSource, setMergeSource] = createSignal<PersonSummaryItem | null>(null)
   const [mergeTargetId, setMergeTargetId] = createSignal('')
-  const [mergeError, setMergeError] = createSignal<string | null>(null)
+  const [mergeError, setMergeError] = createSignal<(() => string) | null>(null)
   const [savingMerge, setSavingMerge] = createSignal(false)
 
   useSheetViewport(
@@ -268,7 +271,7 @@ export default function PeoplePage() {
       setCategories(rowsOfProfile(Array.isArray(cats) ? cats : [], activeId))
     } catch (err) {
       if (seq !== loadSeq) return
-      setLoadError(plainMessage(err, "Couldn't load Who owes whom. Try again."))
+      setLoadError(() => () => plainMessage(err, PEOPLE.didNotLoad))
     } finally {
       if (seq === loadSeq) {
         setLoading(false)
@@ -587,7 +590,7 @@ export default function PeoplePage() {
     if (savingPerson()) return
     const trimmed = personName().trim()
     if (!trimmed) {
-      setPersonFormError('Give the person a name.')
+      setPersonFormError(() => () => PERSON_MESSAGES.name)
       return
     }
     const linked = personLinkedProfile() ? parseInt(personLinkedProfile(), 10) : null
@@ -608,18 +611,21 @@ export default function PeoplePage() {
         if (Object.keys(changed).length > 0) {
           await api.updatePerson(editing.id, changed as Parameters<typeof api.updatePerson>[1])
         }
-        showToast(`Saved changes to ${trimmed}.`, 'success')
+        showToast(PEOPLE.personChanged({ name: trimmed }), 'success')
       } else {
         const created = await api.createPerson({
           name: trimmed,
           note: personNote().trim(),
           linked_profile_id: linked,
         })
-        showToast(`Added ${isAnswerLost(created) ? trimmed : created.name}.`, 'success')
+        showToast(
+          PEOPLE.personAdded({ name: isAnswerLost(created) ? trimmed : created.name }),
+          'success'
+        )
       }
       setPersonModalOpen(false)
     } catch (err) {
-      setPersonFormError(plainMessage(err, "Couldn't save this person. Try again."))
+      setPersonFormError(() => () => plainMessage(err, PEOPLE.personNotSaved))
     } finally {
       setSavingPerson(false)
     }
@@ -627,14 +633,12 @@ export default function PeoplePage() {
 
   const handleDeletePerson = async (person: PersonSummaryItem) => {
     if (activeIsReadOnly()) return
-    const confirmed = await showConfirm(
-      `Remove ${person.name} from Who owes whom? People who still have loan rows cannot be deleted until those rows are moved or merged.`,
-      {
-        title: `Delete ${person.name}?`,
-        danger: true,
-        confirmText: 'Delete',
-      }
-    )
+    const { name } = person
+    const confirmed = await showConfirm(PEOPLE.deleteQuestion({ name }), {
+      title: PEOPLE.deleteTitle({ name }),
+      danger: true,
+      confirmText: PEOPLE.delete,
+    })
     if (!confirmed) return
     // Their row closes before the delete lands, so nothing reads the rows of someone gone. A delete
     // refused (they still have rows) opens it again.
@@ -642,13 +646,10 @@ export default function PeoplePage() {
     if (wasOpen) setOpenId(null)
     try {
       await api.deletePerson(person.id)
-      showToast(`Removed ${person.name}.`, 'success')
+      showToast(PEOPLE.deleted({ name }), 'success')
     } catch (err) {
       if (wasOpen && openId() === null) setOpenId(person.id)
-      showToast(
-        plainMessage(err, 'This person still has loan rows. Move or merge those rows first.'),
-        'error'
-      )
+      showToast(plainMessage(err, PEOPLE.notDeleted), 'error')
     }
   }
 
@@ -666,7 +667,7 @@ export default function PeoplePage() {
     if (!current || savingMerge()) return
     const targetId = parseInt(mergeTargetId(), 10)
     if (!Number.isInteger(targetId) || targetId <= 0) {
-      setMergeError('Choose another person to merge into.')
+      setMergeError(() => () => PERSON_MESSAGES.mergeTarget)
       return
     }
     setSavingMerge(true)
@@ -676,15 +677,18 @@ export default function PeoplePage() {
     const wasOpen = openId() === current.id
     if (wasOpen) setOpenId(null)
     try {
-      const targetName =
-        otherPeople(current.id).find((p) => p.id === targetId)?.name ?? 'the chosen person'
+      const { name } = current
+      const other = otherPeople(current.id).find((p) => p.id === targetId)?.name
       await api.mergePerson(current.id, targetId)
       setMergeSource(null)
-      showToast(`Merged ${current.name} into ${targetName}.`, 'success')
+      showToast(
+        other === undefined ? PEOPLE.mergedChosen({ name }) : PEOPLE.merged({ name, other }),
+        'success'
+      )
       revealRow(targetId)
     } catch (err) {
       if (wasOpen && openId() === null) setOpenId(current.id)
-      setMergeError(plainMessage(err, "Couldn't merge these people. Try again."))
+      setMergeError(() => () => plainMessage(err, PEOPLE.notMerged))
     } finally {
       setSavingMerge(false)
     }
@@ -714,14 +718,14 @@ export default function PeoplePage() {
     const payload: { ids: number[]; person_id?: number; person_name?: string } = { ids }
     if (choice === '__new__') {
       if (!typed) {
-        setNameFormError("Enter the person's name.")
+        setNameFormError(() => () => PEOPLE.theirNameNeeded)
         return
       }
       payload.person_name = typed
     } else if (choice) {
       payload.person_id = parseInt(choice, 10)
     } else {
-      setNameFormError("Choose a person, or enter a new person's name.")
+      setNameFormError(() => () => PEOPLE.personNeeded)
       return
     }
     setSavingName(true)
@@ -732,18 +736,24 @@ export default function PeoplePage() {
       setNameModalIds(null)
       setSelectedUnnamedIds([])
       if (res.person_id !== null) setAssignedTo({ personId: res.person_id, before })
-      const noun = res.updated === 1 ? 'loan row' : 'loan rows'
       showToast(
         res.person_name
-          ? `Assigned ${res.updated} ${noun} to ${res.person_name}.`
-          : `Updated ${res.updated} ${noun}.`,
+          ? PEOPLE.assigned(res.updated, { name: res.person_name })
+          : PEOPLE.updated(res.updated),
         'success'
       )
     } catch (err) {
-      setNameFormError(plainMessage(err, "Couldn't assign these rows. Try again."))
+      setNameFormError(() => () => plainMessage(err, PEOPLE.notAssigned))
     } finally {
       setSavingName(false)
     }
+  }
+
+  /** What the description of an entry says until it is typed over. */
+  const recordedAs = (mode: 'loan' | 'repayment', dir: 'out' | 'in', name: string) => {
+    if (mode === 'repayment')
+      return dir === 'in' ? PEOPLE.repaymentFrom({ name }) : PEOPLE.repaymentTo({ name })
+    return dir === 'out' ? PEOPLE.loanTo({ name }) : PEOPLE.borrowedFrom({ name })
   }
 
   /**
@@ -768,17 +778,13 @@ export default function PeoplePage() {
       setRecordMode('repayment')
       setRecordDirection(dir)
       setRecordAmount(primaryBalance ? writeAmount(Math.abs(primaryBalance.open)) : '')
-      setRecordDescription(
-        dir === 'in' ? `Repayment from ${person.name}` : `Repayment to ${person.name}`
-      )
+      setRecordDescription(recordedAs('repayment', dir, person.name))
     } else {
       const dir: 'out' | 'in' = kind === 'lend' ? 'out' : 'in'
       setRecordMode('loan')
       setRecordDirection(dir)
       setRecordAmount('')
-      setRecordDescription(
-        dir === 'out' ? `Loan to ${person.name}` : `Borrowed from ${person.name}`
-      )
+      setRecordDescription(recordedAs('loan', dir, person.name))
     }
     setRecordCurrency(defaultCur)
     setRecordDate(localToday())
@@ -812,7 +818,7 @@ export default function PeoplePage() {
       () => api.getCategories(),
       (c) => c.name === name && c.type === type && Boolean(c.holds_loans)
     )
-    if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.category({ name }))
+    if (created === null) throw new ApiError(0, () => SAVED_NOT_SHOWN.category({ name }))
     return created.id
   }
 
@@ -823,31 +829,23 @@ export default function PeoplePage() {
     if (!mode || !current || savingRecord()) return
     const amt = readAmount(recordAmount()) ?? Number.NaN
     if (!Number.isFinite(amt) || amt <= 0) {
-      setRecordFormError('Enter an amount greater than 0.')
+      setRecordFormError(() => () => PEOPLE.amountNeeded)
       return
     }
     const acctId = parseInt(recordAccountId(), 10)
     if (!Number.isInteger(acctId) || acctId <= 0) {
-      setRecordFormError('Choose an account.')
+      setRecordFormError(() => () => PEOPLE.accountNeeded)
       return
     }
     const dateVal = recordDate().trim()
     if (!dateVal) {
-      setRecordFormError('Enter a date.')
+      setRecordFormError(() => () => PEOPLE.dateNeeded)
       return
     }
     const dir = recordDirection()
     const type: 'expense' | 'income' = dir === 'out' ? 'expense' : 'income'
     const loanRole: LoanRole = mode === 'repayment' ? 'repaid' : dir === 'out' ? 'lent' : 'borrowed'
-    const desc =
-      recordDescription().trim() ||
-      (mode === 'repayment'
-        ? dir === 'in'
-          ? `Repayment from ${current.name}`
-          : `Repayment to ${current.name}`
-        : dir === 'out'
-          ? `Loan to ${current.name}`
-          : `Borrowed from ${current.name}`)
+    const desc = recordDescription().trim() || recordedAs(mode, dir, current.name)
 
     setSavingRecord(true)
     setRecordFormError(null)
@@ -878,12 +876,12 @@ export default function PeoplePage() {
       closeRecordModal()
       showToast(
         mode === 'repayment'
-          ? `Recorded repayment with ${current.name}.`
-          : `Recorded loan row with ${current.name}.`,
+          ? PEOPLE.repaymentRecorded({ name: current.name })
+          : PEOPLE.loanRecorded({ name: current.name }),
         'success'
       )
     } catch (err) {
-      setRecordFormError(plainMessage(err, "Couldn't save this entry. Try again."))
+      setRecordFormError(() => () => plainMessage(err, PEOPLE.notRecorded))
     } finally {
       setSavingRecord(false)
     }
@@ -903,7 +901,7 @@ export default function PeoplePage() {
   /** What is open with a person on their row: the side and the amount, the name said once. */
   const rowBalancePhrase = (bal: CurrencyOpenBalance) => {
     const amount = formatCurrency(Math.abs(bal.open), bal.currency)
-    return bal.open > 0 ? `Owes you ${amount}` : `You owe ${amount}`
+    return bal.open > 0 ? PEOPLE.owesYou({ amount }) : PEOPLE.youOwe({ amount })
   }
 
   const renderPersonRow = (person: () => PersonSummaryItem) => {
@@ -941,8 +939,8 @@ export default function PeoplePage() {
                     <span class={styles.badge}>
                       {/* A person linked to the profile of the same name is named once. */}
                       {sameProfileName(linkedName(), person().name)
-                        ? 'Household'
-                        : `Household: ${linkedName()}`}
+                        ? PEOPLE.household
+                        : PEOPLE.householdNamed({ name: linkedName() })}
                     </span>
                   )}
                 </Show>
@@ -951,9 +949,7 @@ export default function PeoplePage() {
                     class={`${styles.badge} ${styles.badgeWarn}`}
                     data-test-id="person-flag-badge"
                   >
-                    {person().flag_count === 1
-                      ? '1 note to check'
-                      : `${person().flag_count} notes to check`}
+                    {PEOPLE.notes(person().flag_count)}
                   </span>
                 </Show>
               </div>
@@ -961,15 +957,17 @@ export default function PeoplePage() {
           </div>
 
           <p class={styles.rowMeta} data-test-id="person-row-meta">
-            <Show when={person().last_date} fallback="No rows yet">
-              {(d) => <>Last {formatDate(d(), 'dayMonth')}</>}
+            <Show when={person().last_date} fallback={PEOPLE.noRows}>
+              {(d) => <>{PEOPLE.last({ date: formatDate(d(), 'dayMonth') })}</>}
             </Show>
           </p>
 
           <div class={styles.rowAmounts} data-test-id="person-row-balance">
             <Show
               when={person().balances.length > 0}
-              fallback={<span class={`${styles.rowAmount} ${styles.toneSettled}`}>Settled</span>}
+              fallback={
+                <span class={`${styles.rowAmount} ${styles.toneSettled}`}>{PEOPLE.settled}</span>
+              }
             >
               <For each={person().balances}>
                 {(bal) => (
@@ -993,38 +991,38 @@ export default function PeoplePage() {
                 type="button"
                 class={shell.btnSecondary}
                 data-test-id="person-edit-btn"
-                aria-label={`Edit ${person().name}`}
+                aria-label={PEOPLE.editNamed({ name: person().name })}
                 onClick={() => {
                   openEditPersonModal(person())
                 }}
               >
-                Edit
+                {WORDS.edit}
               </button>
               <button
                 type="button"
                 class={shell.btnSecondary}
                 data-test-id="person-lend-btn"
-                aria-label={`Lend to ${person().name}`}
+                aria-label={PEOPLE.lendTo({ name: person().name })}
                 disabled={accounts().length === 0}
-                title={accounts().length === 0 ? 'Add an account first' : undefined}
+                title={accounts().length === 0 ? PEOPLE.accountFirst : undefined}
                 onClick={() => {
                   openRecordModal(person(), 'lend')
                 }}
               >
-                Lend
+                {PEOPLE.lend}
               </button>
               <button
                 type="button"
                 class={shell.btnSecondary}
                 data-test-id="person-borrow-btn"
-                aria-label={`Borrow from ${person().name}`}
+                aria-label={PEOPLE.borrowFrom({ name: person().name })}
                 disabled={accounts().length === 0}
-                title={accounts().length === 0 ? 'Add an account first' : undefined}
+                title={accounts().length === 0 ? PEOPLE.accountFirst : undefined}
                 onClick={() => {
                   openRecordModal(person(), 'borrow')
                 }}
               >
-                Borrow
+                {PEOPLE.borrow}
               </button>
             </div>
           </Writable>
@@ -1085,7 +1083,7 @@ export default function PeoplePage() {
   /** What is open on the loan rows that name nobody: the side and the amount. */
   const unnamedBalancePhrase = (bal: CurrencyOpenBalance) => {
     const amount = formatCurrency(Math.abs(bal.open), bal.currency)
-    return bal.open > 0 ? `Owed to you ${amount}` : `You owe ${amount}`
+    return bal.open > 0 ? PEOPLE.owedToYou({ amount }) : PEOPLE.youOwe({ amount })
   }
 
   const unnamedRows = () => unnamedData()?.rows ?? []
@@ -1099,7 +1097,7 @@ export default function PeoplePage() {
    */
   const renderUnnamedRow = (unnamed: () => UnnamedLoanSummary) => {
     const isOpen = () => openId() === UNNAMED_ROW
-    const rowName = (row: PersonLedgerRow) => row.description || row.category_name || 'Loan row'
+    const rowName = (row: PersonLedgerRow) => row.description || row.category_name || PEOPLE.loanRow
     return (
       <li
         class={styles.rowItem}
@@ -1121,15 +1119,15 @@ export default function PeoplePage() {
                   toggleRow(UNNAMED_ROW, e.currentTarget)
                 }}
               >
-                Not named yet
+                {PERSON_MESSAGES.notNamed}
               </button>
             </h3>
           </div>
 
           <p class={styles.rowMeta} data-test-id="unnamed-row-meta">
-            {unnamed().count} {unnamed().count === 1 ? 'loan row' : 'loan rows'}
+            {PEOPLE.loanRows(unnamed().count)}
             <Show when={unnamed().last_date}>
-              {(d) => <> · Last {formatDate(d(), 'dayMonth')}</>}
+              {(d) => <> · {PEOPLE.last({ date: formatDate(d(), 'dayMonth') })}</>}
             </Show>
           </p>
 
@@ -1156,17 +1154,17 @@ export default function PeoplePage() {
           <section
             id={UNNAMED_PANEL_ID}
             class={styles.panel}
-            aria-label="Loan rows that name nobody"
+            aria-label={PEOPLE.unnamedRows}
             data-test-id="unnamed-panel"
           >
             <div class={styles.panelBar}>
-              <p class={styles.unnamedLead}>Loan rows with no person named.</p>
+              <p class={styles.unnamedLead}>{PEOPLE.unnamedLead}</p>
               <div class={styles.panelTools}>
                 <button
                   type="button"
                   class={styles.panelClose}
-                  aria-label="Close"
-                  title="Close"
+                  aria-label={WORDS.close}
+                  title={WORDS.close}
                   data-test-id="unnamed-panel-close"
                   onClick={() => {
                     closePanel(focusWasInLists())
@@ -1186,12 +1184,12 @@ export default function PeoplePage() {
                     aria-busy="true"
                     data-test-id="unnamed-panel-loading"
                   >
-                    <span class={styles.visuallyHidden}>Loading the loan rows</span>
+                    <span class={styles.visuallyHidden}>{PEOPLE.loadingUnnamed}</span>
                   </div>
                 }
               >
                 <div class={styles.panelError} role="alert" data-test-id="unnamed-panel-error">
-                  <p>These rows did not load. Try again in a moment.</p>
+                  <p>{PEOPLE.unnamedDidNotLoad}</p>
                   <button
                     type="button"
                     class={shell.btnSecondary}
@@ -1199,7 +1197,7 @@ export default function PeoplePage() {
                       void loadUnnamed()
                     }}
                   >
-                    Try again
+                    {WORDS.tryAgain}
                   </button>
                 </div>
               </Show>
@@ -1221,8 +1219,8 @@ export default function PeoplePage() {
                       />
                       <span>
                         {selectedUnnamedIds().length > 0
-                          ? `${selectedUnnamedIds().length} selected`
-                          : 'Select all'}
+                          ? PEOPLE.selected(selectedUnnamedIds().length)
+                          : PEOPLE.selectAll}
                       </span>
                     </label>
                     <button
@@ -1234,7 +1232,7 @@ export default function PeoplePage() {
                         openNameModal(selectedUnnamedIds())
                       }}
                     >
-                      Assign selected
+                      {PEOPLE.assignSelected}
                     </button>
                   </div>
                 </Writable>
@@ -1252,7 +1250,7 @@ export default function PeoplePage() {
                                 type="checkbox"
                                 class={styles.rowCheck}
                                 data-test-id="unnamed-row-check"
-                                aria-label={`Select ${rowName(row)}`}
+                                aria-label={PEOPLE.select({ row: rowName(row) })}
                                 checked={selectedUnnamedIds().includes(row.id)}
                                 onChange={() => {
                                   toggleUnnamedRow(row.id)
@@ -1265,7 +1263,9 @@ export default function PeoplePage() {
                           <div class={styles.ledgerTitleLine}>
                             <span class={styles.ledgerDesc}>{rowName(row)}</span>
                             <Show when={row.loan_role}>
-                              {(role) => <span class={styles.badge}>{ROLE_LABELS[role()]}</span>}
+                              {(role) => (
+                                <span class={styles.badge}>{PERSON_MESSAGES.role(role())}</span>
+                              )}
                             </Show>
                           </div>
                           <div class={styles.ledgerMeta}>
@@ -1294,24 +1294,24 @@ export default function PeoplePage() {
                                 type="button"
                                 class={shell.btnSecondary}
                                 data-test-id="unnamed-assign-btn"
-                                aria-label={`Assign ${rowName(row)} to a person`}
+                                aria-label={PEOPLE.assignRow({ row: rowName(row) })}
                                 onClick={() => {
                                   openNameModal([row.id], 'pick')
                                 }}
                               >
-                                Assign a person
+                                {PEOPLE.assignPerson}
                               </button>
                             </Show>
                             <button
                               type="button"
                               class={shell.btnSecondary}
                               data-test-id="unnamed-new-person-btn"
-                              aria-label={`Add a new person for ${rowName(row)}`}
+                              aria-label={PEOPLE.newPersonFor({ row: rowName(row) })}
                               onClick={() => {
                                 openNameModal([row.id], 'new')
                               }}
                             >
-                              New person
+                              {PEOPLE.newPerson}
                             </button>
                           </div>
                         </Writable>
@@ -1332,18 +1332,22 @@ export default function PeoplePage() {
       <div class={styles.personMain}>
         <div class={styles.personNameLine}>
           <span class={styles.personName}>{member.name}</span>
-          <span class={styles.badge}>Household profile</span>
+          <span class={styles.badge}>{PEOPLE.householdProfile}</span>
         </div>
         <div class={styles.personMeta}>
-          {member.row_count} {member.row_count === 1 ? 'transfer' : 'transfers'}
-          <Show when={member.last_date}>{(d) => <> · Last {formatDate(d())}</>}</Show>
+          {PEOPLE.transfers(member.row_count)}
+          <Show when={member.last_date}>
+            {(d) => <> · {PEOPLE.last({ date: formatDate(d()) })}</>}
+          </Show>
         </div>
       </div>
       <div class={styles.actionRow}>
         <div class={styles.personBalances}>
           <Show
             when={member.balances.length > 0}
-            fallback={<span class={`${styles.balanceLine} ${styles.toneSettled}`}>Settled</span>}
+            fallback={
+              <span class={`${styles.balanceLine} ${styles.toneSettled}`}>{PEOPLE.settled}</span>
+            }
           >
             <For each={member.balances}>
               {(bal) => (
@@ -1373,7 +1377,7 @@ export default function PeoplePage() {
               openAddPersonModal({ name: member.name, linkedProfileId: member.profile_id })
             }}
           >
-            Link to a person
+            {PEOPLE.linkToPerson}
           </button>
         </Writable>
       </div>
@@ -1392,7 +1396,7 @@ export default function PeoplePage() {
         data-test-id="people-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Who owes whom</PageTitle>
+          <PageTitle>{PEOPLE.title}</PageTitle>
         </div>
 
         <div class={shell.headerRight}>
@@ -1408,7 +1412,7 @@ export default function PeoplePage() {
                   openAddPersonModal()
                 }}
               >
-                Add person
+                {PEOPLE.addPerson}
               </button>
             </Writable>
           </Show>
@@ -1419,9 +1423,9 @@ export default function PeoplePage() {
       <Show when={loadError()}>
         {(message) => (
           <div class={styles.errorBanner} role="alert" data-test-id="people-load-error">
-            <span>{message()}</span>
+            <span>{message()()}</span>
             <button type="button" class={shell.btnSecondary} onClick={() => void loadView()}>
-              Retry
+              {PEOPLE.retry}
             </button>
           </div>
         )}
@@ -1440,10 +1444,10 @@ export default function PeoplePage() {
         {/* ── THE LIST (#people) ── */}
         <div class={shell.pageGrid} ref={lists}>
           <span id="people-row-hint" hidden>
-            Shows the balance over time and every row
+            {PEOPLE.rowHint}
           </span>
           <span id="people-unnamed-hint" hidden>
-            Shows the loan rows that name nobody, to assign each to a person
+            {PEOPLE.unnamedHint}
           </span>
 
           <Show
@@ -1455,11 +1459,8 @@ export default function PeoplePage() {
                   class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
                   data-test-id="people-empty"
                 >
-                  <h2 class={shell.emptyTitle}>Nobody owes anybody yet</h2>
-                  <p class={shell.emptyCopy}>
-                    Add the people you lend money to or borrow from. Each loan and repayment stays
-                    out of your spending and budgets.
-                  </p>
+                  <h2 class={shell.emptyTitle}>{PEOPLE.empty}</h2>
+                  <p class={shell.emptyCopy}>{PEOPLE.emptyLead}</p>
                   <div class={styles.actionRow}>
                     <Writable>
                       <button
@@ -1470,11 +1471,11 @@ export default function PeoplePage() {
                           openAddPersonModal()
                         }}
                       >
-                        Add person
+                        {PEOPLE.addPerson}
                       </button>
                     </Writable>
                     <a href="#categories" class={shell.btnSecondary}>
-                      Review categories
+                      {PEOPLE.reviewCategories}
                     </a>
                   </div>
                 </section>
@@ -1484,16 +1485,13 @@ export default function PeoplePage() {
             <Show when={openPeople().length > 0 || unnamedCount() > 0}>
               <section
                 class={`${shell.card} ${shell.c12}`}
-                aria-label="Open balances"
+                aria-label={PEOPLE.openBalances}
                 data-test-id="people-open-list"
               >
                 <div class={shell.cardHead}>
-                  <h2 class={shell.cardTitle}>Open</h2>
+                  <h2 class={shell.cardTitle}>{PEOPLE.open}</h2>
                   <Show when={openPeople().length > 0}>
-                    <span class={shell.kpiSub}>
-                      {openPeople().length} {openPeople().length === 1 ? 'person' : 'people'} with
-                      an open balance
-                    </span>
+                    <span class={shell.kpiSub}>{PEOPLE.openCount(openPeople().length)}</span>
                   </Show>
                 </div>
                 <PersonRows
@@ -1511,20 +1509,20 @@ export default function PeoplePage() {
             <Show when={unlinkedHousehold().length > 0}>
               <section
                 class={`${shell.card} ${shell.c12}`}
-                aria-label="Household profiles"
+                aria-label={PEOPLE.householdProfiles}
                 data-test-id="people-household-list"
               >
                 <div class={shell.cardHead}>
                   <InfoTipRow>
-                    <h2 class={shell.cardTitle}>Household transfers</h2>
+                    <h2 class={shell.cardTitle}>{PEOPLE.householdTransfers}</h2>
                     <InfoTip
-                      label="About household transfers"
+                      label={PEOPLE.householdAbout}
                       testId="people-household-info"
-                      text="Cross-profile transfers with other profiles in your household. Link one to a person to combine them with one-sided loan rows."
+                      text={PEOPLE.householdInfo}
                     />
                   </InfoTipRow>
                   <a href="#settings" class={`${shell.inlineLink} ${styles.headLink}`}>
-                    Manage in Settings
+                    {PEOPLE.manageInSettings}
                   </a>
                 </div>
                 <div class={styles.peopleList}>
@@ -1544,8 +1542,8 @@ export default function PeoplePage() {
                   data-test-id="toggle-settled-btn"
                   onClick={toggleSettled}
                 >
-                  <span>Settled ({settledPeople().length})</span>
-                  <span>{isSettledExpanded() ? 'Hide' : 'Show'}</span>
+                  <span>{PEOPLE.settledCount({ n: settledPeople().length })}</span>
+                  <span>{isSettledExpanded() ? PEOPLE.hide : PEOPLE.show}</span>
                 </button>
                 <Show when={isSettledExpanded()}>
                   <PersonRows people={settledPeople()} testId="people-settled-list" />
@@ -1579,12 +1577,12 @@ export default function PeoplePage() {
           >
             <div class={shell.modalHeader}>
               <h2 id="person-modal-heading" class={shell.modalTitle}>
-                {editingPerson() ? 'Edit person' : 'Add person'}
+                {editingPerson() ? PEOPLE.editPerson : PEOPLE.addPerson}
               </h2>
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => setPersonModalOpen(false)}
               >
                 <CloseIcon />
@@ -1595,21 +1593,21 @@ export default function PeoplePage() {
               <Show when={personFormError()}>
                 {(err) => (
                   <div class={styles.formError} role="alert" data-test-id="person-form-error">
-                    {err()}
+                    {err()()}
                   </div>
                 )}
               </Show>
 
               <div class={styles.formGroup}>
                 <label class={styles.formLabel} for="person-name-field">
-                  Name
+                  {PEOPLE.name}
                 </label>
                 <input
                   id="person-name-field"
                   type="text"
                   class={shell.textInput}
                   data-test-id="person-name-input"
-                  placeholder="e.g. Ana"
+                  placeholder={PEOPLE.nameExample}
                   value={personName()}
                   onInput={(e) => setPersonName(e.currentTarget.value)}
                   required
@@ -1618,14 +1616,14 @@ export default function PeoplePage() {
 
               <div class={styles.formGroup}>
                 <label class={styles.formLabel} for="person-note-field">
-                  Note (optional)
+                  {PEOPLE.note}
                 </label>
                 <textarea
                   id="person-note-field"
                   class={shell.textInput}
                   data-test-id="person-note-input"
                   rows={2}
-                  placeholder="Optional reminder or context"
+                  placeholder={PEOPLE.noteExample}
                   value={personNote()}
                   onInput={(e) => setPersonNote(e.currentTarget.value)}
                 />
@@ -1634,9 +1632,9 @@ export default function PeoplePage() {
               <Show when={linkableProfiles().length > 0}>
                 <div class={styles.formGroup}>
                   <div class={styles.formLabel}>
-                    <label for="person-linked-profile">Link to household profile (optional)</label>
+                    <label for="person-linked-profile">{PEOPLE.linkedProfile}</label>
                     <InfoTip
-                      text="Linking combines cross-profile transfers with this profile into one balance."
+                      text={PEOPLE.linkedProfileInfo}
                       testId="person-linked-profile-info"
                       onLabel
                     />
@@ -1648,7 +1646,7 @@ export default function PeoplePage() {
                     value={personLinkedProfile()}
                     onChange={(e) => setPersonLinkedProfile(e.currentTarget.value)}
                   >
-                    <option value="">Not linked</option>
+                    <option value="">{PEOPLE.notLinked}</option>
                     <For each={linkableProfiles()}>
                       {(prof) => (
                         <option
@@ -1669,7 +1667,7 @@ export default function PeoplePage() {
                   class={shell.btnSecondary}
                   onClick={() => setPersonModalOpen(false)}
                 >
-                  Cancel
+                  {WORDS.cancel}
                 </button>
                 <button
                   type="submit"
@@ -1677,7 +1675,11 @@ export default function PeoplePage() {
                   data-test-id="person-save-btn"
                   disabled={savingPerson()}
                 >
-                  {savingPerson() ? 'Saving...' : editingPerson() ? 'Save changes' : 'Add person'}
+                  {savingPerson()
+                    ? PEOPLE.saving
+                    : editingPerson()
+                      ? PEOPLE.saveChanges
+                      : PEOPLE.addPerson}
                 </button>
               </div>
             </form>
@@ -1709,12 +1711,12 @@ export default function PeoplePage() {
             >
               <div class={shell.modalHeader}>
                 <h2 id="name-person-modal-heading" class={shell.modalTitle}>
-                  {nameModalMode() === 'new' ? 'New person' : 'Assign a person'}
+                  {nameModalMode() === 'new' ? PEOPLE.newPerson : PEOPLE.assignPerson}
                 </h2>
                 <button
                   type="button"
                   class={shell.modalClose}
-                  aria-label="Close"
+                  aria-label={WORDS.close}
                   onClick={() => setNameModalIds(null)}
                 >
                   <CloseIcon />
@@ -1725,21 +1727,21 @@ export default function PeoplePage() {
                 <Show when={nameFormError()}>
                   {(err) => (
                     <div class={styles.formError} role="alert">
-                      {err()}
+                      {err()()}
                     </div>
                   )}
                 </Show>
 
                 <p class={shell.cardDesc}>
                   {nameModalMode() === 'new'
-                    ? `Add a person and assign ${ids().length === 1 ? 'this loan row' : `these ${ids().length} loan rows`} to them.`
-                    : `Assign ${ids().length} ${ids().length === 1 ? 'loan row' : 'loan rows'} to a person.`}
+                    ? PEOPLE.assignToNew(ids().length)
+                    : PEOPLE.assignTo(ids().length)}
                 </p>
 
                 <Show when={nameModalMode() === 'pick'}>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="name-person-select">
-                      Person
+                      {PEOPLE.person}
                     </label>
                     <select
                       id="name-person-select"
@@ -1758,7 +1760,7 @@ export default function PeoplePage() {
                           </option>
                         )}
                       </For>
-                      <option value="__new__">+ New person...</option>
+                      <option value="__new__">{PEOPLE.newPersonChoice}</option>
                     </select>
                   </div>
                 </Show>
@@ -1766,14 +1768,14 @@ export default function PeoplePage() {
                 <Show when={nameTargetChoice() === '__new__'}>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="name-person-new-input">
-                      Their name
+                      {PEOPLE.theirName}
                     </label>
                     <input
                       id="name-person-new-input"
                       type="text"
                       class={shell.textInput}
                       data-test-id="name-person-new-input"
-                      placeholder="e.g. Ana"
+                      placeholder={PEOPLE.nameExample}
                       value={nameNewInput()}
                       onInput={(e) => setNameNewInput(e.currentTarget.value)}
                       required
@@ -1787,7 +1789,7 @@ export default function PeoplePage() {
                     class={shell.btnSecondary}
                     onClick={() => setNameModalIds(null)}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     type="submit"
@@ -1796,10 +1798,10 @@ export default function PeoplePage() {
                     disabled={savingName()}
                   >
                     {savingName()
-                      ? 'Assigning...'
+                      ? PEOPLE.assigning
                       : nameTargetChoice() === '__new__'
-                        ? 'Add and assign'
-                        : 'Assign'}
+                        ? PEOPLE.addAndAssign
+                        : PEOPLE.assign}
                   </button>
                 </div>
               </form>
@@ -1833,13 +1835,13 @@ export default function PeoplePage() {
               <div class={shell.modalHeader}>
                 <h2 id="record-loan-modal-heading" class={shell.modalTitle}>
                   {recordMode() === 'repayment'
-                    ? `Record a repayment with ${d().name}`
-                    : `Record money with ${d().name}`}
+                    ? PEOPLE.recordRepayment({ name: d().name })
+                    : PEOPLE.recordLoan({ name: d().name })}
                 </h2>
                 <button
                   type="button"
                   class={shell.modalClose}
-                  aria-label="Close"
+                  aria-label={WORDS.close}
                   onClick={closeRecordModal}
                 >
                   <CloseIcon />
@@ -1850,14 +1852,14 @@ export default function PeoplePage() {
                 <Show when={recordFormError()}>
                   {(err) => (
                     <div class={styles.formError} role="alert">
-                      {err()}
+                      {err()()}
                     </div>
                   )}
                 </Show>
 
                 <div class={styles.formGroup}>
-                  <span class={styles.formLabel}>Direction</span>
-                  <div class={styles.radioRow} role="group" aria-label="Direction">
+                  <span class={styles.formLabel}>{PEOPLE.direction}</span>
+                  <div class={styles.radioRow} role="group" aria-label={PEOPLE.direction}>
                     <button
                       type="button"
                       class={styles.radioBtn}
@@ -1866,14 +1868,10 @@ export default function PeoplePage() {
                       data-test-id="record-dir-out"
                       onClick={() => {
                         setRecordDirection('out')
-                        setRecordDescription(
-                          recordMode() === 'repayment'
-                            ? `Repayment to ${d().name}`
-                            : `Loan to ${d().name}`
-                        )
+                        setRecordDescription(recordedAs(recordMode() ?? 'loan', 'out', d().name))
                       }}
                     >
-                      {recordMode() === 'repayment' ? 'You repaid them' : 'You lent money'}
+                      {recordMode() === 'repayment' ? PEOPLE.youRepaid : PEOPLE.youLent}
                     </button>
                     <button
                       type="button"
@@ -1883,14 +1881,10 @@ export default function PeoplePage() {
                       data-test-id="record-dir-in"
                       onClick={() => {
                         setRecordDirection('in')
-                        setRecordDescription(
-                          recordMode() === 'repayment'
-                            ? `Repayment from ${d().name}`
-                            : `Borrowed from ${d().name}`
-                        )
+                        setRecordDescription(recordedAs(recordMode() ?? 'loan', 'in', d().name))
                       }}
                     >
-                      {recordMode() === 'repayment' ? 'They repaid you' : 'You borrowed money'}
+                      {recordMode() === 'repayment' ? PEOPLE.theyRepaid : PEOPLE.youBorrowed}
                     </button>
                   </div>
                 </div>
@@ -1898,7 +1892,7 @@ export default function PeoplePage() {
                 <div class={styles.twoCol}>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="record-amount-field">
-                      Amount
+                      {PEOPLE.amount}
                     </label>
                     <input
                       id="record-amount-field"
@@ -1915,7 +1909,7 @@ export default function PeoplePage() {
                   </div>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="record-currency-field">
-                      Currency
+                      {PEOPLE.currency}
                     </label>
                     <input
                       id="record-currency-field"
@@ -1933,7 +1927,7 @@ export default function PeoplePage() {
                 <div class={styles.twoCol}>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="record-date-field">
-                      Date
+                      {PEOPLE.date}
                     </label>
                     <input
                       id="record-date-field"
@@ -1947,7 +1941,7 @@ export default function PeoplePage() {
                   </div>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="record-account-field">
-                      Account
+                      {PEOPLE.account}
                     </label>
                     <select
                       id="record-account-field"
@@ -1980,7 +1974,7 @@ export default function PeoplePage() {
 
                 <div class={styles.formGroup}>
                   <label class={styles.formLabel} for="record-desc-field">
-                    Description
+                    {PEOPLE.description}
                   </label>
                   <input
                     id="record-desc-field"
@@ -1995,7 +1989,7 @@ export default function PeoplePage() {
 
                 <div class={shell.modalFooter}>
                   <button type="button" class={shell.btnSecondary} onClick={closeRecordModal}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     type="submit"
@@ -2003,7 +1997,7 @@ export default function PeoplePage() {
                     data-test-id="record-save-btn"
                     disabled={savingRecord()}
                   >
-                    {savingRecord() ? 'Saving...' : 'Save'}
+                    {savingRecord() ? PEOPLE.saving : WORDS.save}
                   </button>
                 </div>
               </form>
@@ -2036,12 +2030,12 @@ export default function PeoplePage() {
             >
               <div class={shell.modalHeader}>
                 <h2 id="merge-person-heading" class={shell.modalTitle}>
-                  Merge {d().name} into...
+                  {PEOPLE.mergeTitle({ name: d().name })}
                 </h2>
                 <button
                   type="button"
                   class={shell.modalClose}
-                  aria-label="Close"
+                  aria-label={WORDS.close}
                   onClick={() => setMergeSource(null)}
                 >
                   <CloseIcon />
@@ -2052,19 +2046,16 @@ export default function PeoplePage() {
                 <Show when={mergeError()}>
                   {(err) => (
                     <div class={styles.formError} role="alert">
-                      {err()}
+                      {err()()}
                     </div>
                   )}
                 </Show>
 
-                <p class={shell.cardDesc}>
-                  All loan rows for {d().name} will move to the chosen person, and {d().name} will
-                  be removed.
-                </p>
+                <p class={shell.cardDesc}>{PEOPLE.mergeLead({ name: d().name })}</p>
 
                 <div class={styles.formGroup}>
                   <label class={styles.formLabel} for="merge-target-select">
-                    Keep this person
+                    {PEOPLE.mergeKeep}
                   </label>
                   <select
                     id="merge-target-select"
@@ -2092,7 +2083,7 @@ export default function PeoplePage() {
                     class={shell.btnSecondary}
                     onClick={() => setMergeSource(null)}
                   >
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     type="submit"
@@ -2100,7 +2091,7 @@ export default function PeoplePage() {
                     data-test-id="merge-confirm-btn"
                     disabled={savingMerge() || !mergeTargetId()}
                   >
-                    {savingMerge() ? 'Merging...' : 'Merge'}
+                    {savingMerge() ? PEOPLE.merging : PEOPLE.merge}
                   </button>
                 </div>
               </form>

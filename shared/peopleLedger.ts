@@ -21,7 +21,10 @@
 import { formatDate } from './dateFormat';
 import { compareText } from './i18n/format';
 import { toCents } from './money';
+import { PERSON_MESSAGES } from './peopleLedger.messages';
 import type { Checked, FieldErrors } from './refusal';
+
+export { PERSON_MESSAGES } from './peopleLedger.messages';
 
 export const LOAN_ROLES = ['lent', 'borrowed', 'repaid'] as const;
 export type LoanRole = (typeof LOAN_ROLES)[number];
@@ -30,33 +33,13 @@ export const PERSON_NAME_MAX = 120;
 export const PERSON_NOTE_MAX = 500;
 export const DEFAULT_LOAN_CATEGORY_NAMES = ['Borrowed', 'Loans', 'Loans (household)'] as const;
 
-export const PERSON_MESSAGES = {
-  name: 'Give the person a name.',
-  nameLength: `Keep the name to ${PERSON_NAME_MAX} characters or fewer.`,
-  note: `Keep the note to ${PERSON_NOTE_MAX} characters or fewer.`,
-  linkedProfile: 'Choose a profile you can access, or leave it blank.',
-  linkedProfileTaken: 'Another person is already linked to that profile.',
-  inUse: 'This person still has loan rows. Move, merge, or delete those rows first.',
-  person: 'Choose a person from the list, or leave it blank.',
-  loanRole: 'Choose Lent, Borrowed, or Repaid, or leave it blank.',
-  personNeedsLoanCategory: 'Only rows in a loan category can name a person.',
-  loanRoleNeedsLoanCategory: 'Only rows in a loan category can carry a loan role.',
-  lentNeedsExpense: 'Lent can only be used on money out (an expense).',
-  borrowedNeedsIncome: 'Borrowed can only be used on money in (income).',
-  repaidNeedsFlow: 'Repaid can only be used on money out or money in.',
-  mergeTarget: 'Choose another person to merge into.',
-  mergeSame: 'Choose a different person to merge into.',
-} as const;
-
 /** Normalized lookup key: trimmed, case-folded. Matches SQL `lower(trim(name))`. */
 export function personNameKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
 export function personNameTaken(existingName: string): FieldErrors {
-  return {
-    name: `You already have someone called "${existingName.trim()}". Choose another name.`,
-  };
+  return { name: PERSON_MESSAGES.nameTaken({ name: existingName.trim() }) };
 }
 
 export function isLoanRole(value: unknown): value is LoanRole {
@@ -291,34 +274,34 @@ export function loanRoleDisagreementFlag(opts: {
 }): string | null {
   const { type, loanRole, openBefore, personName, date } = opts;
   if (!loanRole) return null;
-  const who = personName.trim() || 'this person';
+  const name = personName.trim() || PERSON_MESSAGES.thisPerson;
   const day = formatDate(date, 'dayMonth') || date;
 
   if (loanRole === 'repaid') {
     if (Math.abs(openBefore) < 0.005) {
-      return `Repaid, but nothing was open with ${who} on ${day}.`;
+      return PERSON_MESSAGES.repaidNothingOpen({ name, day });
     }
     if (type === 'income' && openBefore <= -0.005) {
-      return `Repaid, but you owed ${who} on ${day}.`;
+      return PERSON_MESSAGES.repaidYouOwed({ name, day });
     }
     if (type === 'expense' && openBefore >= 0.005) {
-      return `Repaid, but ${who} owed you on ${day}.`;
+      return PERSON_MESSAGES.repaidTheyOwed({ name, day });
     }
     return null;
   }
 
   if (loanRole === 'lent') {
-    if (type !== 'expense') return `Lent is for money out, not money in.`;
+    if (type !== 'expense') return PERSON_MESSAGES.lentMoneyIn;
     if (openBefore <= -0.005) {
-      return `Lent, but you owed ${who} on ${day}.`;
+      return PERSON_MESSAGES.lentYouOwed({ name, day });
     }
     return null;
   }
 
   if (loanRole === 'borrowed') {
-    if (type !== 'income') return `Borrowed is for money in, not money out.`;
+    if (type !== 'income') return PERSON_MESSAGES.borrowedMoneyOut;
     if (openBefore >= 0.005) {
-      return `Borrowed, but ${who} owed you on ${day}.`;
+      return PERSON_MESSAGES.borrowedTheyOwed({ name, day });
     }
     return null;
   }
@@ -638,7 +621,8 @@ export function householdTransferLegsForProfile(
         transfer_group_id: gid,
         transfer_role: outLeg.transfer_role as 'borrowed' | 'reimbursement',
         counterpart_profile_id: otherId,
-        counterpart_profile_name: profileNames.get(otherId) ?? `Profile #${otherId}`,
+        counterpart_profile_name:
+          profileNames.get(otherId) ?? PERSON_MESSAGES.profileNumber({ id: otherId }),
         account_id: outLeg.account_id ?? null,
         category_id: outLeg.category_id ?? null,
         notes: outLeg.notes ?? '',
@@ -656,7 +640,8 @@ export function householdTransferLegsForProfile(
         transfer_group_id: gid,
         transfer_role: inLeg.transfer_role as 'borrowed' | 'reimbursement',
         counterpart_profile_id: otherId,
-        counterpart_profile_name: profileNames.get(otherId) ?? `Profile #${otherId}`,
+        counterpart_profile_name:
+          profileNames.get(otherId) ?? PERSON_MESSAGES.profileNumber({ id: otherId }),
         account_id: inLeg.account_id ?? null,
         category_id: inLeg.category_id ?? null,
         notes: inLeg.notes ?? '',
@@ -771,7 +756,9 @@ export function computePeopleSummary(opts: {
   const householdMembers: HouseholdUnlinkedSummaryItem[] = [];
   for (const [otherProfileId, legs] of legsByCounterpart) {
     if (linkedProfilesUsed.has(otherProfileId)) continue;
-    const name = opts.profileNames.get(otherProfileId) ?? `Profile #${otherProfileId}`;
+    const name =
+      opts.profileNames.get(otherProfileId) ??
+      PERSON_MESSAGES.profileNumber({ id: otherProfileId });
     const ledger = computePersonRowLedger(
       legs.map((l) => ({ ...l, loan_role: null, source: 'household_transfer' as const })),
       name,
@@ -793,7 +780,11 @@ export function computePeopleSummary(opts: {
     return compareText(a.name, b.name);
   });
 
-  const unnamedLedger = computePersonRowLedger(unnamedRows, 'Not named yet', defaultCurrency);
+  const unnamedLedger = computePersonRowLedger(
+    unnamedRows,
+    PERSON_MESSAGES.notNamed,
+    defaultCurrency
+  );
 
   return {
     people: summaries,
@@ -904,7 +895,8 @@ export function formatPersonBalancePhrase(
   open: number,
   formattedAmount: string
 ): string {
-  if (open >= 0.005) return `${personName} owes you ${formattedAmount}`;
-  if (open <= -0.005) return `You owe ${personName} ${formattedAmount}`;
-  return `Settled with ${personName}`;
+  const [name, amount] = [personName, formattedAmount];
+  if (open >= 0.005) return PERSON_MESSAGES.owesYou({ name, amount });
+  if (open <= -0.005) return PERSON_MESSAGES.youOwe({ name, amount });
+  return PERSON_MESSAGES.settledWith({ name });
 }

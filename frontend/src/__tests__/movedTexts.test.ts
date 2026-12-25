@@ -106,6 +106,7 @@ const MOVED = [
   'features/baseCurrencyForm.ts',
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
+  'features/people',
   'features/profileForm.ts',
   'features/redesignShell/DidNotLoad.tsx',
   'features/settings',
