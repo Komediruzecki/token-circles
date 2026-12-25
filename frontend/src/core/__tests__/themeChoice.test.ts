@@ -184,6 +184,25 @@ describe('signed in, the theme chosen', () => {
     }
   })
 
+  it('can be the way back to the device where the browser blocks storage altogether', async () => {
+    await start('account-5')
+    chooseTheme('dusk')
+    const real = globalThis.localStorage
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    try {
+      expect(() => {
+        chooseTheme('device')
+      }).not.toThrow()
+      expect(themeChoice()).toBe('device')
+      expect(onPage()).toBe('dark')
+    } finally {
+      vi.stubGlobal('localStorage', real)
+    }
+  })
+
   it('stores the last of several quick choices', async () => {
     await start('account-5')
     chooseTheme('dusk')

@@ -37,8 +37,12 @@ export class ThemeStore {
 
   /** Take the choice away: light or dark again, as the device is set, and following it from here. */
   followDevice(): void {
-    sessionStorage.removeItem(LINK_THEME_KEY)
-    localStorage.removeItem(THEME_KEY)
+    try {
+      sessionStorage.removeItem(LINK_THEME_KEY)
+      localStorage.removeItem(THEME_KEY)
+    } catch {
+      // Storage blocked altogether: there was nothing stored to take away.
+    }
     this.applyTheme(this.resolveTheme())
   }
 
