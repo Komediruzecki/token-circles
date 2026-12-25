@@ -105,8 +105,9 @@ In the way:
    (the first one, and each one added) keeps that name, as the person's own. And Loans, all of it: the
    list, a loan with its schedule, costs and extra payments, the comparison, the review of older
    payments, and the windows that link one from Bills and from an entry, with why each is refused. The
-   file a schedule is saved to keeps its column names. Any other refusal the API words itself is in
-   English until its own texts move.
+   file a schedule is saved to keeps its column names. And what an import says of its rows
+   (`shared/importPlan.ts`, `shared/importRowChecks.ts`), with what is wrong with a transaction as a
+   whole. Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.

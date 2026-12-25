@@ -80,7 +80,7 @@ import { parseImportNumber } from './importNumber';
 import {
   checkImportRowNumbers,
   markedAccountUsedAsCategoryNote,
-  MISSING_DATE_WARNING,
+  missingDateWarning,
   unreadableNumbersReason,
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
@@ -142,6 +142,8 @@ import {
   TOMBSTONE_CLEARED,
 } from './transactionSources';
 import { DELETED_ROWS } from './transactionSources.messages';
+import { IMPORT_PLAN } from './importPlan.messages';
+import { formatList } from './i18n/format';
 import { checkChangeRefusal, checkOfEffect, rowEffects } from './balanceAnchors';
 import {
   extractLoanPersonName,
@@ -853,13 +855,10 @@ export interface ImportIssueAction {
   body: Record<string, unknown>;
 }
 
-/** The words of the button that turns a category's "Exclude from totals & charts" on. */
-export const TURN_EXCLUDED_ON = 'Turn it on';
-
 /** The action that turns `categoryId`'s "Exclude from totals & charts" on (PUT /api/categories/:id). */
 export function excludeCategoryAction(categoryId: number): ImportIssueAction {
   return {
-    label: TURN_EXCLUDED_ON,
+    label: IMPORT_PLAN.turnOn,
     method: 'PUT',
     path: `/api/categories/${categoryId}`,
     body: { exclude_from_totals: true },
@@ -869,7 +868,7 @@ export function excludeCategoryAction(categoryId: number): ImportIssueAction {
 /** The action that turns `categoryId`'s "Holds money lent or borrowed" on (PUT /api/categories/:id). */
 export function markLoanCategoryAction(categoryId: number): ImportIssueAction {
   return {
-    label: TURN_EXCLUDED_ON,
+    label: IMPORT_PLAN.turnOn,
     method: 'PUT',
     path: `/api/categories/${categoryId}`,
     body: { holds_loans: true, exclude_from_totals: true },
@@ -1169,10 +1168,11 @@ function dayBefore(iso: string | undefined): string {
 function listOf(names: readonly string[]): string {
   const shown = names.slice(0, 3);
   const more = names.length - shown.length;
-  if (more > 0) return `${shown.join(', ')} and ${more} more`;
-  if (shown.length <= 1) return shown[0] ?? '';
-  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+  return more > 0 ? IMPORT_PLAN.more(more, { names: shown.join(', ') }) : formatList(shown);
 }
+
+/** A sentence about so many rows, and the names among them. */
+type Counted = (rows: number, values: { names: string }) => string;
 
 /** The sentence an issue shows. Counted rows, the values involved, and what the import does. */
 export function importIssueMessage(
@@ -1192,134 +1192,101 @@ export function importIssueMessage(
   /** For `other_account`: how many rows its statement has. */
   of = rows
 ): string {
-  const one = rows === 1;
   const list = listOf(names);
   const single = names.length === 1;
-  const has = one ? 'has' : 'have';
-  const its = one ? 'its' : 'their';
-  const imports = preview
-    ? one
-      ? 'it imports'
-      : 'they import'
-    : one
-      ? 'it was imported'
-      : 'they were imported';
-  const n = `${rows} ${one ? 'row' : 'rows'}`;
+  const named = names.length > 0;
+  /** The sentence before the import, or the one after it where that says it in the past. */
+  const say = (before: Counted, after: Counted = before): string =>
+    (preview ? before : after)(rows, { names: list });
   switch (kind) {
-    case 'expense_in_income_category': {
-      const where = single ? `${list}, an income category` : `${list}, which are income categories`;
-      const instead = `To give ${one ? 'it' : 'them'} ${single ? 'an expense category' : 'expense categories'} instead`;
-      return preview
-        ? `${rows} Expense ${one ? 'row files' : 'rows file'} under ${where}. ${instead}, set ${list} to Expense in the mapping step.`
-        : `${rows} Expense ${one ? 'row was' : 'rows were'} filed under ${where}. ${instead}, delete this import under Recent imports and import again with ${list} set to Expense in the mapping step.`;
-    }
+    case 'expense_in_income_category':
+      return single
+        ? say(IMPORT_PLAN.expenseInIncome, IMPORT_PLAN.expenseInIncomeDone)
+        : say(IMPORT_PLAN.expenseInIncomeMany, IMPORT_PLAN.expenseInIncomeManyDone);
     case 'expense_into_account':
-      return `${rows} Expense ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from the Means of Payment into that account.`;
+      return say(IMPORT_PLAN.expenseIntoAccount, IMPORT_PLAN.expenseIntoAccountDone);
     case 'income_from_account':
-      return `${rows} Income ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from that account into the Means of Payment.`;
+      return say(IMPORT_PLAN.incomeFromAccount, IMPORT_PLAN.incomeFromAccountDone);
     case 'transfer_to_category':
-      return `${rows} Transfer ${one ? 'row goes' : 'rows go'} to ${list}, which ${single ? 'is a category' : 'are categories'}, not ${single ? 'an account' : 'accounts'}, so ${imports} as ${one ? 'an expense' : 'expenses'} in that category.`;
+      return single
+        ? say(IMPORT_PLAN.transferToCategory, IMPORT_PLAN.transferToCategoryDone)
+        : say(IMPORT_PLAN.transferToCategoryMany, IMPORT_PLAN.transferToCategoryManyDone);
     case 'transfer_from_category':
-      return `${rows} Transfer ${one ? 'row comes' : 'rows come'} from ${list}, which ${single ? 'is a category' : 'are categories'}, not ${single ? 'an account' : 'accounts'}, so ${imports} as income in that category.`;
+      return single
+        ? say(IMPORT_PLAN.transferFromCategory, IMPORT_PLAN.transferFromCategoryDone)
+        : say(IMPORT_PLAN.transferFromCategoryMany, IMPORT_PLAN.transferFromCategoryManyDone);
     case 'refund_swapped':
-      return `${rows} Income ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as income into that account, in that category.`;
+      return say(IMPORT_PLAN.refundSwapped, IMPORT_PLAN.refundSwappedDone);
     case 'swapped_columns':
-      return `${rows} Expense ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as ${one ? 'an expense' : 'expenses'} from that account, in that category.`;
+      return say(IMPORT_PLAN.swappedColumns, IMPORT_PLAN.swappedColumnsDone);
     case 'resolution_changed':
       // Edited by the person since, or read another way by an older importer. Deleting the import it
       // came from would undo every other row of it, so the way to change one is to edit it.
-      return `${n} ${one ? 'is' : 'are'} here already under another type or account than this import reads, and ${one ? 'stays as it is' : 'stay as they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
+      return say(IMPORT_PLAN.readDifferently);
     case 'deleted_before':
       // Deleted one at a time or with a selection: the sources stay, marked deleted, and Import
       // again on the Import page (restore_deleted_sources on the MCP server) is the way back that
       // keeps the rest of the import. Delete all transactions keeps none, so its rows come back.
-      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, choose Import again under ${DELETED_ROWS.list} on the Import page (restore_deleted_sources on the MCP server), or delete the import ${one ? 'it' : 'they'} came from under Recent imports, then import again.`;
+      return IMPORT_PLAN.deletedBefore(rows, { list: DELETED_ROWS.list });
     case 'look_alike': {
-      const what = `${n} ${one ? 'looks like a transaction' : 'look like transactions'} you already ${preview ? 'have' : 'had'}${names.length > 0 ? ` (${list})` : ''}: same account and amount, at most ${LOOK_ALIKE_DAYS} days apart.`;
-      const twice = `${one ? 'it counts' : 'they count'} twice`;
-      if (preview)
-        return `${what} Untick ${one ? 'it if it is' : 'the ones that are'} the same payment, or ${twice}.`;
-      return `${what} If ${one ? 'it is the same payment, delete one of the two' : 'they are the same payments, delete one of each pair'} in Transactions, or ${twice}.`;
+      const [before, after] = named
+        ? [IMPORT_PLAN.lookAlikeNamed, IMPORT_PLAN.lookAlikeNamedDone]
+        : [IMPORT_PLAN.lookAlike, IMPORT_PLAN.lookAlikeDone];
+      const days = IMPORT_PLAN.days(LOOK_ALIKE_DAYS);
+      return (preview ? before : after)(rows, { names: list, days });
     }
     case 'joined':
-      return preview
-        ? `${n} ${one ? 'joins a payment' : 'join payments'} you added${names.length > 0 ? ` (${list})` : ''}.`
-        : `${n} joined ${one ? 'a payment' : 'payments'} you added${names.length > 0 ? ` (${list})` : ''}.`;
+      return named
+        ? say(IMPORT_PLAN.joinedNamed, IMPORT_PLAN.joinedNamedDone)
+        : say(IMPORT_PLAN.joined, IMPORT_PLAN.joinedDone);
     case 'join_lost':
-      return `${n} ${preview ? (one ? 'comes' : 'come') : 'came'} in as ${its} own: the ${one ? 'payment it was' : 'payments they were'} to join changed or ${one ? 'is' : 'are'} gone.`;
+      return say(IMPORT_PLAN.joinLost, IMPORT_PLAN.joinLostDone);
     case 'row_edited':
-      return `${n} changed in your sheet since ${one ? 'it was' : 'they were'} imported${names.length > 0 ? ` (${list})` : ''}: ${one ? 'its transaction' : 'their transactions'} ${preview ? (one ? 'takes' : 'take') : 'took'} the change.`;
+      return named
+        ? say(IMPORT_PLAN.editedNamed, IMPORT_PLAN.editedNamedDone)
+        : say(IMPORT_PLAN.edited, IMPORT_PLAN.editedDone);
     case 'edit_checked':
-      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''} on days a balance check covers, so ${one ? 'its transaction stays' : 'their transactions stay'} as ${one ? 'it is' : 'they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
+      return say(named ? IMPORT_PLAN.editCheckedNamed : IMPORT_PLAN.editChecked);
     case 'edit_kept':
-      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''}, and ${one ? 'its transaction' : 'their transactions'} here changed too: ${one ? 'it stays as it is' : 'they stay as they are'}.`;
+      return say(named ? IMPORT_PLAN.editKeptNamed : IMPORT_PLAN.editKept);
     case 'edit_transfer':
-      return `${n} changed in your sheet${names.length > 0 ? ` (${list})` : ''}, and ${one ? 'is one side of a transfer, which stays as it is' : 'are sides of transfers, which stay as they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
+      return say(named ? IMPORT_PLAN.editTransferNamed : IMPORT_PLAN.editTransfer);
     case 'other_account': {
-      const [other, picked] = names;
-      const what = `${rows} of the ${of} rows in a statement for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If it belongs to ${other},`;
-      return preview
-        ? `${what} import it there instead.`
-        : `${what} delete this import under Recent Imports and import it there.`;
+      const [other = '', picked = ''] = names;
+      const where = preview ? IMPORT_PLAN.otherAccount : IMPORT_PLAN.otherAccountDone;
+      return where(rows, { of, other, picked });
     }
     case 'pending_booked':
-      return preview
-        ? `${n} ${one ? 'books a pending payment' : 'book pending payments'} already in the app, so ${one ? 'that transaction takes its' : 'those transactions take their'} booked date and amount instead of a second copy.`
-        : `${n} booked ${one ? 'a pending payment' : 'pending payments'} already in the app, so ${one ? 'that transaction took its' : 'those transactions took their'} booked date and amount instead of a second copy.`;
+      return say(IMPORT_PLAN.pendingBooked, IMPORT_PLAN.pendingBookedDone);
     case 'reverted':
-      return `${n} ${one ? 'says a pending payment was' : 'say pending payments were'} reverted. ${one ? 'Its transaction is' : 'Their transactions are'} still in the app: delete ${one ? 'it' : 'them'} if the money never moved.`;
+      return say(IMPORT_PLAN.reverted);
     case 'unknown_account':
-      return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
+      return single
+        ? say(IMPORT_PLAN.unknownAccount, IMPORT_PLAN.unknownAccountDone)
+        : say(IMPORT_PLAN.unknownAccountMany, IMPORT_PLAN.unknownAccountManyDone);
     case 'mirrored_move': {
-      const onePair = pairing.pairs === 1;
-      const days = `${pairing.windowDays} ${pairing.windowDays === 1 ? 'day' : 'days'}`;
-      const found = `${pairing.pairs} ${onePair ? 'move was' : 'moves were'} recorded twice, once from each account (${list}): same accounts, same amount, dates at most ${days} apart.`;
-      if (pairing.linked) {
-        if (preview) {
-          return onePair
-            ? `${found} The two rows import as one transfer, and both keep their source.`
-            : `${found} Each pair imports as one transfer, and every row keeps its source.`;
-        }
-        return onePair
-          ? `${found} The two rows were linked into one transfer, and both kept their source.`
-          : `${found} Each pair was linked into one transfer, and every row kept its source.`;
-      }
-      if (preview) {
-        return onePair
-          ? `${found} Both rows import, so the move counts twice. To count it once, link the pair.`
-          : `${found} Both rows of each pair import, so each of these moves counts twice. To count each once, link the pairs.`;
-      }
-      return onePair
-        ? `${found} Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again linking the pair.`
-        : `${found} Both rows of each pair were imported, so each of these moves counts twice. To fix it, delete this import under Recent imports and import again linking the pairs.`;
+      const [before, after] = pairing.linked
+        ? [IMPORT_PLAN.moveLinked, IMPORT_PLAN.moveLinkedDone]
+        : [IMPORT_PLAN.moveTwice, IMPORT_PLAN.moveTwiceDone];
+      const days = IMPORT_PLAN.days(pairing.windowDays);
+      return (preview ? before : after)(pairing.pairs, { names: list, days });
     }
     case 'sub_account_move':
-      return `${rows} ${one ? 'row moves' : 'rows move'} money between a bank account and ${single ? 'its sub-account' : 'its sub-accounts'} (${list}), such as a pocket or a vault, so ${imports} as ${one ? 'a transfer' : 'transfers'}, not as income or spending.`;
+      return single
+        ? say(IMPORT_PLAN.subAccountMove, IMPORT_PLAN.subAccountMoveDone)
+        : say(IMPORT_PLAN.subAccountMoveMany, IMPORT_PLAN.subAccountMoveManyDone);
     case 'sub_account_held': {
-      const filed = preview
-        ? `${one ? 'It imports' : 'They import'}`
-        : `${one ? 'It was imported' : 'They were imported'}`;
-      return `${rows} ${one ? 'row moves' : 'rows move'} money to or from a sub-account of ${list}, such as a pocket or a vault, that you have no account for. ${filed} under ${SUB_ACCOUNT_CATEGORY}, kept out of your totals, and ${one ? 'waits' : 'wait'} in the transfers to check for the move that funded ${one ? 'it' : 'them'}. To book ${one ? 'it as a transfer' : 'them as transfers'}, add an account for the sub-account with the name the row uses, or map the row's wording to an account under Transfer rules.`;
+      const held = preview ? IMPORT_PLAN.subAccountHeld : IMPORT_PLAN.subAccountHeldDone;
+      return held(rows, { names: list, category: SUB_ACCOUNT_CATEGORY });
     }
     case 'excluded_counted':
-      return preview
-        ? `${n} ${one ? 'files' : 'file'} under ${list}, which is set to Excluded from totals here, but that category counts in your totals and charts. The import does not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`
-        : `${n} ${one ? 'was' : 'were'} filed under ${list}, which was set to Excluded from totals, but that category counts in your totals and charts. The import did not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`;
+      return say(IMPORT_PLAN.excludedCounted, IMPORT_PLAN.excludedCountedDone);
     case 'loan_not_marked':
-      return preview
-        ? `${n} ${one ? 'files' : 'file'} under ${list}, which is set to Money lent or borrowed here, but that category does not hold loans yet. The import does not change it: turn on Holds money lent or borrowed for ${list} to track ${one ? 'it' : 'them'} in Who owes whom.`
-        : `${n} ${one ? 'was' : 'were'} filed under ${list}, which was set to Money lent or borrowed, but that category does not hold loans yet. The import did not change it: turn on Holds money lent or borrowed for ${list} to track ${one ? 'it' : 'them'} in Who owes whom.`;
+      return say(IMPORT_PLAN.loanNotMarked, IMPORT_PLAN.loanNotMarkedDone);
     case 'unnamed_loan_rows':
-      return one
-        ? '1 loan row has no name yet. Name it in Who owes whom.'
-        : `${rows} loan rows have no name yet. Name them in Who owes whom.`;
-    case 'transfer_review': {
-      const onePair = pairing.pairs === 1;
-      const what = `${pairing.pairs} ${onePair ? 'pair of rows' : 'pairs of rows'} may be one move recorded twice, but not surely enough to link on ${onePair ? 'its' : 'their'} own.`;
-      return preview
-        ? `${what} The rows import as they are, and ${onePair ? 'the pair waits' : 'the pairs wait'} in the transfers to check.`
-        : `${what} The rows were imported as they are, and ${onePair ? 'the pair waits' : 'the pairs wait'} in the transfers to check.`;
-    }
+      return say(IMPORT_PLAN.unnamedLoans);
+    case 'transfer_review':
+      return (preview ? IMPORT_PLAN.mayBeOneMove : IMPORT_PLAN.mayBeOneMoveDone)(pairing.pairs);
   }
 }
 
@@ -1454,10 +1421,6 @@ function storedRaw(source: ExistingImportSource): {
     : { fingerprint: null, occurrence: null };
 }
 
-/** Why a reverted row is not imported when the app holds nothing it reverts. */
-export const REVERTED_WITHOUT_PENDING =
-  'This row says the payment was reverted, and the app has no pending payment it reverts, so it was not imported.';
-
 export function planImport(
   rows: ReadonlyArray<ImportRowFields>,
   catalog: ImportCatalog,
@@ -1534,7 +1497,7 @@ export function planImport(
       const blank = text(row.date).trim() === '';
       rowWarnings.push({
         index,
-        reason: blank ? MISSING_DATE_WARNING : unreadableDateWarning(row.date),
+        reason: blank ? missingDateWarning() : unreadableDateWarning(row.date),
         label,
       });
     }
@@ -1636,7 +1599,7 @@ export function planImport(
         name,
         kind: 'balance',
         field: `accountBalances.${name}`,
-        reason: 'Use an unambiguous number such as 1234.56 or 1.234,56.',
+        reason: IMPORT_PLAN.balance,
       });
     }
     // The type the Import page chose, read as the Accounts form reads it: none is a giro account,
@@ -1883,21 +1846,19 @@ export function planImport(
       let detail: string | undefined;
       if (type === 'transfer') {
         if (accountId !== null && accountId === transferAccountId) {
-          detail = `both sides resolve to "${nameById.get(accountId) ?? row.mopRaw}" (source comes from Means of Payment, destination from Category)`;
+          detail = IMPORT_PLAN.sameSides({ account: nameById.get(accountId) ?? row.mopRaw });
         } else {
           const missing: string[] = [];
           if (accountId === null) {
             missing.push(
-              row.mopRaw
-                ? `no account named "${row.mopRaw}" (Means of Payment, the source)`
-                : 'the Means of Payment cell is empty, so there is no source account'
+              row.mopRaw ? IMPORT_PLAN.noSource({ name: row.mopRaw }) : IMPORT_PLAN.emptySource
             );
           }
           if (transferAccountId === null) {
             missing.push(
               row.catRaw
-                ? `no account named "${row.catRaw}" (Category, the destination)`
-                : 'the Category cell is empty, so there is no destination account'
+                ? IMPORT_PLAN.noDestination({ name: row.catRaw })
+                : IMPORT_PLAN.emptyDestination
             );
           }
           if (missing.length) detail = missing.join('; ');
@@ -1905,7 +1866,9 @@ export function planImport(
       }
       skipped.push({
         index: row.index,
-        reason: detail ? `${invariantError}: ${detail}` : invariantError,
+        reason: detail
+          ? IMPORT_PLAN.because({ wrong: invariantError, why: detail })
+          : invariantError,
         label: row.label,
       });
       continue;
@@ -2354,7 +2317,7 @@ export function planImport(
     }
     if (row.state === 'reverted') {
       // A reversal of nothing the app holds: the money never moved, so nothing is imported.
-      skipped.push({ index: row.index, reason: REVERTED_WITHOUT_PENDING, label: row.label });
+      skipped.push({ index: row.index, reason: IMPORT_PLAN.nothingReverted, label: row.label });
       continue;
     }
     const key = dedupKey(

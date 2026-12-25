@@ -1,3 +1,5 @@
+import { TRANSACTION_WRONG } from './transactionInvariant.messages';
+
 export const TRANSACTION_TYPES = ['income', 'expense', 'transfer', 'deduction'] as const;
 
 export type TransactionInvariantInput = {
@@ -34,33 +36,33 @@ function accountId(value: unknown): number | null {
  */
 export function transactionInvariantError(input: TransactionInvariantInput): string | null {
   if (!TRANSACTION_TYPES.includes(input.type as (typeof TRANSACTION_TYPES)[number])) {
-    return 'Invalid transaction type';
+    return TRANSACTION_WRONG.type;
   }
   if (!positiveFiniteNumber(input.amount)) {
-    return 'Transaction amount must be a positive number';
+    return TRANSACTION_WRONG.amount;
   }
   if (
     input.amount_local !== undefined &&
     input.amount_local !== null &&
     !positiveFiniteNumber(input.amount_local)
   ) {
-    return 'Transaction local amount must be a positive number';
+    return TRANSACTION_WRONG.amountLocal;
   }
   if (!positiveIntegerOrEmpty(input.account_id)) {
-    return 'Source account must be a positive integer';
+    return TRANSACTION_WRONG.source;
   }
   if (!positiveIntegerOrEmpty(input.transfer_account_id)) {
-    return 'Destination account must be a positive integer';
+    return TRANSACTION_WRONG.destination;
   }
 
   if (input.type === 'transfer') {
     const source = accountId(input.account_id);
     const destination = accountId(input.transfer_account_id);
     if (source === null || destination === null) {
-      return 'A transfer must have both source and destination accounts';
+      return TRANSACTION_WRONG.bothSides;
     }
     if (source === destination) {
-      return 'Transfer source and destination accounts must be different';
+      return TRANSACTION_WRONG.sameSides;
     }
   }
 

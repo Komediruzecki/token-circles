@@ -5,7 +5,7 @@
  * Every name, amount and date here is invented.
  */
 import { describe, expect, it } from 'vitest'
-import { planImport, TURN_EXCLUDED_ON } from '../../../../shared/importPlan'
+import { planImport } from '../../../../shared/importPlan'
 import { DEFAULT_LINK_SETTINGS, transferReviewReason } from '../../../../shared/transferLinks'
 import type {
   ExistingImportSource,
@@ -167,14 +167,13 @@ describe('a value set to Excluded from totals', () => {
           '2 rows file under Office, which is set to Excluded from totals here, but that category counts in your totals and charts. The import does not change it: turn on Exclude from totals & charts for Office to keep them out.',
         category: { id: OFFICE, name: 'Office' },
         action: {
-          label: TURN_EXCLUDED_ON,
+          label: 'Turn it on',
           method: 'PUT',
           path: `/api/categories/${OFFICE}`,
           body: { exclude_from_totals: true },
         },
       },
     ])
-    expect(TURN_EXCLUDED_ON).toBe('Turn it on')
   })
 
   it('says nothing of a category of that name already kept out', () => {

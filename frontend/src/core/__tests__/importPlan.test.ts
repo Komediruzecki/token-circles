@@ -5,12 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { checkLedgers } from '../../../../shared/balanceAnchors'
-import {
-  planImport,
-  readImportHandling,
-  REVERTED_WITHOUT_PENDING,
-} from '../../../../shared/importPlan'
-import { MISSING_DATE_WARNING } from '../../../../shared/importRowChecks'
+import { planImport, readImportHandling } from '../../../../shared/importPlan'
 import { rawFingerprint } from '../../../../shared/transactionSources'
 import type { AnchorLike, CheckLedgers, CheckSettings } from '../../../../shared/balanceAnchors'
 import type {
@@ -182,14 +177,23 @@ describe('what each row becomes', () => {
 
   it('holds a transfer from a value that names nothing, naming the cell', () => {
     const result = plan([row('Checking', 'Nowhere', 'Transfer')])
-    expect(result.skipped[0].reason).toContain(
-      'no account named "Nowhere" (Means of Payment, the source)'
+    expect(result.skipped[0].reason).toBe(
+      'A transfer must have both source and destination accounts: no account named "Nowhere" (Means of Payment, the source)'
     )
   })
 
   it('holds a transfer whose two sides are the same account', () => {
     const result = plan([row('Checking', 'Checking', 'Transfer')])
-    expect(result.skipped[0].reason).toContain('both sides resolve to "Checking"')
+    expect(result.skipped[0].reason).toBe(
+      'Transfer source and destination accounts must be different: both sides resolve to "Checking" (source comes from Means of Payment, destination from Category)'
+    )
+  })
+
+  it('holds a transfer with an empty side, naming each empty cell', () => {
+    const result = plan([row('', '', 'Transfer')])
+    expect(result.skipped[0].reason).toBe(
+      'A transfer must have both source and destination accounts: the Means of Payment cell is empty, so there is no source account; the Category cell is empty, so there is no destination account'
+    )
   })
 
   it('reads a row with no Means of Payment as each runtime always did', () => {
@@ -534,6 +538,9 @@ describe('what an import creates', () => {
       ['balance', 'accountBalances.Pot'],
       ['type', 'accountTypes.Pot'],
     ])
+    expect(result.accountErrors[0].reason).toBe(
+      'Use an unambiguous number such as 1234.56 or 1.234,56.'
+    )
   })
 })
 
@@ -1240,7 +1247,10 @@ describe('dates', () => {
       '2026-12-13',
     ])
     expect(result.rowWarnings.map((w) => [w.index, w.reason])).toEqual([
-      [2, MISSING_DATE_WARNING],
+      [
+        2,
+        "No date in this row, so it was imported with today's date. Open the transaction to set the real one.",
+      ],
       [
         3,
         'Could not read the date "soon", so the row imports with today\'s date. Fix the date in the sheet, or open the transaction to set it.',
@@ -1789,7 +1799,11 @@ describe('source records', () => {
     const result = run([line('2026-05-11', 'Hotel', '-80', { state: 'declined' })], [], [])
     expect(result.rows).toEqual([])
     expect(result.skipped).toEqual([
-      expect.objectContaining({ index: 0, reason: REVERTED_WITHOUT_PENDING }),
+      expect.objectContaining({
+        index: 0,
+        reason:
+          'This row says the payment was reverted, and the app has no pending payment it reverts, so it was not imported.',
+      }),
     ])
   })
 

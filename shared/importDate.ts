@@ -28,6 +28,7 @@
 
 import { calendarDateIn, isTimeZone } from './calendarDate';
 import { daysInMonth } from './calendarMonths';
+import { IMPORT_ROWS } from './importRowChecks.messages';
 
 /** Plausible ledger years. Older or later is a parse artefact, not a date. */
 export const IMPORT_MIN_YEAR = 1900;
@@ -98,5 +99,5 @@ export function readImportDate(value: unknown, timeZone?: string): string {
 
 /** The warning for a row whose date cell could not be read, so it was given today's date. */
 export function unreadableDateWarning(raw: unknown): string {
-  return `Could not read the date "${String(raw).trim()}", so the row imports with today's date. Fix the date in the sheet, or open the transaction to set it.`;
+  return IMPORT_ROWS.dateNotRead({ date: String(raw).trim() });
 }
