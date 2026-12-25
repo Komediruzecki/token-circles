@@ -197,7 +197,7 @@ function normalizeLifestyles(value: unknown): Lifestyle[] {
       seen.add(id);
       return {
         id,
-        label: str(r.label, `Lifestyle ${i + 1}`),
+        label: str(r.label, FIRST_LIFESTYLE.numbered({ n: i + 1 })),
         monthlySpendToday: num(r.monthlySpendToday, 0, 0, 1e9),
       };
     })

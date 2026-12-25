@@ -769,9 +769,8 @@ export default function RetirementRedesign() {
                       tip={
                         <span class={styles.sliderVal}>
                           {bornIn()
-                            ? RETIREMENT.horizonAge({
+                            ? RETIREMENT.horizonAge(horizonYears(), {
                                 age: plan().lifeExpectancyAge,
-                                years: horizonYears(),
                               })
                             : RETIREMENT.noBirthMonth}
                         </span>

@@ -9,6 +9,13 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### One year to go on Retirement
+
+- **"Age 90 (1 yr)", and "Projected net worth over 1 year"** (`features/retirementRedesign/retirement.messages.ts`).
+  Both had the word for many years. They are plurals now, so a language with more forms can have them all.
+- **The name of a lifestyle whose own was taken out, "Lifestyle 1", is a text** (`FIRST_LIFESTYLE.numbered`,
+  `shared/retirement.messages.ts`).
+
 ### Loan rows assigned, and the answer lost
 
 - **What was asked for is what was done** (`features/people/PeoplePage.tsx`,

@@ -30,7 +30,8 @@ const EN = {
   contributionSlider: 'Monthly contribution slider',
   expectedReturn: 'Expected return',
   horizon: 'Plan horizon',
-  horizonAge: 'Age {age} ({years} yrs)',
+  // {n} is the years until then.
+  horizonAge: plural({ one: 'Age {age} ({n} yr)', other: 'Age {age} ({n} yrs)' }),
   noBirthMonth: 'Add your birth month',
   withdrawalRate: 'Safe withdrawal rate',
   worthToday: 'Savings and investments today',

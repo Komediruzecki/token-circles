@@ -168,6 +168,7 @@ const STEADY: readonly Scene[] = [
     says: plan({ ...DETAIL, birthMonth: null }),
     goals: { goals: [goal(1)] },
   }),
+  scene('a plan with one year to go', { says: plan({ birthMonth: '1936-12' }) }),
   scene('one year of the chart', {
     act: async () => {
       one('rect[tabindex]').dispatchEvent(new FocusEvent('focus'))
@@ -211,6 +212,7 @@ const STEADY: readonly Scene[] = [
   deleted('a goal is not deleted', 'offline'),
   deleted('a goal is not deleted, without a reason', 'breaks'),
 ]
+const nameless = () => type('[data-test-id="retirement-lifestyles"] input[type="text"]', '')
 /** A lifestyle the app named: its name is the person's from then on, in the language it was made in. */
 const NAMED: readonly Scene[] = [
   scene('the plan is not read', { says: 500 }),
@@ -219,6 +221,7 @@ const NAMED: readonly Scene[] = [
     says: plan(DETAIL),
     act: () => press('retirement-add-lifestyle'),
   }),
+  scene('a lifestyle whose name is taken out', { says: plan(DETAIL), act: nameless }),
 ]
 const SCENES: readonly Scene[] = [...STEADY, ...NAMED]
 
@@ -382,6 +385,22 @@ describe('the plan, word for word', () => {
     expect(plain(byId('retirement-results').textContent)).toContain(
       'Retirement stays out of reach through 2030.'
     )
+  })
+
+  it('a lifestyle whose name is taken out', async () => {
+    await play(SCENES, 'a lifestyle whose name is taken out')
+    expect(plain(byId('retirement-results').textContent)).toContain(
+      'reaches the target for Lifestyle 1 in '
+    )
+  })
+
+  it('a plan with one year to go', async () => {
+    await play(SCENES, 'a plan with one year to go')
+    expect(part('retirement-assumptions')).toContain('Age 90 (1 yr)')
+    expect(part('retirement-results').filter((text) => text.endsWith('1 year'))).toEqual([
+      'Projected net worth over 1 year',
+      'Projected net worth over 1 year',
+    ])
   })
 })
 
@@ -578,7 +597,7 @@ describe('the goals, word for word', () => {
 })
 
 noPlainWordIsLeft(STEADY, THEIRS)
-noPlainWordIsLeft(NAMED, [...THEIRS, 'Retirement', 'New lifestyle'])
+noPlainWordIsLeft(NAMED, [...THEIRS, 'Retirement', 'New lifestyle', 'Lifestyle 1'])
 
 describe('a lifestyle the app names', () => {
   it.each(NAMED)('%s: in the language of the moment', async (_name, answers, act) => {
