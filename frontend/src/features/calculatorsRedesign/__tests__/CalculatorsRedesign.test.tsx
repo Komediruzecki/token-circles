@@ -147,6 +147,36 @@ describe('Wave-3c Calculators Redesign', () => {
   })
 
   describe('RentBuyRedesign', () => {
+    it('keeps the labels at the lines ends clear of the strings, on a phone and a desk', () => {
+      const wide = window.innerWidth
+      for (const width of [390, 1440]) {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+        dispose = render(() => <RentBuyRedesign />, host)
+        const chart = host.querySelector('[data-test-id="rent-buy-chart"]')!
+        for (const view of ['Net cost', 'Total cash paid', 'Equity vs. invested']) {
+          const button = [...host.querySelectorAll('button')].find((b) =>
+            b.textContent?.includes(view)
+          )
+          expect(button, view).toBeDefined()
+          button!.click()
+          const end = Number(
+            chart.querySelector('[class*="endpointDotSecondary"]')!.getAttribute('cx')
+          )
+          const labels = [...chart.querySelectorAll('[data-chart-label="end"]')]
+          expect(labels).toHaveLength(2)
+          for (const label of labels)
+            expect(
+              Number(label.getAttribute('x')),
+              `${width}: ${view}, ${label.textContent}`
+            ).toBeGreaterThanOrEqual(end + 7.9)
+        }
+        dispose()
+        dispose = undefined
+        host.replaceChildren()
+      }
+      Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
+    })
+
     it('preserves all rent-buy.spec.ts test-ids, props.currency override, and Monthly HOA labeling', () => {
       localStorage.setItem('localCurrency', 'GBP')
       dispose = render(() => <RentBuyRedesign currency="USD" />, host)

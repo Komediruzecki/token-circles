@@ -342,13 +342,27 @@ export default function RentBuyRedesign(props: Props) {
     }
   })
 
+  /** What stands at the lines' ends. The view above the chart already says that it is cash paid. */
+  const endTexts = createMemo(() => {
+    const { last } = calc()
+    const meta = seriesMeta()
+    const paid = chartView() === 'paid'
+    return {
+      buy: `${paid ? 'Buy' : meta.buyLabel} ${compactMoney(last[meta.buyKey], currency())}`,
+      rent: `${paid ? 'Rent' : meta.rentLabel} ${compactMoney(last[meta.rentKey], currency())}`,
+    }
+  })
+
   const svgGeom = createMemo(() => {
     const phone = isNarrowChart()
+    // Room for the labels past the last string: 8 before them, 4 after.
+    const texts = Math.max(textWidth(endTexts().buy, 12, 600), textWidth(endTexts().rent, 12, 400))
+    const right = Math.max(phone ? 64 : 92, Math.ceil(texts) + 12)
     const W = chartBox.width()
     const H = chartBox.height()
     const pad = phone
-      ? { top: 28, right: 64, bottom: 28, left: 48 }
-      : { top: 28, right: 92, bottom: 28, left: 58 }
+      ? { top: 28, right, bottom: 28, left: 48 }
+      : { top: 28, right, bottom: 28, left: 58 }
     const pw = W - pad.left - pad.right
     const ph = H - pad.top - pad.bottom
 
@@ -412,12 +426,10 @@ export default function RentBuyRedesign(props: Props) {
     const { last, rows, breakEvenYear } = calc()
     const meta = seriesMeta()
     const g = svgGeom()
-    const curr = currency()
     const ex = g.xPos(last.year)
     const eyBuy = g.yPos(last[meta.buyKey])
     const eyRent = g.yPos(last[meta.rentKey])
-    const buyText = `${meta.buyLabel} ${compactMoney(last[meta.buyKey], curr)}`
-    const rentText = `${meta.rentLabel} ${compactMoney(last[meta.rentKey], curr)}`
+    const { buy: buyText, rent: rentText } = endTexts()
     const dot = (x: number, y: number) => ({ x: x - 6, y: y - 6, w: 12, h: 12 })
     const obstacles = [dot(ex, eyBuy), dot(ex, eyRent)]
     const endReq = (id: string, text: string, y: number, priority: number, weight: 400 | 600) => ({
