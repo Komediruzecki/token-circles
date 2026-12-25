@@ -327,6 +327,27 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
+### Eight dialogs, the third look
+
+- **People** (`features/people`). `RecordMoneySheet.tsx` is one form where there were four (lend, borrow, repay each
+  way), with what it suggests in `recordMoney.ts`; `ForgiveSheet.tsx` asks for the category alone. A closed row is one
+  press (`LedgerRow.tsx`), and what a row of the history is called comes from `ledgerWords.ts`. Gone with the old
+  dialogs: `person-lend-btn`, `person-borrow-btn`, `record-repayment-btn`, `person-panel-close`.
+- **One list of currency codes** (`shared/currencyCodes.ts`) for pickers (`currencyChoices`, `core/currencies.ts`) and
+  the bank import. A currency with three decimals is offered only where it is in use: "1.150" is read as 1150.
+- **A holding's sheet** (`HoldingDetailDrawer.tsx`) shows facts, and Edit opens the page's own holding form in its place.
+- **Balance check and Update value are one sheet** (`features/AccountSheet.tsx`): from the bottom on a phone, a form opens
+  among the lines, and the foot becomes Cancel and Save. Both forms use the form kit. `WaitingRows.module.css` takes its
+  line from where it stands (`--waiting-line-weight`, `--waiting-line-color`), because the same rows show in four places.
+- **Views** (`features/dashboardRedesign/HeaderPanel.tsx`, `views.messages.ts`). The names of the Dashboard's cards are
+  there, and `dashboardWidgetTitles.ts` is gone. `DashboardTagFilter.tsx` is the filter that stood inside Views.
+- **Tours** (`components/tours`): the path, Money basics and their words. A press chooses, the button starts, so
+  `scripts/walk-tours.mjs` presses both.
+- **The catalog of subscriptions**: its groups have ids, and its words are in `SubscriptionCatalogModal.messages.ts`.
+- **One capital** in a title, a label and a button, the pages' names included. `oneCapital.test.ts` reads every shown text
+  and fails on a second one; `NOT_READ` and `FORMS` name what other branches still rewrite, so take an entry out with its
+  branch. The rule is in [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
+
 ### Sheets, figures and messages, the second look
 
 From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN.md](DESIGN.md) sections 4 and 5.

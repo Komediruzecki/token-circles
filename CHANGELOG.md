@@ -32,6 +32,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Activity lists what is due first.** The badges come last and go together with Clear. A row opens its own bill or badge.
 - **Mark paid picks a charge only when its name or its amount fits the bill.** "Also add it to my transactions" stands with "Paid outside the app", where it counts.
 - **A saved sheet has two buttons, Sync and Preview.** They shared one box, and Sync was called Auto sync.
+- **Who owes whom has one button per person, Record money.** It asks what happened in one choice, the likeliest first, and fills in what's still open. Edit, Forgive the rest, Merge and Delete are in the three dots.
+- **A person's history says which way the money went.** "You lent" or "Repaid to you", with what was left after it.
+- **A holding opens on its figures.** Edit opens its form, where you can correct the ticker too.
+- **Balance check and Update value come up from the bottom on a phone, with one main button.** A check that is off says by how much and which way: "€23.60 less than the app counted."
+- **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
+- **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
+- **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
+- **Titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
