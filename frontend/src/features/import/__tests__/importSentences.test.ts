@@ -60,6 +60,8 @@ const sources = () =>
     KEPT_SOURCE.sheet(''),
     KEPT_SOURCE.sheet('TAB-A (2)'),
     'Google Sheet (daily sync)',
+    'Email import (ONE.csv)',
+    'API import (TWO.csv)',
   ].map(importSourceName)
 
 const statement = (name: string, targetAccount: string): BankFileRow => ({
@@ -181,6 +183,8 @@ describe('in English', () => {
         "Google Sheet",
         "Google Sheet (TAB-A (2))",
         "Google Sheet (daily sync)",
+        "Email import (ONE.csv)",
+        "API import (TWO.csv)",
       ]
     `)
   })
@@ -294,6 +298,7 @@ describe('in English', () => {
 it("keeps a file's own name, and the words an import was kept under", () => {
   expect(importSourceName('statements-2026.csv')).toBe('statements-2026.csv')
   expect(importSourceName('constructor')).toBe('constructor')
+  expect(importSourceName('007 statements')).toBe('007 statements')
   expect([KEPT_SOURCE.upload, KEPT_SOURCE.sheet('TAB-A'), KEPT_SOURCE.statementCount(2)]).toEqual([
     'File upload',
     'Google Sheet (TAB-A)',

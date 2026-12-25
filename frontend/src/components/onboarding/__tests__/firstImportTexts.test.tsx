@@ -19,7 +19,7 @@ import { dateRangeText, FirstImportPanel } from '../FirstImport'
 import type { Scene } from '../../../__tests__/scenes'
 import type { ChosenFile, FileState, FirstImport, FirstImportState } from '../FirstImport'
 
-// Of the Import page, whose texts have not moved.
+// Of the Import page, whose texts have tests of their own, and the category review has not moved.
 vi.mock('../../../features/import/JoinPairs', () => ({ JoinPairs: () => null }))
 vi.mock('../../../features/import/PreviewCategories', () => ({ PreviewCategories: () => null }))
 

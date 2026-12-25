@@ -28,10 +28,17 @@ export class Refusal {
 
 let answers: Readonly<Record<string, Answer | undefined>> = {}
 
+let received: { request: string; body: unknown }[] = []
+
 /** From here on, the server answers these: `{ 'GET /api/households': [] }`. All else is an empty body. */
 export function serverSays(next: Readonly<Record<string, Answer>>): void {
   answers = { ...next }
+  received = []
 }
+
+/** What the page has sent there since: `sentTo('POST /api/import-logs')`, each body as it was read. */
+export const sentTo = (request: string): unknown[] =>
+  received.filter((one) => one.request === request).map(({ body }) => body)
 
 /** The same answers as before, but for these. */
 export function serverNowSays(next: Readonly<Record<string, Answer>>): void {
@@ -79,6 +86,11 @@ export const apiFetchModule = {
     const method = init?.method ?? 'GET'
     const said = answers[`${method} ${url}`]
     if (said === 'offline') throw new OfflineError()
+    const body = init?.body
+    received.push({
+      request: `${method} ${url}`,
+      body: typeof body === 'string' ? (JSON.parse(body) as unknown) : body,
+    })
     if (said === 'lost') {
       throw method === 'GET' ? networkError() : new WriteUnconfirmedError()
     }
