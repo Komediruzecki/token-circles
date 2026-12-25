@@ -4,7 +4,8 @@
  * of its own: they read as they did when the page put them together from pieces. And drawn in the test
  * language, no word of a section is left outside the brackets.
  *
- * The questions of About this space have not moved yet, so they are left out here.
+ * About this space has a test of its own (components/guidance/__tests__/aboutSpaceTexts.test.tsx), so it
+ * is left out here.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
