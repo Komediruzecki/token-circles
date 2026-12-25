@@ -53,6 +53,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A message no longer covers the title and the cross of an open window.** A new badge, print or version is said once the window is closed.
 - **Mark paid opened from Activity is no longer cut off at its side.**
 - **The example in Paste CSV stands on lines of its own.** The empty box in Import showed `&#10;` where each line ends.
+- **A cushion of one day says "1 day".** The circles and Your next step said "1 days".
 
 ## [6.1.0] — 2026-12-25
 

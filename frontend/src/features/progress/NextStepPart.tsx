@@ -4,13 +4,14 @@
  * How far along it is, is the drawing beside it.
  */
 import { Show } from 'solid-js'
+import { aMonthCounts } from '../../../../shared/guidance/circleView'
 import { YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
 import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
-import { A_MONTH_COUNTS } from '../../../../shared/trackedMonths'
 import ArticleLink from '../../components/guidance/ArticleLink'
 import { AmountForm, Choices } from '../../components/guidance/questionParts'
 import { createStepAnswer } from '../../components/guidance/stepAnswer'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import { GUIDANCE } from '../../core/guidance.messages'
 import Icon from './icons'
 import styles from './Progress.module.css'
 import type { JSX } from 'solid-js'
@@ -30,7 +31,7 @@ export default function NextStepPart(props: {
     return action && (action.kind === 'open' || action.kind === 'circles') ? action : null
   }
   /** Why. Months on file are counted in the first circle, right beside this: not here again. */
-  const why = () => (props.step.meter?.kind === 'cells' ? A_MONTH_COUNTS : props.step.why)
+  const why = () => (props.step.meter?.kind === 'cells' ? aMonthCounts() : props.step.why)
   /** What comes after it, and its small print: behind the (i) beside the label. */
   const more = () => [props.step.fine, props.step.then].filter(Boolean).join(' ')
   return (
@@ -42,10 +43,10 @@ export default function NextStepPart(props: {
     >
       <InfoTipRow>
         <p class={styles.label} id="progress-next-label">
-          Your next step
+          {GUIDANCE.nextStep}
         </p>
         <Show when={more()}>
-          <InfoTip overhang label="About this step" testId="next-step-more" text={more()} />
+          <InfoTip overhang label={GUIDANCE.aboutStep} testId="next-step-more" text={more()} />
         </Show>
       </InfoTipRow>
       <h2 class={styles.nextTitle} data-test-id="next-step-title">
@@ -86,7 +87,7 @@ export default function NextStepPart(props: {
       <Show when={question() === 'enough'}>
         <AmountForm
           currency={props.view.inputs.currency}
-          label={`A year of more than enough, in ${props.view.inputs.currency}`}
+          label={GUIDANCE.enoughLabel({ currency: props.view.inputs.currency })}
           emptyProblem={QUESTIONS.enoughAboveZero}
           disabled={saving()}
           testId="next-step-amount"

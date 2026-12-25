@@ -24,6 +24,7 @@ import {
   restoreAdvice,
 } from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
+import { GUIDANCE } from '../core/guidance.messages'
 import { applyExploreAnswers, applyExploreEssentials } from '../core/guidanceExplore'
 import { FIRST_HEADING, NEXT_HEADING } from '../core/prints/copy'
 import { yearTitle } from '../core/prints/money'
@@ -352,7 +353,11 @@ export default function Progress(): JSX.Element {
           <div
             class={styles.path}
             role="group"
-            aria-label={['Your seven circles.', data.view()?.status.line].filter(Boolean).join(' ')}
+            aria-label={
+              data.view()
+                ? GUIDANCE.circlesAt({ line: data.view()!.status.line })
+                : GUIDANCE.circles
+            }
             data-tour="progress-circles"
             data-test-id="progress-circles"
           >

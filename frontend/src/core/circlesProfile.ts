@@ -1,3 +1,5 @@
+import { GUIDANCE } from './guidance.messages'
+
 /**
  * The circles are worked out for the active profile (core/guidance.ts), while the Dashboard around
  * the savings gauge and Your next step adds up every profile selected (`householdProfileIds`). With
@@ -19,4 +21,4 @@ export function circlesProfileName(
 }
 
 /** What the two cards say under their heading. */
-export const circlesProfileLine = (name: string): string => `For ${name} only`
+export const circlesProfileLine = (name: string): string => GUIDANCE.forProfile({ name })

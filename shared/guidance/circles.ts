@@ -20,7 +20,7 @@
  * Four decisions live here, each in one place (guidance.md section 7):
  *
  * - **D1, the structure**: `CIRCLES`, seven circles in order, each with the checks that reach it.
- * - **D2, the names**: `CIRCLE_NAMES`.
+ * - **D2, the names**: `CIRCLE_NAMES` (circles.messages.ts).
  * - **D10, a year for the first circle**: `CLEAR_PICTURE_MONTHS`.
  * - **D11, no default for the seventh**: `MORE_THAN_ENOUGH_DEFAULT`, which is null, so the circle
  *   has no target until the person names one.
@@ -29,21 +29,13 @@
  */
 import { targetFromSpend } from '../retirement';
 import { YEAR_ON_FILE_MONTHS } from '../trackedMonths';
+import { CIRCLE_NAMES } from './circles.messages';
 import type { FreeMoney, GuidanceFacts } from './facts';
 import type { Region } from './region';
 
-export type CircleNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export { CIRCLE_NAMES };
 
-/** D2: what each circle is called. */
-export const CIRCLE_NAMES: Readonly<Record<CircleNumber, string>> = {
-  1: 'Clear picture',
-  2: 'Paying your way',
-  3: 'Breathing room',
-  4: 'Solid ground',
-  5: 'Room to choose',
-  6: 'Work optional',
-  7: 'More than enough',
-};
+export type CircleNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /** D10: the tracked months of the last thirteen that the first circle needs. */
 export const CLEAR_PICTURE_MONTHS = YEAR_ON_FILE_MONTHS;

@@ -48,9 +48,6 @@ export function trackedMonthsOf(dates: Iterable<string>, today?: string): string
 export const YEAR_ON_FILE_MONTHS = 12;
 export const YEAR_WINDOW_MONTHS = 13;
 
-/** How a month counts, said wherever months are counted. */
-export const A_MONTH_COUNTS = `A month counts once it holds ${TRACKED_MONTH_MIN_TRANSACTIONS} entries.`;
-
 /**
  * A year on file's count, the same on every surface (review M8): "3 of 12 months tracked". It
  * read "3 of the last 13 months are tracked" beside "3 of 12 months on file" on one card, and

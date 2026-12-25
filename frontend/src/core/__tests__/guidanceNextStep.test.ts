@@ -8,12 +8,12 @@ import { describe, expect, it } from 'vitest'
 import { factsAnswersOf, readAnswers } from '../../../../shared/guidance/answers'
 import { regionName } from '../../../../shared/guidance/cards'
 import { placeCircle } from '../../../../shared/guidance/circles'
-import { EXPENSIVE_DEBT_NOTE, guidanceFacts } from '../../../../shared/guidance/facts'
+import { LEDGER } from '../../../../shared/guidance/circles.messages'
+import { guidanceFacts } from '../../../../shared/guidance/facts'
 import {
   nextStepOf,
   nextStepOnceHidden,
   stepCircleName,
-  thenLine,
 } from '../../../../shared/guidance/nextStep'
 import { REGIONS } from '../../../../shared/guidance/region'
 import { orientationSteps } from '../../../../shared/orientation'
@@ -73,6 +73,8 @@ describe('before a year is on file', () => {
       action: { kind: 'open', hash: '#import/bank', label: 'Open Import' },
       meter: { kind: 'cells', on: 7, left: '7 of 12 months on file', right: 'A year' },
       then: 'After this: sort the 30 entries without a category and build a one-month cushion.',
+      // Without its start, which Dashboard writes in bold.
+      thenSteps: 'sort the 30 entries without a category and build a one-month cushion',
       fine: null,
       article: 'bank-year',
     })
@@ -143,6 +145,7 @@ describe('once a year is on file', () => {
       action: { kind: 'open', hash: '#goals', label: 'Open Goals' },
       meter: { kind: 'bar', share: 2 / 3, left: '2 months', right: '3 months' },
       then: 'After this: grow your cushion to six months and keep €30 more a month.',
+      thenSteps: 'grow your cushion to six months and keep €30 more a month',
       fine: null,
     })
   })
@@ -539,13 +542,13 @@ describe('once a year is on file', () => {
     })
 
     it('says under every debt step that 10% is a rule of thumb', () => {
-      expect(EXPENSIVE_DEBT_NOTE).toBe(
+      expect(LEDGER.rateNote).toBe(
         '10% is a rule of thumb from personal-finance guides, not an official line.'
       )
       const loan = debt({ kind: 'loan', id: 2, name: 'Car loan', owed: 9000, rate: 11.5 })
       const noRate = debt({ kind: 'overdraft', name: null, owed: 90.4, rate: null })
       for (const one of [loan, debt({}), noRate]) {
-        expect(step(facts({ debts: [one] }))?.fine).toBe(EXPENSIVE_DEBT_NOTE)
+        expect(step(facts({ debts: [one] }))?.fine).toBe(LEDGER.rateNote)
       }
     })
   })
@@ -630,6 +633,7 @@ describe('once a year is on file', () => {
       action: { kind: 'circles', hash: '#progress', label: 'See all seven circles' },
       meter: null,
       then: null,
+      thenSteps: null,
       fine: null,
     })
     expect(stepCircleName(step(all))).toBeNull()
@@ -662,47 +666,5 @@ describe('once a year is on file', () => {
       for (const place of places) expect(said, place).not.toContain(` ${place} `)
       expect(why).not.toMatch(comparing)
     }
-  })
-})
-
-describe('the After this line', () => {
-  it('joins one, two, or three+ distinct items, and is empty with none', () => {
-    expect(thenLine([])).toBeNull()
-    expect(thenLine(['grow your cushion'])).toBe('After this: grow your cushion.')
-    expect(thenLine(['a', 'b'])).toBe('After this: a and b.')
-    expect(thenLine(['a', 'b', 'c'])).toBe('After this: a, b and c.')
-    expect(thenLine(['a', 'b', 'c', 'd'])).toBe('After this: a, b, c and d.')
-    expect(
-      thenLine(['a', 'grow your cushion to three months', 'grow your cushion to six months'])
-    ).toBe('After this: a and grow your cushion to three months, then to six months.')
-  })
-
-  it('says a head two steps share once', () => {
-    expect(thenLine(['grow your cushion to three months', 'grow your cushion to six months'])).toBe(
-      'After this: grow your cushion to three months, then to six months.'
-    )
-    expect(thenLine(['set a budget for Groceries', 'set a budget for Eating out'])).toBe(
-      'After this: set a budget for Groceries, then for Eating out.'
-    )
-    expect(thenLine(['look at the 19% Visa costs', 'look at the 12% Car loan costs'])).toBe(
-      'After this: look at the 19% Visa costs, then at the 12% Car loan costs.'
-    )
-  })
-
-  it('keeps both steps whole when their heads differ', () => {
-    expect(thenLine(['grow your cushion to six months', 'lift your savings rate by 1%'])).toBe(
-      'After this: grow your cushion to six months and lift your savings rate by 1%.'
-    )
-    expect(
-      thenLine([
-        'add an interest rate for Revolut Joint',
-        'confirm whether you save for yearly bills',
-      ])
-    ).toBe(
-      'After this: add an interest rate for Revolut Joint and confirm whether you save for yearly bills.'
-    )
-    expect(thenLine(['import a year of statements', 'import the rest of your year'])).toBe(
-      'After this: import a year of statements and import the rest of your year.'
-    )
   })
 })

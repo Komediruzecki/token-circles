@@ -9,6 +9,8 @@ const EN = {
   dismiss: 'Dismiss',
   tryAgain: 'Try again',
   reload: 'Reload',
+  previous: 'Previous',
+  next: 'Next',
 } as const
 
 export type WordsMessages = typeof EN

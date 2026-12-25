@@ -171,17 +171,16 @@ const SMALL_CHAR = { phone: 6.3, wide: 7.4 }
  * "€881 left", else nothing. The circle's own sheet always says it whole. `text` as in `growthOf`.
  */
 export function tookThatFits(
-  took: string | null,
+  { took, tookShort }: Pick<PathCircle, 'took' | 'tookShort'>,
   ring: GrowthRing,
   size: GrowthSize,
   text = 1
 ): string | null {
-  if (took === null) return null
+  if (took === null || tookShort === null) return null
   const room = ring.label.width - 8
   const fits = (words: string): boolean => words.length * SMALL_CHAR[size] * text <= room
   if (fits(took)) return took
-  const short = took.replace(/ (?:a month|put by|in reach|reached)$/, '')
-  return fits(short) ? short : null
+  return fits(tookShort) ? tookShort : null
 }
 
 /** Older finished circles are a little deeper, the newest is the freshest. */

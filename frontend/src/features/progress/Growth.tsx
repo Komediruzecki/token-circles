@@ -126,7 +126,7 @@ export default function Growth(props: {
                 <Show
                   when={
                     circle().state === 'reached'
-                      ? tookThatFits(circle().took, ring(), props.size, text())
+                      ? tookThatFits(circle(), ring(), props.size, text())
                       : circle().under
                   }
                 >

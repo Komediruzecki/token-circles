@@ -12,42 +12,25 @@
  * - Months floor to one decimal ("2.9"); days floor to whole days, 30 to a month.
  * - Nothing marked as needed every month (a cushion of Infinity) has words of its own.
  */
+import { formatFixed, formatList, formatPercent } from '../i18n/format';
 import { DAYS_IN_A_MONTH } from '../orientation';
-import {
-  CIRCLE_NAMES,
-  FIRST_CUSHION_MONTHS,
-  SOLID_CUSHION_MONTHS,
-  SORTED_SHARE,
-  unreadOf,
-} from './circles';
+import { FIRST_CUSHION_MONTHS, SOLID_CUSHION_MONTHS, SORTED_SHARE, unreadOf } from './circles';
+import { CIRCLE_LINES, CIRCLE_NAMES, LEDGER, PILLS } from './circles.messages';
+import { QUESTIONS } from './questions.messages';
 import type { Check, CheckId, CircleNumber, CirclePlace, Placement } from './circles';
 import type { Debt, GuidanceFacts } from './facts';
+
+export { CIRCLE_LINES, PILLS } from './circles.messages';
 
 /** How the ledger writes an amount: whole units in the app's format ("€1,000"). */
 export interface LedgerWords {
   money: (amount: number) => string;
 }
 
-/** guidance.md 5.4: what each circle is, in one line. */
-export const CIRCLE_LINES: Readonly<Record<CircleNumber, string>> = {
-  1: 'A full year of your money, sorted.',
-  2: 'Your own income covers what you spend.',
-  3: "A month of essentials in cash, so payday isn't a deadline.",
-  4: 'Three to six months put by, and no debt at 10% or more.',
-  5: 'Two years of spending set aside: room to change jobs, move or take time off.',
-  6: "What you've invested could cover what you spend.",
-  7: 'Your own number for more than enough.',
-};
-
+/** The names of `LEDGER.here`, which says each circle's place in words. */
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'] as const;
 
 export type RowState = 'reached' | 'current' | 'later';
-
-export const PILLS: Readonly<Record<RowState, string>> = {
-  reached: 'Reached',
-  current: "You're here",
-  later: 'Later',
-};
 
 /** One circle's row. */
 export interface LedgerRow {
@@ -80,10 +63,13 @@ export interface LedgerStatus {
   waiting: string | null;
 }
 
-/** Floored to one decimal: "2.9", and "3" for 3.0. */
+/** Floored to one decimal: 2.96 is 2.9. */
+export const flooredMonths = (months: number): number => Math.floor(months * 10) / 10;
+
+/** The same, written: "2.9", and "3" for 3.0. */
 export function monthsText(months: number): string {
-  const floored = Math.floor(months * 10) / 10;
-  return Number.isInteger(floored) ? String(floored) : floored.toFixed(1);
+  const floored = flooredMonths(months);
+  return formatFixed(floored, Number.isInteger(floored) ? 0 : 1);
 }
 
 /** A share of a target in percent: floored and below 100 while not met, rounded once met. */
@@ -93,34 +79,37 @@ export function shareOf(value: number, target: number, met: boolean): number {
   return met ? Math.round(share) : Math.max(0, Math.min(99, Math.floor(share)));
 }
 
-/** Names as a sentence lists them: "Other", "Other and Misc", "Other, Misc and Extras". */
-export function andList(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
 /**
  * What the catch-alls hold of the spending (`catchAlls`, facts.ts), for a line that would call it
  * sorted: "Other holds 41% of spending", in whole percent and never 0% while they hold any. Null
  * while none holds any.
  */
-export function catchAllShareLine(facts: GuidanceFacts): string | null {
+export function catchAllsHeld(
+  facts: GuidanceFacts
+): { count: number; said: { names: string; held: string } } | null {
   const held = facts.catchAlls.filter((one) => one.share > 0);
   if (held.length === 0) return null;
   const share = held.reduce((sum, one) => sum + one.share, 0);
-  const percent = Math.min(100, Math.max(1, Math.round(share)));
-  return `${andList(held.map((one) => one.name))} ${held.length === 1 ? 'holds' : 'hold'} ${percent}% of spending`;
+  return {
+    count: held.length,
+    said: {
+      names: formatList(held.map((one) => one.name)),
+      held: formatPercent(Math.min(100, Math.max(1, Math.round(share)))),
+    },
+  };
 }
+
+/** A share that can pass its target many times over, as written: "2638%". */
+const shareText = (percent: number): string => formatPercent(percent, { useGrouping: false });
 
 /** A gap in whole units, rounded up, never below 1 while there is one. */
 export function gapOf(target: number, value: number): number {
   return Math.max(1, Math.ceil(target - value));
 }
 
-/** A rate as written: "19.9", "4". */
-export function rateText(rate: number): string {
-  return String(Math.round(rate * 100) / 100);
-}
+/** A rate as written: "19.9%", "4%". */
+export const rateText = (rate: number): string =>
+  formatPercent(Math.round(rate * 100) / 100, { maximumFractionDigits: 2, useGrouping: false });
 
 const checkOf = (place: CirclePlace, id: CheckId): Check | undefined =>
   place.checks.find((check) => check.id === id);
@@ -136,19 +125,17 @@ export function firstExpensive(facts: GuidanceFacts): Debt | undefined {
 /** What a debt is called: its own name, else what it is. */
 export function debtName(debt: Debt): string {
   if (debt.name) return debt.name;
-  return debt.kind === 'loan' ? 'A loan' : debt.kind === 'card' ? 'A card' : 'An overdraft';
+  if (debt.kind === 'loan') return LEDGER.aLoan;
+  return debt.kind === 'card' ? LEDGER.aCard : LEDGER.anOverdraft;
 }
 
 /** For a figure that reads the accounts or the portfolio while that did not load. */
-const unreadKey = (facts: GuidanceFacts): string => `Couldn't read your ${unreadOf(facts)}`;
-/** No savings, cash or current account on file. */
-const NO_ACCOUNT = 'No account to count yet';
-const NOTHING_NEEDED = 'Nothing is marked as needed every month';
+export const unreadKey = (facts: GuidanceFacts): string => LEDGER.unread(unreadOf(facts));
 
 /** The cushion rows' figure when the cushion cannot be counted, or null when it can. */
 function cushionUnknown(facts: GuidanceFacts): string | null {
   if (!facts.accountsKnown) return unreadKey(facts);
-  if (facts.liquid === null) return NO_ACCOUNT;
+  if (facts.liquid === null) return LEDGER.noAccount;
   return null;
 }
 
@@ -156,22 +143,27 @@ function clearPicture(facts: GuidanceFacts, place: CirclePlace, state: RowState)
   const months = facts.monthsInYear;
   const sorted = checkOf(place, 'sorted');
   const share = facts.sortedShare;
-  const shareWords =
-    share === null ? null : `${shareOf(share, 100, sorted?.met === true && share >= 100)}%`;
+  const said =
+    share === null
+      ? null
+      : formatPercent(shareOf(share, 100, sorted?.met === true && share >= 100));
   // Spending under Other has a category but says nothing about what it is (review M1): the line
   // says how much Other holds instead of calling it sorted, and what the circle asks is its check's.
-  const held = catchAllShareLine(facts);
+  const other = catchAllsHeld(facts);
+  const sortedLine = (its: string): string => {
+    if (other !== null) {
+      return share !== null && share >= 100
+        ? LEDGER.allButOther(other.count, other.said)
+        : LEDGER.someButOther(other.count, { ...other.said, share: its });
+    }
+    // "Needed" is what a month costs elsewhere (review M9): this says what the circle asks.
+    return state === 'current'
+      ? LEDGER.sortedAsks({ share: its, asked: formatPercent(SORTED_SHARE) })
+      : LEDGER.sorted({ share: its });
+  };
   return {
-    key: `${Math.min(months, 12)} of 12 months on file`,
-    detail:
-      shareWords === null
-        ? null
-        : held !== null
-          ? `${share !== null && share >= 100 ? 'Every entry has a category' : `${shareWords} of spending has a category`}; ${held}.`
-          : state === 'current'
-            ? // "Needed" is what a month costs elsewhere (review M9): this says what the circle asks.
-              `${shareWords} of spending sorted; this circle asks for ${SORTED_SHARE}%.`
-            : `${shareWords} of spending sorted.`,
+    key: LEDGER.monthsOnFile({ n: Math.min(months, 12) }),
+    detail: said === null ? null : sortedLine(said),
     measure: months < 12 ? months / 12 : share === null ? null : Math.min(1, share / SORTED_SHARE),
     months: months < 12 ? months : null,
   };
@@ -185,18 +177,22 @@ function payingYourWay(facts: GuidanceFacts, place: CirclePlace, words: LedgerWo
   }
   const viaInvested = check?.via === 'work-optional';
   const support = income !== null ? income - ownIncome : 0;
-  const cameIn = words.money(Math.round(income ?? ownIncome));
-  const wentOut = words.money(Math.round(spending));
-  let detail = `${cameIn} in, ${wentOut} out a month.`;
-  if (viaInvested) detail += ' Your investments could cover it, which counts too.';
+  const month = {
+    cameIn: words.money(Math.round(income ?? ownIncome)),
+    wentOut: words.money(Math.round(spending)),
+  };
+  let detail = LEDGER.inAndOut(month);
+  if (viaInvested) detail = LEDGER.inAndOutInvested(month);
   else if (support >= 0.5) {
-    detail += ` ${words.money(Math.round(support))} a month you marked as support is left out.`;
-  } else if (check?.met === false && cameIn === wentOut) {
+    detail = LEDGER.inAndOutSupport({ ...month, support: words.money(Math.round(support)) });
+  } else if (check?.met === false && month.cameIn === month.wentOut) {
     // Two figures that read the same beside a check not met: the gap says it instead.
-    detail = `${words.money(gapOf(spending, ownIncome))} a month short of covering what you spend.`;
+    detail = LEDGER.shortAMonth({ gap: words.money(gapOf(spending, ownIncome)) });
   }
   return {
-    key: `Own income covers ${shareOf(Math.max(0, ownIncome), spending, ownIncome >= spending)}% of spending`,
+    key: LEDGER.ownIncome({
+      share: shareText(shareOf(Math.max(0, ownIncome), spending, ownIncome >= spending)),
+    }),
     detail,
     measure: Math.max(0, Math.min(1, ownIncome / spending)),
   };
@@ -208,11 +204,11 @@ function breathingRoom(facts: GuidanceFacts, place: CirclePlace, words: LedgerWo
   if (unknown !== null && check?.met !== true) return { key: unknown, detail: null, measure: null };
   const months = facts.cushionMonths;
   if (months === null) return { key: null, detail: null, measure: null };
-  if (months === Infinity) return { key: NOTHING_NEEDED, detail: null, measure: 1 };
+  if (months === Infinity) return { key: LEDGER.nothingNeeded, detail: null, measure: 1 };
   const key =
     months < 1
-      ? `${Math.floor(months * DAYS_IN_A_MONTH)} days of essentials`
-      : `${monthsText(months)} ${monthsText(months) === '1' ? 'month' : 'months'} of essentials`;
+      ? LEDGER.daysOfEssentials(Math.floor(months * DAYS_IN_A_MONTH))
+      : LEDGER.monthsOfEssentials(flooredMonths(months), { n: monthsText(months) });
   return {
     key,
     detail: reachDetail(facts, words, check?.met === false),
@@ -227,14 +223,15 @@ function breathingRoom(facts: GuidanceFacts, place: CirclePlace, words: LedgerWo
 function reachDetail(facts: GuidanceFacts, words: LedgerWords, notMet: boolean): string | null {
   if (facts.liquid === null) return null;
   const spent = facts.unsure.all && facts.spending !== null;
+  const of = spent ? 'spending' : 'essentials';
   const month = spent ? facts.spending : facts.essentials;
   if (month === null) return null;
   const reach = words.money(Math.round(facts.liquid));
   const against = words.money(Math.round(month));
   if (notMet && reach === against) {
-    return `${words.money(gapOf(month, facts.liquid))} short of a month of ${spent ? 'spending' : 'essentials'}.`;
+    return LEDGER.shortOfAMonth(of, { gap: words.money(gapOf(month, facts.liquid)) });
   }
-  return `${reach} you can reach, against ${against} ${spent ? 'spent' : 'needed'} a month.`;
+  return LEDGER.reach(of, { liquid: reach, month: against });
 }
 
 /**
@@ -245,13 +242,12 @@ export function debtSentence(facts: GuidanceFacts, place: CirclePlace): string |
   const check = checkOf(place, 'no-expensive-debt');
   if (!check) return null;
   if (check.met === true) return null;
-  if (check.unknown === 'unread')
-    return "The debt check waits on your accounts, which didn't load.";
+  if (check.unknown === 'unread') return LEDGER.debtUnread;
   const debt = firstExpensive(facts);
   if (!debt) return null;
   return debt.rate === null
-    ? `${debtName(debt)} comes first: no rate is set for it.`
-    : `${debtName(debt)} at ${rateText(debt.rate)}% comes first.`;
+    ? LEDGER.debtFirstNoRate({ debt: debtName(debt) })
+    : LEDGER.debtFirst({ debt: debtName(debt), rate: rateText(debt.rate) });
 }
 
 function solidGround(facts: GuidanceFacts, place: CirclePlace, words: LedgerWords) {
@@ -261,7 +257,7 @@ function solidGround(facts: GuidanceFacts, place: CirclePlace, words: LedgerWord
   if (debt) sentences.push(debt);
   if (facts.yearlyBills) {
     sentences.push(
-      `Yearly bills: about ${words.money(Math.ceil(facts.yearlyBills.perMonth))} a month to set aside.`
+      LEDGER.yearlyBills({ amount: words.money(Math.ceil(facts.yearlyBills.perMonth)) })
     );
   }
   const detail = sentences.length > 0 ? sentences.join(' ') : null;
@@ -271,34 +267,29 @@ function solidGround(facts: GuidanceFacts, place: CirclePlace, words: LedgerWord
   if (months === null || facts.essentials === null || facts.liquid === null) {
     return { key: null, detail, measure: null };
   }
-  if (months === Infinity) return { key: NOTHING_NEEDED, detail, measure: 1 };
+  if (months === Infinity) return { key: LEDGER.nothingNeeded, detail, measure: 1 };
   // Where the cushion stands, not the gap to three months: Your next step and the check say that.
   const key =
     check?.met === true
-      ? `${monthsText(months)} months put by`
-      : `${monthsText(months)} of 3 months put by`;
+      ? LEDGER.putBy(flooredMonths(months), { n: monthsText(months) })
+      : LEDGER.putByOfThree({ n: monthsText(months) });
   return { key, detail, measure: Math.max(0, Math.min(1, months / SOLID_CUSHION_MONTHS)) };
 }
 
 /** "{value} of {target}: {pct}%", or the target alone at zero. */
-function towards(
-  check: Check | undefined,
-  facts: GuidanceFacts,
-  words: LedgerWords,
-  atZero: (target: string) => string
-) {
+function towards(check: Check | undefined, words: LedgerWords, atZero: (target: string) => string) {
   if (!check || check.target === null || check.value === null) return null;
   const target = words.money(Math.round(check.target));
   if (!(check.value > 0)) return { key: atZero(target), measure: 0 };
   const met = check.met === true;
   const value = words.money(Math.round(check.value));
-  // Never "€60,000 of €60,000" short of the target: the gap says it.
-  const said =
-    !met && value === target
-      ? `${words.money(gapOf(check.target, check.value))} short of ${target}`
-      : `${value} of ${target}`;
+  const share = shareText(shareOf(check.value, check.target, met));
   return {
-    key: `${said}: ${shareOf(check.value, check.target, met)}%`,
+    // Never "€60,000 of €60,000" short of the target: the gap says it.
+    key:
+      !met && value === target
+        ? LEDGER.short({ gap: words.money(gapOf(check.target, check.value)), target, share })
+        : LEDGER.some({ value, target, share }),
     measure: Math.max(0, Math.min(1, check.value / check.target)),
   };
 }
@@ -306,12 +297,10 @@ function towards(
 function roomToChoose(facts: GuidanceFacts, place: CirclePlace, words: LedgerWords) {
   const check = checkOf(place, 'two-years');
   if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
-  const figure = towards(check, facts, words, (target) => `Two years of spending: ${target}`);
+  const figure = towards(check, words, (target) => LEDGER.twoYears({ target }));
   return {
     key: figure?.key ?? null,
-    detail: figure
-      ? "Counts what you've invested, plus money in reach beyond six months of essentials."
-      : null,
+    detail: figure ? LEDGER.twoYearsCount : null,
     measure: figure?.measure ?? null,
   };
 }
@@ -320,17 +309,12 @@ function workOptional(facts: GuidanceFacts, place: CirclePlace, words: LedgerWor
   const check = checkOf(place, 'work-optional');
   if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
   const years = 100 / facts.withdrawalRatePct;
-  const figure = towards(
-    check,
-    facts,
-    words,
-    (target) => `${monthsText(years)} years of spending: ${target}`
+  const figure = towards(check, words, (target) =>
+    LEDGER.years(flooredMonths(years), { n: monthsText(years), target })
   );
   return {
     key: figure?.key ?? null,
-    detail: figure
-      ? `Enough invested that taking ${rateText(facts.withdrawalRatePct)}% a year covers what you spend.`
-      : null,
+    detail: figure ? LEDGER.yearsCount({ rate: rateText(facts.withdrawalRatePct) }) : null,
     measure: figure?.measure ?? null,
   };
 }
@@ -344,19 +328,17 @@ function moreThanEnough(
   const check = checkOf(place, 'enough');
   if (facts.enoughPerYear === null) {
     return {
-      key: 'Your own number',
+      key: LEDGER.ownNumber,
       detail:
-        placement.current === 7
-          ? 'What would a year of more than enough cost?'
-          : 'Asked once you reach Work optional.',
+        placement.current === 7 ? QUESTIONS.enough : LEDGER.askedLater({ circle: CIRCLE_NAMES[6] }),
       measure: null,
     };
   }
   if (check?.unknown === 'unread') return { key: unreadKey(facts), detail: null, measure: null };
-  const figure = towards(check, facts, words, (target) => `Your own number: ${target}`);
+  const figure = towards(check, words, (target) => LEDGER.ownNumberIs({ target }));
   return {
     key: figure?.key ?? null,
-    detail: `A year of more than enough: ${words.money(Math.round(facts.enoughPerYear))}.`,
+    detail: LEDGER.enoughYear({ amount: words.money(Math.round(facts.enoughPerYear)) }),
     measure: figure?.measure ?? null,
   };
 }
@@ -397,7 +379,10 @@ export function ledgerRows(
       detail: figure.detail,
       measure: figure.measure,
       months,
-      label: `${name}. ${pill}. ${figure.key ?? line.replace(/\.$/, '')}.`,
+      label:
+        figure.key === null
+          ? LEDGER.labelLine({ name, state: pill, line })
+          : LEDGER.label({ name, state: pill, figure: figure.key }),
     };
   });
 }
@@ -405,41 +390,51 @@ export function ledgerRows(
 /** The phrase for the gap to a circle's first unmet required check (sub-line rule d). */
 function gapPhrase(check: Check, facts: GuidanceFacts, words: LedgerWords): string | null {
   const { value, target } = check;
+  const gap = (asked: number, there: number) => words.money(gapOf(asked, there));
   switch (check.id) {
     case 'sorted':
       return value === null
         ? null
-        : `${shareOf(value, 100, false)}% of your spending has a category. Clear picture needs ${SORTED_SHARE}%.`;
+        : LEDGER.toSort({
+            share: formatPercent(shareOf(value, 100, false)),
+            circle: CIRCLE_NAMES[1],
+            asked: formatPercent(SORTED_SHARE),
+          });
     case 'own-income':
       return value === null || target === null
         ? null
-        : `${words.money(gapOf(target, value))} a month short of covering what you spend.`;
+        : LEDGER.shortAMonth({ gap: gap(target, value) });
     case 'first-cushion':
       return facts.essentials === null || facts.liquid === null
         ? null
-        : `${words.money(gapOf(FIRST_CUSHION_MONTHS * facts.essentials, facts.liquid))} to a month of essentials.`;
-    case 'no-expensive-debt': {
-      const n = facts.debts.filter((debt) => debt.expensive === true).length;
-      return n === 1
-        ? 'One debt at 10% or more comes first.'
-        : `${n} debts at 10% or more come first.`;
-    }
+        : LEDGER.toAMonth({ gap: gap(FIRST_CUSHION_MONTHS * facts.essentials, facts.liquid) });
+    case 'no-expensive-debt':
+      return LEDGER.debtsFirst(facts.debts.filter((debt) => debt.expensive === true).length);
     case 'solid-cushion':
       return facts.essentials === null || facts.liquid === null
         ? null
-        : `${words.money(gapOf(SOLID_CUSHION_MONTHS * facts.essentials, facts.liquid))} to three months of essentials.`;
+        : LEDGER.toThreeMonths({
+            gap: gap(SOLID_CUSHION_MONTHS * facts.essentials, facts.liquid),
+          });
     case 'two-years':
       return value === null || target === null
         ? null
-        : `${words.money(gapOf(target, value))} to two years of spending.`;
+        : LEDGER.toTwoYears({ gap: gap(target, value) });
     case 'work-optional':
       return value === null || target === null
         ? null
-        : `${words.money(gapOf(target, value))} to ${words.money(Math.round(target))}, which at ${rateText(facts.withdrawalRatePct)}% a year covers what you spend.`;
+        : LEDGER.toTarget({
+            gap: gap(target, value),
+            target: words.money(Math.round(target)),
+            rate: rateText(facts.withdrawalRatePct),
+          });
     case 'enough':
       return value === null || target === null
         ? null
-        : `${words.money(gapOf(target, value))} to ${words.money(Math.round(target))}, your own number.`;
+        : LEDGER.toOwnNumber({
+            gap: gap(target, value),
+            target: words.money(Math.round(target)),
+          });
     default:
       return null;
   }
@@ -464,38 +459,35 @@ export function ledgerStatus(
   const waiting = facts.averaged
     ? null
     : // Finished months, this month left out, beside a year on file that counts it (review M10).
-      `Your figures appear once 3 finished months are tracked.${months === 1 ? ' One is so far.' : months === 2 ? ' Two are so far.' : ''}`;
+      LEDGER.waiting(months === 1 ? 'one' : months === 2 ? 'two' : 'none');
   if (current === null) {
     return {
-      meta: 'All seven reached',
-      line: "You've reached all seven circles.",
+      meta: LEDGER.allReached,
+      line: LEDGER.allReachedLine,
       sub: null,
       waiting,
     };
   }
   const place = placement.circles[current - 1];
-  const line = `You're in the ${ORDINALS[current - 1]} circle: ${CIRCLE_NAMES[current]}.`;
+  const line = LEDGER.here(ORDINALS[current - 1], { circle: CIRCLE_NAMES[current] });
   const meta = facts.firm
-    ? `Circle ${current} of 7`
-    : `For now: ${Math.min(facts.monthsInYear, 12)} of 12 months`;
+    ? LEDGER.place({ n: current })
+    : LEDGER.forNow({ n: Math.min(facts.monthsInYear, 12) });
   return { meta, line, sub: subLine(place, facts, words), waiting };
 }
 
 function subLine(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): string | null {
   if (!facts.firm) {
-    return "Circles firm up once a full year is here. For now, here's what we can see.";
+    return LEDGER.notFirm;
   }
   const required = place.checks.filter((check) => check.required);
   if (required.some((check) => check.unknown === 'unread')) {
-    return unreadOf(facts) === 'accounts'
-      ? "Your accounts didn't load, so the checks that read them are waiting. Reload to try again."
-      : "Your portfolio didn't load, so the checks that read it are waiting. Reload to try again.";
+    return LEDGER.checksUnread(unreadOf(facts));
   }
   const answers = required.filter(waitsOnAnswer).length;
-  if (answers === 1) return 'One check waits on your answer.';
-  if (answers > 1) return `${answers} checks wait on your answers.`;
+  if (answers > 0) return LEDGER.answersAwaited(answers);
   if (required.some((check) => check.unknown === 'not-on-file') && facts.liquid === null) {
-    return 'None of your accounts holds money you can reach yet, so the cushion checks are waiting.';
+    return LEDGER.nothingInReach;
   }
   const first = required.find((check) => check.met === false);
   return first ? gapPhrase(first, facts, words) : null;

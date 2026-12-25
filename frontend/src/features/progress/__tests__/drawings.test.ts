@@ -13,8 +13,10 @@ const circles = (current: number, over: Partial<PathCircle> = {}): PathCircle[] 
     measure: i + 1 < current ? 1 : i + 1 === current ? 0.21 : null,
     months: null,
     took: i + 1 < current ? 'Ten in reach' : null,
+    tookShort: i + 1 < current ? 'Ten' : null,
     at: i + 1 === current ? '€24,000' : null,
     under: i + 1 === current ? '21% of €110,000' : null,
+    shared: i + 1 === current ? { share: '21%', of: '€24,000 of €110,000' } : null,
     ...(i + 1 === current ? over : {}),
   }))
 const states = (current: number) => circles(current).map((c) => c.state)
@@ -82,14 +84,18 @@ describe('the seven circles', () => {
   })
 
   it('say what a circle took as far as it fits', () => {
+    const left = (amount: string) => ({
+      took: `${amount} left a month`,
+      tookShort: `${amount} left`,
+    })
     const { rings } = growthOf(circles(5), { size: 'phone', width: 390 })
-    expect(tookThatFits('€800 left a month', rings[1], 'phone')).toBe('€800 left a month')
-    expect(tookThatFits('HUF 1,250,000 left a month', rings[0], 'phone')).toBeNull()
-    expect(tookThatFits('HUF 250,000 left a month', rings[1], 'phone')).toBe('HUF 250,000 left')
-    expect(tookThatFits(null, rings[1], 'phone')).toBeNull()
+    expect(tookThatFits(left('€800'), rings[1], 'phone')).toBe('€800 left a month')
+    expect(tookThatFits(left('HUF 1,250,000'), rings[0], 'phone')).toBeNull()
+    expect(tookThatFits(left('HUF 250,000'), rings[1], 'phone')).toBe('HUF 250,000 left')
+    expect(tookThatFits({ took: null, tookShort: null }, rings[1], 'phone')).toBeNull()
     const large = growthOf(circles(5), { size: 'phone', width: 390, text: 2 }).rings
-    expect(tookThatFits('€800 left a month', large[1], 'phone', 2)).toBe('€800 left a month')
-    expect(tookThatFits('HUF 11,250,000,000 left a month', large[3], 'phone', 2)).toBe(
+    expect(tookThatFits(left('€800'), large[1], 'phone', 2)).toBe('€800 left a month')
+    expect(tookThatFits(left('HUF 11,250,000,000'), large[3], 'phone', 2)).toBe(
       'HUF 11,250,000,000 left'
     )
   })

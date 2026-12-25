@@ -5,13 +5,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { placeCircle } from '../../../../shared/guidance/circles'
+import { LEDGER } from '../../../../shared/guidance/circles.messages'
 import {
   checkRows,
   checksLine,
   circleNumbers,
   circleQuestions,
 } from '../../../../shared/guidance/circleView'
-import { EXPENSIVE_DEBT_NOTE } from '../../../../shared/guidance/facts'
 import { facts, words } from './guidanceFixtures'
 import type { CheckId, CircleNumber } from '../../../../shared/guidance/circles'
 import type { Debt, GuidanceFacts, WindowCategory } from '../../../../shared/guidance/facts'
@@ -241,13 +241,11 @@ describe('what a circle checks', () => {
 
   it('says under the debt check that 10% is a rule of thumb, unless the step beside it says so', () => {
     for (const debts of [[], [loan], [card]]) {
-      expect(row(facts({ debts }), 4, 'no-expensive-debt')?.note).toBe(EXPENSIVE_DEBT_NOTE)
+      expect(row(facts({ debts }), 4, 'no-expensive-debt')?.note).toBe(LEDGER.rateNote)
     }
     // A debt step on the view carries the same sentence; the card's question does not.
     expect(stepRow(facts({ debts: [loan] }), 4, 'no-expensive-debt')?.note).toBeUndefined()
-    expect(stepRow(facts({ debts: [card] }), 4, 'no-expensive-debt')?.note).toBe(
-      EXPENSIVE_DEBT_NOTE
-    )
+    expect(stepRow(facts({ debts: [card] }), 4, 'no-expensive-debt')?.note).toBe(LEDGER.rateNote)
     // No other check carries a note.
     expect(rows(facts({ debts: [loan] }), 4).filter((one) => one.note !== undefined)).toHaveLength(
       1

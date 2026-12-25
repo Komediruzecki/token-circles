@@ -5,6 +5,7 @@
  */
 import { ARTICLES, articleUrl } from '../../../../shared/articles'
 import { aboutOrigin } from '../../core/aboutSite'
+import { GUIDANCE } from '../../core/guidance.messages'
 import styles from './ArticleLink.module.css'
 import type { JSX } from 'solid-js'
 import type { ArticleId } from '../../../../shared/articles'
@@ -36,7 +37,7 @@ export default function ArticleLink(props: { article: ArticleId; class?: string 
       <PageIcon />
       <span>{ARTICLES[props.article].title}</span>
       <span class={styles.hidden}>
-        {` (${ARTICLES[props.article].lesson ? 'lesson' : 'article'}, opens in a new tab)`}
+        {` ${GUIDANCE.opens(ARTICLES[props.article].lesson ? 'lesson' : 'article')}`}
       </span>
     </a>
   )
