@@ -51,11 +51,15 @@ export interface ChargedBill {
 export function likelyCharge(bill: ChargedBill, charges: readonly BillCharge[]): BillCharge | null {
   const atAmount = charges.filter((charge) => amountFits(bill, baseAmountOf(charge)))
   const both = atAmount.find((charge) => namesBill(bill, charge))
-  const found =
-    both ??
-    charges.find(
-      (charge) => namesBill(bill, charge) && mayBeTheBills(bill, charge, baseAmountOf(charge))
+  // The payee words a bill has saved speak for a charge they found, and for no other: one that only
+  // a word of its name or the catalogue finds is asked as if it had none.
+  const mayBe = (charge: BillCharge) =>
+    mayBeTheBills(
+      payeeFits(bill, charge) ? bill : { ...bill, payee_pattern: null },
+      charge,
+      baseAmountOf(charge)
     )
+  const found = both ?? charges.find((charge) => namesBill(bill, charge) && mayBe(charge))
   return found ?? (atAmount.length === 1 ? atAmount[0]! : null)
 }
 
