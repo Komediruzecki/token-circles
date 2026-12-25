@@ -1706,7 +1706,7 @@
 }
 
 .btnSecondary:hover {
-  background: var(--bg);
+  background: color-mix(in oklab, var(--raise) 8%, var(--bg-secondary));
 }
 
 .btnGhost {

@@ -262,6 +262,14 @@ export function colour(tokens: Tokens, value: string): Rgba {
 }
 
 /** WCAG contrast of two tokens or values in a theme. */
+/** What a class of styles/materials.css sets a token to on itself, in one theme. */
+export function setBy(selector: string, token: string, tokens: Tokens): Rgba {
+  const rule = rules('styles/materials.css').find((one) => one.selector === selector)
+  const value = rule?.decls.get(token)
+  if (!value) throw new Error(`${selector} sets no ${token}`)
+  return colour(tokens, value)
+}
+
 export const contrast = (tokens: Tokens, ink: string, ground: string): number =>
   ratio(colour(tokens, ink), colour(tokens, ground))
 

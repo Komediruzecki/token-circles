@@ -658,6 +658,7 @@
    the add button and its ring, where toasts stand (--fab-clearance), the width of the column. The
    page leaves room for it at the end of the list, and lifts toasts and Back to top over it. */
 .bulkBar {
+  composes: tc-floating from global;
   position: fixed;
   z-index: 40;
   left: 12px;
@@ -1530,6 +1531,7 @@
 }
 
 .backToTop {
+  composes: tc-floating from global;
   position: fixed;
   left: 50%;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));

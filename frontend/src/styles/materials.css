@@ -45,6 +45,7 @@
 .tc-card {
   /* What a part of a card is filled with where it takes the page's ground: here that would be a hole. */
   --bg: var(--bg-secondary);
+  --btn-ghost-hover: var(--surface-hover);
   border: 1px solid transparent;
   background:
     linear-gradient(var(--light-angle), var(--card-shades)) padding-box,
@@ -84,6 +85,14 @@
   vertical-align: 0.14em;
 }
 
+/* What floats over the cards and holds rows or a press of its own (a filter's menu, the bar for selected
+   rows): the one you are on takes its step from this ground, not from the cards'. */
+.tc-floating {
+  --surface-hover: color-mix(in oklab, var(--raise) 8%, var(--surface-floating));
+  --table-hover: var(--surface-hover);
+  --btn-ghost-hover: var(--surface-hover);
+}
+
 /* ---- Dialogs: solid, a clear step lighter than the cards, over a page dimmed in its own hue ---- */
 
 .tc-dialog {
@@ -98,6 +107,11 @@
   --ring-track: color-mix(in oklab, var(--text-secondary) 26%, var(--dialog-bg));
   /* A field's outline, at least 3:1 on the lightest part of the dialog and on its own well. */
   --border-field: var(--dialog-field);
+  /* The row or button you are on: a step of the ink over the dialog's own ground. The cards' step is as
+     light as a dialog, and was gone on one. */
+  --surface-hover: color-mix(in oklab, var(--raise) 8%, var(--dialog-bg));
+  --table-hover: var(--surface-hover);
+  --btn-ghost-hover: var(--surface-hover);
   border: 1px solid transparent;
   /* One that comes up from the foot of a phone has its edge along the top only: beside it and under it
      the screen ends (--dialog-rim). */

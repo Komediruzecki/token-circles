@@ -479,6 +479,8 @@
   border: 1px solid var(--border-floating);
   border-radius: 10px;
   background: var(--surface-floating);
+  /* The row you are on: the page's own step is as dark as this menu. */
+  --surface-hover: color-mix(in oklab, var(--text) 8%, var(--surface-floating));
   box-shadow: var(--shadow);
 }
 

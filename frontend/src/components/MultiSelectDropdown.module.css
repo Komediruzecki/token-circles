@@ -86,6 +86,7 @@
 
 /* Floating popover surface — registered in src/__tests__/floatingEdges.test.ts */
 .popover {
+  composes: tc-floating from global;
   position: fixed;
   z-index: 2400;
   min-width: 224px;

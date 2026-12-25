@@ -20,7 +20,18 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { contrast, cssFiles, over, paint, ratio, rules, SRC, THEMED } from './themeCss'
+import {
+  colour,
+  contrast,
+  cssFiles,
+  over,
+  paint,
+  ratio,
+  rules,
+  setBy,
+  SRC,
+  THEMED,
+} from './themeCss'
 import type { Rgba, Rule, Tokens } from './themeCss'
 
 /** Every floating surface, by the stylesheet and selector that paint it. */
@@ -410,6 +421,34 @@ function kindsOf(
   return setters.map((r) => [r.selector, new Map([...own(setters[0]), ...own(r)])] as const)
 }
 
+/** What `tc-floating` sets on the surfaces that take it. */
+const TAKEN = [...find('styles/materials.css', '.tc-floating')!.decls].filter(([name]) =>
+  name.startsWith('--')
+)
+const takes = (scope: readonly Rule[]) =>
+  scope.some((r) => /\btc-floating\b/.test(r.decls.get('composes') ?? ''))
+const tokensOn = (theme: Tokens, scope: readonly Rule[], local: Tokens): Tokens =>
+  new Map([...theme, ...(takes(scope) ? TAKEN : []), ...local])
+
+/**
+ * The row under the pointer or the arrow keys. The cards' step is as light as a floating surface: on
+ * 25 Dec 2026 a menu's marked row stood 1.02:1 off the next one in Dark, and nothing else marked it.
+ */
+describe('the row you are on, on a floating surface', () => {
+  it.each(TEXT_ON_FLOATING)('%s: takes its step from the surface', (file, inside) => {
+    const scope = all.filter((r) => r.file === file && inside.test(r.selector))
+    const steps = scope.some((r) => /--(?:surface|table)-hover/.test(background(r) ?? ''))
+    // Give the surface `composes: tc-floating from global;`.
+    const own = scope.some((r) => r.decls.has('--surface-hover'))
+    expect(!steps || takes(scope) || own).toBe(true)
+  })
+
+  it.each(THEMED)('$id: shows on it', ({ tokens }) => {
+    const on = setBy('.tc-floating', '--surface-hover', tokens)
+    expect(ratio(on, colour(tokens, '--surface-floating'))).toBeGreaterThanOrEqual(1.12)
+  })
+})
+
 describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
   it('scopes the text of every floating surface, and each scope finds text', () => {
     const files = [...new Set(FLOATING.map(([file]) => file))].sort()
@@ -444,7 +483,7 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
     for (const [file, inside] of TEXT_ON_FLOATING) {
       const scope = all.filter((r) => r.file === file && inside.test(r.selector))
       for (const [kind, local] of kindsOf(scope)) {
-        const props = new Map([...theme, ...local])
+        const props = tokensOn(theme, scope, local)
         for (const pair of textPairs(scope)) {
           measure(`${file} ${pair.where}${kind ? ` (${kind})` : ''}`, pair, props)
         }
@@ -459,7 +498,7 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
     for (const [file, inside] of TEXT_ON_FLOATING) {
       const scope = all.filter((r) => r.file === file && inside.test(r.selector))
       for (const [kind, local] of kindsOf(scope)) {
-        const props = new Map([...theme, ...local])
+        const props = tokensOn(theme, scope, local)
         const surface = paint('var(--surface-floating)', props)!
         for (const rule of scope) {
           const colour = ringColour(rule)

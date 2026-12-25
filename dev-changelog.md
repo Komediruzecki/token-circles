@@ -40,11 +40,15 @@ All notable changes to Token Circles are documented here. The format is based on
   the dialog's own, 0.042 to 0.043 lower in OKLCH lightness and with 97% of its colour, at the same places along the
   same angle. It was one flat fill under a faint sheen. Measured on the Dashboard's cards: lightness 0.258 to 0.305 and
   colour 0.071 to 0.094 in Dark, 0.286 to 0.311 in Dusk, 0.245 to 0.270 in Patina. `--card-sheen` is gone.
-- **What stands on a card moved with it**, so that every ratio holds on every shade: `--bg-secondary`,
-  `--surface-hover`, `--border`, `--border-field`, `--orbit`, `--seal-hub`, the rail's edge in Dark, the heat map's
-  second step and the grounds a brand's mark is measured against (`brandInk.ts`).
-- **`--bg` is the card's well inside a card.** 50 rules fill a field or a button with the page's ground, which on a
-  lit card was a black hole (Settings' selects, the balance checks' Open).
+- **What stands on a card moved with it**, so that every word holds 4.5:1 and every field's outline 3:1 on each shade:
+  `--bg-secondary`, `--surface-hover`, `--border`, `--border-field`, `--orbit`, `--seal-hub`, the rail's edge in Dark,
+  the heat map's second step and the grounds a brand's mark is measured against (`brandInk.ts`).
+- **The row you are on** in a dialog or a menu takes its step from that ground (`--surface-hover` in `.tc-dialog`, and
+  `tc-floating` for what floats over the cards). The cards' step is as light as a dialog now: a marked row stood
+  1.02:1 off the next in Dark, and 1.14 before. It is 1.18 to 1.23 in all four themes (`dialogEdges.test.ts`,
+  `floatingEdges.test.ts`).
+- **`--bg` is the card's well inside a card.** About 60 rules fill something with the page's ground, near half of them
+  a field or a button, which on a lit card was a black hole (Settings' selects, the balance checks' Open).
 - **Flat boxes took the material**: a day's rows on a phone (one light over the day, `270deg`, because the list is
   virtual and has no box around a day), Tags' cards and form, the import page's notices, sheets and balances, the empty
   Loans page and the balance checks. `tc-note` is the warm dot before a note's title.
