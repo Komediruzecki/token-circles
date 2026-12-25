@@ -17,6 +17,7 @@ import { buildExploreView, exploreAllLevels } from '../../core/guidanceExplore'
 import { moneyByMonth, spanOf } from '../../core/prints/money'
 import { shelfView } from '../../core/prints/shelf'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { PROGRESS } from './progress.messages'
 import type { AdviceCard } from '../../core/achievements/advice'
 import type { AchievementDef, AchievementId } from '../../core/achievements/definitions'
 import type { UnlockRecord } from '../../core/achievements/records'
@@ -128,7 +129,7 @@ export function createProgressData(measured: () => boolean = () => true) {
   }
   const review = createMemo(() => reviewOf())
   const categoryName = (id: number): string =>
-    snapshot()?.categories.find((c) => c.id === id)?.name ?? 'Uncategorised'
+    snapshot()?.categories.find((c) => c.id === id)?.name ?? PROGRESS.uncategorised
 
   const advice = createMemo<AdviceCard[]>(() => {
     const s = snapshot()

@@ -5,6 +5,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { slots } from '../../../core/richText'
 import Look, { LOOK_SHOWN } from '../Look'
 import type { JSX } from 'solid-js'
 import type { AdviceCard } from '../../../core/achievements/advice'
@@ -19,7 +20,13 @@ const card = (n: number): AdviceCard => ({
   figure: String(n),
   link: { page: 'budgets', label: 'Budgets' },
   weight: 100 - n,
-  row: { name: `Card ${n}`, amount: `€${n}`, of: 'of €50', say: `Say ${n}`, more: `More ${n}.` },
+  row: {
+    name: `Card ${n}`,
+    amount: `€${n}`,
+    says: `${slots('amount').amount} of €50`,
+    say: `Say ${n}`,
+    more: `More ${n}.`,
+  },
 })
 const cards = (n: number): AdviceCard[] => Array.from({ length: n }, (_, i) => card(i + 1))
 
@@ -54,6 +61,28 @@ describe('Worth a look list', () => {
     const list = c.querySelector(`#${button.getAttribute('aria-controls')}`)!
     expect(list.tagName).toBe('UL')
     expect(list.parentElement).toBe(button.parentElement)
+  })
+
+  it('draws the figure and what is over inside their sentences', () => {
+    const [plain, over] = [card(1), card(2)]
+    over.row.say = `On course for €60, ${slots('over').over}`
+    over.row.over = '€10 over'
+    const alone = card(3)
+    alone.row = { name: 'Card 3', amount: '€3', over: 'Set to miss May 2026', more: 'More 3.' }
+    const c = mount(() => <Look cards={[plain, over, alone]} onOpen={vi.fn()} />)
+    const lines = [...c.querySelectorAll('summary')].map((row) =>
+      [...row.children].filter((el) => el.tagName === 'SPAN').map((el) => el.innerHTML)
+    )
+    expect(lines.map(([first]) => first.replace(/<!--.*?-->/g, ''))).toEqual([
+      '<b data-advice-title="">Card 1</b><span><b>€1</b> of €50</span>',
+      '<b data-advice-title="">Card 2</b><span><b>€2</b> of €50</span>',
+      '<b data-advice-title="">Card 3</b><span><b>€3</b></span>',
+    ])
+    expect(lines.map(([, second]) => second.replace(/<!--.*?-->|<svg.*/g, ''))).toEqual([
+      '<span>Say 1</span>',
+      '<span>On course for €60, <em>€10 over</em></span>',
+      '<span><em>Set to miss May 2026</em></span>',
+    ])
   })
 
   it('opens to every card and closes again', () => {

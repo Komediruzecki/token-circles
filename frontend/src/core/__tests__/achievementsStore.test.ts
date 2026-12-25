@@ -66,6 +66,7 @@ vi.mock('../appStore', async (importOriginal) => {
   return { ...actual, setPage: vi.fn() }
 })
 
+import { sayBadges } from '../achievements/badgeNews'
 import { parseRecords } from '../achievements/records'
 import {
   badgesRead,
@@ -84,6 +85,7 @@ import { api } from '../api'
 import { ApiError } from '../apiError'
 import { bumpProfileVersion, setCurrentProfile } from '../appStore'
 import { invalidateAllEntities, invalidateEntity } from '../dataVersions'
+import { openLanguage } from '../language'
 import {
   completeOnboarding,
   onboardingOpen,
@@ -802,6 +804,10 @@ describe('an evaluation that fails', () => {
     apiMock.getSettings.mockRejectedValueOnce(new TypeError('x is undefined'))
     await expect(refreshAchievements()).rejects.toThrow()
     expect(evaluationFailure()).toBe("Couldn't load your numbers.")
+    // Said when it is read, so it follows a language picked since.
+    await openLanguage('en-XA')
+    expect(evaluationFailure()).toMatch(/^⟦.*⟧$/)
+    await openLanguage('en')
   })
 
   it('counts no household free of debt because its loans could not be read', async () => {
@@ -1147,5 +1153,39 @@ describe('read-only shared profiles', () => {
     await restoreAdvice()
     expect(dismissedAdvice()).toEqual([])
     expect(apiMock.updateSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('a badge message, whole', () => {
+  const earned = (...ids: string[]) =>
+    ids.map((id) => ({ id, earnedOn: '2026-01-01', unlockedAt: '2026-01-02T00:00:00.000Z' }))
+  const told = (ids: string[], how: { firstRun?: boolean; together?: boolean }) => {
+    const newly = earned(...ids) as never
+    sayBadges({ profileId: 1, newly, firstRun: how.firstRun ?? false }, how.together ?? false, [])
+    const [text, , options] = vi.mocked(addToast).mock.calls.at(-1)!
+    return [text, options?.action?.label]
+  }
+
+  it.each([
+    [
+      'from the history, too short for a print',
+      ['first-entry', 'one-month'],
+      { firstRun: true },
+      ['2 badges earned from your history so far.', 'See badges'],
+    ],
+    [
+      'several at once, a second print among them',
+      ['one-month', 'two-years'],
+      { together: true },
+      ['2 badges earned. A new print is on Progress.', 'See my print'],
+    ],
+    [
+      'several at once, without a print',
+      ['one-month', 'a-quarter', 'first-goal'],
+      { together: true },
+      ['3 badges earned.', 'See badges'],
+    ],
+  ])('%s', (_name, ids, how, said) => {
+    expect(told(ids, how)).toEqual(said)
   })
 })

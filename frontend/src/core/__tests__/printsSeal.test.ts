@@ -18,15 +18,6 @@ const sha256 = async (text: string): Promise<string> => {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-const words = {
-  monthName: (ym: string) =>
-    new Date(`${ym}-15T00:00:00Z`).toLocaleDateString('en-GB', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }),
-}
-
 /** The point halfway along each curve of a path written as `x y` `c` and one run of `s`. */
 function halfway(d: string): [number, number][] {
   const [start, first, rest] = d.split(/[cs]/)
@@ -125,7 +116,7 @@ describe('no amount reaches the seal or its words', () => {
       ...(['print', 'screen', 'thumb'] as const).map((detail) =>
         drawSeal(slots, { palette: PAPER, detail, engraveFrom: 0 })
       ),
-      sealSummary(slots, '2025-10', words),
+      sealSummary(slots, '2025-10'),
     ]
     for (const text of texts) {
       expect(text).not.toMatch(/\d{5,}/)
@@ -155,7 +146,7 @@ describe('sealShares', () => {
 
 describe('the words', () => {
   it('names the months by how they compare and whether they kept money', () => {
-    expect(sealSummary(SAMPLE_SLOTS, SAMPLE_FROM, words)).toBe(
+    expect(sealSummary(SAMPLE_SLOTS, SAMPLE_FROM)).toBe(
       'A seal of twelve petals in a woven band, October 2025 to September 2026. August 2026 spent the most, October 2025 the least. The band turns copper for March 2026 and August 2026, which each spent more than came in.'
     )
   })
@@ -166,19 +157,30 @@ describe('the words', () => {
 
   it('says the months spent about the same when they share one value, never the most and the least', () => {
     // Three months alike, or two months of 1,000 and 1,004, which both round to 100.
-    expect(sealSummary(alike(3, 100), '2026-01', words)).toBe(
+    expect(sealSummary(alike(3, 100), '2026-01')).toBe(
       'A seal with 3 of its 12 petals so far, January 2026 to March 2026. Every month spent about the same. Every month kept money or came out about even.'
     )
     // A flat year: one sentence, not every month listed twice.
-    expect(sealSummary(alike(12, 100), '2026-01', words)).toBe(
+    expect(sealSummary(alike(12, 100), '2026-01')).toBe(
       'A seal of twelve petals in a woven band, January 2026 to December 2026. Every month spent about the same. Every month kept money or came out about even.'
+    )
+  })
+
+  it('names the one month that spent more than came in', () => {
+    expect(
+      sealSummary(
+        alike(3, 100, (i) => (i === 1 ? -20 : 20)),
+        '2026-01'
+      )
+    ).toBe(
+      'A seal with 3 of its 12 petals so far, January 2026 to March 2026. Every month spent about the same. The band turns copper for February 2026, which spent more than came in.'
     )
   })
 
   it('says the months spent nothing when none of them spent anything', () => {
     // Income and transfers only: the heaviest month is 0, so every share is 0.
     const nothing = alike(3, 0, (i) => (i === 0 ? 0 : 50))
-    expect(sealSummary(nothing, '2026-01', words)).toBe(
+    expect(sealSummary(nothing, '2026-01')).toBe(
       'A seal with 3 of its 12 petals so far, January 2026 to March 2026. None of these months spent anything. Every month kept money or came out about even.'
     )
   })
@@ -190,7 +192,7 @@ describe('the words', () => {
       { spent: 40, kept: 10 },
       ...Array<SealSlot>(9).fill(null),
     ]
-    expect(sealSummary(slots, '2026-01', words)).toContain(
+    expect(sealSummary(slots, '2026-01')).toContain(
       'January and February 2026 spent the most, March 2026 the least.'
     )
   })
@@ -198,7 +200,7 @@ describe('the words', () => {
   it('names every month tied for the least', () => {
     const spent = [100, 90, 90, 80, 70, 60, 60, 50, 40, 30, 20, 20]
     const slots: SealSlot[] = spent.map((s) => ({ spent: s, kept: 10 }))
-    expect(sealSummary(slots, '2026-01', words)).toContain(
+    expect(sealSummary(slots, '2026-01')).toContain(
       'January 2026 spent the most, November and December 2026 the least.'
     )
   })

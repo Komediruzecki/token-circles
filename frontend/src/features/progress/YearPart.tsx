@@ -8,10 +8,12 @@ import { drawSeal, THEME } from '../../../../shared/prints/seal'
 import { streakLabel } from '../../components/BadgeRail'
 import InfoTip from '../../components/InfoTip'
 import { DividerLine } from '../../components/OrbitalDivider'
-import { FIRST_HEADING, plateTitle, PRINTS_INFO } from '../../core/prints/copy'
+import { plateTitle } from '../../core/prints/copy'
 import { bestOf, yearTitle, yearTitleShort } from '../../core/prints/money'
+import { PRINTS } from '../../core/prints/prints.messages'
 import { NEXT_PRINT, sheetHash } from '../../core/progressRoute'
 import Icon from './icons'
+import { PROGRESS } from './progress.messages'
 import styles from './Progress.module.css'
 import { whole } from './progressData'
 import { createShare } from './sharing'
@@ -31,7 +33,9 @@ export function YearSum(props: {
     <p class={styles.sum} data-under={props.span.kept < 0 ? '' : undefined}>
       <strong data-test-id={props.testId}>{whole(Math.abs(props.span.kept))}</strong>{' '}
       <span>
-        {props.span.kept < 0 ? 'more out than in' : `kept of ${whole(props.span.cameIn)}`}
+        {props.span.kept < 0
+          ? PROGRESS.over
+          : PROGRESS.keptOf({ income: whole(props.span.cameIn) })}
       </span>
     </p>
   )
@@ -57,7 +61,7 @@ export function Ledger(props: { rows: LedgerLine[] }): JSX.Element {
 
 /** The run of tracked months, until there is a line of years to say it over (YearsPart.tsx). */
 const streakRow = (data: ProgressData): LedgerLine => [
-  'Streak',
+  PROGRESS.streak,
   (data.shelf()?.prints.length ?? 0) > 1 ? null : streakLabel(data.streak(), data.readOnly()),
   'progress-streak',
 ]
@@ -71,17 +75,25 @@ export function spanRows(
 ): LedgerLine[] {
   const best = bestOf(span, last)
   return [
-    ['Came in', span.kept < 0 ? whole(span.cameIn) : null],
-    ['Spent', whole(span.spent)],
+    [PROGRESS.cameIn, span.kept < 0 ? whole(span.cameIn) : null],
+    [PROGRESS.spent, whole(span.spent)],
     [
-      'Best month',
+      PROGRESS.bestMonth,
       best
-        ? `${withYear ? formatDate(best.month, 'monthLong') : monthName(best.month, 'long')}, ${whole(best.kept)} kept`
+        ? PROGRESS.bestMonthKept({
+            month: withYear ? formatDate(best.month, 'monthLong') : monthName(best.month, 'long'),
+            amount: whole(best.kept),
+          })
         : null,
     ],
     [
-      'Top category',
-      span.top ? `${data.categoryName(span.top.id)}, ${whole(span.top.total)}` : null,
+      PROGRESS.topCategory,
+      span.top
+        ? PROGRESS.categorySpent({
+            category: data.categoryName(span.top.id),
+            amount: whole(span.top.total),
+          })
+        : null,
     ],
     streakRow(data),
   ]
@@ -127,12 +139,12 @@ export default function YearPart(props: {
                 <h2 data-test-id="prints-title">
                   {props.narrow ? yearTitleShort(print().from) : yearTitle(print().from)}
                 </h2>
-                <InfoTip label="About prints" testId="prints-info" text={PRINTS_INFO} />
+                <InfoTip label={PRINTS.about} testId="prints-info" text={PRINTS.info} />
                 <DividerLine class={styles.headLine} />
                 <button
                   type="button"
                   class={`${styles.tap} ${styles.headEnd}`}
-                  aria-label={`Share the print for ${yearTitle(print().from)}`}
+                  aria-label={PRINTS.shareOf({ year: yearTitle(print().from) })}
                   aria-busy={sharing() ? 'true' : undefined}
                   data-test-id="prints-share"
                   onClick={() => {
@@ -146,7 +158,7 @@ export default function YearPart(props: {
                 class={styles.plate}
                 href={sheetHash({ kind: 'print', from: print().from })}
                 aria-haspopup="dialog"
-                aria-label={`Open the print for ${yearTitle(print().from)}`}
+                aria-label={PRINTS.openOf({ year: yearTitle(print().from) })}
                 data-tour="progress-prints"
                 data-test-id="prints-seal"
                 data-kind="print"
@@ -198,7 +210,7 @@ function RunningYear(props: { data: ProgressData; beside: string }): JSX.Element
           aria-haspopup="dialog"
           data-test-id="progress-review"
         >
-          <b>{review().year} so far</b>
+          <b>{PROGRESS.soFar({ year: review().year })}</b>
           <span>{keptWords(review().saved)}</span>
           <Icon name="right" size={20} />
         </a>
@@ -209,7 +221,9 @@ function RunningYear(props: { data: ProgressData; beside: string }): JSX.Element
 
 /** "€1,200 kept", "€300 more out than in". */
 export const keptWords = (kept: number): string =>
-  kept < 0 ? `${whole(-kept)} more out than in` : `${whole(kept)} kept`
+  kept < 0
+    ? PROGRESS.overAmount({ amount: whole(-kept) })
+    : PROGRESS.keptAmount({ amount: whole(kept) })
 
 /** Before a first print: its plate, how many months are on it, and what those months hold. */
 function FirstPrint(props: { data: ProgressData }): JSX.Element {
@@ -223,7 +237,7 @@ function FirstPrint(props: { data: ProgressData }): JSX.Element {
     drawSeal(plate()?.slots ?? EMPTY, { palette: THEME, detail: 'thumb' })
   )
   return (
-    <section class={styles.first} aria-label={FIRST_HEADING} data-test-id="progress-prints">
+    <section class={styles.first} aria-label={PRINTS.first} data-test-id="progress-prints">
       <div class={styles.firstHead}>
         <a
           class={styles.firstLink}
@@ -235,13 +249,13 @@ function FirstPrint(props: { data: ProgressData }): JSX.Element {
         >
           <span class={styles.firstSeal} aria-hidden="true" innerHTML={seal()} />
           <span>
-            <h2>{FIRST_HEADING}</h2>
+            <h2>{PRINTS.first}</h2>
             <span class={styles.quiet} data-test-id="prints-title">
-              {plate() ? plateTitle(plate()!, props.data.shelf()!) : '0 of 12 months'}
+              {plate() ? plateTitle(plate()!, props.data.shelf()!) : PRINTS.months({ n: 0 })}
             </span>
           </span>
         </a>
-        <InfoTip label="About prints" testId="prints-info" text={PRINTS_INFO} />
+        <InfoTip label={PRINTS.about} testId="prints-info" text={PRINTS.info} />
       </div>
       <Show when={span()}>
         {(read) => (

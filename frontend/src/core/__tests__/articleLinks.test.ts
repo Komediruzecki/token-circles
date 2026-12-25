@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ARTICLES, articleUrl, DEFAULT_ABOUT_ORIGIN } from '../../../../shared/articles'
+import { ARTICLE_TITLES } from '../../../../shared/articles.messages'
 import { placeCircle } from '../../../../shared/guidance/circles'
 import { checkRows, circleNumbers } from '../../../../shared/guidance/circleView'
 import { nextStepOf } from '../../../../shared/guidance/nextStep'
@@ -73,7 +74,7 @@ describe('the list of articles', () => {
       expect(articleUrl(id, 'https://about.example.test')).toBe(
         `https://about.example.test/articles/${ON_THE_SITE[id]}/`
       )
-      expect(ARTICLES[id].title.trim()).not.toBe('')
+      expect(ARTICLE_TITLES.title(id).trim()).not.toBe('')
     }
     expect(new Set(IDS.map((id) => ARTICLES[id].path)).size).toBe(IDS.length)
   })

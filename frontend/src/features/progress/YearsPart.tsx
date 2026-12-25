@@ -9,6 +9,7 @@ import { DividerLine } from '../../components/OrbitalDivider'
 import { yearLabel } from '../../core/prints/money'
 import { sheetHash } from '../../core/progressRoute'
 import Icon from './icons'
+import { PROGRESS } from './progress.messages'
 import page from './Progress.module.css'
 import { keptWords } from './YearPart'
 import styles from './Years.module.css'
@@ -68,13 +69,17 @@ export default function YearsPart(props: {
 
   return (
     <Show when={props.data.partIsIn('years') && years().length > 1}>
-      <section class={page.section} aria-label="Kept each year" data-test-id="progress-years">
+      <section
+        class={page.section}
+        aria-label={PROGRESS.keptEachYear}
+        data-test-id="progress-years"
+      >
         <div class={page.head}>
-          <h2>Kept each year</h2>
+          <h2>{PROGRESS.keptEachYear}</h2>
           <InfoTip
-            label="About this line"
+            label={PROGRESS.aboutLine}
             testId="progress-years-help"
-            text="What came in, less what went out. A month counts once it holds three entries."
+            text={PROGRESS.aboutLineText}
           />
           <DividerLine class={page.headLine} />
           <span class={`${styles.streak} ${page.headEnd}`} data-test-id="progress-streak">
@@ -111,8 +116,11 @@ export default function YearsPart(props: {
             max={years().length - 1}
             step="1"
             value={at()}
-            aria-label="Year"
-            aria-valuetext={`${yearLabel(year().from)}, ${keptWords(year().kept)}`}
+            aria-label={PROGRESS.year}
+            aria-valuetext={PROGRESS.yearRead({
+              year: yearLabel(year().from),
+              kept: keptWords(year().kept),
+            })}
             data-test-id="progress-year-range"
             data-read-only-ok=""
             onInput={(e) => setPicked(e.currentTarget.valueAsNumber)}

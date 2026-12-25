@@ -4,10 +4,12 @@
  */
 import { For, Show } from 'solid-js'
 import { ARTICLES, articleUrl } from '../../../../shared/articles'
+import { ARTICLE_TITLES } from '../../../../shared/articles.messages'
 import { DividerLine } from '../../components/OrbitalDivider'
 import { aboutOrigin } from '../../core/aboutSite'
 import styles from './Articles.module.css'
 import Icon from './icons'
+import { PROGRESS } from './progress.messages'
 import page from './Progress.module.css'
 import type { JSX } from 'solid-js'
 import type { ArticleId } from '../../../../shared/articles'
@@ -16,9 +18,9 @@ const IDS = Object.keys(ARTICLES) as ArticleId[]
 
 export default function ArticlesPart(): JSX.Element {
   return (
-    <section class={page.section} aria-label="Articles" data-test-id="progress-articles">
+    <section class={page.section} aria-label={PROGRESS.articles} data-test-id="progress-articles">
       <div class={page.head}>
-        <h2>Articles</h2>
+        <h2>{PROGRESS.articles}</h2>
         <DividerLine class={page.headLine} />
       </div>
       <ul class={styles.list}>
@@ -32,11 +34,11 @@ export default function ArticlesPart(): JSX.Element {
                 rel="noopener noreferrer"
                 data-article={id}
               >
-                <b>{ARTICLES[id].title}</b>
+                <b>{ARTICLE_TITLES.title(id)}</b>
                 <Show when={ARTICLES[id].lesson}>
-                  <span>{' Lesson'}</span>
+                  <span>{` ${PROGRESS.lesson}`}</span>
                 </Show>
-                <span class={styles.hidden}>{' (opens in a new tab)'}</span>
+                <span class={styles.hidden}>{` ${PROGRESS.newTab}`}</span>
                 <Icon name="out" size={20} />
               </a>
             </li>

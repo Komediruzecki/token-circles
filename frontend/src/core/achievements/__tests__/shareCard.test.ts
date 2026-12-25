@@ -107,6 +107,12 @@ describe('the drawing on a shared badge', () => {
 })
 
 describe('the words on a shared badge', () => {
+  it('are a line of its own for each badge', () => {
+    const lines = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a.share]))
+    expect(lines['a-year']).toBe('Tracked my money for a year.')
+    expect(new Set(Object.values(lines)).size).toBe(ACHIEVEMENTS.length)
+  })
+
   it('are its name over its line, and the address', () => {
     const { ctx, said } = pen()
     writeBadgeCard(ctx, 'a-year')

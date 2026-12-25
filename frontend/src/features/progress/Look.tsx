@@ -9,7 +9,10 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import ArticleLink from '../../components/guidance/ArticleLink'
+import { ADVICE } from '../../core/achievements/advice.messages'
 import { circleHash } from '../../core/progressRoute'
+import { withSlots } from '../../core/richText'
+import { WORDS } from '../../core/words.messages'
 import Icon from './icons'
 import styles from './Look.module.css'
 import page from './Progress.module.css'
@@ -93,9 +96,9 @@ export default function Look(props: {
   }
 
   return (
-    <section class={styles.look} aria-label="Worth a look" data-test-id="advice">
+    <section class={styles.look} aria-label={ADVICE.heading} data-test-id="advice">
       <div class={page.head}>
-        <h2>Worth a look</h2>
+        <h2>{ADVICE.heading}</h2>
         <Show when={props.onRestore}>
           {(restore) => (
             <button
@@ -107,7 +110,7 @@ export default function Look(props: {
                 restore()()
               }}
             >
-              Restore dismissed
+              {ADVICE.restore}
             </button>
           )}
         </Show>
@@ -116,7 +119,7 @@ export default function Look(props: {
         when={props.cards.length > 0}
         fallback={
           <p class={page.quiet} data-test-id="advice-empty" ref={empty} tabIndex={-1}>
-            Nothing needs your attention this month.
+            {ADVICE.nothing}
           </p>
         }
       >
@@ -129,21 +132,21 @@ export default function Look(props: {
                     <span class={styles.first}>
                       <b data-advice-title>{card.row.name}</b>
                       <span>
-                        <b>{card.row.amount}</b> {card.row.of}
+                        {card.row.says === undefined ? (
+                          <b>{card.row.amount}</b>
+                        ) : (
+                          withSlots(card.row.says, { amount: () => <b>{card.row.amount}</b> })
+                        )}
                       </span>
                     </span>
                     <Show when={card.row.gauge}>{(gauge) => <Gauge gauge={gauge()} />}</Show>
                     <span class={styles.second}>
                       <span>
-                        {card.row.say}
-                        <Show when={card.row.over}>
-                          {(over) => (
-                            <>
-                              {' '}
-                              <em>{over()}</em>
-                            </>
-                          )}
-                        </Show>
+                        {card.row.say === undefined ? (
+                          <em>{card.row.over}</em>
+                        ) : (
+                          withSlots(card.row.say, { over: () => <em>{card.row.over}</em> })
+                        )}
                       </span>
                       <Icon name="down" size={18} />
                     </span>
@@ -171,7 +174,7 @@ export default function Look(props: {
                         class={page.link}
                         data-soft=""
                         href={circleHash(card.circle)}
-                        aria-label={`Counts toward ${CIRCLE_NAMES[card.circle]}`}
+                        aria-label={ADVICE.countsToward({ circle: CIRCLE_NAMES[card.circle] })}
                         data-test-id="advice-why"
                         data-circle={card.circle}
                       >
@@ -183,12 +186,12 @@ export default function Look(props: {
                           class={page.link}
                           data-soft=""
                           data-dismiss
-                          aria-label={`Dismiss: ${card.title}`}
+                          aria-label={ADVICE.dismiss({ title: card.title })}
                           onClick={() => {
                             dismiss(card, index())
                           }}
                         >
-                          Dismiss
+                          {WORDS.dismiss}
                         </button>
                       </Show>
                     </div>
@@ -208,7 +211,7 @@ export default function Look(props: {
             aria-controls={listId}
             onClick={() => setAll((o) => !o)}
           >
-            {all() ? 'Show fewer' : `Show ${hidden()} more`}
+            {all() ? ADVICE.fewer : ADVICE.more({ n: hidden() })}
           </button>
         </Show>
       </Show>

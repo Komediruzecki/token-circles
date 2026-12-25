@@ -113,3 +113,38 @@ describe('BadgeRail', () => {
     expect(c.textContent).not.toContain('Your first badge lands after three entries in a month.')
   })
 })
+
+describe('the strip in words', () => {
+  const said = (c: HTMLElement): string[] => [
+    c.querySelector('section')!.getAttribute('aria-label')!,
+    c.querySelector('[data-test-id="badges-see-all"]')!.textContent!,
+    c.querySelector('ul')?.getAttribute('aria-label') ??
+      c.querySelector('[data-test-id="badge-rail-empty"]')!.textContent!,
+  ]
+
+  it('names itself, its way to all of them, and the row', () => {
+    state.unlocks = [
+      { id: 'first-entry', earnedOn: '2026-07-01', unlockedAt: '2026-07-02T00:00:00.000Z' },
+    ]
+    expect(said(mount(() => <BadgeRail />))).toEqual([
+      'Badges',
+      'See all',
+      'Badges earned. Scroll sideways to browse.',
+    ])
+  })
+
+  it('says how the first one lands, but not to somebody who only reads along', () => {
+    state.unlocks = []
+    const empty = () => said(mount(() => <BadgeRail />))[2]
+    expect(empty()).toBe('Your first badge lands after three entries in a month.')
+    dispose?.()
+    host.remove()
+    setCurrentProfile({
+      id: 2,
+      name: 'Shared',
+      is_owner: false,
+      visibility: 'household_view',
+    } as never)
+    expect(empty()).toBe('No badges earned yet.')
+  })
+})

@@ -7,7 +7,7 @@
  */
 import { createMemo } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
-import { ARTICLES } from '../../../../../shared/articles'
+import { ARTICLE_TITLES } from '../../../../../shared/articles.messages'
 import { BENCHMARKS } from '../../../../../shared/guidance/benchmarks'
 import { paceToNext, pathCircles } from '../../../../../shared/guidance/path'
 import { language } from '../../../../../shared/i18n/languages'
@@ -256,12 +256,11 @@ const SCENES: readonly Scene[] = [
 ]
 
 /**
- * Names a person gave, the titles of the articles, which shared/articles.ts still says in English, and
- * what benchmarks.json says of its figures: how a band was drawn, and what a source is called.
+ * Names a person gave, and what benchmarks.json says of its figures: how a band was drawn, and what a
+ * source is called.
  */
 const THEIRS = [
   ...['Beach house', 'Allowance', 'Rent', 'Home', 'EUR'],
-  ...Object.values(ARTICLES).map(({ title }) => title),
   ...BENCHMARKS.derivations.map(({ text }) => text),
   ...BENCHMARKS.sources.flatMap(({ title, publisher }) => [title, publisher]),
 ]
@@ -327,7 +326,7 @@ describe('Your next step, word for word', () => {
       [
         ...['Your next step', 'About this step', 'Import the rest of your year'],
         'A month counts once it holds 3 entries.',
-        ...[ARTICLES['bank-year'].title, '(lesson, opens in a new tab)', 'Open Import'],
+        ...[ARTICLE_TITLES.title('bank-year'), '(lesson, opens in a new tab)', 'Open Import'],
       ],
     ],
     [
@@ -419,7 +418,7 @@ describe('the sheet of a circle, word for word', () => {
       [
         ...['Checks', 'It needs this one.'],
         ...['A month of essentials', 'Met', 'Needed to reach Breathing room'],
-        ...[ARTICLES['first-cushion'].title, '(lesson, opens in a new tab)'],
+        ...[ARTICLE_TITLES.title('first-cushion'), '(lesson, opens in a new tab)'],
       ],
     ],
     [
