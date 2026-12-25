@@ -118,8 +118,10 @@ In the way:
    card it leaves, the imports and deleted rows so far, the saved sheets, and the editor of the bank
    rules with why a set of them is refused (`shared/bankImport/rulesSpec.ts`).
    And the seven circles with their checks, their numbers and Your next step, on Progress and in
-   Dashboard's Your next step. Dashboard's own card of the circles moves with Dashboard; the cards that
-   compare, the badges, the years and the articles' titles still have to move.
+   Dashboard's Your next step, and the cards that compare, with Dashboard's savings rate; Dashboard's own
+   card of the circles moves with Dashboard. What `benchmarks.json` says of its figures stays in English:
+   the rule behind each band, and what a source and its publisher are called. The badges, the years and the
+   articles' titles still have to move.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.
@@ -143,7 +145,6 @@ In the way:
      filter by its label ("Tag:").
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
-   - `shared/guidance/cards.ts` finds a reference by its unit ("percent of disposable income").
    - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
      (`shared/householdAccess.ts`), and `SubscriptionScan.tsx` and `loanPaymentBinding.ts` two more
      (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too

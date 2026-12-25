@@ -1143,6 +1143,9 @@ describe('How you compare', () => {
     )
     const first = q(compare, '[data-test-id="benchmark-card"]')
     expect(first.getAttribute('data-card')).toBe('cushion')
+    expect(first.getAttribute('aria-label')).toBe(
+      `${first.querySelector('p')?.textContent}: Your cash covers 2 months of essentials`
+    )
     expect(q(first, '[data-test-id="benchmark-title"]').textContent).toBe(
       'Your cash covers 2 months of essentials'
     )
@@ -1650,9 +1653,15 @@ describe('a circle on a View only profile', () => {
     expect(
       c2.querySelectorAll('input, button[type="submit"], [data-test-id$="-save"]')
     ).toHaveLength(0)
-    expect(
-      c2.querySelectorAll('[data-test-id="circle-question-read-only"]').length
-    ).toBeGreaterThan(0)
+    // The circle's own questions first, and then the ones its cards ask.
+    const notes = [...c2.querySelectorAll('[data-test-id="circle-question-read-only"]')]
+    expect(notes.map((note) => note.textContent)).toMatchInlineSnapshot(`
+      [
+        "The owner shares this profile as View only, so its answers are theirs to change.",
+        "Only the profile owner can answer this question.",
+        "Only the profile owner can answer this question.",
+      ]
+    `)
 
     // Circle 4 (current): Your next step + CheckQuestion (yearly-bills, free-money) + EssentialsQuestion.
     go('#progress/4')

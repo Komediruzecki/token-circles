@@ -12,14 +12,15 @@ export interface OrbitGaugeProps {
   value: number
   /** Optional goal marker, 0–100 */
   goal?: number
-  label?: string
+  /** Under the value, in capitals. */
+  label: string
   size?: number
   /** A range on the same 0–100 scale, drawn under the progress arc. */
   band?: { from: number; to: number }
-  /** The core's text in place of the value to one decimal, e.g. a floored "13.8". */
-  valueText?: string
-  /** The whole gauge in words, in place of "{label}: {value}%". */
-  ariaLabel?: string
+  /** The value as the core writes it: "13.8%". */
+  valueText: string
+  /** The whole gauge in words. */
+  ariaLabel: string
 }
 
 export default function OrbitGauge(props: OrbitGaugeProps) {
@@ -44,7 +45,7 @@ export default function OrbitGauge(props: OrbitGaugeProps) {
       width={props.size ?? 132}
       height={props.size ?? 132}
       role="img"
-      aria-label={props.ariaLabel ?? `${props.label ?? 'Gauge'}: ${props.value.toFixed(1)}%`}
+      aria-label={props.ariaLabel}
     >
       <defs>
         <linearGradient id="og-arc" x1="0" y1="0" x2="1" y2="1">
@@ -120,20 +121,18 @@ export default function OrbitGauge(props: OrbitGaugeProps) {
         font-family="var(--font-display)"
         fill="var(--text)"
       >
-        {props.valueText ?? props.value.toFixed(1)}%
+        {props.valueText}
       </text>
-      <Show when={props.label}>
-        <text
-          x="60"
-          y="77"
-          text-anchor="middle"
-          font-size={captionSize()}
-          letter-spacing="1.2"
-          fill="var(--text-secondary)"
-        >
-          {props.label!.toUpperCase()}
-        </text>
-      </Show>
+      <text
+        x="60"
+        y="77"
+        text-anchor="middle"
+        font-size={captionSize()}
+        letter-spacing="1.2"
+        fill="var(--text-secondary)"
+      >
+        {props.label.toUpperCase()}
+      </text>
     </svg>
   )
 }

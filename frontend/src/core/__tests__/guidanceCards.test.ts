@@ -72,6 +72,7 @@ describe("the savings rate's band, for the Dashboard gauge", () => {
       from: 9.3,
       to: 19.3,
       legend: 'Typical in the EU: 9.3% to 19.3%',
+      said: 'typical range 9.3% to 19.3%',
       comparison: savingsCard(facts(), words, at('EU27'))!.body[0],
     })
     expect(savingsBand(facts(), words, at('HR'))!.legend).toBe('Typical in Croatia: 4% to 14%')
@@ -195,9 +196,9 @@ describe('the savings rate', () => {
   })
 
   it('never shows a rate past an edge it has not reached', () => {
-    expect(percentText(13.86)).toBe('13.8')
-    expect(percentText(13.9)).toBe('13.9')
-    expect(percentText(-2.35)).toBe('-2.4')
+    expect(percentText(13.86)).toBe('13.8%')
+    expect(percentText(13.9)).toBe('13.9%')
+    expect(percentText(-2.35)).toBe('-2.4%')
     const edge = savingsCard(rated(13.86), words, at('DE'))!
     expect(edge.title).toBe('You kept 13.8% of your income')
     expect(edge.tags[0].text).toBe('Below typical')
@@ -232,6 +233,11 @@ describe('the cash cushion', () => {
       "About half of EU households couldn't keep their usual living standard for three months on savings alone (Eurostat, 2020)."
     )
     expect(shown.step).toEqual({ label: 'Start a one-month cushion', hash: '#goals' })
+  })
+
+  it('counts a cushion a little over a month as one month, not as "1 months"', () => {
+    const shown = cushionCard(facts({ liquid: 2080, cushionMonths: 1.04 }), words, at('EU27'))!
+    expect(shown.title).toBe('Your cash covers 1 month of essentials')
   })
 
   it('names the next milestone in the typical band', () => {
@@ -686,6 +692,7 @@ describe('groceries, eating out and transport', () => {
         id: 'spending-unsorted',
         metric: 'spending.foodAtHome',
         eyebrow: 'Groceries, eating out and transport',
+        named: 'Groceries, eating out and transport: 89% of your spending has a category',
         tags: [],
         title: '89% of your spending has a category',
         body: ["They're compared with households in Germany once 90% has one."],

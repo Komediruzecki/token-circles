@@ -8,6 +8,7 @@
 import { createMemo } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { ARTICLES } from '../../../../../shared/articles'
+import { BENCHMARKS } from '../../../../../shared/guidance/benchmarks'
 import { paceToNext, pathCircles } from '../../../../../shared/guidance/path'
 import { language } from '../../../../../shared/i18n/languages'
 import {
@@ -46,10 +47,10 @@ vi.mock('../../../core/guidance', () => ({ takeAnswers: vi.fn(), readInputsAgain
 
 const HOME = { id: 1, name: 'Home', is_owner: true }
 /** The view as the store makes it: worked out again when the language changes. */
-const viewer = (f: GuidanceFacts, answers: Answers = {}) =>
+const viewer = (f: GuidanceFacts, answers: Answers = {}, gate = false) =>
   createMemo(() => {
     void language()
-    return viewOf(f, false, answers)
+    return viewOf(f, gate, answers)
   })
 
 type More = { before?: () => void; then?: () => Promise<unknown> }
@@ -91,17 +92,18 @@ const step = (name: string, over: Partial<GuidanceFacts>, extra: object = {}): r
   }),
 ]
 
+type Shown = { readOnly?: boolean; gate?: boolean; answers?: Answers } & More
 const sheet = (
   name: string,
   circle: CircleNumber,
   over: Partial<GuidanceFacts>,
-  { readOnly = false, answers = {}, then }: { readOnly?: boolean; answers?: Answers } & More = {}
+  { readOnly = false, gate = false, answers = {}, then }: Shown = {}
 ): Scene =>
   scene(
     name,
     () => {
       const f = facts(over)
-      const view = viewer(f, answers)
+      const view = viewer(f, answers, gate)
       const data = {
         view,
         circles: () => pathCircles(view().placement, f, view().rows, view().words),
@@ -130,6 +132,18 @@ const windowCategories = [
   { ...ALLOWANCE, essential: false, via: null },
   { ...RENT, essential: true, via: 'no-kind' as const },
 ]
+/** Behind the benchmarks gate, with a card that asks how a household lives and one that asks for whom. */
+const COMPARED = {
+  subscriptions: { count: 3, perMonth: 40 },
+  spendingByKind: { groceries: 300, eating_out: 100, transport: 300, housing: 900 },
+}
+/** The cards load by themselves: wait for them. */
+const compared = async () => {
+  await vi.waitFor(() => {
+    byId('benchmark-card')
+  })
+  await settle()
+}
 /** Two years of spending is where the money goes next, 60,000 of it, and 500 a month is kept. */
 const CHOOSING = {
   cushionMonths: 7,
@@ -235,12 +249,21 @@ const SCENES: readonly Scene[] = [
     }
   ),
   sheet('the numbers of one that is shared', 2, { windowCategories }, { readOnly: true }),
+  sheet('the figures a circle is compared with', 2, COMPARED, { gate: true, then: compared }),
+  sheet('the figures one that is shared is compared with', 2, COMPARED, {
+    ...{ readOnly: true, gate: true, then: compared },
+  }),
 ]
 
-/** Names a person gave, and the titles of the articles, which shared/articles.ts still says in English. */
+/**
+ * Names a person gave, the titles of the articles, which shared/articles.ts still says in English, and
+ * what benchmarks.json says of its figures: how a band was drawn, and what a source is called.
+ */
 const THEIRS = [
   ...['Beach house', 'Allowance', 'Rent', 'Home', 'EUR'],
   ...Object.values(ARTICLES).map(({ title }) => title),
+  ...BENCHMARKS.derivations.map(({ text }) => text),
+  ...BENCHMARKS.sources.flatMap(({ title, publisher }) => [title, publisher]),
 ]
 
 setTheStage({ now: new Date('2026-10-15T09:00:00') })

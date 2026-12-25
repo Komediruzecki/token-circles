@@ -4,14 +4,22 @@
  * the D6 line on loan principal. Own numbers only: nothing here quotes a regional figure, so the
  * gauge can say it with the gate closed.
  */
-import { formatFixed } from '../i18n/format';
+import { SAVINGS } from './savings.messages';
+import { formatPercent } from '../i18n/format';
 import type { GuidanceFacts } from './facts';
 import type { LedgerWords } from './ledger';
 
-/** A percentage, floored to one decimal so it never reads as past an edge it has not reached. */
+/** To one decimal, down, so it never reads as past an edge it has not reached: 13.86 is 13.8. */
+export const floored = (value: number): number => Math.floor(value * 10 + 1e-9) / 10;
+
+/** The same as written: "13.8%", and "4%" for 4.0. */
 export function percentText(value: number): string {
-  const floored = Math.floor(value * 10 + 1e-9) / 10;
-  return formatFixed(floored, Number.isInteger(floored) ? 0 : 1);
+  const shown = floored(value);
+  return formatPercent(shown, {
+    minimumFractionDigits: Number.isInteger(shown) ? 0 : 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
 }
 
 /**
@@ -31,8 +39,8 @@ export function savingsTitle(facts: GuidanceFacts, words: LedgerWords): string |
   const shown = shownRate(facts);
   if (shown === null || facts.income === null || facts.spending === null) return null;
   return facts.savings.cash !== null && facts.savings.cash < 0
-    ? `${words.money(Math.round(facts.spending - facts.income))} a month more out than in`
-    : `You kept ${percentText(shown)}% of your income`;
+    ? SAVINGS.ranShort({ amount: words.money(Math.round(facts.spending - facts.income)) })
+    : SAVINGS.kept({ share: percentText(shown) });
 }
 
 /**
@@ -45,8 +53,15 @@ export function principalLine(facts: GuidanceFacts, words: LedgerWords): string 
   if (cash === null || withPrincipal === null || principal <= 0 || withPrincipal - cash <= 1) {
     return null;
   }
-  const money = words.money(Math.round(principal));
+  const amount = words.money(Math.round(principal));
   return cash < 0
-    ? `Of your loan payments, ${money} a month paid the debt down. Counting that, you saved ${percentText(withPrincipal)}%.`
-    : `Of your loan payments, ${money} a month on average paid the debt down; that counts as saving here. Cash alone: ${percentText(cash)}%.`;
+    ? SAVINGS.principalShort({ amount, share: percentText(withPrincipal) })
+    : SAVINGS.principal({ amount, share: percentText(cash) });
 }
+
+/**
+ * Under a figure averaged short of a year on file: "Based on 5 finished months. It firms up at 12
+ * months tracked." The averages count finished months, this month left out, and a year on file
+ * counts this month too, so each count says which it is (review M10).
+ */
+export const basedOnFinishedMonths = (n: number): string => SAVINGS.basedOn(n);

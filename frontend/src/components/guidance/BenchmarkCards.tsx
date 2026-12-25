@@ -48,7 +48,7 @@ function Card(props: { card: BenchmarkCard; question?: CardQuestionSlot }): JSX.
       class={styles.card}
       data-test-id="benchmark-card"
       data-card={props.card.id}
-      aria-label={`${props.card.eyebrow}: ${props.card.title}`}
+      aria-label={props.card.named}
     >
       <div class={styles.head}>
         <p class={styles.eyebrow}>{props.card.eyebrow}</p>
@@ -98,7 +98,7 @@ function Card(props: { card: BenchmarkCard; question?: CardQuestionSlot }): JSX.
       <Show when={props.card.where}>
         {(where) => (
           <details class={styles.where} data-test-id="benchmark-where">
-            <summary>Where this comes from</summary>
+            <summary>{where().title}</summary>
             <p>{where().rule}</p>
             <ul class={styles.sources}>
               <For each={where().sources}>

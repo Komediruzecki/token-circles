@@ -58,15 +58,6 @@ export function monthsTrackedOfAYear(n: number): string {
   return `${Math.min(n, YEAR_ON_FILE_MONTHS)} of ${YEAR_ON_FILE_MONTHS} months tracked`;
 }
 
-/**
- * Under a figure averaged short of a year on file: "Based on 5 finished months. It firms up at 12
- * months tracked." The averages count finished months, this month left out, and a year on file
- * counts this month too, so each count says which it is (review M10).
- */
-export function basedOnFinishedMonths(n: number): string {
-  return `Based on ${n} finished ${n === 1 ? 'month' : 'months'}. It firms up at ${YEAR_ON_FILE_MONTHS} months tracked.`;
-}
-
 /** Tracked months in a row that make a print, as the app's shelf counts them (core/prints/windows.ts). */
 export const PRINT_RUN_MONTHS = 12;
 

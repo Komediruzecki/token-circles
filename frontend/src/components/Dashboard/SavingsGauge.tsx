@@ -14,35 +14,36 @@
  * `import()` only while the gate is open, so a closed gate never fetches it.
  */
 import { createEffect, createMemo, createSignal, Show } from 'solid-js'
+import { rateText } from '../../../../shared/guidance/ledger'
 import {
+  basedOnFinishedMonths,
+  floored,
   percentText,
   principalLine,
   savingsTitle,
   shownRate,
 } from '../../../../shared/guidance/savingsWords'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { round } from '../../../../shared/retirementSettings'
-import { basedOnFinishedMonths } from '../../../../shared/trackedMonths'
 import { circlesProfileLine } from '../../core/circlesProfile'
 import { DEFAULT_SAVINGS_GOAL } from '../../core/savingsGoal'
 import { setSettingsTab } from '../../core/settingsStore'
+import { WORDS } from '../../core/words.messages'
 import { createAnswerSave } from '../guidance/questionParts'
 import { regionReasonText } from '../guidance/regionWords'
 import WorkingOut from '../guidance/WorkingOut'
 import NumberField from '../NumberField'
 import OrbitGauge from './OrbitGauge'
+import { GAUGE } from './savingsGauge.messages'
 import styles from './SavingsGauge.module.css'
 import type { JSX } from 'solid-js'
 import type * as Cards from '../../../../shared/guidance/cards'
 import type { GuidanceView } from '../../core/guidance'
 
-export const GOAL_RANGE_PROBLEM = 'Enter a goal from 0 to 100%.'
-export const GOAL_SAVE_FAILED = "Couldn't save your goal. Try again."
-
-/** Points to a goal, rounded up so a gap never reads as smaller than it is: "6.3". */
-const pointsToGo = (gap: number): string => {
-  const up = Math.ceil(gap * 10 - 1e-6) / 10
-  return Number.isInteger(up) ? String(up) : up.toFixed(1)
-}
+/** Points to a goal, rounded up so a gap never reads as smaller than it is: 6.3. */
+const pointsToGo = (gap: number): number => Math.ceil(gap * 10 - 1e-6) / 10
+/** Points written as the ring writes its share: no comma in 1520.5, which spending far past the income is. */
+const written = (points: number): string => formatNumber(points, { useGrouping: false })
 
 export default function SavingsGauge(props: {
   view: GuidanceView | null
@@ -76,7 +77,7 @@ export default function SavingsGauge(props: {
   const save = createAnswerSave(() => props.view?.profileId ?? 0)
   const [editing, setEditing] = createSignal(false)
   const [draft, setDraft] = createSignal<number | null>(null)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  const [outOfRange, setOutOfRange] = createSignal(false)
 
   const own = () => props.view?.inputs.answers.savingsGoal
   /** The goal on the ring: the person's, else 20% unless the band is the target. */
@@ -88,7 +89,7 @@ export default function SavingsGauge(props: {
 
   const startEditing = () => {
     setDraft(own() ?? null)
-    setProblem(null)
+    setOutOfRange(false)
     setEditing(true)
   }
 
@@ -96,11 +97,33 @@ export default function SavingsGauge(props: {
     e.preventDefault()
     const value = draft()
     if (value === null || !Number.isFinite(value) || value < 0 || value > 100) {
-      setProblem(GOAL_RANGE_PROBLEM)
+      setOutOfRange(true)
       return
     }
-    setProblem(null)
+    setOutOfRange(false)
     if (await save.save({ savingsGoal: round(value, 1) })) setEditing(false)
+  }
+
+  /** The goal in words, and how far the rate is from it. */
+  const goalText = (view: GuidanceView, rate: number): string => {
+    const g = goal()
+    // The band is the target, and the legend above already says it.
+    if (g === null) return GAUGE.noGoal
+    const lead =
+      own() === undefined
+        ? GAUGE.goalIs({ goal: rateText(g) })
+        : GAUGE.yourGoalIs({ goal: rateText(g) })
+    if (rate >= g) {
+      const spare = floored(rate - g)
+      return spare === 0
+        ? `${lead} ${GAUGE.reached}`
+        : `${lead} ${GAUGE.reachedBy(spare, { n: written(spare) })}`
+    }
+    const income = view.facts.income ?? 0
+    // Up to whole units, past float noise: 3.3 points of 3,000 is 99, not 100.
+    const amount = view.words.money(Math.ceil(((g - rate) / 100) * income - 1e-6))
+    const points = pointsToGo(g - rate)
+    return `${lead} ${GAUGE.toGo(points, { n: written(points), amount })}`
   }
 
   return (
@@ -108,7 +131,7 @@ export default function SavingsGauge(props: {
       <div class={styles.head}>
         <div>
           <h3 id="savings-gauge-title" class={styles.title}>
-            Savings rate
+            {GAUGE.title}
           </h3>
           <Show when={props.profile}>
             {(name) => (
@@ -119,7 +142,7 @@ export default function SavingsGauge(props: {
           </Show>
         </div>
         <a class={styles.details} href="#progress/5" data-test-id="savings-gauge-details">
-          Details
+          {GAUGE.details}
         </a>
       </div>
       <Show when={props.view} fallback={<WorkingOut line={styles.line} button={styles.again} />}>
@@ -133,9 +156,7 @@ export default function SavingsGauge(props: {
               fallback={
                 <p class={styles.line} data-test-id="savings-gauge-waiting">
                   {/* Finished months, this month left out (review M10). */}
-                  {facts().averaged
-                    ? `No income in your last ${months()} finished months, so there's no rate to show.`
-                    : 'Your savings rate shows once 3 finished months are tracked.'}
+                  {facts().averaged ? GAUGE.noIncome(months()) : GAUGE.waiting}
                 </p>
               }
             >
@@ -145,13 +166,13 @@ export default function SavingsGauge(props: {
                   valueText={percentText(shown()!)}
                   goal={goal() ?? undefined}
                   band={band() ? { from: band()!.from, to: band()!.to } : undefined}
-                  label={`${months()} months`}
+                  label={GAUGE.months(months())}
                   ariaLabel={[
-                    `Savings rate ${percentText(shown()!)}% over the last ${months()} finished months`,
-                    band() ? `typical range ${band()!.from}% to ${band()!.to}%` : null,
-                    goal() === null ? null : `goal ${goal()}%`,
+                    GAUGE.ring(months(), { share: percentText(shown()!) }),
+                    band()?.said,
+                    goal() === null ? undefined : GAUGE.ringGoal({ goal: rateText(goal()!) }),
                   ]
-                    .filter((part) => part !== null)
+                    .filter((part) => part !== undefined)
                     .join('; ')}
                   size={168}
                 />
@@ -176,7 +197,7 @@ export default function SavingsGauge(props: {
                   <ul class={styles.legend} aria-hidden="true">
                     <li>
                       <i class={styles.swatchYou} />
-                      You, {percentText(shown()!)}%
+                      {GAUGE.you({ share: percentText(shown()!) })}
                     </li>
                     <Show when={band()}>
                       {(b) => (
@@ -190,34 +211,15 @@ export default function SavingsGauge(props: {
                     <Show when={goal() !== null}>
                       <li>
                         <i class={styles.swatchGoal} />
-                        {own() === undefined ? 'Goal' : 'Your goal'}, {goal()}%
+                        {own() === undefined
+                          ? GAUGE.goal({ goal: rateText(goal()!) })
+                          : GAUGE.yourGoal({ goal: rateText(goal()!) })}
                       </li>
                     </Show>
                   </ul>
 
                   <p class={styles.goal} data-test-id="savings-gauge-goal">
-                    {(() => {
-                      const g = goal()
-                      // The band is the target, and the legend above already says it.
-                      if (g === null) return 'No goal of your own yet.'
-                      const rate = shown()!
-                      const lead =
-                        own() === undefined
-                          ? `Goal: ${g}% until you set your own.`
-                          : `Your goal: ${g}%.`
-                      if (rate >= g) {
-                        const spare = percentText(rate - g)
-                        return spare === '0'
-                          ? `${lead} Reached.`
-                          : `${lead} Reached, with ${spare} points to spare.`
-                      }
-                      const income = facts().income ?? 0
-                      // Up to whole units, past float noise: 3.3 points of 3,000 is 99, not 100.
-                      const perMonth = view().words.money(
-                        Math.ceil(((g - rate) / 100) * income - 1e-6)
-                      )
-                      return `${lead} ${pointsToGo(g - rate)} points to go, about ${perMonth} a month.`
-                    })()}
+                    {goalText(view(), shown()!)}
                   </p>
 
                   <Show
@@ -230,7 +232,7 @@ export default function SavingsGauge(props: {
                           data-test-id="savings-gauge-set-goal"
                           onClick={startEditing}
                         >
-                          {own() === undefined ? 'Set a goal' : 'Change goal'}
+                          {own() === undefined ? GAUGE.setGoal : GAUGE.changeGoal}
                         </button>
                         <Show when={view().gate}>
                           <p class={styles.region} data-test-id="savings-gauge-region">
@@ -242,7 +244,7 @@ export default function SavingsGauge(props: {
                                 setSettingsTab('general')
                               }}
                             >
-                              Change
+                              {GAUGE.changeRegion}
                             </a>
                           </p>
                         </Show>
@@ -259,8 +261,8 @@ export default function SavingsGauge(props: {
                           min="0"
                           max="100"
                           class={styles.input}
-                          ariaLabel="Savings goal, in percent of income"
-                          ariaInvalid={problem() ? 'true' : undefined}
+                          ariaLabel={GAUGE.field}
+                          ariaInvalid={outOfRange() ? 'true' : undefined}
                           testId="savings-gauge-goal-input"
                           disabled={save.saving()}
                         />
@@ -272,26 +274,24 @@ export default function SavingsGauge(props: {
                         data-test-id="savings-gauge-save"
                         disabled={save.saving()}
                       >
-                        Save
+                        {WORDS.save}
                       </button>
                       <button
                         type="button"
                         class={styles.quiet}
                         onClick={() => {
                           setEditing(false)
-                          setProblem(null)
+                          setOutOfRange(false)
                         }}
                       >
-                        Cancel
+                        {WORDS.cancel}
                       </button>
                     </form>
                   </Show>
-                  <Show when={problem() ?? (save.problem() ? GOAL_SAVE_FAILED : null)}>
-                    {(said) => (
-                      <p class={styles.problem} role="alert" data-test-id="savings-gauge-problem">
-                        {said()}
-                      </p>
-                    )}
+                  <Show when={outOfRange() || save.problem()}>
+                    <p class={styles.problem} role="alert" data-test-id="savings-gauge-problem">
+                      {outOfRange() ? GAUGE.outOfRange : GAUGE.notSaved}
+                    </p>
                   </Show>
                 </div>
               </div>

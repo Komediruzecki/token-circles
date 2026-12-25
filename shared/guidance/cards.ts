@@ -9,7 +9,9 @@
  * with `import()` when the first card shows, so it and benchmarks.json are a chunk of their own,
  * never in the entry chunk and never fetched while the gate is closed.
  *
- * Pure, with the money formatter passed in, as the ledger's is.
+ * Pure, with the money formatter passed in, as the ledger's is. The words are in cards.messages.ts.
+ * What benchmarks.json says itself stays in English: the rule behind each band, and the title and the
+ * publisher of a source.
  */
 import {
   BAND_RULE,
@@ -21,13 +23,19 @@ import {
   referencesFor,
   sourceFor,
 } from './benchmarks';
+import { CARDS } from './cards.messages';
 import { FIRST_CUSHION_MONTHS, FULL_CUSHION_MONTHS, SORTED_SHARE } from './circles';
-import { gapOf, monthsText, shareOf } from './ledger';
-import { percentText, principalLine, savingsTitle, shownRate } from './savingsWords';
+import { debtName, flooredMonths, gapOf, monthsText, rateText, shareOf } from './ledger';
+import {
+  basedOnFinishedMonths,
+  percentText,
+  principalLine,
+  savingsTitle,
+  shownRate,
+} from './savingsWords';
 import { formatDate } from '../dateFormat';
-import { formatList } from '../i18n/format';
+import { formatList, formatNumber, formatPercent } from '../i18n/format';
 import { DAYS_IN_A_MONTH, monthName } from '../orientation';
-import { basedOnFinishedMonths } from '../trackedMonths';
 import type { Band, BandEntry, MetricId, Reference, RegionId, Strength } from './benchmarks';
 import type { CircleNumber } from './circles';
 import type { Debt, GuidanceFacts } from './facts';
@@ -65,6 +73,8 @@ export interface BenchmarkCard {
   metric: MetricId;
   /** The metric's name, over the title. */
   eyebrow: string;
+  /** The whole card as a screen reader names it. */
+  named: string;
   tags: CardTag[];
   title: string;
   /** One or two paragraphs. */
@@ -77,7 +87,7 @@ export interface BenchmarkCard {
    * "Where this comes from": the band rule, the sources and how strong they are. Null on a card
    * that compares nothing yet.
    */
-  where: { rule: string; sources: CardSource[]; strength: string } | null;
+  where: { title: string; rule: string; sources: CardSource[]; strength: string } | null;
   /** "Based on 5 finished months. It firms up at 12 months tracked.", short of a year on file. */
   provisional: string | null;
   /**
@@ -106,44 +116,15 @@ export interface CardContext {
   current?: boolean;
 }
 
-/** What a band is called on its tag. Descriptive, never a verdict. */
-const BAND_TAGS: Readonly<Record<Band, string>> = {
-  low: 'Below typical',
-  typical: 'Typical',
-  high: 'Above typical',
-};
-
-/** How strong a figure is, in words. */
-export const STRENGTH_WORDS: Readonly<Record<Strength, string>> = {
-  strong: 'Strong evidence: official figures, recent.',
-  moderate: 'Moderate evidence: official figures, older or less direct.',
-  weak: 'Thin evidence: a convention or a survey, not an official line.',
-};
-
-/** The region as the copy names it: "Germany", "the EU". */
-export function regionName(region: RegionId): string {
-  return BENCHMARKS.regions.find((one) => one.id === region)?.inCopy ?? region;
-}
-
-/** The region as an adjective, for a tag: "No German figure". */
-const REGION_ADJECTIVE: Readonly<Record<RegionId, string>> = {
-  DE: 'German',
-  HR: 'Croatian',
-  EU27: 'EU',
-  UK: 'UK',
-  US: 'US',
-};
-
-/** A sentence that starts with the region: "The UK has", "Germany has". */
-const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
 export { percentText };
 
-/** An edge or a rate as the sources print it: "13.9", "4", "8.99". */
-const figureText = (value: number): string => String(Math.round(value * 100) / 100);
+/** The tag of the band a value is in. Descriptive, never a verdict. */
+const bandTag = (band: BandEntry | null): CardTag[] =>
+  band ? [{ kind: 'band', text: CARDS.band(band.band) }] : [];
 
-/** A national average, to one decimal as its label prints it: "18.9", "9.0". */
-const averageText = (value: number): string => value.toFixed(1);
+/** A national average, to one decimal as its label prints it: "18.9%", "9.0%". */
+const averageText = (value: number): string =>
+  formatPercent(value, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
 
 /** "August 2026" for "2026-08-31". */
 const monthYear = (date: string): string => formatDate(date.slice(0, 7), 'monthLong');
@@ -187,9 +168,10 @@ function whereFrom(
   ];
   const strength: Strength = derivation?.strength ?? bands[0]?.strength ?? 'moderate';
   return {
+    title: CARDS.where,
     rule: derivation?.text ?? BAND_RULE.text,
     sources: sourcesOf(ids),
-    strength: STRENGTH_WORDS[strength],
+    strength: CARDS.strength(strength),
   };
 }
 
@@ -226,16 +208,32 @@ function provisionalOf(facts: GuidanceFacts): string | null {
   return facts.firm ? null : basedOnFinishedMonths(facts.months.length);
 }
 
-/** The typical band's edges, for the bar's words: "Typical in Germany: 13.9% to 23.9%". */
-function typicalText(bands: readonly BandEntry[], unit: (n: number) => string): string | null {
+/** The typical band's edges, for the bar's words: "13.9% to 23.9%". */
+function typicalText(bands: readonly BandEntry[]): string | null {
   const typical = bands.find((band) => band.band === 'typical');
   if (!typical) return null;
-  if (typical.min !== null && typical.max !== null) {
-    return `${unit(typical.min)} to ${unit(typical.max)}`;
+  const { min, max } = typical;
+  if (min !== null && max !== null) {
+    return CARDS.range({ from: rateText(min), to: rateText(max) });
   }
-  if (typical.min !== null) return `${unit(typical.min)} or more`;
-  return typical.max === null ? null : `under ${unit(typical.max)}`;
+  if (min !== null) return CARDS.rangeFrom({ from: rateText(min) });
+  return max === null ? null : CARDS.rangeUnder({ to: rateText(max) });
 }
+
+/** The bar in words: "Typical in Germany: 13.9% to 23.9%. Yours: 15%." */
+function barWords(bands: readonly BandEntry[], region: RegionId, value: number): string {
+  const range = typicalText(bands);
+  const yours = CARDS.yours({ value: percentText(value) });
+  return range === null
+    ? yours
+    : `${CARDS.typical({ inRegion: CARDS.inRegion(region), range })} ${yours}`;
+}
+
+/** A card, with what a screen reader calls it. */
+const cardOf = (card: Omit<BenchmarkCard, 'named'>): BenchmarkCard => ({
+  ...card,
+  named: CARDS.named({ card: card.eyebrow, title: card.title }),
+});
 
 // ---------------------------------------------------------------------------------------------
 // Savings rate (circle 5; the Dashboard gauge carries its band too)
@@ -270,15 +268,13 @@ export function savingsCard(
     return null;
   }
   const region = at.region;
-  const name = regionName(region);
+  const inRegion = CARDS.inRegion(region);
   const money = (n: number) => words.money(Math.round(n));
   const ref = savingRateRef(region);
   const bands = bandsFor('savings.rate', region);
   const quoted: Reference[] = ref ? [ref] : [];
   const body: string[] = [];
-  let title: string;
   let step: BenchmarkCard['step'];
-  let tags: CardTag[];
   // The rate shown is the one with loan principal added back (D6, LOAN_PRINCIPAL_IS_SAVING); when
   // cash alone runs below zero, the cash fact leads, as cash is what drains the cushion.
   const value = shownRate(facts) ?? rate;
@@ -286,85 +282,67 @@ export function savingsCard(
   // The title and the principal line are the Dashboard gauge's too (savingsWords.ts).
   const principalSaid = principalLine(facts, words);
   if (cash < 0) {
-    const n = facts.months.length;
-    title = savingsTitle(facts, words) ?? '';
-    const first = [`Over the last ${n} finished months, spending ran ahead of income.`];
+    const first = [CARDS.ranAhead(facts.months.length)];
     if (EUROPEAN.has(region)) {
       const dissaving = referencesFor('savings.rate', 'EU27').find(
         (one) => one.sourceId === 'eurostat-icw'
       );
       if (dissaving) quoted.push(dissaving);
-      first.push(
-        'About 1 in 4 households in the EU spends more than its income over a year (Eurostat, around 2020).'
-      );
+      first.push(CARDS.oneInFour);
     }
     const heaviest = facts.heaviestMonth;
     if (heaviest) {
       const month = monthName(heaviest.month);
       first.push(
         heaviest.category
-          ? `${month} was the heaviest month, mostly ${heaviest.category}.`
-          : `${month} was the heaviest month.`
+          ? CARDS.heaviestMostly({ month, category: heaviest.category })
+          : CARDS.heaviest({ month })
       );
-      step = { label: `See what made ${month} heavier`, hash: '#analytics' };
+      step = { label: CARDS.seeHeavier({ month }), hash: '#analytics' };
     } else {
-      step = { label: 'See where it went', hash: '#analytics' };
+      step = { label: CARDS.seeWhereItWent, hash: '#analytics' };
     }
     body.push(first.join(' '));
-    if (principalSaid) body.push(principalSaid);
-    tags = band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [];
   } else {
-    title = savingsTitle(facts, words) ?? '';
-    const average = ref ? `${averageText(ref.value ?? 0)}% (${ref.year})` : null;
-    const adjective = REGION_ADJECTIVE[region];
+    const average = ref
+      ? { whose: CARDS.whose(region), average: averageText(ref.value ?? 0), year: ref.year }
+      : null;
+    const said: string[] = [];
     if (band?.band === 'high') {
-      body.push(
-        `${average ? `That's above the ${adjective} household average of ${average}. ` : ''}The retirement calculator shows where this rate leads in 10 or 20 years.`
-      );
-      step = { label: 'See where it leads', hash: '#retirement' };
+      if (average) said.push(CARDS.savingsAbove(average));
+      said.push(CARDS.leads);
+      step = { label: CARDS.seeWhereItLeads, hash: '#retirement' };
     } else if (band?.band === 'typical') {
-      body.push(
-        `${average ? `Close to the ${adjective} average of ${average}. ` : ''}One more point is ${money(Math.max(1, facts.income / 100))} a month.`
-      );
-      step = { label: 'Try one point more', hash: '#compound' };
+      if (average) said.push(CARDS.savingsClose(average));
+      said.push(CARDS.onePoint({ amount: money(Math.max(1, facts.income / 100)) }));
+      step = { label: CARDS.tryOnePoint, hash: '#compound' };
     } else {
       const line = flexibleLine(facts);
-      const sentences = [
-        ref
-          ? `Households in ${name} save about ${averageText(ref.value ?? 0)}% on average (${ref.year}), much of it through pension payments taken from pay, which bank statements don't show.`
-          : null,
-        line
-          ? `Your largest flexible line was ${line.name}, ${money(line.perMonth)} a month.`
-          : null,
-      ].filter((one): one is string => one !== null);
-      body.push(sentences.join(' '));
-      step = line
-        ? { label: `Look at ${line.name}`, hash: '#analytics' }
-        : { label: 'See where it goes', hash: '#analytics' };
+      if (average) said.push(CARDS.savingsBelow({ ...average, inRegion }));
+      if (line) {
+        said.push(CARDS.flexible({ category: line.name, amount: money(line.perMonth) }));
+      }
+      step = {
+        label: line ? CARDS.lookAt({ category: line.name }) : CARDS.seeWhereItGoes,
+        hash: '#analytics',
+      };
     }
-    if (principalSaid) body.push(principalSaid);
-    tags = band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [];
+    body.push(said.join(' '));
   }
-  const typical = typicalText(bands, (n) => `${figureText(n)}%`);
-  return {
+  if (principalSaid) body.push(principalSaid);
+  return cardOf({
     id: 'savings-rate',
     metric: 'savings.rate',
-    eyebrow: 'Savings rate',
-    tags,
-    title,
+    eyebrow: CARDS.savings,
+    tags: bandTag(band),
+    title: savingsTitle(facts, words) ?? '',
     body: body.filter((one) => one !== ''),
-    bar: barOf(
-      bands,
-      value,
-      { from: -10, to: 40 },
-      (edge) => `${figureText(edge)}%`,
-      `${typical ? `Typical in ${name}: ${typical}. ` : ''}Yours: ${percentText(value)}%.`
-    ),
+    bar: barOf(bands, value, { from: -10, to: 40 }, rateText, barWords(bands, region, value)),
     note: null,
     step,
     where: whereFrom('savings.rate', region, bands, quoted),
     provisional: provisionalOf(facts),
-  };
+  });
 }
 
 /** What the Dashboard gauge adds to the savings rate while the gate is open (design.md 2.3). */
@@ -374,6 +352,8 @@ export interface SavingsBand {
   to: number;
   /** "Typical in Croatia: 4% to 14%" */
   legend: string;
+  /** The same for a screen reader, among what else the ring shows: "typical range 4% to 14%". */
+  said: string;
   /** guidance.md 5.3's sentence for the band the rate is in, as the savings card says it. */
   comparison: string | null;
 }
@@ -386,7 +366,7 @@ export function savingsBand(
 ): SavingsBand | null {
   const bands = bandsFor('savings.rate', at.region);
   const typical = bands.find((band) => band.band === 'typical');
-  const range = typicalText(bands, (n) => `${figureText(n)}%`);
+  const range = typicalText(bands);
   if (!typical || typical.min === null || typical.max === null || range === null) return null;
   // The card's first paragraph is its sentence for the band: every region has a household saving
   // rate to quote. The principal line, which the gauge says in every build, comes after it.
@@ -394,20 +374,14 @@ export function savingsBand(
   return {
     from: typical.min,
     to: typical.max,
-    legend: `Typical in ${regionName(at.region)}: ${range}`,
+    legend: CARDS.legend({ inRegion: CARDS.inRegion(at.region), range }),
+    said: CARDS.legendSaid({ range }),
     comparison,
   };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Cash cushion (circles 3 and 4)
-
-/** The context line where the region has one, as a sentence. */
-const CUSHION_CONTEXT: Partial<Record<RegionId, string>> = {
-  EU27: "About half of EU households couldn't keep their usual living standard for three months on savings alone (Eurostat, 2020).",
-  HR: "About a third of households in Croatia couldn't keep their usual living standard for three months on savings alone (Eurostat, 2020).",
-  US: '55% of US adults have three months of expenses set aside (Federal Reserve, 2025).',
-};
 
 export function cushionCard(
   facts: GuidanceFacts,
@@ -424,65 +398,68 @@ export function cushionCard(
   const bands = bandsFor('cushion.months', region);
   const band = bandFor('cushion.months', region, months);
   const shown = monthsText(months);
-  const monthsTitle = `Your cash covers ${shown} ${shown === '1' ? 'month' : 'months'} of essentials`;
-  let title = monthsTitle;
-  let body: string;
+  let title = CARDS.coversMonths(flooredMonths(months), { n: shown });
+  const said: string[] = [];
   let step: BenchmarkCard['step'];
-  // In the circle the person is in, Your next step and the check say the gap: the card doesn't.
-  const gapSaid = at.current !== true;
-  if (band?.band === 'low' || months < FIRST_CUSHION_MONTHS) {
-    const days = Math.floor(months * DAYS_IN_A_MONTH);
-    title = `Your cash covers ${days} ${days === 1 ? 'day' : 'days'} of essentials`;
-    body = `The first cushion is one month of essential spending: ${money(essentials)}.`;
-    if (gapSaid) body += ` You're ${money(gapOf(essentials, liquid))} away.`;
-    step = { label: 'Start a one-month cushion', hash: '#goals' };
-  } else if (band?.band === 'high' || months >= FULL_CUSHION_MONTHS) {
-    body =
-      "That's past the six months most guides stop at. Money beyond it could go toward your next goal; the compound interest calculator shows what time does to it.";
-    step = { label: 'Plan your next goal', hash: '#goals' };
-  } else {
-    const milestone = months < 3 ? 3 : FULL_CUSHION_MONTHS;
-    body =
-      'Most guides aim for three to six months. That range is a convention, not a tested line; if your income moves around, the top of it fits better.';
-    if (gapSaid) {
-      body += ` Next milestone: ${milestone} months, ${money(gapOf(milestone * essentials, liquid))} away.`;
-    }
-    step = { label: 'Open the emergency fund calculator', hash: '#emergency' };
-  }
   // Other holds what no import rule knew, rent and groceries among it, and counts as needed until
   // the person says otherwise (review M1): the card says so, as its months depend on it.
   const counted = facts.catchAlls.filter((one) => (one.unsure ?? 0) > 0);
   if (counted.length > 0) {
-    const perMonth = counted.reduce((sum, one) => sum + (one.unsure ?? 0), 0);
-    body = `That counts ${formatList(counted.map((one) => one.name))} (${money(perMonth)} a month) as needed until you sort ${counted.length === 1 ? 'it' : 'them'}. ${body}`;
+    said.push(
+      CARDS.countsUnsorted(counted.length, {
+        names: formatList(counted.map((one) => one.name)),
+        amount: money(counted.reduce((sum, one) => sum + (one.unsure ?? 0), 0)),
+      })
+    );
   }
-  const context = CUSHION_CONTEXT[region];
+  // In the circle the person is in, Your next step and the check say the gap: the card doesn't.
+  const gapSaid = at.current !== true;
+  if (band?.band === 'low' || months < FIRST_CUSHION_MONTHS) {
+    title = CARDS.coversDays(Math.floor(months * DAYS_IN_A_MONTH));
+    said.push(CARDS.firstCushion({ amount: money(essentials) }));
+    if (gapSaid) said.push(CARDS.away({ gap: money(gapOf(essentials, liquid)) }));
+    step = { label: CARDS.startCushion, hash: '#goals' };
+  } else if (band?.band === 'high' || months >= FULL_CUSHION_MONTHS) {
+    said.push(CARDS.pastSix);
+    step = { label: CARDS.planNextGoal, hash: '#goals' };
+  } else {
+    const milestone = months < 3 ? 3 : FULL_CUSHION_MONTHS;
+    said.push(CARDS.threeToSix);
+    if (gapSaid) {
+      const gap = money(gapOf(milestone * essentials, liquid));
+      said.push(CARDS.nextMilestone(milestone, { gap }));
+    }
+    step = { label: CARDS.openEmergency, hash: '#emergency' };
+  }
+  const body = [said.join(' ')];
   const quoted = referencesFor('cushion.months', region);
-  const tags: CardTag[] = band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [];
+  const tags = bandTag(band);
   let note: string | null = null;
-  if (!context) {
-    tags.push({ kind: 'missing', text: `No ${REGION_ADJECTIVE[region]} figure` });
-    note = `${capital(regionName(region))} has no official figure for how many households could live three months on savings.`;
+  if (region === 'DE' || region === 'UK') {
+    tags.push({ kind: 'missing', text: CARDS.noFigure(region) });
+    note = CARDS.cushionNoFigure(region);
+  } else {
+    body.push(CARDS.cushionContext(region));
   }
-  return {
+  return cardOf({
     id: 'cushion',
     metric: 'cushion.months',
-    eyebrow: 'Cash cushion',
+    eyebrow: CARDS.cushion,
     tags,
     title,
-    body: context ? [body, context] : [body],
+    body,
     bar: barOf(
       bands,
       months,
       { from: 0, to: 9 },
-      (edge) => `${figureText(edge)} ${edge === 1 ? 'month' : 'months'}`,
-      `Typical: 1 to 6 months. Yours: ${shown}.`
+      (edge) => CARDS.edgeMonths(edge, { n: formatNumber(edge) }),
+      CARDS.cushionBar({ months: shown })
     ),
     note,
     step,
     where: whereFrom('cushion.months', region, bands, quoted),
     provisional: provisionalOf(facts),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -508,27 +485,28 @@ export function shockCard(
   const bands = bandsFor('shock.cover', region);
   const cover = liquid / testAmount;
   const band = bandFor('shock.cover', region, Math.max(0, cover));
-  const name = regionName(region);
-  const share = figureText(ref.shareUnable ?? 0);
-  const cited = `${publisherOf(ref.sourceId)}, ${ref.year}`;
+  const others = {
+    share: rateText(ref.shareUnable ?? 0),
+    inRegion: CARDS.inRegion(region),
+    source: publisherOf(ref.sourceId),
+    year: ref.year,
+  };
   const amount = money(testAmount);
   const low = cover < 1;
-  const title = low
-    ? `An unexpected ${amount} bill would be more than your cash today`
-    : `You could pay an unexpected ${amount} bill from cash`;
+  const title = low ? CARDS.billOver({ amount }) : CARDS.billCovered({ amount });
   const body = low
-    ? `${share}% of people in ${name} couldn't pay one from their own money either (${cited}). ${money(gapOf(testAmount, liquid))} more in savings would cover it.`
-    : `${share}% of people in ${name} couldn't (${cited}).`;
+    ? `${CARDS.billOverToo(others)} ${CARDS.billGap({ gap: money(gapOf(testAmount, liquid)) })}`
+    : CARDS.billOthers(others);
   const step = low
-    ? { label: `Build toward ${amount}`, hash: '#goals' }
+    ? { label: CARDS.buildToward({ amount }), hash: '#goals' }
     : facts.cushionMonths !== null && facts.cushionMonths < FIRST_CUSHION_MONTHS
-      ? { label: 'Next: one month of essentials', hash: '#goals' }
+      ? { label: CARDS.nextMonth, hash: '#goals' }
       : null;
-  return {
+  return cardOf({
     id: 'shock',
     metric: 'shock.cover',
-    eyebrow: 'Unexpected bill',
-    tags: band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [],
+    eyebrow: CARDS.bill,
+    tags: bandTag(band),
     title,
     body: [body],
     bar: barOf(
@@ -536,13 +514,13 @@ export function shockCard(
       cover,
       { from: 0, to: 2 },
       () => amount,
-      `The test: ${amount}. Your money in reach: ${money(Math.max(0, liquid))}.`
+      CARDS.billBar({ amount, money: money(Math.max(0, liquid)) })
     ),
     note: null,
     step,
     where: whereFrom('shock.cover', region, bands, [ref]),
     provisional: null,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -563,26 +541,15 @@ export const MARKET_RATES: Readonly<
   US: { sourceId: 'fed-g19-2026-08', loan: 11.9, card: 21.19 },
 };
 
-const MARKET_MONTH = 'August 2026';
-
-const KIND_PLURAL: Readonly<Record<Debt['kind'], string>> = {
-  loan: 'new consumer loans',
-  card: 'credit cards',
-  overdraft: 'overdrafts',
-};
+const MARKET_MONTH = '2026-08';
 
 /**
  * How a rate stands against the market rate for its kind: within 1.5 points it is close; a card at
  * 6% is well below what cards cost, and the sentence says so rather than "close to".
  */
-function comparedWith(rate: number, market: number): string {
-  if (Math.abs(rate - market) <= 1.5) return 'Close to';
-  return rate < market ? 'Below' : 'Above';
-}
-
-function debtLabel(debt: Debt): string {
-  if (debt.name) return debt.name;
-  return debt.kind === 'loan' ? 'A loan' : debt.kind === 'card' ? 'A card' : 'An overdraft';
+function comparedWith(rate: number, market: number) {
+  if (Math.abs(rate - market) <= 1.5) return CARDS.marketClose;
+  return rate < market ? CARDS.marketBelow : CARDS.marketAbove;
 }
 
 export function debtRateCards(
@@ -591,7 +558,6 @@ export function debtRateCards(
   at: CardContext
 ): BenchmarkCard[] {
   const region = at.region;
-  const name = regionName(region);
   const bands = bandsFor('debt.rate', region);
   const market = MARKET_RATES[region];
   const quoted = referencesFor('debt.rate', region);
@@ -600,56 +566,48 @@ export function debtRateCards(
     .map((debt, index) => {
       const band = bandFor('debt.rate', region, debt.rate);
       const kindRate = debt.kind === 'loan' ? market.loan : market[debt.kind];
-      const kindRef =
+      const kind =
         kindRate === undefined
           ? null
-          : `${capital(KIND_PLURAL[debt.kind])} in ${name} average ${figureText(kindRate)}% (${MARKET_MONTH}).`;
-      const rate = figureText(debt.rate);
-      let body: string;
-      let step: { label: string; hash: string };
-      const loanPage = debt.kind === 'loan' && debt.id !== null ? `#loans/${debt.id}` : '#loans';
-      const page = debt.kind === 'loan' ? loanPage : '#accounts';
+          : {
+              inRegion: CARDS.inRegion(region),
+              rate: rateText(kindRate),
+              month: monthYear(MARKET_MONTH),
+            };
+      const named = { debt: debtName(debt), rate: rateText(debt.rate) };
+      const said: string[] = [];
+      let loanStep: string;
       if (band?.band === 'high') {
-        body = `Debt at 10% or more is where most guides put extra money first, once a one-month cushion is in place.${kindRef ? ` ${kindRef}` : ''}`;
-        step =
-          debt.kind === 'loan'
-            ? { label: 'Compare paying it off faster', hash: page }
-            : { label: 'Open Accounts', hash: page };
+        said.push(CARDS.payFirst);
+        if (kind) said.push(CARDS.marketAverage(debt.kind, kind));
+        loanStep = CARDS.comparePayoff;
       } else if (band?.band === 'typical') {
-        body = `${kindRate === undefined ? '' : `${comparedWith(debt.rate, kindRate)} what ${KIND_PLURAL[debt.kind]} cost in ${name} (${figureText(kindRate)}%, ${MARKET_MONTH}). `}Paying it faster is a choice, not an emergency; the cushion comes first.`;
-        step =
-          debt.kind === 'loan'
-            ? { label: 'See its payoff date', hash: page }
-            : { label: 'Open Accounts', hash: page };
+        if (kind && kindRate !== undefined) {
+          said.push(comparedWith(debt.rate, kindRate)(debt.kind, kind));
+        }
+        said.push(CARDS.fasterIsAChoice);
+        loanStep = CARDS.seePayoff;
       } else {
-        body =
-          debt.kind === 'loan'
-            ? "Cheap by today's rates. Paying it early saves little interest; the Loans page shows exactly how much."
-            : "Cheap by today's rates. Paying it early saves little interest.";
-        step =
-          debt.kind === 'loan'
-            ? { label: 'See the numbers', hash: page }
-            : { label: 'Open Accounts', hash: page };
+        said.push(debt.kind === 'loan' ? CARDS.cheapLoan : CARDS.cheap);
+        loanStep = CARDS.seeNumbers;
       }
-      return {
+      const loanPage = debt.id === null ? '#loans' : `#loans/${debt.id}`;
+      return cardOf({
         id: `debt-rate-${debt.kind}-${debt.id ?? index}`,
         metric: 'debt.rate' as const,
-        eyebrow: 'Interest rate',
-        tags: band ? [{ kind: 'band' as const, text: BAND_TAGS[band.band] }] : [],
-        title: `${debtLabel(debt)} costs ${rate}% a year`,
-        body: [body],
-        bar: barOf(
-          bands,
-          debt.rate,
-          { from: 0, to: 25 },
-          (edge) => `${figureText(edge)}%`,
-          `Typical: 4% to 10% a year. ${debtLabel(debt)}: ${rate}%.`
-        ),
-        note: 'These edges are a rule of thumb from personal-finance guides, not an official line.',
-        step,
+        eyebrow: CARDS.rate,
+        tags: bandTag(band),
+        title: CARDS.debtCosts(named),
+        body: [said.join(' ')],
+        bar: barOf(bands, debt.rate, { from: 0, to: 25 }, rateText, CARDS.rateBar(named)),
+        note: CARDS.rateNote,
+        step:
+          debt.kind === 'loan'
+            ? { label: loanStep, hash: loanPage }
+            : { label: CARDS.openAccounts, hash: '#accounts' },
         where: whereFrom('debt.rate', region, bands, quoted),
         provisional: null,
-      };
+      });
     });
 }
 
@@ -664,7 +622,7 @@ export function debtPaymentsCard(
   const income = facts.income;
   if (income === null || !(income > 0) || !facts.accountsKnown) return null;
   const region = at.region;
-  const name = regionName(region);
+  const inRegion = CARDS.inRegion(region);
   const money = (n: number) => words.money(Math.round(n));
   const hasHousingLoan = at.tenure === 'mortgage';
   const bands = bandsFor('debt.serviceShare', region, { hasHousingLoan });
@@ -676,58 +634,56 @@ export function debtPaymentsCard(
   const quoted = referencesFor('debt.serviceShare', region);
   // With nothing paid there is nothing to place on a line: no band, no bar, and no line to miss.
   const placed = payments > 0;
-  const tags: CardTag[] = placed && band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [];
+  const tags = placed ? bandTag(band) : [];
   if (placed && borrowed) {
-    tags.push({ kind: 'borrowed', text: `${capital(regionName(borrowed))}'s figures` });
+    tags.push({ kind: 'borrowed', text: CARDS.figuresOf(borrowed) });
   }
   let note: string | null = null;
   if (placed && bands.length === 0) {
-    tags.push({ kind: 'missing', text: `No ${REGION_ADJECTIVE[region]} line` });
-    note = `${capital(name)} has no official line for debt payments against income.`;
+    tags.push({ kind: 'missing', text: CARDS.noLine(region) });
+    note = CARDS.noLineNote({ region: CARDS.regionFirst(region) });
   }
   const shareText = percentText(share);
-  let title = `Debt payments take ${shareText}% of your take-home pay`;
+  let title = CARDS.paymentsTake({ share: shareText });
   let body: string[] = [];
-  let step: BenchmarkCard['step'] = { label: 'See payoff dates', hash: '#loans' };
+  let step: BenchmarkCard['step'] = { label: CARDS.seePayoffs, hash: '#loans' };
   if (!placed) {
     // The title and the households' figure say it all; no step fits a debt that isn't there.
-    title = 'No debt payments';
+    title = CARDS.noPayments;
     const repaying = quoted.find((ref) => ref.value !== null);
     body = repaying
       ? [
-          `${figureText(repaying.value ?? 0)}% of households in ${name} repay a loan other than a mortgage (${repaying.year}).`,
+          CARDS.othersRepay({
+            share: rateText(repaying.value ?? 0),
+            inRegion,
+            year: repaying.year,
+          }),
         ]
       : [];
     step = null;
   } else if (band?.band === 'high' && line !== null) {
-    step = { label: 'See which loan ends first', hash: '#loans' };
-    if (region === 'HR') {
-      body = [
-        `In Croatia, banks may lend past ${figureText(line)}% of income only as a limited exception (Croatian National Bank, 2025). It's a lending limit, not a verdict, and a useful line to get back under.`,
-      ];
-    } else if (region === 'US') {
-      body = [
-        "For US mortgages, Fannie Mae's standard limit is 36% of income before tax, higher in some cases. Measured on take-home pay, your share reads higher than theirs would.",
-      ];
-    } else {
-      body = [
-        `There's no official line in ${name}; Croatia's central bank uses ${figureText(line)}% as its limit for new loans.`,
-      ];
-    }
+    step = { label: CARDS.seeFirstToEnd, hash: '#loans' };
+    if (region === 'HR') body = [CARDS.overLineHR({ line: rateText(line) })];
+    else if (region === 'US') body = [CARDS.overLineUS];
+    else body = [CARDS.overLineBorrowed({ inRegion, line: rateText(line) })];
   } else if (bands.length > 0) {
     const next = facts.debts
       .filter((debt): debt is Debt & { ends: string } => debt.kind === 'loan' && !!debt.ends)
       .sort((a, b) => a.ends.localeCompare(b.ends))[0];
     if (next) {
       body = [
-        `${debtLabel(next)} is the next to end, in ${monthYear(next.ends)}; that frees ${money(next.payment ?? 0)} a month.`,
+        CARDS.nextToEnd({
+          debt: debtName(next),
+          month: monthYear(next.ends),
+          amount: money(next.payment ?? 0),
+        }),
       ];
     }
   }
-  return {
+  return cardOf({
     id: 'debt-payments',
     metric: 'debt.serviceShare',
-    eyebrow: 'Debt payments',
+    eyebrow: CARDS.payments,
     tags,
     title,
     body,
@@ -738,14 +694,14 @@ export function debtPaymentsCard(
             bands,
             share,
             { from: 0, to: 60 },
-            (edge) => `${figureText(edge)}%`,
-            `The line: ${figureText(line)}% of take-home pay. Yours: ${shareText}%.`
+            rateText,
+            CARDS.paymentsBar({ line: rateText(line), share: shareText })
           ),
     note,
     step,
     where: whereFrom('debt.serviceShare', region, bands, quoted),
     provisional: provisionalOf(facts),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -753,51 +709,42 @@ export function debtPaymentsCard(
 
 const BAND_ORDER: Readonly<Record<Band, number>> = { low: 0, typical: 1, high: 2 };
 
-/** The sentences a subscription card says per band, after "That's about {a year} a year." */
+/** The sentence a subscription card says per band, and the sources it names besides the bands'. */
 interface SubscriptionWords {
-  high: string;
-  typical: string;
-  low: string;
-  /** Sources the sentences name besides the bands'. */
+  said: Record<Band, string>;
   named: readonly string[];
 }
 
-/** The US and the UK have figures of their own (guidance.md 5.2, worked for the US). */
-const SUBSCRIPTION_WORDS: Readonly<Partial<Record<RegionId, SubscriptionWords>>> = {
-  US: {
-    high: "People in the US report about 3 subscriptions, and $35 to $111 a month on average depending on the survey (Self Financial and CNET, 2026). In the March poll, 6 in 10 paid for at least one they hadn't used in a month.",
-    typical:
-      "That's in the usual range in the US. Recent surveys put the average between $35 and $111 a month, depending on what they count.",
-    low: 'Fewer than most people in the US, who report about 3.',
-    named: ['self-subscriptions-2026', 'cnet-subscriptions-2026'],
-  },
-  UK: {
-    high: 'Adults in the UK hold about 3 subscriptions and spend about £41 a month on them (Department for Business and Trade, 2023).',
-    typical:
-      "That's in the usual range in the UK, where adults hold about 3 and spend about £41 a month on them (Department for Business and Trade, 2023).",
-    low: 'Fewer than most adults in the UK, who hold about 3.',
-    named: ['dbt-subscription-traps-2023'],
-  },
-};
-
-/** The euro regions, which compare the count with the UK's (D4) and have no spend figure. */
-function borrowedSubscriptionWords(region: RegionId): SubscriptionWords {
-  const name = regionName(region);
+/**
+ * The US and the UK have figures of their own (guidance.md 5.2, worked for the US). The euro regions
+ * compare the count with the UK's (D4) and have no spend figure.
+ */
+function subscriptionWords(region: RegionId): SubscriptionWords {
+  if (region === 'US') {
+    return {
+      said: { high: CARDS.manyUS, typical: CARDS.usualUS, low: CARDS.fewUS },
+      named: ['self-subscriptions-2026', 'cnet-subscriptions-2026'],
+    };
+  }
+  if (region === 'UK') {
+    return {
+      said: { high: CARDS.manyUK, typical: CARDS.usualUK, low: CARDS.fewUK },
+      named: ['dbt-subscription-traps-2023'],
+    };
+  }
   return {
-    high: `${capital(name)} has no official count yet; in the UK, where there is one, adults hold about 3 (Department for Business and Trade, 2023). In an EU survey, 37% of people said they often keep paying for subscriptions they no longer use (European Commission, 2024).`,
-    typical: `That's in the usual range for the UK, where adults hold about 3 (Department for Business and Trade, 2023); ${name} has no official count yet.`,
-    low: `Fewer than most adults in the UK, who hold about 3; ${name} has no official count yet.`,
+    said: {
+      high: CARDS.manyBorrowed({ region: CARDS.regionFirst(region) }),
+      typical: CARDS.usualBorrowed({ region: CARDS.region(region) }),
+      low: CARDS.fewBorrowed({ region: CARDS.region(region) }),
+    },
     named: ['dbt-subscription-traps-2023', 'ec-digital-fairness-2024'],
   };
 }
 
-const KEEP_OR_DROP =
-  'Want fewer, or more out of the ones you keep? Each one on Bills is a quick yes or no.';
-const NOT_HERE_YET =
-  "If some are paid from a card that isn't here yet, import that statement and the scan will find them. And if there's a chore you repeat every week, a service that does it might be worth its price in time saved.";
-
 /** A count or a share of one per adult, as the bar and the body write it: "3", "2.5". */
-const countText = (value: number): string => String(Math.round(value * 10) / 10);
+const countText = (value: number): string =>
+  formatNumber(Math.round(value * 10) / 10, { maximumFractionDigits: 1, useGrouping: false });
 
 /**
  * The subscriptions on Bills beside the usual count per adult, and in the UK and the US beside the
@@ -814,7 +761,6 @@ export function subscriptionsCard(
   const held = facts.subscriptions;
   if (!held || !facts.averaged) return null;
   const region = at.region;
-  const name = regionName(region);
   const money = (n: number) => words.money(Math.round(n));
   const adults = at.adults !== null && at.adults > 0 ? at.adults : 1;
   const perAdult = held.count / adults;
@@ -836,78 +782,79 @@ export function subscriptionsCard(
     .filter((one): one is Band => one !== undefined)
     .sort((a, b) => BAND_ORDER[b] - BAND_ORDER[a])[0];
   const borrowed = typical.borrowedFrom;
-  const said = SUBSCRIPTION_WORDS[region] ?? borrowedSubscriptionWords(region);
+  const { said, named } = subscriptionWords(region);
   let body: string;
   let step: { label: string; hash: string };
   if (band === 'high') {
-    body = `That's about ${money(held.perMonth * 12)} a year. ${said.high}`;
-    step = { label: 'Review them on Bills', hash: '#bills' };
+    body = `${CARDS.aYear({ amount: money(held.perMonth * 12) })} ${said.high}`;
+    step = { label: CARDS.reviewOnBills, hash: '#bills' };
   } else if (band === 'typical') {
-    body = `${said.typical} ${KEEP_OR_DROP}`;
-    step = { label: 'Open Bills', hash: '#bills' };
+    body = `${said.typical} ${CARDS.keepOrDrop}`;
+    step = { label: CARDS.openBills, hash: '#bills' };
   } else {
-    body = `${said.low} ${NOT_HERE_YET}`;
-    step = { label: 'Import another account', hash: '#import' };
+    body = `${said.low} ${CARDS.notHereYet}`;
+    step = { label: CARDS.importAnother, hash: '#import' };
   }
   const paragraphs = [body];
   if (adults > 1) {
-    paragraphs.push(
-      `The surveys count per adult: with ${adults >= 3 ? '3 or more' : adults} adults here, that's ${countText(perAdult)} each.`
-    );
+    paragraphs.push(CARDS.perAdult(adults >= 3 ? '3' : '2', { count: countText(perAdult) }));
   }
-  const tags: CardTag[] = band ? [{ kind: 'band', text: BAND_TAGS[band] }] : [];
+  const tags: CardTag[] = band ? [{ kind: 'band', text: CARDS.band(band) }] : [];
   if (borrowed) {
-    tags.push({ kind: 'borrowed', text: `${capital(regionName(borrowed))}'s figures` });
+    tags.push({ kind: 'borrowed', text: CARDS.figuresOf(borrowed) });
   }
-  const title =
-    held.count === 0
-      ? 'No subscriptions on Bills'
-      : `${held.count} ${held.count === 1 ? 'subscription' : 'subscriptions'}, about ${money(held.perMonth)} a month`;
-  const where = whereFrom(
-    'subscriptions.count',
-    region,
-    [...countBands, ...spendBands],
-    [],
-    said.named
-  );
-  return {
+  return cardOf({
     id: 'subscriptions',
     metric: 'subscriptions.count',
-    eyebrow: 'Subscriptions',
+    eyebrow: CARDS.subscriptions,
     tags,
-    title,
+    title:
+      held.count === 0
+        ? CARDS.noSubscriptions
+        : CARDS.subscriptionsCost(held.count, { amount: money(held.perMonth) }),
     body: paragraphs,
     bar: barOf(
       countBands,
       perAdult,
       { from: 0, to: Math.max(10, Math.ceil(high.min * 1.5)) },
-      (edge) => countText(edge),
-      `Typical in ${borrowed ? regionName(borrowed) : name}: ${countText(typical.min)} to ${countText(typical.max - 1)} per adult. Yours: ${countText(perAdult)}.`
+      countText,
+      CARDS.subscriptionsBar({
+        inRegion: CARDS.inRegion(borrowed ?? region),
+        from: countText(typical.min),
+        to: countText(typical.max - 1),
+        count: countText(perAdult),
+      })
     ),
     note:
       gapFor('subscriptions.monthlySpend', region) === null
         ? null
-        : `${capital(name)} has no official figure for what subscriptions cost, so only the count is compared.`,
+        : CARDS.noSpendFigure({ region: CARDS.regionFirst(region) }),
     step,
-    where,
+    where: whereFrom('subscriptions.count', region, [...countBands, ...spendBands], [], named),
     provisional: provisionalOf(facts),
     ...(at.adults === null ? { ask: 'household' as const } : {}),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
 // Groceries, eating out and transport, as shares of spending (circle 2)
+
+/** What the sentences of a share card name: the region, and the spread across income groups. */
+interface ShareSaid {
+  inRegion: string;
+  range: string;
+  year: number;
+}
 
 /** What a share card says, per metric (guidance.md 5.3). */
 interface ShareCopy {
   id: string;
   metric: MetricId;
   kind: Kind;
-  eyebrow: string;
+  eyebrow: () => string;
   title: (share: string, perMonth: string, band: Band | undefined) => string;
-  /** The high band's sentence, after "Households in {region} spend {lo}% to {hi}%". */
-  high: (range: string, year: number) => string;
-  low: (name: string, facts: GuidanceFacts) => string;
+  high: (said: ShareSaid) => string;
+  low: (said: ShareSaid, facts: GuidanceFacts) => string;
   steps: (facts: GuidanceFacts) => Record<Band, { label: string; hash: string }>;
   /** A note on evidence that runs low in some regions. */
   note?: (region: RegionId) => string | null;
@@ -918,58 +865,48 @@ const SHARES: readonly ShareCopy[] = [
     id: 'groceries',
     metric: 'spending.foodAtHome',
     kind: 'groceries',
-    eyebrow: 'Groceries',
-    title: (share) => `Groceries are ${share}% of your spending`,
-    high: (range, year) =>
-      `${range}, depending on income (${year}). A high share often means the rest of the budget is already lean, not that the shopping is lavish.`,
-    low: (name) =>
-      `Below most households in ${name}. If you also buy food in cash or on a card that isn't here, add it; otherwise eating out may be carrying the meals.`,
+    eyebrow: () => CARDS.groceries,
+    title: (share) => CARDS.groceriesTake({ share }),
+    high: (said) => CARDS.groceriesHigh(said),
+    low: (said) => CARDS.groceriesLow(said),
     steps: () => ({
-      high: { label: 'Set a grocery budget', hash: '#budgets' },
-      typical: { label: 'Compare with last year', hash: '#analytics' },
-      low: { label: 'Check how food is sorted', hash: '#transactions' },
+      high: { label: CARDS.groceryBudget, hash: '#budgets' },
+      typical: { label: CARDS.lastYear, hash: '#analytics' },
+      low: { label: CARDS.checkFood, hash: '#transactions' },
     }),
   },
   {
     id: 'eating-out',
     metric: 'spending.eatingOut',
     kind: 'eating_out',
-    eyebrow: 'Eating out',
-    title: (share, perMonth, band) =>
+    eyebrow: () => CARDS.eatingOut,
+    title: (share, amount, band) =>
       band === 'high'
-        ? `Eating out is ${share}% of your spending, about ${perMonth} a month`
-        : `Eating out is ${share}% of your spending`,
-    high: (range, year) =>
-      `${range} (${year}). It's the line most people can move fastest, if they want to.`,
-    low: (name) =>
-      `Below most households in ${name}. If some meals are sorted under Groceries or Other, moving them sharpens this.`,
+        ? CARDS.eatingOutTakesMuch({ share, amount })
+        : CARDS.eatingOutTakes({ share }),
+    high: (said) => CARDS.eatingOutHigh(said),
+    low: (said) => CARDS.eatingOutLow(said),
     steps: () => ({
-      high: { label: 'Set an eating-out budget', hash: '#budgets' },
-      typical: { label: 'See it month by month', hash: '#analytics' },
-      low: { label: 'Check the sorting', hash: '#transactions' },
+      high: { label: CARDS.eatingOutBudget, hash: '#budgets' },
+      typical: { label: CARDS.monthByMonth, hash: '#analytics' },
+      low: { label: CARDS.checkSorting, hash: '#transactions' },
     }),
-    note: (region) =>
-      region === 'HR' || region === 'EU27'
-        ? 'These figures come from the 2020 survey wave and run low.'
-        : null,
+    note: (region) => (region === 'HR' || region === 'EU27' ? CARDS.eatingOutNote : null),
   },
   {
     id: 'transport',
     metric: 'spending.transport',
     kind: 'transport',
-    eyebrow: 'Transport',
-    title: (share) => `Transport is ${share}% of your spending`,
-    high: (range, year) => `${range}, car purchases included (${year}).`,
-    low: (name, facts) =>
-      facts.firm
-        ? `Below most households in ${name}.`
-        : `Below most households in ${name}. With fewer than 12 months here, yearly costs like insurance may not have come round yet.`,
+    eyebrow: () => CARDS.transport,
+    title: (share) => CARDS.transportTakes({ share }),
+    high: (said) => CARDS.transportHigh(said),
+    low: (said, facts) => (facts.firm ? CARDS.transportLow(said) : CARDS.transportLowEarly(said)),
     steps: (facts) => {
-      const byMonth = { label: 'See transport by month', hash: '#analytics' };
+      const byMonth = { label: CARDS.transportByMonth, hash: '#analytics' };
       return {
         high: byMonth,
         typical: byMonth,
-        low: facts.firm ? byMonth : { label: 'Import the rest of your year', hash: '#import' },
+        low: facts.firm ? byMonth : { label: CARDS.importRest, hash: '#import' },
       };
     },
   },
@@ -997,39 +934,36 @@ function shareCard(
   const bands = bandsFor(copy.metric, region);
   const typical = bands.find((one) => one.band === 'typical');
   if (!range || !typical || typical.max === null) return null;
-  const name = regionName(region);
   const share = (perMonth / spending) * 100;
   const band = bandFor(copy.metric, region, share);
-  const shown = percentText(share);
-  const spread = `${averageText(range.min ?? 0)}% to ${averageText(range.max ?? 0)}%`;
+  const said: ShareSaid = {
+    inRegion: CARDS.inRegion(region),
+    range: CARDS.range({ from: averageText(range.min ?? 0), to: averageText(range.max ?? 0) }),
+    year: range.year,
+  };
   let body: string;
-  if (band?.band === 'high') {
-    body = copy.high(`Households in ${name} spend ${spread}`, range.year);
-  } else if (band?.band === 'typical') {
-    body = `Close to what households in ${name} spend: ${spread} on average, depending on income (${range.year}).`;
-  } else {
-    body = copy.low(name, facts);
-  }
-  const edges = typicalText(bands, (n) => `${figureText(n)}%`);
-  return {
+  if (band?.band === 'high') body = copy.high(said);
+  else if (band?.band === 'typical') body = CARDS.shareTypical(said);
+  else body = copy.low(said, facts);
+  return cardOf({
     id: copy.id,
     metric: copy.metric,
-    eyebrow: copy.eyebrow,
-    tags: band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [],
-    title: copy.title(shown, words.money(Math.round(perMonth)), band?.band),
+    eyebrow: copy.eyebrow(),
+    tags: bandTag(band),
+    title: copy.title(percentText(share), words.money(Math.round(perMonth)), band?.band),
     body: [body],
     bar: barOf(
       bands,
       share,
       { from: 0, to: Math.max(10, Math.ceil((typical.max * 1.6) / 5) * 5) },
-      (edge) => `${figureText(edge)}%`,
-      `${edges ? `Typical in ${name}: ${edges}. ` : ''}Yours: ${shown}%.`
+      rateText,
+      barWords(bands, region, share)
     ),
     note: copy.note?.(region) ?? null,
     step: copy.steps(facts)[band?.band ?? 'low'],
     where: whereFrom(copy.metric, region, bands, [range]),
     provisional: provisionalOf(facts),
-  };
+  });
 }
 
 /**
@@ -1048,24 +982,24 @@ export function spendingShareCards(
   const sorted = facts.sortedShare ?? 0;
   if (sorted < SORTED_SHARE) {
     return [
-      {
+      cardOf({
         id: 'spending-unsorted',
         metric: 'spending.foodAtHome',
-        eyebrow: 'Groceries, eating out and transport',
+        eyebrow: CARDS.shares,
         tags: [],
-        title: `${shareOf(sorted, 100, false)}% of your spending has a category`,
+        title: CARDS.sorted({ share: formatPercent(shareOf(sorted, 100, false)) }),
         body: [
-          `They're compared with households in ${regionName(at.region)} once ${SORTED_SHARE}% has one.`,
+          CARDS.sortedNeeds({
+            inRegion: CARDS.inRegion(at.region),
+            share: formatPercent(SORTED_SHARE),
+          }),
         ],
         bar: null,
         note: null,
-        step: {
-          label: 'Sort the entries without a category',
-          hash: '#transactions?uncategorised=1',
-        },
+        step: { label: CARDS.sortEntries, hash: '#transactions?uncategorised=1' },
         where: null,
         provisional: null,
-      },
+      }),
     ];
   }
   return SHARES.map((copy) =>
@@ -1085,13 +1019,8 @@ const RENTING: ReadonlySet<string> = new Set(['rentPrivate', 'rentSocial']);
 const EUROSTAT_HOUSING: ReadonlySet<RegionId> = new Set(['EU27', 'DE', 'HR']);
 
 /** Who England's figures compare a household with, by tenure: the survey's groups. */
-function englandGroup(tenure: string | null): string {
-  if (tenure === 'rentPrivate') return 'private renters';
-  if (tenure === 'rentSocial') return 'social renters';
-  return 'mortgagors';
-}
-
-const ROOM_LEFT = 'That gap is room the rest of your plan can use.';
+const englandGroup = (tenure: string | null) =>
+  tenure === 'rentPrivate' || tenure === 'rentSocial' ? tenure : 'mortgage';
 
 export function housingCard(
   facts: GuidanceFacts,
@@ -1104,7 +1033,7 @@ export function housingCard(
   const housing = HOUSING_KINDS.reduce((sum, kind) => sum + (byKind[kind] ?? 0), 0);
   if (!(housing > 0)) return null;
   const region = at.region;
-  const name = regionName(region);
+  const inRegion = CARDS.inRegion(region);
   const tenure = at.tenure;
   const renting = tenure !== null && RENTING.has(tenure);
   const bands = bandsFor('housing.share', region, { tenure });
@@ -1121,97 +1050,82 @@ export function housingCard(
     return ref.value;
   };
   // England's figures are by tenure: the typical band starts at its group's own share.
-  const england = typical?.min ?? null;
-  let body: string;
+  const england = { share: rateText(typical?.min ?? 0), year: typical?.year ?? 0 };
+  const said: string[] = [];
   let step: { label: string; hash: string };
   if (band?.band === 'high') {
-    step = { label: 'See where the rest goes', hash: '#analytics' };
+    step = { label: CARDS.seeTheRest, hash: '#analytics' };
     if (region === 'US') {
-      body =
-        "That's over the 50% line US housing agencies call a severe burden. They measure before tax, so their figure for you would be a little lower.";
+      said.push(CARDS.housingOverUS);
     } else {
       const over = EUROSTAT_HOUSING.has(region)
         ? byUnit(renting ? 'percent of market-rate renters' : 'percent of people')
         : undefined;
       const overShare = quote(over);
-      const who =
-        overShare === null || !over
-          ? ''
-          : `; ${figureText(overShare)}% of ${renting ? 'people renting at market rates' : 'people'} in ${name} are over it too (${over.year})`;
-      body = `That's over the 40% line Eurostat uses for a heavy housing burden${who}. Rent changes slowly, so room usually comes from the lines that move faster.`;
+      if (overShare === null || !over) {
+        said.push(CARDS.housingOver);
+      } else {
+        const others = { share: rateText(overShare), inRegion, year: over.year };
+        said.push(renting ? CARDS.housingOverRenters(others) : CARDS.housingOverToo(others));
+      }
     }
   } else if (band?.band === 'typical') {
-    step = { label: 'Compare renting and buying', hash: '#rentBuy' };
+    step = { label: CARDS.compareRentBuy, hash: '#rentBuy' };
     if (region === 'US') {
       const renters = byUnit('percent of renter households');
-      body =
-        renting && quote(renters) !== null
-          ? `Over 30% is what US agencies call cost-burdened; about half of US renters are (${renters?.year}).`
-          : 'Over 30% is what US agencies call cost-burdened.';
+      said.push(
+        renting && renters && quote(renters) !== null
+          ? CARDS.housingUSRenters({ year: renters.year })
+          : CARDS.housingUS
+      );
     } else if (region === 'UK') {
-      body = `${capital(englandGroup(tenure))} in England spend ${figureText(england ?? 0)}% of gross income on average (${typical?.year}).`;
+      said.push(CARDS.housingEngland(englandGroup(tenure), england));
     } else {
       const value = quote(average);
-      const sentences = [
-        value === null
-          ? null
-          : `Households in ${name} spend ${averageText(value)}% on average (${average?.year}).`,
-      ];
+      if (value !== null && average) {
+        const figure = { inRegion, average: averageText(value), year: average.year };
+        said.push(CARDS.housingAverage(figure));
+      }
       if (renting && region === 'HR') {
-        const renters = byUnit('percent of market-rate renters');
-        const over = quote(renters);
-        if (over !== null) {
-          sentences.push(
-            `Most households in Croatia own their home outright, which keeps that average low; among people renting at market rates, ${figureText(over)}% pay over 40%.`
-          );
-        }
+        const over = quote(byUnit('percent of market-rate renters'));
+        if (over !== null) said.push(CARDS.housingRentersHR({ share: rateText(over) }));
       } else if (renting && region === 'DE') {
         const rent = byUnit('percent of net income');
         const rentShare = quote(rent);
-        if (rentShare !== null) {
-          sentences.push(
-            `Renters in Germany spend ${figureText(rentShare)}% of net income on rent (${rent?.year}).`
-          );
+        if (rentShare !== null && rent) {
+          said.push(CARDS.housingRentersDE({ share: rateText(rentShare), year: rent.year }));
         }
       }
-      body = sentences.filter((one): one is string => one !== null).join(' ');
     }
   } else {
-    step = { label: 'Put it toward your cushion', hash: '#goals' };
+    step = { label: CARDS.putToCushion, hash: '#goals' };
     if (region === 'US') {
-      body = `Under the 30% line US agencies call cost-burdened. ${ROOM_LEFT}`;
+      said.push(CARDS.housingUnderUS);
     } else if (region === 'UK') {
-      body = `Below the ${figureText(england ?? 0)}% that ${englandGroup(tenure)} in England spend on average (${typical?.year}). ${ROOM_LEFT}`;
+      said.push(CARDS.housingUnderEngland(englandGroup(tenure), england));
     } else {
       const value = quote(average);
-      body =
-        value === null
-          ? ROOM_LEFT
-          : `Below the ${REGION_ADJECTIVE[region]} household average of ${averageText(value)}% (${average?.year}). ${ROOM_LEFT}`;
+      if (value !== null && average) {
+        const figure = { average: averageText(value), year: average.year };
+        said.push(CARDS.housingUnder({ ...figure, whose: CARDS.whose(region) }));
+      }
     }
+    said.push(CARDS.roomLeft);
   }
-  const shown = percentText(share);
-  const edges = typicalText(bands, (n) => `${figureText(n)}%`);
-  return {
+  return cardOf({
     id: 'housing',
     metric: 'housing.share',
-    eyebrow: 'Housing costs',
-    tags: band ? [{ kind: 'band', text: BAND_TAGS[band.band] }] : [],
-    title: `Housing takes ${shown}% of your take-home pay`,
-    body: [body],
-    bar: barOf(
-      bands,
-      share,
-      { from: 0, to: 60 },
-      (edge) => `${figureText(edge)}%`,
-      `${edges ? `Typical in ${name}: ${edges}. ` : ''}Yours: ${shown}%.`
-    ),
+    eyebrow: CARDS.housing,
+    tags: bandTag(band),
+    title: CARDS.housingTakes({ share: percentText(share) }),
+    body: [said.join(' ')],
+    bar: barOf(bands, share, { from: 0, to: 60 }, rateText, barWords(bands, region, share)),
     note: null,
     step,
     where: whereFrom('housing.share', region, bands, quoted),
     provisional: provisionalOf(facts),
     ...(tenure === null ? { ask: 'tenure' as const } : {}),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
