@@ -1,0 +1,225 @@
+/* The choices of a question (ChoiceLine.tsx), in their three looks: a track, rows, rounds. */
+
+.choices {
+  min-width: 0;
+}
+
+.list {
+  display: contents;
+}
+
+.find {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0 0 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border-field);
+  border-radius: 999px;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 400 16px/1.2 var(--font-inter);
+  appearance: none;
+}
+.find::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.find:focus-visible {
+  border-color: var(--action);
+  outline: 1px solid var(--action);
+}
+
+.nothing {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+}
+
+.choice {
+  position: relative;
+  color: var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- a few short words ---- */
+.track {
+  display: flex;
+}
+.track .choice {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding-inline: 8px;
+  text-align: center;
+}
+
+/* ---- a row each ---- */
+.rows {
+  display: grid;
+}
+.rows .choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: 400 16px/22px var(--font-inter);
+  text-align: start;
+}
+.rows .within {
+  padding-inline-start: 20px;
+}
+.rows .word {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.figure {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: var(--line-circle) solid var(--border-floating);
+  border-radius: 50%;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.tick svg {
+  fill: none;
+  stroke: var(--on-action);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 260ms var(--ease-standard) 60ms;
+}
+[aria-selected='true'] > .tick {
+  border-color: var(--action);
+  background: var(--action);
+}
+[aria-selected='true'] > .tick svg {
+  stroke-dashoffset: 0;
+}
+
+/* ---- circles with an icon ---- */
+/* As many beside each other as fit with every word whole, four at most (--across, ChoiceLine.tsx). */
+.rounds {
+  display: grid;
+  grid-template-columns: repeat(var(--across, 4), minmax(min-content, 1fr));
+  gap: 14px 6px;
+  padding-top: 4px;
+}
+.rounds .choice {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: 400 12.5px/1.25 var(--font-inter);
+  text-align: center;
+}
+.rounds .word {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.round {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  border: var(--line-circle) solid var(--border-floating);
+  border-radius: 50%;
+  color: var(--text);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    scale var(--move-open);
+}
+.round svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-mark);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rounds .choice[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 500;
+}
+.rounds .choice[aria-selected='true'] .round {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+  scale: 1.06;
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.rounds .choice:focus-visible {
+  outline: none;
+}
+.rounds .choice:focus-visible .round {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .rows .choice:hover,
+  .rounds .choice[aria-selected='false']:hover .round,
+  .rounds .choice[data-new]:hover .round {
+    background: color-mix(in oklab, var(--raise) 10%, transparent);
+  }
+}
+
+/* ---- the name of a new one ---- */
+.ask {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font: 400 17px/24px var(--font-inter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick,
+  .tick svg,
+  .round {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .rounds .choice[aria-selected='true'] .round,
+  [aria-selected='true'] > .tick {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

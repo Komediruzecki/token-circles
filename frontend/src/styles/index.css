@@ -160,7 +160,7 @@ h2 {
       [type='submit']
     ):not([type='reset']):not([data-allow-large-font]),
   select,
-  textarea {
+  textarea:not([data-allow-large-font]) {
     font-size: max(16px, 1rem) !important;
     max-width: 100%;
   }

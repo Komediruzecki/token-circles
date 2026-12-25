@@ -185,10 +185,15 @@ describe("a badge's seal", () => {
 
 describe('a switch', () => {
   it('is drawn once, for the whole app', () => {
-    const drawn = sourceFiles(/\.tsx$/).filter((file) =>
+    const switches = sourceFiles(/\.tsx$/).filter((file) =>
       /role="switch"/.test(readFileSync(file, 'utf8'))
     )
-    expect(drawn.map((file) => relative(SRC, file))).toEqual(['components/Toggle.tsx'])
+    expect(switches.map((file) => relative(SRC, file)).sort()).toEqual([
+      'components/Toggle.tsx',
+      'components/lineForm/SwitchLine.tsx',
+    ])
+    // Both with the one face.
+    for (const file of switches) expect(readFileSync(file, 'utf8'), file).toContain('<SwitchFace')
   })
 })
 

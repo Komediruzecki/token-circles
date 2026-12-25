@@ -20,7 +20,7 @@ const declared = (file: string, selector: string, name: string) =>
 const fill = (selector: string) => declared('styles/materials.css', selector, 'background')!
 
 const CHOSEN =
-  ":is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], :has(:checked))"
+  ":is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], :has(:checked))"
 
 describe.each(THEMED)('text on a filled control in $id', ({ id, tokens }) => {
   const reads = (ink: string, on: string, where: Tokens = tokens) => {
