@@ -187,7 +187,6 @@ test.describe('"Not named yet" on a phone', () => {
     const panel = item.getByTestId('unnamed-panel')
     await expect(panel.getByTestId('unnamed-row')).toHaveCount(3)
     await expect(panel.getByTestId('unnamed-assign-btn')).toHaveCount(3)
-    await expect(panel.getByTestId('unnamed-new-person-btn')).toHaveCount(3)
     // Measured once it has opened: it slides in. An animation the list cancels (it reads its rows
     // again after the import) rejects its `finished`, so this waits until none is still running.
     await expect
@@ -217,10 +216,9 @@ test.describe('"Not named yet" on a phone', () => {
       /^Owes you \D*30\.00$/
     )
 
-    // New person: the bus fare goes to Pavle, added on the way.
-    await loanRow(panel, 'Bus fare cover').getByTestId('unnamed-new-person-btn').click()
-    await expect(modal.getByRole('heading')).toHaveText('New person')
-    await expect(page.getByTestId('name-person-select')).toHaveCount(0)
+    // The bus fare goes to Pavle, who is not on the list yet: added on the way.
+    await loanRow(panel, 'Bus fare cover').getByTestId('unnamed-assign-btn').click()
+    await page.getByTestId('name-person-select').selectOption('__new__')
     await page.getByTestId('name-person-new-input').fill('Pavle Ries')
     await page.getByTestId('name-person-submit').click()
     await expect(modal).toBeHidden()
@@ -231,7 +229,7 @@ test.describe('"Not named yet" on a phone', () => {
     await expect(item.getByTestId('unnamed-row-meta')).toHaveText(/^1 loan row · Last /)
 
     // The page those rows had is gone: its address opens the row on the list.
-    await panel.getByTestId('unnamed-panel-close').click()
+    await toggle.click()
     await expect(panel).toBeHidden()
     await page.evaluate(() => {
       window.location.hash = '#counterparties'
