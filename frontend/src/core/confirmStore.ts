@@ -61,7 +61,7 @@ export interface ConfirmOptions {
 export interface ConfirmRequest {
   id: number
   title: string | null
-  /** One paragraph, or a few short lines, each its own. */
+  /** One paragraph, or a few short lines, each its own. None, where the title says it all. */
   message: string | readonly string[]
   confirmText: string
   cancelText: string

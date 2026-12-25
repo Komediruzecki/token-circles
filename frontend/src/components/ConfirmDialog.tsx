@@ -79,7 +79,7 @@ export default function ConfirmDialog() {
               // Named by its title, or by its message when it has none: a dialog with no name
               // is announced as "alert dialog" and nothing else.
               aria-labelledby={req().title ? titleId() : bodyId()}
-              aria-describedby={req().title ? bodyId() : undefined}
+              aria-describedby={req().title && lines().length > 0 ? bodyId() : undefined}
               aria-busy={req().busy}
               onClick={(e) => {
                 e.stopPropagation()
@@ -92,9 +92,12 @@ export default function ConfirmDialog() {
                   </h2>
                 )}
               </Show>
-              <div class={styles.messages} id={bodyId()}>
-                <For each={lines()}>{(line) => <p class={styles.message}>{line}</p>}</For>
-              </div>
+              {/* A title that says it all has no line under it. */}
+              <Show when={lines().length > 0}>
+                <div class={styles.messages} id={bodyId()}>
+                  <For each={lines()}>{(line) => <p class={styles.message}>{line}</p>}</For>
+                </div>
+              </Show>
 
               <Show when={req().busy}>
                 <div class={styles.progress} data-test-id="confirm-progress">
