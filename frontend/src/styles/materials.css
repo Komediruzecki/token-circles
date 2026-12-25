@@ -378,6 +378,37 @@
   background: var(--bg-secondary);
 }
 
+/* What a thing is, a line each, in a sheet: the name of the fact at the left, the fact at the right, a hairline
+   between them. No boxes in a sheet for what is only read. On a <dl>, with a <div> round each pair. */
+.tc-facts {
+  margin: 0;
+}
+.tc-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  padding: 11px 0;
+}
+.tc-facts > div + div {
+  border-top: 1px solid var(--border);
+}
+.tc-facts dt {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+.tc-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
 /* A figure in a strip of figures. Each stands under a short line of its own, a bead of the theme's light
    with its tail, which is the section line's light: so a strip needs no rules between its figures, and
    reads the same however they wrap. The lines draw once, one after the other. */

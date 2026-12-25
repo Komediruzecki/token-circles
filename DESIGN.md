@@ -246,7 +246,11 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
   face comes with the pointer, or while what it opens is open.
 - **What is done once in a while is in a menu in the corner** (`OverflowMenu`: three dots, a finger's 44 px). A
   row shows what is read and changed each time, and no text button stands in a line of its own under it. The
-  menu of a row in a dialog opens in that dialog (`mount`).
+  menu of a row in a dialog opens in that dialog (`mount`). A sheet's own menu stands beside its cross
+  (`SheetMenu`) and holds Delete, Duplicate, Pause and the like, so its foot has one filled button and at most
+  one word beside it. Delete asks before it does anything (`showConfirm`), wherever it stands.
+- **Facts are lines, not boxes** (`tc-facts`): the name at the left, the fact at the right, a hairline between
+  two. A sheet has no box in it but its fields, and says no figure twice.
 - **A name takes one line**, cut off at its end, and opening the row shows all of it. In the line under it the
   first part gives way; a day and a state stay whole.
 - **Said once.** What every row of a list has in common stands over the list, and a row says what is its own.
