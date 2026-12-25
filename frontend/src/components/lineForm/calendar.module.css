@@ -1,0 +1,161 @@
+/* The month under a date's line (Calendar.tsx). */
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* The arrows' own room reaches past the days: their tips stand over the first and the last. */
+  margin-inline: -6px;
+}
+.turn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.turn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-mark);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.month {
+  display: flex;
+  align-items: center;
+}
+.month select {
+  height: 44px;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 10px;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font: 500 16px/1 var(--font-display);
+  text-align: center;
+  cursor: pointer;
+  appearance: none;
+  field-sizing: content;
+}
+.month option {
+  background: var(--dialog-bg);
+  color: var(--text);
+  font: 400 16px/1.4 var(--font-inter);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.weekday {
+  padding: 2px 0 4px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-align: center;
+}
+.day {
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: var(--text);
+  font: 400 15px/1 var(--font-inter);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.day i {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  margin: auto;
+  border: var(--line-orbit) solid transparent;
+  border-radius: 50%;
+  font-style: normal;
+  transition: background-color 140ms ease;
+}
+.beside {
+  color: var(--text-secondary);
+}
+.day[aria-current] i {
+  border-color: var(--circle-now);
+}
+.day[aria-selected='true'] i {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+.day:focus-visible {
+  outline: none;
+}
+.day:focus-visible i {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+}
+.pick {
+  position: relative;
+  flex: 1 0 auto;
+  min-height: 36px;
+  padding: 0 7px;
+  border: 1px solid var(--border-field);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: 400 14.5px/1 var(--font-inter);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pick::before {
+  position: absolute;
+  inset: -5px 0;
+  content: '';
+}
+:is(.turn, .pick, .month select):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -1px;
+}
+
+@media (pointer: coarse) {
+  .day {
+    height: 42px;
+  }
+}
+@media (hover: hover) {
+  .turn:hover,
+  .pick:hover,
+  .month select:hover,
+  .day[aria-selected='false']:hover i {
+    background: color-mix(in oklab, var(--raise) 12%, transparent);
+  }
+}
+@media (forced-colors: active) {
+  .day[aria-selected='true'] i {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

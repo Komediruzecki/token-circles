@@ -1,0 +1,131 @@
+/* The sheet a form stands in (FormDialog.tsx): its head and its foot stay, what is between them scrolls. */
+
+.overlay {
+  composes: tc-scrim from global;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.dialog {
+  composes: tc-dialog from global;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(540px, 100%);
+  max-height: calc(100dvh - 48px);
+  border-radius: var(--radius-dialog);
+}
+/* A form whose questions open something under them keeps one height, so that nothing jumps as they do. */
+.steady {
+  height: min(700px, 100dvh - 48px);
+}
+
+.form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 24px 6px;
+}
+.title {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
+  overflow-wrap: anywhere;
+}
+/* What stands at the head's end: a menu, and the cross. */
+.tools {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+.close {
+  composes: tc-close from global;
+}
+
+.body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 12px 24px 16px;
+  scroll-padding: 14px 0 18px;
+  scrollbar-color: var(--dialog-edge) transparent;
+  scrollbar-width: thin;
+  /* What scrolls goes out of sight softly under the head and over the foot. */
+  mask-image: linear-gradient(transparent, #000 12px calc(100% - 14px), transparent);
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 24px 20px;
+}
+.cancel {
+  composes: tc-word from global;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  font: 400 16px/1.2 var(--font-inter);
+  cursor: pointer;
+}
+.submit {
+  composes: tc-primary from global;
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:is(.cancel, .submit):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+  .dialog {
+    width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+    border-bottom: 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
+  }
+  .steady {
+    height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+  }
+  .head {
+    padding: 20px 22px 4px;
+  }
+  .body {
+    padding-inline: 22px;
+  }
+  .foot {
+    padding: 6px 22px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -289,6 +289,12 @@ export function stops(tokens: Tokens, value: string): Rgba[] {
 /** The declarations of the rule whose selector is exactly this one, or '' when there is none. */
 export function ruleIn(file: string, selector: string): string {
   const css = sheet(file)
-  const at = css.indexOf(`${selector} {`)
+  // A long selector is written over several lines, with a break inside its brackets.
+  const written = selector
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\s+/g, '\\s+')
+    .replace(/\\\(/g, '\\(\\s*')
+    .replace(/\\\)/g, '\\s*\\)')
+  const at = css.search(new RegExp(`${written} \\{`))
   return at < 0 ? '' : css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
 }

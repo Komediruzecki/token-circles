@@ -1,0 +1,68 @@
+/**
+ * Which kind of thing a form is about, at its head: Expense, Income or Transfer; Bill or Subscription. Two
+ * to four short words beside each other, one of them always chosen, before the line begins.
+ */
+import { For } from 'solid-js'
+import { fieldParts } from '../form/fieldParts'
+import styles from './lineForm.module.css'
+import type { JSX } from 'solid-js'
+import type { FieldName, Form, FormValues } from '../form'
+
+export interface KindTrackProps<T extends FormValues, K extends string> {
+  form: Form<T>
+  name: FieldName<T>
+  /** What is chosen here, for a screen reader: "Type". */
+  label: string
+  kinds: readonly { value: K; label: string }[]
+  value: K
+  onChoose: (kind: K) => void
+  disabled?: boolean
+  testId?: string
+}
+
+export default function KindTrack<T extends FormValues, K extends string>(
+  props: KindTrackProps<T, K>
+): JSX.Element {
+  const parts = fieldParts(props)
+  let track!: HTMLDivElement
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (step === undefined || props.disabled) return
+    event.preventDefault()
+    const at = props.kinds.findIndex((kind) => kind.value === props.value) + step
+    const next = props.kinds[(at + props.kinds.length) % props.kinds.length]!
+    props.onChoose(next.value)
+    track.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+  }
+  return (
+    <div
+      ref={track}
+      id={parts.controlId}
+      class={`tc-track ${styles.kinds}`}
+      role="radiogroup"
+      aria-label={props.label}
+      data-test-id={props.testId}
+      data-value={props.value}
+      onKeyDown={onKeyDown}
+    >
+      <For each={props.kinds}>
+        {(kind) => (
+          <button
+            type="button"
+            role="radio"
+            class="tc-segment tc-choice"
+            aria-checked={kind.value === props.value}
+            tabindex={kind.value === props.value ? 0 : -1}
+            disabled={props.disabled}
+            data-value={kind.value}
+            onClick={() => {
+              props.onChoose(kind.value)
+            }}
+          >
+            {kind.label}
+          </button>
+        )}
+      </For>
+    </div>
+  )
+}

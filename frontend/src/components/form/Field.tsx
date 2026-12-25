@@ -36,10 +36,11 @@
  *
  * `floating` and `reveal` are fixed for the field's life, like its form and name.
  */
-import { createSignal, createUniqueId, onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import InfoTip from '../InfoTip'
 import ErrorGlyph from './ErrorGlyph'
 import EyeGlyph from './EyeGlyph'
+import { fieldParts } from './fieldParts'
 import { FORM } from './form.messages'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
@@ -92,30 +93,11 @@ export interface FieldProps<T extends FormValues> {
 const both = (first: string, second: string | undefined) => (second ? `${first} ${second}` : first)
 
 export default function Field<T extends FormValues>(props: FieldProps<T>): JSX.Element {
-  // Fixed for the field's life, like its form and name: the id is what it registers.
-  const controlId = props.id ?? `field-${createUniqueId()}`
-  const labelId = `${controlId}-label`
-  const errorId = `${controlId}-error`
-  const hintId = `${controlId}-hint`
+  // Fixed for the field's life, like its form and name.
+  const { controlId, labelId, errorId, hintId, message, describedBy, value } = fieldParts(props)
   const floating = props.floating === true
   const revealable = props.reveal === true
 
-  // A Field's form and name are fixed for its life, so it registers once.
-  onCleanup(props.form.register(props.name, controlId))
-
-  const message = () => props.form.error(props.name)
-  const describedBy = () =>
-    [message() ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined
-
-  /** The field's value in the form, by its name: `email`, or `<list>.<index>.<field>`. */
-  const value = () =>
-    props.name
-      .split('.')
-      .reduce<unknown>(
-        (at, key) =>
-          at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[key] : undefined,
-        props.form.values
-      )
   const filled = () => {
     const now = value()
     return now !== undefined && now !== null && now !== ''

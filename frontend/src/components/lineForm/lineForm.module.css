@@ -1,0 +1,407 @@
+/* A form on a line (LineForm.tsx). Every question is one row high, so the circles stand evenly, and each
+   draws its own piece of the line to the next. */
+
+.path {
+  --mark: 40px;
+  --row: 52px;
+  /* From the row's edge to its circle, and from the circle to the words. */
+  --inset: calc((var(--row) - var(--mark)) / 2);
+  --beside: 16px;
+  position: relative;
+}
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--mark) + var(--beside)) minmax(0, 1fr) auto;
+}
+/* Its ring passes over the lines between on its way. */
+.line[data-at] {
+  z-index: 1;
+}
+
+.mark {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  margin-block: var(--inset);
+  border: var(--line-orbit) solid var(--border-floating);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  pointer-events: none;
+  transition:
+    border-color 200ms ease,
+    color 200ms ease;
+}
+.mark svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--line-mark);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.line[data-answered] > .mark {
+  border-color: var(--line-to);
+  color: var(--text);
+}
+.line[data-wrong] > .mark {
+  border-color: var(--danger-outline);
+  color: var(--danger-text);
+}
+
+/* From under this circle to the next one. */
+.wire {
+  position: absolute;
+  top: calc(var(--inset) + var(--mark));
+  bottom: calc(var(--inset) * -1);
+  left: calc(var(--mark) / 2 - 1px);
+  width: 2px;
+  transform-origin: 0 0;
+}
+.wire::before {
+  position: absolute;
+  inset: 0 auto 0 calc(1px - var(--line-orbit) / 2);
+  width: var(--line-orbit);
+  background: var(--border-floating);
+  opacity: 0.75;
+  content: '';
+}
+.wire i {
+  position: absolute;
+  inset: 0;
+  background: var(--line-to);
+  transform: scaleY(0);
+  transform-origin: 0 0;
+  transition: transform var(--move-turn);
+}
+.wire .lit {
+  transform: none;
+}
+.line:last-child > .wire {
+  display: none;
+}
+
+/* The ring round the circle one is at, with a dot on it that goes once round on the way there. */
+.ring {
+  position: absolute;
+  top: calc(var(--inset) - 3px);
+  left: -3px;
+  box-sizing: border-box;
+  width: calc(var(--mark) + 6px);
+  height: calc(var(--mark) + 6px);
+  border: var(--line-circle) solid var(--circle-now);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.ring[data-on] {
+  opacity: 1;
+}
+.ring i {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--circle-now) 92%, transparent) 50% 0 / 9px
+    9px no-repeat;
+  rotate: 45deg;
+}
+
+/* The row: a label or a button, with its circle in it. */
+.row {
+  position: relative;
+  display: flex;
+  grid-area: 1 / 1 / 2 / 3;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--row);
+  margin: 0;
+  padding: 0 0 0 calc(var(--mark) + var(--beside));
+  border: 0;
+  border-radius: calc(var(--row) / 2);
+  background: none;
+  color: var(--text);
+  font: 400 17px/24px var(--font-inter);
+  text-align: start;
+  cursor: text;
+}
+.pressed {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pressed:disabled {
+  cursor: default;
+}
+.pressed:focus-visible {
+  outline: none;
+}
+/* Wider than the row: its words end at the row's edge. */
+.pressed:focus-visible::after {
+  position: absolute;
+  inset: -1px -14px -1px -7px;
+  border: 2px solid var(--action);
+  border-radius: 999px;
+  content: '';
+  pointer-events: none;
+}
+.fact {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-block: 8px;
+  cursor: default;
+}
+.fact .value {
+  flex: 1 1 140px;
+}
+@media (hover: hover) {
+  .pressed:hover:not(:disabled) {
+    background: linear-gradient(
+      90deg,
+      transparent calc(var(--mark) / 2),
+      color-mix(in oklab, var(--raise) 7%, transparent) calc(var(--mark) + var(--beside)),
+      transparent
+    );
+  }
+}
+
+/* A switch that is off reads as a question without an answer. */
+.pressed[role='switch'] {
+  grid-column-end: 4;
+}
+.pressed[aria-checked='false'] .value {
+  color: var(--text-secondary);
+}
+
+/* What is asked. It takes no room while it stands where the answer goes. */
+.label {
+  flex: 0 0 0px;
+  width: 0;
+  color: var(--text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.line[data-answered] .label {
+  flex: 0 1 auto;
+  order: 3;
+  width: auto;
+  overflow: hidden;
+  padding-inline-start: 12px;
+  font: 400 13.5px/24px var(--font-inter);
+  text-overflow: ellipsis;
+}
+
+.value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--row);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  caret-color: var(--circle-now);
+  font: inherit;
+}
+.field::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+textarea.field {
+  height: auto;
+  min-height: var(--row);
+  padding-block: 14px;
+  field-sizing: content;
+  resize: none;
+}
+@supports not (field-sizing: content) {
+  textarea.field {
+    min-height: 100px;
+  }
+}
+.row:has(textarea) {
+  align-items: flex-start;
+}
+.row:has(textarea) .label {
+  padding-block: 14px;
+}
+
+/* A currency before the amount, a unit after it: there once there is something, or one is at it. */
+.sign,
+.unit {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.line[data-answered] :is(.sign, .unit),
+.row:focus-within :is(.sign, .unit) {
+  width: auto;
+  opacity: 1;
+}
+.line[data-answered] .sign,
+.row:focus-within .sign {
+  padding-inline-end: 5px;
+}
+.unit {
+  color: var(--text-secondary);
+}
+
+/* The name of the thing itself, and what it costs, are larger than what is said about it. */
+.line[data-look='title'] .row,
+.line[data-look='amount'] .row {
+  font: 500 25px/1.2 var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+}
+.line[data-look='amount'] :is(.field, .sign) {
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.info {
+  grid-area: 1 / 3;
+  align-self: center;
+}
+/* Over the row, after words as wide as the row's own: a button cannot stand inside a button. */
+.beside {
+  display: flex;
+  grid-area: 1 / 1 / 2 / 4;
+  align-items: center;
+  align-self: center;
+  padding-inline-start: calc(var(--mark) + var(--beside));
+  font: 400 17px/24px var(--font-inter);
+  pointer-events: none;
+}
+.beside::before {
+  visibility: hidden;
+  content: attr(data-words);
+}
+.beside > * {
+  pointer-events: auto;
+}
+
+.error,
+.hint {
+  grid-column: 2 / 4;
+  margin: 0;
+  padding: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.error {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  color: var(--danger-text);
+}
+.error svg {
+  flex: none;
+  margin-top: 2px;
+}
+.hint {
+  color: var(--text-secondary);
+}
+
+.panel {
+  grid-column: 2 / 4;
+  min-width: 0;
+  padding: 4px 0 14px;
+  animation: opens var(--move-slide);
+}
+@keyframes opens {
+  from {
+    clip-path: inset(0 -8px 100%);
+    opacity: 0;
+  }
+  to {
+    clip-path: inset(0 -8px 0);
+    opacity: 1;
+  }
+}
+
+/* What kind of thing it is, before the line begins. */
+.kinds {
+  display: flex;
+  margin: 2px 0 12px;
+}
+.kinds > button {
+  flex: 1 1 0;
+  min-width: max-content;
+  text-align: center;
+}
+
+/* The questions a form can go without, under the line until they are wanted. */
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0 6px 56px;
+}
+.chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px dashed var(--border-field);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: 400 14.5px/20px var(--font-inter);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chip::before {
+  position: absolute;
+  inset: -5px 0;
+  content: '';
+}
+.chip svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.chip:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* What can be done about a fact: "Mark unpaid". */
+.act {
+  composes: chip;
+  border-style: solid;
+}
+@media (hover: hover) {
+  .chip:hover:not([aria-disabled='true']) {
+    background: color-mix(in oklab, var(--raise) 9%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire i,
+  .mark,
+  .ring {
+    transition: none;
+  }
+  .panel {
+    animation: none;
+  }
+}

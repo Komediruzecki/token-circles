@@ -301,7 +301,12 @@
 /* What is chosen: a step of the theme's ink (--raise) laid over the surface it is on, so it takes no
    colour from the main action. A tc-choice (a chip, a segment) wears it while it is the chosen one. */
 :is(.tc-chosen, #tc-none),
-:is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], :has(:checked)) {
+:is(.tc-choice, #tc-none):is(
+  [aria-pressed='true'],
+  [aria-checked='true'],
+  [aria-selected='true'],
+  :has(:checked)
+) {
   /* A second line or a count on it asks for a paler colour: on the raised tone it is the text's. */
   --text-secondary: var(--text);
   --text-muted: var(--text);
@@ -316,7 +321,12 @@
   .tc-track
   :is(
     .tc-chosen,
-    .tc-choice:is([aria-pressed='true'], [aria-checked='true'], :has(:checked)),
+    .tc-choice:is(
+      [aria-pressed='true'],
+      [aria-checked='true'],
+      [aria-selected='true'],
+      :has(:checked)
+    ),
     #tc-none
   ) {
   --text-secondary: var(--on-action);
@@ -504,7 +514,12 @@
     :is(.tc-track, .tc-dialog .tc-track)
       :is(
         .tc-chosen,
-        .tc-choice:is([aria-pressed='true'], [aria-checked='true'], :has(:checked)),
+        .tc-choice:is(
+          [aria-pressed='true'],
+          [aria-checked='true'],
+          [aria-selected='true'],
+          :has(:checked)
+        ),
         #tc-none
       ) {
       background: transparent;
@@ -616,7 +631,12 @@
 /* A forced palette takes the tone away: there the chosen one takes the system's own highlight. */
 @media (forced-colors: active) {
   :is(.tc-chosen, #tc-none),
-  :is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], :has(:checked)) {
+  :is(.tc-choice, #tc-none):is(
+    [aria-pressed='true'],
+    [aria-checked='true'],
+    [aria-selected='true'],
+    :has(:checked)
+  ) {
     forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
