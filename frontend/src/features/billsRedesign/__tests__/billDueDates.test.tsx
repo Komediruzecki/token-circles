@@ -131,14 +131,9 @@ function row(name: string): HTMLElement {
 
 const drawer = () => host.querySelector<HTMLElement>('[data-test-id="recurring-detail-drawer"]')
 
-/** The value under one of the drawer's stats, by its label ("Status", "Autopay"). */
-function stat(label: string): string {
-  const name = Array.from(drawer()!.querySelectorAll('div')).find(
-    (d) => d.children.length === 0 && d.textContent?.trim() === label
-  )
-  if (!name) throw new Error(`no ${label} in the drawer`)
-  return squash(name.nextElementSibling?.textContent)
-}
+/** What the drawer says of when it is due, or how it was paid: once, beside the price. */
+const due = () =>
+  squash(drawer()!.querySelector('[data-test-id="recurring-drawer-due"]')?.textContent)
 
 /** The count beside the Bills tab's list heading. */
 function listCount(): string {
@@ -169,7 +164,7 @@ describe('the bill rows', () => {
     const details = await openDrawer('Sample Power')
     expect(details).toContain('Due in 12 days')
     expect(details).toContain('20 Oct 2026')
-    expect(stat('Status')).toBe('Unpaid')
+    expect(due()).toBe('Due in 12 days')
   })
 
   it('call an unpaid bill whose day has passed overdue, by that day', async () => {
@@ -182,7 +177,7 @@ describe('the bill rows', () => {
     const details = await openDrawer('Sample Phone')
     expect(details).toContain('6 days overdue')
     expect(details).toContain('2 Oct 2026')
-    expect(stat('Status')).toBe('Overdue')
+    expect(due()).toBe('6 days overdue')
   })
 
   it('say when a paid bill is next due, list it after the unpaid ones, and offer no Mark paid', async () => {
@@ -197,7 +192,7 @@ describe('the bill rows', () => {
 
     const details = await openDrawer('Sample Water')
     expect(details).toContain('5 Nov 2026')
-    expect(stat('Status')).toBe('Paid this cycle')
+    expect(due()).toBe('Paid this cycle')
     expect(drawer()!.querySelector('[data-test-id="drawer-mark-paid-btn"]')).toBeNull()
   })
 })
