@@ -179,8 +179,7 @@ export async function openFullTransactionForm(page: Page): Promise<Locator> {
 
 /** One of the tools of Transactions, by its test id: the page's three dots, then the item. */
 export async function pickTool(page: Page, testId: string): Promise<void> {
-  await page.getByTestId('tx-tools').click()
-  await page.getByTestId(testId).click()
+  await pressInMenu(page.getByTestId('tx-tools'), testId)
 }
 
 /**
