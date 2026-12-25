@@ -27,6 +27,7 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { choose, setAmount } from '../line-form'
 import { openFullTransactionForm } from '../test-helpers'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 
@@ -889,10 +890,10 @@ for (const jump of JUMPS) {
       await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 30_000 })
       await openFullTransactionForm(page)
       await page.getByTestId('tx-description').fill('Zz after the upgrade')
-      await page.getByTestId('tx-amount').fill('7.25')
-      await page.getByTestId('tx-category').selectOption(String(ids.food))
+      await setAmount(page.getByTestId('tx-amount'), '7.25')
+      await choose(page, 'tx-category', { value: String(ids.food) })
       // Not Zz Everyday: since v17 its balance of 980 is a check made today, which today's entries keep.
-      await page.getByTestId('tx-account').selectOption(String(ids.card))
+      await choose(page, 'tx-account', { value: String(ids.card) })
       await page.getByTestId('tx-save-btn').click()
       await expect(page.getByTestId('tx-modal')).toBeHidden({ timeout: 20_000 })
       await expect(

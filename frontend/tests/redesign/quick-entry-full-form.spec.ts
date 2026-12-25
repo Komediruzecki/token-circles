@@ -54,17 +54,15 @@ for (const viewport of [
       // Transactions, with the focus period in the address once one is set (core/periodStore.ts).
       await expect(page).toHaveURL(/#transactions(\?|$)/)
       await expect(fullForm(page)).toBeVisible()
-      await expect(page.getByTestId('tx-amount')).toHaveValue('42.5')
+      await expect(page.getByTestId('tx-amount')).toHaveAttribute('data-value', /^42\.50?$/)
       await expect(page.getByTestId('tx-description')).toHaveValue('Market run')
-      await expect(page.getByTestId('tx-category').locator('option:checked')).toHaveText(
-        categoryName
-      )
-      await expect(page.getByTestId('tx-account')).not.toHaveValue('')
+      await expect(page.getByTestId('tx-category')).toContainText(categoryName)
+      await expect(page.getByTestId('tx-account')).not.toHaveAttribute('data-value', '')
 
       // What the sheet does not offer is one press away.
       await page.getByTestId('tx-type-transfer').click()
       await expect(page.getByTestId('tx-transfer-account')).toBeVisible()
-      await expect(page.getByTestId('tx-amount')).toHaveValue('42.5')
+      await expect(page.getByTestId('tx-amount')).toHaveAttribute('data-value', /^42\.50?$/)
     })
   })
 }
@@ -109,7 +107,7 @@ test.describe('the way into the full form from the keyboard, 1280 px', () => {
     await page.keyboard.press('Enter')
 
     await expect(fullForm(page)).toBeVisible()
-    await expect(page.getByTestId('tx-amount')).toHaveValue('7')
+    await expect(page.getByTestId('tx-amount')).toHaveAttribute('data-value', /^7(\.00?)?$/)
     expect(saves).toEqual([])
   })
 })
@@ -149,8 +147,8 @@ test.describe('the way into the full form, local-first, 1280 px', () => {
     await expect(sheet(page)).not.toHaveAttribute('aria-modal', 'true')
     await expect(page).toHaveURL(/#transactions(\?|$)/)
     await expect(fullForm(page)).toBeVisible()
-    await expect(page.getByTestId('tx-amount')).toHaveValue('42.5')
-    await expect(page.getByTestId('tx-account')).not.toHaveValue('')
+    await expect(page.getByTestId('tx-amount')).toHaveAttribute('data-value', /^42\.50?$/)
+    await expect(page.getByTestId('tx-account')).not.toHaveAttribute('data-value', '')
     // Every answer came from the browser's own storage.
     expect(toServer).toEqual([])
   })

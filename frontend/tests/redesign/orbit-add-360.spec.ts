@@ -114,7 +114,7 @@ test.describe('the add fan at 390 px', () => {
     await expect(fan(page)).toBeVisible()
     await page.mouse.move(x - 40, y - 40, { steps: 4 })
     await page.mouse.up()
-    await expect(page.getByTestId('bill-modal-title')).toHaveText('Add Subscription')
+    await expect(page.getByTestId('bill-modal-title')).toHaveText('Add subscription')
     await expect(fan(page)).toHaveCount(0)
   })
 })

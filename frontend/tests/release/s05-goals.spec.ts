@@ -6,6 +6,7 @@
  * read "Due today". Before #581 local-first stored retirement goals in the savings-goal store, so
  * each page listed the other's goals.
  */
+import { setAmount, setDay } from '../line-form'
 import { openPageAdd } from '../test-helpers'
 import { hasBadgeRecord } from './badge-helpers'
 import { switchTo } from './profile-helpers'
@@ -111,8 +112,8 @@ for (const [pass, test] of both) {
       await openPageAdd(page, 'add-goal-btn')
       await expect(page.getByTestId('goals-modal')).toBeVisible()
       await page.getByTestId('goals-form-name').fill(name)
-      await page.getByTestId('goals-form-target').fill('1000')
-      await expect(page.getByTestId('goals-form-date')).toHaveValue('')
+      await setAmount(page.getByTestId('goals-form-target'), '1000')
+      await expect(page.getByTestId('goals-form-date')).toHaveAttribute('data-value', '')
       await submitGoal(page)
 
       await expectUndated(page, name)
@@ -127,7 +128,7 @@ for (const [pass, test] of both) {
 
       await editGoal(page, 'Zz Harbor Fund')
       // Before #583 the edit form filled in today's date here, and the save stored it.
-      await expect(page.getByTestId('goals-form-date')).toHaveValue('')
+      await expect(page.getByTestId('goals-form-date')).toHaveAttribute('data-value', '')
       await page.getByTestId('goals-form-name').fill('Zz Quay Fund')
       await submitGoal(page)
 
@@ -144,14 +145,15 @@ for (const [pass, test] of both) {
       await openGoals(page)
 
       await editGoal(page, name)
-      await page.getByTestId('goals-form-date').fill(date)
+      await setDay(page.getByTestId('goals-form-date'), date)
       await submitGoal(page)
       await expectDated(page, name, date)
       expect(storedDate(await storedGoal(m, name))).toBe(date)
 
       await editGoal(page, name)
-      await expect(page.getByTestId('goals-form-date')).toHaveValue(date)
-      await page.getByTestId('goals-form-date').fill('')
+      await expect(page.getByTestId('goals-form-date')).toHaveAttribute('data-value', date)
+      await setDay(page.getByTestId('goals-form-date'), '')
+      await expect(page.getByTestId('goals-form-date')).toHaveAttribute('data-value', '')
       await submitGoal(page)
       await expectUndated(page, name)
       expect(storedDate(await storedGoal(m, name))).toBeNull()

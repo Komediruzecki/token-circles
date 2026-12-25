@@ -262,6 +262,8 @@ export async function sheetAtRest(sheet: Locator): Promise<void> {
           (el) =>
             el
               .getAnimations({ subtree: true })
+              // A spinner turns for ever: only what comes to an end is waited for.
+              .filter((a) => a.effect?.getTiming().iterations !== Infinity)
               .filter((a) => a.playState === 'running' || a.pending).length
         )
         return running === 0 ? 'still' : 'moving'

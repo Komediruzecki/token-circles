@@ -6,26 +6,12 @@
  */
 import { expect, test } from '@playwright/test'
 import { caseStamp, errorToasts, MODES, money, sweepProfiles, viaApp } from './form-errors-helpers'
+import { chooseFirst, setAmount } from './line-form'
 import { openFullTransactionForm } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 const modal = (page: Page): Locator => page.getByTestId('tx-modal')
 const control = (page: Page, testId: string): Locator => modal(page).getByTestId(testId)
-
-/** The values a select offers, its placeholder left out. */
-async function options(select: Locator): Promise<string[]> {
-  return select.evaluate((el: HTMLSelectElement) =>
-    Array.from(el.options)
-      .map((o) => o.value)
-      .filter((v) => v !== '')
-  )
-}
-
-async function pickFirst(select: Locator): Promise<void> {
-  await expect.poll(async () => (await options(select)).length).toBeGreaterThan(0)
-  const [first] = await options(select)
-  await select.selectOption(first!)
-}
 
 interface Row {
   id: number
@@ -66,9 +52,12 @@ for (const mode of MODES) {
       await openFullTransactionForm(page)
       await expect(modal(page)).toBeVisible()
       await control(page, 'tx-description').fill(name)
-      await control(page, 'tx-amount').fill('1.150,50')
-      await pickFirst(control(page, 'tx-category'))
-      await pickFirst(control(page, 'tx-account'))
+      await setAmount(control(page, 'tx-amount'), '1.150,50')
+      // Read as typed, and written so once nobody types in it.
+      await control(page, 'tx-amount').blur()
+      await expect(control(page, 'tx-amount')).toHaveValue('1,150.50')
+      await chooseFirst(modal(page), 'tx-category')
+      await chooseFirst(modal(page), 'tx-account')
       await control(page, 'tx-save-btn').click()
 
       await expect(modal(page)).toBeHidden({ timeout: 15_000 })

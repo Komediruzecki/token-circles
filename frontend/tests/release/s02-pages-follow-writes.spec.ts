@@ -8,6 +8,7 @@
  * counts the requests a write makes on the page it was made on. Local-first reads never touch the
  * network, so there the visible outcome is the whole check.
  */
+import { pickKind, setAmount, setDay } from '../line-form'
 import { openPageAdd, pressInMenu } from '../test-helpers'
 import {
   acceptConfirm,
@@ -248,11 +249,9 @@ async function addBillUI(
   const modal = page.getByTestId('bill-modal')
   await expect(modal).toBeVisible()
   await modal.getByTestId('bill-form-name').fill(fields.name)
-  await modal.getByTestId('bill-form-amount').fill(String(fields.amount))
-  await modal.getByTestId('bill-form-date').fill(fields.date)
-  await modal
-    .locator('select', { has: page.locator('option[value="subscription"]') })
-    .selectOption(fields.type)
+  await setAmount(modal.getByTestId('bill-form-amount'), fields.amount)
+  await setDay(modal.getByTestId('bill-form-date'), fields.date)
+  await pickKind(modal.getByTestId('bill-form-type'), fields.type)
   await modal.getByTestId('bill-form-submit').click()
   await expect(modal).toBeHidden({ timeout: 15_000 })
 }
@@ -318,8 +317,8 @@ for (const [pass, test] of both) {
         await drawer.getByTestId('account-edit-btn').click()
         const modal = page.getByTestId('edit-account-modal')
         await expect(modal).toBeVisible()
-        await modal.getByPlaceholder('0.00').fill('1500')
-        await modal.locator('button[type="submit"]').click()
+        await setAmount(modal.getByTestId('account-form-balance'), '1500')
+        await modal.getByTestId('account-form-submit').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         await expect(card.getByTestId('account-balance')).toHaveText(wholeMoney(1500))
       })
@@ -660,7 +659,7 @@ for (const [pass, test] of both) {
         const modal = page.getByTestId('goals-modal')
         await expect(modal).toBeVisible()
         await modal.getByTestId('goals-form-name').fill(name)
-        await modal.getByTestId('goals-form-target').fill('500')
+        await setAmount(modal.getByTestId('goals-form-target'), '500')
         await modal.getByTestId('goals-modal-submit').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         await expect(card).toHaveCount(1)
@@ -669,9 +668,9 @@ for (const [pass, test] of both) {
 
       const contributeGets = await getsDuring(m, GOALS, async () => {
         await card.getByTestId('goal-contribute-btn').click()
-        const funds = card.getByTestId('goal-contribute-form')
-        await funds.getByTestId('goal-contribute-amount').fill('50')
-        await funds.locator('button[type="submit"]').click()
+        const funds = page.getByTestId('goal-contribute-form')
+        await setAmount(funds.getByTestId('goal-contribute-amount'), '50')
+        await funds.getByTestId('goal-contribute-submit').click()
         await expect(funds).toHaveCount(0)
         await expect(card.getByTestId('goal-progress-current')).toHaveText(wholeMoney(50))
         await expect(card.getByTestId('goal-progress-target')).toHaveText(wholeMoney(500))
@@ -705,8 +704,8 @@ for (const [pass, test] of both) {
       const modal = page.getByTestId('recurring-modal')
       await expect(modal).toBeVisible()
       await modal.getByTestId('recurring-form-description').fill(name)
-      await modal.getByTestId('recurring-form-amount').fill('25')
-      await modal.getByTestId('recurring-form-next-date').fill(localIso())
+      await setAmount(modal.getByTestId('recurring-form-amount'), '25')
+      await setDay(modal.getByTestId('recurring-form-next-date'), localIso())
       await modal.getByTestId('recurring-form-submit').click()
       await expect(modal).toBeHidden({ timeout: 15_000 })
       await expect(section.getByText(name, { exact: true })).toBeVisible()

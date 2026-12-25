@@ -89,8 +89,11 @@ test.describe('subscriptions line and Mark paid undo at 360 px', () => {
 
       await row.getByText('23.40').tap()
       await expect(editor).toBeVisible()
-      await expect(editor.getByTestId('bill-modal-title')).toHaveText('Edit Subscription')
-      await expect(editor.getByTestId('bill-form-amount')).toHaveValue('23.4')
+      await expect(editor.getByTestId('bill-modal-title')).toHaveText('Edit subscription')
+      await expect(editor.getByTestId('bill-form-amount')).toHaveAttribute(
+        'data-value',
+        /^23\.40?$/
+      )
       await editor.getByTestId('bill-form-amount').fill('31.85')
       await editor.getByTestId('bill-form-submit').click()
       await expect(editor).toHaveCount(0)
