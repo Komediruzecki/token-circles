@@ -1,6 +1,7 @@
 /**
- * The three-dot menu of Transactions, the name of its filters, and the questions before entries are marked
- * as reconciled (TransactionTools.tsx, TransactionFilterSheet.tsx, reconcile.ts).
+ * The three-dot menu of Transactions, the name of its filters and of the figure whose entries it shows, and
+ * the questions before entries are marked as reconciled (TransactionTools.tsx, TransactionFilterSheet.tsx,
+ * reconcile.ts).
  */
 import { defineCopy, plural } from '../../../../shared/i18n/copy'
 
@@ -11,6 +12,9 @@ const EN = {
   select: 'Select multiple',
   stopSelecting: 'Exit selection',
   markAll: 'Mark all as reconciled',
+
+  /** Over the entries behind a figure, which its drawer on the Dashboard or in Analytics opened. */
+  showing: 'Showing: {figure}',
 
   filters: 'Filters',
   openFilters: 'Open filters',

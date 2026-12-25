@@ -78,6 +78,7 @@ import { refetchOnActive, usePageActive } from '../../core/pageVisibility'
 import { setPeriod, usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, readOnlyReason } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
+import { slots, withSlots } from '../../core/richText'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
 import { listTransferReviews, separateLine, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
@@ -3422,7 +3423,9 @@ export default function TransactionsRedesign() {
         {(label) => (
           <div class={styles.statusBanner} data-test-id="transactions-trace-banner" role="status">
             <span>
-              Filtered from Trace: <strong>{label()}</strong>
+              {withSlots(TOOLS.showing(slots('figure')), {
+                figure: () => <strong>{label()}</strong>,
+              })}
             </span>
             <button
               type="button"
