@@ -1,12 +1,21 @@
 /**
- * TraceDrawer — interactive calculation trace & drill-down drawer.
- *
- * Graduated from the former dev-only CalcTracer modal so every user can inspect
- * any KPI card or chart slice: formula, active data scope & exclusions, category/
- * account/profile breakdown, top contributing transactions (loaded on demand),
- * and a one-click CTA to open the matching filtered Transactions view.
+ * TraceDrawer: how a figure on the Dashboard or in Analytics adds up. Its name and its days, the
+ * figure itself large under them, then a line each for what was counted, its parts and the largest
+ * entries behind it (read once it opens), and one button that opens all of them in Transactions.
+ * Nothing is said twice: a line names only what the figure, its days and its rows do not.
  */
-import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js'
+import { formatMoney, formatNumber } from '../../../shared/i18n/format'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
@@ -25,16 +34,22 @@ import { txBaseValue } from '../core/currency'
 import { isTotalsOnlyRefusal } from '../core/loadFailure'
 import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { FigureBar } from './Figure'
+import { TRACE } from './TraceDrawer.messages'
 import styles from './TraceDrawer.module.css'
+import { isOfOneCategory } from './traceFacts'
+import type { JSX } from 'solid-js'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
 import type { Transaction } from '../types/models'
 
+/** One part of a figure: a name and its amount. */
 export interface TraceBreakdownItem {
   label: string
   value: string
   share?: string
-  dotColor?: string
+  /** The entries behind the part: a press opens them in Transactions. */
   filter?: TransactionFilterParams
   /** A short second line under the label that carries a value ("€50,000 of it yours"). */
   detail?: string
@@ -50,21 +65,30 @@ export interface TraceGroup {
   testId?: string
 }
 
+/** What was counted, where no row says it: "Tag" and "#trips". */
+export interface TraceFact {
+  label: string
+  value: string
+}
+
 export interface CalcTrace {
+  /** The figure's name: "Expenses", or a category's. */
   title: string
-  subtitle?: string
-  formula: string
-  inputs: Array<{ label: string; value: string | number }>
-  /** Active scope pills (period, profiles, exclusions, tag filters). */
-  scope?: string[]
-  /** Breakdown rows (by category, account, or profile), optionally clickable. */
+  /** The days it is for: "March 2026". */
+  days?: string
+  /** The figure itself, as it is written: "€1,245.50". */
+  total: string
+  /** How it is worked out, where its parts do not show it: "Kept divided by income". */
+  made?: string
+  facts?: TraceFact[]
+  /** Its parts (by category, account or month), which add up to it. */
   breakdown?: TraceBreakdownItem[]
-  /** A breakdown in parts, each list under its own heading and sum, after the formula. */
+  /** Its parts in lists, each under its own heading and sum. */
   groups?: TraceGroup[]
-  /** Tabular breakdown rows (e.g., month-by-month figures). */
-  rows?: { columns: string[]; data: Array<Array<string | number>> }
-  /** Standardized transaction filter backing top contributors & Open in Transactions. */
+  /** The entries behind it: the largest are listed, and Transactions opens with all of them. */
   filter?: TransactionFilterParams
+  /** What stands over those entries, where it is not "Largest entries". */
+  entriesTitle?: string
   note?: string
 }
 
@@ -143,71 +167,156 @@ function needsClientNarrowing(filter: TransactionFilterParams): boolean {
   )
 }
 
-/** A breakdown's rows: a row with a filter opens its entries, one without is plain. */
-function BreakdownItems(props: {
+/**
+ * Whether an entry is behind the figure. A transfer between accounts is neither earned nor spent, so
+ * it is listed only where the figure is of transfers, or of one account.
+ */
+function isBehind(tx: Transaction, filter: TransactionFilterParams): boolean {
+  return (
+    tx.type !== 'transfer' ||
+    filter.type === 'transfer' ||
+    filter.accountId !== undefined ||
+    Boolean(filter.accountIds?.length)
+  )
+}
+
+/** A name, cut off at its end where it is long, and under it what else there is to say. */
+function Words(props: { name: JSX.Element; whole?: string; under?: JSX.Element; opens?: boolean }) {
+  return (
+    <span class={styles.words}>
+      <span class={styles.nameLine}>
+        <span class={styles.name} title={props.whole}>
+          {props.name}
+        </span>
+        <Show when={props.opens}>
+          <svg
+            class={styles.chevron}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </Show>
+      </span>
+      <Show when={props.under}>
+        <span class={styles.under}>{props.under}</span>
+      </Show>
+    </span>
+  )
+}
+
+/** A line that opens nothing: a press shows all of a name that was cut off. */
+function StillLine(props: { testId?: string; children: JSX.Element }) {
+  const [whole, setWhole] = createSignal(false)
+  return (
+    <div
+      class={styles.line}
+      classList={{ [styles.whole]: whole() }}
+      data-test-id={props.testId}
+      onClick={() => setWhole((on) => !on)}
+    >
+      {props.children}
+    </div>
+  )
+}
+
+/** The parts of a figure, a line each: one with a filter opens its entries, one with a link its page. */
+function Parts(props: {
   items: readonly TraceBreakdownItem[]
   onOpen: (item: TraceBreakdownItem, filter: TransactionFilterParams) => void
   onLeave: () => void
 }) {
-  const inner = (item: TraceBreakdownItem) => (
+  /** How long the longest amount is, so that the shares beside the amounts stand in a column. */
+  const amountChars = () =>
+    props.items.some((item) => item.share)
+      ? String(Math.max(...props.items.map((item) => item.value.length)))
+      : undefined
+  const face = (item: TraceBreakdownItem, opens = false) => (
     <>
-      <span class={styles.breakdownLeft}>
-        <Show when={item.dotColor}>
-          <span class={styles.breakdownDot} style={{ background: item.dotColor }} />
-        </Show>
-        <span class={styles.breakdownText}>
-          <span class={styles.breakdownName}>{item.label}</span>
-          <Show when={item.detail}>
-            <span class={styles.breakdownDetail} data-test-id="trace-drawer-detail">
-              {item.detail}
-            </span>
-          </Show>
-        </span>
-      </span>
-      <span class={styles.breakdownRight}>
-        <Show when={item.share}>
-          <span class={styles.breakdownShare}>{item.share}</span>
-        </Show>
-        <span class={styles.breakdownValue}>{item.value}</span>
-      </span>
+      <Words
+        name={item.label}
+        whole={item.label}
+        opens={opens}
+        under={item.detail && <span data-test-id="trace-drawer-detail">{item.detail}</span>}
+      />
+      <Show when={item.share}>
+        <span class={styles.share}>{item.share}</span>
+      </Show>
+      <Show when={item.value}>
+        <span class={styles.amount}>{item.value}</span>
+      </Show>
     </>
   )
   return (
-    <For each={props.items}>
-      {(item) => (
-        <Show
-          when={item.filter}
-          fallback={
-            <Show when={item.href} fallback={<div class={styles.breakdownRow}>{inner(item)}</div>}>
-              {(href) => (
-                <a
-                  class={`${styles.breakdownRow} ${styles.breakdownClickable} ${styles.breakdownLink}`}
-                  href={href()}
-                  data-test-id="trace-drawer-link"
-                  onClick={() => {
-                    props.onLeave()
-                  }}
-                >
-                  {inner(item)}
-                </a>
-              )}
-            </Show>
-          }
-        >
-          {(itemFilter) => (
-            <button
-              type="button"
-              class={`${styles.breakdownRow} ${styles.breakdownClickable}`}
-              onClick={() => {
-                props.onOpen(item, itemFilter())
-              }}
-            >
-              {inner(item)}
-            </button>
+    <ul class={styles.list} role="list" style={{ '--amount-chars': amountChars() }}>
+      <For each={props.items}>
+        {(item) => (
+          <li class={styles.item}>
+            <Switch fallback={<StillLine>{face(item)}</StillLine>}>
+              <Match when={item.filter}>
+                {(filter) => (
+                  <button
+                    type="button"
+                    class={`${styles.line} ${styles.opens}`}
+                    onClick={() => {
+                      props.onOpen(item, filter())
+                    }}
+                  >
+                    {face(item, true)}
+                  </button>
+                )}
+              </Match>
+              <Match when={item.href}>
+                {(href) => (
+                  <a
+                    class={`${styles.line} ${styles.opens}`}
+                    href={href()}
+                    data-test-id="trace-drawer-link"
+                    onClick={() => {
+                      props.onLeave()
+                    }}
+                  >
+                    {face(item, true)}
+                  </a>
+                )}
+              </Match>
+            </Switch>
+          </li>
+        )}
+      </For>
+    </ul>
+  )
+}
+
+/** The entries' places while they are read, as many as there can be, so little moves when they land. */
+function WaitingEntries() {
+  return (
+    <>
+      <p class={styles.srOnly} role="status">
+        {TRACE.loading}
+      </p>
+      <ul class={styles.list} aria-hidden="true">
+        <Index each={Array.from({ length: TOP_CONTRIBUTOR_LIMIT })}>
+          {() => (
+            <li class={styles.item}>
+              <div class={styles.line}>
+                <Words name={<FigureBar chars={16} />} under={<FigureBar chars={12} />} />
+                <span class={styles.amount}>
+                  <FigureBar chars={6} />
+                </span>
+              </div>
+            </li>
           )}
-        </Show>
-      )}
-    </For>
+        </Index>
+      </ul>
+    </>
   )
 }
 
@@ -215,10 +324,12 @@ export default function TraceDrawer(props: TraceDrawerProps) {
   useSheetViewport(() => props.trace !== null)
   const state = useAppState()
   const headingId = createUniqueId()
+  const totalId = createUniqueId()
   const [contributors, setContributors] = createSignal<Transaction[]>([])
   const [totalEntries, setTotalEntries] = createSignal<number | null>(null)
   const [loadingTx, setLoadingTx] = createSignal(false)
-  const [txError, setTxError] = createSignal<string | null>(null)
+  /** Why no entries are listed: they were not read, or their owner shares totals only. */
+  const [txProblem, setTxProblem] = createSignal<'notLoaded' | 'withheld' | null>(null)
 
   let fetchSeq = 0
 
@@ -231,12 +342,12 @@ export default function TraceDrawer(props: TraceDrawerProps) {
       setContributors([])
       setTotalEntries(null)
       setLoadingTx(false)
-      setTxError(null)
+      setTxProblem(null)
       return
     }
 
     setLoadingTx(true)
-    setTxError(null)
+    setTxProblem(null)
     setContributors([])
     setTotalEntries(null)
 
@@ -259,11 +370,13 @@ export default function TraceDrawer(props: TraceDrawerProps) {
 
         const count =
           !needsClientNarrowing(filter) && serverTotal !== null ? serverTotal : narrowed.length
-        const sorted = [...narrowed].sort((a, b) => {
-          const diff = Math.abs(txBaseValue(b)) - Math.abs(txBaseValue(a))
-          if (diff !== 0) return diff
-          return (b.date ?? '').localeCompare(a.date ?? '')
-        })
+        const sorted = narrowed
+          .filter((tx) => isBehind(tx, filter))
+          .sort((a, b) => {
+            const diff = Math.abs(txBaseValue(b)) - Math.abs(txBaseValue(a))
+            if (diff !== 0) return diff
+            return (b.date ?? '').localeCompare(a.date ?? '')
+          })
 
         setContributors(sorted.slice(0, TOP_CONTRIBUTOR_LIMIT))
         setTotalEntries(count)
@@ -275,43 +388,25 @@ export default function TraceDrawer(props: TraceDrawerProps) {
         setTotalEntries(null)
         setLoadingTx(false)
         // On a profile shared as totals only, the transactions behind a figure stay with its owner.
-        setTxError(
-          isTotalsOnlyRefusal(error) ? SHARED_PROFILE.totalsOnly : "Couldn't load the entries."
-        )
+        setTxProblem(isTotalsOnlyRefusal(error) ? 'withheld' : 'notLoaded')
       })
   })
 
-  const activeScopePills = createMemo(() => {
-    const current = props.trace
-    if (!current) return []
-    const pills: string[] = [...(current.scope ?? [])]
-
+  /** What was counted, as the page says it, and the profiles by name where there is more than one. */
+  const facts = createMemo((): TraceFact[] => {
     const ids = householdProfileIds()
-    if (ids.length > 1) {
-      const names = ids
-        .map((id) => state.profiles.find((p) => p.id === id)?.name)
-        .filter((n): n is string => Boolean(n))
-      const label = names.length > 0 ? `Profiles: ${names.join(', ')}` : `${ids.length} profiles`
-      if (!pills.some((p) => p.toLowerCase().startsWith('profile'))) {
-        pills.push(label)
-      }
-    }
-
-    const filter = current.filter
-    if (filter && pills.length === 0) {
-      if (filter.period === 'all') pills.push('Period: All time')
-      else if (filter.from && filter.to) {
-        pills.push(
-          filter.from === filter.to
-            ? `Date: ${formatDate(filter.from)}`
-            : `Range: ${formatDate(filter.from)} – ${formatDate(filter.to)}`
-        )
-      }
-      if (filter.type) pills.push(`Type: ${filter.type}`)
-      if (filter.category) pills.push(`Category: ${filter.category}`)
-    }
-
-    return pills
+    const given = props.trace?.facts ?? []
+    if (ids.length < 2) return given
+    const names = ids
+      .map((id) => state.profiles.find((p) => p.id === id)?.name)
+      .filter((n): n is string => Boolean(n))
+    return [
+      ...given,
+      {
+        label: TRACE.profiles,
+        value: names.length > 0 ? names.join(', ') : formatNumber(ids.length),
+      },
+    ]
   })
 
   const openFilteredTransactions = (filter: TransactionFilterParams, traceLabel: string) => {
@@ -323,19 +418,56 @@ export default function TraceDrawer(props: TraceDrawerProps) {
     window.location.hash = hash
   }
 
+  /** All of the figure's entries in Transactions, under its name and its days. */
+  const openAll = (trace: CalcTrace, filter: TransactionFilterParams) => {
+    openFilteredTransactions(
+      filter,
+      trace.days ? TRACE.named({ figure: trace.title, days: trace.days }) : trace.title
+    )
+  }
+
   /** A breakdown row opened: its entries in Transactions, named after the figure and the row. */
   const openItem = (item: TraceBreakdownItem, filter: TransactionFilterParams) => {
-    const shown = props.trace
-    openFilteredTransactions(filter, `${shown?.title ?? ''}: ${item.label}`)
+    openFilteredTransactions(
+      filter,
+      TRACE.partOf({ figure: props.trace?.title ?? '', part: item.label })
+    )
   }
 
   const ctaLabel = createMemo(() => {
     const count = totalEntries()
-    if (count === null) return 'Open in Transactions'
-    return `Open in Transactions (${count} ${count === 1 ? 'entry' : 'entries'})`
+    return count ? TRACE.openSome(count, { n: formatNumber(count) }) : TRACE.open
   })
 
   const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+
+  /** Income and spending in one list: then a sign and its colour tell them apart. */
+  const mixed = () => props.trace?.filter?.type === undefined
+
+  /** An entry's amount as its figure counts it. */
+  const amountOf = (tx: Transaction): string => {
+    const value = txBaseValue(tx)
+    if (!mixed() || tx.type === 'transfer') return money(value)
+    return formatMoney(tx.type === 'expense' ? -value : value, getLocalCurrency(), {
+      signDisplay: 'exceptZero',
+    })
+  }
+  const toneOf = (tx: Transaction): string =>
+    !mixed() || tx.type === 'transfer'
+      ? ''
+      : ` ${tx.type === 'income' ? styles.income : styles.expense}`
+
+  const nameOf = (tx: Transaction): string => tx.description || tx.category_name || TRACE.unnamed
+
+  /** The day and the category of an entry, where the figure and the entry's name do not say them. */
+  const underOf = (tx: Transaction): string => {
+    const filter = props.trace?.filter
+    const oneDay = filter?.from !== undefined && filter.from === filter.to
+    const categorySaid = isOfOneCategory(filter) || !tx.description
+    return [oneDay ? '' : formatDate(tx.date), categorySaid ? '' : tx.category_name]
+      .filter(Boolean)
+      .join(' · ')
+  }
 
   return (
     <Show when={props.trace}>
@@ -355,19 +487,21 @@ export default function TraceDrawer(props: TraceDrawerProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby={headingId}
+            aria-describedby={totalId}
             data-test-id="trace-drawer"
             onClick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.header}>
-              <div class={styles.headerMeta}>
-                <div class={styles.eyebrow}>How it adds up</div>
+              <div class={styles.headerText}>
                 <h2 id={headingId} class={styles.title} data-test-id="trace-drawer-title">
                   {trace().title}
                 </h2>
-                <Show when={trace().subtitle}>
-                  <p class={styles.subtitle}>{trace().subtitle}</p>
+                <Show when={trace().days}>
+                  <p class={styles.days} data-test-id="trace-drawer-days">
+                    {trace().days}
+                  </p>
                 </Show>
               </div>
               <button
@@ -376,7 +510,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                 onClick={() => {
                   props.onClose()
                 }}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 data-test-id="trace-drawer-close"
               >
                 <svg
@@ -394,182 +528,116 @@ export default function TraceDrawer(props: TraceDrawerProps) {
             </div>
 
             <div class={styles.body}>
-              {/* Formula */}
-              <div class={styles.section}>
-                <h3 class={styles.sectionTitle}>Worked out as</h3>
-                <pre class={styles.formula} data-test-id="trace-drawer-formula">
-                  {trace().formula}
-                </pre>
+              <div>
+                <p id={totalId} class={styles.total} data-test-id="trace-drawer-total">
+                  {trace().total}
+                </p>
+                <Show when={trace().made}>
+                  <p class={styles.made} data-test-id="trace-drawer-formula">
+                    {trace().made}
+                  </p>
+                </Show>
               </div>
 
-              {/* Active Scope */}
-              <Show when={activeScopePills().length > 0}>
-                <div class={styles.section} data-test-id="trace-drawer-scope">
-                  <h3 class={styles.sectionTitle}>What it covers</h3>
-                  <ul class={styles.scopeList}>
-                    <For each={activeScopePills()}>
-                      {(pill) => <li class={styles.scopePill}>{pill}</li>}
-                    </For>
-                  </ul>
-                </div>
+              <Show when={facts().length > 0}>
+                <dl class={styles.facts} data-test-id="trace-drawer-scope">
+                  <For each={facts()}>
+                    {(fact) => (
+                      <div>
+                        <dt>{fact.label}</dt>
+                        <dd>{fact.value}</dd>
+                      </div>
+                    )}
+                  </For>
+                </dl>
               </Show>
 
-              {/* Inputs */}
-              <Show when={trace().inputs.length > 0}>
-                <div class={styles.section}>
-                  <h3 class={styles.sectionTitle}>Figures used</h3>
-                  <div class={styles.inputsGrid}>
-                    <For each={trace().inputs}>
-                      {(inp) => (
-                        <div class={styles.inputCard}>
-                          <div class={styles.inputLabel}>{inp.label}</div>
-                          <div class={styles.inputValue}>{inp.value}</div>
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                </div>
-              </Show>
-
-              {/* Breakdown in parts, each list with its sum */}
+              {/* The parts in lists, each with its sum */}
               <For each={trace().groups ?? []}>
                 {(group) => (
-                  <div
-                    class={styles.section}
+                  <section
                     data-test-id={`trace-drawer-group${group.testId ? `-${group.testId}` : ''}`}
                   >
                     <div class={styles.groupHead}>
-                      <h3 class={styles.sectionTitle}>{group.title}</h3>
-                      <span class={styles.groupTotal}>{group.total}</span>
+                      <h3 class={styles.groupTitle}>{group.title}</h3>
+                      <span class={styles.amount}>{group.total}</span>
                     </div>
                     <Show when={group.items.length > 0}>
-                      <div class={styles.breakdownList}>
-                        <BreakdownItems
-                          items={group.items}
-                          onOpen={openItem}
-                          onLeave={props.onClose}
-                        />
-                      </div>
+                      <Parts items={group.items} onOpen={openItem} onLeave={props.onClose} />
                     </Show>
-                  </div>
+                  </section>
                 )}
               </For>
 
-              {/* Breakdown by category / account / profile */}
+              {/* The parts by category, account or month */}
               <Show when={(trace().breakdown?.length ?? 0) > 0}>
-                <div class={styles.section} data-test-id="trace-drawer-breakdown">
-                  <h3 class={styles.sectionTitle}>Breakdown</h3>
-                  <div class={styles.breakdownList}>
-                    <BreakdownItems
-                      items={trace().breakdown ?? []}
-                      onOpen={openItem}
-                      onLeave={props.onClose}
-                    />
-                  </div>
+                <div data-test-id="trace-drawer-breakdown">
+                  <Parts
+                    items={trace().breakdown ?? []}
+                    onOpen={openItem}
+                    onLeave={props.onClose}
+                  />
                 </div>
               </Show>
 
-              {/* Tabular rows */}
-              <Show when={trace().rows && trace().rows!.data.length > 0}>
-                <div class={styles.section}>
-                  <h3 class={styles.sectionTitle}>Series detail</h3>
-                  <div class={styles.tableWrap}>
-                    <table class={styles.table}>
-                      <thead>
-                        <tr>
-                          <For each={trace().rows!.columns}>{(col) => <th>{col}</th>}</For>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={trace().rows!.data}>
-                          {(row) => (
-                            <tr>
-                              <For each={row}>{(cell) => <td>{cell}</td>}</For>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </Show>
-
-              {/* Largest entries behind the figure (on demand) */}
-              <Show when={hasTraceFilterCriteria(trace().filter)}>
-                <div class={styles.section} data-test-id="trace-drawer-contributors">
-                  <h3 class={styles.sectionTitle}>Largest entries</h3>
-                  <Show
-                    when={!loadingTx()}
-                    fallback={<p class={styles.txMuted}>Loading entries...</p>}
-                  >
-                    <Show when={!txError()} fallback={<p class={styles.txMuted}>{txError()}</p>}>
-                      <Show
-                        when={contributors().length > 0}
-                        fallback={
-                          <p class={styles.txMuted}>No matching transactions in this scope.</p>
-                        }
-                      >
-                        <div class={styles.txList}>
-                          <For each={contributors()}>
-                            {(tx) => {
-                              const val = Math.abs(txBaseValue(tx))
-                              return (
-                                <div class={styles.txRow} data-test-id="trace-drawer-tx-row">
-                                  <div class={styles.txMeta}>
-                                    <div class={styles.txDesc}>
-                                      {tx.description || tx.category_name || 'Transaction'}
-                                    </div>
-                                    <div class={styles.txSub}>
-                                      {formatDate(tx.date)}
-                                      {tx.category_name ? ` · ${tx.category_name}` : ''}
-                                    </div>
-                                  </div>
-                                  <div
-                                    class={`${styles.txAmount} ${tx.type === 'income' ? styles.txIncome : tx.type === 'expense' ? styles.txExpense : ''}`}
-                                  >
-                                    {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
-                                    {money(val)}
-                                  </div>
-                                </div>
-                              )
-                            }}
-                          </For>
-                        </div>
-                      </Show>
-                    </Show>
-                  </Show>
-                </div>
-              </Show>
-
-              {/* Explanatory note */}
               <Show when={trace().note}>
                 <p class={styles.note}>{trace().note}</p>
               </Show>
+
+              {/* The largest entries behind the figure, read once it opens */}
+              <Show when={hasTraceFilterCriteria(trace().filter)}>
+                <section data-test-id="trace-drawer-contributors">
+                  <Switch
+                    fallback={
+                      <p class={styles.note}>
+                        {txProblem() === 'withheld'
+                          ? SHARED_PROFILE.totalsOnly
+                          : txProblem() === 'notLoaded'
+                            ? TRACE.notLoaded
+                            : TRACE.none}
+                      </p>
+                    }
+                  >
+                    <Match when={loadingTx() || contributors().length > 0}>
+                      <h3 class={styles.listName}>{trace().entriesTitle ?? TRACE.largest}</h3>
+                      <Show when={!loadingTx()} fallback={<WaitingEntries />}>
+                        <ul class={styles.list} role="list">
+                          <For each={contributors()}>
+                            {(tx) => (
+                              <li class={styles.item}>
+                                <StillLine testId="trace-drawer-tx-row">
+                                  <Words name={nameOf(tx)} whole={nameOf(tx)} under={underOf(tx)} />
+                                  <span class={`${styles.amount}${toneOf(tx)}`}>
+                                    {amountOf(tx)}
+                                  </span>
+                                </StillLine>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </Show>
+                    </Match>
+                  </Switch>
+                </section>
+              </Show>
             </div>
 
-            <div class={styles.footer}>
-              <Show when={hasTraceFilterCriteria(trace().filter)}>
-                <button
-                  type="button"
-                  class={styles.primaryCta}
-                  data-test-id="trace-drawer-open-transactions"
-                  onClick={() => {
-                    openFilteredTransactions(trace().filter!, trace().title)
-                  }}
-                >
-                  {ctaLabel()}
-                </button>
-              </Show>
-              <button
-                type="button"
-                class={styles.secondaryBtn}
-                onClick={() => {
-                  props.onClose()
-                }}
-              >
-                Close
-              </button>
-            </div>
+            <Show when={hasTraceFilterCriteria(trace().filter) && trace().filter}>
+              {(filter) => (
+                <div class={styles.footer}>
+                  <button
+                    type="button"
+                    class={styles.primaryCta}
+                    data-test-id="trace-drawer-open-transactions"
+                    onClick={() => {
+                      openAll(trace(), filter())
+                    }}
+                  >
+                    {ctaLabel()}
+                  </button>
+                </div>
+              )}
+            </Show>
           </div>
         </div>
       )}

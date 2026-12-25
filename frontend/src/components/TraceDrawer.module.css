@@ -1,3 +1,6 @@
+/* How a figure adds up: the figure large under its name and its days, then a line each for what was
+   counted, its parts and its entries, on the sheet itself with a hairline between two. */
+
 .overlay {
   composes: tc-scrim from global;
   position: fixed;
@@ -14,47 +17,43 @@
 .sheet {
   composes: tc-dialog from global;
   border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
-  width: min(520px, 100%);
+  width: min(420px, 100%);
   max-width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
+/* The name and the foot stay put, and the rest scrolls between them. */
 .header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  padding: 20px 22px 10px;
 }
 
-.headerMeta {
+.headerText {
   min-width: 0;
 }
 
-.eyebrow {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--text-secondary);
-  margin-bottom: 4px;
-}
-
+/* The one place that has room for all of a long name. */
 .title {
   font: var(--dialog-title);
   word-spacing: var(--font-display-word-spacing);
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text);
 }
 
-.subtitle {
-  margin: 4px 0 0;
-  font-size: 12.5px;
+.days {
+  margin: 2px 0 0;
   color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.4;
 }
 
 .closeBtn {
@@ -62,325 +61,220 @@
 }
 
 .body {
-  flex: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  padding: 0 22px 22px;
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* What scrolls is as high as it is: none of it gives way to the rest. */
+.body > * {
+  flex: none;
 }
 
-.sectionTitle {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-secondary);
-  margin: 0;
-}
-
-.formula {
-  font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-  line-height: 1.5;
-  background: var(--bg-secondary, rgba(127, 127, 127, 0.08));
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-  overflow-x: auto;
-  white-space: pre-wrap;
+/* The figure. Alone on its line, so in the display face's own numerals. */
+.total {
   margin: 0;
   color: var(--text);
-}
-
-.inputsGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
-}
-
-.inputCard {
-  background: var(--bg-secondary, rgba(127, 127, 127, 0.06));
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 9px 11px;
-}
-
-.inputLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: 2px;
-}
-
-.inputValue {
-  font-size: 14px;
+  font-family: var(--font-display);
+  font-size: 34px;
   font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  word-spacing: var(--font-display-word-spacing);
 }
 
-.scopeList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  list-style: none;
+.made {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+
+.facts {
+  composes: tc-facts from global;
+}
+
+.list {
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 
-.scopePill {
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--bg-secondary, rgba(127, 127, 127, 0.08));
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 10px;
+.item + .item {
+  border-top: 1px solid var(--border);
 }
 
-.breakdownList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.breakdownRow {
+/* A name at the left, its amount at the right edge, and a share before the amount. */
+.line {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
+  gap: 12px;
   width: 100%;
-  font-size: 13px;
+  min-height: 42px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
 }
 
-.breakdownClickable {
-  cursor: pointer;
-}
-
-.breakdownClickable:hover {
-  background: var(--bg-secondary);
-  border-color: var(--primary);
-}
-
-.breakdownLeft {
+.words {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
-.breakdownDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
-.breakdownName {
+.name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The label and, under it, a line that carries a value ("€50,000 of it yours"). */
-.breakdownText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.whole .name {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.breakdownDetail {
-  font-size: 12px;
-  line-height: 16px;
+.under {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  flex: none;
   color: var(--text-secondary);
 }
 
-/* A list's heading and its sum, on one line. */
+.share {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount {
+  flex: none;
+  min-width: calc(var(--amount-chars, 0) * 1ch);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+}
+
+.income {
+  color: var(--income-text, var(--income));
+}
+
+.expense {
+  color: var(--expense-text, var(--expense));
+}
+
+.opens {
+  cursor: pointer;
+}
+
+.opens:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .opens:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .opens:hover .chevron {
+    color: var(--text);
+  }
+}
+
+/* A list's name and its sum, over its lines. */
 .groupHead {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-}
-
-.groupTotal {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.breakdownRight {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.breakdownShare {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.breakdownValue {
-  font-weight: 600;
-}
-
-.tableWrap {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.table th {
-  text-align: left;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-weight: 600;
-  background: var(--bg-secondary);
-}
-
-.table td {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  font-variant-numeric: tabular-nums;
-}
-
-.table tr:last-child td {
-  border-bottom: none;
-}
-
-.txList {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.txRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 9px 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.txRow:last-child {
-  border-bottom: none;
-}
-
-.txMeta {
-  min-width: 0;
-  flex: 1;
-}
-
-.txDesc {
   color: var(--text);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 15px;
 }
 
-.txSub {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 2px;
-}
-
-.txAmount {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.txIncome {
-  color: var(--income-text, var(--income));
-}
-
-.txExpense {
-  color: var(--expense-text, var(--expense));
-}
-
-.txMuted {
-  font-size: 12.5px;
-  color: var(--text-secondary);
+.groupTitle {
   margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.groupHead .amount {
+  font-weight: 600;
+}
+
+.listName {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
 .note {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.45;
   margin: 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.45;
 }
 
 .footer {
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  flex: none;
+  padding: 12px 22px calc(18px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  background: var(--card-bg, var(--bg-secondary));
 }
 
 .primaryCta {
   composes: tc-primary from global;
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  width: 100%;
   min-height: 44px;
-  padding: 10px 16px;
-  font-size: 13.5px;
-  font-weight: 600;
+  padding: 8px 16px;
+  font-size: 15px;
   cursor: pointer;
 }
 
-.secondaryBtn {
-  min-height: 44px;
-  padding: 10px 14px;
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
-.secondaryBtn:hover {
-  background: var(--bg-secondary);
-}
-
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .overlay {
     align-items: flex-end;
     justify-content: stretch;
@@ -395,10 +289,22 @@
     --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
   }
+
+  .header {
+    padding: 18px 16px 8px;
+  }
+
+  .body {
+    padding: 0 16px 18px;
+  }
+
+  .footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
-/* A row that goes somewhere in the app ("Add your home's value"). */
-.breakdownLink {
-  color: var(--primary-text);
-  text-decoration: none;
+@media (max-width: 768px), (pointer: coarse) {
+  .line {
+    min-height: 44px;
+  }
 }

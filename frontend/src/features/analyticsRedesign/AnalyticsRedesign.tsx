@@ -33,6 +33,7 @@ import {
 import { cashFlowHasCents } from '../../../../shared/cashFlow'
 import { formatDate } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
+import { formatNumber, formatPercent } from '../../../../shared/i18n/format'
 import { comparedLabel, periodComparison } from '../../../../shared/periodComparison'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
@@ -43,6 +44,8 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
+import { TRACE } from '../../components/TraceDrawer.messages'
+import { scopeFacts, shareText } from '../../components/traceFacts'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { answered, firstReadOut } from '../../core/answered'
 import { api, apiHouseholdGet, formatCurrency, getLocalCurrency, listRows } from '../../core/api'
@@ -65,6 +68,7 @@ import {
   label as periodLabel,
   localToday,
   monthIn,
+  monthPeriod,
   monthSpanLabel,
   periodsEqual,
   shift,
@@ -98,7 +102,7 @@ import type { CashFlowReply, FlowItem } from '../../../../shared/cashFlow'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { HeatDay, RankedBarItem } from '../../components/charts'
-import type { CalcTrace } from '../../components/TraceDrawer'
+import type { CalcTrace, TraceBreakdownItem, TraceFact } from '../../components/TraceDrawer'
 import type { Transaction } from '../../types/models'
 import type { CategoryTrendsRow, MonthlyStatsRow, YearMonthPoint } from './analyticsMath'
 import type { FlowSide } from './CashFlowChart'
@@ -160,11 +164,11 @@ export default function AnalyticsRedesign() {
   const figuresWindow = createMemo(() => toRange(period()))
   /** The days the figures count: to today while the period runs (countedWindow). */
   const counted = createMemo(() => countedWindow(figuresWindow(), localToday()))
-  /** The info panels' scope: the period, and the day it is counted to while it runs. */
-  const countedScope = (): string[] =>
+  /** The day the figures are counted to, while the period runs past it. */
+  const countedFacts = (): TraceFact[] =>
     counted().to === figuresWindow().to
-      ? [periodText()]
-      : [periodText(), `Up to ${formatDate(counted().to)}`]
+      ? []
+      : [{ label: TRACE.countedUpTo, value: formatDate(counted().to) }]
   const chartMonths = createMemo(() => chartWindow(period()))
   const isYear = () => period().mode === 'year'
   const periodText = () => periodLabel(period())
@@ -514,107 +518,140 @@ export default function AnalyticsRedesign() {
     () => expenseCatsData()?.dataScope ?? heatmapData()?.dataScope ?? undefined
   )
 
-  // Trace drawer helpers
-  const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
+  // How each figure adds up, for its drawer. The amounts are to the cent, where the page rounds them:
+  // so the parts add up to the figure as they are written.
+  const exact = (amount: number) => formatCurrency(amount, getLocalCurrency())
+
+  /** The entries of the days the figures count, under the page's tag. */
+  const countedEntries = (more: TransactionFilterParams = {}): TransactionFilterParams => {
+    const tagId = selectedTagId()
+    return {
+      ...more,
+      from: counted().from,
+      to: counted().to,
+      tagIds: tagId !== null ? [tagId] : undefined,
+    }
+  }
+
+  /**
+   * Expenses by category, the entries without one included: the cash flow chart's list, once it is
+   * in for these days. The ranking's list leaves those entries out, so it may add up to less.
+   */
+  const expenseParts = (): TraceBreakdownItem[] => {
+    const total = totalExpenses()
+    const flow = cashFlowData()
+    const parts: { name: string; amount: number; uncategorised?: true }[] =
+      flow && Math.abs(flow.expense - total) < 0.01 ? flow.expenseCategories : topCategories()
+    return parts.map((part) => ({
+      label: part.name,
+      value: exact(part.amount),
+      ...(total > 0 ? { share: shareText(part.amount, total) } : {}),
+      filter: countedEntries({
+        type: 'expense',
+        ...(part.uncategorised ? { uncategorised: true } : { category: part.name }),
+      }),
+    }))
+  }
+
+  /** A month's days, as far as the figures count them: a range may begin or end inside it. */
+  const countedDaysOf = (ym: string): { from: string; to: string } => {
+    const month = toRange(monthPeriod(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1))
     const { from, to } = counted()
-    const when = periodText()
-    const yearly = isYear()
+    return { from: month.from > from ? month.from : from, to: month.to < to ? month.to : to }
+  }
+
+  /** Income month by month. In one month alone the only part would be the figure again. */
+  const incomeParts = (): TraceBreakdownItem[] => {
+    const months = figureMonths().filter((m) => m.income !== 0)
+    if (months.length < 2) return []
+    return months.map((m) => ({
+      label: formatDate(m.ym, 'monthLong'),
+      value: exact(m.income),
+      filter: { ...countedEntries({ type: 'income' }), ...countedDaysOf(m.ym) },
+    }))
+  }
+
+  const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
+    const days = periodText()
     const inc = totalIncome()
     const exp = totalExpenses()
     const kept = totalKept()
-    const rate = savingsRate()
-    const tagId = selectedTagId()
-    const average = (total: number) =>
-      avgMonths() > 1 ? [{ label: 'Monthly average', value: wholeMoney(perMonthOf(total)) }] : []
-    const map: Record<typeof metric, CalcTrace> = {
-      income: {
-        title: `Income (${when})`,
-        subtitle: formatCurrency(inc, getLocalCurrency()),
-        formula: yearly
-          ? 'Sum of income transactions across all 12 months'
-          : `Sum of income transactions in ${when}`,
-        inputs: [
-          {
-            label: yearly ? 'Annual income' : 'Income',
-            value: formatCurrency(inc, getLocalCurrency()),
-          },
-          ...average(inc),
-        ],
-        scope: countedScope(),
-        breakdown: figureMonths()
-          .filter((m) => m.income > 0)
-          .map((m) => ({ label: m.title ?? m.label, value: wholeMoney(m.income) })),
-        filter: { type: 'income', from, to, tagIds: tagId !== null ? [tagId] : undefined },
-      },
-      expense: {
-        title: `Expenses (${when})`,
-        subtitle: formatCurrency(exp, getLocalCurrency()),
-        formula: yearly
-          ? 'Sum of expense transactions across all 12 months'
-          : `Sum of expense transactions in ${when}`,
-        inputs: [
-          {
-            label: yearly ? 'Annual expenses' : 'Expenses',
-            value: formatCurrency(exp, getLocalCurrency()),
-          },
-          ...average(exp),
-        ],
-        scope: countedScope(),
-        breakdown: topCategories()
-          .slice(0, 8)
-          .map((c) => ({ label: c.name, value: wholeMoney(c.amount) })),
-        filter: { type: 'expense', from, to, tagIds: tagId !== null ? [tagId] : undefined },
-      },
-      kept: {
-        title: `Kept (${when})`,
-        subtitle: formatCurrency(kept, getLocalCurrency()),
-        formula: yearly ? 'Annual income minus annual expenses' : 'Income minus expenses',
-        inputs: [
-          { label: 'Income', value: wholeMoney(inc) },
-          { label: 'Expenses', value: wholeMoney(exp) },
-        ],
-        scope: countedScope(),
-        breakdown: [
-          { label: 'Income', value: wholeMoney(inc) },
-          { label: 'Expenses', value: `-${wholeMoney(exp)}` },
-        ],
-        filter: { from, to, tagIds: tagId !== null ? [tagId] : undefined },
-      },
-      rate: {
-        title: `Savings rate (${when})`,
-        subtitle: `${rate.toFixed(1)}%`,
-        formula: yearly
-          ? '(Annual income - Annual expenses) / Annual income'
-          : '(Income - Expenses) / Income',
-        inputs: [
-          { label: 'Kept', value: wholeMoney(kept) },
-          { label: 'Income', value: wholeMoney(inc) },
-        ],
-        scope: countedScope(),
-        filter: { from, to, tagIds: tagId !== null ? [tagId] : undefined },
-      },
+    const averaged = (total: number): TraceFact[] => {
+      const n = avgMonths()
+      return [
+        ...(n > 1
+          ? [
+              {
+                label: TRACE.average(n, { n: formatNumber(n) }),
+                value: wholeMoney(perMonthOf(total)),
+              },
+            ]
+          : []),
+        ...countedFacts(),
+      ]
     }
-    setTrace(map[metric])
+    const map: Record<typeof metric, () => CalcTrace> = {
+      income: () => ({
+        title: TRACE.income,
+        days,
+        total: exact(inc),
+        facts: averaged(inc),
+        breakdown: incomeParts(),
+        filter: countedEntries({ type: 'income' }),
+      }),
+      expense: () => ({
+        title: TRACE.expenses,
+        days,
+        total: exact(exp),
+        facts: averaged(exp),
+        breakdown: expenseParts(),
+        filter: countedEntries({ type: 'expense' }),
+      }),
+      kept: () => ({
+        title: TRACE.kept,
+        days,
+        total: exact(kept),
+        facts: countedFacts(),
+        breakdown: [
+          {
+            label: TRACE.income,
+            value: exact(inc),
+            filter: countedEntries({ type: 'income' }),
+          },
+          {
+            label: TRACE.expenses,
+            value: exact(-exp),
+            filter: countedEntries({ type: 'expense' }),
+          },
+        ],
+        filter: countedEntries(),
+      }),
+      rate: () => ({
+        title: TRACE.savingsRate,
+        days,
+        total: formatPercent(savingsRate(), {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
+        made: TRACE.keptByIncome,
+        facts: countedFacts(),
+        breakdown: [
+          { label: TRACE.kept, value: exact(kept) },
+          { label: TRACE.income, value: exact(inc) },
+        ],
+        filter: countedEntries(),
+      }),
+    }
+    setTrace(map[metric]())
   }
 
   const openCategoryTrace = (item: RankedBarItem) => {
-    const { from, to } = counted()
-    const when = periodText()
     setTrace({
-      title: `${item.label} (${when})`,
-      subtitle: formatCurrency(item.amount, getLocalCurrency()),
-      formula: isYear()
-        ? 'Sum of expenses in this category for the selected year'
-        : `Sum of expenses in this category in ${when}`,
-      inputs: [{ label: 'Category total', value: formatCurrency(item.amount, getLocalCurrency()) }],
-      scope: countedScope(),
-      filter: {
-        type: 'expense',
-        category: item.label,
-        from,
-        to,
-        tagIds: selectedTagId() !== null ? [selectedTagId()!] : undefined,
-      },
+      title: item.label,
+      days: periodText(),
+      total: exact(item.amount),
+      facts: countedFacts(),
+      filter: countedEntries({ type: 'expense', category: item.label }),
     })
   }
 
@@ -622,15 +659,6 @@ export default function AnalyticsRedesign() {
     const raw = trace()
     if (!raw) return null
     const tag = activeTag()
-    const ds = dataScope()
-    const scope = [...(raw.scope ?? [])]
-    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
-      scope.push(`Tag: #${tag.name}`)
-    }
-    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
-      const names = ds.excludedCategories.map((c) => c.name).join(', ')
-      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
-    }
     const shouldExclude = !includeExcluded()
     const shouldNet = householdProfileIds().length > 1
     const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
@@ -644,7 +672,7 @@ export default function AnalyticsRedesign() {
     }
     return {
       ...raw,
-      scope,
+      facts: [...(raw.facts ?? []), ...scopeFacts(raw.filter, tag?.name, dataScope())],
       filter: attachScope(raw.filter),
       breakdown: raw.breakdown?.map((item) => ({
         ...item,
@@ -744,25 +772,15 @@ export default function AnalyticsRedesign() {
       openMetricTrace('kept')
       return
     }
-    const { from, to } = counted()
-    const when = periodText()
-    const income = side === 'left'
-    const amount = formatCurrency(item.amount, getLocalCurrency())
     setTrace({
-      title: `${item.name} (${when})`,
-      subtitle: amount,
-      formula: income
-        ? `Sum of income in this category in ${when}`
-        : `Sum of expenses in this category in ${when}`,
-      inputs: [{ label: 'Category total', value: amount }],
-      scope: countedScope(),
-      filter: {
-        type: income ? 'income' : 'expense',
+      title: item.name,
+      days: periodText(),
+      total: exact(item.amount),
+      facts: countedFacts(),
+      filter: countedEntries({
+        type: side === 'left' ? 'income' : 'expense',
         ...(item.kind === 'uncategorised' ? { uncategorised: true } : { category: item.name }),
-        from,
-        to,
-        tagIds: selectedTagId() !== null ? [selectedTagId()!] : undefined,
-      },
+      }),
     })
   }
 

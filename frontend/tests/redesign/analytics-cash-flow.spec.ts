@@ -513,7 +513,8 @@ test.describe('the cash flow chart', () => {
     await expect(page.getByTestId('analytics-flow-row-left-category:Refund')).toBeFocused()
     await page.getByTestId('analytics-flow-row-right-category:Rent').click()
     const drawer = page.getByTestId('trace-drawer')
-    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText('Rent (March 2015)')
+    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText('Rent')
+    await expect(drawer.getByTestId('trace-drawer-days')).toHaveText('March 2015')
     await expect(
       drawer.getByTestId('trace-drawer-tx-row').filter({ hasText: 'Sample rent' })
     ).toHaveCount(1, { timeout: 15_000 })
@@ -537,6 +538,7 @@ test.describe('the cash flow chart', () => {
     const rent = went.getByRole('button', { name: /^Rent, €1,100/ })
     await rent.focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('trace-drawer-title')).toHaveText('Rent (January 2015)')
+    await expect(page.getByTestId('trace-drawer-title')).toHaveText('Rent')
+    await expect(page.getByTestId('trace-drawer-days')).toHaveText('January 2015')
   })
 })

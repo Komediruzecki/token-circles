@@ -5,7 +5,7 @@
  *
  * One test per drill-down, each failing before the fix:
  * - Overview month bars: the chart asks for the period's months, a bar's drawer reads that month,
- *   a range's first bar only the range's days in it, and the drawer names the months it covers.
+ *   a range's first bar only the range's days in it, and the drawer names the days it is for.
  * - Net worth points: a past month's point opened today's balance; it opens that month.
  * - Spending's category bars on a year: they were the first month's budget rows beside the
  *   year's spending; they are the year's spending, and a bar's drawer reads the year.
@@ -139,6 +139,8 @@ async function mountDashboard(period: Period, focus: string, metric = 'expenses'
 
 const el = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const drawer = () => document.querySelector<HTMLElement>('[data-test-id="trace-drawer"]')
+const shownIn = (part: string) =>
+  drawer()?.querySelector(`[data-test-id="trace-drawer-${part}"]`)?.textContent
 
 /** The dates of the drawer's read of its entries. */
 async function drawerDates(): Promise<{ from: string | null; to: string | null }> {
@@ -165,8 +167,12 @@ describe('the Overview chart, with a past year picked', () => {
       expect(drawer()).not.toBeNull()
     })
     expect(await drawerDates()).toEqual({ from: `${YEAR}-03-01`, to: `${YEAR}-03-31` })
-    expect(drawer()!.textContent).toContain(`January ${YEAR} to December ${YEAR}`)
+    // The figure is the month's, so the drawer names the month and not the months of the chart.
+    expect(shownIn('title')).toBe('Expenses')
+    expect(shownIn('days')).toBe(`March ${YEAR}`)
+    expect(shownIn('total')).toBe('€40.00')
     expect(drawer()!.textContent).not.toContain('Last 12 months')
+    expect(drawer()!.textContent).not.toContain('December')
   })
 
   it("keeps a range's first bar to the days of the range in it", async () => {
@@ -180,6 +186,7 @@ describe('the Overview chart, with a past year picked', () => {
     expect(chartCalls.at(-1)?.[3]).toEqual({ from: `${YEAR}-03-12`, to: `${YEAR}-07-05` })
     el('svg-bar-0')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(await drawerDates()).toEqual({ from: `${YEAR}-03-12`, to: `${YEAR}-03-31` })
+    expect(shownIn('days')).toBe(`12 Mar – 31 Mar ${YEAR}`)
   })
 })
 
@@ -193,9 +200,10 @@ describe('a net worth point', () => {
     await vi.waitFor(() => {
       expect(drawer()).not.toBeNull()
     })
-    const title = drawer()!.querySelector('[data-test-id="trace-drawer-title"]')!.textContent
-    expect(title).toContain(`Mar ${YEAR}`)
-    expect(drawer()!.textContent).toContain('700')
+    expect(shownIn('title')).toBe('Net worth')
+    expect(shownIn('days')).toBe(`March ${YEAR}`)
+    expect(shownIn('total')).toBe('€700.00')
+    expect(shownIn('formula')).toBe('At the end of the month')
     expect(await drawerDates()).toEqual({ from: `${YEAR}-03-01`, to: `${YEAR}-03-31` })
   })
 })
@@ -241,6 +249,7 @@ describe('the Spending view, with a past year picked', () => {
     })
     day()!.click()
     expect(await drawerDates()).toEqual({ from: `${YEAR}-12-15`, to: `${YEAR}-12-15` })
+    expect(shownIn('days')).toBe(`15 Dec ${YEAR}`)
   })
 })
 

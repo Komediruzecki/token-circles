@@ -73,6 +73,8 @@ const MOVED = [
   'components/SupportContact.tsx',
   'components/ToastContainer.tsx',
   'components/TotalsOnlyPage.tsx',
+  'components/TraceDrawer.tsx',
+  'components/traceFacts.ts',
   'components/Turnstile.tsx',
   'components/TwofaChallenge.tsx',
   'components/TwofaSettings.tsx',

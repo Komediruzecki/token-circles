@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { setProfiles } from '../../core/appStore'
 import { getDB } from '../../core/storage/idb'
 import { TRACE_LONG_PRESS_MS, useTraceTrigger } from '../../utils/useTraceTrigger'
 import TraceDrawer from '../TraceDrawer'
@@ -107,60 +108,90 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('TraceDrawer', () => {
-  it('renders formula, scope, breakdown, loads top contributors on demand, and opens filtered Transactions', async () => {
-    const onClose = vi.fn()
-    const trace: CalcTrace = {
-      title: 'Expenses',
-      subtitle: 'March 2026',
-      formula: 'Sum of expense transactions in March 2026 = 245.00',
-      scope: ['Period: March 2026', 'Type: expense'],
-      inputs: [
-        { label: 'Period', value: 'March 2026' },
-        { label: 'Total', value: '245.00' },
-      ],
-      breakdown: [
-        {
-          label: 'Groceries',
-          value: '165.00',
-          share: '67.3%',
-          dotColor: '#59d2a2',
-          filter: {
-            from: '2026-03-01',
-            to: '2026-03-31',
-            type: 'expense',
-            categoryId: 10,
-          },
-        },
-      ],
-      filter: {
-        from: '2026-03-01',
-        to: '2026-03-31',
-        type: 'expense',
-      },
-    }
+const text = (id: string): string | undefined =>
+  host.querySelector(`[data-test-id="${id}"]`)?.textContent ?? undefined
+const texts = (selector: string): string[] =>
+  Array.from(host.querySelectorAll(selector)).map((el) => el.textContent ?? '')
+const entries = () => texts('[data-test-id="trace-drawer-tx-row"]')
+const MARCH = { from: '2026-03-01', to: '2026-03-31' }
 
-    dispose = render(() => <TraceDrawer trace={trace} onClose={onClose} />, host)
+function open(trace: CalcTrace, onClose: () => void = () => {}) {
+  dispose = render(() => <TraceDrawer trace={trace} onClose={onClose} />, host)
+}
+
+/** Another entry in March, in the profile's one account. */
+async function addEntry(id: number, over: Record<string, unknown>) {
+  const db = await getDB()
+  await db.add('transactions', {
+    id,
+    profile_id: 1,
+    account_id: 1,
+    category_id: null,
+    type: 'expense',
+    amount: 10,
+    currency: 'EUR',
+    description: 'Entry',
+    date: '2026-03-20',
+    reconciled: false,
+    created_at: '2026-03-20T10:00:00.000Z',
+    ...over,
+  } as never)
+}
+
+describe('TraceDrawer', () => {
+  it('shows the figure, its parts and its largest entries, and opens them all in Transactions', async () => {
+    const onClose = vi.fn()
+    open(
+      {
+        title: 'Expenses',
+        days: 'March 2026',
+        total: '€245.00',
+        breakdown: [
+          {
+            label: 'Groceries',
+            value: '€165.00',
+            share: '67.3%',
+            filter: { ...MARCH, type: 'expense', categoryId: 10 },
+          },
+          {
+            label: 'Utilities',
+            value: '€80.00',
+            share: '32.7%',
+            filter: { ...MARCH, type: 'expense', categoryId: 11 },
+          },
+        ],
+        filter: { ...MARCH, type: 'expense' },
+      },
+      onClose
+    )
 
     const dialog = host.querySelector('[data-test-id="trace-drawer"]')
     expect(dialog?.getAttribute('role')).toBe('dialog')
     expect(dialog?.getAttribute('aria-modal')).toBe('true')
-    expect(host.querySelector('[data-test-id="trace-drawer-title"]')?.textContent).toBe('Expenses')
-    expect(host.querySelector('[data-test-id="trace-drawer-formula"]')?.textContent).toContain(
-      'Sum of expense transactions'
-    )
-    expect(host.querySelector('[data-test-id="trace-drawer-scope"]')?.textContent).toContain(
-      'Period: March 2026'
-    )
+    expect(text('trace-drawer-title')).toBe('Expenses')
+    expect(text('trace-drawer-days')).toBe('March 2026')
+    expect(text('trace-drawer-total')).toBe('€245.00')
+    expect(texts('[data-test-id="trace-drawer-breakdown"] li')).toEqual([
+      'Groceries67.3%€165.00',
+      'Utilities32.7%€80.00',
+    ])
+    // With one profile and no tag there is nothing else to say about what was counted.
+    expect(host.querySelector('[data-test-id="trace-drawer-scope"]')).toBeNull()
 
-    // Top contributing transactions load asynchronously and sort largest-first.
+    // The entries are read once the drawer is open, the largest first. All of them are expenses,
+    // so none has a minus.
     await vi.waitFor(() => {
-      const rows = host.querySelectorAll('[data-test-id="trace-drawer-tx-row"]')
-      expect(rows.length).toBe(3)
-      expect(rows[0]!.textContent).toContain('Weekly supermarket')
-      expect(rows[1]!.textContent).toContain('Power bill')
-      expect(rows[2]!.textContent).toContain('Corner market')
+      expect(entries()).toEqual([
+        'Weekly supermarket15 Mar 2026 · Groceries€120.00',
+        'Power bill18 Mar 2026 · Utilities€80.00',
+        'Corner market10 Mar 2026 · Groceries€45.00',
+      ])
     })
+    expect(texts('h3')).toEqual(['Largest entries'])
+    // The figure and its days are said once.
+    const all = dialog?.textContent ?? ''
+    expect(all.split('€245.00')).toHaveLength(2)
+    expect(all.split('March 2026')).toHaveLength(2)
 
     const cta = host.querySelector<HTMLButtonElement>(
       '[data-test-id="trace-drawer-open-transactions"]'
@@ -169,33 +200,159 @@ describe('TraceDrawer', () => {
     cta!.click()
 
     expect(onClose).toHaveBeenCalledTimes(1)
+    const opened = new URLSearchParams(window.location.hash.split('?')[1])
+    expect(Object.fromEntries(opened)).toEqual({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      type: 'expense',
+      // The list in Transactions says which figure it is, and of which days.
+      trace: 'Expenses (March 2026)',
+    })
+  })
+
+  it('opens the entries of one part, named after the figure and the part', () => {
+    const onClose = vi.fn()
+    open(
+      {
+        title: 'Expenses',
+        days: 'March 2026',
+        total: '€165.00',
+        breakdown: [
+          {
+            label: 'Groceries',
+            value: '€165.00',
+            filter: { ...MARCH, type: 'expense', categoryId: 10 },
+          },
+        ],
+      },
+      onClose
+    )
+    host.querySelector<HTMLButtonElement>('[data-test-id="trace-drawer-breakdown"] button')!.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
     expect(window.location.hash).toBe(
-      '#transactions?from=2026-03-01&to=2026-03-31&type=expense&trace=Expenses'
+      '#transactions?from=2026-03-01&to=2026-03-31&type=expense&categoryId=10&trace=Expenses%3A+Groceries'
     )
   })
 
-  it('narrows contributors client-side by category name when categoryId is omitted', async () => {
-    const trace: CalcTrace = {
-      title: 'Groceries',
-      formula: 'Sum of Groceries expenses = 165.00',
-      inputs: [{ label: 'Total', value: '165.00' }],
-      filter: {
-        from: '2026-03-01',
-        to: '2026-03-31',
-        type: 'expense',
-        category: 'Groceries',
-      },
-    }
+  it('has one way to close, the cross, and no foot where there are no entries to open', () => {
+    const onClose = vi.fn()
+    open({ title: 'Net worth', days: 'Today', total: '€2,500.00' }, onClose)
+    const buttons = Array.from(host.querySelectorAll('button'))
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Close'])
+    expect(host.querySelector('[data-test-id="trace-drawer-contributors"]')).toBeNull()
+    buttons[0]!.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 
-    dispose = render(() => <TraceDrawer trace={trace} onClose={() => {}} />, host)
-
-    await vi.waitFor(() => {
-      const rows = host.querySelectorAll('[data-test-id="trace-drawer-tx-row"]')
-      expect(rows.length).toBe(2)
-      expect(
-        host.querySelector('[data-test-id="trace-drawer-open-transactions"]')?.textContent
-      ).toBe('Open in Transactions (2 entries)')
+  it('says how a figure is made only where its parts do not, and what was counted as facts', () => {
+    open({
+      title: 'Savings rate',
+      days: '2026',
+      total: '34.3%',
+      made: 'Kept divided by income',
+      facts: [{ label: 'Tag', value: '#trips' }],
+      breakdown: [
+        { label: 'Kept', value: '€1,886.14' },
+        { label: 'Income', value: '€5,500.00' },
+      ],
     })
+    expect(text('trace-drawer-formula')).toBe('Kept divided by income')
+    expect(texts('[data-test-id="trace-drawer-scope"] dt')).toEqual(['Tag'])
+    expect(texts('[data-test-id="trace-drawer-scope"] dd')).toEqual(['#trips'])
+    // A part without entries of its own is no button.
+    expect(host.querySelector('[data-test-id="trace-drawer-breakdown"] button')).toBeNull()
+  })
+
+  it('names the profiles it adds up when there is more than one', () => {
+    setProfiles([
+      { id: 1, name: 'Personal' },
+      { id: 2, name: 'Joint' },
+    ] as never)
+    try {
+      localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+      open({ title: 'Net worth', total: '€2,500.00' })
+      expect(texts('[data-test-id="trace-drawer-scope"] dt')).toEqual(['Profiles'])
+      expect(texts('[data-test-id="trace-drawer-scope"] dd')).toEqual(['Personal, Joint'])
+    } finally {
+      setProfiles([])
+    }
+  })
+
+  it('narrows contributors client-side by category name when categoryId is omitted', async () => {
+    open({
+      title: 'Groceries',
+      days: 'March 2026',
+      total: '€165.00',
+      filter: { ...MARCH, type: 'expense', category: 'Groceries' },
+    })
+    await vi.waitFor(() => {
+      // The figure is the category's, so its entries do not name it again.
+      expect(entries()).toEqual([
+        'Weekly supermarket15 Mar 2026€120.00',
+        'Corner market10 Mar 2026€45.00',
+      ])
+      expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (2 entries)')
+    })
+  })
+
+  it('leaves the date out of the entries of one day', async () => {
+    open({
+      title: 'Expenses',
+      days: '18 Mar 2026',
+      total: '€80.00',
+      filter: { from: '2026-03-18', to: '2026-03-18', type: 'expense' },
+    })
+    await vi.waitFor(() => {
+      expect(entries()).toEqual(['Power billUtilities€80.00'])
+    })
+    expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (1 entry)')
+  })
+
+  it('tells income from spending by a sign where both are listed, and lists no transfer', async () => {
+    await addEntry(4, { type: 'income', amount: 1000, description: 'Salary' })
+    await addEntry(5, { type: 'transfer', amount: 500, description: 'To savings' })
+    open({ title: 'Kept', days: 'March 2026', total: '€755.00', filter: { ...MARCH } })
+    await vi.waitFor(() => {
+      expect(entries()).toEqual([
+        'Salary20 Mar 2026+€1,000.00',
+        'Weekly supermarket15 Mar 2026 · Groceries-€120.00',
+        'Power bill18 Mar 2026 · Utilities-€80.00',
+        'Corner market10 Mar 2026 · Groceries-€45.00',
+      ])
+    })
+  })
+
+  it('shows all of a long name at a press', async () => {
+    await addEntry(4, { amount: 900, description: 'A very long name from the bank' })
+    open({
+      title: 'Expenses',
+      total: '€1,145.00',
+      filter: { ...MARCH, type: 'expense' },
+    })
+    const first = () => host.querySelector('[data-test-id="trace-drawer-tx-row"]')!
+    await vi.waitFor(() => {
+      expect(first().textContent).toContain('A very long name from the bank')
+    })
+    const cutOff = first().className
+    first().dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(first().className).toContain('whole')
+    first().dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(first().className).toBe(cutOff)
+  })
+
+  it('says it reads the entries, then that there are none, with no heading over nothing', async () => {
+    open({
+      title: 'Expenses',
+      days: 'June 2026',
+      total: '€0.00',
+      filter: { from: '2026-06-01', to: '2026-06-30', type: 'expense' },
+    })
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading the entries…')
+    expect(texts('h3')).toEqual(['Largest entries'])
+    await vi.waitFor(() => {
+      expect(text('trace-drawer-contributors')).toBe('No entries')
+    })
+    expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions')
   })
 
   it('says why there are no entries behind a figure of a profile shared as Totals only', async () => {
@@ -203,20 +360,23 @@ describe('TraceDrawer', () => {
     vi.stubGlobal('fetch', async () =>
       Response.json({ error: SUMMARY_ONLY_REFUSAL }, { status: 403 })
     )
-    const trace: CalcTrace = {
-      title: 'Spent',
-      formula: 'Sum of expenses = 165.00',
-      inputs: [],
-      filter: { type: 'expense' },
-    }
-
-    dispose = render(() => <TraceDrawer trace={trace} onClose={() => {}} />, host)
+    open({ title: 'Spent', total: '€165.00', filter: { type: 'expense' } })
 
     await vi.waitFor(() => {
-      expect(host.textContent).toContain(
+      expect(text('trace-drawer-contributors')).toBe(
         'The owner shares totals only for this profile, so single transactions stay with them.'
       )
     })
+  })
+
+  it('says so when the entries cannot be read, and keeps the way to Transactions', async () => {
+    localStorage.setItem('finance_storage_mode', 'self-hosted')
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'broken' }, { status: 500 }))
+    open({ title: 'Spent', total: '€165.00', filter: { type: 'expense' } })
+    await vi.waitFor(() => {
+      expect(text('trace-drawer-contributors')).toBe("Couldn't load the entries.")
+    })
+    expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions')
   })
 
   it('honors excludeExcluded and netTransfers so trace rows and counts match dashboard metrics', async () => {
@@ -288,20 +448,11 @@ describe('TraceDrawer', () => {
     })
     localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
 
-    const trace: CalcTrace = {
+    open({
       title: 'Expenses',
-      formula: 'Sum of non-excluded, netted expenses = 245.00',
-      inputs: [{ label: 'Total', value: '245.00' }],
-      filter: {
-        from: '2026-03-01',
-        to: '2026-03-31',
-        type: 'expense',
-        excludeExcluded: true,
-        netTransfers: true,
-      },
-    }
-
-    dispose = render(() => <TraceDrawer trace={trace} onClose={() => {}} />, host)
+      total: '€245.00',
+      filter: { ...MARCH, type: 'expense', excludeExcluded: true, netTransfers: true },
+    })
 
     await vi.waitFor(() => {
       const rows = host.querySelectorAll('[data-test-id="trace-drawer-tx-row"]')
@@ -315,11 +466,10 @@ describe('TraceDrawer', () => {
     })
   })
 
-  it('closes when clicking the close button or pressing Escape', () => {
+  it('closes at Escape', () => {
     const [active, setActive] = createSignal<CalcTrace | null>({
       title: 'Balance',
-      formula: 'Income - Expenses',
-      inputs: [],
+      total: '€0.00',
     })
 
     dispose = render(

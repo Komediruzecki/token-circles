@@ -199,9 +199,11 @@ describe('DashboardRedesign Overview (PR 3)', () => {
     const traceBtn = host.querySelector(
       '[data-test-id="dashboard-trace-expenses"]'
     ) as HTMLButtonElement
+    const drawerTitle = () =>
+      document.querySelector('[data-test-id="trace-drawer-title"]')?.textContent
     traceBtn.click()
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Sum of expense transactions')
+      expect(drawerTitle()).toBe('Expenses')
     })
 
     // Close drawer, then open via right-click on Income row.
@@ -209,7 +211,7 @@ describe('DashboardRedesign Overview (PR 3)', () => {
     const incomeRow = host.querySelector('[data-test-id="dashboard-metric-income"]') as HTMLElement
     incomeRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Sum of income transactions')
+      expect(drawerTitle()).toBe('Income')
     })
   })
 

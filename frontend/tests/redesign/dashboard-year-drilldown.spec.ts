@@ -60,11 +60,11 @@ test("a month bar of last year's expenses opens that month of last year", async 
 
     const drawer = page.getByTestId('trace-drawer')
     await expect(drawer).toBeVisible()
-    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText(`Expenses · Mar ${year - 1}`)
+    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText('Expenses')
+    await expect(drawer.getByTestId('trace-drawer-days')).toHaveText(`March ${year - 1}`)
     const rows = drawer.getByTestId('trace-drawer-tx-row')
     await expect(rows.filter({ hasText: lastYears })).toHaveCount(1, { timeout: 15_000 })
     await expect(rows.filter({ hasText: thisYears })).toHaveCount(0)
-    await expect(drawer).toContainText(`January ${year - 1} to December ${year - 1}`)
     expect(await sideways(page)).toBeLessThanOrEqual(0)
   } finally {
     for (const id of ids) {
