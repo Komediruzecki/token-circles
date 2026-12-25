@@ -240,7 +240,7 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
         </h2>
         <button
           type="button"
-          class={`${styles.headBtn} ${styles.close}`}
+          class={`tc-close ${styles.close}`}
           aria-label="Close"
           data-read-only-ok="true"
           data-test-id="free-alternatives-close"

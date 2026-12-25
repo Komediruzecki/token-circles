@@ -76,6 +76,7 @@ export default function TownPicker(props: Props) {
           <path d="M16 16l4.5 4.5" />
         </svg>
         <input
+          class="tc-bare"
           type="search"
           role="combobox"
           aria-label="Search towns"

@@ -293,6 +293,13 @@ none` as a declaration without a value, so in the build every date row kept its 
   is one for each currency, and none while a ticked find has no period: it added dollars to euros, and read "0.00
   a month" for a find with one charge. A scan whose reads failed said "No subscriptions found"; it says it didn't
   finish and offers to scan again. "Import a statement" is offered only where there is nothing to scan.
+- **Small things in other dialogs**, from a list of every dialog, sheet and menu. Contact support is styled in its own
+  module (`SupportContact.module.css`) and comes from the bottom on a phone; it and Record transfer (`HouseholdManager`)
+  have the shared cross, and so does Free alternatives, whose cross stood in a disc. Add Housing Expense lost the line
+  with dots beside its title, and `OrbitalAccent`, used only there, is deleted. The search in Town you live in is
+  `tc-bare`. A day in Analytics has one button, Open in Transactions. The rollover in a budget's sheet is the app's
+  switch. An account in the filter sheet says its kind only where its name doesn't. Tours has its progress once
+  in words, with the ring beside it. Text of 10 to 11.5 px in five stylesheets is 12.
 - **The copy a start screen fades out as** has no test ids, takes no focus, and is gone at once where another
   start screen follows (`OrbitSpinner.tsx`): the failure screen's buttons were on the page twice for 200 ms.
 

@@ -852,10 +852,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-secondary);
+  min-height: 44px;
 }
 
 .sheetRolloverCopy {
@@ -1269,11 +1266,6 @@
   .catSearchInput {
     font-size: 16px;
     min-height: 44px;
-  }
-
-  .sheetRolloverRow .rolloverPill {
-    min-height: 44px;
-    min-width: 60px;
   }
 }
 

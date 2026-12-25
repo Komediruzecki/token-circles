@@ -14,6 +14,7 @@ import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import styles from './SignInSteps.module.css'
 import { SUPPORT } from './support.messages'
+import dialogStyles from './SupportContact.module.css'
 import type { JSX } from 'solid-js'
 
 // Hits the worker directly (not apiFetch) so it works in any storage mode and while signed out.
@@ -156,19 +157,7 @@ export default function SupportContact(props: {
             onClick={(e) => {
               if (e.target === e.currentTarget) setOpen(false)
             }}
-            class="tc-scrim"
-            style={{
-              position: 'fixed',
-              inset: 0,
-              display: 'flex',
-              'align-items': 'center',
-              'justify-content': 'center',
-              padding: '16px',
-              'box-sizing': 'border-box',
-              'overflow-x': 'hidden',
-              'overscroll-behavior': 'contain',
-              'z-index': 2000,
-            }}
+            class={dialogStyles.overlay}
           >
             <div
               ref={(el) => {
@@ -181,73 +170,53 @@ export default function SupportContact(props: {
               role="dialog"
               aria-modal="true"
               aria-labelledby="support-contact-heading"
-              class="tc-dialog"
-              style={{
-                'box-sizing': 'border-box',
-                width: '100%',
-                'max-width': 'min(420px, 100%)',
-                'max-height': 'calc(var(--vvh, 100dvh) - 32px)',
-                'overflow-x': 'hidden',
-                'overflow-y': 'auto',
-                'overscroll-behavior': 'contain',
-                padding: '24px',
-                'border-radius': '16px',
-                'text-align': 'left',
-              }}
+              class={dialogStyles.dialog}
             >
-              <h3
-                id="support-contact-heading"
-                style={{ margin: '0 0 4px', 'font-size': '18px', color: 'var(--text)' }}
-              >
-                {SUPPORT.title}
-              </h3>
+              <div class={dialogStyles.head}>
+                <h3 id="support-contact-heading" class={dialogStyles.title}>
+                  {SUPPORT.title}
+                </h3>
+                <button
+                  type="button"
+                  class="tc-close"
+                  aria-label={WORDS.close}
+                  onClick={() => setOpen(false)}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </div>
               <Show
                 when={status() !== 'sent'}
                 fallback={
                   <>
-                    <p
-                      style={{
-                        color: 'var(--text-secondary)',
-                        'font-size': '14px',
-                        margin: '8px 0 16px',
-                      }}
-                    >
-                      {SUPPORT.thanks}
-                    </p>
+                    <p class={dialogStyles.intro}>{SUPPORT.thanks}</p>
                     <Show when={ticketId()}>
-                      <p style={{ 'font-size': '13px', margin: '0 0 16px', color: 'var(--text)' }}>
+                      <p class={dialogStyles.reference}>
                         {withSlots(SUPPORT.reference(slots('ticket')), {
                           ticket: () => <strong>{ticketId()}</strong>,
                         })}
                       </p>
                     </Show>
-                    <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
-                      <button
-                        type="button"
-                        class="tc-primary"
-                        onClick={() => setOpen(false)}
-                        style={{
-                          padding: '9px 16px',
-                          'border-radius': '8px',
-                          cursor: 'pointer',
-                          'font-size': '14px',
-                        }}
-                      >
+                    <div class={dialogStyles.actions}>
+                      <button type="button" class="tc-primary" onClick={() => setOpen(false)}>
                         {SUPPORT.done}
                       </button>
                     </div>
                   </>
                 }
               >
-                <p
-                  style={{
-                    color: 'var(--text-secondary)',
-                    'font-size': '13px',
-                    margin: '0 0 14px',
-                  }}
-                >
-                  {props.intro ?? SUPPORT.intro}
-                </p>
+                <p class={dialogStyles.intro}>{props.intro ?? SUPPORT.intro}</p>
                 <FormNotice form={form} testId="support-error" />
                 <form {...form.attrs}>
                   <Field
@@ -295,19 +264,11 @@ export default function SupportContact(props: {
                     action={CAPTCHA_ACTIONS.support}
                     hintClass={styles.hint}
                   />
-                  <div style={{ display: 'flex', gap: '8px', 'justify-content': 'flex-end' }}>
+                  <div class={dialogStyles.actions}>
                     <button
                       type="button"
+                      class={dialogStyles.cancel}
                       onClick={() => setOpen(false)}
-                      style={{
-                        padding: '9px 16px',
-                        'border-radius': '8px',
-                        border: '1px solid var(--border, rgba(255,255,255,0.12))',
-                        background: 'transparent',
-                        color: 'var(--text)',
-                        cursor: 'pointer',
-                        'font-size': '14px',
-                      }}
                     >
                       {WORDS.cancel}
                     </button>
@@ -317,12 +278,6 @@ export default function SupportContact(props: {
                       aria-describedby={captcha.asking() ? captcha.hintId : undefined}
                       busyLabel={captcha.busyLabel(SUPPORT.sending)}
                       class="tc-primary"
-                      style={{
-                        padding: '9px 16px',
-                        'border-radius': '8px',
-                        cursor: 'pointer',
-                        'font-size': '14px',
-                      }}
                     >
                       {SUPPORT.send}
                     </SubmitButton>
