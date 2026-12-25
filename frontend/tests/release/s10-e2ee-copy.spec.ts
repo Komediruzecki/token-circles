@@ -25,7 +25,7 @@ test.describe('5.16.0 s10 E2EE copy', () => {
     const { page } = m
     await goPage(page, 'settings', 'settings-header')
     await page.getByTestId('settings-tab-about').click()
-    await page.getByRole('button', { name: 'View Changelog' }).click()
+    await page.getByRole('button', { name: 'View changelog' }).click()
     // The nearest ancestor carrying the modal's (hashed) class: the whole dialog, not its header.
     const modal = page
       .getByRole('heading', { name: 'Changelog', exact: true })

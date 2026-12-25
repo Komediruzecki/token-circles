@@ -171,14 +171,14 @@ for (const [pass, test] of both) {
       })
       await reloadOn(page, 'transactions', 'transactions-header')
       const section = recurringSection(page)
-      await section.getByRole('heading', { name: 'Recurring Transactions' }).click()
+      await section.getByRole('heading', { name: 'Recurring transactions' }).click()
       // name > info > item
       const item = section.getByText(rule, { exact: true }).locator('xpath=../..')
       await expect(item).toContainText('£25.00')
       await expect(item).not.toContainText('$')
     })
 
-    test('11.3 every Rent vs Buy result shows pounds @release', async ({ m }) => {
+    test('11.3 every Rent vs buy result shows pounds @release', async ({ m }) => {
       const { page } = m
       await emptyBooksIn(m, 'GBP')
       await goPage(page, 'rentBuy', 'rent-buy-header')
@@ -195,7 +195,7 @@ for (const [pass, test] of both) {
       if (await chart.isVisible()) expect(await chart.innerText()).not.toMatch(/[€$]/)
     })
 
-    test('11.3b every Car Costs figure shows pounds @release', async ({ m }) => {
+    test('11.3b every Car costs figure shows pounds @release', async ({ m }) => {
       const { page } = m
       await emptyBooksIn(m, 'GBP')
       await goPage(page, 'carCosts', 'car-figure')

@@ -454,7 +454,7 @@ test('it is the first of the calculators in the menu, by its country', async ({ 
   await open(page)
   await page.locator('[aria-controls="rail-group-calculators"]').click()
   const links = page.locator('#rail-group-calculators [data-test-id^="nav-link-"]')
-  await expect(links.first()).toHaveText('Gross to Net (Croatia)')
+  await expect(links.first()).toHaveText('Gross to net (Croatia)')
   await expect(links.first()).toHaveAttribute('data-test-id', 'nav-link-grossNet')
 })
 

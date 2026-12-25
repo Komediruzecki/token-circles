@@ -318,7 +318,7 @@ for (const [pass, test] of both) {
       // Each shows the category as it is now.
       await expect(cardRow).toContainText(oldName)
       await goPage(page, 'transactions', 'transactions-header')
-      await recurringSection(page).getByRole('heading', { name: 'Recurring Transactions' }).click()
+      await recurringSection(page).getByRole('heading', { name: 'Recurring transactions' }).click()
       await expect.poll(() => backgroundOf(sectionDot)).toBe(was)
 
       await renameCategory(page, oldName, newName, after)

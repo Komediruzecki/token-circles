@@ -593,7 +593,7 @@ async function walkTour({ id, label, steps }) {
   // Leave no tour running into the next one.
   if (await tooltip.isVisible().catch(() => false)) {
     await page
-      .locator('[class*="tooltip"] button', { hasText: 'End Tour' })
+      .locator('[class*="tooltip"] button', { hasText: 'End tour' })
       .first()
       .click()
       .catch(() => {})

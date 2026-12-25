@@ -363,7 +363,7 @@ test.describe('offline recovery', () => {
     // Nothing that clears the cache or erases data: the cache is the only copy of the app here.
     await expect(crash.getByRole('button', { name: 'Clear cache & reload' })).toHaveCount(0)
     await expect(
-      crash.getByRole('button', { name: /Clear (Local Storage|IndexedDB)/ })
+      crash.getByRole('button', { name: /Clear (local storage|IndexedDB)/ })
     ).toHaveCount(0)
 
     // Reload waits for the connection instead of firing into nothing, and says so at once.

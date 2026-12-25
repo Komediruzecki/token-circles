@@ -488,7 +488,7 @@ for (const [pass, test] of both) {
       await expect(onDashboard).toHaveCount(0)
     })
 
-    // Housing has no subscription form of its own: its Subscription Tracker lists the bills of
+    // Housing has no subscription form of its own: its Subscription tracker lists the bills of
     // type subscription. So the subscription half is saved and deleted on Bills, and Housing's
     // list has to follow it.
     test('2.6 Housing follows a home and a subscription; the subscription is on Bills @release', async ({
@@ -695,7 +695,7 @@ for (const [pass, test] of both) {
       await expect(recurringCard(page).getByText(name, { exact: true })).toHaveCount(0)
       await goPage(page, 'transactions', 'transactions-header')
       const section = recurringSection(page)
-      await section.getByRole('heading', { name: 'Recurring Transactions' }).click()
+      await section.getByRole('heading', { name: 'Recurring transactions' }).click()
       // Neither the case's own profile nor the demo has a recurring item yet.
       await expect(
         section.getByText('No recurring rules set up yet.', { exact: true })

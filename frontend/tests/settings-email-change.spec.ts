@@ -17,7 +17,7 @@
  * field for one.
  *
  * The cloud case runs booted both ways (boot.ts): as dev does, signed in through the API, and as
- * a fresh browser on production, which starts local-first and signs in through Manage Account.
+ * a fresh browser on production, which starts local-first and signs in through Manage account.
  */
 import { expect, test, type Page } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'

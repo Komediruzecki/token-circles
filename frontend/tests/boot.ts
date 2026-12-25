@@ -6,7 +6,7 @@
  *
  * 'prod' is a fresh browser on production: nothing is stored, so the mode comes from
  * VITE_DEFAULT_STORAGE, which is `dexie` in frontend/.env.production and in frontend/.env, the
- * file the E2E dev server reads. That app starts local-first, on the sample profiles, and Sign In
+ * file the E2E dev server reads. That app starts local-first, on the sample profiles, and Sign in
  * in the profile menu is the way to the sign-in screen.
  *
  * Both skip the onboarding wizard and pick the light theme, as every spec does.
@@ -83,10 +83,10 @@ export const storedMode = (page: Page) =>
 export async function openSignIn(page: Page, boot: Boot, base: string): Promise<void> {
   await page.goto(`${base}/`)
   if (boot === 'prod') {
-    // A fresh browser: local-first, until Sign In moves the device to account mode and reloads.
+    // A fresh browser: local-first, until Sign in moves the device to account mode and reloads.
     expect(await storedMode(page)).toBeNull()
     await page.getByTestId('profile-dropdown-btn').click()
-    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   }
   await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
 }

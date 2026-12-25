@@ -188,7 +188,7 @@ test.describe('Housing', () => {
   })
 
   test('should calculate total monthly cost', async ({ page }) => {
-    // The Monthly Total card always renders with a formatted currency value.
+    // The Monthly total card always renders with a formatted currency value.
     const totalValue = getByTestId(page, 'housing-summary-total-value')
     await expect(totalValue).toBeVisible()
     await expect(totalValue).toHaveText(/\d/)

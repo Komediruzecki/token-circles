@@ -103,13 +103,13 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
       window.location.hash = 'settings'
     })
     await page.getByTestId('settings-tab-data').click()
-    await page.getByRole('button', { name: 'Delete Transactions', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete transactions', exact: true }).click()
     await expect(page.getByTestId('danger-delete-all-line')).toBeVisible()
     // Settings reloads the app once they are gone (DangerZone.tsx executeDelete). The next import
     // bringing all three rows in again is what shows they went.
     await Promise.all([
       page.waitForEvent('load', { timeout: 15_000 }),
-      page.getByRole('button', { name: 'Yes, Delete Transactions' }).click(),
+      page.getByRole('button', { name: 'Yes, delete transactions' }).click(),
     ])
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
 

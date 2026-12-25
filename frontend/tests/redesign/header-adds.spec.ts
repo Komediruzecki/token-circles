@@ -112,7 +112,7 @@ test.describe('the tools the headers held, with the gate open, at 1280 px', () =
   test('Transactions: the Recurring list adds from its last row', async ({ page }) => {
     await openGate(page)
     await waitForApp(page, 'transactions')
-    const heading = page.getByRole('heading', { name: 'Recurring Transactions' })
+    const heading = page.getByRole('heading', { name: 'Recurring transactions' })
     await heading.click()
     const addRow = page.getByTestId('recurring-add-row')
     await expect(addRow).toHaveText('Add recurring transaction')
@@ -134,7 +134,7 @@ for (const { name, use } of [
     test("Transactions: the Recurring list's add row is a fingertip tall", async ({ page }) => {
       await openGate(page)
       await waitForApp(page, 'transactions')
-      await page.getByRole('heading', { name: 'Recurring Transactions' }).click()
+      await page.getByRole('heading', { name: 'Recurring transactions' }).click()
       const addRow = page.getByTestId('recurring-add-row')
       await expect(addRow).toBeVisible()
       const height = await addRow.evaluate((el) => (el as HTMLElement).offsetHeight)

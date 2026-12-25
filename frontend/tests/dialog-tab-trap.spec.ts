@@ -368,7 +368,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
     const profileButton = page.getByTestId('profile-dropdown-btn')
     await keepsTab(page, {
-      name: 'Create Profile',
+      name: 'Create profile',
       opener: profileButton,
       open: async () => {
         await profileButton.click()
@@ -401,7 +401,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     await page.getByTestId('settings-tab-about').click()
     await keepsTab(page, {
       name: 'Changelog',
-      opener: page.getByRole('button', { name: 'View Changelog' }),
+      opener: page.getByRole('button', { name: 'View changelog' }),
       inside: page.getByRole('dialog', { name: 'Changelog' }),
     })
   })

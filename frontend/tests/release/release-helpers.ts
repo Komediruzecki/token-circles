@@ -113,7 +113,7 @@ export async function isTicked(page: Page, id: number): Promise<boolean> {
   return profileRow(page, id).locator('input[type="checkbox"]').isChecked()
 }
 
-/** Sidebar menu > Create Profile, submitted with the button or with Enter. */
+/** Sidebar menu > Create profile, submitted with the button or with Enter. */
 export async function createProfileFromSidebar(
   page: Page,
   name: string,

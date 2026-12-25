@@ -3,7 +3,7 @@
  * with Plan & billing and API access as subviews. Signed in as the fixture account.
  *
  * - The five fit the rail at 390 px and at 1280 px, with no sideways scroll.
- * - Manage Account opens Account, from the rail and from the phone's profile panel: a signed-in
+ * - Manage account opens Account, from the rail and from the phone's profile panel: a signed-in
  *   account was asked to sign in there before.
  * - A subview opens from its row, says which section it belongs to, takes Back, and opens from the
  *   address (`view`); the names links used before 6.0.1 (billing, api, exports) still open.
@@ -173,11 +173,11 @@ test('links open their place, the names used before 6.0.1 too', async ({ page })
   })
 })
 
-test('Manage Account opens Account from the rail, never a sign-in', async ({ page }) => {
+test('Manage account opens Account from the rail, never a sign-in', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
   await page.getByTestId('profile-dropdown-btn').click({ timeout: 30_000 })
-  await page.getByRole('button', { name: 'Manage Account' }).click()
+  await page.getByRole('button', { name: 'Manage account' }).click()
   await expect(section(page, 'account')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('settings-email-sign-in')).toBeVisible()
   await expect(page.getByTestId('settings-security')).toBeVisible()
@@ -185,7 +185,7 @@ test('Manage Account opens Account from the rail, never a sign-in', async ({ pag
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
 })
 
-test('Manage Account opens Account from the phone panel, never a sign-in', async ({ page }) => {
+test('Manage account opens Account from the phone panel, never a sign-in', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
   await page.getByTestId('strip-profile-btn').click({ timeout: 30_000 })
@@ -253,8 +253,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(picker).toBeVisible({ timeout: 30_000 })
     const targets: Array<[string, Locator]> = [
       ['the profile picker', picker],
-      ['Delete Transactions', danger.getByRole('button', { name: 'Delete Transactions' })],
-      ['Delete Profile', danger.getByRole('button', { name: 'Delete Profile' })],
+      ['Delete transactions', danger.getByRole('button', { name: 'Delete transactions' })],
+      ['Delete profile', danger.getByRole('button', { name: 'Delete profile' })],
     ]
     for (const strong of await danger.locator('strong').all()) {
       targets.push([`"${await strong.innerText()}"`, strong])

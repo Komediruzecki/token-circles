@@ -10,7 +10,7 @@
  * own each run: only an account whose address was not confirmed yet loses what it had set up.
  *
  * Each case runs booted both ways (boot.ts): as dev does, and as a fresh browser on production,
- * which starts local-first and reaches the sign-in screen through Manage Account.
+ * which starts local-first and reaches the sign-in screen through Manage account.
  */
 import { expect, request, test } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
