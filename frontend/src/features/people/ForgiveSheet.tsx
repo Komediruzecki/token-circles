@@ -159,7 +159,6 @@ export default function ForgiveSheet(props: ForgiveSheetProps) {
             </button>
             <SubmitButton
               busy={form.submitting()}
-              savingLabel={PANEL.forgiving}
               blocked={!canForgive()}
               aria-describedby={canForgive() ? undefined : 'forgive-no-categories'}
               class={shell.btnPrimary}

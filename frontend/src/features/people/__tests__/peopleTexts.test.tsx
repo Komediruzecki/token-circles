@@ -722,7 +722,7 @@ describe("a person's open row, word for word", () => {
       ],
     ],
     ['forgiving, no category picked', [...HEAD, ...PICK, 'Pick a spending category.', ...FOOT]],
-    ['forgiving, sent', [...HEAD, ...PICK, 'Cancel', 'Forgiving...']],
+    ['forgiving, sent', [...HEAD, ...PICK, 'Cancel', 'Saving…']],
     ['not forgiven', [...HEAD, "Couldn't forgive this loan. Try again.", ...PICK, ...FOOT]],
   ])('%s', async (scene, all) => {
     await play(SCENES, scene)
