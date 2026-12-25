@@ -1967,18 +1967,6 @@ select.fieldControl {
   composes: tc-chosen from global;
 }
 
-/* Switch row (Reconciled toggle) */
-.toggleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-}
-
 .toggleCopy {
   display: flex;
   flex-direction: column;
