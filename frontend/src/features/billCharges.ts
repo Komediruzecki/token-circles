@@ -7,7 +7,7 @@
  * "monthly") and words under three letters name nothing. The rest stay one tap away, for a payee
  * the bank writes differently ("Rent" paid to a landlord).
  */
-import { amountFits } from '../../../shared/billMatcher'
+import { amountFits, mayBeTheBills } from '../../../shared/billMatcher'
 import { baseAmountOf } from '../../../shared/billPayments'
 import { namesBillByWords, payeeFits } from '../../../shared/payeeText'
 import { matchMerchant } from './subscriptionDetection'
@@ -42,15 +42,20 @@ export interface ChargedBill {
 
 /**
  * The charge Mark paid has chosen before the person says, or null: the nearest that names the bill
- * at its amount (shared/billMatcher.ts amountFits, the rule charges link by on their own), else the
- * nearest that names it, else the only one at its amount. Of two other names at the amount it takes
- * neither. It took the nearest charge whatever it was for, so a bill of 8.99 was one press from being
- * paid by 126.10 of shopping. `charges` come nearest the date first.
+ * at its amount, else the nearest that names it and may well be its payment at another, else the only
+ * one at its amount. Of two other names at the amount it takes neither. Both are the rules charges are
+ * linked and asked about by (shared/billMatcher.ts amountFits and mayBeTheBills): "Amazon Prime" of
+ * 8.99 was one press from being paid by 126.10 of shopping, whose charge says Amazon as well.
+ * `charges` come nearest the date first.
  */
 export function likelyCharge(bill: ChargedBill, charges: readonly BillCharge[]): BillCharge | null {
   const atAmount = charges.filter((charge) => amountFits(bill, baseAmountOf(charge)))
   const both = atAmount.find((charge) => namesBill(bill, charge))
-  const found = both ?? charges.find((charge) => namesBill(bill, charge))
+  const found =
+    both ??
+    charges.find(
+      (charge) => namesBill(bill, charge) && mayBeTheBills(bill, charge, baseAmountOf(charge))
+    )
   return found ?? (atAmount.length === 1 ? atAmount[0]! : null)
 }
 
