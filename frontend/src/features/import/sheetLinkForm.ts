@@ -9,7 +9,7 @@ import { createEffect, on } from 'solid-js'
 import { checkSheetFetch } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
-import { SHEET_UNREAD } from './importFlow'
+import { IMPORT_FLOW } from './importFlow.messages'
 import type { Form } from '../../components/form'
 import type { ImportFlow } from './importFlow'
 
@@ -25,7 +25,7 @@ export function createSheetLinkForm(flow: ImportFlow): Form<SheetLinkValues> {
     send: async () => {
       await flow.fetchGoogleSheet({ rethrow: true })
     },
-    failure: SHEET_UNREAD,
+    failure: () => IMPORT_FLOW.sheetUnread,
   })
   // The flow's link can change without the field: a reset after an import empties it.
   createEffect(

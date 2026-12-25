@@ -22,7 +22,7 @@ import {
 } from '../../../../shared/importCategoryTypes'
 import { mappingByHeader, rememberedImport } from '../../../../shared/importChoices'
 import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/importLogDetails'
-import { readImportHandling } from '../../../../shared/importPlan'
+import { listOf as namesList, readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl } from '../../../../shared/importSourceSchema'
 import { IMPORT_SOURCE_MESSAGES } from '../../../../shared/importSourceSchema.messages'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload.messages'
@@ -65,8 +65,11 @@ import { sameJson } from '../../utils/sameJson'
 import { saveFile } from '../../utils/saveFile'
 import { createCategoryReview, pickName } from '../categoryReview/review'
 import { changeText } from './changeText'
-import { factsOf, filingByRow, NO_CATEGORY, NO_FACTS } from './filingRows'
+import { factsOf, filingByRow, NO_FACTS } from './filingRows'
 import { importAction as importActionOf } from './importAction'
+import { IMPORT_FLOW } from './importFlow.messages'
+import { importResultText } from './importResult'
+import { KEPT_SOURCE } from './importSourceName'
 import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
@@ -95,16 +98,11 @@ import type { PickableCategory } from '../categoryReview/review'
 import type { FilingFacts } from './filingRows'
 import type { PreviewFilter, PreviewRowSets } from './previewFilter'
 
-/** An import stored whose answer broke on the way: its summary and History row are not known. */
-const IMPORT_SUMMARY_LOST =
-  "Imported, but Token Circles didn't send the summary back, so this import isn't in History to undo. Your transactions list shows what came in."
-
-/** Said when the sheet could not be read for a reason the answer did not name. */
-export const SHEET_UNREAD =
-  "Couldn't read that sheet. Check it is shared so anyone with the link can view it, and try again."
-/** Said when a bank statement can't be filed because the profile's categories could not be read. */
-export const BANK_CATEGORIES_UNREAD =
-  "Couldn't read your categories, which the rules need to file each row. Try again."
+/** A sentence kept on the page: it is asked for as it is drawn, so it follows the language. */
+type Says = () => string
+/** What an error says, or `otherwise` for what is none. */
+const wordsOf = (error: unknown, otherwise: Says): Says =>
+  error instanceof ApiError ? error.says : error instanceof Error ? () => error.message : otherwise
 
 /** A within-batch potential duplicate: `index` is identical to the earlier row `matchIndex`. */
 export interface RowDuplicate {
@@ -445,7 +443,10 @@ export function joinPairsOf(data: unknown): JoinPairView[] {
 
 /** What a joining row says in place of a category: "Joins Kino s Anom, 12 Dec". */
 export function joinsText(pair: JoinPairView): string {
-  return `Joins ${pair.transaction.description}, ${dayText(pair.transaction.date)}`
+  return IMPORT_FLOW.joins({
+    payment: pair.transaction.description,
+    day: dayText(pair.transaction.date),
+  })
 }
 
 /** What an import's answer says about rows that look like a transaction already here, or ''. */
@@ -467,12 +468,7 @@ export function unnamedLoansOf(
     : undefined
   const total = n || (issue?.rows?.length ?? 0)
   if (total <= 0) return null
-  const message =
-    issue?.message ||
-    (total === 1
-      ? '1 loan row has no name yet. Name it in Who owes whom.'
-      : `${total} loan rows have no name yet. Name them in Who owes whom.`)
-  return { count: total, message }
+  return { count: total, message: issue?.message || IMPORT_FLOW.unnamedLoans(total) }
 }
 
 /** The rows of an import that wait at a balance check, as its dry run counts them. */
@@ -495,10 +491,6 @@ export function waitingOf(value: unknown): CheckedPeriodList | null {
   const accounts = Array.isArray(list.accounts) ? list.accounts : []
   return total > 0 ? { total, items: list.items, checks: list.checks, accounts } : null
 }
-
-/** What the page says when a finding asks for a change it does not make. */
-export const FINDING_ACTION_REFUSED =
-  'Nothing was changed: the Import page only turns on Exclude from totals & charts for a category.'
 
 /**
  * Whether `action` is the one change a finding may ask the page to make: PUT /api/categories/:id
@@ -538,7 +530,7 @@ export function isTurnOnAction(action: unknown): action is ImportIssueAction {
  * Throws the route's refusal, or the page's own.
  */
 export async function runFindingAction(action: ImportIssueAction): Promise<void> {
-  if (!isTurnOnAction(action)) throw new ApiError(400, FINDING_ACTION_REFUSED)
+  if (!isTurnOnAction(action)) throw new ApiError(400, () => IMPORT_FLOW.actionRefused)
   const record = action.body as Record<string, unknown>
   if (record.holds_loans === true) {
     await apiPut(action.path, { holds_loans: true, exclude_from_totals: true })
@@ -591,15 +583,6 @@ export function sourceRowNumber(index: number): number {
   return index + 2
 }
 
-/** Up to three names, then how many more: "A, B and C", "A, B, C and 2 more". */
-function namesList(names: readonly string[]): string {
-  const shown = names.slice(0, 3)
-  const more = names.length - shown.length
-  if (more > 0) return `${shown.join(', ')} and ${more} more`
-  if (shown.length <= 1) return shown[0] ?? ''
-  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
-}
-
 /**
  * What an import's card says about moves between the person's accounts that came in twice, once
  * from each account (shared/importPlan.ts, mirrored_move): that each pair was linked into one
@@ -615,27 +598,10 @@ export function mirroredAfterImport(issues: unknown, linked: number, toCheck: nu
   const said: string[] = []
   if (issue && pairs > 0) {
     const accounts = namesList(issue.names ?? [])
-    if (linked > 0) {
-      said.push(
-        pairs === 1
-          ? `1 move between your accounts came in twice, once from each account (${accounts}). The two rows were linked into one transfer, so it counts once.`
-          : `${pairs} moves between your accounts came in twice, once from each account (${accounts}). Each pair was linked into one transfer, so each move counts once.`
-      )
-    } else {
-      said.push(
-        pairs === 1
-          ? `1 move between your accounts looks like it came in twice, once from each account (${accounts}). If so, it counts twice in your balances. To fix it, delete this import under Recent imports, import again and choose Link each pair into one transfer in the preview, or list the move once in the sheet.`
-          : `${pairs} moves between your accounts look like they came in twice, once from each account (${accounts}). If so, they count twice in your balances. To fix it, delete this import under Recent imports, import again and choose Link each pair into one transfer in the preview, or list each move once in the sheet.`
-      )
-    }
+    said.push((linked > 0 ? IMPORT_FLOW.linked : IMPORT_FLOW.recordedTwice)(pairs, { accounts }))
   }
   if (toCheck > 0) {
-    const more = said.length > 0 ? ' more' : ''
-    said.push(
-      toCheck === 1
-        ? `1${more} pair of rows may be one move recorded twice, but not surely enough to link on its own. Both rows came in as they are, and the pair waits in the transfers to check.`
-        : `${toCheck}${more} pairs of rows may each be one move recorded twice, but not surely enough to link on their own. The rows came in as they are, and the pairs wait in the transfers to check.`
-    )
+    said.push((said.length > 0 ? IMPORT_FLOW.moreToCheck : IMPORT_FLOW.toCheck)(toCheck))
   }
   const held = Array.isArray(issues)
     ? (issues as ImportIssue[]).find((found) => found?.kind === 'sub_account_held')
@@ -711,8 +677,6 @@ const nextPaint = () =>
 /** How long the New count waits after a tick or a date change before it asks the dry run. */
 export const NEW_ROWS_DEBOUNCE_MS = 250
 
-const RULES_KEPT_HERE = 'Rules were saved locally, but syncing failed. Try again.'
-
 export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [activeImportTab, setActiveImportTab] = createSignal<ImportTab>(
     opts.initialTab ?? 'google-sheets'
@@ -744,7 +708,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const leftBehind = (): string | null => {
     if (workingFor === null || workingFor === activeProfileId()) return null
     const id = workingFor
-    return getProfiles().find((profile) => profile.id === id)?.name ?? 'Another profile'
+    return getProfiles().find((profile) => profile.id === id)?.name ?? IMPORT_FLOW.anotherProfile
   }
   /** A message about the running work, headed with its profile once another one is open. */
   const headed = (message: string): string => {
@@ -863,7 +827,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   let localRulesDirty = false
   const [syncedRulesMeta, setSyncedRulesMeta] = createSignal<SyncedBankRulesMeta | null>(null)
   const [hasLegacyLocalRules, setHasLegacyLocalRules] = createSignal(false)
-  const [rulesSyncError, setRulesSyncError] = createSignal<string | null>(null)
+  const [rulesUnsynced, setRulesUnsynced] = createSignal<Says | null>(null)
+  const rulesSyncError = () => rulesUnsynced()?.() ?? null
+  const setRulesSyncError = (says: Says | null) => setRulesUnsynced(() => says)
+  /** What went wrong with the rules, on the page and to the caller. */
+  const rulesRefused = (says: Says): { ok: false; error: string } => {
+    setRulesSyncError(says)
+    return { ok: false, error: says() }
+  }
   const [rulesConflict, setRulesConflict] = createSignal<{
     serverData: ApiBankImportRulesResponse
     localCategoryRuleCount: number
@@ -1057,7 +1028,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // or the upload POST) — drives the inline spinner inside the dropzone itself,
   // as opposed to `loading`, which also covers processing/import execution.
   const [dropProcessing, setDropProcessing] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
+  const [failure, setFailure] = createSignal<Says | null>(null)
+  const error = () => failure()?.() ?? null
+  const setError = (says: Says | null) => setFailure(() => says)
   // Stable id for the current import so a retry after a failed/partial /execute is idempotent
   // server-side (the worker removes rows already inserted for this id). Cleared on reset.
   const [importId, setImportId] = createSignal('')
@@ -1222,7 +1195,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         rows.push(cols)
       }
       if (rows.length < 2) {
-        setError('Need at least a header row and one data row')
+        setError(() => IMPORT_FLOW.pasteShort)
         setLoading(false)
         return
       }
@@ -1241,7 +1214,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       })
       setActiveStep('upload')
     } catch {
-      setError('Failed to parse pasted data')
+      setError(() => IMPORT_FLOW.pasteUnread)
     } finally {
       // Missing on the success path before — the "Processing..." overlay stayed up
       // forever and kept "Continue to Preview" disabled after a successful parse.
@@ -1590,8 +1563,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const row = filing().get(index)
     if (!row) return null
     const pick = review.byRow().get(index)
-    if (pick) return pickName(pick, pickable()) || NO_CATEGORY
-    return row.filed?.category.name ?? row.given ?? NO_CATEGORY
+    if (pick) return pickName(pick, pickable()) || IMPORT_FLOW.noCategory
+    return row.filed?.category.name ?? row.given ?? IMPORT_FLOW.noCategory
   }
 
   /** The column of the sheet each thing that can change stands in. */
@@ -1668,7 +1641,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     try {
       await runFindingAction(issue.action)
     } catch (err) {
-      toast(plainMessage(err, 'The category was not changed. Try again.'), 'error')
+      toast(plainMessage(err, IMPORT_FLOW.categoryUnchanged), 'error')
       return false
     }
     await fetchDryRunPreview()
@@ -1794,7 +1767,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       goToMapping()
     } catch (err) {
       if (rethrow) throw err
-      setError(err instanceof ApiError ? err.message : IMPORT_UPLOAD_MESSAGES.unreadable)
+      setError(err instanceof ApiError ? err.says : () => IMPORT_UPLOAD_MESSAGES.unreadable)
     } finally {
       setLoading(false)
       setDropProcessing(false)
@@ -1944,9 +1917,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         .map((r, i) => (r.status === 'rejected' ? snapshot[i].name : null))
         .filter((name): name is string => name !== null)
       if (failed.length > 0) {
-        setError(
-          `Could not read ${failed.join(', ')}. Try dropping the file${failed.length === 1 ? '' : 's'} again.`
-        )
+        setError(() => IMPORT_FLOW.filesUnread(failed.length, { files: failed.join(', ') }))
       }
       if (analyzed.length > 0) {
         // Functional update: two quick drops both await here, so read the latest
@@ -1955,7 +1926,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         setBankFiles((prev) => [...prev, ...analyzed])
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read the dropped files')
+      setError(wordsOf(err, () => IMPORT_FLOW.dropUnread))
     } finally {
       setLoading(false)
       setDropProcessing(false)
@@ -1995,7 +1966,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     await nextPaint()
     const recognized = bankFiles().filter((r) => r.bankId)
     if (recognized.length === 0) {
-      setError('None of the files were recognized as a supported bank statement')
+      setError(() => IMPORT_FLOW.noneRecognized)
       return null
     }
     if (rowsMissingAccount(bankFiles()).length > 0) {
@@ -2003,7 +1974,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // it is above the fold the user is nowhere near, so the rows themselves have to say which
       // one is wrong.
       setShowBankFieldErrors(true)
-      setError('Choose a target account for every recognized file')
+      setError(() => IMPORT_FLOW.chooseAccounts)
       return null
     }
     setShowBankFieldErrors(false)
@@ -2037,7 +2008,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       }
     )
     const filename =
-      recognized.length === 1 ? recognized[0].file.name : `${recognized.length} statements`
+      recognized.length === 1
+        ? recognized[0].file.name
+        : KEPT_SOURCE.statementCount(recognized.length)
     return { result, recognized, filename }
   }
 
@@ -2116,7 +2089,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         rememberBankImportChoice(r.bankId!, r.meta, r.file.name, r.targetAccount)
       })
       if (result.rows.length === 0) {
-        setError('No transactions were found in the selected files')
+        setError(() => IMPORT_FLOW.noTransactions)
         return
       }
       offerStartingBalances(result.perFile.map((f) => f.meta))
@@ -2126,7 +2099,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setRows(result.rows)
       goToMapping()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to process bank files')
+      setError(wordsOf(err, () => IMPORT_FLOW.statementsFailed))
     } finally {
       setLoading(false)
     }
@@ -2288,7 +2261,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const profileId = Number(headers['X-Profile-Id'])
     const res = await apiFetch('/api/categories', { headers })
     const list: unknown = res.ok ? await res.json().catch(() => null) : null
-    if (!Array.isArray(list)) throw new Error(BANK_CATEGORIES_UNREAD)
+    if (!Array.isArray(list)) throw new ApiError(res.status, () => IMPORT_FLOW.categoriesUnread)
     return list
       .filter(
         (c: Record<string, unknown>) =>
@@ -2368,10 +2341,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const spec = buildPersonalRulesSpec(categoryRules, transferRules, group)
     const checked = checkBankImportRulesSpec(spec)
     if (!checked.ok) {
-      const firstErr = Object.values(checked.fields)[0] || 'Rules could not be validated.'
       localRulesDirty = true
-      setRulesSyncError(firstErr)
-      return { ok: false, error: firstErr }
+      return rulesRefused(() => Object.values(checked.fields)[0] || IMPORT_FLOW.rulesUnchecked)
     }
     // What is sent replaces the stored rules whole, so they are read right before. Rules nobody
     // here has seen would go: a phone whose read of them failed would send the built-in ones over
@@ -2379,7 +2350,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // Those ask which to keep, as any other difference does.
     const scope = rulesScope()
     const stored = await readStoredRules()
-    if (rulesScope() !== scope) return { ok: false, error: RULES_KEPT_HERE }
+    if (rulesScope() !== scope) return { ok: false, error: IMPORT_FLOW.rulesKeptHere }
     const seen =
       stored !== null &&
       storedRulesSeenFor === scope &&
@@ -2387,16 +2358,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     if (stored === null || !seen) {
       localRulesDirty = true
       if (stored !== null) applySyncedRulesPayload(stored)
-      const refused =
-        stored === null
-          ? RULES_KEPT_HERE
-          : rulesConflict() !== null
-            ? 'Other rules are stored for this profile. Choose above which to keep.'
-            : null
-      if (refused !== null) {
-        setRulesSyncError(refused)
-        return { ok: false, error: refused }
-      }
+      if (stored === null) return rulesRefused(() => IMPORT_FLOW.rulesKeptHere)
+      if (rulesConflict() !== null) return rulesRefused(() => IMPORT_FLOW.rulesDiffer)
     }
     try {
       const res = await apiFetch('/api/import-rules', {
@@ -2409,13 +2372,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       if (!res.ok) {
         const fieldErr =
           data && 'fields' in data && data.fields ? Object.values(data.fields)[0] : undefined
-        const errMsg =
-          fieldErr ||
-          (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-          RULES_KEPT_HERE
+        const said =
+          fieldErr || (data && 'error' in data && typeof data.error === 'string' && data.error)
         localRulesDirty = true
-        setRulesSyncError(errMsg)
-        return { ok: false, error: errMsg }
+        return rulesRefused(() => said || IMPORT_FLOW.rulesKeptHere)
       }
       if (
         data &&
@@ -2445,10 +2405,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setHasLegacyLocalRules(false)
       return { ok: true }
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : RULES_KEPT_HERE
       localRulesDirty = true
-      setRulesSyncError(errMsg)
-      return { ok: false, error: errMsg }
+      return rulesRefused(wordsOf(err, () => IMPORT_FLOW.rulesKeptHere))
     }
   }
 
@@ -2478,12 +2436,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const data = (await res.json().catch(() => null)) as
         ApiBankImportRulesResponse | { error?: string } | null
       if (!res.ok) {
-        const errMsg =
-          (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-          'Rules reset locally, but syncing the reset failed.'
+        const said = data && 'error' in data && typeof data.error === 'string' && data.error
         localRulesDirty = true
-        setRulesSyncError(errMsg)
-        return { ok: false, error: errMsg }
+        return rulesRefused(() => said || IMPORT_FLOW.rulesResetHere)
       }
       if (
         data &&
@@ -2508,11 +2463,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setRulesSyncError(null)
       return { ok: true }
     } catch (err) {
-      const errMsg =
-        err instanceof Error ? err.message : 'Rules reset locally, but syncing the reset failed.'
       localRulesDirty = true
-      setRulesSyncError(errMsg)
-      return { ok: false, error: errMsg }
+      return rulesRefused(wordsOf(err, () => IMPORT_FLOW.rulesResetHere))
     }
   }
 
@@ -2553,7 +2505,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const spec = buildPersonalRulesSpec(loadCategoryRules(), loadTransferRules(), group)
     const outcome = await sendRulesImport(JSON.stringify(spec), 'local-rules.json', 'merge', false)
     if (!outcome.ok) {
-      setRulesSyncError(outcome.error)
+      setRulesSyncError(() => outcome.error)
       return { ok: false, error: outcome.error }
     }
     setRulesConflict(null)
@@ -2572,7 +2524,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const errData = (await res.json().catch(() => null)) as { error?: string } | null
         return {
           ok: false,
-          error: errData?.error || 'Could not export bank rules. Try again.',
+          error: errData?.error || IMPORT_FLOW.rulesNotExported,
         }
       }
       const text = await res.text()
@@ -2583,7 +2535,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     } catch (err) {
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not export bank rules. Try again.',
+        error: wordsOf(err, () => IMPORT_FLOW.rulesNotExported)(),
       }
     }
   }
@@ -2603,7 +2555,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const parsed = JSON.parse(rawText) as unknown
         payload = { spec: parsed, strategy, dryRun }
       } catch {
-        return { ok: false, error: 'Could not parse JSON. Check the file syntax and try again.' }
+        return { ok: false, error: IMPORT_FLOW.rulesNotJson }
       }
     }
     try {
@@ -2618,18 +2570,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // words say they went in (a preview is a read, and a broken one fails as before).
       if (res.ok && data === null && !dryRun) {
         await syncBankRulesFromApi()
-        return {
-          ok: false,
-          error:
-            "The rules were imported, but Token Circles didn't send them back. They're read again below.",
-        }
+        return { ok: false, error: IMPORT_FLOW.rulesNotSentBack }
       }
       if (!res.ok || !data || !('rules' in data)) {
         return {
           ok: false,
           error:
             (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-            'Could not import those rules. Check the format and try again.',
+            IMPORT_FLOW.rulesNotImported,
         }
       }
       if (!dryRun) {
@@ -2639,7 +2587,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     } catch (err) {
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not import rules right now.',
+        error: wordsOf(err, () => IMPORT_FLOW.rulesNotImportedNow)(),
       }
     }
   }
@@ -2670,7 +2618,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const { result, filename } = outcome
       setBankWarnings(result.warnings)
       if (result.rows.length === 0) {
-        setError('No transactions after recalculation. Check your rules.')
+        setError(() => IMPORT_FLOW.recalculatedEmpty)
         return
       }
       setUploadResult(bankUploadResult(result, filename))
@@ -2698,9 +2646,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         setCategoryTypes(merged)
       }
       await goToPreview()
-      announceResult('Preview recalculated from your rules.')
+      announceResult(IMPORT_FLOW.recalculated)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to recalculate the preview')
+      setError(wordsOf(err, () => IMPORT_FLOW.recalculateFailed))
     } finally {
       setLoading(false)
     }
@@ -2725,7 +2673,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const rethrow = options?.rethrow ?? false
     const fail = (error: ApiError): false => {
       if (rethrow) throw error
-      setError(error.message)
+      setError(error.says)
       return false
     }
     const link = readSheetUrl(sheetUrl())
@@ -2750,7 +2698,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           Object.keys(refused.fields).length === 0 &&
           (response.status === 422 || response.status === 501)
         return fail(
-          unread ? new ApiError(refused.status, refused.message, { url: refused.message }) : refused
+          unread ? new ApiError(refused.status, refused.says, { url: refused.message }) : refused
         )
       }
 
@@ -2784,8 +2732,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       }
       return hasHeaders
     } catch (err) {
-      if (rethrow) throw err instanceof ApiError ? err : new ApiError(0, SHEET_UNREAD)
-      setError(err instanceof ApiError ? err.message : SHEET_UNREAD)
+      if (rethrow)
+        throw err instanceof ApiError ? err : new ApiError(0, () => IMPORT_FLOW.sheetUnread)
+      setError(err instanceof ApiError ? err.says : () => IMPORT_FLOW.sheetUnread)
       return false
     } finally {
       setLoading(false)
@@ -3232,7 +3181,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // row as imported before. The summary, and what History needs to undo it, were in that answer:
       // said to be missing (core/apiError.ts, isAnswerLost).
       if (data === null) {
-        toast(headed(IMPORT_SUMMARY_LOST), 'warning')
+        toast(headed(IMPORT_FLOW.summaryLost), 'warning')
         if (opts.autoResetAfterImport !== false) resetForm()
         return
       }
@@ -3244,10 +3193,6 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           ? await rowsASyncBringsIn(allRows, mapping, types)
           : 0
 
-      // Compose the outcome text ourselves (rather than trusting data.message)
-      // so re-imports are honest in BOTH storage modes: rows the dedup pass
-      // skipped as already-imported are named, and an all-duplicates run says
-      // "nothing new" instead of a bare "Imported 0".
       const importedCount: number = data.imported ?? 0
       // Rows an earlier import left waiting at a balance check are found again, not imported
       // before: the answer counts them among its duplicates.
@@ -3271,58 +3216,31 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const editedCount: number = Array.isArray(data.edited_indices)
         ? data.edited_indices.length
         : 0
-      let text: string
-      if (joinedCount > 0 || editedCount > 0) {
-        const parts: string[] = []
-        if (importedCount > 0 || joinedCount > 0) parts.push(`${importedCount} added`)
-        if (editedCount > 0) parts.push(`${editedCount} updated`)
-        if (joinedCount > 0) parts.push(`${joinedCount} joined`)
-        if (alreadyExisted > 0) parts.push(`${alreadyExisted} already here`)
-        if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
-        if (linkedCount > 0) {
-          parts.push(`${linkedCount} linked into ${linkedCount === 1 ? 'a transfer' : 'transfers'}`)
-        }
-        if (toCheck > 0) parts.push(`${toCheck} ${toCheck === 1 ? 'pair' : 'pairs'} to check`)
-        if (waitingNow > 0) parts.push(`${waitingNow} waiting at a balance check`)
-        if (alreadyWaiting > 0) parts.push(`${alreadyWaiting} already waiting at a balance check`)
-        if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
-        text = `${parts.join(', ')}.`
-      } else if (
-        importedCount === 0 &&
-        alreadyExisted > 0 &&
-        linkedCount === 0 &&
-        alreadyWaiting === 0 &&
-        waitingNow === 0
-      ) {
-        text =
-          alreadyExisted === 1
-            ? 'No new transactions. Its one row was imported before, so it was skipped.'
-            : `No new transactions. All ${alreadyExisted} rows were imported before, so they were skipped.`
-      } else {
-        const parts: string[] = []
-        if (alreadyExisted > 0) parts.push(`${alreadyExisted} already imported, skipped`)
-        if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
-        if (linkedCount > 0) {
-          parts.push(`${linkedCount} linked into ${linkedCount === 1 ? 'a transfer' : 'transfers'}`)
-        }
-        if (toCheck > 0) parts.push(`${toCheck} ${toCheck === 1 ? 'pair' : 'pairs'} to check`)
-        if (waitingNow > 0) parts.push(`${waitingNow} waiting at a balance check`)
-        if (alreadyWaiting > 0) parts.push(`${alreadyWaiting} already waiting at a balance check`)
-        if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
-        text = `Imported ${importedCount} transaction${importedCount === 1 ? '' : 's'}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
-      }
+      const text = () =>
+        importResultText({
+          imported: importedCount,
+          edited: editedCount,
+          joined: joinedCount,
+          existed: alreadyExisted,
+          invalid: invalidSkipped,
+          linked: linkedCount,
+          toCheck,
+          waiting: waitingNow,
+          alreadyWaiting,
+          outsideDates: dateSkipped,
+        })
       // The page heads its after-import card with it (onImported, below). Announced in the flow's
       // banner as well, it sat on the next step's form for the rest of its six seconds.
 
       // Record the session in the import log (best-effort; the import itself succeeded)
       const source =
         activeImportTab() === 'file-upload'
-          ? uploadResult()?.filename || 'File upload'
+          ? uploadResult()?.filename || KEPT_SOURCE.upload
           : activeImportTab() === 'google-sheets'
-            ? `Google Sheet${selectedSheet() ? ` (${selectedSheet()})` : ''}`
+            ? KEPT_SOURCE.sheet(selectedSheet())
             : activeImportTab() === 'bank-imports'
-              ? uploadResult()?.filename || 'Bank statements'
-              : 'Pasted CSV'
+              ? uploadResult()?.filename || KEPT_SOURCE.statements
+              : KEPT_SOURCE.pasted
       // Duplicates avoided: the rows the execute-side dedup skipped as already imported. Without
       // them, a repeat import logged "0 imported, 0 duplicates" and looked like data loss.
       const totalDuplicatesSkipped = alreadyExisted
@@ -3377,12 +3295,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           })
           const bfData = await bf.json()
           if (bfData?.ok) {
-            toast(
-              headed(
-                `Set budgets for ${bfData.months} month${bfData.months === 1 ? '' : 's'} from spending`
-              ),
-              'success'
-            )
+            toast(headed(IMPORT_FLOW.budgetsSet(bfData.months)), 'success')
           }
         } catch (e) {
           console.error('Failed to backfill budgets after import:', e)
@@ -3402,9 +3315,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       }
       const idOf = (name: string) => bankAccounts().find((a) => a.name === name)?.id ?? null
 
-      if (leftBehind() !== null) toast(headed(text), 'success')
+      if (leftBehind() !== null) toast(headed(text()), 'success')
 
-      const unnamedLoans = unnamedLoansOf(data.issues, data.unnamed_loan_rows)
+      const unnamedLoans = () => unnamedLoansOf(data.issues, data.unnamed_loan_rows)
       opts.onImported?.({
         imported: importedCount,
         skipped: invalidSkipped,
@@ -3412,10 +3325,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         createdAccounts: data.created_accounts ?? [],
         createdCategories: data.created_categories ?? [],
         source,
-        text,
+        // The three the card on the page keeps are asked for as it is drawn.
+        get text() {
+          return text()
+        },
         importId: iid,
         leftOut,
-        mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
+        get mirrored() {
+          return mirroredAfterImport(data.issues, linkedCount, toCheck)
+        },
         joined: joinedCount,
         edited: editedCount,
         keptEdits: keptEditsAfterImport(data.issues),
@@ -3425,8 +3343,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         taught: data.taught ?? null,
         teachFailed: data.teach_failed ?? null,
         excluded: excludedToTurnOn(data.issues),
-        unnamedLoanRows: unnamedLoans?.count,
-        unnamedLoanMessage: unnamedLoans?.message,
+        unnamedLoanRows: unnamedLoans()?.count,
+        get unnamedLoanMessage() {
+          return unnamedLoans()?.message
+        },
         waiting: waitingOf(data.waiting_at_checks),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
@@ -3441,9 +3361,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       if (opts.autoResetAfterImport !== false) resetForm()
     } catch (err) {
       if (leftBehind() !== null) {
-        toast(headed(plainMessage(err, 'The import failed. Try again.')), 'error')
+        toast(headed(plainMessage(err, IMPORT_FLOW.importFailedAsk)), 'error')
       }
-      setError(err instanceof Error ? err.message : 'Import failed')
+      setError(wordsOf(err, () => IMPORT_FLOW.importFailed))
     } finally {
       setLoading(false)
     }

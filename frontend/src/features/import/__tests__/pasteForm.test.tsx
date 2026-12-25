@@ -13,7 +13,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
-import { checkPaste, PASTE_MESSAGES } from '../pasteForm'
+import { checkPaste } from '../pasteForm'
+import { PASTE_MESSAGES } from '../pasteForm.messages'
 import type { ImportFlow } from '../importFlow'
 
 let host: HTMLDivElement

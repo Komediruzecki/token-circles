@@ -116,6 +116,17 @@ const MOVED = [
   'features/dashboardRedesign/activityStore.ts',
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
+  'features/import/BankImportSummary.tsx',
+  'features/import/bankSummary.ts',
+  'features/import/changeText.ts',
+  'features/import/filingRows.ts',
+  'features/import/importAction.ts',
+  'features/import/importFlow.ts',
+  'features/import/importResult.ts',
+  'features/import/importSourceName.ts',
+  'features/import/pasteForm.ts',
+  'features/import/sheetLinkForm.ts',
+  'features/import/uploadForm.ts',
   'features/loans',
   'features/Loans.tsx',
   'features/people',
@@ -183,6 +194,17 @@ const STAYS: Record<string, readonly string[]> = {
   'core/reauth.ts': ['Nothing changed.'],
   // What a client is set up with, and a token as code writes it.
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
+  // The names two kinds of sheet are kept under, which Map columns knows them by.
+  'features/import/importFlow.ts': ['Pasted', 'Bank Import'],
+  // The names an import is kept under in the history, which it is shown by in the words of the page.
+  'features/import/importSourceName.ts': [
+    'File upload',
+    'Bank statements',
+    'Pasted CSV',
+    'Google Sheet ({})',
+    'Google Sheet',
+    '{} statements',
+  ],
   // The columns of the file it writes, which keep their English names.
   'features/loans/LoanSchedule.tsx': [
     'Month',

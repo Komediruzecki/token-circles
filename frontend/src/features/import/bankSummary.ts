@@ -15,7 +15,9 @@
  */
 import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { formatList, formatNumber } from '../../../../shared/i18n/format'
+import { IMPORT_PLAN } from '../../../../shared/importPlan.messages'
 import { bankLabel, dateRangeText } from '../../components/onboarding/FirstImport'
+import { BANK_SUMMARY } from './bankSummary.messages'
 import { namesItsAccounts } from './importFlow'
 import type { BankFileRow, RowsThatWait } from './importFlow'
 
@@ -67,24 +69,27 @@ export interface BankSummary {
   joins: string | null
 }
 
-const entries = (n: number) => `${formatNumber(n)} ${n === 1 ? 'entry' : 'entries'}`
+/** How many entries, as a sentence writes it. */
+const written = (n: number) => ({ n: formatNumber(n) })
 
 /** Up to three names, then how many more. */
 function someOf(names: readonly string[]): string {
   const shown = names.slice(0, 3)
   const more = names.length - shown.length
-  return formatList(more > 0 ? [...shown, `${more} more`] : shown)
+  return formatList(more > 0 ? [...shown, BANK_SUMMARY.more(more)] : shown)
 }
 
 function otherAccountText(input: BankSummaryInput): string | null {
   const found = input.otherAccount
   if (!found) return null
-  const which =
+  const said = BANK_SUMMARY.inAnother(found.rows, { ...written(found.rows), account: found.name })
+  const asked =
     input.files.length === 1 || found.files.length === 0
-      ? 'this statement'
-      : formatList(found.files.map((file) => file.name))
-  const verb = input.files.length > 1 && found.files.length > 1 ? 'Do' : 'Does'
-  return `${entries(found.rows)} are in ${found.name} already, with the same dates and amounts. ${verb} ${which} belong there?`
+      ? BANK_SUMMARY.belongsThere
+      : BANK_SUMMARY.belongThere(found.files.length, {
+          files: formatList(found.files.map((file) => file.name)),
+        })
+  return `${said} ${asked}`
 }
 
 /** What waits at a balance check: said before the import, since its count leaves it out. */
@@ -92,9 +97,7 @@ function waitNotes(waits: BankSummaryInput['rowsThatWait']): string[] {
   if (!waits) return []
   const notes = waits.checks.map((check) => willWaitAtCheckLine(check, 'entries'))
   if (waits.already > 0) {
-    notes.push(
-      `${entries(waits.already)} ${waits.already === 1 ? 'waits' : 'wait'} at a balance check already.`
-    )
+    notes.push(BANK_SUMMARY.alreadyWaits(waits.already, written(waits.already)))
   }
   return notes
 }
@@ -104,7 +107,7 @@ function namesOf(names: readonly string[]): string {
   const shown = [...new Set(names)]
   return shown.length <= 3
     ? shown.join(', ')
-    : `${shown.slice(0, 3).join(', ')} and ${shown.length - 3} more`
+    : IMPORT_PLAN.more(shown.length - 3, { names: shown.slice(0, 3).join(', ') })
 }
 
 /** "2 entries join payments you added (Kino, Ljekarna). 1 more may be one too." */
@@ -113,12 +116,9 @@ export function joinsText(found: BankSummaryInput['joins']): string | null {
   const joining = found.joining.length
   const { asking } = found
   if (joining === 0 && asking === 0) return null
-  if (joining === 0) {
-    return `${entries(asking)} may be ${asking === 1 ? 'a payment' : 'payments'} you added.`
-  }
-  const said = `${entries(joining)} ${joining === 1 ? 'joins a payment' : 'join payments'} you added (${namesOf(found.joining)}).`
-  if (asking === 0) return said
-  return `${said} ${asking === 1 ? '1 more may be one too.' : `${asking} more may be too.`}`
+  if (joining === 0) return BANK_SUMMARY.mayJoin(asking, written(asking))
+  const said = BANK_SUMMARY.joins(joining, { ...written(joining), names: namesOf(found.joining) })
+  return asking === 0 ? said : `${said} ${BANK_SUMMARY.moreMayJoin(asking)}`
 }
 
 export function bankSummary(
@@ -130,7 +130,7 @@ export function bankSummary(
   const otherAccount = otherAccountText(input)
   const waits = waitNotes(input.rowsThatWait)
   const banks = [...new Set(input.files.map((f) => bankLabel(f.bankId)).filter(Boolean))]
-  const recognised = `${formatList(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
+  const recognised = BANK_SUMMARY.recognised(input.files.length, { banks: formatList(banks) })
 
   const here = new Set(input.alreadyHere)
   const adds = input.newRows ?? [...input.selected].filter((index) => !here.has(index))
@@ -148,20 +148,13 @@ export function bankSummary(
     if (!to || day > to) to = day
   }
 
-  const hereNote =
-    here.size === 0
-      ? []
-      : [
-          here.size === 1
-            ? '1 entry in it is here already and stays as it is.'
-            : `${entries(here.size)} in it are here already and stay as they are.`,
-        ]
+  const hereNote = here.size === 0 ? [] : [BANK_SUMMARY.here(here.size, written(here.size))]
 
   if (count === 0) {
     if (waits.length > 0) {
       const later = (input.rowsThatWait?.checks.length ?? 0) > 0
       return {
-        line: `${recognised}: ${later ? 'nothing goes in right away' : 'nothing new to import'}.`,
+        line: (later ? BANK_SUMMARY.nothingNow : BANK_SUMMARY.nothingNew)({ recognised }),
         otherAccount,
         notes: [...waits, ...hereNote],
         joins,
@@ -169,7 +162,7 @@ export function bankSummary(
     }
     // Every row joins a payment the person added: nothing new comes in.
     if (joining > 0 && here.size === 0) {
-      return { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], joins }
+      return { line: BANK_SUMMARY.nothingNew({ recognised }), otherAccount, notes: [], joins }
     }
     // The dry run found nothing new in rows it could import: they are all here already.
     const allHere =
@@ -179,37 +172,36 @@ export function bankSummary(
       ? {
           line:
             here.size > 1
-              ? `${recognised}: all ${entries(here.size)} in it are here already.`
-              : `${recognised}: every entry in it is here already.`,
+              ? BANK_SUMMARY.allHere(here.size, { ...written(here.size), recognised })
+              : BANK_SUMMARY.everyHere({ recognised }),
           otherAccount,
           notes: [],
           joins,
         }
       : joining > 0
-        ? { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], joins }
+        ? { line: BANK_SUMMARY.nothingNew({ recognised }), otherAccount, notes: [], joins }
         : {
-            line: `${recognised}, but none of its rows can be imported as they are.`,
+            line: BANK_SUMMARY.noneCanGoIn({ recognised }),
             otherAccount,
-            notes: ['Check the columns to see why.'],
+            notes: [BANK_SUMMARY.seeWhy],
             joins,
           }
   }
 
-  const dates = from ? `, ${dateRangeText(from, to, thisYear)}` : ''
   const accounts = [...new Set(input.files.map((f) => f.targetAccount).filter(Boolean))]
   const notes: string[] = []
-  if (accounts.length > 0) notes.push(`Goes into ${formatList(accounts)}.`)
-  if (input.newCategories.length > 0) notes.push(`New categories: ${someOf(input.newCategories)}.`)
+  if (accounts.length > 0) notes.push(BANK_SUMMARY.goesInto({ accounts: formatList(accounts) }))
+  if (input.newCategories.length > 0)
+    notes.push(BANK_SUMMARY.newCategories({ names: someOf(input.newCategories) }))
   notes.push(...hereNote, ...waits)
   if (input.invalid > 0) {
-    notes.push(
-      input.invalid === 1
-        ? "1 row can't be imported as it is. Check the columns to see why."
-        : `${formatNumber(input.invalid)} rows can't be imported as they are. Check the columns to see why.`
-    )
+    notes.push(BANK_SUMMARY.cannotGoIn(input.invalid, written(input.invalid)))
   }
+  const said = { ...written(count), recognised }
   return {
-    line: `${recognised}: ${entries(count)}${dates}.`,
+    line: from
+      ? BANK_SUMMARY.addsDated(count, { ...said, dates: dateRangeText(from, to, thisYear) })
+      : BANK_SUMMARY.adds(count, said),
     otherAccount,
     notes,
     joins,

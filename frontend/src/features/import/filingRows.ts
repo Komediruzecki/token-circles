@@ -2,9 +2,6 @@
 // preview reads them from its dry run.
 import type { ImportFiling, RowFiling } from '../../../../shared/filing/planFiling'
 
-/** The cell of a row that comes in without a category. */
-export const NO_CATEGORY = 'No category'
-
 /**
  * A dry run's filing by the preview's row. `rowOf` turns the index of a row it was sent into the
  * preview's: it is sent the ticked rows only.
