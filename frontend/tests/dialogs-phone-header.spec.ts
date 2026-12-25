@@ -9,12 +9,13 @@
  * the status bar's strip, which is drawn above everything.
  *
  * Each dialog is opened the way a person opens it, and checked three ways: at the centre of its
- * close button the page hit-tests the close button (nothing lies over it, and a message is up all
- * the time), the close button and the dialog both start below the inset, and the dialog is on screen. Run at the iPhone 13 Pro's
- * full 390 x 844 and at 390 x 664, about what Safari leaves with its toolbars showing, where a
- * tall sheet reaches its max height. The inset is simulated through --safe-top, the one custom
- * property every top layer reads it from, because env(safe-area-inset-top) cannot be set in a
- * desktop browser. Local-first, on the demo data the app seeds on first run.
+ * close button the page hit-tests the close button (nothing lies over it, a message that is up at
+ * the time included), the close button and the dialog both start below the inset, and the dialog is
+ * on screen. Run at the iPhone 13 Pro's full 390 x 844 and at 390 x 664, about what Safari leaves
+ * with its toolbars showing, where a tall sheet reaches its max height. The inset is simulated
+ * through --safe-top, the one custom property every top layer reads it from, because
+ * env(safe-area-inset-top) cannot be set in a desktop browser. Local-first, on the demo data the
+ * app seeds on first run.
  */
 import { expect, test } from '@playwright/test'
 import {
@@ -45,16 +46,24 @@ async function simulateInset(page: Page, inset: number) {
 }
 
 /**
- * One message, up for the whole test. A phone shows messages across its top while a dialog is open,
- * and under the title of one that reaches up there (ToastContainer.tsx): they lay over the cross.
+ * Puts a message up, or takes it away again. A phone shows messages across its top while a dialog is
+ * open, and under the title of one that reaches up there (ToastContainer.tsx): they lay over the
+ * cross. Only up while a dialog is measured, so that it lies over nothing the test presses next.
  */
-async function raiseMessage(page: Page) {
-  await page.evaluate(async (path) => {
-    type Store = { addToast: (message: string, type: string, opts: object) => void }
-    const store = (await import(/* @vite-ignore */ path)) as Store
-    store.addToast('Budget saved', 'success', { durationMs: 600_000 })
-  }, '/src/core/toastStore.ts')
-  await expect(page.getByText('Budget saved')).toBeVisible()
+async function message(page: Page, up: boolean) {
+  await page.evaluate(
+    async ({ path, up }) => {
+      type Store = {
+        addToast: (message: string, type: string, opts: object) => void
+        removeToastsByChannel: (channel: string) => void
+      }
+      const store = (await import(/* @vite-ignore */ path)) as Store
+      if (up) store.addToast('Budget saved', 'success', { channel: 'spec', durationMs: 60_000 })
+      else store.removeToastsByChannel('spec')
+    },
+    { path: '/src/core/toastStore.ts', up }
+  )
+  await expect(page.getByText('Budget saved')).toHaveCount(up ? 1 : 0)
 }
 
 /** The control that shuts `dialog`: a labelled close button, else its Cancel or Close. */
@@ -85,6 +94,7 @@ async function expectClearOfTheTop(dialog: Locator, inset: number, what: string)
       { timeout: 5000 }
     )
     .toBe(true)
+  await message(dialog.page(), true)
   const measured = await close.evaluate((button) => {
     const box = button.getBoundingClientRect()
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
@@ -108,6 +118,7 @@ async function expectClearOfTheTop(dialog: Locator, inset: number, what: string)
       viewport: window.innerHeight,
     }
   })
+  await message(dialog.page(), false)
   const detail = `${what} at inset ${inset}: ${JSON.stringify(measured)}`
   expect(measured.hitsClose, detail).toBe(true)
   expect(measured.dialogTop, detail).toBeGreaterThanOrEqual(inset)
@@ -144,7 +155,6 @@ for (const height of [844, 664]) {
 
       test('the quick bill editor from the Subscriptions view', async ({ page }) => {
         await gotoServerless(page, 'dashboard?focus=subscriptions', 'dashboard-subscriptions-view')
-        await raiseMessage(page)
         const item = page.locator('[data-test-id^="subs-phone-item-"]').first()
         await item.scrollIntoViewIfNeeded()
         await item.click()
@@ -155,7 +165,6 @@ for (const height of [844, 664]) {
 
       test('the quick entry sheet and the full transaction form', async ({ page }) => {
         await gotoServerless(page, 'transactions', 'page-transactions')
-        await raiseMessage(page)
         const quick = await openQuickEntry(page)
         await expectClearOfTheTop(quick, inset, 'quick entry')
         await page.keyboard.press('Escape')
@@ -167,7 +176,6 @@ for (const height of [844, 664]) {
       test("every page's add dialog", async ({ page }) => {
         test.setTimeout(180_000)
         await gotoServerless(page, 'dashboard', 'app-shell')
-        await raiseMessage(page)
         for (const [route, add] of PAGE_ADDS) {
           await page.evaluate((hash) => (window.location.hash = hash), route)
           await openPageAdd(page, add)
