@@ -915,7 +915,7 @@ describe('badges earned while the setup wizard is open', () => {
 
     skipOnboarding()
 
-    expect(toasts).toEqual([`${first.length + second.length} badges unlocked.`])
+    expect(toasts).toEqual([`${first.length + second.length} badges earned.`])
   })
 
   it('one still on screen when setup opens goes, and comes back when setup closes', async () => {
@@ -1007,7 +1007,7 @@ describe('badges earned while a sheet is open', () => {
     expect(second.map((u) => u.id)).toContain('a-year')
     expect(first.map((u) => u.id)).toEqual(['half-a-year'])
     expect(toasts.at(-1)).toBe(
-      `${1 + second.length} badges unlocked. Your first print is on Progress.`
+      `${1 + second.length} badges earned. Your first print is on Progress.`
     )
     expect(lastOptions().action?.label).toBe('See my print')
   })

@@ -2,14 +2,14 @@
 import { defineCopy, plural } from '../../../shared/i18n/copy'
 
 const EN = {
-  several: plural({ one: '{n} badge unlocked.', other: '{n} badges unlocked.' }),
+  several: plural({ one: '{n} badge earned.', other: '{n} badges earned.' }),
   severalFirstPrint: plural({
-    one: '{n} badge unlocked. Your first print is on Progress.',
-    other: '{n} badges unlocked. Your first print is on Progress.',
+    one: '{n} badge earned. Your first print is on Progress.',
+    other: '{n} badges earned. Your first print is on Progress.',
   }),
   severalNewPrint: plural({
-    one: '{n} badge unlocked. A new print is on Progress.',
-    other: '{n} badges unlocked. A new print is on Progress.',
+    one: '{n} badge earned. A new print is on Progress.',
+    other: '{n} badges earned. A new print is on Progress.',
   }),
 } as const
 
