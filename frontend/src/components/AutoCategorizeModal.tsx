@@ -216,8 +216,11 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     return from ?? to ?? null
   }
 
-  /** Whether they are all of one account, which then tells none from another. */
-  const ofOneAccount = createMemo(() => new Set(uncategorized().map(accountLine)).size < 2)
+  /** The account they are all of, said once over the list. Undefined where there are several. */
+  const oneAccount = createMemo(() => {
+    const lines = new Set(uncategorized().map(accountLine))
+    return lines.size === 1 ? [...lines][0] : undefined
+  })
 
   /** Categories a row can take: its own type's where the type is known, all otherwise. */
   const categoriesFor = (tx: AutoCategorizeTransaction) => {
@@ -271,7 +274,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
             {tx().description}
           </p>
           {/* The metadata that actually identifies an imported row: when, how much, and which
-              account it touched. */}
+              account it touched, where they are of several. */}
           <p class={styles.meta} data-test-id="auto-cat-meta">
             <Show when={tx().date}>
               <span>{formatDate(tx().date)}</span>
@@ -279,7 +282,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
             <Show when={money(tx())}>
               <span class={styles.amount}>{money(tx())}</span>
             </Show>
-            <Show when={accountLine(tx())}>
+            <Show when={oneAccount() === undefined && accountLine(tx())}>
               <span class={styles.account}>{accountLine(tx())}</span>
             </Show>
           </p>
@@ -402,11 +405,16 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
           </Match>
           <Match when={state() === 'list'}>
             <div class={styles.over}>
-              <span data-test-id="auto-cat-count">
-                {AUTO_CATEGORIZE.count(uncategorized().length, {
-                  n: formatNumber(uncategorized().length),
-                })}
-              </span>
+              <p class={styles.common}>
+                <span data-test-id="auto-cat-count">
+                  {AUTO_CATEGORIZE.count(uncategorized().length, {
+                    n: formatNumber(uncategorized().length),
+                  })}
+                </span>
+                <Show when={oneAccount()}>
+                  <span data-test-id="auto-cat-account">{oneAccount()}</span>
+                </Show>
+              </p>
               <Show when={someUnused()}>
                 <button
                   class={styles.useAll}
@@ -429,7 +437,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
             >
               {/* By entry, not by place: a pick is kept apart from the entries, so none is made anew as it
                   is changed, and one that saved leaves without its field turning into the next one's. */}
-              <ul class={styles.list} classList={{ [styles.oneAccount]: ofOneAccount() }}>
+              <ul class={styles.list}>
                 <For each={shown()}>{(tx) => <Row tx={tx} />}</For>
               </ul>
             </div>

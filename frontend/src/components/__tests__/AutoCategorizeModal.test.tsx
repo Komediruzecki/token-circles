@@ -115,23 +115,26 @@ describe('identifying an imported row', () => {
   })
 })
 
-describe('the account of a row', () => {
-  const list = () => host.querySelector('ul')!
+describe('the account', () => {
+  const over = () => host.querySelector('[data-test-id="auto-cat-account"]')?.textContent
+  const rows = () =>
+    [...host.querySelectorAll('[data-test-id="auto-cat-meta"]')].map((row) => row.textContent)
 
-  it('stands in every row where there are several', async () => {
+  it('stands in each row where there are several', async () => {
     mount({})
     await flush()
-    expect(list().className).not.toContain('oneAccount')
+    expect(rows()).toEqual([
+      '22 Jul 2026\u2212€12.99Erste Current',
+      '17 Jul 2026\u2212€54.20Revolut',
+    ])
+    expect(over()).toBeUndefined()
   })
 
-  it('waits for a row to be shown whole where they are all of the same one', async () => {
+  it('stands once over the list where they are all of the same one', async () => {
     mount({ txs: TXS.map((tx) => ({ ...tx, account_id: 1 })) })
     await flush()
-    // Out of sight, by the list's class, and in each row for a screen reader.
-    expect(list().className).toContain('oneAccount')
-    expect(host.querySelectorAll('[data-test-id="auto-cat-meta"]')[1]!.textContent).toContain(
-      'Erste Current'
-    )
+    expect(over()).toBe('Erste Current')
+    expect(rows()).toEqual(['22 Jul 2026\u2212€12.99', '17 Jul 2026\u2212€54.20'])
   })
 })
 
