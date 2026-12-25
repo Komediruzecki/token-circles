@@ -22,7 +22,6 @@ const EN = {
   categoryNeeded: 'Pick a spending category.',
   categoryFirst: 'Add a spending category first, then come back to forgive this.',
   openCategories: 'Open Categories',
-  forgiving: 'Forgiving...',
   forgiven: '{name} no longer owes you {amount}.',
   notForgiven: "Couldn't forgive this loan. Try again.",
 
