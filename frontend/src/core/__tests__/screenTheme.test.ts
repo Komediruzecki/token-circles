@@ -1,9 +1,8 @@
 /**
- * The colour of an installed app's status bar follows the theme (core/screenTheme.ts), also after a
- * page that had a look of its own, the public cards, gives it back.
+ * The colour of an installed app's status bar follows the theme (core/screenTheme.ts).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { restoreScreenTheme, stampTheme } from '../screenTheme'
+import { stampTheme } from '../screenTheme'
 
 const root = document.documentElement
 let sheet: HTMLStyleElement
@@ -32,15 +31,6 @@ describe('the colour at the top of the page', () => {
     stampTheme('dark')
     expect(meta.content).toBe('#010203')
     stampTheme('patina')
-    expect(meta.content).toBe('#040506')
-  })
-
-  it('comes back after a page with a colour of its own, under the same theme too', () => {
-    localStorage.setItem('finance-theme', 'patina')
-    stampTheme('patina')
-    meta.content = '#f0efeb'
-    restoreScreenTheme()
-    expect(root.getAttribute('data-theme')).toBe('patina')
     expect(meta.content).toBe('#040506')
   })
 })

@@ -1,7 +1,9 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { loadGround } from '../../core/ground'
 import { cardRouteOf, IN_THE_JAR, WHERE_IT_WENT } from '../../core/hashRoute'
-import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
-import { CARD_PALETTES } from '../whereItWent/tones'
+import { afterFirstPaintWhenIdle } from '../../core/prefetchOnIdle'
+import { chooseTheme } from '../../core/themeChoice'
+import { createDocumentLook } from './documentLook'
 import { createEntriesSource } from './entriesSource'
 import styles from './PublicCards.module.css'
 import {
@@ -10,7 +12,7 @@ import {
   preloadActivePublicCardView,
 } from './viewLoader'
 import type { CardRoute } from '../../core/hashRoute'
-import type { ThemePolarity } from '../whereItWent/model'
+import type { ThemeId } from '../../core/themes'
 import type { KeptHandoff, PublicCardShellContext } from './types'
 import type { PublicCardViewComponent } from './viewLoader'
 
@@ -35,28 +37,23 @@ function hasSaveData(): boolean {
 }
 
 function readStoredMeta(): {
-  theme: ThemePolarity
   currency: string
   appliedHandoffIds: string[]
 } {
-  let theme: ThemePolarity = 'dark'
   let currency = 'EUR'
   let appliedHandoffIds: string[] = []
   try {
     const rawWiw = sessionStorage.getItem('tc-where-it-went')
     if (rawWiw) {
-      const parsed = JSON.parse(rawWiw) as { theme?: string; currency?: string }
-      if (parsed.theme === 'light' || parsed.theme === 'dark') theme = parsed.theme
+      const parsed = JSON.parse(rawWiw) as { currency?: string }
       if (typeof parsed.currency === 'string' && parsed.currency) currency = parsed.currency
     }
     const rawJar = sessionStorage.getItem('tc-in-the-jar')
     if (rawJar) {
       const parsed = JSON.parse(rawJar) as {
-        theme?: string
         currency?: string
         appliedHandoffIds?: unknown
       }
-      if (!rawWiw && (parsed.theme === 'light' || parsed.theme === 'dark')) theme = parsed.theme
       if (!rawWiw && typeof parsed.currency === 'string' && parsed.currency) {
         currency = parsed.currency
       }
@@ -69,7 +66,7 @@ function readStoredMeta(): {
   } catch {
     // Storage unavailable
   }
-  return { theme, currency, appliedHandoffIds }
+  return { currency, appliedHandoffIds }
 }
 
 export interface PublicCardsProps {
@@ -90,8 +87,19 @@ export default function PublicCards(props: PublicCardsProps) {
 
   const storedMeta = readStoredMeta()
   const [route, setRoute] = createSignal<CardRoute>(startRoute)
-  const [theme, setTheme] = createSignal<ThemePolarity>(storedMeta.theme)
+  const [look, setLook] = createDocumentLook()
   const [currency, setCurrency] = createSignal<string>(storedMeta.currency)
+
+  // Draw the app's Ground behind the public cards once the first frame has painted.
+  let removeGround = () => {}
+  onCleanup(() => {
+    removeGround()
+  })
+  onCleanup(
+    afterFirstPaintWhenIdle(() => {
+      removeGround = loadGround()
+    })
+  )
   const [mobile, setMobile] = createSignal<boolean>(isMobileViewport())
   const [reducedMotion, setReducedMotion] = createSignal<boolean>(prefersReducedMotion())
   const [switchError, setSwitchError] = createSignal<string | null>(null)
@@ -237,18 +245,11 @@ export default function PublicCards(props: PublicCardsProps) {
     return h
   }
 
-  // Keep document theme, title, and browser chrome color synced across switches (zero app-theme flash)
+  // Keep document title synced across switches (`data-theme` is owned by the app's theme system)
   createEffect(() => {
-    const t = theme()
     const r = route()
-    document.documentElement.setAttribute('data-wiw-theme', t)
-    stampTheme(t)
     document.title =
       r === IN_THE_JAR ? 'In the Jar | Token Circles' : 'Where It Went | Token Circles'
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (meta) {
-      meta.content = CARD_PALETTES[t].ground
-    }
   })
 
   onMount(() => {
@@ -325,14 +326,17 @@ export default function PublicCards(props: PublicCardsProps) {
       }
       storeDisposers.length = 0
       document.title = prevTitle
-      document.documentElement.removeAttribute('data-wiw-theme')
-      restoreScreenTheme()
     })
   })
 
+  const setTheme = (next: ThemeId) => {
+    chooseTheme(next)
+    setLook(next)
+  }
+
   const shell: PublicCardShellContext = {
     route,
-    theme,
+    theme: look,
     setTheme,
     currency,
     setCurrency,

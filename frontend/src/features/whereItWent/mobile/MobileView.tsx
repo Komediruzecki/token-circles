@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, Index, onCleanup, Show } from 'solid-js'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { LogoMark } from '../../../components/Logo'
 import { WHERE_IT_WENT } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
 import { CardSwitch } from '../../publicCards/CardSwitch'
@@ -9,7 +10,6 @@ import { GroupEditor } from '../builder/GroupEditor'
 import { IncomeRow } from '../builder/IncomeRow'
 import { useGroupEditing } from '../builder/useGroupEditing'
 import { formatMoneyWhole, phoneCopy } from '../copy'
-import { PatinaMark } from '../PatinaMark'
 import { measureGroupBottomV } from '../run/pick'
 import { Stage } from '../stage/Stage'
 import styles from '../WhereItWent.module.css'
@@ -18,6 +18,8 @@ import { AddGroupList } from './AddGroupList'
 import { KeyGrid } from './KeyGrid'
 import { OptionsSheet } from './OptionsSheet'
 import { ShareSheet } from './ShareSheet'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { PublicCardShellContext } from '../../publicCards/types'
 import type { CardStore } from '../createCard'
 import type { CardLayoutModel, TrayCell } from '../model'
@@ -41,6 +43,7 @@ function readLiveTranslateY(el: HTMLElement | undefined, fallback: number): numb
 
 export function MobileView(props: {
   store: CardStore
+  look?: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -284,7 +287,7 @@ export function MobileView(props: {
       >
         <header class={styles.mobileHeader}>
           <a href="/" class={styles.mobileMarkLink} aria-label="Open Token Circles app">
-            <PatinaMark size={24} />
+            <LogoMark size={24} />
           </a>
           <Show when={props.shell} fallback={<h1 class={styles.mobileTitle}>Where It Went</h1>}>
             <CardSwitch
@@ -527,6 +530,7 @@ export function MobileView(props: {
       >
         <OptionsSheet
           store={props.store}
+          look={props.look}
           playing={props.playing}
           reducedMotion={props.reducedMotion}
           onTogglePlay={() => stageHandle?.togglePlay()}

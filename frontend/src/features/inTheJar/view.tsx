@@ -1,21 +1,25 @@
 import { createEffect, createRoot, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
+import { LogoMark } from '../../components/Logo'
 import { IN_THE_JAR } from '../../core/hashRoute'
-import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
 import { CardSwitch } from '../publicCards/CardSwitch'
+import { createDocumentLook } from '../publicCards/documentLook'
 import { ExportActions } from '../publicCards/ExportActions'
+import { LookSwitch } from '../publicCards/LookSwitch'
 import { DisplaySwitch } from '../whereItWent/controls/DisplaySwitch'
-import { ThemeSwitch } from '../whereItWent/controls/ThemeSwitch'
-import { PatinaMark } from '../whereItWent/PatinaMark'
-import { CARD_PALETTES } from '../whereItWent/tones'
 import wiw from '../whereItWent/WhereItWent.module.css'
 import { JarBuilder } from './builder/JarBuilder'
 import { createJarStore } from './createJar'
 import { useJarExport } from './export/useJarExport'
 import { JarMobileView } from './mobile/JarMobileView'
 import { JarStage } from './stage/JarStage'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../core/themes'
 import type { PublicCardShellContext } from '../publicCards/types'
+import type { ThemePolarity } from '../whereItWent/model'
 import type { JarStore } from './createJar'
 import type { JarStageHandle } from './stage/JarStage'
+
+const toPolarity = (id: ThemeId): ThemePolarity => (id === 'light' ? 'light' : 'dark')
 
 // Preserve the visitor's jar store across view switches while unmounting WebGL canvases when hidden
 const shellStores = new WeakMap<PublicCardShellContext, JarStore>()
@@ -32,6 +36,7 @@ function prefersReducedMotion(): boolean {
 
 function JarDesktopView(props: {
   store: JarStore
+  look: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -52,7 +57,7 @@ function JarDesktopView(props: {
       <header class={wiw.header}>
         <div class={wiw.headerBrand}>
           <a href="/" class={wiw.brandLink} aria-label="Open Token Circles app">
-            <PatinaMark size={26} />
+            <LogoMark size={26} />
             <span class={wiw.brandWord}>Token Circles</span>
           </a>
           <span class={wiw.headerSep} aria-hidden="true">
@@ -101,7 +106,7 @@ function JarDesktopView(props: {
 
           <div class={wiw.exportBar}>
             <div class={wiw.styleControls}>
-              <ThemeSwitch store={props.store} testIdPrefix="jar" />
+              <LookSwitch look={props.look} testIdPrefix="jar" />
               <DisplaySwitch store={props.store} testIdPrefix="jar" sharesLabel="Hide amounts" />
             </div>
 
@@ -146,12 +151,9 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
       const created = createRoot((dispose) => {
         shell.registerCleanup(dispose)
         return createJarStore({
-          theme: shell.theme(),
+          theme: toPolarity(shell.theme()),
           currency: shell.currency(),
           source: shell.source,
-          onThemeChange: (t) => {
-            shell.setTheme(t)
-          },
           onCurrencyChange: (c) => {
             shell.setCurrency(c)
           },
@@ -167,6 +169,8 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
   }
 
   const store = getOrCreateStore()
+  const [standaloneLook] = createDocumentLook()
+  const look: Accessor<ThemeId> = () => (props.shell ? props.shell.theme() : standaloneLook())
   const [standaloneMobile, setStandaloneMobile] = createSignal(isMobileViewport())
   const [standaloneReduced] = createSignal(prefersReducedMotion())
   const [playing, setPlaying] = createSignal(false)
@@ -185,11 +189,10 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
     )
   )
 
-  // Keep shell theme and example-only currency synced in both directions
+  // Keep look and example-only currency synced with the document and sibling shell views
   createEffect(() => {
-    if (!props.shell) return
-    const shellTheme = props.shell.theme()
-    if (store.input().theme !== shellTheme) store.setTheme(shellTheme)
+    const polarity = toPolarity(look())
+    if (store.input().theme !== polarity) store.setTheme(polarity)
   })
   createEffect(() => {
     if (!props.shell) return
@@ -207,15 +210,10 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
     if (handoff) store.applyKeptHandoff(handoff)
   })
 
-  // Standalone theme/title handling when rendered directly without PublicCards (e.g. unit tests)
+  // Standalone document title when rendered directly without PublicCards (e.g. unit tests)
   createEffect(() => {
     if (props.shell) return
-    const theme = store.input().theme
-    document.documentElement.setAttribute('data-wiw-theme', theme)
-    stampTheme(theme)
     document.title = 'In the Jar | Token Circles'
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (meta) meta.content = CARD_PALETTES[theme].ground
   })
 
   onMount(() => {
@@ -233,8 +231,6 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
     onCleanup(() => {
       mq?.removeEventListener('change', onChange)
       document.title = prevTitle
-      document.documentElement.removeAttribute('data-wiw-theme')
-      restoreScreenTheme()
     })
   })
 
@@ -245,6 +241,7 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
         fallback={
           <JarDesktopView
             store={store}
+            look={look}
             shell={props.shell}
             playing={playing()}
             setPlaying={setPlaying}
@@ -254,6 +251,7 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
       >
         <JarMobileView
           store={store}
+          look={look}
           shell={props.shell}
           playing={playing()}
           setPlaying={setPlaying}

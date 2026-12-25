@@ -1,19 +1,23 @@
 import { createEffect, createRoot, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { LogoMark } from '../../components/Logo'
 import { WHERE_IT_WENT } from '../../core/hashRoute'
-import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
 import { CardSwitch } from '../publicCards/CardSwitch'
+import { createDocumentLook } from '../publicCards/documentLook'
 import { Builder } from './builder/Builder'
 import { formatMoneyWhole } from './copy'
 import { createCardStore } from './createCard'
 import { MobileView } from './mobile/MobileView'
-import { PatinaMark } from './PatinaMark'
 import { ExportBar } from './stage/ExportBar'
 import { Stage } from './stage/Stage'
-import { CARD_PALETTES } from './tones'
 import styles from './WhereItWent.module.css'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../core/themes'
 import type { KeptHandoff, PublicCardShellContext } from '../publicCards/types'
 import type { CardStore } from './createCard'
+import type { ThemePolarity } from './model'
 import type { StageHandle } from './stage/Stage'
+
+const toPolarity = (id: ThemeId): ThemePolarity => (id === 'light' ? 'light' : 'dark')
 
 // Keep WIW's store across public-card view switches while unmounting WebGL when hidden
 const shellCardStores = new WeakMap<PublicCardShellContext, CardStore>()
@@ -71,6 +75,7 @@ export function buildKeptHandoff(store: CardStore): KeptHandoff | null {
 
 function DesktopView(props: {
   store: CardStore
+  look: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -97,7 +102,7 @@ function DesktopView(props: {
       <header class={styles.header}>
         <div class={styles.headerBrand}>
           <a href="/" class={styles.brandLink} aria-label="Open Token Circles app">
-            <PatinaMark size={26} />
+            <LogoMark size={26} />
             <span class={styles.brandWord}>Token Circles</span>
           </a>
           <span class={styles.headerSep} aria-hidden="true">
@@ -132,6 +137,7 @@ function DesktopView(props: {
           />
           <ExportBar
             store={props.store}
+            look={props.look}
             getRenderer={() => stageHandle!.getRenderer()}
             ensureReady={() => stageHandle!.ensureReady()}
             playing={props.playing}
@@ -173,12 +179,9 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
         shell.registerCleanup(dispose)
         return createCardStore({
           period: initialMobile ? 'month' : 'both',
-          theme: shell.theme(),
+          theme: toPolarity(shell.theme()),
           currency: shell.currency(),
           source: shell.source,
-          onThemeChange: (t) => {
-            shell.setTheme(t)
-          },
           onCurrencyChange: (c) => {
             shell.setCurrency(c)
           },
@@ -191,6 +194,8 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
   }
 
   const store = getOrCreateStore()
+  const [standaloneLook] = createDocumentLook()
+  const look: Accessor<ThemeId> = () => (props.shell ? props.shell.theme() : standaloneLook())
   const [standaloneMobile, setStandaloneMobile] = createSignal(initialMobile)
   const [playing, setPlaying] = createSignal(false)
   const [standaloneReduced, setStandaloneReduced] = createSignal(prefersReducedMotion())
@@ -198,11 +203,10 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
   const mobile = () => (props.shell ? props.shell.mobile() : standaloneMobile())
   const reducedMotion = () => (props.shell ? props.shell.reducedMotion() : standaloneReduced())
 
-  // Keep theme and example-only currency synced with sibling views inside PublicCards
+  // Keep look and example-only currency synced with the document and sibling shell views
   createEffect(() => {
-    if (!props.shell) return
-    const t = props.shell.theme()
-    if (store.input().theme !== t) store.setTheme(t)
+    const polarity = toPolarity(look())
+    if (store.input().theme !== polarity) store.setTheme(polarity)
   })
   createEffect(() => {
     if (!props.shell) return
@@ -212,17 +216,10 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
     }
   })
 
-  // Standalone document theme/title handling when mounted without PublicCards (unit tests)
+  // Standalone document title when mounted without PublicCards (unit tests)
   createEffect(() => {
     if (props.shell) return
-    const theme = store.input().theme
-    document.documentElement.setAttribute('data-wiw-theme', theme)
-    stampTheme(theme)
     document.title = 'Where It Went | Token Circles'
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (meta) {
-      meta.content = CARD_PALETTES[theme].ground
-    }
   })
 
   onMount(() => {
@@ -241,8 +238,6 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
     onCleanup(() => {
       mq?.removeEventListener('change', onChange)
       document.title = prevTitle
-      document.documentElement.removeAttribute('data-wiw-theme')
-      restoreScreenTheme()
     })
   })
 
@@ -253,6 +248,7 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
         fallback={
           <DesktopView
             store={store}
+            look={look}
             shell={props.shell}
             playing={playing()}
             setPlaying={setPlaying}
@@ -263,6 +259,7 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
       >
         <MobileView
           store={store}
+          look={look}
           shell={props.shell}
           playing={playing()}
           setPlaying={setPlaying}

@@ -3,16 +3,16 @@ import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
 import InfoTip from '../../../components/InfoTip'
+import { LogoMark } from '../../../components/Logo'
 import NumberField from '../../../components/NumberField'
 import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import { IN_THE_JAR } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
 import { CardSwitch } from '../../publicCards/CardSwitch'
+import { LookSwitch } from '../../publicCards/LookSwitch'
 import { ShareSheetBody } from '../../publicCards/ShareSheetBody'
 import { BottomSheet } from '../../whereItWent/builder/BottomSheet'
 import { DisplaySwitch } from '../../whereItWent/controls/DisplaySwitch'
-import { ThemeSwitch } from '../../whereItWent/controls/ThemeSwitch'
-import { PatinaMark } from '../../whereItWent/PatinaMark'
 import wiw from '../../whereItWent/WhereItWent.module.css'
 import { JarDataBar } from '../builder/JarDataBar'
 import { JarGoodsEditor } from '../builder/JarGoodsEditor'
@@ -23,6 +23,8 @@ import styles from '../InTheJar.module.css'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from '../model'
 import { JAR_PRESETS } from '../presets'
 import { JarStage } from '../stage/JarStage'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { CardRoute, PublicCardShellContext } from '../../publicCards/types'
 import type { CardShape } from '../../whereItWent/card/shape'
 import type { JarStore } from '../createJar'
@@ -50,6 +52,7 @@ function readLiveTranslateY(el: HTMLElement | undefined, fallback: number): numb
 
 export function JarMobileView(props: {
   store: JarStore
+  look?: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -248,7 +251,7 @@ export function JarMobileView(props: {
       >
         <header class={wiw.mobileHeader}>
           <a href="/" class={wiw.mobileMarkLink} aria-label="Open Token Circles app">
-            <PatinaMark size={24} />
+            <LogoMark size={24} />
           </a>
 
           <Show when={props.shell} fallback={<h1 class={wiw.mobileTitle}>In the Jar</h1>}>
@@ -624,7 +627,7 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Theme</span>
-            <ThemeSwitch store={props.store} testIdPrefix="jar" />
+            <LookSwitch look={props.look} testIdPrefix="jar" />
           </div>
 
           <div class={wiw.optionGroup}>

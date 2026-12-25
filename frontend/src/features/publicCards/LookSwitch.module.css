@@ -1,0 +1,13 @@
+/* Four-look switcher for public cards, built directly on the app's track material. */
+
+.row {
+  composes: tc-track-row from global;
+}
+
+.track {
+  composes: tc-track from global;
+}
+
+.segment {
+  composes: tc-segment tc-choice from global;
+}
