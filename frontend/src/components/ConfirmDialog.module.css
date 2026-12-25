@@ -40,6 +40,11 @@
   color: var(--text);
 }
 
+/* With nothing between them, the buttons stand as far under the title as under a line. */
+.title + :is(.actions, .progress, .error) {
+  margin-top: 20px;
+}
+
 .messages {
   display: grid;
   gap: 6px;

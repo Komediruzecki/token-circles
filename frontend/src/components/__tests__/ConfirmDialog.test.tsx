@@ -80,6 +80,16 @@ describe('the confirm dialog', () => {
     expect(dialog.hasAttribute('aria-describedby')).toBe(false)
   })
 
+  it('is a title and its buttons when the title says it all, with nothing said to describe it', () => {
+    void showConfirm([], { title: 'Mark 2 entries as reconciled?' })
+    const { dialog, heading } = shown()
+    expect(heading?.textContent).toBe('Mark 2 entries as reconciled?')
+    expect(textOf(dialog, 'aria-labelledby')).toBe('Mark 2 entries as reconciled?')
+    expect(dialog.querySelector('p')).toBeNull()
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false)
+    expect(heading?.nextElementSibling?.querySelectorAll('button')).toHaveLength(2)
+  })
+
   it('names a confirm with no title and several lines by all of them', () => {
     void showConfirm(['Remove the account?', 'Its entries go with it.'])
     const { dialog } = shown()
