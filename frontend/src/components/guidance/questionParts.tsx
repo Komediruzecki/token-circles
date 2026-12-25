@@ -7,10 +7,11 @@
  */
 import { createEffect, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { MONEY_MAX } from '../../../../shared/fieldReaders'
-import { AMOUNT_TOO_BIG, SAVE_FAILED } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { round } from '../../../../shared/retirementSettings'
 import { takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
+import { WORDS } from '../../core/words.messages'
 import NumberField from '../NumberField'
 import styles from './Questions.module.css'
 import type { JSX } from 'solid-js'
@@ -29,16 +30,16 @@ export interface AnswerSave {
 /** Saves for the profile `profileId` answers, one at a time, handing each record to the circles. */
 export function createAnswerSave(profileId: () => number): AnswerSave {
   const [saving, setSaving] = createSignal(false)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  const [failed, setFailed] = createSignal(false)
   const run = async (work: () => Promise<Answers>): Promise<boolean> => {
     const id = profileId()
-    setProblem(null)
+    setFailed(false)
     setSaving(true)
     try {
       takeAnswers(id, await work())
       return true
     } catch {
-      setProblem(SAVE_FAILED)
+      setFailed(true)
       return false
     } finally {
       setSaving(false)
@@ -46,7 +47,7 @@ export function createAnswerSave(profileId: () => number): AnswerSave {
   }
   return {
     saving,
-    problem,
+    problem: () => (failed() ? QUESTIONS.notSaved : null),
     run,
     save: (changes) => run(() => saveAnswers(changes, profileId())),
   }
@@ -121,7 +122,13 @@ export function AmountForm(props: {
   onSave: (amount: number) => void
 }): JSX.Element {
   const [amount, setAmount] = createSignal<number | null>(untrack(() => props.initial ?? null))
-  const [problem, setProblem] = createSignal<string | null>(null)
+  const [problem, setProblem] = createSignal<'empty' | 'tooBig' | null>(null)
+  const problemText = () =>
+    problem() === 'empty'
+      ? props.emptyProblem
+      : problem() === 'tooBig'
+        ? QUESTIONS.amountTooBig
+        : null
   return (
     <form
       class={styles.amountForm}
@@ -130,11 +137,11 @@ export function AmountForm(props: {
         e.preventDefault()
         const value = amount()
         if (value === null || !Number.isFinite(value) || value <= 0) {
-          setProblem(props.emptyProblem)
+          setProblem('empty')
           return
         }
         if (value >= MONEY_MAX) {
-          setProblem(AMOUNT_TOO_BIG)
+          setProblem('tooBig')
           return
         }
         setProblem(null)
@@ -159,12 +166,12 @@ export function AmountForm(props: {
           />
         </label>
         <button type="submit" class={styles.save} disabled={props.disabled}>
-          Save
+          {WORDS.save}
         </button>
       </div>
-      <Show when={problem()}>
+      <Show when={problemText()}>
         <p class={styles.problem} role="alert">
-          {problem()}
+          {problemText()}
         </p>
       </Show>
     </form>
@@ -238,7 +245,7 @@ export function TickList(props: {
             props.onSave(ticked())
           }}
         >
-          Save
+          {WORDS.save}
         </button>
       </div>
     </>

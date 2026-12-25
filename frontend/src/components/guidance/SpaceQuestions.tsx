@@ -4,14 +4,15 @@
  * chips; choosing one calls `onChoose` with that answer. Both can be left unanswered.
  */
 import { For, Show } from 'solid-js'
+import { SPACE } from './aboutSpace.messages'
 import {
   ADULT_CHOICES,
   CHILD_CHOICES,
   countChoice,
-  HOUSEHOLD_QUESTION,
+  householdQuestion,
   REGION_CHOICES,
-  REGION_QUESTION,
-  REGION_WHY,
+  regionQuestion,
+  regionWhy,
 } from './regionWords'
 import styles from './SpaceQuestions.module.css'
 import type { JSX } from 'solid-js'
@@ -87,7 +88,7 @@ function AskAgain(props: {
         props.onClick()
       }}
     >
-      Remove answer
+      {SPACE.removeAnswer}
     </button>
   )
 }
@@ -121,11 +122,11 @@ export function HouseholdQuestion(props: {
       data-test-id={id('household')}
     >
       <legend id={id('household-question')} class={styles.legend}>
-        {HOUSEHOLD_QUESTION}
+        {householdQuestion()}
       </legend>
       <div class={styles.counts}>
         <fieldset class={styles.count}>
-          <legend class={styles.countLegend}>Adults</legend>
+          <legend class={styles.countLegend}>{SPACE.adults}</legend>
           <div class={styles.chips}>
             <For each={ADULT_CHOICES}>
               {(choice) => (
@@ -145,7 +146,7 @@ export function HouseholdQuestion(props: {
           </div>
         </fieldset>
         <fieldset class={styles.count}>
-          <legend class={styles.countLegend}>Children</legend>
+          <legend class={styles.countLegend}>{SPACE.children}</legend>
           <div class={styles.chips}>
             <For each={CHILD_CHOICES}>
               {(choice) => (
@@ -188,10 +189,10 @@ export function SpaceQuestions(props: SpaceQuestionsProps) {
     <div class={styles.questions} classList={{ [styles.compact]: Boolean(props.compact) }}>
       <fieldset class={styles.question} data-test-id={id('region')}>
         <legend id={id('region-question')} class={styles.legend}>
-          {REGION_QUESTION}
+          {regionQuestion()}
         </legend>
         <Show when={!props.compact}>
-          <p class={styles.why}>{REGION_WHY}</p>
+          <p class={styles.why}>{regionWhy()}</p>
         </Show>
         <div class={styles.chips} classList={{ [styles.regionChips]: Boolean(props.compact) }}>
           <For each={REGION_CHOICES}>

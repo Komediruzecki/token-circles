@@ -9,18 +9,16 @@
  */
 import { createUniqueId, Show } from 'solid-js'
 import {
-  ENOUGH_QUESTION,
-  ESSENTIALS_QUESTION,
   freeMoneyQuestion,
-  SUPPORT_QUESTION,
-  TENURE_QUESTION,
   tenureOptions,
+  tenureQuestion,
   YEARLY_BILLS_OPTIONS,
-  YEARLY_BILLS_QUESTION,
 } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { formatList } from '../../../../shared/i18n/format'
 import { circleHash } from '../../core/progressRoute'
 import InfoTip from '../InfoTip'
+import { SPACE } from './aboutSpace.messages'
 import { AnswerChips, EnoughAmount, SavedElsewhereQuestion } from './CircleQuestions'
 import { Question } from './questionParts'
 import styles from './Questions.module.css'
@@ -65,7 +63,7 @@ function RemoveAnswer(props: {
         props.onRemove()
       }}
     >
-      Remove answer
+      {SPACE.removeAnswer}
     </button>
   )
 }
@@ -122,16 +120,14 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
     const ids = a().supportCategoryIds ?? []
     const known = props.categoryNames
     if (known === null) {
-      return ids.length === 0
-        ? 'None of it.'
-        : `${ids.length} income ${ids.length === 1 ? 'category' : 'categories'}.`
+      return ids.length === 0 ? SPACE.noneOfIt : SPACE.supportCount(ids.length)
     }
     // A category deleted since is no longer counted.
     const names = ids.flatMap((id) => {
       const name = known.get(id)
       return name ? [name] : []
     })
-    return names.length === 0 ? 'None of it.' : `${formatList(names)}.`
+    return names.length === 0 ? SPACE.noneOfIt : SPACE.supportNames({ names: formatList(names) })
   }
   // A stored carriesCardBalance is not listed: the card question is no longer asked (16 Nov 2026).
   const any = () =>
@@ -154,12 +150,12 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
           14 px gap below. */}
       <div style={{ display: 'flex', 'align-items': 'center' }}>
         <h3 id="circle-answers-title" class={styles.answersTitle}>
-          What your circles asked
+          {SPACE.circles}
         </h3>
         <Show when={any()}>
           <InfoTip
-            text="Remove an answer and its circle asks again."
-            label="About What your circles asked"
+            text={SPACE.circlesInfo}
+            label={SPACE.aboutCircles}
             testId="settings-circle-answers-info"
             overhang
           />
@@ -167,13 +163,13 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
       </div>
       <Show when={!any()}>
         <p class={styles.hint} data-test-id="settings-circle-answers-empty">
-          Nothing yet. A circle asks when an answer would change one of its checks.
+          {SPACE.circlesEmpty}
         </p>
       </Show>
 
       <Show when={a().setsAsideYearly !== undefined}>
         <Answered
-          question={YEARLY_BILLS_QUESTION}
+          question={QUESTIONS.yearlyBills}
           name="yearly-bills"
           disabled={props.disabled}
           remove={{ setsAsideYearly: null }}
@@ -181,7 +177,7 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
         >
           <AnswerChips
             name="settings-answer-yearly-bills"
-            question={YEARLY_BILLS_QUESTION}
+            question={QUESTIONS.yearlyBills}
             options={YEARLY_BILLS_OPTIONS}
             answered={a().setsAsideYearly}
             disabled={props.disabled}
@@ -217,7 +213,7 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
 
       <Show when={props.gate && a().tenure !== undefined}>
         <Answered
-          question={TENURE_QUESTION}
+          question={tenureQuestion()}
           name="tenure"
           disabled={props.disabled}
           remove={{ tenure: null }}
@@ -225,7 +221,7 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
         >
           <AnswerChips<TenureAnswer>
             name="settings-answer-tenure"
-            question={TENURE_QUESTION}
+            question={tenureQuestion()}
             options={tenureOptions(props.region, a().tenure)}
             answered={a().tenure}
             disabled={props.disabled}
@@ -237,12 +233,12 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
 
       <Show when={a().supportCategoryIds !== undefined}>
         <Answered
-          question={SUPPORT_QUESTION}
+          question={QUESTIONS.support}
           name="support"
           disabled={props.disabled}
           remove={{ supportCategoryIds: null }}
           onSave={props.onSave}
-          link={{ hash: circleHash(2), label: 'Change it in Paying your way' }}
+          link={{ hash: circleHash(2), label: SPACE.changeSupport }}
         >
           <p class={styles.value} data-test-id="settings-answer-support-value">
             {supportNames()}
@@ -254,13 +250,13 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
         {/* No Remove answer: the choices stay on the categories, so the question would not
             come back. They change on Categories. */}
         <Answered
-          question={ESSENTIALS_QUESTION}
+          question={QUESTIONS.essentials}
           name="essentials"
           disabled={props.disabled}
           onSave={props.onSave}
-          link={{ hash: '#categories', label: 'Open Categories' }}
+          link={{ hash: '#categories', label: SPACE.openCategories }}
         >
-          <p class={styles.value}>Each choice is kept with its category on Categories.</p>
+          <p class={styles.value}>{SPACE.essentialsKept}</p>
         </Answered>
       </Show>
 
@@ -286,7 +282,7 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
 
       <Show when={a().enoughPerYear !== undefined}>
         <Answered
-          question={ENOUGH_QUESTION}
+          question={QUESTIONS.enough}
           name="enough"
           disabled={props.disabled}
           remove={{ enoughPerYear: null }}

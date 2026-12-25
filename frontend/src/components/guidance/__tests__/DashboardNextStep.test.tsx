@@ -78,6 +78,7 @@ function viewOf(f: GuidanceFacts, orientation: OrientationStep[] = [YEAR_STEP]):
     snapshot: {} as never,
     inputs: { profileId: 1, answers: {}, withdrawalRatePct: 4, currency: 'EUR', holdings: 0 },
     gate: false,
+    language: 'en',
     region: { region: 'EU27', reason: 'fallback', via: null },
     facts: f,
     placement,
@@ -304,6 +305,7 @@ describe('answer sync across Dashboard and Progress cards', () => {
           holdings: 0,
         },
         gate: true,
+        language: 'en',
         region: { region: 'HR' as const, reason: 'answer' as const, via: null },
         facts: f,
         placement,
@@ -434,7 +436,7 @@ describe('answer sync across Dashboard and Progress cards', () => {
       { rollback: { optimistic: { setsAsideYearly: true }, changes: { setsAsideYearly: true } } }
     )
 
-    // On the active profile, a failed save shows SAVE_FAILED, and changing steps clears it.
+    // On the active profile, a failed save says so, and changing steps clears it.
     vi.mocked(saveAnswers).mockRejectedValueOnce(new Error('offline'))
     const p2Choices = host.querySelectorAll<HTMLInputElement>(
       '[data-test-id="next-step-choice"] input'
@@ -446,6 +448,17 @@ describe('answer sync across Dashboard and Progress cards', () => {
 
     setCurrentView({ ...viewOf(YEAR), profileId: 2 })
     expect(host.querySelector('[data-test-id="next-step-problem"]')).toBeNull()
+  })
+
+  it('asks for the own number, and says what is wrong with an empty one', () => {
+    const view = viewOf(facts({ cushionMonths: 7, liquid: 14000, invested: 800000 }))
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <NextStepCard step={view.next} view={view} />, host)
+    host.querySelector('[data-test-id="next-step-amount"]')!.closest('form')!.requestSubmit()
+    expect(host.querySelector('form [role="alert"]')?.textContent).toBe(
+      'Enter what a year would cost, above 0.'
+    )
   })
 })
 

@@ -8,7 +8,8 @@
 import { createUniqueId, For, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
-import { ENOUGH_ABOVE_ZERO, YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
+import { YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { circlesProfileLine } from '../../core/circlesProfile'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { openMoneyBasicsGuide } from '../../core/spotlightStore'
@@ -231,7 +232,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
               <AmountForm
                 currency={props.view.inputs.currency}
                 label={`A year of more than enough, in ${props.view.inputs.currency}`}
-                emptyProblem={ENOUGH_ABOVE_ZERO}
+                emptyProblem={QUESTIONS.enoughAboveZero}
                 disabled={saving()}
                 testId="next-step-amount"
                 onSave={(amount) =>

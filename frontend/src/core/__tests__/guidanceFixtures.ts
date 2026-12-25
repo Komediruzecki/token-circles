@@ -64,6 +64,7 @@ export function viewOf(f: GuidanceFacts, gate = false, answers: Answers = {}): G
     snapshot: { categories } as never,
     inputs: { profileId: 1, answers, withdrawalRatePct: 4, currency: 'EUR', holdings: 0 },
     gate,
+    language: 'en',
     region: { region: f.region as 'EU27', reason: 'fallback', via: null },
     facts: f,
     placement,

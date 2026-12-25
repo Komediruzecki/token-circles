@@ -21,7 +21,8 @@ import {
   unreadOf,
 } from './circles';
 import { debtName, gapOf, monthsText, rateText, shareOf } from './ledger';
-import { ENOUGH_QUESTION, freeMoneyQuestion, YEARLY_BILLS_QUESTION } from './questions';
+import { freeMoneyQuestion } from './questions';
+import { QUESTIONS } from './questions.messages';
 import { DAYS_IN_A_MONTH, importYearReason } from '../orientation';
 import type { Check, CircleNumber, Placement } from './circles';
 import { EXPENSIVE_DEBT_NOTE } from './facts';
@@ -364,7 +365,7 @@ function stepFor(
       if (!facts.yearlyBills) return null;
       if (check.met === null) {
         return {
-          title: YEARLY_BILLS_QUESTION,
+          title: QUESTIONS.yearlyBills,
           thenText: 'confirm whether you save for yearly bills',
           why: yearlyWhy(facts, words),
           action: { kind: 'question', question: 'yearly-bills' },
@@ -446,7 +447,7 @@ function stepFor(
         // Asked once Work optional is reached, as the ledger's row says; not listed before.
         if (current !== 7) return null;
         return {
-          title: ENOUGH_QUESTION,
+          title: QUESTIONS.enough,
           thenText: 'set your long-term spending target',
           why: 'Work optional is reached. Your own number decides the last circle; there is no default.',
           action: { kind: 'question', question: 'enough' },

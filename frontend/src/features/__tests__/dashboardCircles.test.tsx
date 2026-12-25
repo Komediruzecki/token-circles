@@ -64,6 +64,7 @@ const VIEW: GuidanceView = (() => {
     snapshot: {} as never,
     inputs: { profileId: 2, answers: {}, withdrawalRatePct: 4, currency: 'EUR', holdings: 0 },
     gate: false,
+    language: 'en',
     region: { region: 'EU27', reason: 'fallback', via: null },
     facts: f,
     placement,

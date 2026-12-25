@@ -8,14 +8,10 @@
  * (answers.ts `factsAnswersOf`); the question shows it filled in, to save again in the base one.
  */
 import { createSignal, Show } from 'solid-js'
-import {
-  AMOUNT_ABOVE_ZERO,
-  ENOUGH_ABOVE_ZERO,
-  SAVED_ELSEWHERE_HINT,
-  SAVED_ELSEWHERE_OPTIONS,
-  SAVED_ELSEWHERE_QUESTION,
-} from '../../../../shared/guidance/questions'
+import { SAVED_ELSEWHERE_OPTIONS } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { formatWholeCurrency } from '../../core/api'
+import { SPACE } from './aboutSpace.messages'
 import { AmountForm, Choices, Question } from './questionParts'
 import styles from './Questions.module.css'
 import type { JSX } from 'solid-js'
@@ -73,8 +69,10 @@ function OtherCurrency(props: { given: AnswerAmount | undefined; currency: strin
     >
       {(given) => (
         <p class={styles.hint}>
-          You gave {formatWholeCurrency(given().amount, given().currency)}. Your circles count it
-          again once you save it in {props.currency}, your base currency now.
+          {SPACE.otherCurrency({
+            amount: formatWholeCurrency(given().amount, given().currency),
+            currency: props.currency,
+          })}
         </p>
       )}
     </Show>
@@ -100,14 +98,14 @@ export function SavedElsewhereQuestion(props: {
   const showAmount = () => yes() || answered() === true
   return (
     <Question
-      question={SAVED_ELSEWHERE_QUESTION}
-      hint={SAVED_ELSEWHERE_HINT}
+      question={QUESTIONS.savedElsewhere}
+      hint={QUESTIONS.savedElsewhereHint}
       id={props.legendId}
       testId={`${props.idPrefix}-saved-elsewhere`}
     >
       <Choices
         name={`${props.idPrefix}-saved-elsewhere`}
-        question={SAVED_ELSEWHERE_QUESTION}
+        question={QUESTIONS.savedElsewhere}
         options={SAVED_ELSEWHERE_OPTIONS}
         chosen={yes() ? true : answered()}
         disabled={props.disabled}
@@ -125,8 +123,8 @@ export function SavedElsewhereQuestion(props: {
         <AmountForm
           currency={props.currency}
           initial={props.given && props.given.amount > 0 ? props.given.amount : null}
-          label={`Pension or investment savings outside Token Circles, in ${props.currency}`}
-          emptyProblem={AMOUNT_ABOVE_ZERO}
+          label={SPACE.savedElsewhereAmount({ currency: props.currency })}
+          emptyProblem={QUESTIONS.amountAboveZero}
           disabled={props.disabled}
           testId={`${props.idPrefix}-saved-elsewhere-amount`}
           onSave={(amount) => {
@@ -157,8 +155,8 @@ export function EnoughAmount(props: {
       <AmountForm
         currency={props.currency}
         initial={props.given?.amount ?? null}
-        label={`A year of more than enough, in ${props.currency}`}
-        emptyProblem={ENOUGH_ABOVE_ZERO}
+        label={SPACE.enoughAmount({ currency: props.currency })}
+        emptyProblem={QUESTIONS.enoughAboveZero}
         disabled={props.disabled}
         testId={props.testId}
         onSave={(amount) => {

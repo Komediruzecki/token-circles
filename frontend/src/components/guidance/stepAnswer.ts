@@ -8,7 +8,8 @@
  */
 import { createEffect, createSignal, on } from 'solid-js'
 import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
-import { freeMoneyQuestion, SAVE_FAILED } from '../../../../shared/guidance/questions'
+import { freeMoneyQuestion } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { refreshAchievements } from '../../core/achievementsStore'
 import { readInputsAgain, takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
@@ -29,7 +30,8 @@ export interface StepAnswerSource {
 
 export function createStepAnswer(props: StepAnswerSource) {
   const [saving, setSaving] = createSignal(false)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  const [failed, setFailed] = createSignal(false)
+  const problem = () => (failed() ? QUESTIONS.notSaved : null)
   const [pendingPick, setPendingPick] = createSignal<{ step: string; answer: unknown } | null>(null)
   const [reloading, setReloading] = createSignal(false)
   let saveSeq = 0
@@ -38,7 +40,7 @@ export function createStepAnswer(props: StepAnswerSource) {
     on(
       () => [props.view.profileId, props.step.id] as const,
       () => {
-        setProblem(null)
+        setFailed(false)
       },
       { defer: true }
     )
@@ -90,7 +92,7 @@ export function createStepAnswer(props: StepAnswerSource) {
     const previousAnswers = props.view.inputs.answers
     const optimistic = readAnswers(mergeAnswers(previousAnswers, changes))
     setPendingPick({ step: props.step.id, answer: pick })
-    setProblem(null)
+    setFailed(false)
     setSaving(true)
     takeAnswers(profileId, optimistic)
     try {
@@ -98,7 +100,7 @@ export function createStepAnswer(props: StepAnswerSource) {
     } catch {
       takeAnswers(profileId, previousAnswers, { rollback: { optimistic, changes } })
       if (props.view.profileId === profileId) {
-        setProblem(SAVE_FAILED)
+        setFailed(true)
       }
     } finally {
       if (seq === saveSeq) {

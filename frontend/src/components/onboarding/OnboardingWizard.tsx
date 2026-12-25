@@ -71,7 +71,7 @@ import { menuOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { Field, FormNotice } from '../form'
 import { currentNextSteps, NextSteps } from '../GettingStarted'
-import { SPACE_QUESTIONS_LEAD } from '../guidance/regionWords'
+import { spaceQuestionsLead } from '../guidance/regionWords'
 import { SpaceQuestions } from '../guidance/SpaceQuestions'
 import choiceStyles from '../guidance/SpaceQuestions.module.css'
 import { LogoMark } from '../Logo'
@@ -992,7 +992,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         About this space
       </h2>
       <p class={styles.lead} data-test-id="onboarding-space-questions-lead">
-        {SPACE_QUESTIONS_LEAD}
+        {spaceQuestionsLead()}
       </p>
       <div class={styles.stack}>
         <SpaceQuestions
