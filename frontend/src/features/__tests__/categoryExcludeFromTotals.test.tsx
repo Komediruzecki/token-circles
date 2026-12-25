@@ -6,6 +6,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asked, type } from '../../components/lineForm/testing'
 import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
@@ -69,19 +70,17 @@ describe('Categories page exclude_from_totals toggle', () => {
     pageAdds('categories')
       .find((a) => a.testId === 'add-category-btn')!
       .run()
+    // Few categories need it, so it waits under the line, and comes onto it turned on.
+    const excluded = () =>
+      host.querySelector<HTMLElement>('[data-test-id="category-exclude-from-totals"]')
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="category-exclude-from-totals"]')).toBeTruthy()
+      expect(host.querySelector('[data-test-id="line-add-exclude_from_totals"]')).toBeTruthy()
     })
+    expect(excluded()).toBeNull()
 
-    const nameInput = host.querySelector<HTMLInputElement>('input[placeholder*="Food"]')!
-    nameInput.value = 'Borrowed'
-    nameInput.dispatchEvent(new Event('input', { bubbles: true }))
-
-    const excludeBox = host.querySelector<HTMLInputElement>(
-      '[data-test-id="category-exclude-from-totals"]'
-    )!
-    excludeBox.checked = true
-    excludeBox.dispatchEvent(new Event('change', { bubbles: true }))
+    type(asked(host, 'Name'), 'Borrowed')
+    host.querySelector<HTMLElement>('[data-test-id="line-add-exclude_from_totals"]')!.click()
+    expect(excluded()?.getAttribute('aria-checked')).toBe('true')
 
     host
       .querySelector<HTMLFormElement>('[data-test-id="category-modal-overlay"] form')!
@@ -106,21 +105,13 @@ describe('Categories page exclude_from_totals toggle', () => {
     expect(offersBudget('Borrowed')).toBe(false)
     expect(slotOf('Borrowed').textContent).toContain('Expense')
 
-    // Edit Borrowed and untick exclude_from_totals
+    // Edit Borrowed and turn it off
     const editBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Edit Borrowed"]')!
     editBtn.click()
     await vi.waitFor(() => {
-      const box = host.querySelector<HTMLInputElement>(
-        '[data-test-id="category-exclude-from-totals"]'
-      )
-      expect(box?.checked).toBe(true)
+      expect(excluded()?.getAttribute('aria-checked')).toBe('true')
     })
-
-    const box = host.querySelector<HTMLInputElement>(
-      '[data-test-id="category-exclude-from-totals"]'
-    )!
-    box.checked = false
-    box.dispatchEvent(new Event('change', { bubbles: true }))
+    excluded()!.click()
 
     host
       .querySelector<HTMLFormElement>('[data-test-id="category-modal-overlay"] form')!

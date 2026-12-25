@@ -139,15 +139,6 @@ const SCENES: readonly Scene[] = [
     makes('Savings jar'),
   ],
   ['a new account made', { 'POST /api/accounts': { id: 5 } }, makes('Savings jar')],
-  [
-    'the icons',
-    {},
-    async () => {
-      const { default: IconPicker } = await import('../IconPicker')
-      await draw(() => <IconPicker onPick={() => {}} onClose={() => {}} />)
-      await type('[data-test-id="icon-picker-filter"]', 'zzzz')
-    },
-  ],
   ['no entry without a category', {}, entries([])],
   ['three entries without a category', {}, entries(ENTRIES)],
   ['one entry without a category, chosen', {}, entries(ENTRIES.slice(0, 1), selectMatches)],
@@ -280,21 +271,6 @@ describe('the menu of accounts, word for word', () => {
       name: 'Savings jar',
       type: 'ib',
     })
-  })
-})
-
-describe('the gallery of icons, word for word', () => {
-  it('with nothing that matches', async () => {
-    const { PICKABLE_ICON_NAMES } = await import('../CategoryIcon')
-    await play(SCENES, 'the icons')
-    expect(words()).toEqual([
-      'Choose an icon',
-      'Choose an icon',
-      'Close icon gallery',
-      'Filter icons',
-      'Filter icons',
-      `No icon matches that. Clear the filter to see all ${PICKABLE_ICON_NAMES.length}.`,
-    ])
   })
 })
 

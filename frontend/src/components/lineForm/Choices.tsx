@@ -2,9 +2,10 @@
  * The choices of a question, open under it: one of them is the answer (ChoiceLine.tsx), or as many as one
  * likes are (SeveralLine.tsx).
  *
- * Four looks: `track`, a few short words beside each other; `rows`, a line each, with a figure at its end;
- * `rounds`, circles with an icon; `pills`, words in a row, for several. More than a dozen have a field to
- * find one by its name. The last can be a new one, made of a name.
+ * Five looks: `track`, a few short words beside each other; `rows`, a line each, with a figure at its end;
+ * `rounds`, circles with an icon and its name; `marks`, icons or colours that need no name beside them, under
+ * the headings they belong to; `pills`, words in a row, for several. More than a dozen have a field to find
+ * one by its name. The last can be a new one, made of a name.
  *
  * A keyboard gets what a menu of the browser gives: the arrows walk the choices, a letter goes to the next
  * one that starts with it, Enter takes one.
@@ -30,6 +31,9 @@ import type { JSX } from 'solid-js'
 
 /** So many choices are found with the eye. More have a field to find one by its name. */
 const AT_A_GLANCE = 12
+/** A mark's room, and the gap to the next, px (.marks in choices.module.css). */
+const MARK = 44
+const MARKS_GAP = 4
 /** The letters typed within this time are one word to find a choice by. */
 const WORD_MS = 600
 
@@ -38,10 +42,12 @@ export interface Choice {
   label: string
   /** At the end of its row: a balance. */
   figure?: string
-  /** Its icon, for `rounds`, and for the circle of the line once it is chosen. */
+  /** Its icon, for `rounds` and `marks`, and for the circle of the line once it is chosen. */
   icon?: () => JSX.Element
-  /** The colour it goes by, for `pills`: a tag's. */
+  /** The colour it goes by: a tag's, in `pills`. In `marks` it is the colour itself. */
   dot?: string
+  /** The heading it stands under, in `marks`. One without, among others with, stands first, with its name. */
+  group?: string
   /** Under another one: a category inside a category. */
   within?: boolean
 }
@@ -66,7 +72,7 @@ export interface ChoicesProps {
   /** As many as one likes: a press adds one, or takes it away again. */
   several?: boolean
   choices: readonly Choice[]
-  look: 'track' | 'rows' | 'rounds' | 'pills'
+  look: 'track' | 'rows' | 'rounds' | 'marks' | 'pills'
   none?: string
   /** In their place while there are none: "Loading accounts…". */
   empty?: JSX.Element
@@ -122,8 +128,17 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
   const shown = createMemo(() => {
     const words = fold(find().trim())
     if (words === '') return all()
-    return props.choices.filter((choice) => fold(choice.label).includes(words))
+    return props.choices.filter((choice) =>
+      [choice.label, choice.group ?? ''].some((name) => fold(name).includes(words))
+    )
   })
+  const grouped = createMemo(() => props.choices.some((choice) => choice.group !== undefined))
+  /** The heading over a choice: only over the first that has it. */
+  const headingOver = (value: string) => {
+    const at = shown().findIndex((choice) => choice.value === value)
+    const group = shown()[at]?.group
+    return group === shown()[at - 1]?.group ? undefined : group
+  }
   // Drawn by value: a page that makes its list anew must not have the button under the focus built again.
   const values = createMemo(() => shown().map((choice) => choice.value))
   /** The one Tab comes to: what is chosen, or the first. */
@@ -160,6 +175,13 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
       list.toggleAttribute('data-stacked', !fits())
       return
     }
+    if (props.look === 'marks') {
+      // Colors stand in one row, or in two of the same length.
+      const many = shown().length
+      const row = Math.floor((list.clientWidth + MARKS_GAP) / (MARK + MARKS_GAP))
+      list.style.setProperty('--across', String(many <= row ? many : Math.ceil(many / 2)))
+      return
+    }
     // As many rounds beside each other as fit with every word whole, four at most.
     for (const across of ['4', '3', '2']) {
       list.style.setProperty('--across', across)
@@ -167,7 +189,7 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
     }
   }
   onMount(() => {
-    if (props.look !== 'rounds' && props.look !== 'rows') return
+    if (props.look === 'track' || props.look === 'pills' || grouped()) return
     createEffect(on(shown, fit))
     if (typeof ResizeObserver === 'undefined') return
     let width = list.clientWidth
@@ -199,14 +221,22 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
     const every = options()
     const at = every.indexOf(document.activeElement as HTMLElement)
     if (at < 0) return
-    const oneByOne = props.look === 'track' || props.look === 'pills'
-    // How many stand beside each other: as many as share the first one's height on the page.
-    const across = every.filter((option) => option.offsetTop === every[0]!.offsetTop).length
+    const circles = props.look === 'rounds' || props.look === 'marks'
+    /** In the row under this one or over it, the one that stands nearest. */
+    const across = (way: 1 | -1) => {
+      const here = every[at]!
+      const beyond = every.filter((option) => (option.offsetTop - here.offsetTop) * way > 0)
+      const top = Math.min(...beyond.map((option) => option.offsetTop * way)) * way
+      const far = (option: HTMLElement) => Math.abs(option.offsetLeft - here.offsetLeft)
+      const row = beyond.filter((option) => option.offsetTop === top)
+      const near = row.sort((a, b) => far(a) - far(b))[0]
+      return near ? every.indexOf(near) : at
+    }
     const moves: Record<string, number> = {
       ArrowRight: at + 1,
       ArrowLeft: at - 1,
-      ArrowDown: at + (oneByOne ? 1 : across),
-      ArrowUp: at - (oneByOne ? 1 : across),
+      ArrowDown: circles ? across(1) : at + 1,
+      ArrowUp: circles ? across(-1) : at - 1,
       Home: 0,
       End: every.length - 1,
     }
@@ -248,7 +278,11 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
           }}
         />
       </Show>
-      <div ref={list} class={styles[props.look]} classList={{ 'tc-track': props.look === 'track' }}>
+      <div
+        ref={list}
+        class={styles[props.look]}
+        classList={{ 'tc-track': props.look === 'track', [styles.grouped]: grouped() }}
+      >
         <div
           role="listbox"
           class={styles.list}
@@ -263,44 +297,62 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
                 (was) => shown().find((one) => one.value === value) ?? was,
                 { value, label: '' }
               )
+              /** A mark that is not one of the headings' says its name beside it. */
+              const named = () => grouped() && choice().group === undefined
               return (
-                <button
-                  type="button"
-                  role="option"
-                  class={styles.choice}
-                  classList={{
-                    'tc-segment': props.look === 'track',
-                    'tc-choice': props.look === 'track',
-                    [styles.within]: choice().within === true && find().trim() === '',
-                  }}
-                  aria-selected={props.chosen.includes(value)}
-                  tabindex={value === entry() ? 0 : -1}
-                  data-value={value}
-                  onClick={() => {
-                    props.onChoose(value)
-                  }}
-                >
-                  <Show when={props.look === 'rounds'}>
-                    <span class={styles.round} aria-hidden="true">
-                      {choice().icon?.() ?? <LineIcon name="none" />}
-                    </span>
+                <>
+                  <Show when={props.look === 'marks' && headingOver(value)}>
+                    {(heading) => (
+                      <span class={styles.group} aria-hidden="true">
+                        {heading()}
+                      </span>
+                    )}
                   </Show>
-                  <Show when={props.look === 'pills'}>
-                    <span class={styles.tick} aria-hidden="true">
-                      <i style={{ background: choice().dot }} />
-                      <LineIcon name="check" size={12} />
-                    </span>
-                  </Show>
-                  <span class={styles.word}>{choice().label}</span>
-                  <Show when={props.look === 'rows'}>
-                    <Show when={choice().figure}>
-                      <span class={styles.figure}>{choice().figure}</span>
+                  <button
+                    type="button"
+                    role="option"
+                    class={styles.choice}
+                    classList={{
+                      'tc-segment': props.look === 'track',
+                      'tc-choice': props.look === 'track',
+                      [styles.within]: choice().within === true && find().trim() === '',
+                    }}
+                    aria-selected={props.chosen.includes(value)}
+                    tabindex={value === entry() ? 0 : -1}
+                    title={props.look === 'marks' && !named() ? choice().label : undefined}
+                    data-value={value}
+                    data-named={props.look === 'marks' && named() ? '' : undefined}
+                    onClick={() => {
+                      props.onChoose(value)
+                    }}
+                  >
+                    <Show when={props.look === 'rounds' || props.look === 'marks'}>
+                      <span class={styles.round} aria-hidden="true">
+                        <Show
+                          when={choice().dot}
+                          fallback={choice().icon?.() ?? <LineIcon name="none" />}
+                        >
+                          {(colour) => <i style={{ background: colour() }} />}
+                        </Show>
+                      </span>
                     </Show>
-                    <span class={styles.tick} aria-hidden="true">
-                      <LineIcon name="check" size={14} />
-                    </span>
-                  </Show>
-                </button>
+                    <Show when={props.look === 'pills'}>
+                      <span class={styles.tick} aria-hidden="true">
+                        <i style={{ background: choice().dot }} />
+                        <LineIcon name="check" size={12} />
+                      </span>
+                    </Show>
+                    <span class={styles.word}>{choice().label}</span>
+                    <Show when={props.look === 'rows'}>
+                      <Show when={choice().figure}>
+                        <span class={styles.figure}>{choice().figure}</span>
+                      </Show>
+                      <span class={styles.tick} aria-hidden="true">
+                        <LineIcon name="check" size={14} />
+                      </span>
+                    </Show>
+                  </button>
+                </>
               )
             }}
           </For>

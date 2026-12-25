@@ -200,7 +200,6 @@ describe('People Ledger UI integrations', () => {
     const form = createCategoryForm({
       color: '#f59e0b',
       onSaved: vi.fn(),
-      kinds: true,
     })
     form.open(null)
     expect(form.values.holds_loans).toBe(false)

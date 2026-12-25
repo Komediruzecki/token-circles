@@ -2,11 +2,8 @@
  * The category form, written once: its values, the check it runs before sending, the create or
  * update call, and the toast that says it worked.
  *
- * Two places create categories: the Categories page and the inline "+ Add category" dialog in
- * Bills. Each keeps its own markup and look and builds it from `Field` and `FormNotice`; what
- * happens on submit is this file, so the two cannot drift apart. When four places each had their
- * own form, two sent an icon and two did not, and each said something different when a save
- * failed, none of it the reason.
+ * The Categories page draws it (categoriesRedesign/CategoryDialog.tsx). A category made of nothing but its
+ * name, from the list another form offers, is newCategory.ts.
  *
  * The check is the one the local-first router and the Worker run (shared/categorySchema.ts), so a
  * blank name is caught here, in the same words, before anything is sent. A name that is already
@@ -16,9 +13,9 @@
  * 3-digit color, a name over 100 characters) can still have its icon changed without its name
  * being refused.
  *
- * The Categories page also shows what an expense category holds: its kind, and whether it is
- * needed every month (`kinds`, shared/guidance/kinds.ts). The form shows what is stored, and what
- * the app makes of it. The Kind field's empty choice is "no kind stored", which the app reads as
+ * It also holds what an expense category is for: its kind, and whether it is needed every month
+ * (shared/guidance/kinds.ts). The form shows what is stored, and what
+ * the app makes of it. The Kind question's first choice is "no kind stored", which the app reads as
  * the kind the name (or the parent) suggests: the page labels it with that guess (`guessed`), and
  * the guess follows the name as it is typed. "Needed every month" shows what the kind shown, or
  * the guess, makes of it until the person changes the box; from then on it is their choice, and is
@@ -49,6 +46,7 @@ import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm, NOT_SENT } from '../components/form'
 import { apiGet, apiPost, apiPut, showToast } from '../core/api'
 import { showConfirm } from '../core/confirmStore'
+import { CATEGORY_FORM } from './categoryForm.messages'
 import type { Kind } from '../../../shared/guidance/kinds'
 import type { Form } from '../components/form'
 
@@ -57,9 +55,9 @@ export interface CategoryFormValues {
   type: 'expense' | 'income'
   color: string
   icon: string
-  /** The kind the Kind field shows, or '' for none. Sent only by a form that shows it. */
+  /** The kind the Kind question shows, or '' for none. */
   kind: string
-  /** What "Needed every month" shows. Sent only by a form that shows it. */
+  /** What "Needed every month" shows. */
   essential: boolean
   /** Exclude transactions in this category from income/expense totals and charts. */
   exclude_from_totals: boolean
@@ -90,24 +88,16 @@ export interface CategoryFormOptions {
   editing?: () => EditableCategory | null
   /** After a save: close the dialog. The form itself is reset by `open`. */
   onSaved: () => void
-  /** The dialog shows Kind and "Needed every month", so it sends them. */
-  kinds?: boolean
   /**
    * The kind a category with none stored goes by: its parent's, or the one a name suggests
    * (`effectiveKind`). Without it, the one its name suggests.
    */
   guessKind?: (category: { name: string; parent_id: number | null }) => Kind | null
-  /**
-   * The profile a new category goes to, read when the form is sent: the bill's own when the bill
-   * editor adds one while editing a bill of a profile other than the active one, so the bill can
-   * take it. Left out, or answering nothing, the active profile.
-   */
-  profileId?: () => number | null | undefined
 }
 
 export type CategoryForm = Form<CategoryFormValues> & {
-  /** Fill the form for a new category, or with `category` to edit it. */
-  open: (category?: EditableCategory | null) => void
+  /** Fill the form with `category` to edit it, or for a new one, an expense unless told. */
+  open: (category?: EditableCategory | null, type?: CategoryFormValues['type']) => void
   /** Sets the name, and the kind and "Needed every month" with it while they are guesses. */
   setName: (name: string) => void
   /** Picks a kind; "Needed every month" follows it until it is chosen too. */
@@ -131,19 +121,6 @@ interface Stored {
   essential: boolean | null
   excludeFromTotals: boolean
   holdsLoans: boolean
-}
-
-/**
- * The question before a save turns off "Holds money lent or borrowed" on a category with `count`
- * rows that name a person. Whether the rows then count in totals depends on "Exclude from totals",
- * which the switch leaves as it was: `countsInTotals` is whether this save turns it off too.
- */
-export function loanSwitchOffQuestion(count: number, countsInTotals: boolean): string {
-  const rows = count === 1 ? '1 loan row' : `${count} loan rows`
-  const after = countsInTotals
-    ? 'They count in your totals again.'
-    : 'They leave Who owes whom and stay out of your totals.'
-  return `Turning this off clears the person on ${rows}. ${after}`
 }
 
 export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
@@ -187,7 +164,6 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
       color: values.color,
       icon: values.icon.trim() || null,
     }
-    if (!options.kinds) return body
     body.holds_loans = values.holds_loans
     body.exclude_from_totals = values.holds_loans ? true : values.exclude_from_totals
     // Another type takes neither, and an edit that changes the type clears both on the server.
@@ -251,19 +227,27 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
             { profileId: editing.profile_id }
           )
           if (count > 0) {
-            const question = loanSwitchOffQuestion(count, body.exclude_from_totals === false)
-            const turnOff = await showConfirm(question, { confirmText: 'Turn off', danger: true })
+            // "Exclude from totals" stays as it was, unless this save turns that off too.
+            const ask =
+              body.exclude_from_totals === false
+                ? CATEGORY_FORM.loansOffCounts
+                : CATEGORY_FORM.loansOffStays
+            const turnOff = await showConfirm(ask(count), {
+              confirmText: CATEGORY_FORM.turnOff,
+              danger: true,
+            })
             if (!turnOff) throw NOT_SENT
           }
         }
         await apiPut(`/api/categories/${editing.id}`, body, { profileId: editing.profile_id })
-        showToast(shown ? `Saved your changes to "${shown}".` : 'Saved your changes.', 'success')
+        showToast(
+          shown ? CATEGORY_FORM.saved({ name: shown }) : CATEGORY_FORM.savedUnnamed,
+          'success'
+        )
         return
       }
-      const profileId = options.profileId?.()
-      if (profileId === undefined || profileId === null) await apiPost('/api/categories', body)
-      else await apiPost('/api/categories', body, { profileId })
-      showToast(`Added "${shown}" to your categories.`, 'success')
+      await apiPost('/api/categories', body)
+      showToast(CATEGORY_FORM.added({ name: shown }), 'success')
     },
     // The toast above says the save happened even when it lands after the dialog was cancelled and
     // opened again: cancelling did not undo it. Closing waits for `saved`, which runs only while
@@ -272,7 +256,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save the category. Try again.",
+    failure: () => CATEGORY_FORM.failure,
   })
 
   /** The box, while neither the person nor a stored choice says: what the kind or guess makes. */
@@ -282,7 +266,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     }
   }
 
-  const open = (category?: EditableCategory | null) => {
+  const open: CategoryForm['open'] = (category, type = 'expense') => {
     parentId = category?.parent_id ?? null
     const holdsLoans = Boolean(category?.holds_loans)
     stored = {
@@ -305,7 +289,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
           holds_loans: stored.holdsLoans,
         }
       : null
-    form.reset(opened ?? blank)
+    form.reset(opened ?? { ...blank, type })
   }
 
   const setName = (name: string) => {

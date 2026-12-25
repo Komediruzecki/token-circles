@@ -33,7 +33,6 @@ const SURFACE_CLASSES = new Set(['modal', 'dialog', 'sheet'])
 /** Dialogs whose box has a class of its own instead of one of SURFACE_CLASSES. */
 const OTHER_SURFACES: Record<string, string> = {
   'components/CommandBar.module.css': 'bar',
-  'components/IconPicker.module.css': 'picker',
   'components/PeriodOrbit.module.css': 'panel',
   'components/UpdatingOverlay.module.css': 'card',
   'components/onboarding/Onboarding.module.css': 'panel',

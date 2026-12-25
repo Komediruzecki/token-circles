@@ -44,6 +44,13 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* A colour, where the answer is one. */
+.mark i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  forced-color-adjust: none;
+}
 .line[data-answered] > .mark {
   border-color: var(--line-to);
   color: var(--text);
@@ -342,8 +349,17 @@
   pointer-events: none;
 }
 .beside::before {
+  min-width: 0;
   visibility: hidden;
+  overflow-wrap: anywhere;
   content: attr(data-words);
+}
+/* Long words of a switch wrap clear of its "i", and that clear of the switch. */
+.line:has(> .beside) > .row > .value {
+  padding-inline-end: 44px;
+}
+.line:has([role='switch']) > .beside {
+  padding-inline-end: 58px;
 }
 .beside > * {
   pointer-events: auto;
