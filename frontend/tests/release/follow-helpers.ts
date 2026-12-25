@@ -7,6 +7,7 @@
  */
 import { categoryColour } from '../../src/core/categoryColour'
 import { E2E_BASE } from '../e2e-constants'
+import { choose, setAmount } from '../line-form'
 import { openPageAdd } from '../test-helpers'
 import { expect, sendPast } from './release-fixtures'
 import { dismissOnboardingIfOpen, goPage } from './release-helpers'
@@ -641,7 +642,7 @@ export function accountCard(page: Page, name: string): Locator {
     .filter({ has: page.getByTestId('account-name').getByText(name, { exact: true }) })
 }
 
-/** Accounts > Add Account: name, type and a balance, saved with the form's own button. */
+/** Accounts > Add account: name, type and its balance, saved with the form's own button. */
 export async function addAccountUI(
   page: Page,
   name: string,
@@ -652,13 +653,10 @@ export async function addAccountUI(
   await openPageAdd(page, 'add-account-btn')
   const modal = page.getByTestId('add-account-modal')
   await expect(modal).toBeVisible()
-  await modal.getByPlaceholder('e.g., Checking, Savings').fill(name)
-  await modal.locator('select').first().selectOption(type)
-  // Starting Balance and Current Balance: the same figure for a new account.
-  const amounts = modal.getByPlaceholder('0.00')
-  await expect(amounts).toHaveCount(2)
-  await amounts.nth(0).fill(String(balance))
-  await amounts.nth(1).fill(String(balance))
-  await modal.locator('button[type="submit"]').click()
+  await modal.getByTestId('account-form-name').fill(name)
+  await choose(modal, 'account-form-type', { value: type })
+  // A new account is asked for one balance: what it holds now.
+  await setAmount(modal.getByTestId('account-form-balance'), balance)
+  await modal.getByTestId('account-form-submit').click()
   await expect(modal).toBeHidden({ timeout: 15_000 })
 }

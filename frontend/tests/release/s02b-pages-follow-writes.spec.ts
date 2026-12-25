@@ -130,7 +130,7 @@ for (const [pass, test] of both) {
         description: 'zz old receipt',
         amount: 40,
         date: `${year}-06-15`,
-        account: `${account} (Savings)`,
+        account,
         category,
         beneficiary: payee,
       })

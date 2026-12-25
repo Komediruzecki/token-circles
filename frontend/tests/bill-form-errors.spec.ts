@@ -20,6 +20,7 @@ import {
   openPageAdd,
   pressInMenu,
 } from './test-helpers'
+import { choicesOf, choose, setAmount, setDay } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -197,9 +198,11 @@ async function addCategory(page: Page, name: string): Promise<number> {
     color: '#0ea5e9',
     icon: 'tag',
   })
-  await expect(categoryField(page).locator('option', { hasText: name })).toHaveCount(1, {
-    timeout: 15_000,
-  })
+  await expect
+    .poll(async () => (await choicesOf(dialog(page), 'bill-form-category')).map((c) => c.label), {
+      timeout: 15_000,
+    })
+    .toContain(name)
   return created.id
 }
 
@@ -239,8 +242,8 @@ for (const mode of MODES) {
       await expect(nameField(page)).toBeFocused()
 
       await nameField(page).fill('Water')
-      await amountField(page).fill('0')
-      await dateField(page).fill(daysFromToday(5))
+      await setAmount(amountField(page), '0')
+      await setDay(dateField(page), daysFromToday(5))
       await submit(page)
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
@@ -259,9 +262,9 @@ for (const mode of MODES) {
       await openPageAdd(page, 'add-bill-btn')
       const id = await addCategory(page, category)
       await nameField(page).fill(`zz-bill-${stamp}`)
-      await amountField(page).fill('12')
-      await dateField(page).fill(daysFromToday(5))
-      await categoryField(page).selectOption({ label: category })
+      await setAmount(amountField(page), '12')
+      await setDay(dateField(page), daysFromToday(5))
+      await choose(dialog(page), 'bill-form-category', category)
 
       await deleteElsewhere(page, mode, `/api/categories/${id}`)
       await submit(page)
@@ -285,9 +288,9 @@ for (const mode of MODES) {
       await openPageAdd(page, 'add-bill-btn')
       await addCategory(page, category)
       await nameField(page).fill(name)
-      await amountField(page).fill('42,10')
-      await dateField(page).fill(daysFromToday(5))
-      await categoryField(page).selectOption({ label: category })
+      await setAmount(amountField(page), '42,10')
+      await setDay(dateField(page), daysFromToday(5))
+      await choose(dialog(page), 'bill-form-category', category)
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -302,9 +305,9 @@ for (const mode of MODES) {
       const drawer = page.getByTestId('recurring-detail-drawer')
       await expect(drawer).toBeVisible()
       await drawer.getByTestId('drawer-edit-btn').click()
-      await expect(page.getByTestId('bill-modal-title')).toHaveText('Edit Bill')
+      await expect(page.getByTestId('bill-modal-title')).toHaveText('Edit bill')
       await expect(nameField(page)).toHaveValue(name)
-      await expect(categoryField(page).locator('option:checked')).toHaveText(category)
+      await expect(categoryField(page)).toContainText(category)
       await nameField(page).fill(`${name}-renamed`)
       await submit(page)
 

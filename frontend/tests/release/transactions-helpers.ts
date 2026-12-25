@@ -3,6 +3,7 @@
  * API, driving the add/edit form and its tag picker, and telling the list's own reloads apart from
  * the identical request the badge evaluation sends.
  */
+import { choose, newTag, openChoices, setAmount, showTags, tagsOn, toggleTag } from '../line-form'
 import { openFullTransactionForm } from '../test-helpers'
 import { ENTRY_IS_IN } from './page-handles'
 import { expect, isoDaysAgo } from './release-fixtures'
@@ -222,58 +223,56 @@ export async function openEditForm(page: Page, description: string): Promise<voi
  * Description, amount, an expense category and the account. The account is picked rather than
  * left to the form's default: the default is filled from the account list, which under load can
  * arrive after the form opens, and an empty required Account keeps Save from sending anything.
- * `selectOption` waits for the option to be there.
+ * `choose` waits for the choice to be there.
  */
 export async function fillForm(
   page: Page,
   f: { description: string; amount: number; categoryId: number; accountId: number }
 ): Promise<void> {
   await page.getByTestId('tx-description').fill(f.description)
-  await page.getByTestId('tx-amount').fill(String(f.amount))
-  await page.getByTestId('tx-category').selectOption(String(f.categoryId))
-  await page.getByTestId('tx-account').selectOption(String(f.accountId))
+  await setAmount(page.getByTestId('tx-amount'), f.amount)
+  await choose(page, 'tx-category', { value: String(f.categoryId) })
+  await choose(page, 'tx-account', { value: String(f.accountId) })
 }
 
-/** Show the advanced section, where the tag picker lives. */
+/** The tags' question, put in the form when it waits behind its chip under the line. */
 export async function showTagPicker(page: Page): Promise<void> {
-  const input = page.getByTestId('tx-tag-new-input')
-  if (!(await input.isVisible())) await page.getByTestId('tx-advanced-toggle').click()
-  await expect(input).toBeVisible()
+  await showTags(page)
 }
 
-/** Type a name in the form's tag box and press Enter. */
+/** A new tag by its name: the last of the tags' choices, its name, Enter. */
 export async function enterFormTag(page: Page, name: string): Promise<void> {
   await showTagPicker(page)
-  const input = page.getByTestId('tx-tag-new-input')
-  await input.fill(name)
-  await input.press('Enter')
+  await newTag(page, name)
 }
 
-/** The chips of the tags the form's transaction will carry. */
+/** The tags the form's transaction will carry, as its row says them. */
 export async function formChips(page: Page): Promise<string[]> {
-  return (await page.getByTestId('tx-tag-chip').allInnerTexts()).map((t) => t.trim()).sort()
+  return tagsOn(page)
 }
 
-/** The one-click chips of the profile's other tags. */
+/** The profile's other tags, the ones the tags' list offers and that are not on it. */
 export async function formOffers(page: Page): Promise<string[]> {
-  const options = page.getByTestId('tx-tag-options')
-  if ((await options.count()) === 0) return []
-  return (await options.getByRole('button').allInnerTexts()).map((t) => t.trim()).sort()
+  if ((await page.getByTestId('tx-tags').count()) === 0) return []
+  const list = await openChoices(page, 'tx-tags')
+  return list
+    .locator('[role="option"][aria-selected="false"]')
+    .evaluateAll((options) =>
+      options
+        .map((option) =>
+          (option.querySelector(':scope > span:not([aria-hidden])')?.textContent ?? '').trim()
+        )
+        .sort()
+    )
 }
 
 export async function pickFormTag(page: Page, name: string): Promise<void> {
   await showTagPicker(page)
-  await page
-    .getByTestId('tx-tag-options')
-    .getByRole('button', { name: `Add tag ${name}`, exact: true })
-    .click()
+  await toggleTag(page, name)
 }
 
 export async function removeFormTag(page: Page, name: string): Promise<void> {
-  await page
-    .getByTestId('tx-tag-chips')
-    .getByRole('button', { name: `Remove tag ${name}`, exact: true })
-    .click()
+  await toggleTag(page, name)
 }
 
 /** Save, and wait for the form to close: it stays open on a refused save. */

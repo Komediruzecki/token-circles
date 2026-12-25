@@ -12,6 +12,7 @@
 import { expect, test } from '@playwright/test'
 import { sql } from './db'
 import { caseStamp, leaveOnboarding, newCloudProfile } from './form-errors-helpers'
+import { ensureLine } from './line-form'
 import {
   E2E_BASE,
   firstProfileId,
@@ -489,6 +490,7 @@ for (const screen of WIDTHS) {
 
       await entry(page, seen!.n + 1).click()
       await expect(page.getByTestId('tx-detail-drawer')).toBeVisible()
+      await ensureLine(page, 'notes', page.getByTestId('tx-notes'))
       await page.getByTestId('tx-notes').fill('Checked against the receipt')
       await page.getByTestId('tx-save-btn').click()
       await expect(page.getByTestId('tx-detail-drawer')).toBeHidden()
@@ -738,6 +740,7 @@ for (const screen of WIDTHS) {
       // arrows go on from it.
       await page.keyboard.press('Enter')
       await expect(drawer).toBeVisible()
+      await ensureLine(page, 'notes', page.getByTestId('tx-notes'))
       await page.getByTestId('tx-notes').fill('Checked against the receipt')
       await page.getByTestId('tx-save-btn').click()
       await expect(drawer).toBeHidden()

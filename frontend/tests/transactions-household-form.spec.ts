@@ -8,6 +8,7 @@
  * the household; the form is not. See src/features/__tests__/transactionFormOffersItsProfile.test.tsx.
  */
 import { expect, test } from '@playwright/test'
+import { choicesOf, choose, setAmount, valueOf } from './line-form'
 import { E2E_BASE } from './e2e-constants'
 import { openFullTransactionForm, openOnProfile } from './test-helpers'
 import type { Page } from '@playwright/test'
@@ -29,17 +30,12 @@ async function asProfile<T>(
   return (await res.json()) as T
 }
 
-/** The ids a select in the form offers, its placeholder left out. */
+/** The ids a question of the form offers, "None" left out. */
 async function offered(page: Page, testId: string): Promise<number[]> {
-  return page
-    .getByTestId('tx-modal')
-    .getByTestId(testId)
-    .evaluate((el: HTMLSelectElement) =>
-      Array.from(el.options)
-        .map((o) => o.value)
-        .filter((v) => v !== '')
-        .map(Number)
-    )
+  return (await choicesOf(page.getByTestId('tx-modal'), testId))
+    .map((choice) => choice.value)
+    .filter((v) => v !== '')
+    .map(Number)
 }
 
 const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b)
@@ -65,7 +61,7 @@ async function openAddForm(page: Page): Promise<void> {
   await expect.poll(async () => (await offered(page, 'tx-category')).length).toBeGreaterThan(0)
   await expect.poll(async () => (await offered(page, 'tx-account')).length).toBeGreaterThan(0)
   await expect
-    .poll(() => page.getByTestId('tx-modal').getByTestId('tx-account').inputValue())
+    .poll(() => valueOf(page.getByTestId('tx-modal').getByTestId('tx-account')))
     .not.toBe('')
 }
 
@@ -73,8 +69,8 @@ async function openAddForm(page: Page): Promise<void> {
 async function saveEntry(page: Page, description: string, category: number): Promise<void> {
   const modal = page.getByTestId('tx-modal')
   await modal.getByTestId('tx-description').fill(description)
-  await modal.getByTestId('tx-amount').fill('3')
-  await modal.getByTestId('tx-category').selectOption(String(category))
+  await setAmount(modal.getByTestId('tx-amount'), '3')
+  await choose(modal, 'tx-category', { value: String(category) })
   await modal.getByTestId('tx-save-btn').click()
   await expect.poll(() => formIsOpen(page), { timeout: 15_000 }).toBe(false)
 }
@@ -199,7 +195,7 @@ test.describe('local-first', () => {
     expect(categories.filter((id) => categoryOwner.get(id) !== active)).toEqual([])
     expect(accounts.filter((id) => accountOwner.get(id) !== active)).toEqual([])
     const preselected = Number(
-      await page.getByTestId('tx-modal').getByTestId('tx-account').inputValue()
+      await valueOf(page.getByTestId('tx-modal').getByTestId('tx-account'))
     )
     expect(accountOwner.get(preselected)).toBe(active)
 

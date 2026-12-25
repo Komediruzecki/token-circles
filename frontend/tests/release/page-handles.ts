@@ -4,6 +4,7 @@
  * the element order) so a markup change that breaks one is quick to find.
  */
 import { CATEGORY_COLORS } from '../../../shared/categoryColors'
+import { addLine, choose, pickKind, setAmount, setDay } from '../line-form'
 import { openFullTransactionForm } from '../test-helpers'
 import { parseMoney, shownPage } from './follow-helpers'
 import { expect } from './release-fixtures'
@@ -99,7 +100,7 @@ export async function addExpenseUI(
     description: string
     amount: number
     date: string
-    /** The account option's label: "<name> (<type name>)", like "Main (Savings)" (accountTypes.ts). */
+    /** The account's name, as its choice says it ("Main"; its type stands at the row's end). */
     account: string
     /** The category's name: the form requires one for an expense. */
     category: string
@@ -108,14 +109,14 @@ export async function addExpenseUI(
 ): Promise<void> {
   await goPage(page, 'transactions', 'transactions-header')
   const modal = await openFullTransactionForm(page)
-  await modal.getByTestId('tx-type-expense').click()
+  await pickKind(modal.getByTestId('tx-type-selector'), 'expense')
   await modal.getByTestId('tx-description').fill(fields.description)
-  await modal.getByTestId('tx-amount').fill(String(fields.amount))
-  await modal.getByTestId('tx-date').fill(fields.date)
-  await modal.getByTestId('tx-category').selectOption({ label: fields.category })
-  await modal.getByTestId('tx-account').selectOption({ label: fields.account })
+  await setAmount(modal.getByTestId('tx-amount'), fields.amount)
+  await setDay(modal.getByTestId('tx-date'), fields.date)
+  await choose(modal, 'tx-category', fields.category)
+  await choose(modal, 'tx-account', fields.account)
   if (fields.beneficiary !== undefined) {
-    await modal.getByTestId('tx-advanced-toggle').click()
+    await addLine(modal, 'beneficiary')
     await modal.getByTestId('tx-beneficiary').fill(fields.beneficiary)
   }
   await modal.getByTestId('tx-save-btn').click()
@@ -166,12 +167,11 @@ export async function renameCategory(
   await categoryCard(page, oldName).getByTestId('edit-category-btn').click()
   const modal = page.getByTestId('category-modal-overlay')
   await expect(modal).toBeVisible()
-  await modal.getByPlaceholder('e.g., Food, Rent').fill(newName)
+  await modal.getByTestId('category-form-name').fill(newName)
   if (color !== undefined) {
-    const swatch = CATEGORY_COLORS.find((offered) => offered.color === color)!.name
-    await modal.locator(`[data-test-id="category-color-swatch"][title="${swatch}"]`).click()
+    await choose(modal, 'category-form-color', { value: color.toLowerCase() })
   }
-  await modal.getByRole('button', { name: 'Update Category' }).click()
+  await modal.getByTestId('category-form-submit').click()
   await expect(modal).toBeHidden({ timeout: 15_000 })
   await expect(categoryCard(page, newName)).toHaveCount(1)
 }

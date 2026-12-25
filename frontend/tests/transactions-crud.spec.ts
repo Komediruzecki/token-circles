@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addLine, choicesOf, valueOf } from './line-form'
 import { login, navigateToRoute, openFullTransactionForm } from './test-helpers'
 
 test.describe('Transactions CRUD Operations', () => {
@@ -17,7 +18,7 @@ test.describe('Transactions CRUD Operations', () => {
 
   test('should have type selector buttons', async ({ page }) => {
     await openFullTransactionForm(page)
-    const buttons = page.locator('[data-test-id="tx-type-selector"] button')
+    const buttons = page.locator('[data-test-id="tx-type-selector"] [role="radio"]')
     await expect(buttons).toHaveCount(3)
     await expect(buttons.nth(0)).toHaveText('Expense')
     await expect(buttons.nth(1)).toHaveText('Income')
@@ -41,17 +42,15 @@ test.describe('Transactions CRUD Operations', () => {
     await expect(page.getByTestId('tx-amount')).toBeVisible()
     await expect(page.getByTestId('tx-date')).toBeVisible()
     await expect(page.getByTestId('tx-category')).toBeVisible()
-    await page.getByTestId('tx-advanced-toggle').click()
+    await addLine(page, 'currency')
     await expect(page.getByTestId('tx-currency')).toBeVisible()
   })
 
   test('should have currency options', async ({ page }) => {
     await openFullTransactionForm(page)
-    await page.getByTestId('tx-advanced-toggle').click()
-    const currencySelect = page.locator('[data-test-id="tx-currency"]')
-    await expect(currencySelect).toBeVisible()
-    const options = page.locator('[data-test-id="tx-currency"] option')
-    expect(await options.count()).toBeGreaterThan(0)
+    await addLine(page, 'currency')
+    await expect(page.getByTestId('tx-currency')).toBeVisible()
+    expect((await choicesOf(page, 'tx-currency')).length).toBeGreaterThan(0)
   })
 
   test('should have date field populated', async ({ page }) => {
@@ -60,8 +59,9 @@ test.describe('Transactions CRUD Operations', () => {
 
     const dateInput = page.getByTestId('tx-date')
     await expect(dateInput).toBeVisible()
-    // The date field defaults to today (YYYY-MM-DD), so it should never be empty.
-    await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+    // The date field defaults to today (YYYY-MM-DD, shown in words), so it should never be empty.
+    expect(await valueOf(dateInput)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await expect(dateInput).not.toHaveValue('')
   })
 
   test('should have means of payment select', async ({ page }) => {
@@ -94,9 +94,9 @@ test.describe('Transactions CRUD Operations', () => {
   })
 
   test('should support tag input', async ({ page }) => {
-    const tagInput = page.locator('[data-test-id="tx-tag-new-input"]')
+    const tagInput = page.locator('[data-test-id="tx-tags-new-name"]')
     if (await tagInput.isVisible().catch(() => false)) {
-      await expect(tagInput).toHaveAttribute('placeholder', /Type tag name/i)
+      await expect(tagInput).toHaveAttribute('placeholder', /Name of the new tag/i)
     }
   })
 
@@ -190,36 +190,36 @@ test.describe('Transactions CRUD Operations', () => {
     await expect(expenseBtn).toBeVisible()
     // Expense is the type a new entry starts on: Income first, so the click is what selects it.
     await page.getByTestId('tx-type-income').click()
-    await expect(expenseBtn).toHaveAttribute('aria-pressed', 'false')
+    await expect(expenseBtn).toHaveAttribute('aria-checked', 'false')
     await expenseBtn.click()
-    await expect(expenseBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(expenseBtn).toHaveAttribute('aria-checked', 'true')
   })
 
   test('should highlight income type when selected', async ({ page }) => {
     await openFullTransactionForm(page)
     const incomeBtn = page.getByTestId('tx-type-income')
     await incomeBtn.click()
-    await expect(incomeBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(incomeBtn).toHaveAttribute('aria-checked', 'true')
   })
 
   test('should highlight transfer type when selected', async ({ page }) => {
     await openFullTransactionForm(page)
     const transferBtn = page.getByTestId('tx-type-transfer')
     await transferBtn.click()
-    await expect(transferBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(transferBtn).toHaveAttribute('aria-checked', 'true')
   })
 
   test('should toggle between types', async ({ page }) => {
     await openFullTransactionForm(page)
 
-    const buttons = page.locator('[data-test-id="tx-type-selector"] button')
+    const buttons = page.locator('[data-test-id="tx-type-selector"] [role="radio"]')
     await buttons.nth(1).click()
     await buttons.nth(2).click()
     await buttons.nth(0).click()
 
-    await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true')
-    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'false')
-    await expect(buttons.nth(2)).toHaveAttribute('aria-pressed', 'false')
+    await expect(buttons.nth(0)).toHaveAttribute('aria-checked', 'true')
+    await expect(buttons.nth(1)).toHaveAttribute('aria-checked', 'false')
+    await expect(buttons.nth(2)).toHaveAttribute('aria-checked', 'false')
   })
 
   test('should prevent form submission with empty required fields', async ({ page }) => {

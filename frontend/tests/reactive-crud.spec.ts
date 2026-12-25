@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseFirst, setDay } from './line-form'
 import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
 
 // Functional reactivity tests: create a bill/goal/transaction and assert it shows up. Selectors
@@ -88,7 +89,7 @@ test.describe.serial('Goals Progress Display', () => {
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('10000.00')
-    await page.getByTestId('goals-form-date').fill('2028-01-01')
+    await setDay(page.getByTestId('goals-form-date'), '2028-01-01')
     await page.getByTestId('goals-modal-submit').click()
     await page.waitForTimeout(1500)
 
@@ -113,7 +114,7 @@ test.describe.serial('Goals Progress Display', () => {
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('5000.00')
-    await page.getByTestId('goals-form-date').fill('2028-06-01')
+    await setDay(page.getByTestId('goals-form-date'), '2028-06-01')
     await page.getByTestId('goals-modal-submit').click()
     await page.waitForTimeout(1500)
 
@@ -132,7 +133,7 @@ test.describe.serial('Goals Progress Display', () => {
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('2500.00')
-    await page.getByTestId('goals-form-date').fill('2028-12-31')
+    await setDay(page.getByTestId('goals-form-date'), '2028-12-31')
     await page.getByTestId('goals-modal-submit').click()
     await page.waitForTimeout(1500)
 
@@ -164,17 +165,10 @@ test.describe.serial('Transactions CRUD', () => {
     // seed runs through the current month, so any fixed date eventually falls outside the visible
     // period and the row simply isn't there. This was pinned to '2026-07-28' and passed until the
     // calendar reached August, at which point the row was filtered out of a July period entirely.
-    await page.getByTestId('tx-date').fill(isoToday())
-    // Category and Account are required for an expense — pick the first real option (index 0 is
-    // the placeholder). Tolerant if the seed has none.
-    await page
-      .getByTestId('tx-category')
-      .selectOption({ index: 1 })
-      .catch(() => {})
-    await page
-      .getByTestId('tx-account')
-      .selectOption({ index: 1 })
-      .catch(() => {})
+    await setDay(page.getByTestId('tx-date'), isoToday())
+    // Category and Account are required for an expense: pick the first of each.
+    await chooseFirst(page, 'tx-category')
+    await chooseFirst(page, 'tx-account')
 
     await page.getByTestId('tx-save-btn').click()
     await page.waitForTimeout(2000)

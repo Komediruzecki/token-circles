@@ -37,10 +37,10 @@ test('a contribution pressed again after a lost answer is in the goal once @smok
     await page.getByTestId('goal-contribute-btn').first().click()
     await page.getByTestId('goal-contribute-amount').fill('50')
     const form = page.getByTestId('goal-contribute-form')
-    await form.locator('button[type=submit]').click()
+    await form.getByTestId('goal-contribute-submit').click()
     await expect(form).toContainText('it counts only once')
 
-    await form.locator('button[type=submit]').click()
+    await form.getByTestId('goal-contribute-submit').click()
     await expect(form).toHaveCount(0)
     expect(presses).toBe(2)
     const goals = await ctx.request.get(`${E2E_BASE}/api/savings-goals`)

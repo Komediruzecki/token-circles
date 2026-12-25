@@ -24,6 +24,16 @@ import {
   openOnProfile,
 } from './test-helpers'
 import { tabInAnotherCurrency } from './form-errors-helpers'
+import {
+  choicesOf,
+  choose,
+  newTag,
+  openChoices,
+  pickKind,
+  setAmount,
+  showTags,
+  tagsOn,
+} from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -73,32 +83,25 @@ const formIsOpen = (page: Page) =>
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
 
-/** The values a select offers, its placeholder left out. */
-async function options(select: Locator): Promise<string[]> {
-  return select.evaluate((el: HTMLSelectElement) =>
-    Array.from(el.options)
-      .map((o) => o.value)
-      .filter((v) => v !== '')
-  )
+/** The values a question of choices offers, "None" left out. */
+async function options(page: Page, testId: string): Promise<string[]> {
+  return (await choicesOf(modal(page), testId))
+    .map((choice) => choice.value)
+    .filter((value) => value !== '')
 }
 
 /** Opens the add form, once its lists are in. */
 async function openAddForm(page: Page): Promise<void> {
   await openFullTransactionForm(page)
   await expect.poll(() => formIsOpen(page)).toBe(true)
-  await expect
-    .poll(async () => (await options(control(page, 'tx-category'))).length)
-    .toBeGreaterThan(0)
-  await expect
-    .poll(async () => (await options(control(page, 'tx-account'))).length)
-    .toBeGreaterThan(1)
+  await expect.poll(async () => (await options(page, 'tx-category')).length).toBeGreaterThan(0)
+  await expect.poll(async () => (await options(page, 'tx-account')).length).toBeGreaterThan(1)
 }
 
-/** Picks the first option a select offers, and answers its value. */
-async function pickFirst(select: Locator): Promise<string> {
-  const [first] = await options(select)
-  await select.selectOption(first)
-  return first
+/** Chooses the first choice a question offers, and answers its value. */
+async function pickFirst(page: Page, testId: string): Promise<string> {
+  const [first] = await options(page, testId)
+  return choose(modal(page), testId, { value: first! })
 }
 
 /** List rows whose description cell carries this text. */
@@ -222,7 +225,7 @@ for (const mode of MODES) {
       page,
     }) => {
       const writes = watchTransactionWrites(page)
-      await control(page, 'tx-account').selectOption('')
+      // The account is filled in from the start, and a form on a line offers no empty one.
 
       await save(page)
 
@@ -235,9 +238,7 @@ for (const mode of MODES) {
       await expect(control(page, 'tx-category')).toHaveAccessibleDescription(
         'Choose a category from the list.'
       )
-      await expect(control(page, 'tx-account')).toHaveAccessibleDescription(
-        'Choose the account the money came out of.'
-      )
+      await expect(control(page, 'tx-account')).not.toHaveAttribute('aria-invalid', 'true')
       await expect(description).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
@@ -260,11 +261,11 @@ for (const mode of MODES) {
       // Reopen, so the form offers the new category.
       await control(page, 'tx-cancel-btn').click()
       await openAddForm(page)
-      await expect.poll(() => options(control(page, 'tx-category'))).toContain(String(category.id))
+      await expect.poll(() => options(page, 'tx-category')).toContain(String(category.id))
       await control(page, 'tx-description').fill(`zz-refused-${stamp}`)
-      await control(page, 'tx-amount').fill('4')
-      await control(page, 'tx-category').selectOption(String(category.id))
-      await pickFirst(control(page, 'tx-account'))
+      await setAmount(control(page, 'tx-amount'), '4')
+      await choose(modal(page), 'tx-category', { value: String(category.id) })
+      await pickFirst(page, 'tx-account')
       // Deleted elsewhere, after this form was filled in.
       await viaApp(page, 'DELETE', `/api/categories/${category.id}`)
 
@@ -285,14 +286,12 @@ for (const mode of MODES) {
       const name = `zz-tx-${stamp}`
       const tag = `zz-tag-${stamp}`
       await control(page, 'tx-description').fill(name)
-      await control(page, 'tx-amount').fill('12.34')
-      await pickFirst(control(page, 'tx-category'))
-      await pickFirst(control(page, 'tx-account'))
-      const tagInput = control(page, 'tx-tag-new-input')
-      if (!(await tagInput.isVisible())) await control(page, 'tx-advanced-toggle').click()
-      await tagInput.fill(tag)
-      await tagInput.press('Enter')
-      await expect(control(page, 'tx-tag-chip')).toContainText(tag)
+      await setAmount(control(page, 'tx-amount'), '12.34')
+      await pickFirst(page, 'tx-category')
+      await pickFirst(page, 'tx-account')
+      await showTags(modal(page))
+      await newTag(modal(page), tag)
+      expect(await tagsOn(modal(page))).toEqual([tag])
 
       await save(page)
 
@@ -304,7 +303,7 @@ for (const mode of MODES) {
 
       await rowsOf(page, name).first().click()
       await expect(control(page, 'tx-description')).toHaveValue(name)
-      await expect(control(page, 'tx-tag-chip')).toContainText(tag)
+      expect(await tagsOn(modal(page))).toEqual([tag])
       await control(page, 'tx-description').fill(`${name}-edited`)
       await save(page)
 
@@ -337,14 +336,14 @@ for (const mode of MODES) {
     test('an amount it cannot take is marked under the amount', async ({ page }) => {
       const writes = watchTransactionWrites(page)
       await control(page, 'tx-description').fill('zz-amount')
-      await pickFirst(control(page, 'tx-category'))
-      await pickFirst(control(page, 'tx-account'))
+      await pickFirst(page, 'tx-category')
+      await pickFirst(page, 'tx-account')
 
       for (const [amount, message] of [
         ['0', 'Enter an amount more than zero.'],
         ['1234.567', 'Use at most two decimal places, like 12.50.'],
       ]) {
-        await control(page, 'tx-amount').fill(amount)
+        await setAmount(control(page, 'tx-amount'), amount!)
         await save(page)
         await expect(control(page, 'tx-amount')).toHaveAccessibleDescription(message)
         await expect(control(page, 'tx-amount')).toBeFocused()
@@ -355,23 +354,23 @@ for (const mode of MODES) {
 
     test('a transfer is asked for both accounts, then for two different ones', async ({ page }) => {
       const writes = watchTransactionWrites(page)
-      await control(page, 'tx-type-transfer').click()
+      await pickKind(control(page, 'tx-type-selector'), 'transfer')
       await control(page, 'tx-description').fill('zz-transfer')
-      await control(page, 'tx-amount').fill('5')
-      await control(page, 'tx-account').selectOption('')
+      await setAmount(control(page, 'tx-amount'), '5')
+      // The account it comes from is filled in from the start; the one it goes to is not.
 
       await save(page)
 
       await expect(control(page, 'tx-transfer-account')).toHaveAccessibleDescription(
         'Choose the account the money goes to.'
       )
-      await expect(control(page, 'tx-account')).toHaveAccessibleDescription(
-        'Choose the account the money comes from.'
-      )
+      await expect(control(page, 'tx-account')).not.toHaveAttribute('aria-invalid', 'true')
       await expect(control(page, 'tx-transfer-account')).toBeFocused()
 
-      const from = await pickFirst(control(page, 'tx-account'))
-      await control(page, 'tx-transfer-account').selectOption(from)
+      // The account it goes to is chosen first, and then the same one for where it comes from:
+      // the list of where it goes leaves out the one it comes from, the other way round it can't.
+      const to = await pickFirst(page, 'tx-transfer-account')
+      await choose(modal(page), 'tx-account', { value: to })
       await save(page)
 
       await expect(control(page, 'tx-transfer-account')).toHaveAccessibleDescription(
@@ -383,16 +382,14 @@ for (const mode of MODES) {
     })
 
     test('an income and a transfer are added', async ({ page }) => {
-      const [from, to] = await options(control(page, 'tx-account'))
+      const [from, to] = await options(page, 'tx-account')
 
-      await control(page, 'tx-type-income').click()
+      await pickKind(control(page, 'tx-type-selector'), 'income')
       await control(page, 'tx-description').fill(`zz-income-${stamp}`)
-      await control(page, 'tx-amount').fill('250')
-      await expect
-        .poll(async () => (await options(control(page, 'tx-category'))).length)
-        .toBeGreaterThan(0)
-      await pickFirst(control(page, 'tx-category'))
-      await control(page, 'tx-account').selectOption(from)
+      await setAmount(control(page, 'tx-amount'), '250')
+      await expect.poll(async () => (await options(page, 'tx-category')).length).toBeGreaterThan(0)
+      await pickFirst(page, 'tx-category')
+      await choose(modal(page), 'tx-account', { value: from! })
       await save(page)
       await expect.poll(() => formIsOpen(page), { timeout: 15_000 }).toBe(false)
       await expect(
@@ -400,11 +397,11 @@ for (const mode of MODES) {
       ).toBeVisible()
 
       await openAddForm(page)
-      await control(page, 'tx-type-transfer').click()
+      await pickKind(control(page, 'tx-type-selector'), 'transfer')
       await control(page, 'tx-description').fill(`zz-transfer-${stamp}`)
-      await control(page, 'tx-amount').fill('20')
-      await control(page, 'tx-account').selectOption(from)
-      await control(page, 'tx-transfer-account').selectOption(to)
+      await setAmount(control(page, 'tx-amount'), '20')
+      await choose(modal(page), 'tx-account', { value: from! })
+      await choose(modal(page), 'tx-transfer-account', { value: to! })
       await save(page)
       await expect.poll(() => formIsOpen(page), { timeout: 15_000 }).toBe(false)
       await expect(
@@ -420,9 +417,9 @@ for (const mode of MODES) {
     test('Enter in a field saves the entry, as Save does', async ({ page }) => {
       const name = `zz-enter-${stamp}`
       await control(page, 'tx-description').fill(name)
-      await pickFirst(control(page, 'tx-category'))
-      await pickFirst(control(page, 'tx-account'))
-      await control(page, 'tx-amount').fill('7')
+      await pickFirst(page, 'tx-category')
+      await pickFirst(page, 'tx-account')
+      await setAmount(control(page, 'tx-amount'), '7')
 
       await control(page, 'tx-amount').press('Enter')
 
@@ -453,6 +450,8 @@ for (const mode of MODES) {
       await openOnProfile(page, `${E2E_BASE}/#transactions`, profile)
       await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 30_000 })
       await openFullTransactionForm(page)
+      // It stands in the place of the accounts, under the account's question.
+      await openChoices(modal(page), 'tx-account')
       await expect(control(page, 'tx-create-cash-account')).toBeVisible({ timeout: 20_000 })
     })
 
@@ -467,7 +466,8 @@ for (const mode of MODES) {
     test('is created from the account field and chosen for the entry', async ({ page }) => {
       await control(page, 'tx-create-cash-account').click()
 
-      await expect(control(page, 'tx-account').locator('option:checked')).toContainText('Cash')
+      await expect(control(page, 'tx-account')).not.toHaveAttribute('data-value', '')
+      await expect(control(page, 'tx-account')).toContainText('Cash')
       await expect(errorToasts(page)).toHaveCount(0)
     })
 
@@ -477,11 +477,12 @@ for (const mode of MODES) {
 
       await control(page, 'tx-create-cash-account').click()
 
-      const field = modal(page).getByRole('group', { name: /^Account/ })
+      const field = control(page, 'tx-account')
       await expect(field).toHaveAttribute('aria-invalid', 'true')
       await expect(field).toHaveAccessibleDescription(
         `Account balances use ${configured}. Change the base currency in Settings before adding financial data.`
       )
+      await openChoices(modal(page), 'tx-account')
       await expect(control(page, 'tx-create-cash-account')).toBeVisible()
       await expect(errorToasts(page)).toHaveCount(0)
     })

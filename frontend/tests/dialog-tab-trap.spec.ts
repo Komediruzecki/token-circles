@@ -177,7 +177,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       await recurringToggle.click()
     }
     await keepsTab(page, {
-      name: 'Recurring rule',
+      name: 'Recurring transaction',
       opener: recurringStrip.getByTestId('recurring-add-row'),
       inside: page.getByTestId('recurring-modal'),
     })

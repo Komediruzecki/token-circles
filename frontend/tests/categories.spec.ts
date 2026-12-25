@@ -159,7 +159,8 @@ test.describe('Categories dialog, "Needed every month"', () => {
       const box = page.getByTestId('category-essential')
       await expect(box).toBeVisible()
       await expect(box).toHaveAccessibleName('Needed every month')
-      const row = page.locator('label').filter({ has: box })
+      // A switch on a line: the whole row is the button that turns it.
+      const row = box
       const size = (await row.boundingBox())!
       expect(size.height).toBeGreaterThanOrEqual(44)
 

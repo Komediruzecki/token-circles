@@ -13,6 +13,7 @@
  * a save open runs signed in only: local-first sends no request to hold.
  */
 import { expect, test } from '@playwright/test'
+import { askNew, openChoices } from './line-form'
 import { gotoServerless, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -36,17 +37,11 @@ const MODES: Mode[] = [
 /** In the shared fixture profile and in the local-first demo alike. */
 const EXISTING = 'Housing'
 
-/**
- * The dialog's name field, found by the text of its label. Not `getByLabel`: the old dialogs'
- * labels were not tied to their inputs, and a test that cannot find the field on the old code
- * proves nothing about what the old code did with an empty name. The tie is asserted on its own.
- */
-const nameField = (page: Page): Locator =>
-  page
-    .locator('label', { hasText: /^\s*Category Name\s*$/ })
-    .locator('xpath=following-sibling::input[1]')
-const dialogForm = (page: Page): Locator => nameField(page).locator('xpath=ancestor::form')
-const submit = (page: Page) => dialogForm(page).locator('button[type="submit"]').click()
+/** The dialog's name field. That its label names it is asserted on its own. */
+const nameField = (page: Page): Locator => page.getByTestId('category-form-name')
+const dialog = (page: Page): Locator => page.getByTestId('category-modal')
+const dialogForm = (page: Page): Locator => dialog(page).locator('form')
+const submit = (page: Page) => page.getByTestId('category-form-submit').click()
 const errorToasts = (page: Page): Locator =>
   page.getByRole('region', { name: 'Notifications' }).getByRole('alert')
 
@@ -123,7 +118,7 @@ for (const mode of MODES) {
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
 
       // And the label names the field, so a screen reader says what it is.
-      await expect(page.getByLabel('Category Name', { exact: true })).toHaveValue('C')
+      await expect(dialog(page).getByLabel('Name', { exact: true })).toHaveValue('C')
     })
 
     test('a name already in use is marked with the reason the server gave', async ({ page }) => {
@@ -153,11 +148,15 @@ for (const mode of MODES) {
         await submit(page)
 
         await expect(nameField(page)).toHaveAccessibleDescription(/already have a category/)
-        const overflow = await dialogForm(page).evaluate((form) => {
-          const dialog = form.parentElement!
-          return dialog.scrollWidth - dialog.clientWidth
+        // Nothing stands past the dialog's edge: its body hides what does (overflow-x: hidden),
+        // so the dialog's own scroll width says nothing about a message cut off inside it.
+        const beyond = await dialog(page).evaluate((box) => {
+          const edge = box.getBoundingClientRect().right
+          return [...box.querySelectorAll<HTMLElement>('*')]
+            .filter((el) => el.getBoundingClientRect().right > edge + 0.5)
+            .map((el) => `"${(el.textContent ?? '').slice(0, 40)}" ends past the edge`)
         })
-        expect(overflow).toBe(0)
+        expect(beyond).toEqual([])
       } finally {
         if (mode.name === 'cloud') await deleteCategory(page, taken.id)
       }
@@ -178,14 +177,16 @@ for (const mode of MODES) {
     })
   })
 
-  test.describe(`the other category dialogs, ${mode.name} @smoke`, () => {
+  // A category made from another form's list of them is asked only for its name, in the list's
+  // own place (components/lineForm/Choices.tsx), with the same check as the dialog's.
+  test.describe(`a new category in another form, ${mode.name} @smoke`, () => {
     const SURFACES = [
       {
         page: 'bills',
         ready: 'bills-header',
+        question: 'bill-form-category',
         open: async (page: Page) => {
           await openPageAdd(page, 'add-bill-btn')
-          await page.getByRole('button', { name: '+ Add Category' }).click()
         },
       },
     ]
@@ -194,13 +195,15 @@ for (const mode of MODES) {
       test(`${surface.page}: an empty name is marked under the field`, async ({ page }) => {
         await mode.goto(page, surface.page, surface.ready)
         await surface.open(page)
-        await expect(nameField(page)).toBeVisible()
+        const list = await openChoices(page, surface.question)
+        const field = await askNew(page, list, `${surface.question}-new`)
+        await expect(field).toBeFocused()
 
-        await submit(page)
+        await field.press('Enter')
 
-        await expect(nameField(page)).toHaveAttribute('aria-invalid', 'true')
-        await expect(nameField(page)).toHaveAccessibleDescription(/Give the category a name\./)
-        await expect(nameField(page)).toBeFocused()
+        await expect(field).toHaveAttribute('aria-invalid', 'true')
+        await expect(field).toHaveAccessibleDescription(/Give the category a name\./)
+        await expect(field).toBeFocused()
         await expect(errorToasts(page)).toHaveCount(0)
       })
     }
@@ -225,7 +228,7 @@ test.describe('the category dialog while it saves, cloud @smoke', () => {
       await route.continue()
     })
     await nameField(page).fill(name)
-    const button = dialogForm(page).locator('button[type="submit"]')
+    const button = page.getByTestId('category-form-submit')
 
     // From the keyboard, so focus is on the button when the save starts: a disabled button would
     // drop it.

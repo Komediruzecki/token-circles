@@ -105,6 +105,15 @@ export async function choose(root: Root, testId: string, answer: Answer): Promis
   return value
 }
 
+/** Chooses the first choice that is not "None", and resolves with its value. */
+export async function chooseFirst(root: Root, testId: string): Promise<string> {
+  const list = await openChoices(root, testId)
+  const first = list.locator('[role="option"]:not([data-value=""])').first()
+  await expect(first).toBeVisible()
+  const value = (await first.getAttribute('data-value'))!
+  return choose(root, testId, { value })
+}
+
 /** The choices a question offers, "None" included: opened, read and shut again. */
 export async function choicesOf(root: Root, testId: string): Promise<Offered[]> {
   const row = root.getByTestId(testId)
@@ -127,6 +136,19 @@ export async function shownOn(control: Locator): Promise<string> {
 }
 
 /**
+ * The field that asks for a new one's name: behind the last of the choices, or there at once when there
+ * is nothing to choose from yet.
+ */
+export async function askNew(root: Root, list: Locator, addTestId: string): Promise<Locator> {
+  const field = root.getByTestId(`${addTestId}-name`)
+  const add = list.getByTestId(addTestId)
+  await expect(field.or(add)).toBeVisible()
+  if (!(await field.isVisible())) await add.click()
+  await expect(field).toBeVisible()
+  return field
+}
+
+/**
  * Makes a new choice from the last one of a question's list (`<add test id>`, its field
  * `<add test id>-name`): a new category, person or tag. Waits until the row says it.
  */
@@ -137,8 +159,7 @@ export async function makeChoice(
   name: string
 ): Promise<void> {
   const list = await openChoices(root, testId)
-  await list.getByTestId(addTestId).click()
-  const field = root.getByTestId(`${addTestId}-name`)
+  const field = await askNew(root, list, addTestId)
   await field.fill(name)
   await field.press('Enter')
   await expect(root.getByTestId(testId)).toContainText(name, { ignoreCase: true })
@@ -184,6 +205,11 @@ export async function turnSwitch(control: Locator, on: boolean): Promise<void> {
   await expect(control).toHaveAttribute('aria-checked', String(on))
 }
 
+/** Puts the tags' question in a transaction's form, when it waits behind its chip. */
+export async function showTags(root: Root, testId = 'tx-tags'): Promise<void> {
+  await ensureLine(root, 'tags', root.getByTestId(testId))
+}
+
 /**
  * Puts a tag on a transaction, or takes it off (`several` questions toggle): by its name in the open
  * list of `tx-tags`. The list stays open, as it does for a person choosing several.
@@ -200,8 +226,7 @@ export async function toggleTag(root: Root, name: string, testId = 'tx-tags'): P
 /** Makes a new tag from the tags' list and puts it on: `tx-tags-new`, its name, Enter. */
 export async function newTag(root: Root, name: string, testId = 'tx-tags'): Promise<void> {
   const list = await openChoices(root, testId)
-  await list.getByTestId(`${testId}-new`).click()
-  const field = root.getByTestId(`${testId}-new-name`)
+  const field = await askNew(root, list, `${testId}-new`)
   await field.fill(name)
   await field.press('Enter')
   await expect(root.getByTestId(testId)).toContainText(name, { ignoreCase: true })
