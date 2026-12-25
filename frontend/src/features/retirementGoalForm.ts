@@ -23,6 +23,7 @@ import {
 import { createForm } from '../components/form'
 import { apiPost, apiPut, showToast } from '../core/api'
 import { sentAmount, typedQuantity, writeAmount, writeQuantity } from '../core/typedNumber'
+import { RETIREMENT } from './retirementRedesign/retirement.messages'
 import type { Form } from '../components/form'
 
 export interface RetirementGoalValues {
@@ -115,16 +116,16 @@ export function createRetirementGoalForm(options: RetirementGoalFormOptions): Re
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/retirement-goals/${editing.id}`, body)
-        showToast(`Saved your changes to "${name}".`, 'success')
+        showToast(RETIREMENT.goalSaved({ goal: name }), 'success')
         return
       }
       await apiPost('/api/retirement-goals', body)
-      showToast(`Added "${name}" to your retirement goals.`, 'success')
+      showToast(RETIREMENT.goalAdded({ goal: name }), 'success')
     },
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save the retirement goal. Try again.",
+    failure: () => RETIREMENT.goalNotSaved,
   })
 
   const open = (goal?: EditableRetirementGoal | null) => {

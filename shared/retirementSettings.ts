@@ -20,6 +20,7 @@ import type {
   RetirementInput,
 } from './retirement';
 import { blendedReturnPct, isMonth, monthFromOrdinal, monthOrdinal } from './retirement';
+import { FIRST_LIFESTYLE } from './retirement.messages';
 
 /**
  * Simple mode asks for a single monthly contribution and ignores income, expenses and
@@ -82,7 +83,15 @@ export const DEFAULT_SETTINGS: RetirementSettings = {
   allocation: DEFAULT_ALLOCATION,
   annualInflationPct: 2.5,
   safeWithdrawalRatePct: 4,
-  lifestyles: [{ id: 'default', label: 'Retirement', monthlySpendToday: 2000 }],
+  lifestyles: [
+    {
+      id: 'default',
+      get label() {
+        return FIRST_LIFESTYLE.retirement;
+      },
+      monthlySpendToday: 2000,
+    },
+  ],
 };
 
 /** Scenario band the UI draws around the expected return. */
@@ -383,7 +392,7 @@ export function deriveSettings(
     settings.lifestyles = [
       {
         ...settings.lifestyles[0],
-        label: 'Current lifestyle',
+        label: FIRST_LIFESTYLE.asNow,
         monthlySpendToday: facts.monthlyExpenses,
       },
     ];

@@ -1,3 +1,4 @@
+import { CONFIRM } from '../core/confirm.messages'
 import { showConfirm } from '../core/confirmStore'
 import styles from './ConfirmButton.module.css'
 import type { JSX } from 'solid-js'
@@ -27,9 +28,9 @@ export interface ConfirmButtonProps {
  */
 export default function ConfirmButton(props: ConfirmButtonProps) {
   const handleClick = async () => {
-    const ok = await showConfirm(props.message ?? 'Are you sure? This can’t be undone.', {
+    const ok = await showConfirm(props.message ?? CONFIRM.sure, {
       title: props.title,
-      confirmText: props.confirmText ?? 'Delete',
+      confirmText: props.confirmText ?? CONFIRM.delete,
       danger: props.danger ?? true,
     })
     if (ok) await props.onConfirm()
@@ -43,7 +44,7 @@ export default function ConfirmButton(props: ConfirmButtonProps) {
       aria-label={props['aria-label']}
       style={{ display: 'inline-flex', 'align-items': 'center', gap: '6px' }}
     >
-      {props.label || 'Delete'}
+      {props.label || CONFIRM.delete}
     </button>
   )
 }

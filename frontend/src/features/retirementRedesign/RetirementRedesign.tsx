@@ -14,7 +14,7 @@
  */
 import { createMemo, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
-import { shortSymbol } from '../../../../shared/i18n/format'
+import { formatPercent, shortSymbol } from '../../../../shared/i18n/format'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { isMonth } from '../../../../shared/retirement'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
@@ -42,12 +42,15 @@ import { entityVersion } from '../../core/dataVersions'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localMonth } from '../../utils/period'
 import { MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
@@ -55,6 +58,7 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
 import { layoutProjection, LIFESTYLE_COLOURS } from './projectionLayout'
+import { RETIREMENT } from './retirement.messages'
 import {
   buildChartPoints,
   buildProjectionBundle,
@@ -64,6 +68,7 @@ import {
   horizonYears as horizonYearsOf,
   milestoneValue,
   projectionSentence,
+  rangeEnd,
   summaryStats,
   tooltipEntries,
   wholeMoney as wholeMoneyIn,
@@ -91,8 +96,8 @@ interface RetirementGoal extends EditableRetirementGoal {
 }
 
 const PLANNER_MODES = [
-  { id: 'simple', label: 'Simple', testId: 'retirement-mode-simple' },
-  { id: 'advanced', label: 'Advanced', testId: 'retirement-mode-advanced' },
+  { id: 'simple', testId: 'retirement-mode-simple' },
+  { id: 'advanced', testId: 'retirement-mode-advanced' },
 ] as const
 
 const storedNumber = (value: unknown): number | null =>
@@ -101,6 +106,13 @@ const storedNumber = (value: unknown): number | null =>
 const wholeMoney = (amount: number) => wholeMoneyIn(amount, getLocalCurrency())
 
 const compactMoney = (amount: number) => compactMoneyIn(amount, getLocalCurrency())
+
+/** "7.0%": always with its decimals. */
+const percentOf = (value: number, decimals: number) =>
+  formatPercent(Number(value.toFixed(decimals)), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
 
 function CheckMark() {
   return (
@@ -126,10 +138,10 @@ export default function RetirementRedesign() {
   // This month on the person's calendar: monthOf(new Date()) read the UTC one.
   const [startMonth, setStartMonth] = createSignal(localMonth())
   const [loading, setLoading] = createSignal(true)
-  const [settingsError, setSettingsError] = createSignal<string | null>(null)
-  const [goalsError, setGoalsError] = createSignal<string | null>(null)
+  const [settingsError, setSettingsError] = createSignal<(() => string) | null>(null)
+  const [goalsError, setGoalsError] = createSignal<(() => string) | null>(null)
   const [dirty, setDirty] = createSignal(false)
-  const [savedLabel, setSavedLabel] = createSignal('Saved')
+  const [saveState, setSaveState] = createSignal<'saved' | 'justSaved' | 'unsaved'>('saved')
   const openNow = createMemo(
     on(
       () => state.profileVersion,
@@ -171,7 +183,7 @@ export default function RetirementRedesign() {
       const res = await apiPut<SavedSettings>('/api/retirement/settings', values).finally(() => {
         saving = false
       })
-      showToast('Saved your retirement assumptions.', 'success')
+      showToast(RETIREMENT.planSaved, 'success')
       // Saved with its answer lost: what it stored is what was sent.
       return isAnswerLost(res) ? ({ ...res, settings: values } as SavedSettings) : res
     },
@@ -179,9 +191,9 @@ export default function RetirementRedesign() {
       form.reset(normalizeSettings(res.settings))
       loadedIncome = form.values.monthlyIncome
       setDirty(false)
-      setSavedLabel('Saved · just now')
+      setSaveState('justSaved')
     },
-    failure: "Couldn't save your retirement plan. Try again.",
+    failure: () => RETIREMENT.planNotSaved,
   })
 
   const goalForm = createRetirementGoalForm({
@@ -234,12 +246,12 @@ export default function RetirementRedesign() {
       form.reset(norm)
       if (res.startMonth) setStartMonth(res.startMonth)
       setDirty(false)
-      setSavedLabel('Saved')
+      setSaveState('saved')
       setPlanOf(profile)
     } catch (err) {
       if (activeProfileId() !== profile) return
       setSettingsError(
-        `Your retirement assumptions didn't load. ${failureFollowUp(describeFailure(err))}`
+        () => () => RETIREMENT.planNotRead({ why: failureFollowUp(describeFailure(err)) })
       )
     } finally {
       if (activeProfileId() === profile) {
@@ -275,7 +287,9 @@ export default function RetirementRedesign() {
         }))
       )
     } catch (err) {
-      setGoalsError(`Your retirement goals didn't load. ${failureFollowUp(describeFailure(err))}`)
+      setGoalsError(
+        () => () => RETIREMENT.goalsNotRead({ why: failureFollowUp(describeFailure(err)) })
+      )
     }
   }
 
@@ -316,7 +330,7 @@ export default function RetirementRedesign() {
     if (activeIsReadOnly()) return
     form.set(key, value)
     setDirty(true)
-    setSavedLabel('Unsaved changes')
+    setSaveState('unsaved')
   }
 
   const selectMode = (mode: RetirementSettings['mode']) => {
@@ -329,7 +343,7 @@ export default function RetirementRedesign() {
     if (activeIsReadOnly()) return
     const next: Lifestyle = {
       id: `lifestyle-${Date.now()}`,
-      label: 'New lifestyle',
+      label: RETIREMENT.newLifestyle,
       monthlySpendToday: 2000,
     }
     updatePlan('lifestyles', [...plan().lifestyles, next])
@@ -376,17 +390,17 @@ export default function RetirementRedesign() {
     setShowBand(true)
     setShowMarkers(true)
     setDirty(true)
-    setSavedLabel('Unsaved changes')
-    showToast('Reset retirement assumptions to defaults.', 'info')
+    setSaveState('unsaved')
+    showToast(RETIREMENT.wasReset, 'info')
   }
 
   const handleDeleteGoal = async (goal: RetirementGoal) => {
     if (activeIsReadOnly()) return
     try {
       await apiDelete(`/api/retirement-goals/${goal.id}`)
-      showToast(`Deleted "${goal.name}".`, 'success')
+      showToast(RETIREMENT.goalDeleted({ goal: goal.name }), 'success')
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't delete that retirement goal."), 'error')
+      showToast(plainMessage(err, RETIREMENT.goalNotDeleted), 'error')
     }
   }
 
@@ -471,7 +485,8 @@ export default function RetirementRedesign() {
     return {
       xPercent: (g.xPos(pt.xYr) / g.W) * 100,
       yPercent: (g.yPos(pt.val) / g.H) * 100,
-      title: pt.age !== null ? `${pt.year} · Age ${pt.age}` : String(pt.year),
+      title:
+        pt.age !== null ? RETIREMENT.tooltipAge({ year: pt.year, age: pt.age }) : String(pt.year),
       entries,
     }
   })
@@ -497,11 +512,11 @@ export default function RetirementRedesign() {
         data-tour="retirement-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Retirement</PageTitle>
+          <PageTitle>{PAGES.retirement}</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="tablist" aria-label="Retirement planner complexity">
+          <div class={shell.tabPills} role="tablist" aria-label={RETIREMENT.complexity}>
             <For each={PLANNER_MODES}>
               {(item, idx) => (
                 <button
@@ -525,7 +540,7 @@ export default function RetirementRedesign() {
                     handleModeKeyDown(e, idx())
                   }}
                 >
-                  {item.label}
+                  {RETIREMENT[item.id]}
                 </button>
               )}
             </For>
@@ -533,7 +548,7 @@ export default function RetirementRedesign() {
         </div>
 
         <div class={shell.headerRight}>
-          <span class={shell.headerMeta}>{planUnread() ? '' : savedLabel()}</span>
+          <span class={shell.headerMeta}>{planUnread() ? '' : RETIREMENT[saveState()]}</span>
           <Writable>
             <Show when={headerAddsShown()}>
               <button
@@ -545,7 +560,7 @@ export default function RetirementRedesign() {
                   openGoalModal(null)
                 }}
               >
-                Add goal
+                {RETIREMENT.addGoal}
               </button>
             </Show>
             <button
@@ -555,7 +570,7 @@ export default function RetirementRedesign() {
               disabled={planUnread()}
               onClick={handleResetDefaults}
             >
-              Reset defaults
+              {RETIREMENT.resetDefaults}
             </button>
           </Writable>
           <GlobalHeaderActions page="retirement" />
@@ -584,7 +599,7 @@ export default function RetirementRedesign() {
                 role="alert"
                 data-test-id="retirement-settings-error"
               >
-                <span>{msg()}</span>
+                <span>{msg()()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
@@ -592,7 +607,7 @@ export default function RetirementRedesign() {
                     void loadSettings()
                   }}
                 >
-                  Retry
+                  {RETIREMENT.retry}
                 </button>
               </div>
             )}
@@ -605,11 +620,13 @@ export default function RetirementRedesign() {
             data-test-id="retirement-assumptions"
           >
             <div class={shell.cardHead}>
-              <h2 class={shell.cardTitle}>Plan assumptions</h2>
+              <h2 class={shell.cardTitle}>{RETIREMENT.assumptions}</h2>
             </div>
             <p class={shell.cardDesc}>
-              Derived from {wholeMoney(plan().netWorth)} in your accounts and{' '}
-              {wholeMoney(plan().monthlyContribution)} in monthly savings.
+              {RETIREMENT.derived({
+                worth: wholeMoney(plan().netWorth),
+                saving: wholeMoney(plan().monthlyContribution),
+              })}
             </p>
             <div
               id="retirement-assumptions-panel"
@@ -639,7 +656,7 @@ export default function RetirementRedesign() {
                   <Field
                     form={form}
                     name="birthMonth"
-                    label="Birth month"
+                    label={RETIREMENT.birthMonth}
                     id="ret-in-birth"
                     group
                     class={styles.numBox}
@@ -666,7 +683,7 @@ export default function RetirementRedesign() {
                     <Field
                       form={form}
                       name="monthlyContribution"
-                      label="Monthly contribution"
+                      label={RETIREMENT.contribution}
                       id="ret-sl-contrib"
                       class={styles.sliderField}
                       labelClass={styles.sliderHead}
@@ -697,7 +714,7 @@ export default function RetirementRedesign() {
                         <ScaleRange
                           scale={MONTHLY_SAVING_SCALE}
                           class={styles.rangeInput}
-                          ariaLabel="Monthly contribution slider"
+                          ariaLabel={RETIREMENT.contributionSlider}
                           ariaDescribedBy={control['aria-describedby']}
                           testId="retirement-slider-contribution"
                           value={plan().monthlyContribution}
@@ -713,13 +730,13 @@ export default function RetirementRedesign() {
                   <Field
                     form={form}
                     name="annualReturnPct"
-                    label="Expected return"
+                    label={RETIREMENT.expectedReturn}
                     id="ret-sl-return"
                     class={styles.sliderField}
                     labelClass={styles.sliderHead}
                     tip={
                       <span class={styles.sliderVal}>
-                        {round(plan().annualReturnPct, 1).toFixed(1)}%
+                        {percentOf(round(plan().annualReturnPct, 1), 1)}
                       </span>
                     }
                   >
@@ -729,7 +746,7 @@ export default function RetirementRedesign() {
                         type="range"
                         class={styles.rangeInput}
                         data-test-id="retirement-input-return"
-                        aria-valuetext={`${round(plan().annualReturnPct, 1).toFixed(1)}%`}
+                        aria-valuetext={percentOf(round(plan().annualReturnPct, 1), 1)}
                         min={0}
                         max={14}
                         step={0.5}
@@ -745,15 +762,18 @@ export default function RetirementRedesign() {
                     <Field
                       form={form}
                       name="lifeExpectancyAge"
-                      label="Plan horizon"
+                      label={RETIREMENT.horizon}
                       id="ret-sl-life"
                       class={styles.sliderField}
                       labelClass={styles.sliderHead}
                       tip={
                         <span class={styles.sliderVal}>
                           {bornIn()
-                            ? `Age ${plan().lifeExpectancyAge} (${horizonYears()} yrs)`
-                            : 'Add your birth month'}
+                            ? RETIREMENT.horizonAge({
+                                age: plan().lifeExpectancyAge,
+                                years: horizonYears(),
+                              })
+                            : RETIREMENT.noBirthMonth}
                         </span>
                       }
                     >
@@ -763,7 +783,7 @@ export default function RetirementRedesign() {
                           type="range"
                           class={styles.rangeInput}
                           data-test-id="retirement-input-life"
-                          aria-valuetext={`Age ${plan().lifeExpectancyAge}`}
+                          aria-valuetext={RETIREMENT.age({ age: plan().lifeExpectancyAge })}
                           disabled={!bornIn()}
                           min={45}
                           max={100}
@@ -779,13 +799,13 @@ export default function RetirementRedesign() {
                     <Field
                       form={form}
                       name="safeWithdrawalRatePct"
-                      label="Safe withdrawal rate"
+                      label={RETIREMENT.withdrawalRate}
                       id="ret-sl-swr"
                       class={styles.sliderField}
                       labelClass={styles.sliderHead}
                       tip={
                         <span class={styles.sliderVal}>
-                          {round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%
+                          {percentOf(round(plan().safeWithdrawalRatePct, 1), 1)}
                         </span>
                       }
                     >
@@ -795,7 +815,7 @@ export default function RetirementRedesign() {
                           type="range"
                           class={styles.rangeInput}
                           data-test-id="retirement-slider-swr"
-                          aria-valuetext={`${round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%`}
+                          aria-valuetext={percentOf(round(plan().safeWithdrawalRatePct, 1), 1)}
                           min={2}
                           max={6}
                           step={0.1}
@@ -813,7 +833,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="netWorth"
-                        label="Savings and investments today"
+                        label={RETIREMENT.worthToday}
                         id="ret-in-nw"
                         class={styles.numBox}
                       >
@@ -837,7 +857,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="annualInflationPct"
-                        label="Inflation (%)"
+                        label={RETIREMENT.inflation}
                         id="ret-in-inf"
                         class={styles.numBox}
                       >
@@ -860,7 +880,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="monthlyIncome"
-                        label="Monthly income"
+                        label={RETIREMENT.income}
                         id="ret-in-inc"
                         class={styles.numBox}
                       >
@@ -884,7 +904,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="monthlyExpenses"
-                        label="Monthly expenses"
+                        label={RETIREMENT.expenses}
                         id="ret-in-exp"
                         class={styles.numBox}
                       >
@@ -908,7 +928,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="safeWithdrawalRatePct"
-                        label="Withdrawal rate (%)"
+                        label={RETIREMENT.withdrawal}
                         id="ret-in-swr"
                         class={styles.numBox}
                       >
@@ -931,10 +951,10 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="lifeExpectancyAge"
-                        label="Plan until age"
+                        label={RETIREMENT.untilAge}
                         id="ret-in-life"
                         class={styles.numBox}
-                        hint={bornIn() ? undefined : 'Add your birth month to plan to an age.'}
+                        hint={bornIn() ? undefined : RETIREMENT.untilAgeHint}
                       >
                         {(control) => (
                           <NumberField
@@ -972,9 +992,11 @@ export default function RetirementRedesign() {
                             {life.label}
                           </div>
                           <div class={styles.lifeVal}>
-                            {wholeMoney(life.monthlySpendToday)} / mo
+                            {RETIREMENT.perMonth({ amount: wholeMoney(life.monthlySpendToday) })}
                           </div>
-                          <div class={styles.lifeSub}>{compactMoney(life.targetToday)} pot</div>
+                          <div class={styles.lifeSub}>
+                            {RETIREMENT.pot({ amount: compactMoney(life.targetToday) })}
+                          </div>
                         </div>
                       )}
                     </For>
@@ -983,7 +1005,7 @@ export default function RetirementRedesign() {
 
                 <Show when={plan().mode === 'advanced'}>
                   <fieldset class={styles.lifestylesSection} data-test-id="retirement-lifestyles">
-                    <legend class={styles.lifestylesLegend}>Retirement lifestyles</legend>
+                    <legend class={styles.lifestylesLegend}>{RETIREMENT.lifestyles}</legend>
                     <div class={styles.lifestyleList}>
                       <Index each={plan().lifestyles}>
                         {(lifestyle, i) => (
@@ -996,7 +1018,7 @@ export default function RetirementRedesign() {
                             <Field
                               form={form}
                               name={`lifestyles.${i}.label`}
-                              label="Lifestyle name"
+                              label={RETIREMENT.lifestyleName}
                               class={styles.lifestyleField}
                               labelClass={styles.visuallyHidden}
                             >
@@ -1005,7 +1027,7 @@ export default function RetirementRedesign() {
                                   {...control}
                                   type="text"
                                   class={styles.numInput}
-                                  aria-label="Lifestyle name"
+                                  aria-label={RETIREMENT.lifestyleName}
                                   value={lifestyle().label}
                                   onInput={(e) => {
                                     updateLifestyle(lifestyle().id, {
@@ -1018,7 +1040,7 @@ export default function RetirementRedesign() {
                             <Field
                               form={form}
                               name={`lifestyles.${i}.monthlySpendToday`}
-                              label="Monthly spending in today's money"
+                              label={RETIREMENT.lifestyleSpend}
                               class={styles.lifestyleField}
                               labelClass={styles.visuallyHidden}
                             >
@@ -1030,7 +1052,7 @@ export default function RetirementRedesign() {
                                   step="0.01"
                                   class={styles.numInput}
                                   amount
-                                  ariaLabel="Monthly spending in today's money"
+                                  ariaLabel={RETIREMENT.lifestyleSpend}
                                   value={lifestyle().monthlySpendToday}
                                   onChange={(v) => {
                                     updateLifestyle(lifestyle().id, {
@@ -1043,7 +1065,7 @@ export default function RetirementRedesign() {
                             <button
                               type="button"
                               class={`${styles.iconAction} ${styles.removeLifestyleBtn}`}
-                              aria-label="Remove lifestyle"
+                              aria-label={RETIREMENT.removeLifestyle}
                               disabled={activeIsReadOnly() || plan().lifestyles.length === 1}
                               onClick={() => {
                                 removeLifestyle(lifestyle().id)
@@ -1070,7 +1092,7 @@ export default function RetirementRedesign() {
                       disabled={activeIsReadOnly()}
                       onClick={addLifestyle}
                     >
-                      Add a lifestyle
+                      {RETIREMENT.addLifestyle}
                     </button>
                   </fieldset>
                 </Show>
@@ -1082,7 +1104,7 @@ export default function RetirementRedesign() {
                     class={`${shell.btnPrimary} ${styles.saveFull}`}
                     data-test-id="retirement-save-settings"
                   >
-                    {dirty() ? 'Save assumptions' : 'Saved'}
+                    {dirty() ? RETIREMENT.savePlan : RETIREMENT.saved}
                   </SubmitButton>
                 </Writable>
               </WriteForm>
@@ -1096,11 +1118,11 @@ export default function RetirementRedesign() {
             data-test-id="retirement-results"
           >
             <div class={shell.cardHead}>
-              <h2 class={shell.cardTitle}>Net worth projection</h2>
+              <h2 class={shell.cardTitle}>{RETIREMENT.projection}</h2>
             </div>
             <p class={`${shell.cardDesc} ${styles.wrapAnywhere}`}>{projectionLead()}</p>
             <div class={shell.cardBody}>
-              <div class={styles.chartToggles} role="group" aria-label="Projection display toggles">
+              <div class={styles.chartToggles} role="group" aria-label={RETIREMENT.toggles}>
                 <button
                   type="button"
                   class={styles.toggleChip}
@@ -1115,7 +1137,7 @@ export default function RetirementRedesign() {
                   <Show when={!showNominal()}>
                     <CheckMark />
                   </Show>
-                  Today's money
+                  {RETIREMENT.todaysMoney}
                 </button>
                 <button
                   type="button"
@@ -1131,7 +1153,7 @@ export default function RetirementRedesign() {
                   <Show when={showBand()}>
                     <CheckMark />
                   </Show>
-                  Return range ±3%
+                  {RETIREMENT.range({ percent: formatPercent(3) })}
                 </button>
                 <button
                   type="button"
@@ -1147,7 +1169,7 @@ export default function RetirementRedesign() {
                   <Show when={showMarkers()}>
                     <CheckMark />
                   </Show>
-                  Milestones
+                  {RETIREMENT.milestones}
                 </button>
               </div>
 
@@ -1157,7 +1179,7 @@ export default function RetirementRedesign() {
                 data-test-id="retirement-chart"
               >
                 <ChartFrame
-                  sentence={`Projected net worth over ${horizonYears()} years`}
+                  sentence={RETIREMENT.chart(horizonYears())}
                   testId="retirement-chart-frame"
                   class={chartBoxFrameClass}
                   style={chartBox.frameStyle()}
@@ -1166,7 +1188,7 @@ export default function RetirementRedesign() {
                     class={styles.projSvg}
                     viewBox={`0 0 ${chartLayout().W} ${chartLayout().H}`}
                     role="img"
-                    aria-label={`Projected net worth over ${horizonYears()} years`}
+                    aria-label={RETIREMENT.chart(horizonYears())}
                     onMouseLeave={() => {
                       setHoverIdx(null)
                     }}
@@ -1279,7 +1301,7 @@ export default function RetirementRedesign() {
                           class={styles.rangeLabel}
                           data-chart-label="band-hi"
                         >
-                          +3%
+                          {rangeEnd(3)}
                         </text>
                       )}
                     </Show>
@@ -1291,7 +1313,7 @@ export default function RetirementRedesign() {
                           class={styles.rangeLabel}
                           data-chart-label="band-lo"
                         >
-                          -3%
+                          {rangeEnd(-3)}
                         </text>
                       )}
                     </Show>
@@ -1388,7 +1410,15 @@ export default function RetirementRedesign() {
                             height={chartLayout().ph}
                             class={styles.hitCol}
                             tabIndex={0}
-                            aria-label={`${pt.year}${pt.age !== null ? ` (Age ${pt.age})` : ''}: ${wholeMoney(pt.val)}`}
+                            aria-label={
+                              pt.age !== null
+                                ? RETIREMENT.yearAge({
+                                    year: pt.year,
+                                    age: pt.age,
+                                    amount: wholeMoney(pt.val),
+                                  })
+                                : RETIREMENT.year({ year: pt.year, amount: wholeMoney(pt.val) })
+                            }
                             onMouseEnter={() => {
                               setHoverIdx(idx())
                             }}
@@ -1453,11 +1483,11 @@ export default function RetirementRedesign() {
 
               <div class={styles.readoutStrip} data-test-id="retirement-summary">
                 <div>
-                  <div class={styles.roKey}>Paid in</div>
+                  <div class={styles.roKey}>{RETIREMENT.paidIn}</div>
                   <div class={styles.roVal}>{wholeMoney(finalStats().paidIn)}</div>
                 </div>
                 <div>
-                  <div class={styles.roKey}>Investment growth</div>
+                  <div class={styles.roKey}>{RETIREMENT.growth}</div>
                   <div
                     class={styles.roVal}
                     classList={{
@@ -1469,13 +1499,16 @@ export default function RetirementRedesign() {
                   </div>
                 </div>
                 <div>
-                  <div class={styles.roKey}>Real return</div>
-                  <div class={styles.roVal}>{finalStats().realReturnPct.toFixed(2)}%</div>
+                  <div class={styles.roKey}>{RETIREMENT.realReturn}</div>
+                  <div class={styles.roVal}>{percentOf(finalStats().realReturnPct, 2)}</div>
                 </div>
                 <div>
-                  <div class={styles.roKey}>Runway</div>
+                  <div class={styles.roKey}>{RETIREMENT.runway}</div>
                   <div class={styles.roVal}>
-                    {wholeMoney(finalStats().monthlyDraw)}/mo at {finalStats().swr.toFixed(1)}%
+                    {RETIREMENT.runwayAt({
+                      amount: wholeMoney(finalStats().monthlyDraw),
+                      percent: percentOf(finalStats().swr, 1),
+                    })}
                   </div>
                 </div>
               </div>
@@ -1489,13 +1522,15 @@ export default function RetirementRedesign() {
             data-tour="retirement-goals"
             data-tour-empty={!loading() && goals().length === 0 ? 'true' : undefined}
           >
-            <h2 class={shell.sectionTitle}>Retirement goals</h2>
+            <h2 class={shell.sectionTitle}>{RETIREMENT.goals}</h2>
             <span class={shell.sectionSub}>
               {goals().length > 0
-                ? `${wholeMoney(goalsAllocatedTotal())} allocated across ${goals().length} ${goals().length === 1 ? 'pot' : 'pots'}`
+                ? RETIREMENT.allocated(goals().length, {
+                    amount: wholeMoney(goalsAllocatedTotal()),
+                  })
                 : goalsError()
-                  ? "Retirement goals didn't load"
-                  : 'No separate retirement pots added yet'}
+                  ? RETIREMENT.goalsUnread
+                  : RETIREMENT.noGoals}
             </span>
           </div>
 
@@ -1506,7 +1541,7 @@ export default function RetirementRedesign() {
                 role="alert"
                 data-test-id="retirement-goals-error"
               >
-                <span>{msg()}</span>
+                <span>{msg()()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
@@ -1514,7 +1549,7 @@ export default function RetirementRedesign() {
                     void loadGoals()
                   }}
                 >
-                  Retry
+                  {RETIREMENT.retry}
                 </button>
               </div>
             )}
@@ -1525,11 +1560,8 @@ export default function RetirementRedesign() {
             fallback={
               <Show when={!goalsError()}>
                 <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
-                  <h3 class={shell.emptyTitle}>Add your first retirement goal</h3>
-                  <p class={shell.emptyCopy}>
-                    Track dedicated pots such as an early retirement fund, pension bridge, or
-                    healthcare reserve alongside your overall projection.
-                  </p>
+                  <h3 class={shell.emptyTitle}>{RETIREMENT.firstGoal}</h3>
+                  <p class={shell.emptyCopy}>{RETIREMENT.firstGoalLead}</p>
                   <Writable>
                     <button
                       type="button"
@@ -1538,7 +1570,7 @@ export default function RetirementRedesign() {
                         openGoalModal(null)
                       }}
                     >
-                      Add retirement goal
+                      {RETIREMENT.addRetirementGoal}
                     </button>
                   </Writable>
                 </section>
@@ -1554,11 +1586,13 @@ export default function RetirementRedesign() {
                   const pct = () => goalProgressPct(goal.current_amount, goal.target_amount)
                   const metaParts = () =>
                     [
-                      goal.retirement_age ? `Age ${goal.retirement_age}` : null,
+                      goal.retirement_age ? RETIREMENT.age({ age: goal.retirement_age }) : null,
                       goal.monthly_contribution !== null
-                        ? `${wholeMoney(goal.monthly_contribution)}/mo`
+                        ? RETIREMENT.goalMonthly({ amount: wholeMoney(goal.monthly_contribution) })
                         : null,
-                      goal.expected_return_rate !== null ? `${goal.expected_return_rate}%` : null,
+                      goal.expected_return_rate !== null
+                        ? formatPercent(goal.expected_return_rate, { maximumFractionDigits: 10 })
+                        : null,
                     ].filter(Boolean)
                   return (
                     <section
@@ -1578,7 +1612,7 @@ export default function RetirementRedesign() {
                             <button
                               type="button"
                               class={styles.iconAction}
-                              aria-label={`Edit ${goal.name}`}
+                              aria-label={RETIREMENT.editGoalOf({ goal: goal.name })}
                               data-test-id="retirement-goal-edit-btn"
                               onClick={() => {
                                 openGoalModal(goal)
@@ -1597,7 +1631,7 @@ export default function RetirementRedesign() {
                             </button>
                             <ConfirmButton
                               class={styles.iconAction}
-                              aria-label={`Delete ${goal.name}`}
+                              aria-label={RETIREMENT.deleteGoalOf({ goal: goal.name })}
                               data-test-id="retirement-goal-delete-btn"
                               label={
                                 <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -1620,8 +1654,14 @@ export default function RetirementRedesign() {
                       </div>
 
                       <div class={styles.retGoalAmt} data-test-id="retirement-goal-balance">
-                        <strong>{wholeMoney(goal.current_amount)}</strong> of{' '}
-                        {wholeMoney(goal.target_amount)} ({pct()}%)
+                        {withSlots(
+                          RETIREMENT.goalStands({
+                            target: wholeMoney(goal.target_amount),
+                            percent: formatPercent(pct()),
+                            ...slots('saved'),
+                          }),
+                          { saved: () => <strong>{wholeMoney(goal.current_amount)}</strong> }
+                        )}
                       </div>
                       <div class={styles.progressTrack} data-test-id="retirement-progress-bar">
                         <div
@@ -1630,7 +1670,7 @@ export default function RetirementRedesign() {
                         />
                       </div>
                       <div class={styles.retGoalMeta}>
-                        {metaParts().length > 0 ? metaParts().join(' · ') : 'Target pot'}
+                        {metaParts().length > 0 ? metaParts().join(' · ') : RETIREMENT.goalPlain}
                       </div>
                     </section>
                   )
@@ -1663,12 +1703,12 @@ export default function RetirementRedesign() {
                 class={shell.modalTitle}
                 data-test-id="retirement-modal-title"
               >
-                {editingGoal() ? 'Edit retirement goal' : 'Add retirement goal'}
+                {editingGoal() ? RETIREMENT.editRetirementGoal : RETIREMENT.addRetirementGoal}
               </h2>
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close retirement goal dialog"
+                aria-label={RETIREMENT.closeGoal}
                 data-test-id="retirement-modal-close"
                 onClick={closeGoalModal}
               >
@@ -1687,7 +1727,7 @@ export default function RetirementRedesign() {
             <form class={shell.formGrid} {...goalForm.attrs}>
               <FormNotice form={goalForm} testId="retirement-form-notice" />
 
-              <Field form={goalForm} name="name" label="Goal name">
+              <Field form={goalForm} name="name" label={RETIREMENT.goalName}>
                 {(control) => (
                   <input
                     {...control}
@@ -1695,7 +1735,7 @@ export default function RetirementRedesign() {
                     class={shell.textInput}
                     data-test-id="retirement-form-name"
                     value={goalForm.values.name}
-                    placeholder="Early retirement pot"
+                    placeholder={RETIREMENT.goalNameExample}
                     onInput={(e) => {
                       goalForm.set('name', e.currentTarget.value)
                     }}
@@ -1704,7 +1744,7 @@ export default function RetirementRedesign() {
               </Field>
 
               <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="target_amount" label="Target amount">
+                <Field form={goalForm} name="target_amount" label={RETIREMENT.target}>
                   {(control) => (
                     <input
                       {...control}
@@ -1719,7 +1759,7 @@ export default function RetirementRedesign() {
                     />
                   )}
                 </Field>
-                <Field form={goalForm} name="current_amount" label="Saved so far">
+                <Field form={goalForm} name="current_amount" label={RETIREMENT.savedSoFar}>
                   {(control) => (
                     <input
                       {...control}
@@ -1737,7 +1777,7 @@ export default function RetirementRedesign() {
               </div>
 
               <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="current_age" label="Current age">
+                <Field form={goalForm} name="current_age" label={RETIREMENT.currentAge}>
                   {(control) => (
                     <input
                       {...control}
@@ -1752,7 +1792,7 @@ export default function RetirementRedesign() {
                     />
                   )}
                 </Field>
-                <Field form={goalForm} name="retirement_age" label="Retirement age">
+                <Field form={goalForm} name="retirement_age" label={RETIREMENT.retirementAge}>
                   {(control) => (
                     <input
                       {...control}
@@ -1770,7 +1810,7 @@ export default function RetirementRedesign() {
               </div>
 
               <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="monthly_contribution" label="Monthly contribution">
+                <Field form={goalForm} name="monthly_contribution" label={RETIREMENT.contribution}>
                   {(control) => (
                     <input
                       {...control}
@@ -1785,7 +1825,7 @@ export default function RetirementRedesign() {
                     />
                   )}
                 </Field>
-                <Field form={goalForm} name="expected_return_rate" label="Expected return (%)">
+                <Field form={goalForm} name="expected_return_rate" label={RETIREMENT.returnRate}>
                   {(control) => (
                     <input
                       {...control}
@@ -1802,7 +1842,7 @@ export default function RetirementRedesign() {
                 </Field>
               </div>
 
-              <Field form={goalForm} name="deadline" label="Target date (optional)">
+              <Field form={goalForm} name="deadline" label={RETIREMENT.targetDate}>
                 {(control) => (
                   <input
                     {...control}
@@ -1824,14 +1864,14 @@ export default function RetirementRedesign() {
                   data-test-id="retirement-modal-cancel"
                   onClick={closeGoalModal}
                 >
-                  Cancel
+                  {WORDS.cancel}
                 </button>
                 <SubmitButton
                   busy={goalForm.submitting()}
                   class={shell.btnPrimary}
                   data-test-id="retirement-modal-submit"
                 >
-                  {editingGoal() ? 'Save changes' : 'Create goal'}
+                  {editingGoal() ? RETIREMENT.saveGoal : RETIREMENT.createGoal}
                 </SubmitButton>
               </div>
             </form>
