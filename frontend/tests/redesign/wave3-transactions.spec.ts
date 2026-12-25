@@ -144,13 +144,13 @@ test.describe('Wave-3a Transactions desktop ledger, filtering, round-trip CRUD, 
       await page.getByTestId('transactions-search-input').fill('')
       await expect(page.getByTestId('transactions-row').first()).toBeVisible()
 
-      // Clicking row opens 420px right slide-over drawer
+      // Clicking row opens the form beside the list: a 460px right slide-over drawer
       await page.getByTestId('transactions-row').first().click()
       const drawer = page.getByTestId('tx-detail-drawer')
       await expect(drawer).toBeVisible()
       const box = await drawer.boundingBox()
       expect(box).not.toBeNull()
-      expect(box!.width).toBeLessThanOrEqual(422)
+      expect(box!.width).toBeLessThanOrEqual(462)
       expect(Math.abs(box!.x + box!.width - vp.width)).toBeLessThanOrEqual(2)
       await page.keyboard.press('Escape')
       await expect(drawer).toHaveCount(0)
@@ -194,7 +194,10 @@ test.describe('Wave-3a Transactions desktop ledger, filtering, round-trip CRUD, 
     await expect(page.getByTestId('tx-detail-drawer')).toHaveCount(0)
 
     await page.getByTestId('transactions-search-input').fill(editedMarker)
-    await expect(page.getByTestId('transactions-row').first()).toContainText(editedMarker)
+    // The save and the search both go to the Worker, which takes seconds under a loaded machine.
+    await expect(page.getByTestId('transactions-row').first()).toContainText(editedMarker, {
+      timeout: 15_000,
+    })
 
     // Delete the edited row from the drawer's menu
     await page.getByTestId('transactions-row').first().click()

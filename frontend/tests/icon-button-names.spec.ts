@@ -67,7 +67,8 @@ for (const size of SIZES) {
       await card.getByRole('button', { name: `Edit ${name}`, exact: true }).click()
       const dialog = page.getByTestId('category-modal-overlay')
       await expect(dialog).toBeVisible()
-      await namesItsCategory(dialog, [`Delete the ${name} category`])
+      // Delete is in the dialog's menu now, and the button that opens it names the category.
+      await namesItsCategory(dialog, [`More actions for ${name}`])
     })
   })
 }

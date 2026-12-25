@@ -234,11 +234,11 @@ test.describe('net worth with loans and a home on Accounts', () => {
     if (BEFORE) return
     await go(page, 'transactions')
     await openPageAdd(page, 'add-transaction-btn')
-    const select = page.getByTestId('tx-account')
-    await expect(select).toBeVisible({ timeout: 30_000 })
-    const options = await select.locator('option').allTextContents()
-    expect(options.join('|')).toContain('Sample Current')
-    expect(options.join('|')).not.toContain('Sample Flat')
+    const form = page.getByTestId('tx-modal')
+    await expect(form.getByTestId('tx-account')).toBeVisible({ timeout: 30_000 })
+    const offered = (await choicesOf(form, 'tx-account')).map((o) => o.label).join('|')
+    expect(offered).toContain('Sample Current')
+    expect(offered).not.toContain('Sample Flat')
   })
 
   test("Add your home's value from the Dashboard, and the loans count once it is in", async ({

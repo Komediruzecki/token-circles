@@ -10,7 +10,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { login, navigateToRoute } from './test-helpers'
-import { setDay } from './line-form'
+import { setAmount, setDay } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Bill {
@@ -130,7 +130,7 @@ test.describe('two tabs editing one bill', () => {
 
     // Tab A changes the amount.
     await openEditor(tabA, name)
-    await tabA.getByTestId('bill-form-amount').fill('27.50')
+    await setAmount(tabA.getByTestId('bill-form-amount'), '27.50')
     await tabA.getByTestId('bill-form-submit').click()
     await expect(tabA.getByTestId('bill-modal')).toBeHidden()
 

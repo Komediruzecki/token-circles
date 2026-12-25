@@ -6,6 +6,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from '../e2e-constants'
+import { setAmount } from '../line-form'
 import { sideways } from '../phone-floors'
 import { firstProfileId, login, navigateToRoute } from '../test-helpers'
 
@@ -85,7 +86,7 @@ test.describe("Dashboard's Upcoming card at 360 px", () => {
       await expect(editor.getByTestId('bill-form-date')).toHaveAttribute('data-value', today())
       expect(await sideways(page)).toBeLessThanOrEqual(0)
 
-      await editor.getByTestId('bill-form-amount').fill('31.85')
+      await setAmount(editor.getByTestId('bill-form-amount'), '31.85')
       await editor.getByTestId('bill-form-submit').click()
       await expect(editor).toHaveCount(0)
       await expect(row).toContainText('31.85')
