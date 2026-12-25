@@ -241,6 +241,9 @@ row once there is an answer.
 - One question for one thing a person knows. A due month and a due day are one day, and what either is
   refused for is said there (`housingForm.ts`). A second window that asks something after Add belongs on
   the line (`holdingForm.ts`, a buy of a share one holds already).
+- Choices of one name that belong to different things take a `group`, a heading over them in `rows`: accounts
+  under their profile. Two questions that only their words tell apart, From and To, take `keeps`: those words
+  give way to a long answer elsewhere (`ProfileTransferDialog.tsx`).
 - `steady` for a form that fills a phone with one question open; `side` for one beside the list it belongs to.
 - In a test find a question by its words: `asked(root, 'Due date')`, `answer(root, 'Category', '3')`,
   `saidOf(control)` (`components/lineForm/testing.ts`). In a browser spec use its `data-test-id`; `data-value`
