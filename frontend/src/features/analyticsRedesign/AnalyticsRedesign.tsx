@@ -601,7 +601,8 @@ export default function AnalyticsRedesign() {
         filter: countedEntries({ type: 'income' }),
       }),
       expense: () => {
-        const ranked = topCategories()
+        // While other days are read, the ranking on the page is the last ones'.
+        const ranked = expenseCatsRes.loading ? [] : topCategories()
         return {
           title: TRACE.expenses,
           days,

@@ -11,6 +11,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
@@ -20,14 +21,25 @@ import type * as Api from '../../core/api'
 
 vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
 
-/** Holds back the cash flow chart's read until it resolves. */
-const cashFlow = vi.hoisted(() => ({ wait: undefined as Promise<void> | undefined }))
+/** Analytics' reads that wait: those whose path begins with one of these, until `answer` is called. */
+const held = vi.hoisted(() => ({
+  paths: [] as string[],
+  until: undefined as Promise<void> | undefined,
+}))
+const holdBack = (...paths: string[]): (() => void) => {
+  let answer: () => void = () => {}
+  held.paths = paths
+  held.until = new Promise((go) => (answer = go))
+  return answer
+}
+const CASH_FLOW = '/api/analytics/cash-flow'
+const RANKING = '/api/analytics/category-trends'
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<typeof Api>()
   return {
     ...original,
     apiHouseholdGet: async (...args: Parameters<typeof original.apiHouseholdGet>) => {
-      if (args[0].startsWith('/api/analytics/cash-flow')) await cashFlow.wait
+      if (held.paths.some((path) => args[0].startsWith(path))) await held.until
       return original.apiHouseholdGet(...args)
     },
   }
@@ -100,7 +112,7 @@ beforeEach(async () => {
   localStorage.setItem('dashboard_focus', 'overview')
   history.replaceState(null, '', '#')
   __resetDataVersionsForTest()
-  cashFlow.wait = undefined
+  held.paths = []
   const db = await getDB()
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
   await db.add('profiles', { id: 1, name: 'Sample Self', created_at: '2026-01-01T00:00:00.000Z' })
@@ -153,6 +165,7 @@ afterEach(() => {
   history.replaceState(null, '', '#')
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const el = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
@@ -182,6 +195,11 @@ async function analytics() {
   setPage('analytics')
   const { default: Analytics } = await import('../analyticsRedesign/AnalyticsRedesign')
   dispose = render(() => <Analytics />, host)
+}
+
+const shut = () => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(el('trace-drawer')).toBeNull()
 }
 
 /** Opens a figure once it is the amount given. */
@@ -214,6 +232,38 @@ const EVERY_CATEGORY = [
 
 describe('Expenses on the Dashboard', () => {
   const open = () => openFigure('dashboard-trace-expenses', '€1,400', 'dashboard-metric-expenses')
+  /** A category's bar on the "Where it went" card. */
+  const whereItWent = (name: string) =>
+    Array.from(el('dashboard-where-it-went')!.querySelectorAll('button')).find((bar) =>
+      (bar.getAttribute('aria-label') ?? bar.textContent ?? '').includes(name)
+    )!
+
+  it("opens nothing while another month's figures are read: these are not that month's", async () => {
+    await entry(72, 30, { category_id: 2, date: '2026-10-05' })
+    await dashboard()
+    await open()
+    shut()
+    const read = api.getDashboard.bind(api)
+    let answer: () => void = () => {}
+    const until = new Promise<void>((go) => (answer = go))
+    vi.spyOn(api, 'getDashboard').mockImplementation(async (...args) => {
+      await until
+      return read(...args)
+    })
+    setPeriod(monthPeriod(2026, 9))
+    await vi.waitFor(() => {
+      expect(el('dashboard-metric-expenses')?.textContent).not.toContain('€1,400')
+    })
+    el('dashboard-trace-expenses')!.click()
+    expect(el('trace-drawer')).toBeNull()
+    whereItWent('Rent').click()
+    expect(el('trace-drawer')).toBeNull()
+    answer()
+    await openFigure('dashboard-trace-expenses', '€30', 'dashboard-metric-expenses')
+    expect(textOf(el('trace-drawer-days'))).toBe('October 2026')
+    expect(textOf(el('trace-drawer-total'))).toBe('€30.00')
+    expect(parts().map(textOf)).toEqual(['Groceries100.0%€30.00'])
+  }, 60_000)
 
   it('lists every category with its share of the total, and they add up to it', async () => {
     await dashboard()
@@ -267,11 +317,8 @@ describe('Expenses on the Dashboard', () => {
     await dashboard()
     await open()
     expect(facts()).toEqual([['Not counted', 'Lent to friends']])
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    const card = host.querySelector('[data-test-id="dashboard-where-it-went"]')!
-    Array.from(card.querySelectorAll('button'))
-      .find((bar) => /Trips/.test(bar.getAttribute('aria-label') ?? bar.textContent ?? ''))!
-      .click()
+    shut()
+    whereItWent('Trips').click()
     expect(textOf(el('trace-drawer-title'))).toBe('Trips')
     expect(textOf(el('trace-drawer-total'))).toBe('€120.00')
     expect(facts()).toEqual([['Share of all spending', '8.6%']])
@@ -308,8 +355,7 @@ describe('the figures on Analytics', () => {
   }, 60_000)
 
   it('adds the entries without a category once their read is in, with the drawer open', async () => {
-    let answer: () => void = () => {}
-    cashFlow.wait = new Promise((go) => (answer = go))
+    const answer = holdBack(CASH_FLOW)
     await analytics()
     await openFigure('analytics-monthly-expense', '€1,400')
     // Until then the ranking's own list, which leaves them out.
@@ -319,6 +365,23 @@ describe('the figures on Analytics', () => {
     answer()
     await vi.waitFor(() => {
       expect(parts().map(textOf)).toEqual(EVERY_CATEGORY)
+    })
+  }, 60_000)
+
+  it("lists no other month's categories while its own are read", async () => {
+    await entry(72, 30, { category_id: 2, date: '2026-10-05' })
+    await analytics()
+    await openFigure('analytics-monthly-expense', '€1,400')
+    expect(parts().map(textOf)).toEqual(EVERY_CATEGORY)
+    shut()
+    const answer = holdBack(CASH_FLOW, RANKING)
+    setPeriod(monthPeriod(2026, 9))
+    await openFigure('analytics-monthly-expense', '€30')
+    expect(textOf(el('trace-drawer-days'))).toBe('October 2026')
+    expect(parts()).toEqual([])
+    answer()
+    await vi.waitFor(() => {
+      expect(parts().map(textOf)).toEqual(['Groceries100.0%€30.00'])
     })
   }, 60_000)
 
