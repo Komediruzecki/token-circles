@@ -1,7 +1,6 @@
 /**
  * The Tags page's name and colour form, written down once: its values, the check it runs before
- * sending, the create or update call, and the toast that says it worked. It opens at the top of
- * the page for a new tag and in a tag's own card to edit it.
+ * sending, the create or update call, and the toast that says it worked. TagDialog.tsx draws it.
  *
  * The check is the one both runtimes run (shared/tagSchema.ts), so an empty or long name is said
  * under the field, in the same words, before anything is sent. The form used to return without a
@@ -18,6 +17,7 @@ import { createForm } from '../components/form'
 import { createdRow } from '../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
 import { api, showToast } from '../core/api'
+import { TAG_FORM } from './tagForm.messages'
 import type { Form } from '../components/form'
 
 export interface TagFormValues {
@@ -72,7 +72,7 @@ export function createTagForm(options: TagFormOptions): TagForm {
       const name = values.name.trim()
       if (stored) {
         await api.updateTag(stored.id, name, values.color)
-        showToast(`Saved your changes to "${name}".`, 'success')
+        showToast(TAG_FORM.saved({ name }), 'success')
         return { id: stored.id, name, color: values.color, created: false }
       }
       // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
@@ -85,14 +85,14 @@ export function createTagForm(options: TagFormOptions): TagForm {
         showToast(SAVED_NOT_SHOWN.tag({ name }), 'warning')
         return null
       }
-      showToast(`Added "${created.name}" to your tags.`, 'success')
+      showToast(TAG_FORM.added({ name: created.name }), 'success')
       return { ...created, created: true }
     },
     saved: (tag) => {
       close()
       if (tag !== null) options.onSaved(tag)
     },
-    failure: "Couldn't save the tag. Try again.",
+    failure: () => TAG_FORM.failure,
   })
 
   const openNew = (color: string) => {

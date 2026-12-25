@@ -37,7 +37,7 @@ import { compareText, formatNumber } from '../../../../shared/i18n/format'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { receiptPreview } from '../../../../shared/receiptFiles'
 import { fieldErrorsOf } from '../../../../shared/refusal'
-import { checkTagCreate } from '../../../../shared/tagSchema'
+import { checkTagCreate, defaultTagColor } from '../../../../shared/tagSchema'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import {
   dayOf,
@@ -138,8 +138,6 @@ import type { BaseQuery, Segment } from './transactionPager'
 
 /** Rows held at most: pages far from the screen give theirs up past this, and come back on the way. */
 const HELD_ROWS_MAX = 600
-/** A tag made here has the first colour the Tags page offers. */
-const NEW_TAG_COLOUR = '#6e9bff'
 /** Heights before an item is first measured, close to what each layout draws. */
 const ESTIMATES = {
   desktop: { row: 53, day: 37 },
@@ -2328,7 +2326,7 @@ export default function TransactionsRedesign() {
     const owner = activeId()
     // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
     const created = await createdRow(
-      await api.createTag(name, NEW_TAG_COLOUR),
+      await api.createTag(name),
       () => api.getTags(),
       (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
     )
@@ -2339,7 +2337,7 @@ export default function TransactionsRedesign() {
     const tag = {
       id: created.id,
       name: created.name ?? name,
-      color: created.color ?? NEW_TAG_COLOUR,
+      color: created.color,
       profile_id: owner,
     }
     if (!tags().some((t) => t.id === tag.id)) setTags([...tags(), tag])
@@ -2364,7 +2362,7 @@ export default function TransactionsRedesign() {
   const makeFormTag = async (name: string): Promise<{ value: string } | { refused: string }> => {
     const had = ownTags().find((t) => t.name.toLowerCase() === name.toLowerCase())
     if (had) return { value: String(had.id) }
-    const [wrong] = Object.values(fieldErrorsOf(checkTagCreate({ name }, NEW_TAG_COLOUR)))
+    const [wrong] = Object.values(fieldErrorsOf(checkTagCreate({ name }, defaultTagColor(0))))
     if (wrong !== undefined) return { refused: wrong }
     try {
       const made = await storeTag(name)

@@ -10,8 +10,9 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONSTELLATION } from '../../../../shared/palette'
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
 import { TAG_MESSAGES as M } from '../../../../shared/tagSchema'
+import { asked, choicesOf, give, saidOf, shownOf, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
@@ -79,7 +80,7 @@ async function mountPage(): Promise<void> {
   })
 }
 
-const form = () => host.querySelector<HTMLFormElement>('[data-test-id="tag-form"]')
+const form = () => host.querySelector<HTMLElement>('[data-test-id="tag-modal"]')
 
 function button(text: string, within: HTMLElement = host): HTMLButtonElement {
   const found = Array.from(within.querySelectorAll('button')).find(
@@ -106,31 +107,12 @@ async function openEdit(id: number): Promise<void> {
   })
 }
 
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(form()!.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return label.parentElement!.querySelector<HTMLInputElement>('input')!
-}
-
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
+const name = () => asked(form()!, 'Name') as HTMLInputElement
+const color = () => asked(form()!, 'Color')
 
 function submit(): void {
   form()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -155,10 +137,9 @@ describe('creating a tag', () => {
     submit()
     await settle()
 
-    const name = field('Tag name')
-    expect(name.getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(name)).toBe(M.name)
-    expect(document.activeElement).toBe(name)
+    expect(name().getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(name())).toContain(M.name)
+    expect(document.activeElement).toBe(name())
     expect(await tags()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
   })
@@ -169,25 +150,25 @@ describe('creating a tag', () => {
     submit()
     await settle()
 
-    type(field('Tag name'), 'Groceries')
+    type(name(), 'Groceries')
 
-    expect(field('Tag name').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('Tag name'))).toBe('')
+    expect(name().getAttribute('aria-invalid')).toBeNull()
+    expect(saidOf(name())).not.toContain(M.name)
   })
 
   it('marks a name another tag has in another case, as the runtime refuses it, and keeps the form open', async () => {
     await mountPage()
     await openNew()
-    type(field('Tag name'), 'trip')
+    type(name(), 'trip')
 
     submit()
 
     const taken = 'You already have a tag called "Trip". Choose another name.'
     await vi.waitFor(() => {
-      expect(describedBy(field('Tag name'))).toBe(taken)
+      expect(saidOf(name())).toContain(taken)
     })
-    expect(field('Tag name').getAttribute('aria-invalid')).toBe('true')
-    expect(document.activeElement).toBe(field('Tag name'))
+    expect(name().getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(name())
     expect(form()).not.toBeNull()
     expect(await tags()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
@@ -196,14 +177,14 @@ describe('creating a tag', () => {
   it('adds a tag in the colour the form starts on, says so, closes and selects it', async () => {
     await mountPage()
     await openNew()
-    type(field('Tag name'), ' Groceries ')
+    type(name(), ' Groceries ')
 
     submit()
 
     await vi.waitFor(async () => {
-      // Two tags already: the palette's third, the colour a tag sent without one gets.
+      // Two tags already: the third of the five, the colour a tag sent without one gets.
       expect((await tags()).find((t) => t.name === 'Groceries')).toMatchObject({
-        color: CONSTELLATION[2],
+        color: CATEGORY_COLORS[2].color,
       })
     })
     await vi.waitFor(() => {
@@ -217,22 +198,46 @@ describe('creating a tag', () => {
   })
 })
 
+describe('the colour of a tag', () => {
+  it('starts a new one on the next of the five, and says each by name', async () => {
+    await mountPage()
+    await openNew()
+    expect(shownOf(color())).toBe('Sage')
+    expect(choicesOf(color()).map(({ label }) => label)).toEqual([
+      ...['Rose', 'Amber', 'Sage', 'Blue', 'Violet'],
+    ])
+  })
+
+  it('offers an older one it has, and keeps it when only the name changes', async () => {
+    await mountPage()
+    await openEdit(TRIP)
+    expect(shownOf(color())).toBe('The one it has')
+    expect(choicesOf(color())).toHaveLength(6)
+    type(name(), 'Holiday')
+    submit()
+    await vi.waitFor(async () => {
+      expect(await (await getDB()).get('tags', TRIP)).toMatchObject({
+        name: 'Holiday',
+        color: '#22aa66',
+      })
+    })
+  })
+})
+
 describe('editing a tag', () => {
   it('saves a new name and colour, and names it in the toast', async () => {
     await mountPage()
     await openEdit(TRIP)
-    expect(field('Tag name').value).toBe('Trip')
-    type(field('Tag name'), 'Holiday')
-    form()!
-      .querySelector<HTMLButtonElement>(`[aria-label="Use color ${CONSTELLATION[3]}"]`)!
-      .click()
+    expect(name().value).toBe('Trip')
+    type(name(), 'Holiday')
+    give(color(), CATEGORY_COLORS[3].color)
 
     submit()
 
     await vi.waitFor(async () => {
       expect(await (await getDB()).get('tags', TRIP)).toMatchObject({
         name: 'Holiday',
-        color: CONSTELLATION[3],
+        color: CATEGORY_COLORS[3].color,
       })
     })
     await vi.waitFor(() => {
@@ -244,13 +249,13 @@ describe('editing a tag', () => {
   it('marks a name the edit empties, and saves nothing', async () => {
     await mountPage()
     await openEdit(TRIP)
-    type(field('Tag name'), '  ')
+    type(name(), '  ')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Tag name'))).toBe(M.name)
-    expect(document.activeElement).toBe(field('Tag name'))
+    expect(saidOf(name())).toContain(M.name)
+    expect(document.activeElement).toBe(name())
     expect(await (await getDB()).get('tags', TRIP)).toMatchObject({ name: 'Trip' })
     expect(failureToasts()).toEqual([])
   })
@@ -258,17 +263,15 @@ describe('editing a tag', () => {
   it('recolours a tag kept under older rules, checking only what changed', async () => {
     await mountPage()
     await openEdit(OLD)
-    expect(field('Tag name').value).toBe(LONG_NAME)
-    form()!
-      .querySelector<HTMLButtonElement>(`[aria-label="Use color ${CONSTELLATION[1]}"]`)!
-      .click()
+    expect(name().value).toBe(LONG_NAME)
+    give(color(), CATEGORY_COLORS[1].color)
 
     submit()
 
     await vi.waitFor(async () => {
       expect(await (await getDB()).get('tags', OLD)).toMatchObject({
         name: LONG_NAME,
-        color: CONSTELLATION[1],
+        color: CATEGORY_COLORS[1].color,
       })
     })
     expect(failureToasts()).toEqual([])

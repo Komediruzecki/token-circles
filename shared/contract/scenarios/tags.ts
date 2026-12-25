@@ -309,7 +309,7 @@ export const tags = [
   scenario(
     "a tag without a colour takes the palette's next, an edit without one keeps it, and a name is the profile's once",
     async (api, expect) => {
-      // The colour the Tags page offers a new tag: the palette's next, by the profile's tag count.
+      // The colour the Tags page offers a new tag: the next of the five, by the profile's tag count.
       const before = (await rowsOf(api, expect, '/api/tags')).length;
       const plain = await added(api, expect, '/api/tags', { name: 'Plain' });
       const listed = (await rowsOf(api, expect, '/api/tags')).find((t) => t.id === plain);

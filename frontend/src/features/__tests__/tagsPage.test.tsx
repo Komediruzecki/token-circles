@@ -100,7 +100,7 @@ const byText = (root: HTMLElement, text: string) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
 
 const nameInput = (root: HTMLElement) =>
-  root.querySelector<HTMLInputElement>('[data-test-id="tag-name-input"]')
+  root.querySelector<HTMLInputElement>('[data-test-id="tag-form-name"]')
 
 describe("a tag's months", () => {
   const months = (root: HTMLElement) => {

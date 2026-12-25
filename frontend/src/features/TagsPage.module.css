@@ -89,61 +89,6 @@
   cursor: not-allowed;
 }
 
-/* ── Tag create / edit form ──────────────────────────────────────────────── */
-
-.tagForm {
-  composes: tc-card from global;
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  margin: 16px 0;
-}
-
-.tagFormRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.swatches {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  padding: 0;
-}
-
-.swatchActive {
-  border-color: var(--text);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 40%, transparent);
-}
-
-/* The name takes the form's first line, as the input itself did before it had a field around it:
-   its message sits under it, and the swatches and buttons wrap below. */
-.tagNameField {
-  width: 100%;
-}
-
-/* Read by a screen reader, not shown: the placeholder and the swatches say what each field is. */
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* ── Summary cards ───────────────────────────────────────────────────────── */
 
 .summaryRow {
@@ -779,15 +724,6 @@
   border-radius: 999px;
   background: color-mix(in oklab, var(--text-secondary) 16%, transparent);
   color: var(--text-secondary);
-}
-
-/* The edit form takes the card's own place, so you are looking at the tag you are changing. */
-.tagCardEditing {
-  padding: 14px;
-}
-
-.tagCardEditing .tagFormRow {
-  flex-wrap: wrap;
 }
 
 @media (max-width: 768px), (pointer: coarse) {
