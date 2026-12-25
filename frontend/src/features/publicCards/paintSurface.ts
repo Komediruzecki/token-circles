@@ -158,7 +158,8 @@ export function paintLogoMark(
   ctx.lineCap = 'round'
 
   const baseAlpha = ctx.globalAlpha
-  const scaleX = typeof ctx.getTransform === 'function' ? Math.abs(ctx.getTransform().a) : 1
+  const tf = typeof ctx.getTransform === 'function' ? ctx.getTransform() : undefined
+  const scaleX = tf ? Math.abs(tf.a) : 1
   const px = scaleX > 0 ? 1 / scaleX : 1
 
   ctx.globalAlpha = baseAlpha * 0.4

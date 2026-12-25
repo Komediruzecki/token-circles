@@ -5,19 +5,12 @@ import { readProfileSnapshot } from './data/readProfile'
 import { loadDraft, saveDraft } from './draft'
 import { layoutCard, leadOf } from './model'
 import { cardInputFromPreset, createBlankGroups } from './presets'
+import type { ThemeId } from '../../core/themes'
 import type { EntriesSource } from '../publicCards/types'
 import type { AvailableProfile, EntriesAvailability } from './data/findEntries'
 import type { ProfileSnapshot } from './data/readProfile'
 import type { TokenFaceSpec } from './faces'
-import type {
-  CardInput,
-  DisplayMode,
-  GroupEntry,
-  GroupingMode,
-  Per,
-  PeriodMode,
-  ThemePolarity,
-} from './model'
+import type { CardInput, DisplayMode, GroupEntry, GroupingMode, Per, PeriodMode } from './model'
 import type { PresetId } from './presets'
 
 export interface RealDataState {
@@ -35,10 +28,10 @@ export interface RealDataState {
 
 export function createCardStore(defaults?: {
   period?: PeriodMode
-  theme?: ThemePolarity
+  theme?: ThemeId
   currency?: string
   source?: EntriesSource
-  onThemeChange?: (next: ThemePolarity) => void
+  onThemeChange?: (next: ThemeId) => void
   onCurrencyChange?: (next: string) => void
 }) {
   const initialBase = createBlankGroups()
@@ -219,7 +212,7 @@ export function createCardStore(defaults?: {
     if (!fromShell) defaults?.onCurrencyChange?.(currency)
   }
 
-  const setTheme = (theme: ThemePolarity) => {
+  const setTheme = (theme: ThemeId) => {
     setInput((cur) => {
       if (cur.theme === theme) return cur
       const next = { ...cur, theme }

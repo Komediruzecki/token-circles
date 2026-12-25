@@ -119,6 +119,48 @@ export function rowRightStrings(
   }
 }
 
+export function formatKeptMoneyLine(
+  money: Money,
+  input: CardInput,
+  lead: 'month' | 'year'
+): string {
+  if (input.period === 'both') {
+    return moneyPairLine(money, input, true)
+  }
+  const val = money[lead]
+  if (val < 0) return `${formatMoneyWhole(Math.abs(val), input.currency)} short`
+  return formatMoneyWhole(val, input.currency)
+}
+
+export function formatPhoneKeptSub(
+  money: Money,
+  income: Money,
+  input: CardInput,
+  lead: 'month' | 'year',
+  isExample = false
+): string {
+  const c = input.currency
+  const rp = input.realPeriod
+  const periodTag = (per: 'month' | 'year'): string => {
+    if (per === 'month') return rp ? `in ${formatMonthShort(rp.month)}` : 'a month'
+    return rp ? formatYearPhrase(rp) : 'a year'
+  }
+  const monthNeg = money.month < 0
+  const yearNeg = money.year < 0
+  const mixed = input.period === 'both' && monthNeg !== yearNeg
+  const part = (per: 'month' | 'year') => {
+    const val = money[per]
+    const incStr = formatMoneyWhole(income[per], c)
+    if (val < 0) {
+      return `${formatMoneyWhole(Math.abs(val), c)} short of ${incStr} ${periodTag(per)}`
+    }
+    const tag = mixed ? ' kept' : ''
+    return `${formatMoneyWhole(val, c)}${tag} of ${incStr} ${periodTag(per)}`
+  }
+  const sub = input.period === 'both' ? `${part('month')}, ${part('year')}` : part(lead)
+  return isExample ? `Example: ${sub}` : sub
+}
+
 function moneyPairLine(money: Money, input: CardInput, signedKept = false): string {
   const c = input.currency
   const mo = formatMoneyWhole(Math.abs(money.month), c)

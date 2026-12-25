@@ -26,10 +26,10 @@ import { ringCameraParams } from './pick'
 import { COIN_R, COIN_T } from './ringLayout'
 import { buildRestingRunPose } from './timeline'
 import type { CanvasTexture } from 'three'
+import type { ThemeId } from '../../../core/themes'
 import type { MintStudio } from '../../publicCards/mint/studio'
 import type { Axis } from '../card/geometry'
 import type { TokenFaceSpec } from '../faces'
-import type { ThemePolarity } from '../model'
 import type { TrayFrame, TrayRenderer } from '../tray/types'
 
 const MAX_COINS = 220
@@ -56,7 +56,7 @@ function buildRingCamera(
  * basalt/limestone circular groove floor, inlaid 3-uniform figure, and polished copper ball).
  */
 export function createWebglRunRenderer(
-  initialTheme: ThemePolarity,
+  initialTheme: ThemeId,
   onContextLost?: () => void,
   onAssetsReady?: () => void,
   onContextRestored?: () => void
@@ -73,7 +73,7 @@ export function createWebglRunRenderer(
   renderer.setPixelRatio(1)
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = NeutralToneMapping
-  renderer.toneMappingExposure = initialTheme === 'dark' ? 0.96 : 0.92
+  renderer.toneMappingExposure = initialTheme === 'light' ? 0.92 : 0.96
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
 
@@ -91,7 +91,7 @@ export function createWebglRunRenderer(
   const root = new Group()
   scene.add(root)
 
-  let currentTheme: ThemePolarity = initialTheme
+  let currentTheme: ThemeId = initialTheme
   let currentSteep = false
   let studio: MintStudio = createMintStudio(renderer, initialTheme, {
     shadowMapSize: 2048,
@@ -124,7 +124,7 @@ export function createWebglRunRenderer(
 
   const coinMatHandle = createMintCoinMaterial(renderer, {
     theme: initialTheme,
-    envMapIntensity: initialTheme === 'dark' ? 1.02 : 0.92,
+    envMapIntensity: initialTheme === 'light' ? 0.92 : 1.02,
     cacheKey: 'still-standing',
   })
 
@@ -144,7 +144,7 @@ export function createWebglRunRenderer(
   let lastH = 0
   const tmpMat = new Matrix4()
 
-  const rebuildStudio = (theme: ThemePolarity, steep: boolean) => {
+  const rebuildStudio = (theme: ThemeId, steep: boolean) => {
     scene.remove(studio.keyLight)
     scene.remove(studio.keyLight.target)
     studio.dispose()
@@ -161,10 +161,10 @@ export function createWebglRunRenderer(
     currentSteep = steep
     floor.setTheme(theme)
     coinMatHandle.setTheme(theme)
-    renderer.toneMappingExposure = theme === 'dark' ? 0.96 : 0.92
+    renderer.toneMappingExposure = theme === 'light' ? 0.92 : 0.96
   }
 
-  const setTheme = (theme: ThemePolarity) => {
+  const setTheme = (theme: ThemeId) => {
     if (theme === currentTheme) return
     rebuildStudio(theme, currentSteep)
   }

@@ -9,7 +9,7 @@ import { BottomSheet } from '../builder/BottomSheet'
 import { GroupEditor } from '../builder/GroupEditor'
 import { IncomeRow } from '../builder/IncomeRow'
 import { useGroupEditing } from '../builder/useGroupEditing'
-import { formatMoneyWhole, phoneCopy } from '../copy'
+import { formatMoneyWhole, formatPhoneKeptSub, phoneCopy } from '../copy'
 import { measureGroupBottomV } from '../run/pick'
 import { Stage } from '../stage/Stage'
 import styles from '../WhereItWent.module.css'
@@ -235,12 +235,26 @@ export function MobileView(props: {
   })
 
   const copy = createMemo(() => {
-    const base = phoneCopy(props.store.input(), layout(), props.store.isExample())
+    const inp = props.store.input()
+    const l = layout()
+    const base = phoneCopy(inp, l, props.store.isExample())
     const ro = liveReadout()
-    if (ro && props.playing && base.tone === 'kept') {
-      return { ...base, claim: `${ro.standingCount} still standing` }
+    if (ro && props.playing && !l.isEmpty && l.scale === 'income') {
+      const s = ro.stepped
+      if (s.isShort) {
+        return { ...base, tone: 'short' as const, alpha: s.alpha }
+      }
+      return {
+        claim: `${s.standingCount} still standing`,
+        sub:
+          inp.display === 'shares'
+            ? base.sub
+            : formatPhoneKeptSub(s.remainingMoney, l.income, inp, l.lead, props.store.isExample()),
+        tone: 'kept' as const,
+        alpha: s.alpha,
+      }
     }
-    return base
+    return { ...base, alpha: 1 }
   })
   const compactClaim = () => copy().claim.length > 17
 
@@ -323,11 +337,21 @@ export function MobileView(props: {
                 [styles.mobileClaimKept]: copy().tone === 'kept',
                 [styles.mobileClaimShort]: copy().tone === 'short',
               }}
+              style={{ opacity: props.playing ? copy().alpha : undefined }}
               data-test-id="wiw-claim"
             >
               {copy().claim}
             </p>
-            <p class={styles.mobileSub} data-test-id="wiw-sub">
+            <p
+              class={styles.mobileSub}
+              style={{
+                opacity:
+                  props.playing && props.store.input().display === 'amounts'
+                    ? copy().alpha
+                    : undefined,
+              }}
+              data-test-id="wiw-sub"
+            >
               {copy().sub}
             </p>
           </div>
@@ -531,6 +555,7 @@ export function MobileView(props: {
         <OptionsSheet
           store={props.store}
           look={props.look}
+          onBeforeLookReveal={(next) => stageHandle?.redrawLook(next)}
           playing={props.playing}
           reducedMotion={props.reducedMotion}
           onTogglePlay={() => stageHandle?.togglePlay()}

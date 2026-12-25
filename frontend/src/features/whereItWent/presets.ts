@@ -1,12 +1,6 @@
 import { GROUP_TEMPLATES } from './groups'
-import type {
-  CardInput,
-  DisplayMode,
-  GroupEntry,
-  GroupKey,
-  PeriodMode,
-  ThemePolarity,
-} from './model'
+import type { ThemeId } from '../../core/themes'
+import type { CardInput, DisplayMode, GroupEntry, GroupKey, PeriodMode } from './model'
 
 export type PresetId = 'balanced' | 'tight' | 'overspent' | 'blank'
 
@@ -14,7 +8,7 @@ export interface PresetDefinition {
   id: PresetId
   label: string
   currency: string
-  theme: ThemePolarity
+  theme: ThemeId
   incomeMonthlyCents: number | null
   amountsMonthlyCents: Partial<Record<GroupKey, number>>
 }
@@ -96,7 +90,7 @@ export function cardInputFromPreset(
   id: PresetId,
   overrides?: {
     period?: PeriodMode
-    theme?: ThemePolarity
+    theme?: ThemeId
     currency?: string
     display?: DisplayMode
   }

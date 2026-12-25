@@ -20,6 +20,7 @@ interface KeyRowItem {
   metal: Metal | 'empty'
   face?: TokenFaceSpec
   ariaLabel: string
+  opacity?: number
 }
 
 export function KeyGrid(props: {
@@ -76,14 +77,11 @@ export function KeyGrid(props: {
       .filter(({ row }) => row.money[lead()] > 0 || row.tokens > 0)
       .map(({ row, rowIdx }) => {
         const gIdx = groups.findIndex((g) => g.key === row.key)
-        const prog = ro ? (ro.rowProgress[rowIdx] ?? 1) : 1
-        const liveTokens = prog >= 0.999 ? row.tokens : Math.round(row.tokens * prog)
-        const liveCents = prog >= 0.999 ? row.money[lead()] : Math.round(row.money[lead()] * prog)
         const val = isShares()
-          ? liveTokens === 0 && row.money[lead()] > 0 && prog >= 0.999
+          ? row.tokens === 0 && row.money[lead()] > 0
             ? '<1%'
-            : `${liveTokens}%`
-          : formatMoneyWhole(liveCents, c)
+            : `${row.tokens}%`
+          : formatMoneyWhole(row.money[lead()], c)
         const metal: Metal = row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone
         return {
           kind: 'group',
@@ -94,11 +92,13 @@ export function KeyGrid(props: {
           metal,
           face: row.face,
           ariaLabel: `${row.label}, ${val}, ${row.tokens} of 100 coins`,
+          opacity: ro ? (ro.rowAlpha[rowIdx] ?? 1) : undefined,
         }
       })
 
     if (l.scale === 'income') {
-      if (l.kept[lead()] < 0) {
+      const showShort = ro ? ro.stepped.isShort : l.kept[lead()] < 0
+      if (showShort) {
         const over = l.spentTokens - 100
         const val = isShares()
           ? over > 0
@@ -113,9 +113,12 @@ export function KeyGrid(props: {
           value: val,
           metal: METAL_SHORT,
           ariaLabel: `Short, ${val}, ${Math.max(0, over)} coins past 100`,
+          opacity: ro ? ro.stepped.alpha : undefined,
         })
       } else {
-        const val = isShares() ? `${l.keptTokens}%` : formatMoneyWhole(l.kept[lead()], c)
+        const keptTokensShown = ro ? ro.stepped.standingCount : l.keptTokens
+        const keptMoneyShown = ro ? ro.stepped.remainingMoney[lead()] : l.kept[lead()]
+        const val = isShares() ? `${keptTokensShown}%` : formatMoneyWhole(keptMoneyShown, c)
         out.push({
           kind: 'kept',
           key: 'kept',
@@ -123,7 +126,8 @@ export function KeyGrid(props: {
           label: 'Kept',
           value: val,
           metal: METAL_KEPT,
-          ariaLabel: `Kept, ${val}, ${l.keptTokens} of 100 coins`,
+          ariaLabel: `Kept, ${val}, ${keptTokensShown} of 100 coins`,
+          opacity: ro ? ro.stepped.alpha : undefined,
         })
       }
     }
@@ -215,6 +219,7 @@ export function KeyGrid(props: {
             type="button"
             class={styles.keyRow}
             classList={{ [styles.keyRowActive]: isLit() }}
+            style={{ opacity: it().opacity }}
             data-test-id={`wiw-key-${key}`}
             aria-label={it().ariaLabel}
             aria-haspopup={it().kind === 'group' ? 'dialog' : undefined}

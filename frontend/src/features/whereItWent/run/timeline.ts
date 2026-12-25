@@ -9,7 +9,7 @@ import {
   RING_R,
   STANDING_TILT_DEG,
 } from './ringLayout'
-import type { CardLayoutModel } from '../model'
+import type { CardLayoutModel, Money } from '../model'
 import type { Metal } from '../tones'
 import type { TrayFrame } from '../tray/types'
 import type { CoinWorldPose, RingSlotGeometry, Vec3Tuple } from './ringLayout'
@@ -49,6 +49,17 @@ export interface StillStandingCoinState {
   tiltDeg: number
 }
 
+export interface SteppedReadout {
+  /** Real remaining standing coin count after finished groups (e.g. 100, 71, 57, 48, 41, 35). */
+  standingCount: number
+  /** Real remaining money after finished groups (exact income - sum(fallenGroups)). */
+  remainingMoney: Money
+  /** True once overspent overflow has settled into the card's resting short state. */
+  isShort: boolean
+  /** 50 ms out / 70 ms in opacity for the stepped exchange. */
+  alpha: number
+}
+
 export interface StillStandingPose {
   coins: StillStandingCoinState[]
   /** Polished copper satellite ball position in world space. */
@@ -56,7 +67,7 @@ export interface StillStandingPose {
   ballVisible: boolean
   /** Inlaid center floor figure (0..100), or null when empty/overspent without kept count. */
   floorFigure: number | null
-  /** Whether floor figure uses cuprite alert tint (overspent) vs verdigris kept tint. */
+  /** Whether floor figure uses alert tint (overspent) vs kept tint. */
   floorTone: 'kept' | 'short' | 'neutral'
   /** Scale of the inlaid figure (1.0 = 150u single ring, 0.54 = 80u dual-orbit). */
   floorFigureScale: number
@@ -68,10 +79,12 @@ export interface StillStandingPose {
   overflowCameraBlend?: number
   /** World-space anchor for "+N" overflow badge when overflowMore > 0. */
   moreAnchor: Vec3Tuple | null
-  /** Live per-row progress [0..1] matching how many coins of each row have fallen so far. */
+  /** Per-row completion state (1 once row is visible at its true amount, 0 while hidden). */
   rowProgress: number[]
-  /** Live standing kept coin count (for `data-standing` and live headline/figure). */
+  /** Stepped standing kept coin count (never rolls fake intermediate digits). */
   standingCount: number
+  /** Stepped real remaining figures & 50/70ms exchange alpha for headlines and money lines. */
+  stepped: SteppedReadout
 }
 
 export interface LoopTimeline {
@@ -236,6 +249,8 @@ export function buildRestingRunPose(
         : 'kept'
       : 'neutral'
 
+  const standingCount = layout.isEmpty ? 100 : layout.keptTokens
+
   return {
     coins,
     ballPos: ballPosAtPhi(0, RING_R),
@@ -247,7 +262,13 @@ export function buildRestingRunPose(
     hasOverflowArc: overflowArc.slots.length > 0 || layout.overflowMore > 0,
     moreAnchor: overflowArc.moreAnchor,
     rowProgress: layout.rows.map(() => 1),
-    standingCount: layout.isEmpty ? 100 : layout.keptTokens,
+    standingCount,
+    stepped: {
+      standingCount,
+      remainingMoney: layout.kept,
+      isShort: layout.scale === 'income' && layout.kept[layout.lead] < 0,
+      alpha: 1,
+    },
   }
 }
 
@@ -559,9 +580,7 @@ export function createLoopTimeline(
         })
       }
 
-      const standingCount = Math.round(
-        primary.keptTokens + (secondary.keptTokens - primary.keptTokens) * blend
-      )
+      const standingCount = activeLayout.isEmpty ? 100 : activeLayout.keptTokens
       const floorFigure = activeLayout.isEmpty
         ? null
         : activeLayout.scale === 'income'
@@ -603,6 +622,12 @@ export function createLoopTimeline(
           moreAnchor: activeOver.moreAnchor,
           rowProgress: activeLayout.rows.map(() => 1),
           standingCount,
+          stepped: {
+            standingCount,
+            remainingMoney: activeLayout.kept,
+            isShort: activeLayout.scale === 'income' && activeLayout.kept[activeLayout.lead] < 0,
+            alpha: textAlpha,
+          },
         },
       }
     }
@@ -637,6 +662,100 @@ export function createLoopTimeline(
   const innerTiming = innerRing ? buildCascadeTiming(innerRing.slots) : null
   const overflowArc = buildOverflowArcSlots(primary, faceIndexOf)
 
+  // Compute exact group completion timestamps and real cumulative remaining steps for the primary ring
+  const primarySlots =
+    dualOrbit && primary.lead === 'month' && innerRing ? innerRing.slots : outerRing.slots
+  const primaryTiming =
+    dualOrbit && primary.lead === 'month' && innerTiming ? innerTiming : outerTiming
+
+  const groupDoneMs = primary.rows.map(() => -1)
+  for (let i = 0; i < primarySlots.length; i++) {
+    const slot = primarySlots[i]!
+    if (slot.kind !== 'spent' || slot.rowIndex < 0 || slot.rowIndex >= groupDoneMs.length) continue
+    const endMs = primaryTiming.startTimes[i]! + primaryTiming.fallDurMs
+    if (endMs > groupDoneMs[slot.rowIndex]!) {
+      groupDoneMs[slot.rowIndex] = endMs
+    }
+  }
+  for (let r = 0; r < groupDoneMs.length; r++) {
+    if (groupDoneMs[r]! < 0) groupDoneMs[r] = 6150
+  }
+
+  interface StepMilestone {
+    atMs: number
+    standingCount: number
+    remainingMoney: Money
+    isShort: boolean
+  }
+
+  const restStep: StepMilestone = {
+    atMs: 0,
+    standingCount: primary.isEmpty ? 100 : primary.keptTokens,
+    remainingMoney: primary.kept,
+    isShort: primary.scale === 'income' && primary.kept[primary.lead] < 0,
+  }
+
+  const milestones: StepMilestone[] = [
+    {
+      atMs: 1400,
+      standingCount: 100,
+      remainingMoney: primary.income,
+      isShort: false,
+    },
+  ]
+
+  const orderedRows = primary.rows
+    .map((row, idx) => ({ row, idx, doneMs: groupDoneMs[idx]! }))
+    .sort((a, b) => a.doneMs - b.doneMs || a.idx - b.idx)
+
+  let cumInTray = 0
+  let cumMonth = 0
+  let cumYear = 0
+  for (let k = 0; k < orderedRows.length; k++) {
+    const { row, doneMs } = orderedRows[k]!
+    cumInTray += row.inTray
+    cumMonth += row.money.month
+    cumYear += row.money.year
+    const isLast = k === orderedRows.length - 1
+    const remMoney: Money =
+      isLast && primary.kept[primary.lead] >= 0
+        ? primary.kept
+        : {
+            month: primary.income.month - cumMonth,
+            year: primary.income.year - cumYear,
+          }
+    const stepStanding =
+      isLast && primary.kept[primary.lead] >= 0 ? primary.keptTokens : Math.max(0, 100 - cumInTray)
+    milestones.push({
+      atMs: doneMs,
+      standingCount: stepStanding,
+      remainingMoney: remMoney,
+      isShort: primary.scale === 'income' && remMoney[primary.lead] < 0,
+    })
+  }
+
+  if (
+    primary.scale === 'income' &&
+    primary.kept[primary.lead] < 0 &&
+    (overflowArc.slots.length > 0 || primary.overflowMore > 0)
+  ) {
+    const lastM = milestones[milestones.length - 1]!
+    if (!lastM.isShort || lastM.remainingMoney[primary.lead] !== primary.kept[primary.lead]) {
+      milestones.push({
+        atMs: Math.max(6150, lastM.atMs),
+        standingCount: 0,
+        remainingMoney: primary.kept,
+        isShort: true,
+      })
+    }
+  }
+
+  const sameMilestone = (a: StepMilestone, b: StepMilestone): boolean =>
+    a.standingCount === b.standingCount &&
+    a.isShort === b.isShort &&
+    Math.round(a.remainingMoney.month) === Math.round(b.remainingMoney.month) &&
+    Math.round(a.remainingMoney.year) === Math.round(b.remainingMoney.year)
+
   const at = (rawMs: number): TrayFrame => {
     const t = ((rawMs % LOOP_DURATION_MS) + LOOP_DURATION_MS) % LOOP_DURATION_MS
 
@@ -654,8 +773,6 @@ export function createLoopTimeline(
     )
 
     const coins: StillStandingCoinState[] = [...outerEval.coins]
-    let primaryRowProgress = outerEval.rowProgress
-    let primaryFallen = outerEval.fallenSpent
 
     if (innerRing && innerTiming && innerLayout) {
       const innerEval = evaluateCascadeRing(
@@ -666,10 +783,6 @@ export function createLoopTimeline(
         innerLayout.rows.length
       )
       coins.push(...innerEval.coins)
-      if (primary.lead === 'month') {
-        primaryRowProgress = innerEval.rowProgress
-        primaryFallen = innerEval.fallenSpent
-      }
     }
 
     // Overflow cuprite arc drops in as the last spent coins settle (5600..6150) and retracts on rise
@@ -717,8 +830,8 @@ export function createLoopTimeline(
     }
 
     // Copper satellite ball motion:
-    // 2500..3000: winds back slightly to -5 deg then rolls clockwise into coin 0 (+4.5 deg) at t=3000
-    // 3000..3350: gentle recoil back to center gap 0 deg
+    // 2500..3000: winds back slightly to -3.8 deg then rolls clockwise into coin 0 (+4.5 deg) at t=3000
+    // 3000..3420: gentle recoil back to center gap 0 deg
     let ballPhiDeg = 0
     if (t >= 2500 && t < 3000) {
       const u = (t - 2500) / 500
@@ -733,41 +846,62 @@ export function createLoopTimeline(
       ballPhiDeg = 4.5 * (1 - u)
     }
 
-    const standingCount = primary.isEmpty
-      ? 100
-      : Math.max(0, Math.min(100, Math.round(100 - primaryFallen)))
+    // Stepped headline, numeral, and money line: 50 ms fade-out of previous, 70 ms fade-in of next
+    let mIdx = 0
+    for (let m = 0; m < milestones.length; m++) {
+      if (milestones[m]!.atMs <= t) mIdx = m
+    }
+    const curM = milestones[mIdx]!
+    const prevM = mIdx === 0 ? restStep : milestones[mIdx - 1]!
+    const dtStep = t - curM.atMs
+    let shownM: StepMilestone = curM
+    let stepAlpha = 1
+    if (!sameMilestone(prevM, curM)) {
+      if (dtStep < 50) {
+        shownM = prevM
+        stepAlpha = 1 - dtStep / 50
+      } else if (dtStep < 120) {
+        shownM = curM
+        stepAlpha = (dtStep - 50) / 70
+      }
+    }
 
+    const standingCount = primary.isEmpty ? 100 : shownM.standingCount
+    const firstRowDone = groupDoneMs[0] ?? 3000
     const floorFigure = primary.isEmpty
       ? null
       : primary.scale === 'income'
-        ? primary.kept[primary.lead] < 0 && t >= 5800
-          ? Math.round(100 + (primary.spentTokens - 100) * overPop)
+        ? shownM.isShort
+          ? primary.spentTokens
           : standingCount
-        : Math.round((primary.rows[0]?.tokens ?? 0) * (primaryRowProgress[0] ?? 0))
+        : t >= firstRowDone
+          ? (primary.rows[0]?.tokens ?? null)
+          : null
 
     const floorTone: 'kept' | 'short' | 'neutral' = primary.isEmpty
       ? 'neutral'
       : primary.scale === 'income'
-        ? primary.kept[primary.lead] < 0 && t >= 5800
+        ? shownM.isShort
           ? 'short'
           : 'kept'
         : 'neutral'
 
-    const rowAlpha = primary.rows.map((_, idx) => {
-      if (t >= 1400 && t < 2300) return Math.max(0.28, primaryRowProgress[idx] ?? 0)
-      if (t >= 2300 && t < 3000) return 0.28
-      return 0.28 + 0.72 * clamp01((primaryRowProgress[idx] ?? 0) * 2.5)
+    // Rows fade out cleanly at rewind start (120 ms), stay hidden, then fade in at their true amount
+    // over 120 ms once their group has finished falling.
+    const rowAlpha = groupDoneMs.map((doneMs) => {
+      if (t < 1520) return clamp01(1 - (t - 1400) / 120)
+      if (t < doneMs) return 0
+      return clamp01((t - doneMs) / 120)
     })
 
-    // Smooth headline opacity ease at 1400ms (no 1-frame drop) and rise across cascade 3000..5900ms
-    let claimAlpha = 1
-    if (t >= 1400 && t < 1720) {
-      claimAlpha = 1 - 0.55 * easeStandard((t - 1400) / 320)
-    } else if (t >= 1720 && t < 3000) {
-      claimAlpha = 0.45
-    } else if (t >= 3000 && t < 5900) {
-      claimAlpha = 0.45 + 0.55 * easeStandard((t - 3000) / 2900)
-    }
+    const claimAlpha =
+      primary.scale === 'spending'
+        ? t < 1520
+          ? clamp01(1 - (t - 1400) / 120)
+          : t < firstRowDone
+            ? 0
+            : clamp01((t - firstRowDone) / 120)
+        : stepAlpha
 
     return {
       tokens: [],
@@ -789,8 +923,14 @@ export function createLoopTimeline(
         dualOrbit,
         hasOverflowArc: overflowArc.slots.length > 0 || primary.overflowMore > 0,
         moreAnchor: overPop > 0.5 ? overflowArc.moreAnchor : null,
-        rowProgress: primaryRowProgress,
+        rowProgress: primary.rows.map(() => 1),
         standingCount,
+        stepped: {
+          standingCount,
+          remainingMoney: shownM.remainingMoney,
+          isShort: shownM.isShort,
+          alpha: claimAlpha,
+        },
       },
     }
   }
@@ -893,7 +1033,6 @@ export function createLiveRunTransition(
     }
 
     const coins: StillStandingCoinState[] = []
-    let standing = 0
     const rawTilts = new Array<number>(100)
     const rawPhis = new Array<number>(100)
     const patinas = new Array<number>(100)
@@ -954,7 +1093,6 @@ export function createLiveRunTransition(
     for (let i = 0; i < 100; i++) {
       const b = nextRing.slots[i]!
       const tilt = rawTilts[i]!
-      if (tilt > 60) standing += 1
       coins.push({
         slotIndex: i,
         ringId: primaryRingId,
@@ -1033,6 +1171,8 @@ export function createLiveRunTransition(
       })
     }
 
+    const finalStanding = nextLayout.isEmpty ? 100 : nextLayout.keptTokens
+
     return {
       tokens: [],
       rowAlpha: nextLayout.rows.map(() => 1),
@@ -1053,7 +1193,7 @@ export function createLiveRunTransition(
           : nextLayout.scale === 'income'
             ? nextLayout.kept[nextLayout.lead] < 0
               ? nextLayout.spentTokens
-              : standing
+              : finalStanding
             : (nextLayout.rows[0]?.tokens ?? null),
         floorTone: nextLayout.isEmpty
           ? 'neutral'
@@ -1068,7 +1208,13 @@ export function createLiveRunTransition(
         overflowCameraBlend,
         moreAnchor: nextOver.moreAnchor,
         rowProgress: nextLayout.rows.map(() => 1),
-        standingCount: standing,
+        standingCount: finalStanding,
+        stepped: {
+          standingCount: finalStanding,
+          remainingMoney: nextLayout.kept,
+          isShort: nextLayout.scale === 'income' && nextLayout.kept[nextLayout.lead] < 0,
+          alpha: 1,
+        },
       },
     }
   }

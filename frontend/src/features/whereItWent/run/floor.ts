@@ -1,26 +1,33 @@
 import {
+  AddEquation,
   CanvasTexture,
   Color,
+  CustomBlending,
   LinearFilter,
   Mesh,
   MeshStandardMaterial,
   NoColorSpace,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   PlaneGeometry,
   ShaderMaterial,
+  ShadowMaterial,
   SphereGeometry,
   Vector3,
 } from 'three'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
 import { COPPER_F0 } from '../../publicCards/mint/alloys'
+import { RUN_LOOKS } from './looks'
 import { BALL_R, INNER_RING_SCALE, RING_R } from './ringLayout'
 import type { Group, WebGLRenderer } from 'three'
-import type { ThemePolarity } from '../model'
+import type { ThemeId } from '../../../core/themes'
 import type { Vec3Tuple } from './ringLayout'
 
 export interface StillStandingFloor {
   readonly floorMesh: Mesh
   readonly inlayMesh: Mesh
   readonly ballMesh: Mesh
-  setTheme(theme: ThemePolarity): void
+  setTheme(theme: ThemeId): void
   update(opts: {
     figure: number | null
     tone: 'kept' | 'short' | 'neutral'
@@ -42,6 +49,16 @@ interface DigitAtlasBundle {
   texture: CanvasTexture
   /** Optical advance widths (in atlas cell pixels) measured from the active font for digits 0..9. */
   advances: number[]
+}
+
+function srgbVec(hex: string): Vector3 {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return new Vector3((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
+}
+
+function setSrgbVec(target: Vector3, hex: string): void {
+  const n = Number.parseInt(hex.slice(1), 16)
+  target.set((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
 }
 
 /**
@@ -93,7 +110,6 @@ function buildDigitAtlas(maxAnisotropy: number): DigitAtlasBundle {
           m.actualBoundingBoxLeft !== undefined && m.actualBoundingBoxRight !== undefined
             ? m.actualBoundingBoxLeft + m.actualBoundingBoxRight
             : m.width
-        // Tight optical kerning: ink width + 14px breathing room inside 256px cell
         advances[d] = Math.max(70, Math.min(136, (tightW || m.width || 108) + 14))
         const cx = d * cell + cell * 0.5
         const cy = cell * 0.52
@@ -145,7 +161,11 @@ uniform vec3 uCenters;   // per-digit horizontal center in plane UV [0..1]
 uniform float uCellUvW;  // single 256px atlas cell width in plane UV (yields exact 1.20x Z/X aspect)
 uniform float uDigitCount;
 uniform float uIsLight;
-uniform float uTone; // 0 = kept verdigris, 1 = short cuprite, 2 = neutral
+uniform float uTone; // 0 = kept, 1 = short, 2 = neutral
+uniform vec3 uInkA;
+uniform vec3 uInkB;
+uniform vec3 uShortInkA;
+uniform vec3 uShortInkB;
 
 varying vec2 vUv;
 varying vec3 vWorldPos;
@@ -169,7 +189,6 @@ float noise2d(vec2 p) {
 
 vec2 sampleDigitSlot(float digit, float centerU) {
   float localU = 0.5 + (vUv.x - centerU) / uCellUvW;
-  // Strictly clamp inside generous blank cell margin so adjacent digits can never bleed ticks
   if (localU < 0.06 || localU > 0.94) return vec2(0.0);
   vec2 atlasUv = vec2((digit + localU) / 10.0, 1.0 - vUv.y);
   return texture2D(uDigitAtlas, atlasUv).rg;
@@ -190,11 +209,10 @@ void main() {
   float seamMask = smoothstep(0.32, 0.62, sampleRG.g);
   if (seamMask < 0.01) discard;
 
-  // Mottled patinated verdigris metal inlay in sRGB space (ShaderMaterial writes directly to output)
   vec2 p = vWorldPos.xz * 0.020;
   float n = noise2d(p) * 0.58 + noise2d(p * 2.5 + 4.3) * 0.42;
-  // Directional studio light falloff across the flat stone plane (brighter front-left)
-  float lightGrad = clamp(0.88 - vWorldPos.x * 0.0008 - vWorldPos.z * 0.0007, 0.64, 1.12);
+  // Brighter toward the lamp's side (+X, -Z)
+  float lightGrad = clamp(0.88 + vWorldPos.x * 0.0008 - vWorldPos.z * 0.0007, 0.64, 1.12);
 
   vec3 metalA;
   vec3 metalB;
@@ -202,67 +220,53 @@ void main() {
     metalA = uIsLight > 0.5 ? vec3(0.38, 0.36, 0.33) : vec3(0.46, 0.44, 0.40);
     metalB = uIsLight > 0.5 ? vec3(0.52, 0.50, 0.46) : vec3(0.64, 0.62, 0.57);
   } else if (uTone > 0.5) {
-    metalA = uIsLight > 0.5 ? vec3(0.58, 0.20, 0.14) : vec3(0.70, 0.30, 0.22);
-    metalB = uIsLight > 0.5 ? vec3(0.74, 0.30, 0.22) : vec3(0.88, 0.48, 0.38);
+    metalA = uShortInkA;
+    metalB = uShortInkB;
   } else {
-    // Rich mottled verdigris metal matching #6FB39A / #86C2AB on dark and #2F8068 on light
-    metalA = uIsLight > 0.5 ? vec3(0.16, 0.44, 0.36) : vec3(0.32, 0.58, 0.50);
-    metalB = uIsLight > 0.5 ? vec3(0.28, 0.58, 0.48) : vec3(0.56, 0.78, 0.70);
+    metalA = uInkA;
+    metalB = uInkB;
   }
 
   vec3 inlayCol = mix(metalA, metalB, n) * lightGrad;
-  // Delicate warm bare-copper glint along the inlaid perimeter bevel
-  float edgeRim = seamMask * (1.0 - fillMask);
-  vec3 seamCol = uIsLight > 0.5 ? vec3(0.56, 0.53, 0.48) : vec3(0.11, 0.09, 0.07);
+  vec3 seamCol = inlayCol * 0.45;
   vec3 outCol = mix(seamCol, inlayCol, fillMask);
-  outCol += vec3(0.10, 0.06, 0.03) * edgeRim * (uIsLight > 0.5 ? 0.35 : 0.65);
 
   gl_FragColor = vec4(outCol, seamMask);
 }
 `
 
 /**
- * Create the honed basalt / limestone floor (receiving real PCFSoft shadows, melting seamlessly
- * in BOTH radial world space and screen-space NDC into exact `#100F0D` / `#F0EFEB` well inside
- * the canvas boundary so zero rectangle seam can ever appear), the turned circular coin groove,
- * the flat inlaid center figure driven by 3 uniforms, and the polished copper satellite ball.
+ * Create the transparent shadow/groove/light-pool floor that rests directly over the card's
+ * ground (no stone slab), the inlaid center figure tinted per look, and the polished copper ball.
  */
 export function createStillStandingFloor(
   renderer: WebGLRenderer,
   parent: Group,
-  initialTheme: ThemePolarity,
+  initialTheme: ThemeId,
   onAssetsReady?: () => void
 ): StillStandingFloor {
-  const groundDark = new Color('#100F0D')
-  const groundLight = new Color('#F0EFEB')
+  const initLook = RUN_LOOKS[initialTheme]
   let disposed = false
 
   const floorUniforms = {
-    uGroundLin: { value: (initialTheme === 'dark' ? groundDark : groundLight).clone() },
-    uIsLight: { value: initialTheme === 'light' ? 1.0 : 0.0 },
     uDualOrbit: { value: 0.0 },
     uHasOverflow: { value: 0.0 },
     uRingR: { value: RING_R },
     uInnerR: { value: RING_R * INNER_RING_SCALE },
+    uShade: { value: srgbVec(initLook.shade) },
+    uLamp: { value: srgbVec(CARD_LOOKS[initialTheme].lamp) },
+    uAmount: { value: new Vector3(initLook.shadeA, initLook.groove, initLook.lip) },
+    uPool: { value: initLook.pool },
   }
 
-  const floorMat = new MeshStandardMaterial({
-    color: '#FFFFFF',
-    roughness: initialTheme === 'dark' ? 0.84 : 0.92,
-    metalness: 0.02,
-    envMapIntensity: initialTheme === 'dark' ? 0.22 : 0.08,
-    transparent: true,
-    depthWrite: true,
-  })
-  floorMat.customProgramCacheKey = () => 'tc-still-standing-floor-v4'
+  const floorMat = new ShadowMaterial({ transparent: true, depthWrite: false })
+  floorMat.blending = CustomBlending
+  floorMat.blendEquation = AddEquation
+  floorMat.blendSrc = OneFactor
+  floorMat.blendDst = OneMinusSrcAlphaFactor
+  floorMat.customProgramCacheKey = () => 'tc-still-standing-card-floor-v1'
   floorMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uGroundLin = floorUniforms.uGroundLin
-    shader.uniforms.uIsLight = floorUniforms.uIsLight
-    shader.uniforms.uDualOrbit = floorUniforms.uDualOrbit
-    shader.uniforms.uHasOverflow = floorUniforms.uHasOverflow
-    shader.uniforms.uRingR = floorUniforms.uRingR
-    shader.uniforms.uInnerR = floorUniforms.uInnerR
-
+    Object.assign(shader.uniforms, floorUniforms)
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -273,149 +277,61 @@ export function createStillStandingFloor(
         `
       )
       .replace(
-        '#include <worldpos_vertex>',
+        '#include <fog_vertex>',
         /* glsl */ `
-        #include <worldpos_vertex>
-        vFloorWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        `
-      )
-      .replace(
-        '#include <project_vertex>',
-        /* glsl */ `
-        #include <project_vertex>
+        #include <fog_vertex>
+        vFloorWorld = (modelMatrix * vec4(position, 1.0)).xyz;
         vFloorClip = gl_Position;
         `
       )
-
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         /* glsl */ `
         #include <common>
-        uniform vec3 uGroundLin;
-        uniform float uIsLight;
+        uniform vec3 uShade;
+        uniform vec3 uLamp;
+        uniform vec3 uAmount;
+        uniform float uPool;
         uniform float uDualOrbit;
         uniform float uHasOverflow;
         uniform float uRingR;
         uniform float uInnerR;
         varying vec3 vFloorWorld;
         varying vec4 vFloorClip;
-        float vFloorGrain = 0.5;
-        float vFloorGroove = 0.0;
-        float vFloorGrooveLip = 0.0;
-        float vFloorShadowVis = 1.0;
-
-        float floorHash(vec2 p) {
-          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-          p3 += dot(p3, p3.yzx + 33.33);
-          return fract((p3.x + p3.y) * p3.z);
-        }
-
-        float floorNoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(floorHash(i), floorHash(i + vec2(1.0, 0.0)), f.x),
-            mix(floorHash(i + vec2(0.0, 1.0)), floorHash(i + vec2(1.0, 1.0)), f.x),
-            f.y
-          );
+        float grain(vec2 p) {
+          vec3 q = fract(vec3(p.xyx) * 0.1031);
+          q += dot(q, q.yzx + 33.33);
+          return fract((q.x + q.y) * q.z);
         }
         `
       )
       .replace(
-        '#include <map_fragment>',
+        /gl_FragColor = vec4\( color[^;]*;/,
         /* glsl */ `
-        #include <map_fragment>
         float dist = length(vFloorWorld.xz);
-        // Honed basalt / limestone mineral grain with multi-octave fine speckle
-        float grain =
-          floorNoise(vFloorWorld.xz * 0.085) * 0.45 +
-          floorNoise(vFloorWorld.xz * 0.34) * 0.35 +
-          floorNoise(vFloorWorld.xz * 1.45) * 0.20;
-        float stoneMod = mix(0.78, 1.22, grain);
-        vFloorGrain = grain;
-
-        // Precision circular lathe groove turned into the stone floor at R = 288 (and optional inner orbit)
-        float gDist = abs(dist - uRingR);
-        float groove = 1.0 - smoothstep(2.8, 7.2, gDist);
-        float grooveLip = smoothstep(5.5, 8.2, gDist) * (1.0 - smoothstep(8.2, 12.2, gDist));
-
+        float g = abs(dist - uRingR);
+        float groove = 1.0 - smoothstep(2.8, 7.2, g);
+        float lip = smoothstep(5.5, 8.2, g) * (1.0 - smoothstep(8.2, 12.2, g));
         if (uDualOrbit > 0.5) {
-          float gIn = abs(dist - uInnerR);
-          groove = max(groove, 1.0 - smoothstep(2.2, 5.2, gIn));
-          grooveLip = max(grooveLip, smoothstep(4.2, 6.2, gIn) * (1.0 - smoothstep(6.2, 9.2, gIn)));
+          float gi = abs(dist - uInnerR);
+          groove = max(groove, 1.0 - smoothstep(2.2, 5.2, gi));
+          lip = max(lip, smoothstep(4.2, 6.2, gi) * (1.0 - smoothstep(6.2, 9.2, gi)));
         }
-        vFloorGroove = groove;
-        vFloorGrooveLip = grooveLip;
-
-        // Warm studio light pool centered on the ring, tapering softly before the outer shadow fade
-        float poolDist = length(vFloorWorld.xz - vec2(-28.0, -14.0));
-        float poolOuter = mix(355.0, 420.0, uHasOverflow);
-        float pool = 1.0 - smoothstep(85.0, poolOuter, poolDist);
-
-        if (uIsLight > 0.5) {
-          vec3 limestone = uGroundLin * mix(0.985, 1.012, grain);
-          limestone *= (1.0 - groove * 0.16);
-          limestone += vec3(0.015) * grooveLip;
-          diffuseColor.rgb = limestone;
-        } else {
-          // Honed matte dark basalt table with visible warm studio pool (sRGB luma ~52-72 inside ring)
-          vec3 basaltBase = vec3(0.118, 0.113, 0.106);
-          vec3 basalt = mix(uGroundLin, basaltBase, 0.16 + 0.84 * pool) * stoneMod;
-          basalt *= (1.0 - groove * 0.58);
-          basalt += vec3(0.014, 0.013, 0.011) * grooveLip * (0.35 + 0.65 * pool);
-          diffuseColor.rgb = basalt;
-        }
+        float pool = 1.0 - smoothstep(0.0, mix(380.0, 440.0, uHasOverflow), length(vFloorWorld.xz - vec2(28.0, -14.0)));
+        pool *= pool;
+        vec2 ndc = abs(vFloorClip.xy / max(vFloorClip.w, 1e-4));
+        float keep =
+          (1.0 - smoothstep(mix(336.0, 392.0, uHasOverflow), mix(398.0, 456.0, uHasOverflow), dist)) *
+          (1.0 - smoothstep(0.84, 0.96, max(ndc.x, ndc.y)));
+        float dark = 1.0 - (1.0 - uAmount.x * (1.0 - getShadowMask())) * (1.0 - uAmount.y * groove);
+        float lit = (uPool * pool + uAmount.z * lip * (0.35 + 0.65 * pool)) * (1.0 - dark);
+        float n = (grain(gl_FragCoord.xy + 17.1) - grain(gl_FragCoord.xy + 59.3)) / 255.0;
+        gl_FragColor = vec4((uShade * dark + uLamp * lit + n * lit * 8.0) * keep, dark * keep);
         `
       )
-      .replace(
-        '#include <lights_fragment_end>',
-        /* glsl */ `
-        #include <lights_fragment_end>
-        if (uIsLight > 0.5) {
-          // Exact PCF shadow visibility on horizontal plane (calibrated to unshadowed directDiffuse.g = 0.252)
-          vFloorShadowVis = clamp(reflectedLight.directDiffuse.g / max(1e-4, diffuseColor.g * 0.252), 0.0, 1.0);
-        }
-        `
-      )
-      .replace(
-        '#include <dithering_fragment>',
-        /* glsl */ `
-        // Smooth radial + screen-space NDC dissolve outside ALL ring & overspent shadows so no coin
-        // floats and the floor melts invisibly into #100F0D / #F0EFEB with zero visible rectangle!
-        float edgeR = length(vFloorWorld.xz);
-        float fadeStart = mix(336.0, 392.0, uHasOverflow);
-        float fadeEnd = mix(398.0, 456.0, uHasOverflow);
-        float radialFade = smoothstep(fadeStart, fadeEnd, edgeR);
-        vec2 floorNdc = vFloorClip.xy / max(vFloorClip.w, 1e-4);
-        float ndcMax = max(abs(floorNdc.x), abs(floorNdc.y));
-        float screenFade = smoothstep(0.84, 0.96, ndcMax);
-        float fadeOut = clamp(max(radialFade, screenFade), 0.0, 1.0);
-
-        vec3 exactGroundSrgb = uIsLight > 0.5
-          ? vec3(240.0 / 255.0, 239.0 / 255.0, 235.0 / 255.0)
-          : vec3(16.0 / 255.0, 15.0 / 255.0, 13.0 / 255.0);
-
-        if (uIsLight > 0.5) {
-          // Unshadowed limestone matches exact #F0EFEB (zero grey disc) while real PCF shadows ground every coin!
-          vec3 limestoneSrgb =
-            exactGroundSrgb * mix(0.988, 1.008, vFloorGrain) * (1.0 - vFloorGroove * 0.14) +
-            vec3(0.012) * vFloorGrooveLip;
-          limestoneSrgb *= mix(0.64, 1.0, vFloorShadowVis);
-          gl_FragColor.rgb = mix(limestoneSrgb, exactGroundSrgb, fadeOut);
-        } else {
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, exactGroundSrgb, fadeOut);
-        }
-
-        // Static triangular-PDF blue-noise dither eliminates 8-bit dark gradient banding
-        float d1 = floorHash(gl_FragCoord.xy + vec2(17.1, 31.7));
-        float d2 = floorHash(gl_FragCoord.xy + vec2(59.3, 11.9));
-        gl_FragColor.rgb += (d1 - d2) * (1.0 / 255.0) * (1.0 - fadeOut);
-        gl_FragColor.a = 1.0 - fadeOut;
-        #include <dithering_fragment>
-        `
-      )
+      .replace('#include <tonemapping_fragment>', '')
+      .replace('#include <colorspace_fragment>', '')
   }
 
   const floorGeo = new PlaneGeometry(1600, 1600, 1, 1)
@@ -428,7 +344,6 @@ export function createStillStandingFloor(
   // Center inlaid figure ("35"): exact 1.20x Z/X aspect ratio on 360x220 plane with measured Jost kerning
   const maxAniso = renderer.capabilities.getMaxAnisotropy()
   let digitBundle = buildDigitAtlas(maxAniso)
-  // Exact 1.20x Z-stretch: u/px in Z = 220/256; u/px in X = (220/256)/1.20; cell world width = 220/1.20 = 183.33u
   const cellWorldW = INLAY_PLANE_H / 1.2
   const cellUvW = cellWorldW / INLAY_PLANE_W
 
@@ -450,6 +365,10 @@ export function createStillStandingFloor(
       uDigitCount: { value: 2 },
       uIsLight: { value: initialTheme === 'light' ? 1.0 : 0.0 },
       uTone: { value: 0 },
+      uInkA: { value: srgbVec(initLook.inkA) },
+      uInkB: { value: srgbVec(initLook.inkB) },
+      uShortInkA: { value: srgbVec(initLook.shortInkA) },
+      uShortInkB: { value: srgbVec(initLook.shortInkB) },
     },
   })
   const inlayMesh = new Mesh(inlayGeo, inlayMat)
@@ -470,7 +389,6 @@ export function createStillStandingFloor(
     const digits = [Number(str[0] ?? 0), Number(str[1] ?? 0), Number(str[2] ?? 0)]
     const count = str.length
 
-    // Place each digit center using its real measured optical width (in plane UV units)
     const uvPerPx = cellUvW / ATLAS_CELL
     const advU = [
       (digitBundle.advances[digits[0]!] ?? 108) * uvPerPx,
@@ -492,7 +410,6 @@ export function createStillStandingFloor(
     inlayMat.uniforms.uDigitCount!.value = count
   }
 
-  // Rebuild digit atlas cleanly once Jost 600 finishes loading so center numeral never sticks in fallback font
   if (typeof document !== 'undefined' && document.fonts) {
     const jostReady = document.fonts.check('600 16px Jost')
     if (!jostReady) {
@@ -520,7 +437,7 @@ export function createStillStandingFloor(
     color: new Color().setRGB(COPPER_F0[0], COPPER_F0[1], COPPER_F0[2]),
     metalness: 1.0,
     roughness: 0.14,
-    envMapIntensity: initialTheme === 'dark' ? 1.1 : 0.96,
+    envMapIntensity: initialTheme === 'light' ? 0.96 : 1.1,
   })
   const ballMesh = new Mesh(ballGeo, ballMat)
   ballMesh.position.set(0, BALL_R, RING_R)
@@ -532,14 +449,18 @@ export function createStillStandingFloor(
     floorMesh,
     inlayMesh,
     ballMesh,
-    setTheme(theme: ThemePolarity) {
+    setTheme(theme: ThemeId) {
+      const look = RUN_LOOKS[theme]
       const isLight = theme === 'light'
-      floorUniforms.uGroundLin.value.copy(isLight ? groundLight : groundDark)
-      floorUniforms.uIsLight.value = isLight ? 1.0 : 0.0
-      floorMat.color.set('#FFFFFF')
-      floorMat.roughness = isLight ? 0.92 : 0.84
-      floorMat.envMapIntensity = isLight ? 0.08 : 0.22
+      setSrgbVec(floorUniforms.uShade.value, look.shade)
+      setSrgbVec(floorUniforms.uLamp.value, CARD_LOOKS[theme].lamp)
+      floorUniforms.uAmount.value.set(look.shadeA, look.groove, look.lip)
+      floorUniforms.uPool.value = look.pool
       inlayMat.uniforms.uIsLight!.value = isLight ? 1.0 : 0.0
+      setSrgbVec(inlayMat.uniforms.uInkA!.value as Vector3, look.inkA)
+      setSrgbVec(inlayMat.uniforms.uInkB!.value as Vector3, look.inkB)
+      setSrgbVec(inlayMat.uniforms.uShortInkA!.value as Vector3, look.shortInkA)
+      setSrgbVec(inlayMat.uniforms.uShortInkB!.value as Vector3, look.shortInkB)
       ballMat.envMapIntensity = isLight ? 0.96 : 1.1
     },
     update({ figure, tone, figureScale, dualOrbit, hasOverflow, ballPos, ballVisible }) {
@@ -550,7 +471,6 @@ export function createStillStandingFloor(
 
       syncDigitLayout(figure)
       if (figure === null || !Number.isFinite(figure)) return
-      // Slightly scale 3-digit numbers (e.g. "100") so they fit comfortably inside the ring
       const digitsScale = Math.round(figure) >= 100 ? 0.88 : 1.0
       const sc = figureScale * digitsScale
       inlayMesh.scale.set(sc, 1, sc)

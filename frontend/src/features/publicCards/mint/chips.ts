@@ -1,8 +1,10 @@
 import { drawTokenFace } from '../../whereItWent/faces'
+import { RUN_LOOKS } from '../../whereItWent/run/looks'
 import { CARD_PALETTES, METAL_KEPT, mixHex, rgbTupleToHex, scaleHex } from '../../whereItWent/tones'
+import { rgba } from '../paintSurface'
 import { ALLOY_F0, COPPER_F0 } from './alloys'
+import type { ThemeId } from '../../../core/themes'
 import type { TokenFaceSpec } from '../../whereItWent/faces'
-import type { ThemePolarity } from '../../whereItWent/model'
 import type { Metal } from '../../whereItWent/tones'
 
 function linearToSrgbByte(c: number): number {
@@ -42,23 +44,27 @@ export interface MintChipStops {
  * Derive realistic metallic gradient stops directly from the shared linear F0 alloys in `alloys.ts`
  * so list chips, phone key coins, builder tiles, and 3D coins share one unmistakable metal palette.
  */
-export function mintChipStops(metal: Metal, theme: ThemePolarity): MintChipStops {
+export function mintChipStops(metal: Metal, theme: ThemeId): MintChipStops {
   const isLight = theme === 'light'
   const pal = CARD_PALETTES[theme]
 
   if (metal === METAL_KEPT) {
-    // Verdigris crust across the recessed field with bare copper rubbing back on the outer rim
-    const copperLit = f0ToHex(COPPER_F0, isLight ? 1.02 : 1.12)
-    const copperShade = f0ToHex(COPPER_F0, isLight ? 0.36 : 0.28)
+    // Per-look oxide crust across the recessed field with matching bare rim alloy
+    const look = RUN_LOOKS[theme]
+    const rimLit = f0ToHex(look.keptF0, isLight ? 1.02 : 1.12)
+    const rimShade = f0ToHex(look.keptF0, isLight ? 0.36 : 0.28)
+    const crustHi = f0ToHex(look.crustB, isLight ? 1.12 : 1.04)
+    const crustMid = f0ToHex(look.crustB, isLight ? 0.72 : 0.76)
+    const crustLo = f0ToHex(look.crustA, isLight ? 0.58 : 0.54)
     return {
-      spec: isLight ? '#7FC2AA' : '#8AD0B8',
-      mid: isLight ? '#48967E' : '#58A38B',
-      deep: isLight ? '#235A4A' : '#265949',
-      rimLit: copperLit,
-      rimShade: copperShade,
-      cavity: isLight ? '#183C31' : '#152E26',
-      iconDark: '#122921',
-      iconLit: '#A5E0CB',
+      spec: mixHex(crustHi, '#FFFFFF', isLight ? 0.22 : 0.14),
+      mid: crustMid,
+      deep: crustLo,
+      rimLit,
+      rimShade,
+      cavity: f0ToHex(look.crustA, 0.32),
+      iconDark: f0ToHex(look.crustA, 0.22),
+      iconLit: mixHex(crustHi, '#FFFFFF', 0.3),
     }
   }
 
@@ -109,7 +115,7 @@ export function paintMintChip(
   cy: number,
   r: number,
   metal: Metal,
-  theme: ThemePolarity,
+  theme: ThemeId,
   face?: TokenFaceSpec,
   dim = 0
 ): void {
@@ -133,7 +139,7 @@ export function paintMintChip(
   ctx.save()
   ctx.beginPath()
   ctx.arc(cx + r * 0.06, cy + r * 0.09, r * 1.01, 0, Math.PI * 2)
-  ctx.fillStyle = theme === 'dark' ? 'rgba(0, 0, 0, 0.52)' : 'rgba(27, 26, 23, 0.18)'
+  ctx.fillStyle = rgba(RUN_LOOKS[theme].shade, theme === 'light' ? 0.18 : 0.52)
   ctx.fill()
   ctx.restore()
 

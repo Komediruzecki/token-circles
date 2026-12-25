@@ -11,6 +11,7 @@ import type { TrayRenderer } from '../tray/types'
 export function ExportBar(props: {
   store: CardStore
   look?: Accessor<ThemeId>
+  onBeforeLookReveal?: (next: ThemeId) => void
   getRenderer: () => TrayRenderer
   ensureReady?: () => Promise<TrayRenderer>
   playing: boolean
@@ -27,7 +28,7 @@ export function ExportBar(props: {
   return (
     <div class={styles.exportBar}>
       <div class={styles.styleControls}>
-        <LookSwitch look={props.look} />
+        <LookSwitch look={props.look} onBeforeReveal={props.onBeforeLookReveal} />
         <DisplaySwitch store={props.store} />
       </div>
 

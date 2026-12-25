@@ -1,17 +1,17 @@
 import { createUniqueId, For, Show } from 'solid-js'
 import { mintChipStops } from '../publicCards/mint/chips'
 import { METAL_KEPT } from './tones'
+import type { ThemeId } from '../../core/themes'
 import type { TokenFaceSpec } from './faces'
-import type { ThemePolarity } from './model'
 import type { Metal } from './tones'
 
 /**
  * Miniature struck PBR-styled metal coin for the phone key, Add sheet, and desktop builder tiles.
- * Shares metallic linear F0 gradient stops and bare-copper Verdigris rims with `publicCards/mint/chips.ts`.
+ * Shares metallic linear F0 gradient stops and per-look kept rims with `publicCards/mint/chips.ts`.
  */
 export function KeyCoin(props: {
   metal: Metal | 'empty'
-  theme: ThemePolarity
+  theme: ThemeId
   face?: TokenFaceSpec
   size?: number
   class?: string

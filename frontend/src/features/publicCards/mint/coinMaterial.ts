@@ -7,15 +7,18 @@ import {
   RepeatWrapping,
   TextureLoader,
   Vector2,
+  Vector3,
 } from 'three'
+import { RUN_LOOKS } from '../../whereItWent/run/looks'
+import { CARD_LOOKS } from '../cardLooks'
 import coinNormalUrl from './maps/coin-normal.webp'
 import coinOrmUrl from './maps/coin-orm-cavity.webp'
 import coinPatinaUrl from './maps/coin-patina.webp'
 import type { Texture, WebGLRenderer } from 'three'
-import type { ThemePolarity } from '../../whereItWent/model'
+import type { ThemeId } from '../../../core/themes'
 
 export interface MintCoinMaterialOptions {
-  theme: ThemePolarity
+  theme: ThemeId
   iconAtlas?: Texture | null
   /** Optional clip plane Y below which fragments discard (unused by default, -1e6). */
   envMapIntensity?: number
@@ -106,7 +109,7 @@ export function getSharedCoinMaps(renderer?: WebGLRenderer): SharedCoinMaps {
 
 export interface MintCoinMaterialHandle {
   material: MeshStandardMaterial
-  setTheme(theme: ThemePolarity): void
+  setTheme(theme: ThemeId): void
   setIconAtlas(atlas: Texture | null): void
   setClearY(y: number): void
   dispose(): void
@@ -126,17 +129,21 @@ export function createMintCoinMaterial(
   opts: MintCoinMaterialOptions
 ): MintCoinMaterialHandle {
   const maps = getSharedCoinMaps(renderer)
-
-  const groundDark = new Color('#100F0D')
-  const groundLight = new Color('#F0EFEB')
+  const initialLook = RUN_LOOKS[opts.theme]
 
   const uniforms = {
     uOrmMap: { value: maps.orm },
     uPatinaMap: { value: maps.patina },
     uIconAtlas: { value: opts.iconAtlas ?? maps.orm },
     uHasIconAtlas: { value: opts.iconAtlas ? 1.0 : 0.0 },
-    uGround: { value: (opts.theme === 'dark' ? groundDark : groundLight).clone() },
+    uGround: { value: new Color(CARD_LOOKS[opts.theme].card) },
     uClearY: { value: -1e6 },
+    uCrustA: {
+      value: new Vector3(initialLook.crustA[0], initialLook.crustA[1], initialLook.crustA[2]),
+    },
+    uCrustB: {
+      value: new Vector3(initialLook.crustB[0], initialLook.crustB[1], initialLook.crustB[2]),
+    },
   }
 
   const material = new MeshStandardMaterial({
@@ -145,10 +152,10 @@ export function createMintCoinMaterial(
     roughness: 0.24,
     normalMap: maps.normal,
     normalScale: new Vector2(0.75, 0.75),
-    envMapIntensity: opts.envMapIntensity ?? (opts.theme === 'dark' ? 1.02 : 0.92),
+    envMapIntensity: opts.envMapIntensity ?? (opts.theme === 'light' ? 0.92 : 1.02),
   })
 
-  material.customProgramCacheKey = () => `tc-mint-coin-v3-${opts.cacheKey ?? 'std'}`
+  material.customProgramCacheKey = () => `tc-mint-coin-v4-${opts.cacheKey ?? 'std'}`
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOrmMap = uniforms.uOrmMap
@@ -157,6 +164,8 @@ export function createMintCoinMaterial(
     shader.uniforms.uHasIconAtlas = uniforms.uHasIconAtlas
     shader.uniforms.uGround = uniforms.uGround
     shader.uniforms.uClearY = uniforms.uClearY
+    shader.uniforms.uCrustA = uniforms.uCrustA
+    shader.uniforms.uCrustB = uniforms.uCrustB
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -220,6 +229,8 @@ export function createMintCoinMaterial(
         uniform float uHasIconAtlas;
         uniform vec3 uGround;
         uniform float uClearY;
+        uniform vec3 uCrustA;
+        uniform vec3 uCrustB;
 
         varying vec2 vCoinUv;
         varying vec2 vCoinFace;
@@ -283,10 +294,10 @@ export function createMintCoinMaterial(
         float tarnish = smoothstep(0.0, 0.55, g) * (0.14 + 0.24 * (1.0 - n));
         vec3 baseMetal = mix(vAlloy, vAlloy * vec3(0.56, 0.44, 0.34), tarnish * (1.0 - cover));
 
-        // Authentic powdery malachite-verdigris linear diffuse reflectance (chalky turquoise-green)
+        // Per-look mineral oxide crust linear diffuse reflectance
         vec3 crust = mix(
-          vec3(0.052, 0.245, 0.192),
-          vec3(0.145, 0.440, 0.342),
+          uCrustA,
+          uCrustB,
           clamp(n * 1.15 - 0.06, 0.0, 1.0)
         );
 
@@ -402,9 +413,12 @@ export function createMintCoinMaterial(
 
   return {
     material,
-    setTheme(theme: ThemePolarity) {
-      uniforms.uGround.value.copy(theme === 'dark' ? groundDark : groundLight)
-      material.envMapIntensity = theme === 'dark' ? 1.02 : 0.92
+    setTheme(theme: ThemeId) {
+      const look = RUN_LOOKS[theme]
+      uniforms.uGround.value.set(CARD_LOOKS[theme].card)
+      uniforms.uCrustA.value.set(look.crustA[0], look.crustA[1], look.crustA[2])
+      uniforms.uCrustB.value.set(look.crustB[0], look.crustB[1], look.crustB[2])
+      material.envMapIntensity = theme === 'light' ? 0.92 : 1.02
     },
     setIconAtlas(atlas: Texture | null) {
       uniforms.uIconAtlas.value = atlas ?? maps.orm

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { THEMES } from '../../../core/themes'
 import { ALLOY_NAMES, CARD_PALETTES, hexToRgbTuple, scaleHex } from '../tones'
-import type { ThemePolarity } from '../model'
+import type { ThemeId } from '../../../core/themes'
 
 function linearChannel(c255: number): number {
   const s = c255 / 255
@@ -46,25 +47,21 @@ function oklabDist(a: string, b: string): number {
   return Math.hypot(l1 - l2, a1 - a2, b1 - b2)
 }
 
-function readPatinaCssTokens(polarity: ThemePolarity): ReadonlyMap<string, string> {
-  const cssPath = resolve(__dirname, '../WhereItWent.module.css')
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed sibling stylesheet
+function readThemeSheetTokens(theme: ThemeId): ReadonlyMap<string, string> {
+  const cssPath = resolve(__dirname, `../../../styles/themes/${theme}.css`)
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- theme id is from fixed THEMES tuple
   const css = readFileSync(cssPath, 'utf8')
-  const re =
-    polarity === 'dark'
-      ? /:global\(:root\[data-wiw-theme='dark'\]\)\s*\{([^}]*)\}/
-      : /:global\(:root\[data-wiw-theme='light'\]\)\s*\{([^}]*)\}/
-  const match = re.exec(css)
-  expect(match, `Missing Patina ${polarity} token block in WhereItWent.module.css`).toBeTruthy()
   const map = new Map<string, string>()
-  for (const [, name, value] of match![1]!.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
+  for (const [, name, value] of css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
     map.set(name.trim(), value.trim())
   }
   return map
 }
 
-describe('Patina metal palette separation and contrast', () => {
-  it.each(['dark', 'light'] as const)(
+const LOOK_IDS: readonly ThemeId[] = THEMES.map((t) => t.id)
+
+describe('Four-look metal palette separation and contrast', () => {
+  it.each(LOOK_IDS)(
     '%s: every pair of alloys (0..10) is separated by at least 0.07 in OKLab',
     (theme) => {
       const pal = CARD_PALETTES[theme]
@@ -81,7 +78,7 @@ describe('Patina metal palette separation and contrast', () => {
     }
   )
 
-  it.each(['dark', 'light'] as const)(
+  it.each(LOOK_IDS)(
     '%s: every metal face reaches 3:1 against ground (or shaded rim for light Electrum), and icon ink reaches 3:1',
     (theme) => {
       const pal = CARD_PALETTES[theme]
@@ -104,10 +101,10 @@ describe('Patina metal palette separation and contrast', () => {
     }
   )
 
-  it.each(['dark', 'light'] as const)(
-    '%s: Patina CSS text tokens meet 4.5:1 and floating edges meet UI-28 thresholds',
+  it.each(LOOK_IDS)(
+    '%s: theme sheet text tokens meet 4.5:1 and floating edges meet UI-28 thresholds',
     (theme) => {
-      const tokens = readPatinaCssTokens(theme)
+      const tokens = readThemeSheetTokens(theme)
       const grounds = ['--bg', '--bg-secondary', '--surface', '--surface-floating']
       const textTokens = [
         '--text',
@@ -127,9 +124,8 @@ describe('Patina metal palette separation and contrast', () => {
         }
       }
 
-      // Floating edge (--border-floating) vs page grounds
       const edge = tokens.get('--border-floating')!
-      const minEdge = theme === 'dark' ? 3.0 : 2.0
+      const minEdge = theme === 'light' ? 2.0 : 3.0
       for (const g of ['--bg', '--bg-secondary', '--surface']) {
         const gHex = tokens.get(g)!
         expect(
@@ -138,7 +134,6 @@ describe('Patina metal palette separation and contrast', () => {
         ).toBeGreaterThanOrEqual(minEdge)
       }
 
-      // Primary button contrast (--on-primary on --primary)
       expect(
         contrastRatio(tokens.get('--on-primary')!, tokens.get('--primary')!),
         `${theme} primary button contrast`

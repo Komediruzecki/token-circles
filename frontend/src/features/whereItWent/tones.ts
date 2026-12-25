@@ -1,4 +1,6 @@
-import type { GroupEntry, GroupKey, ThemePolarity, Tone } from './model'
+import { CARD_LOOKS } from '../publicCards/cardLooks'
+import type { ThemeId } from '../../core/themes'
+import type { GroupEntry, GroupKey, Tone } from './model'
 
 export const METAL_KEPT = 9 as const
 export const METAL_SHORT = 10 as const
@@ -29,7 +31,7 @@ export const ALLOY_NAMES: readonly string[] = [
   'Rose gold',
   'Electrum',
   'Iron',
-  'Verdigris',
+  'Kept',
   'Cuprite',
   'Unstruck',
 ]
@@ -68,26 +70,26 @@ export interface CardPalette {
   markAccent: string
 }
 
-export const CARD_PALETTES: Readonly<Record<ThemePolarity, CardPalette>> = {
+export const CARD_PALETTES: Readonly<Record<ThemeId, CardPalette>> = {
   dark: {
-    ground: '#100F0D',
-    ink: '#F2EFE8',
-    secondary: '#A8A399',
-    keptHeadline: '#86C2AB',
-    shortHeadline: '#E58F7B',
+    ground: CARD_LOOKS.dark.card,
+    ink: CARD_LOOKS.dark.text,
+    secondary: CARD_LOOKS.dark.secondary,
+    keptHeadline: CARD_LOOKS.dark.keptText,
+    shortHeadline: CARD_LOOKS.dark.short,
     metals: [
       '#C27C4E', // 0 Copper (Housing)
       '#CDA85F', // 1 Brass (Food)
       '#C9C9C3', // 2 Cupronickel (Lifestyle)
-      '#8F6238', // 3 Bronze (Transport)
+      '#9B6B3F', // 3 Bronze (Transport)
       '#87898A', // 4 Gunmetal (Bills & Subs)
       '#ABA393', // 5 Pewter (Loans & Taxes)
       '#DB9F8E', // 6 Rose gold (Health)
       '#E6D7A8', // 7 Electrum (Family & Giving)
-      '#665F58', // 8 Iron (Other)
-      '#6FB39A', // 9 Verdigris (Kept)
-      '#C4503C', // 10 Cuprite (Past 100)
-      '#24221E', // 11 Unstruck (Blank)
+      '#706962', // 8 Iron (Other)
+      '#68A4F5', // 9 Kept (luminous blue)
+      '#CC5844', // 10 Cuprite (Past 100)
+      '#243359', // 11 Unstruck (Blank)
     ],
     inks: [
       '#100F0D',
@@ -98,27 +100,115 @@ export const CARD_PALETTES: Readonly<Record<ThemePolarity, CardPalette>> = {
       '#100F0D',
       '#100F0D',
       '#100F0D',
-      '#F2EFE8', // Iron takes bone ink
+      '#050816',
       '#100F0D',
       '#100F0D',
       '#100F0D',
     ],
-    wellFloor: '#0B0A09',
-    wellShade: '#060505',
-    wellLit: '#3A362F',
-    shadow: '#050504',
+    wellFloor: '#0A132E',
+    wellShade: '#050816',
+    wellLit: '#263B6E',
+    shadow: '#01030b',
     shadowAlpha: 0.55,
     shadowOffset: [1.6, 2.4],
-    keyLight: [-0.55, 0.6, 0.58],
+    keyLight: [0.3, 0.62, 0.72],
     ambient: 0.45,
-    markAccent: '#C27C4E',
+    markAccent: CARD_LOOKS.dark.warm,
+  },
+  dusk: {
+    ground: CARD_LOOKS.dusk.card,
+    ink: CARD_LOOKS.dusk.text,
+    secondary: CARD_LOOKS.dusk.secondary,
+    keptHeadline: CARD_LOOKS.dusk.keptText,
+    shortHeadline: CARD_LOOKS.dusk.short,
+    metals: [
+      '#C98355', // 0 Copper (Housing)
+      '#D3AE65', // 1 Brass (Food)
+      '#CECEC8', // 2 Cupronickel (Lifestyle)
+      '#A67547', // 3 Bronze (Transport)
+      '#868A90', // 4 Gunmetal (Bills & Subs)
+      '#ABA393', // 5 Pewter (Loans & Taxes)
+      '#E29E8D', // 6 Rose gold (Health)
+      '#EBDCAE', // 7 Electrum (Family & Giving)
+      '#787169', // 8 Iron (Other)
+      '#BBA7F2', // 9 Kept (luminous lilac)
+      '#D4614E', // 10 Cuprite (Past 100)
+      '#343963', // 11 Unstruck (Blank)
+    ],
+    inks: [
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#0B0D2C', // Deep ink on brighter Dusk Iron
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+    ],
+    wellFloor: '#181B3A',
+    wellShade: '#0B0D2C',
+    wellLit: '#42426C',
+    shadow: '#05061a',
+    shadowAlpha: 0.52,
+    shadowOffset: [1.6, 2.4],
+    keyLight: [0.3, 0.62, 0.72],
+    ambient: 0.48,
+    markAccent: CARD_LOOKS.dusk.warm,
+  },
+  patina: {
+    ground: CARD_LOOKS.patina.card,
+    ink: CARD_LOOKS.patina.text,
+    secondary: CARD_LOOKS.patina.secondary,
+    keptHeadline: CARD_LOOKS.patina.keptText,
+    shortHeadline: CARD_LOOKS.patina.short,
+    metals: [
+      '#C27C4E', // 0 Copper (Housing)
+      '#CDA85F', // 1 Brass (Food)
+      '#C9C9C3', // 2 Cupronickel (Lifestyle)
+      '#9B6B3F', // 3 Bronze (Transport)
+      '#87898A', // 4 Gunmetal (Bills & Subs)
+      '#ABA393', // 5 Pewter (Loans & Taxes)
+      '#DB9F8E', // 6 Rose gold (Health)
+      '#E6D7A8', // 7 Electrum (Family & Giving)
+      '#706962', // 8 Iron (Other)
+      '#6FB39A', // 9 Verdigris (Kept)
+      '#CC5844', // 10 Cuprite (Past 100)
+      '#312A23', // 11 Unstruck (Blank)
+    ],
+    inks: [
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+      '#0E0B09',
+      '#100F0D',
+      '#100F0D',
+      '#100F0D',
+    ],
+    wellFloor: '#171310',
+    wellShade: '#0E0B09',
+    wellLit: '#41382E',
+    shadow: '#050403',
+    shadowAlpha: 0.55,
+    shadowOffset: [1.6, 2.4],
+    keyLight: [0.3, 0.62, 0.72],
+    ambient: 0.45,
+    markAccent: CARD_LOOKS.patina.warm,
   },
   light: {
-    ground: '#F0EFEB',
-    ink: '#1B1A17',
-    secondary: '#5F5B53',
-    keptHeadline: '#1F6A54',
-    shortHeadline: '#A23A28',
+    ground: CARD_LOOKS.light.card,
+    ink: CARD_LOOKS.light.text,
+    secondary: CARD_LOOKS.light.secondary,
+    keptHeadline: CARD_LOOKS.light.keptText,
+    shortHeadline: CARD_LOOKS.light.short,
     metals: [
       '#B0683A', // 0 Copper (Housing)
       '#B3801F', // 1 Brass (Food)
@@ -131,7 +221,7 @@ export const CARD_PALETTES: Readonly<Record<ThemePolarity, CardPalette>> = {
       '#2E2C29', // 8 Iron (Other)
       '#2F8068', // 9 Verdigris (Kept)
       '#A23A28', // 10 Cuprite (Past 100)
-      '#DEDBD3', // 11 Unstruck (Blank)
+      '#E5DDD0', // 11 Unstruck (Blank)
     ],
     inks: [
       '#FAF9F6',
@@ -147,15 +237,15 @@ export const CARD_PALETTES: Readonly<Record<ThemePolarity, CardPalette>> = {
       '#FAF9F6',
       '#1B1A17',
     ],
-    wellFloor: '#E4E1DA',
-    wellShade: '#BFBAAE',
+    wellFloor: '#EBE3D5',
+    wellShade: '#CFC3B0',
     wellLit: '#FFFFFF',
-    shadow: '#1B1A17',
+    shadow: '#5b4a35',
     shadowAlpha: 0.28,
     shadowOffset: [2.2, 3.0],
-    keyLight: [-0.48, 0.56, 0.68],
+    keyLight: [0.3, 0.62, 0.72],
     ambient: 0.62,
-    markAccent: '#B0683A',
+    markAccent: CARD_LOOKS.light.warm,
   },
 }
 

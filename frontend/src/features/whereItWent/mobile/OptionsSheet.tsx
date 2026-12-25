@@ -18,6 +18,7 @@ import type { CardStore } from '../createCard'
 export function OptionsSheet(props: {
   store: CardStore
   look?: Accessor<ThemeId>
+  onBeforeLookReveal?: (next: ThemeId) => void
   playing: boolean
   reducedMotion: boolean
   onTogglePlay: () => void
@@ -33,8 +34,8 @@ export function OptionsSheet(props: {
       </div>
 
       <div class={styles.optionGroup}>
-        <span class={styles.optionLabel}>Theme</span>
-        <LookSwitch look={props.look} />
+        <span class={styles.optionLabel}>Look</span>
+        <LookSwitch look={props.look} onBeforeReveal={props.onBeforeLookReveal} />
       </div>
 
       <div class={styles.optionGroup}>

@@ -14,10 +14,7 @@ import type { Accessor } from 'solid-js'
 import type { ThemeId } from '../../core/themes'
 import type { KeptHandoff, PublicCardShellContext } from '../publicCards/types'
 import type { CardStore } from './createCard'
-import type { ThemePolarity } from './model'
 import type { StageHandle } from './stage/Stage'
-
-const toPolarity = (id: ThemeId): ThemePolarity => (id === 'light' ? 'light' : 'dark')
 
 // Keep WIW's store across public-card view switches while unmounting WebGL when hidden
 const shellCardStores = new WeakMap<PublicCardShellContext, CardStore>()
@@ -138,6 +135,7 @@ function DesktopView(props: {
           <ExportBar
             store={props.store}
             look={props.look}
+            onBeforeLookReveal={(next) => stageHandle?.redrawLook(next)}
             getRenderer={() => stageHandle!.getRenderer()}
             ensureReady={() => stageHandle!.ensureReady()}
             playing={props.playing}
@@ -179,7 +177,7 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
         shell.registerCleanup(dispose)
         return createCardStore({
           period: initialMobile ? 'month' : 'both',
-          theme: toPolarity(shell.theme()),
+          theme: shell.theme(),
           currency: shell.currency(),
           source: shell.source,
           onCurrencyChange: (c) => {
@@ -190,11 +188,11 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
       shellCardStores.set(shell, created)
       return created
     }
-    return createCardStore({ period: initialMobile ? 'month' : 'both' })
+    return createCardStore({ period: initialMobile ? 'month' : 'both', theme: standaloneLook() })
   }
 
-  const store = getOrCreateStore()
   const [standaloneLook] = createDocumentLook()
+  const store = getOrCreateStore()
   const look: Accessor<ThemeId> = () => (props.shell ? props.shell.theme() : standaloneLook())
   const [standaloneMobile, setStandaloneMobile] = createSignal(initialMobile)
   const [playing, setPlaying] = createSignal(false)
@@ -205,8 +203,8 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
 
   // Keep look and example-only currency synced with the document and sibling shell views
   createEffect(() => {
-    const polarity = toPolarity(look())
-    if (store.input().theme !== polarity) store.setTheme(polarity)
+    const nextLook = look()
+    if (store.input().theme !== nextLook) store.setTheme(nextLook)
   })
   createEffect(() => {
     if (!props.shell) return
