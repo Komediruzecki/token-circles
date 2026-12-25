@@ -106,7 +106,6 @@ const FIELDS_ROWS_AND_TILES = [
   'features/counterpartiesRedesign/CounterpartiesRedesign.module.css .sortSelect',
   'features/redesignShell/RedesignShell.module.css .ctrlSelect',
   // Rows as wide as the list they stand in.
-  'features/billsRedesign/BillsRedesign.module.css .payCharge',
   'features/calculatorsRedesign/CalculatorsRedesign.module.css .advDisclosureBtn',
   'features/categoryReview/CategoryReview.module.css .wordOption',
   'features/loans/LoanPayment.module.css .choice',

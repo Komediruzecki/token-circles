@@ -2,11 +2,11 @@
  * activityStore — profile-scoped notification / activity state for the redesigned Dashboard.
  *
  * Rules from the approved design & user spec:
- * - Earned badges live under "Kept" and NEVER auto-remove themselves; a badge stays until the user
- *   explicitly removes it (dismissed IDs persist per profile in localStorage, with a quiet restore
+ * - Earned badges NEVER auto-remove themselves; a badge stays until the user explicitly removes it,
+ *   or clears them all (dismissed IDs persist per profile in localStorage, with a quiet restore
  *   option).
- * - "Mark all read" clears unread indicators (and the header bell dot) without removing any Kept
- *   badges.
+ * - "Mark all read" clears unread indicators (and the header bell dot) without removing any
+ *   badge.
  * - Live feed items are derived solely from real records: earned badges (achievementsStore), bills
  *   due within 7 days, budget alerts >= 80%, and recent import logs. Respects activeIsTotalsOnly().
  */
@@ -14,6 +14,7 @@ import { createSignal } from 'solid-js'
 import { missedQuestion, standingOrderAdvice } from '../../../../shared/billMissedCopy'
 import { daysBetween } from '../../../../shared/calendarMonths'
 import { dayOfMoment, formatMoment } from '../../../../shared/dateFormat'
+import { formatNumber, formatPercent } from '../../../../shared/i18n/format'
 import { achievementById } from '../../core/achievements/definitions'
 import { badgesRead, unlocks } from '../../core/achievementsStore'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
@@ -24,6 +25,7 @@ import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
+import { ACTIVITY } from './activity.messages'
 import type { ReadState } from '../../components/Figure'
 import type { AchievementId } from '../../core/achievements/definitions'
 import type * as Models from '../../types/models'
@@ -33,13 +35,14 @@ export type ActivityCategory = 'badges' | 'bills' | 'system'
 export interface ActivityItem {
   id: string
   category: ActivityCategory
-  /** Kept badges stay permanently until explicitly removed by the user. */
+  /** A badge: it stays until it is removed. */
   kept: boolean
   title: string
   detail: string
   dateIso: string
   dateLabel: string
-  actionLabel: string
+  /** What a bill costs, at the end of its row. */
+  amount?: string
   targetHref: string
   targetFocus?: 'progress' | 'subscriptions' | 'spending'
   /** Set only on the single soonest urgent bill (<= 3 days). */
@@ -215,6 +218,8 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
   return Number.isNaN(days) ? 999 : days
 }
 
+const roleOf = (role: string) => (role === 'admin' ? 'admin' : 'member')
+
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
 async function fetchIncomingHouseholdInvites(): Promise<IncomingHouseholdInvite[] | null> {
@@ -311,6 +316,9 @@ function listOrNull<T>(read: Promise<unknown>): Promise<T[] | null> {
   )
 }
 
+const notDecided = (decision: 'accept' | 'decline') =>
+  decision === 'accept' ? ACTIVITY.notAccepted : ACTIVITY.notDeclined
+
 /** Accept or decline an incoming household invite from the Activity panel. */
 export async function respondToHouseholdInvite(
   inviteId: number,
@@ -325,7 +333,7 @@ export async function respondToHouseholdInvite(
     if (!res.ok) {
       return {
         ok: false,
-        error: data.error || `Could not ${decision} household invite`,
+        error: data.error || notDecided(decision),
       }
     }
     // Invalidate any older in-flight refresh so a stale pre-decision list cannot resurrect this row.
@@ -340,7 +348,7 @@ export async function respondToHouseholdInvite(
     void refreshActivityFeeds()
     return { ok: true }
   } catch {
-    return { ok: false, error: `Could not ${decision} household invite` }
+    return { ok: false, error: notDecided(decision) }
   }
 }
 
@@ -389,11 +397,16 @@ export function markAllActivityRead(ids: readonly string[]): void {
   if (globalChanged) writeGlobalIdSet(GLOBAL_READ_STORAGE_KEY, globalRead)
 }
 
+/** Take an entry off the list. */
 export function dismissActivityItem(id: string): void {
+  dismissActivityItems([id])
+}
+
+/** Take entries off the list together: every badge at once (restoreDismissedBadges brings those back). */
+export function dismissActivityItems(ids: readonly string[]): void {
   const dismissed = readIdSet(DISMISSED_STORAGE_PREFIX)
-  if (dismissed.has(id)) return
-  dismissed.add(id)
-  writeIdSet(DISMISSED_STORAGE_PREFIX, dismissed)
+  if (ids.every((id) => dismissed.has(id))) return
+  writeIdSet(DISMISSED_STORAGE_PREFIX, new Set([...dismissed, ...ids]))
 }
 
 /** Whether `id` was dismissed in this profile: reactive, as Activity's own dismissals are. */
@@ -487,16 +500,14 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   for (const inv of feeds.householdInvites) {
     const id = `household-invite:${inv.id}`
     const dateIso = dayOfMoment(inv.created_at)
-    const roleLabel = inv.role === 'admin' ? 'Admin' : 'Member'
     items.push({
       id,
       category: 'system',
       kept: false,
-      title: `Household invite: ${inv.household_name}`,
-      detail: `Invited by ${inv.invited_by_label} · ${roleLabel}`,
+      title: inv.household_name,
+      detail: ACTIVITY.invitedBy(roleOf(inv.role), { who: inv.invited_by_label }),
       dateIso,
       dateLabel: formatMoment(inv.created_at),
-      actionLabel: 'Review in Settings',
       targetHref: '#settings?tab=household',
       inviteId: inv.id,
       householdName: inv.household_name,
@@ -510,16 +521,14 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   for (const join of feeds.householdJoins) {
     const id = `household-join:${join.invite_id}`
     if (dismissed.has(id)) continue
-    const roleLabel = join.role === 'admin' ? 'Admin' : 'Member'
     items.push({
       id,
       category: 'system',
       kept: false,
-      title: `${join.email} joined ${join.household_name}`,
-      detail: `${roleLabel} · You sent the invite`,
+      title: ACTIVITY.joined({ who: join.email, household: join.household_name }),
+      detail: ACTIVITY.joinedYourInvite(roleOf(join.role)),
       dateIso: dayOfMoment(join.joined_at),
       dateLabel: formatMoment(join.joined_at),
-      actionLabel: 'Review members',
       targetHref: `#settings?tab=household&household=${join.household_id}`,
       householdName: join.household_name,
       kind: 'household_join',
@@ -527,7 +536,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     })
   }
 
-  // 1. Earned badges — permanent under Kept until explicitly removed.
+  // 1. Earned badges: on the list until they are removed.
   const earnedSorted = [...unlocks()].sort(
     (a, b) => b.earnedOn.localeCompare(a.earnedOn) || b.unlockedAt.localeCompare(a.unlockedAt)
   )
@@ -538,17 +547,16 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     const earnedDate = dayOfMoment(rec.earnedOn)
     const ageDays = daysBetweenIso(earnedDate, today)
     // Only recently earned badges (last 30 days) count as unread so historical imports do not
-    // flood the bell dot; all earned badges still stay permanently in Kept until removed.
+    // flood the bell dot; all earned badges still stay on the list until removed.
     const isRecent = ageDays >= -1 && ageDays <= 30
     items.push({
       id,
       category: 'badges',
       kept: true,
-      title: `Badge earned: ${def.name}`,
+      title: def.name,
       detail: def.rule,
       dateIso: earnedDate,
       dateLabel: formatDate(earnedDate),
-      actionLabel: 'View badge',
       targetHref: '#dashboard?focus=progress',
       targetFocus: 'progress',
       badgeId: def.id,
@@ -575,16 +583,15 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       if (dismissed.has(id)) continue
       const warm = !warmUsed && ahead <= 3
       if (warm) warmUsed = true
-      const cue = dueInWords(ahead)
       items.push({
         id,
         category: 'bills',
         kept: false,
-        title: `${bill.name} (${money(Math.abs(bill.amount))})`,
-        detail: cue,
+        title: bill.name,
+        amount: money(Math.abs(bill.amount)),
+        detail: dueInWords(ahead),
         dateIso: dueIso,
-        dateLabel: formatDate(dueIso),
-        actionLabel: 'Open bill',
+        dateLabel: formatDate(dueIso, 'dayMonth'),
         targetHref: '#dashboard?focus=subscriptions',
         targetFocus: 'subscriptions',
         warm,
@@ -605,11 +612,11 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
           id,
           category: 'bills',
           kept: false,
-          title: `${bill.name} (${money(Math.abs(bill.amount))})`,
+          title: bill.name,
+          amount: money(Math.abs(bill.amount)),
           detail: missedQuestion(bill, missed, today),
           dateIso: missed.occurrence,
           dateLabel: formatDate(missed.occurrence),
-          actionLabel: 'Open bill',
           targetHref: '#bills',
           iconName: bill.name,
           kind: 'missed',
@@ -629,11 +636,10 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
           id: adviceId,
           category: 'bills',
           kept: false,
-          title: `A standing order for ${bill.name}`,
+          title: ACTIVITY.standingOrder({ bill: bill.name }),
           detail: advice,
           dateIso: missed.occurrence,
           dateLabel: formatDate(missed.occurrence),
-          actionLabel: 'Open bill',
           targetHref: '#bills',
           iconName: bill.name,
           kind: 'standing_order',
@@ -649,23 +655,24 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       const monthKey = today.slice(0, 7)
       const id = `budget:${alert.categoryId ?? alert.categoryName}:${monthKey}`
       if (dismissed.has(id)) continue
-      const pct = Math.round(alert.percentage)
-      const detail =
-        alert.status === 'over'
-          ? `${money(alert.spent)} of ${money(alert.budgetAmount)} (${money(Math.abs(alert.remaining))} over)`
-          : `${money(alert.spent)} of ${money(alert.budgetAmount)} (${pct}% used)`
+      const spent = money(alert.spent)
+      const budget = money(alert.budgetAmount)
+      const over = alert.status === 'over'
       items.push({
         id,
         category: 'system',
         kept: false,
-        title:
-          alert.status === 'over'
-            ? `${alert.categoryName} is over budget`
-            : `${alert.categoryName} is at ${pct}% of budget`,
-        detail,
+        title: over
+          ? ACTIVITY.overBudget({ category: alert.categoryName })
+          : ACTIVITY.nearBudget({
+              category: alert.categoryName,
+              percent: formatPercent(Math.round(alert.percentage)),
+            }),
+        detail: over
+          ? ACTIVITY.spentOver({ spent, budget, over: money(Math.abs(alert.remaining)) })
+          : ACTIVITY.spentOf({ spent, budget }),
         dateIso: today,
         dateLabel: formatDate(today),
-        actionLabel: 'View budget',
         targetHref: '#budgets',
         iconName: alert.categoryName,
         kind: 'budget',
@@ -679,7 +686,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       if (dismissed.has(id)) continue
       const dateIso = dayOfMoment(log.created_at)
       const count = typeof log.imported === 'number' ? log.imported : 0
-      const src = typeof log.source === 'string' && log.source.trim() ? ` from ${log.source}` : ''
+      const file = typeof log.source === 'string' ? log.source.trim() : ''
       const ageDays = daysBetweenIso(dateIso, today)
       items.push({
         id,
@@ -687,12 +694,11 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
         kept: false,
         title:
           count > 0
-            ? `Import finished: ${count} ${count === 1 ? 'entry' : 'entries'} added`
-            : 'Import finished',
-        detail: src ? `Imported${src}` : 'Transactions updated from import',
+            ? ACTIVITY.importAdded(count, { n: formatNumber(count) })
+            : ACTIVITY.importFinished,
+        detail: file === '' ? ACTIVITY.imported : ACTIVITY.importedFrom({ file }),
         dateIso,
         dateLabel: formatDate(dateIso),
-        actionLabel: 'View entries',
         targetHref: '#transactions',
         iconName: 'import',
         kind: 'import',
