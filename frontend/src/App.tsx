@@ -1087,6 +1087,8 @@ export function App() {
         // the user came out of the tour on a different period than they went in.
         if (spotlightActive()) return
         if (isQuickAddOpen() || isProfileModalOpen() || showDropdown()) return
+        // A sheet shows one figure or one entry of the period it was opened from.
+        if (dialogOpen()) return
         // `includeResting` because arrows belong to a focused slider or radio group, which
         // would otherwise move AND step the period on one keypress.
         if (isEditableTarget(document.activeElement, { includeResting: true })) return

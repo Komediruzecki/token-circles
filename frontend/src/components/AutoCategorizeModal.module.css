@@ -139,10 +139,15 @@
   cursor: progress;
 }
 
-.useAll:focus-visible,
-.use:focus-visible {
+.useAll:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Inside: a row draws nothing past its own edges (content-visibility). */
+.use:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 /* The scrollbar at the dialog's edge, the rows in from it. */

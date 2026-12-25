@@ -1,6 +1,6 @@
 /* A missed payment's question and actions (MissedPayment.tsx). Inside a Bills row's grid it takes
    the row's whole width, under the bill. Every action is a 44 px touch target. In Activity (.compact)
-   the buttons take one row, with three dots at its end. */
+   the buttons take one row, with three dots at its end; words with no room for that go on a second one. */
 .prompt {
   grid-column: 1 / -1;
   display: flex;
@@ -82,15 +82,18 @@
 }
 
 .compact .actions {
-  flex-wrap: nowrap;
   gap: 6px;
 }
 
 .compact .action {
-  min-width: 0;
   padding: 0 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* A small phone has room for both words only from under the row's icon: its column is 44 px wide. */
+@media (max-width: 350px) {
+  .compact .actions {
+    margin-left: -44px;
+  }
 }
 
 .actions .more {

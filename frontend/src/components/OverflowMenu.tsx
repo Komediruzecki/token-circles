@@ -11,9 +11,19 @@
  * runs, so whatever it opens can take focus from there. A menu with no room under the trigger
  * opens above it.
  *
- * Closes on select, Escape, Tab, a press outside, a resize, and a scroll that moves the trigger.
+ * Closes on select, Escape, Tab, a press outside, a resize, and a scroll that moves the trigger. A
+ * press beside the sheet a menu is in closes the menu alone.
  */
-import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js'
 import { Portal } from 'solid-js/web'
 import styles from './OverflowMenu.module.css'
 import type { JSX } from 'solid-js'
@@ -48,6 +58,80 @@ interface OverflowMenuProps {
 
 /** Room kept between the menu and the edge of the window. */
 const EDGE = 8
+
+/**
+ * Takes the click the press under way ends in, before anything hears it. One let go where no click
+ * comes of it takes nothing: the next press starts anew.
+ */
+function takeItsClick() {
+  const done = () => {
+    window.removeEventListener('click', take, true)
+    window.removeEventListener('mousedown', done, true)
+  }
+  const take = (e: MouseEvent) => {
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    done()
+  }
+  window.addEventListener('click', take, true)
+  window.addEventListener('mousedown', done, true)
+}
+
+/**
+ * The open menu's buttons. Items can come and go meanwhile (a payment's loan, once read): the ones that
+ * stay keep their buttons, and `onLost` is told when the one the keyboard was on has gone.
+ */
+function Items(props: {
+  items: OverflowMenuItem[]
+  onPick: (item: OverflowMenuItem) => void
+  onLost: () => void
+}) {
+  // Two can share a test id: what is owed in two currencies is forgiven one at a time.
+  const items = createMemo(() => {
+    const seen = new Map<string, number>()
+    return new Map(
+      props.items.map((item) => {
+        const id = item.testId ?? item.label
+        const nth = seen.get(id) ?? 0
+        seen.set(id, nth + 1)
+        return [`${id} ${nth}`, item]
+      })
+    )
+  })
+  createEffect(
+    on(
+      items,
+      () => {
+        if (document.activeElement === document.body) props.onLost()
+      },
+      { defer: true }
+    )
+  )
+  return (
+    <For each={[...items().keys()]}>
+      {(key) => {
+        const first = items().get(key)!
+        const item = () => items().get(key) ?? first
+        return (
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            class={`${styles.item}${item().danger ? ` ${styles.danger}` : ''}`}
+            data-test-id={item().testId}
+            aria-disabled={item().disabled ? 'true' : undefined}
+            onClick={() => {
+              if (!item().disabled) props.onPick(item())
+            }}
+          >
+            <Show when={item().icon}>{(icon) => <span class={styles.icon}>{icon()()}</span>}</Show>
+            {item().label}
+          </button>
+        )
+      }}
+    </For>
+  )
+}
 
 export default function OverflowMenu(props: OverflowMenuProps) {
   const menuId = `overflow-menu-${createUniqueId()}`
@@ -142,6 +226,9 @@ export default function OverflowMenu(props: OverflowMenuProps) {
       const t = e.target as Node
       if (menuEl?.contains(t) || triggerEl?.contains(t)) return
       close()
+      // The ground beside a sheet shuts the sheet on the click this press ends in.
+      const sheet = props.mount?.()
+      if (sheet && !sheet.contains(t)) takeItsClick()
     }
     // A scroll that moves the trigger would leave the fixed-position menu floating away from its
     // card, so it closes. Scroll events come a frame late, though: the one for a scroll that came
@@ -209,28 +296,16 @@ export default function OverflowMenu(props: OverflowMenuProps) {
             }}
             onKeyDown={onMenuKey}
           >
-            <For each={props.items}>
-              {(item) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  class={`${styles.item}${item.danger ? ` ${styles.danger}` : ''}`}
-                  data-test-id={item.testId}
-                  aria-disabled={item.disabled ? 'true' : undefined}
-                  onClick={() => {
-                    if (item.disabled) return
-                    close(true)
-                    item.onSelect()
-                  }}
-                >
-                  <Show when={item.icon}>
-                    {(icon) => <span class={styles.icon}>{icon()()}</span>}
-                  </Show>
-                  {item.label}
-                </button>
-              )}
-            </For>
+            <Items
+              items={props.items}
+              onPick={(item) => {
+                close(true)
+                item.onSelect()
+              }}
+              onLost={() => {
+                focusItem(0)
+              }}
+            />
           </div>
         </Portal>
       </Show>
