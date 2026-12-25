@@ -272,7 +272,7 @@ describe('writes made on the page', () => {
     await mountImport()
     expect(historyEntries()).toBe(1)
 
-    byLabel('Auto sync Main')!.click()
+    byLabel('Sync Main')!.click()
     await waitFor(() => addToast.mock.calls.length > 0, 'the sync to report an outcome')
     await waitFor(() => historyEntries() === 2, 'the history to show the sync')
     await settle()

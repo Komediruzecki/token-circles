@@ -362,7 +362,7 @@ describe('Connected Sources: Add a sheet', () => {
     expect(successToasts()).toEqual(['Saved "Bank ledger". Sync it from here whenever you like.'])
     expect(failureToasts()).toEqual([])
     await vi.waitFor(() => {
-      expect(host.querySelector('[aria-label="Auto sync Bank ledger"]')).not.toBeNull()
+      expect(host.querySelector('[aria-label="Sync Bank ledger"]')).not.toBeNull()
     })
   })
 

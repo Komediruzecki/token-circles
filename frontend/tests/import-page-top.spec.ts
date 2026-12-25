@@ -132,7 +132,7 @@ for (const size of [
     await expect(page.getByTestId('import-after-saved')).toHaveText(
       '"Example ledger" is in Connected sources below.'
     )
-    await expect(page.getByRole('button', { name: 'Auto sync Example ledger' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sync Example ledger' })).toBeVisible()
   })
 }
 
@@ -150,7 +150,7 @@ test('with a sheet saved, its Sync is on the first screen at 390 px, above the m
 
   await page.reload()
   await expect(page.getByTestId('import-header')).toBeVisible({ timeout: 30_000 })
-  const sync = page.getByRole('button', { name: 'Auto sync Example ledger' })
+  const sync = page.getByRole('button', { name: 'Sync Example ledger' })
   await expect(sync).toBeInViewport({ ratio: 1 })
   const at = async (part: Locator) => (await part.boundingBox())!.y
   expect(await at(sync)).toBeLessThan(await at(page.getByTestId('import-tab-google-sheets')))

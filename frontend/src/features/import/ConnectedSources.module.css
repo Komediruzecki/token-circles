@@ -1,6 +1,5 @@
-/* Connected Sources — saved import origins with the paired "instrument" action capsule.
-   The main action's fill, the theme's success colour for live, one warm accent.
-   Money colors are never used decoratively here. SVG icons only (no emoji). */
+/* The saved sheets: one row each, with what is done with it at its right. The theme's success colour for
+   a live one, one warm accent. Money colors are never used decoratively here. */
 
 .section {
   margin-top: 24px;
@@ -145,8 +144,7 @@
 }
 .sub {
   margin-top: 3px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -184,12 +182,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 7px 11px;
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: 999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--border);
   background: transparent;
@@ -219,57 +217,48 @@
   box-shadow: 0 0 8px var(--primary);
 }
 
-/* ── the paired instrument capsule ──────────────────────────── */
-.capsule {
+/* ── what is done with a sheet: two buttons, each its own ─────── */
+.actions {
   flex: none;
   display: flex;
-  align-items: stretch;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-}
-.divide {
-  width: 1px;
-  background: var(--border);
+  gap: 8px;
 }
 
 .btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 0 15px;
-  height: 44px;
-  transition:
-    filter 0.16s ease,
-    background 0.16s ease;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-button);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .btn {
+    min-height: 44px;
+  }
+}
+/* An icon in a filled button takes the button's own ink, whatever the button does. */
+.btn svg {
+  flex: none;
 }
 .btn:disabled {
-  opacity: 0.55;
   cursor: default;
 }
-.btn svg {
-  display: block;
+.btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
-/* Auto sync: the primary one of the capsule. */
 .sync {
   composes: tc-primary from global;
 }
-.sync .ring {
-  transform-origin: center;
-  transition: transform 0.9s var(--ease-travel);
-}
-.sync.spin .ring {
+.sync.spin svg {
   animation: cs-spin 1.15s linear infinite;
 }
 @keyframes cs-spin {
@@ -278,34 +267,18 @@
   }
 }
 
-/* Fetch & preview — glass, azure edge on hover */
-.prev {
-  color: var(--transfer);
+.preview {
+  border: 1px solid var(--border-floating);
+  background: none;
+  color: var(--text);
 }
-.prev:hover:not(:disabled) {
-  background: var(--surface-hover);
+.preview:disabled {
+  border-color: var(--border);
+  color: var(--text-secondary);
 }
-.prev .scan {
-  transform: translateY(-5px);
-  opacity: 0;
-}
-.prev:hover:not(:disabled) .scan {
-  animation: cs-scan 1.1s ease-in-out infinite;
-}
-@keyframes cs-scan {
-  0% {
-    transform: translateY(-5px);
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(5px);
-    opacity: 0;
+@media (hover: hover) {
+  .preview:hover:not(:disabled) {
+    background: var(--surface-hover);
   }
 }
 
@@ -382,9 +355,9 @@
   .row {
     flex-wrap: wrap;
   }
-  /* The capsule takes a line of its own; Remove stays on the first, beside the name, where it
-     dropped alone under the capsule before. */
-  .capsule {
+  /* The two buttons take a line of their own; Remove stays on the first, beside the name, where it
+     dropped alone under them before. */
+  .actions {
     order: 1;
     width: 100%;
   }
@@ -396,15 +369,14 @@
     width: 40px;
     height: 40px;
   }
-  .capsule .btn {
+  .actions .btn {
     flex: 1;
-    justify-content: center;
   }
 }
-/* A list too narrow for the name beside the capsule (Import beside the sidebar on a tablet) lays
+/* A list too narrow for the name beside the buttons (Import beside the sidebar on a tablet) lays
    its rows out as a phone does: at 820 px "Google Sheet" broke onto two lines in a 113 px column. */
 @container (max-width: 600px) {
-  .capsule {
+  .actions {
     order: 1;
     width: 100%;
   }
@@ -412,14 +384,12 @@
   .rowError {
     order: 2;
   }
-  .capsule .btn {
+  .actions .btn {
     flex: 1;
-    justify-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sync.spin .ring,
-  .prev:hover .scan {
+  .sync.spin svg {
     animation: none;
   }
 }
