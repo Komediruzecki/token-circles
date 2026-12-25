@@ -80,7 +80,7 @@ export function JarStage(props: {
 
   const [webglReady, setWebglReady] = createSignal(false)
   const [goodTick, setGoodTick] = createSignal(0)
-  const [stageWidth, setStageWidth] = createSignal(350)
+  const [stageWidth, setStageWidth] = createSignal(390)
   const [hoverLayer, setHoverLayer] = createSignal<number | null>(null)
 
   const flatRenderer = createFlatColumnRenderer(props.store.input().theme)

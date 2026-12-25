@@ -756,6 +756,11 @@
     font-size: 16px;
   }
 
+  .amountBox {
+    min-height: 50px;
+    padding: 3px 4px 3px 12px;
+  }
+
   .cadenceBtn,
   .subCadence,
   .appLink,
@@ -964,7 +969,7 @@
 }
 
 .mobileClaimKept {
-  color: var(--income-text);
+  color: var(--kept-text);
 }
 
 .mobileClaimShort {
@@ -1091,7 +1096,7 @@
 }
 
 .keyRowAmountKept {
-  color: var(--income-text);
+  color: var(--kept-text);
 }
 
 .keyActions {
@@ -1203,6 +1208,12 @@
 
 .sheetPanelEdit {
   max-height: calc(var(--vvh, 100dvh) * 0.6);
+}
+
+.sheetPanel .amountBox,
+.sheetPanel .subAmountBox {
+  background: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 .sheetHeader {

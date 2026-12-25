@@ -97,19 +97,20 @@ export const PORTRAIT_STAGE: CardStageGeometry = {
 }
 
 /**
- * Compute live phone stage geometry inside content width `contentW` (350 px on a 390 px phone,
- * 280 px on a 320 px phone, after `.mobileColumn`'s 20 px side margins).
- * Uses `k = 0.0019 * viewportWidth` and 30 px minimum label separation (Section 4.3).
+ * Compute live phone stage geometry across the full-bleed phone stage width `stageW`
+ * (390 px on a 390 px phone, 320 px on a 320 px phone; `.columnFrame` bleeds `-20px` past
+ * `.mobileColumn` so contact shadows and coloured glass light reach the screen edge unclipped).
+ * Uses `k = 0.0019 * stageW` and 30 px minimum label separation (Section 4.3).
  */
 export function phoneStageGeometry(
-  contentW: number,
-  columnHeight: number = JAR.h
+  stageW: number,
+  columnHeight: number = JAR.h,
+  sideBleed = 20
 ): CardStageGeometry {
-  const safeContentW = Math.max(260, contentW)
-  const viewportW = safeContentW + 40
+  const viewportW = Math.max(300, stageW)
   const pxPerUnit = 0.0019 * viewportW
   const colWidth = GLASS_OUTER_RADIUS * 2 * pxPerUnit
-  const colCenterX = 100 * pxPerUnit + 4
+  const colCenterX = sideBleed + 100 * pxPerUnit + 4
   const colLeft = colCenterX - 100 * pxPerUnit
   const topPad = 26
   const footY = Math.round(topPad + columnHeight * COS_PITCH * pxPerUnit)
@@ -120,7 +121,7 @@ export function phoneStageGeometry(
   const tight = viewportW < 350
 
   return {
-    w: safeContentW,
+    w: viewportW,
     h,
     columnHeight,
     pxPerUnit,
@@ -131,7 +132,7 @@ export function phoneStageGeometry(
     rimY,
     leaderStartX: colCenterX + 100 * pxPerUnit + (tight ? 6 : 8),
     leaderEndX: colCenterX + 100 * pxPerUnit + (tight ? 18 : 26),
-    amountRight: safeContentW,
+    amountRight: viewportW - sideBleed,
     labelFontSize: tight ? 13 : 15,
     amountFontSize: tight ? 16 : 19,
     minLabelGap: 30,

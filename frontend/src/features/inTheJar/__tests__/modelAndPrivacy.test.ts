@@ -44,8 +44,8 @@ describe('In the Jar glass token layout, goods, stepped pour, and Hide amounts p
     for (const stage of [
       LANDSCAPE_STAGE,
       PORTRAIT_STAGE,
-      phoneStageGeometry(350),
-      phoneStageGeometry(280),
+      phoneStageGeometry(390),
+      phoneStageGeometry(320),
     ]) {
       const ys = amountCenters(layout, stage)
       expect(ys).toHaveLength(6)
