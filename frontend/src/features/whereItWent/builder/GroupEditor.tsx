@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, Index, on, Show } from 'solid-js'
 import { currencySymbol } from '../../../../../shared/i18n/format'
 import { iconSvgByKey } from '../../../components/CategoryIcon'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import NumberField from '../../../components/NumberField'
 import { resolveFaceSpec } from '../faces'
@@ -159,7 +158,6 @@ export function GroupEditor(props: {
             role="radio"
             aria-checked={activePer() === 'month'}
             class={styles.cadenceBtn}
-            classList={{ [styles.cadenceOn]: activePer() === 'month' }}
             onClick={() => {
               props.store.setGroupPer(props.group.key, 'month')
             }}
@@ -171,7 +169,6 @@ export function GroupEditor(props: {
             role="radio"
             aria-checked={activePer() === 'year'}
             class={styles.cadenceBtn}
-            classList={{ [styles.cadenceOn]: activePer() === 'year' }}
             onClick={() => {
               props.store.setGroupPer(props.group.key, 'year')
             }}
@@ -208,7 +205,7 @@ export function GroupEditor(props: {
           </button>
 
           <Show when={splitOpen()}>
-            <div class={deck.chipRow}>
+            <div class={styles.choiceRow}>
               <Index each={props.group.items}>
                 {(item) => {
                   const on = () => itemIsOpen(item().key, item().typed.cents)
@@ -217,8 +214,7 @@ export function GroupEditor(props: {
                       type="button"
                       aria-pressed={on()}
                       data-test-id={`wiw-chip-${item().key}`}
-                      class={deck.chip}
-                      classList={{ [deck.chipOn]: on() }}
+                      class={styles.choiceChip}
                       onClick={() => {
                         props.onToggleItem(item().key)
                       }}

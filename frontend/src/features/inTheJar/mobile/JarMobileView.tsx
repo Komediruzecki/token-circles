@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
-import deck from '../../../components/deck/Deck.module.css'
-import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import InfoTip from '../../../components/InfoTip'
 import { LogoMark } from '../../../components/Logo'
 import NumberField from '../../../components/NumberField'
@@ -465,7 +464,7 @@ export function JarMobileView(props: {
           <div class={wiw.editSheetFooter}>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={wiw.wordBtn}
               data-test-id="jar-back"
               disabled={inp().singleMode || editPosition() <= 0}
               onClick={() => {
@@ -476,7 +475,7 @@ export function JarMobileView(props: {
             </button>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={wiw.wordBtn}
               data-test-id="jar-next"
               disabled={inp().singleMode || editPosition() >= inp().layers.length - 1}
               onClick={() => {
@@ -488,7 +487,7 @@ export function JarMobileView(props: {
             <span class={wiw.editSheetStatus}>{activeShareText()}</span>
             <button
               type="button"
-              class={deck.btnPrimary}
+              class={wiw.primaryBtn}
               data-test-id="jar-done"
               onClick={closeEditSheet}
             >
@@ -644,34 +643,47 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Stack</span>
-            <div class={deck.chipRow}>
-              <button
-                type="button"
-                class={deck.chip}
-                classList={{ [deck.chipOn]: !inp().singleMode }}
-                aria-pressed={!inp().singleMode}
-                onClick={() => {
-                  props.store.setSingleMode(false)
-                }}
+            <div class={wiw.trackRow}>
+              <div
+                class={wiw.track}
+                role="radiogroup"
+                aria-label="Stack mode"
+                onKeyDown={onRadioGroupKey(
+                  ['layers', 'single'] as const,
+                  () => (inp().singleMode ? 'single' : 'layers'),
+                  (next) => {
+                    props.store.setSingleMode(next === 'single')
+                  }
+                )}
               >
-                Layers
-              </button>
-              <button
-                type="button"
-                class={deck.chip}
-                classList={{ [deck.chipOn]: inp().singleMode }}
-                aria-pressed={inp().singleMode}
-                onClick={() => {
-                  props.store.setSingleMode(true)
-                }}
-              >
-                One total
-              </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class={wiw.segment}
+                  aria-checked={!inp().singleMode}
+                  onClick={() => {
+                    props.store.setSingleMode(false)
+                  }}
+                >
+                  Layers
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class={wiw.segment}
+                  aria-checked={inp().singleMode}
+                  onClick={() => {
+                    props.store.setSingleMode(true)
+                  }}
+                >
+                  One total
+                </button>
+              </div>
             </div>
           </div>
 
           <div class={wiw.optionGroup}>
-            <span class={wiw.optionLabel}>Theme</span>
+            <span class={wiw.optionLabel}>Look</span>
             <LookSwitch
               look={props.look}
               testIdPrefix="jar"
@@ -688,13 +700,12 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Examples</span>
-            <div class={deck.chipRow}>
+            <div class={wiw.choiceRow}>
               <For each={JAR_PRESETS}>
                 {(p) => (
                   <button
                     type="button"
-                    class={deck.chip}
-                    classList={{ [deck.chipOn]: props.store.activePreset() === p.id }}
+                    class={wiw.choiceChip}
                     aria-pressed={props.store.activePreset() === p.id}
                     onClick={() => {
                       props.store.applyPreset(p.id)

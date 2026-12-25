@@ -1,5 +1,4 @@
 import { batch, createEffect, createMemo, createSignal, Index, onCleanup, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
 import { LogoMark } from '../../../components/Logo'
 import { WHERE_IT_WENT } from '../../../core/hashRoute'
@@ -463,7 +462,7 @@ export function MobileView(props: {
           <div class={styles.editSheetFooter}>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id="wiw-back"
               disabled={editPage() <= 0}
               onClick={() => {
@@ -474,7 +473,7 @@ export function MobileView(props: {
             </button>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id="wiw-next"
               disabled={editPage() >= groups().length}
               onClick={() => {
@@ -486,7 +485,7 @@ export function MobileView(props: {
             <span class={styles.editSheetStatus}>{editStatusLine()}</span>
             <button
               type="button"
-              class={deck.btnPrimary}
+              class={styles.primaryBtn}
               data-test-id="wiw-done"
               onClick={() => setSheet(null)}
             >

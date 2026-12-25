@@ -1,18 +1,16 @@
-/* In the Jar: Core Sample layout and controls (Patina palette).
+/* In the Jar layout and controls.
+   Inherits all four looks and surface materials from styles/themes/* and styles/materials.css.
    All classes strictly camelCase; zero --font-* declarations; no unlisted floating boxes. */
 
 .cardFrame {
+  composes: tc-card from global;
   position: relative;
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
   aspect-ratio: 4 / 3;
-  border-radius: 4px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
   overflow: hidden;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .cardFrameWebgl {
@@ -22,9 +20,6 @@
 .columnFrame {
   position: relative;
   width: 100%;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .stageCanvas {
@@ -95,19 +90,11 @@
   letter-spacing: -0.01em;
 }
 
-/* Phone headline subline with short horizontal rule prefix (matching Mockup 4) */
+/* Phone headline subline */
 .sublineWrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.sublineRule {
-  display: inline-block;
-  width: 24px;
-  height: 1px;
-  background: var(--border);
-  flex-shrink: 0;
+  gap: 8px;
 }
 
 .deficitRow {
@@ -293,7 +280,7 @@
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-button);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 14px;
@@ -304,7 +291,7 @@
 
 @media (hover: hover) {
   .pourBtn:hover {
-    background: var(--surface-hover);
+    background: color-mix(in oklab, var(--raise) 9%, transparent);
   }
 }
 
@@ -318,16 +305,14 @@
 }
 
 .removeBtn {
+  composes: tc-word from global;
   margin-left: auto;
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--danger-text);
+  border-radius: var(--radius-button);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
 }
 
@@ -397,6 +382,7 @@
 }
 
 .goodChoiceBtn {
+  composes: tc-choice from global;
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
@@ -407,12 +393,6 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.goodChoiceOn {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 .paceNote {
@@ -429,20 +409,17 @@
 }
 
 .sourceChip {
+  composes: tc-choice from global;
   min-height: 36px;
   padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.sourceChipOn {
-  composes: tc-chosen from global;
 }
 
 .sourceChip:disabled {

@@ -1,5 +1,4 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
-import deck from '../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../components/deck/DeckParts'
 import styles from '../whereItWent/WhereItWent.module.css'
 import { formatFileSize } from './export/useExportJobs'
@@ -98,50 +97,50 @@ export function ShareSheetBody(props: {
         </Show>
       </div>
 
-      <div
-        class={deck.chipRow}
-        role="radiogroup"
-        aria-label="Card shape"
-        onKeyDown={onRadioGroupKey(
-          ['portrait', 'landscape'] as const,
-          () => props.shape,
-          (next) => {
-            props.setShape(next)
-          }
-        )}
-      >
-        <button
-          type="button"
-          role="radio"
-          aria-checked={props.shape === 'portrait'}
-          data-test-id={tid('shape-portrait')}
-          class={deck.chip}
-          classList={{ [deck.chipOn]: props.shape === 'portrait' }}
-          onClick={() => {
-            props.setShape('portrait')
-          }}
+      <div class={styles.trackRow}>
+        <div
+          class={styles.track}
+          role="radiogroup"
+          aria-label="Card shape"
+          onKeyDown={onRadioGroupKey(
+            ['portrait', 'landscape'] as const,
+            () => props.shape,
+            (next) => {
+              props.setShape(next)
+            }
+          )}
         >
-          Portrait
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={props.shape === 'landscape'}
-          data-test-id={tid('shape-landscape')}
-          class={deck.chip}
-          classList={{ [deck.chipOn]: props.shape === 'landscape' }}
-          onClick={() => {
-            props.setShape('landscape')
-          }}
-        >
-          Landscape
-        </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.shape === 'portrait'}
+            data-test-id={tid('shape-portrait')}
+            class={styles.segment}
+            onClick={() => {
+              props.setShape('portrait')
+            }}
+          >
+            Portrait
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.shape === 'landscape'}
+            data-test-id={tid('shape-landscape')}
+            class={styles.segment}
+            onClick={() => {
+              props.setShape('landscape')
+            }}
+          >
+            Landscape
+          </button>
+        </div>
       </div>
 
       <div class={styles.shareActions}>
         <button
           type="button"
-          class={`${deck.btnPrimary} ${styles.sharePrimaryBtn}`}
+          class={`${styles.primaryBtn} ${styles.sharePrimaryBtn}`}
           data-test-id={tid('export-png')}
           disabled={props.exporter.exportDisabled() || rendering() || previewBlob() === null}
           onClick={() => {
@@ -164,7 +163,7 @@ export function ShareSheetBody(props: {
               <>
                 <button
                   type="button"
-                  class={deck.btnSecondary}
+                  class={styles.wordBtn}
                   data-test-id={tid('export-gif')}
                   disabled={props.exporter.exportDisabled()}
                   onClick={() => {
@@ -177,7 +176,7 @@ export function ShareSheetBody(props: {
                   {(fmt) => (
                     <button
                       type="button"
-                      class={deck.btnSecondary}
+                      class={styles.wordBtn}
                       data-test-id={tid('export-video')}
                       disabled={props.exporter.exportDisabled()}
                       onClick={() => {
@@ -193,7 +192,7 @@ export function ShareSheetBody(props: {
           >
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id={tid('export-video')}
               disabled={props.exporter.exportDisabled()}
               onClick={() => {
@@ -204,7 +203,7 @@ export function ShareSheetBody(props: {
             </button>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id={tid('export-gif')}
               disabled={props.exporter.exportDisabled()}
               onClick={() => {
@@ -217,7 +216,7 @@ export function ShareSheetBody(props: {
 
           <button
             type="button"
-            class={deck.btnSecondary}
+            class={styles.wordBtn}
             data-test-id={tid('copy-comment')}
             disabled={props.exporter.isEmpty()}
             onClick={() => {
@@ -242,9 +241,9 @@ export function ShareSheetBody(props: {
               Cancel
             </button>
           </div>
-          <div class={deck.progress}>
+          <div class={styles.progressTrack}>
             <div
-              class={deck.progressFill}
+              class={styles.progressFill}
               style={{
                 transform: `scaleX(${Math.min(1, Math.max(0.02, props.exporter.progress()))})`,
               }}
@@ -261,7 +260,7 @@ export function ShareSheetBody(props: {
             </span>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.quietBtn}
               data-test-id={tid('save-pending')}
               onClick={() => {
                 void props.exporter.handleSavePending()

@@ -61,7 +61,6 @@ export function JarGoodsEditor(props: { store: JarStore; slot: 0 | 1 }) {
               <button
                 type="button"
                 class={styles.goodChoiceBtn}
-                classList={{ [styles.goodChoiceOn]: on() }}
                 aria-pressed={on()}
                 data-test-id={`jar-good-${props.slot}-${good.id}`}
                 onClick={() => {
@@ -77,7 +76,6 @@ export function JarGoodsEditor(props: { store: JarStore; slot: 0 | 1 }) {
         <button
           type="button"
           class={styles.goodChoiceBtn}
-          classList={{ [styles.goodChoiceOn]: !usingSpending() && activeGood() === 'custom' }}
           aria-pressed={!usingSpending() && activeGood() === 'custom'}
           data-test-id={`jar-good-${props.slot}-custom`}
           onClick={() => {
@@ -91,7 +89,6 @@ export function JarGoodsEditor(props: { store: JarStore; slot: 0 | 1 }) {
           <button
             type="button"
             class={styles.goodChoiceBtn}
-            classList={{ [styles.goodChoiceOn]: usingSpending() }}
             aria-pressed={usingSpending()}
             data-test-id="jar-good-spending"
             onClick={() => {

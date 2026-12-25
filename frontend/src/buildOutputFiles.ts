@@ -71,7 +71,7 @@ export const IN_THE_JAR_META: CardDocumentMeta = {
     'Stack what you kept, year by year, in a glass column and see how many loaves it buys. Made in your browser with Token Circles.',
   url: 'https://tokencircles.com/in-the-jar',
   image: 'https://tokencircles.com/og-in-the-jar.jpg',
-  imageAlt: 'In the Jar Core Sample savings card by Token Circles',
+  imageAlt: 'In the Jar glass savings card by Token Circles',
 }
 
 function cardMetaReplacements(

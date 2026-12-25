@@ -1,5 +1,4 @@
 import { createMemo } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
 import { formatMoneyWhole } from '../copy'
 import styles from '../WhereItWent.module.css'
@@ -39,11 +38,11 @@ export function DeckNav(props: {
   })
 
   return (
-    <div class={props.inline ? styles.inlineFooter : deck.deckNav}>
-      <div class={deck.progress} aria-hidden="true">
+    <div class={styles.inlineFooter}>
+      <div class={styles.progressTrack} aria-hidden="true">
         <div
-          class={deck.progressFill}
-          classList={{ [deck.progressOver]: ratio() > 1 }}
+          class={styles.progressFill}
+          classList={{ [styles.progressOver]: ratio() > 1 }}
           style={{ transform: `scaleX(${Math.min(1, Math.max(0, ratio()))})` }}
         />
       </div>
@@ -52,10 +51,10 @@ export function DeckNav(props: {
         <span class={styles.deckStatusText}>{statusLine()}</span>
       </div>
 
-      <div class={deck.deckNavRow}>
+      <div class={styles.deckNavRow}>
         <button
           type="button"
-          class={deck.btnSecondary}
+          class={styles.wordBtn}
           data-test-id="wiw-back"
           disabled={openIdx() <= 0}
           onClick={props.onBack}
@@ -66,7 +65,7 @@ export function DeckNav(props: {
 
         <button
           type="button"
-          class={`${deck.btnPrimary} ${styles.nextWide}`}
+          class={`${props.inline ? styles.quietBtn : styles.primaryBtn} ${styles.nextWide}`}
           data-test-id="wiw-next"
           onClick={() => {
             if (isLast() && props.onDone) props.onDone()
@@ -74,7 +73,7 @@ export function DeckNav(props: {
           }}
         >
           <span>{isLast() && props.onDone ? 'Done' : 'Next group'}</span>
-          <span class={deck.key} aria-hidden="true">
+          <span class={styles.keyHint} aria-hidden="true">
             Enter
           </span>
         </button>

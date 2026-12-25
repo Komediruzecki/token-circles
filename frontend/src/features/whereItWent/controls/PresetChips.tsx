@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { PRESETS } from '../presets'
+import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
 
 export function PresetChips(props: { store: CardStore; onPicked?: () => void }) {
@@ -11,13 +11,12 @@ export function PresetChips(props: { store: CardStore; onPicked?: () => void }) 
     props.store.activePreset() === null
 
   return (
-    <div class={deck.chipRow}>
+    <div class={styles.choiceRow}>
       <Show when={props.store.hasCustomDraft()}>
         <button
           type="button"
           aria-pressed={customActive()}
-          class={deck.chip}
-          classList={{ [deck.chipOn]: customActive() }}
+          class={styles.choiceChip}
           data-test-id="wiw-preset-custom"
           onClick={() => {
             props.store.restoreCustomDraft()
@@ -32,8 +31,7 @@ export function PresetChips(props: { store: CardStore; onPicked?: () => void }) 
           <button
             type="button"
             aria-pressed={props.store.activePreset() === p.id}
-            class={deck.chip}
-            classList={{ [deck.chipOn]: props.store.activePreset() === p.id }}
+            class={styles.choiceChip}
             data-test-id={`wiw-preset-${p.id}`}
             onClick={() => {
               props.store.applyPreset(p.id)

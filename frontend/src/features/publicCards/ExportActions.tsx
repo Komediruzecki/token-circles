@@ -1,5 +1,4 @@
 import { Show } from 'solid-js'
-import deck from '../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../components/deck/DeckParts'
 import styles from '../whereItWent/WhereItWent.module.css'
 import { formatFileSize } from './export/useExportJobs'
@@ -22,7 +21,7 @@ export function ExportActions(props: {
       <div class={styles.actionRow}>
         <button
           type="button"
-          class={deck.btnPrimary}
+          class={styles.primaryBtn}
           data-test-id={tid('export-png')}
           disabled={props.exporter.exportDisabled()}
           onClick={() => {
@@ -40,7 +39,7 @@ export function ExportActions(props: {
         <Show when={!props.reducedMotion}>
           <button
             type="button"
-            class={deck.btnSecondary}
+            class={styles.quietBtn}
             data-test-id={tid('play')}
             disabled={props.exporter.exportDisabled()}
             onClick={props.onTogglePlay}
@@ -56,7 +55,7 @@ export function ExportActions(props: {
             <>
               <button
                 type="button"
-                class={deck.btnSecondary}
+                class={styles.wordBtn}
                 data-test-id={tid('export-gif')}
                 disabled={props.exporter.exportDisabled()}
                 onClick={() => {
@@ -69,7 +68,7 @@ export function ExportActions(props: {
                 {(fmt) => (
                   <button
                     type="button"
-                    class={deck.btnSecondary}
+                    class={styles.wordBtn}
                     data-test-id={tid('export-video')}
                     disabled={props.exporter.exportDisabled()}
                     onClick={() => {
@@ -85,7 +84,7 @@ export function ExportActions(props: {
         >
           <button
             type="button"
-            class={deck.btnSecondary}
+            class={styles.wordBtn}
             data-test-id={tid('export-video')}
             disabled={props.exporter.exportDisabled()}
             onClick={() => {
@@ -96,7 +95,7 @@ export function ExportActions(props: {
           </button>
           <button
             type="button"
-            class={deck.btnSecondary}
+            class={styles.wordBtn}
             data-test-id={tid('export-gif')}
             disabled={props.exporter.exportDisabled()}
             onClick={() => {
@@ -109,7 +108,7 @@ export function ExportActions(props: {
 
         <button
           type="button"
-          class={deck.btnSecondary}
+          class={styles.wordBtn}
           data-test-id={tid('copy-comment')}
           disabled={props.exporter.isEmpty()}
           onClick={() => {
@@ -133,9 +132,9 @@ export function ExportActions(props: {
               Cancel
             </button>
           </div>
-          <div class={deck.progress}>
+          <div class={styles.progressTrack}>
             <div
-              class={deck.progressFill}
+              class={styles.progressFill}
               style={{
                 transform: `scaleX(${Math.min(1, Math.max(0.02, props.exporter.progress()))})`,
               }}
@@ -152,7 +151,7 @@ export function ExportActions(props: {
             </span>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.quietBtn}
               data-test-id={tid('save-pending')}
               onClick={() => {
                 void props.exporter.handleSavePending()

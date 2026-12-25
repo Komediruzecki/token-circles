@@ -106,7 +106,6 @@ export function IncomeRow(props: {
               role="radio"
               aria-checked={activePer() === 'month'}
               class={styles.cadenceBtn}
-              classList={{ [styles.cadenceOn]: activePer() === 'month' }}
               onClick={() => {
                 props.store.setIncomePer('month')
               }}
@@ -118,7 +117,6 @@ export function IncomeRow(props: {
               role="radio"
               aria-checked={activePer() === 'year'}
               class={styles.cadenceBtn}
-              classList={{ [styles.cadenceOn]: activePer() === 'year' }}
               onClick={() => {
                 props.store.setIncomePer('year')
               }}
