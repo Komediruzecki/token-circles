@@ -5,8 +5,6 @@ const EN = {
   add: 'Add tag',
   edit: 'Edit tag',
   close: 'Close tag dialog',
-  submit: 'Add',
-  adding: 'Adding…',
   name: 'Name',
   color: 'Color',
 } as const

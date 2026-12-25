@@ -22,6 +22,7 @@ import {
   Show,
   untrack,
 } from 'solid-js'
+import { WORDS } from '../../core/words.messages'
 import ErrorGlyph from '../form/ErrorGlyph'
 import styles from './choices.module.css'
 import { LINE } from './lineForm.messages'
@@ -450,7 +451,7 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
           data-test-id={props.add.testId && `${props.add.testId}-save`}
           onClick={() => void make()}
         >
-          {busy() ? LINE.adding : LINE.addIt}
+          {busy() ? WORDS.adding : WORDS.add}
         </button>
       </div>
       <Show when={refused()}>

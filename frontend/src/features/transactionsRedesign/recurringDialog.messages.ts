@@ -5,8 +5,6 @@ const EN = {
   add: 'Add recurring transaction',
   edit: 'Edit recurring transaction',
   close: 'Close recurring transaction',
-  submit: 'Add',
-  adding: 'Adding…',
 
   type: 'Type',
   expense: 'Expense',

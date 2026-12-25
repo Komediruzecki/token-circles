@@ -8,8 +8,6 @@ const EN = {
   add: 'New',
   find: 'Find',
   nothingFound: 'Nothing by that name',
-  addIt: 'Add',
-  adding: 'Adding…',
   date: 'Date',
   month: 'Month',
   year: 'Year',

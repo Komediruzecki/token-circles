@@ -5,8 +5,6 @@ const EN = {
   add: 'Add savings goal',
   edit: 'Edit savings goal',
   close: 'Close savings goal dialog',
-  submit: 'Add',
-  adding: 'Adding…',
   name: 'Goal name',
   target: 'Target amount',
   monthly: 'Monthly contribution',

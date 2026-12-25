@@ -89,8 +89,8 @@ export default function GoalDialog(props: {
         </Show>
       }
       onClose={props.onClose}
-      submit={editing() ? WORDS.save : GOAL_DIALOGS.submit}
-      savingLabel={editing() ? undefined : GOAL_DIALOGS.adding}
+      submit={editing() ? WORDS.save : WORDS.add}
+      savingLabel={editing() ? undefined : WORDS.adding}
       submitTestId="goals-modal-submit"
     >
       <LineForm

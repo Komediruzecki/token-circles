@@ -220,8 +220,8 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
         ref={(el) => {
           alternatives.holdSheet(el)
         }}
-        submit={props.editing ? WORDS.save : title()}
-        savingLabel={props.editing ? undefined : BILL_EDITOR.adding}
+        submit={props.editing ? WORDS.save : WORDS.add}
+        savingLabel={props.editing ? undefined : WORDS.adding}
         submitTestId="bill-form-submit"
         beside={
           <Show when={props.editing && props.showOwner}>

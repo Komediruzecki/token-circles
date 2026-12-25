@@ -5,8 +5,6 @@ const EN = {
   add: 'Add category',
   edit: 'Edit category',
   close: 'Close category dialog',
-  submit: 'Add',
-  adding: 'Adding…',
   type: 'Type',
   expense: 'Expense',
   income: 'Income',

@@ -3,6 +3,9 @@ import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
   save: 'Save',
+  // The button of a form that makes a new one, and what it reads while it does. Its title says of what.
+  add: 'Add',
+  adding: 'Adding…',
   edit: 'Edit',
   cancel: 'Cancel',
   close: 'Close',

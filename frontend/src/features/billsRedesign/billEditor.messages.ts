@@ -7,7 +7,6 @@ const EN = {
   editBill: 'Edit bill',
   editSubscription: 'Edit subscription',
   close: 'Close bill dialog',
-  adding: 'Adding…',
 
   kind: 'Type',
   bill: 'Bill',
