@@ -1,9 +1,12 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ensureCardFonts } from '../../whereItWent/card/fonts'
 import { createJarStore } from '../createJar'
-import { AUTO_POUR_DELAY_MS, JarStage } from '../stage/JarStage'
+import { AUTO_POUR_DELAY_MS, JarStage, SLOW_PAINT_MS } from '../stage/JarStage'
 import type * as PourData from '../column/pourData'
+import type { ColumnRenderer } from '../column/types'
+import type * as ScaleObjects from '../scale/scaleObjects'
 import type { JarStageHandle } from '../stage/JarStage'
 
 vi.mock('../../whereItWent/card/fonts', () => ({
@@ -20,13 +23,28 @@ vi.mock('../column/pourData', async () => {
   }
 })
 
+/** The WebGL renderer the stage gets, or none: jsdom has no WebGL. */
+const webgl = vi.hoisted(() => ({
+  renderer: null as ColumnRenderer | null,
+  lose: (): void => undefined,
+  restore: (): void => undefined,
+}))
+
 vi.mock('../column/webglColumn', () => ({
-  createWebglColumnRenderer: () => {
-    throw new Error('WebGL unavailable in jsdom')
+  createWebglColumnRenderer: (
+    _theme: string,
+    lose: () => void,
+    _changed: () => void,
+    restore: () => void
+  ) => {
+    if (!webgl.renderer) throw new Error('WebGL unavailable in jsdom')
+    Object.assign(webgl, { lose, restore })
+    return webgl.renderer
   },
 }))
 
-vi.mock('../scale/scaleObjects', () => ({
+vi.mock('../scale/scaleObjects', async () => ({
+  ...(await vi.importActual<typeof ScaleObjects>('../scale/scaleObjects')),
   getLoadedScalePlate: () => null,
   loadScalePlate: vi.fn(async () => null),
 }))
@@ -58,6 +76,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
   })
 
   afterEach(() => {
+    webgl.renderer = null
     host.remove()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -221,6 +240,207 @@ describe('JarStage 2-second presentation auto-pour', () => {
     expect(playingActive()).toBe(true)
 
     disposeActive()
+  })
+
+  describe('where a paint takes long', () => {
+    const slow = SLOW_PAINT_MS + 50
+    /** How long a paint takes with the 2D renderer, and how many there were. */
+    const paint = { ms: 0, count: 0 }
+    let spent = 0
+
+    beforeEach(() => {
+      Object.assign(paint, { ms: 0, count: 0 })
+      spent = 0
+      const now = window.performance.now.bind(window.performance)
+      vi.spyOn(window.performance, 'now').mockImplementation(() => now() + spent)
+      const context = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (target, key) =>
+          target[key] ??
+          (() => ({ width: 1, height: 1, data: [], addColorStop: () => undefined }) as unknown),
+      })
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+        this: HTMLCanvasElement
+      ) {
+        if (this.dataset.testId === 'in-the-jar-canvas') {
+          spent += paint.ms
+          paint.count += 1
+        }
+        return context as unknown as RenderingContext
+      } as never)
+    })
+
+    const showJar = () => {
+      const [playing, setPlaying] = createSignal(false)
+      let handle: JarStageHandle | undefined
+      const dispose = render(
+        () => (
+          <JarStage
+            store={createJarStore()}
+            view="card"
+            playing={playing()}
+            setPlaying={setPlaying}
+            reducedMotion={false}
+            onBind={(h) => {
+              handle = h
+            }}
+          />
+        ),
+        host
+      )
+      onTestFinished(dispose)
+      return { playing, pourAgain: () => handle?.pourAgain() }
+    }
+
+    it('rests until Pour again is pressed', async () => {
+      paint.ms = slow
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
+      expect(paint.count).toBeGreaterThan(0)
+      expect(jar.playing()).toBe(false)
+
+      jar.pourAgain()
+      expect(jar.playing()).toBe(true)
+    })
+
+    it('rests when only the WebGL renderer that took over is slow', async () => {
+      const draw = vi.fn(() => {
+        spent += slow
+        return document.createElement('canvas')
+      })
+      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
+      expect(draw).toHaveBeenCalled()
+      expect(jar.playing()).toBe(false)
+    })
+
+    it('pours by itself when one paint was quick, whatever the ones after it took', async () => {
+      paint.ms = 5
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(paint.count).toBeGreaterThan(1)
+      const before = paint.count
+      paint.ms = slow
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 200)
+      expect(paint.count).toBeGreaterThan(before)
+      expect(jar.playing()).toBe(true)
+    })
+
+    it('paints once more before it decides, when there was only the first paint', async () => {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      const draw = vi.fn(() => {
+        spent += slow
+        return document.createElement('canvas')
+      })
+      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(1500)
+      webgl.lose()
+      await vi.advanceTimersByTimeAsync(100)
+      draw.mockClear()
+      webgl.restore()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(draw).toHaveBeenCalledTimes(1)
+
+      visibility.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 500)
+      expect(draw).toHaveBeenCalledTimes(2)
+      expect(jar.playing()).toBe(false)
+    })
+
+    it('rests too when WebGL took over in a hidden tab and has painted once since', async () => {
+      let fontsLoaded = (): void => undefined
+      vi.mocked(ensureCardFonts).mockReturnValueOnce(
+        new Promise((resolve) => {
+          fontsLoaded = resolve
+        })
+      )
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      const frame = window.requestAnimationFrame.bind(window)
+      const held: FrameRequestCallback[] = []
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) =>
+        document.visibilityState === 'hidden' ? held.push(callback) : frame(callback)
+      )
+      const draw = vi.fn(() => {
+        spent += slow
+        return document.createElement('canvas')
+      })
+      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(20)
+      webgl.lose()
+      await vi.advanceTimersByTimeAsync(1500)
+      draw.mockClear()
+
+      visibility.mockReturnValue('hidden')
+      webgl.restore()
+      fontsLoaded()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(draw).not.toHaveBeenCalled()
+
+      visibility.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      held.forEach(frame)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(draw).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(2 * AUTO_POUR_DELAY_MS)
+      expect(draw).toHaveBeenCalledTimes(2)
+      expect(jar.playing()).toBe(false)
+    })
+
+    it('the first paint with a renderer, which builds its shaders, does not count', async () => {
+      const took: number[] = []
+      const draw = vi.fn(() => {
+        took.push(took.length === 0 ? 800 : 5)
+        spent += took.at(-1)!
+        return document.createElement('canvas')
+      })
+      webgl.renderer = { kind: 'webgl', draw, dispose: () => undefined }
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
+      expect(took[0]).toBe(800)
+      expect(jar.playing()).toBe(true)
+    })
+  })
+
+  it('a pour held by reduced motion still ends by itself afterwards', async () => {
+    const context = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (target, key) =>
+        target[key] ??
+        (() => ({ width: 1, height: 1, data: [], addColorStop: () => undefined }) as unknown),
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    const [playing, setPlaying] = createSignal(false)
+    const [reduced, setReduced] = createSignal(false)
+    let handle: JarStageHandle | undefined
+    onTestFinished(
+      render(
+        () => (
+          <JarStage
+            store={createJarStore()}
+            view="card"
+            playing={playing()}
+            setPlaying={setPlaying}
+            reducedMotion={reduced()}
+            onBind={(h) => {
+              handle = h
+            }}
+          />
+        ),
+        host
+      )
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    handle?.pourAgain()
+    await vi.advanceTimersByTimeAsync(1000)
+    setReduced(true)
+    await vi.advanceTimersByTimeAsync(500)
+    setReduced(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(playing()).toBe(true)
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(playing()).toBe(false)
   })
 
   it('waits until the tab is visible before starting the 2-second countdown', async () => {
