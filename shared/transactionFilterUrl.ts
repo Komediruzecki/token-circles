@@ -15,7 +15,7 @@
  *   tag=<id[,id2]>
  *   q=<search>             (pre-fills the Transactions search input)
  *   uncategorised=1
- *   trace=<label>          (shows "Filtered from Trace" banner on Transactions)
+ *   trace=<label>          (shows "Opened from: <label>" on Transactions)
  */
 
 export type TransactionFilterType = 'income' | 'expense' | 'transfer';
