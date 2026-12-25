@@ -553,7 +553,7 @@ describe("the page's own writes refetch the list once, through the counter they 
       tick('Books')
       await flush()
 
-      byTestId('bulk-mark-loan-btn').click()
+      fromBulkMenu('bulk-mark-loan-btn')
       await flush()
       const select = selectById('bulk-loan-person-select')
       select.value = person
