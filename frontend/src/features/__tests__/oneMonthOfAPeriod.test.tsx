@@ -10,7 +10,7 @@ import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { fromPill, monthPeriod, yearPeriod } from '../../utils/period'
-import type { Component } from 'solid-js'
+import type { JSX } from 'solid-js'
 import type * as ApiModule from '../../core/api'
 import type { PageName } from '../../types/models'
 import type { Period } from '../../utils/period'
@@ -66,7 +66,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function draw(page: PageName, view: Component) {
+async function draw(page: PageName, view: () => JSX.Element) {
   setPage(page)
   dispose = render(view, host)
   for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0))
