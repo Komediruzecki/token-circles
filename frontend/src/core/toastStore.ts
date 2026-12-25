@@ -7,8 +7,8 @@
  * screen. `action` puts one button in the toast for the rare message that asks for a decision
  * ("Reload"); clicking it always dismisses the toast as well.
  *
- * The rule while a sheet is open: news that nobody in the sheet asked for (a badge, a print, a new
- * version) waits until the last sheet is shut, and everything else, what answers a press, a save or
+ * The rule while a sheet is open: news that nobody in the sheet asked for (a badge, a print, an offer
+ * to reload) waits until the last sheet is shut, and everything else, what answers a press, a save or
  * a failure, comes at once, clear of the sheet's title and its cross. A caller says that its message
  * is news with `waits`; where the others stand is ToastContainer's.
  */
