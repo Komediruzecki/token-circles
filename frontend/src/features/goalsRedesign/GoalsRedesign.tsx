@@ -8,8 +8,8 @@
  * - Header: title + All / Active / Reached filter pills + current date stamp.
  * - Unified 4-cell flat KPI strip (Total saved, Remaining to save, Monthly contributions, Reached).
  * - Equal-height 3-column goal cards with glow-free flat SVG GoalRings (zero <defs> ID collisions),
- *   strict One Warm Touch on the single soonest active deadline, inline real contribution form,
- *   and Edit/Delete actions.
+ *   strict One Warm Touch on the single soonest active deadline, "Add funds" (AddFundsDialog.tsx)
+ *   and Edit/Delete actions. A goal is added and changed in GoalDialog.tsx.
  * - Straight-segment Goal projections SVG from zero baseline with neutral --text direct endpoint labels.
  * - Full WriteGate protection (Writable; App.tsx renders ViewOnlyBanner) and shared createGoalForm / createContributionForm.
  * - With several profiles selected the page holds each one's goals: a card says whose it is
@@ -18,11 +18,9 @@
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
-import { GOAL_NAME_MAX } from '../../../../shared/goalSchema'
 import { addMonths } from '../../../../shared/retirement'
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
@@ -47,12 +45,12 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { createContributionForm, createGoalForm } from '../goalForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import AddFundsDialog from './AddFundsDialog'
+import GoalDialog from './GoalDialog'
 import { GOALS } from './goals.messages'
 import {
   chartGoalName,
@@ -165,8 +163,8 @@ export default function GoalsRedesign() {
 
   const [showAddModal, setShowAddModal] = createSignal(false)
   const [editingGoal, setEditingGoal] = createSignal<Goal | null>(null)
-  useSheetViewport(() => showAddModal() || editingGoal() !== null)
-  const [contributingGoalId, setContributingGoalId] = createSignal<number | null>(null)
+  /** The goal "Add funds" is open on. */
+  const [funded, setFunded] = createSignal<Goal | null>(null)
   const [projTip, setProjTip] = createSignal<{
     title: string
     entries: TooltipEntry[]
@@ -185,7 +183,7 @@ export default function GoalsRedesign() {
 
   const contribForm = createContributionForm({
     onSaved: () => {
-      setContributingGoalId(null)
+      setFunded(null)
     },
   })
 
@@ -205,7 +203,7 @@ export default function GoalsRedesign() {
   const openContribute = (g: Goal) => {
     if (rowIsReadOnly(g.profile_id)) return
     contribForm.open({ id: g.id, name: g.name, profile_id: g.profile_id })
-    setContributingGoalId(g.id)
+    setFunded(g)
   }
 
   usePageAdds('goals', { goal: openNewGoal })
@@ -774,73 +772,6 @@ export default function GoalsRedesign() {
                               </div>
                             </div>
                           </div>
-
-                          {/* Inline real contribution form */}
-                          <Show when={contributingGoalId() === goal.id}>
-                            <form
-                              class={styles.contribForm}
-                              data-test-id="goal-contribute-form"
-                              ref={(el) => {
-                                dialogFocus(el, {
-                                  inPlace: true,
-                                  onEscape: () => {
-                                    setContributingGoalId(null)
-                                  },
-                                })
-                              }}
-                              {...contribForm.attrs}
-                            >
-                              <FormNotice form={contribForm} testId="goal-contribute-notice" />
-                              <div class={styles.contribRow}>
-                                <Field
-                                  form={contribForm}
-                                  name="amount"
-                                  label={`Amount to add to ${goal.name}`}
-                                  class={styles.contribField}
-                                  labelClass={styles.visuallyHidden}
-                                >
-                                  {(control) => (
-                                    <input
-                                      {...control}
-                                      type="text"
-                                      inputMode="decimal"
-                                      class={styles.contribInput}
-                                      data-test-id="goal-contribute-amount"
-                                      placeholder="Amount"
-                                      value={contribForm.values.amount}
-                                      onInput={(e) => {
-                                        contribForm.set('amount', e.currentTarget.value)
-                                      }}
-                                    />
-                                  )}
-                                </Field>
-                                <button
-                                  type="button"
-                                  class={shell.btnSecondary}
-                                  onClick={() => {
-                                    contribForm.set('amount', '250')
-                                  }}
-                                >
-                                  +250
-                                </button>
-                                <SubmitButton
-                                  busy={contribForm.submitting()}
-                                  class={shell.btnPrimary}
-                                >
-                                  Save
-                                </SubmitButton>
-                                <button
-                                  type="button"
-                                  class={shell.btnSecondary}
-                                  onClick={() => {
-                                    setContributingGoalId(null)
-                                  }}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </form>
-                          </Show>
                         </section>
                       )
                     }}
@@ -1023,172 +954,24 @@ export default function GoalsRedesign() {
         </Show>
       </div>
 
-      {/* Add / Edit Savings Goal modal */}
       <Show when={showAddModal()}>
-        <div
-          class={shell.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="goals-modal-title"
-          data-test-id="goals-modal"
-          ref={(el) => {
-            dialogFocus(el, { onEscape: closeGoalModal })
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeGoalModal()
-          }}
-        >
-          <div class={shell.modal}>
-            <div class={shell.modalHeader}>
-              <div class={shell.modalTitleGroup}>
-                <h2
-                  id="goals-modal-title"
-                  class={shell.modalTitle}
-                  data-test-id="goals-modal-title"
-                >
-                  {editingGoal() ? 'Edit savings goal' : 'New savings goal'}
-                </h2>
-                <Show when={multiProfile() && editingGoal()}>
-                  {(goal) => (
-                    <ProfileOwnerBadge profileId={goal().profile_id} testId="goals-modal-owner" />
-                  )}
-                </Show>
-              </div>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close savings goal dialog"
-                onClick={closeGoalModal}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form class={shell.formGrid} {...goalForm.attrs}>
-              <FormNotice form={goalForm} testId="goals-form-notice" />
-
-              <Field form={goalForm} name="name" label="Goal name">
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    data-test-id="goals-form-name"
-                    maxLength={GOAL_NAME_MAX}
-                    value={goalForm.values.name}
-                    placeholder="Emergency fund"
-                    onInput={(e) => {
-                      goalForm.set('name', e.currentTarget.value)
-                    }}
-                  />
-                )}
-              </Field>
-
-              <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="target_amount" label="Target amount">
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="goals-form-target"
-                      value={goalForm.values.target_amount}
-                      onInput={(e) => {
-                        goalForm.set('target_amount', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field form={goalForm} name="monthly_contribution" label="Monthly contribution">
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="goals-form-monthly"
-                      value={goalForm.values.monthly_contribution}
-                      onInput={(e) => {
-                        goalForm.set('monthly_contribution', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-              </div>
-
-              <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="deadline" label="Target date (optional)">
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="date"
-                      class={shell.textInput}
-                      data-test-id="goals-form-date"
-                      value={goalForm.values.deadline}
-                      onInput={(e) => {
-                        goalForm.set('deadline', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field form={goalForm} name="category_id" label="Linked category (optional)">
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={shell.ctrlSelect}
-                      data-test-id="goals-form-category"
-                      value={goalForm.values.category_id}
-                      onChange={(e) => {
-                        goalForm.set('category_id', e.currentTarget.value)
-                      }}
-                    >
-                      <option value="" selected={goalForm.values.category_id === ''}>
-                        Track manually
-                      </option>
-                      <For each={categoryOptions()}>
-                        {(cat) => (
-                          <option
-                            value={String(cat.id)}
-                            selected={goalForm.values.category_id === String(cat.id)}
-                          >
-                            {cat.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  )}
-                </Field>
-              </div>
-
-              <div class={shell.modalFooter} data-test-id="goals-modal-footer">
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  data-test-id="goals-modal-cancel"
-                  onClick={closeGoalModal}
-                >
-                  Cancel
-                </button>
-                <SubmitButton
-                  busy={goalForm.submitting()}
-                  class={shell.btnPrimary}
-                  data-test-id="goals-modal-submit"
-                >
-                  {editingGoal() ? 'Save changes' : 'Create goal'}
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
+        <GoalDialog
+          form={goalForm}
+          categories={categoryOptions()}
+          owner={multiProfile() ? editingGoal()?.profile_id : undefined}
+          onClose={closeGoalModal}
+        />
+      </Show>
+      <Show when={funded()}>
+        {(goal) => (
+          <AddFundsDialog
+            form={contribForm}
+            goal={goals().find(({ id }) => id === goal().id) ?? goal()}
+            onClose={() => {
+              setFunded(null)
+            }}
+          />
+        )}
       </Show>
     </div>
   )

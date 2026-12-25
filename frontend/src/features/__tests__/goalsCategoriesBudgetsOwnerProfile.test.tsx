@@ -12,7 +12,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
-import { asked } from '../../components/lineForm/testing'
+import { asked, choicesOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -222,10 +222,9 @@ describe('two profiles selected: the Goals page', () => {
       'Sam Sample'
     )
     // Sam's categories, the only ones Sam's goal can link to.
-    const category = goalModal()!.querySelector<HTMLSelectElement>(
-      '[data-test-id="goals-form-category"]'
-    )!
-    expect([...category.options].map((o) => o.value).filter((v) => v !== '')).toEqual([
+    goalModal()!.querySelector<HTMLElement>('[data-test-id="line-add-category_id"]')!.click()
+    const offered = choicesOf(asked(goalModal()!, 'Linked category'))
+    expect(offered.map((choice) => choice.value).filter((v) => v !== '')).toEqual([
       String(SAMS.category),
     ])
 
