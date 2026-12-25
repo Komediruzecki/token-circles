@@ -139,7 +139,6 @@
   line-height: 1.2;
   color: var(--text);
   overflow-wrap: anywhere;
-  word-spacing: var(--font-display-word-spacing);
 }
 
 /* A form of the sheet, open among its lines. Its notice is on the page while it says nothing, and takes
