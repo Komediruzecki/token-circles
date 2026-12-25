@@ -64,7 +64,12 @@ function fadeAway(frame: HTMLElement): void {
   if (document.querySelectorAll('[data-boot-frame]').length > 1) return
   const copy = frame.cloneNode(true) as HTMLElement
   copy.setAttribute('aria-hidden', 'true')
-  copy.removeAttribute('data-test-id')
+  copy.inert = true
+  // A picture of the screen, not a second one: none of its marks, nor a failure's, stand twice.
+  copy.removeAttribute('data-boot-frame')
+  for (const part of [copy, ...copy.querySelectorAll('[data-test-id]')]) {
+    part.removeAttribute('data-test-id')
+  }
   copy.style.pointerEvents = 'none'
   // Its own fade-in would start again from nothing and bring the mark and the name back as a ghost.
   copy.querySelector<HTMLElement>('[data-boot-inner]')?.style.setProperty('animation', 'none')
@@ -78,6 +83,11 @@ function fadeAway(frame: HTMLElement): void {
   const gone = () => {
     copy.remove()
   }
+  // Try again puts the loading screen in the failure's place in the same update, but after this ran:
+  // that one is at the same place, so there is nothing to fade over.
+  queueMicrotask(() => {
+    if (document.querySelector('[data-boot-frame]')) gone()
+  })
   copy
     .animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 200,

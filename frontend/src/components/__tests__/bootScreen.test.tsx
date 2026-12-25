@@ -6,6 +6,7 @@
  * requests shows the wait the answer asked for and tries again by itself when it ends; the data on
  * this device that would not open carries on by itself once it opens.
  */
+import { createSignal, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/apiError'
@@ -234,5 +235,65 @@ describe('a tab whose local data another tab took over', () => {
     expect(byTestId('storage-released')?.querySelector('h1')?.textContent).toBe(
       'Your data was reset in another tab'
     )
+  })
+})
+
+// GitHub, 25 Dec: the failure's buttons stood on the page twice. A boot screen that goes leaves a copy
+// of itself to fade out, and the copy kept their marks, also where another boot screen took its place.
+describe('a boot screen that goes', () => {
+  const animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
+  let fading: Array<() => void>
+
+  beforeEach(() => {
+    fading = []
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value: () => ({ finished: new Promise<void>((done) => fading.push(done)) }),
+    })
+  })
+
+  afterEach(() => {
+    if (animate) Object.defineProperty(HTMLElement.prototype, 'animate', animate)
+    else Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+  })
+
+  const everywhere = (id: string) => document.querySelectorAll(`[data-test-id="${id}"]`)
+  const fades = () => document.querySelectorAll('body > [aria-hidden="true"]')
+
+  it('fades out over the page as a picture: nothing in it can be found or pressed', async () => {
+    showFailure(new ApiError(503, 'Service unavailable'))
+    expect(everywhere('boot-failure-retry')).toHaveLength(1)
+
+    dispose!()
+    dispose = undefined
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fades()).toHaveLength(1)
+    expect((fades()[0] as HTMLElement).inert).toBe(true)
+    expect(everywhere('boot-failure')).toHaveLength(0)
+    expect(everywhere('boot-failure-retry')).toHaveLength(0)
+
+    fading[0]!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fades()).toHaveLength(0)
+  })
+
+  it('leaves nothing behind where another boot screen takes its place', async () => {
+    const [failed, setFailed] = createSignal(true)
+    const Failure = BootFailure!
+    dispose = render(
+      () => (
+        <Show when={failed()} fallback={<spinner.OrbitBootScreen label="Loading…" />}>
+          <Failure
+            error={new ApiError(503, 'Service unavailable')}
+            onRetry={() => setFailed(false)}
+          />
+        </Show>
+      ),
+      host
+    )
+    byTestId('boot-failure-retry')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(everywhere('boot-loader')).toHaveLength(1)
+    expect(fades()).toHaveLength(0)
   })
 })
