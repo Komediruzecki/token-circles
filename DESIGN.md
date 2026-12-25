@@ -59,7 +59,6 @@ Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
   č ć ž š đ fetches one file per weight and Latin Extended loads only when a character needs it.
 - A font file is fetched only when its family is used, and no font is in the service worker's
   precache.
-- Main-thread Chart.js charts draw in IBM Plex Sans via `chartFontDefaults.ts`.
 - PDF reports (`core/reportFonts.ts` and `workers/chartWorker.ts`) still embed Inter and Fraunces as
   static TTF files so each generated PDF stays internally consistent. **Target:** migrate PDF report
   TTFs to IBM Plex Sans and Jost in a follow-up PR and audit column wrapping.
@@ -215,6 +214,12 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
 - **A choice of a few** stands on one track (`tc-track`, `tc-segment`), and one plate slides under the word
   that is chosen. The track is 38 px tall on every screen: a finger's 44 px stand around the drawing, not
   in it. On a page the plate is a quiet step up, in a dialog it is the action's light.
+- **Figures side by side are parted by light, not by rules.** In the strip at the head of a page each figure
+  stands under a short line of its own: a bead of the section line's light with its tail (`tc-figure`). No
+  upright hairline, and none between rows, so a strip reads the same however it wraps
+  (`figureStrip.test.ts`).
+- **No box has a stripe down one side.** A row that is chosen is a step of `--raise`, and a note that wants to be
+  read has a small warm dot at its first line (`oneSet.test.ts`). A colour that is a chart's key keeps its bar.
 - **An answer needs no box.** In Add transaction the digits, the categories, the summary's rows, the date and
   the note stand free, and every row of the summary is a press from being changed. The amount keeps one
   size through the three steps. Next and Add are one filled button at the right: at the last step it has
@@ -276,10 +281,12 @@ the colour it was made with. What is stored is drawn by its hue only: `categoryC
 it carries, the theme how light it is (`--disc-l`), so whatever was picked, none shouts over the next.
 In a row a colour is there once: the icon, on a plain tile, or a dot (`CategoryDot`). Today is a dot of the theme's
 light on the month line, with a hair of the ground round it, so it reads where the line crosses the light. A
-badge is a seal in the surface's own tone, lit on the side that faces the light, with its mark in the
-text's colour: its number where it counts something, its sign where it does not or where the seal is
-smaller than 40 px (`BadgeMark`). One not earned yet is an empty ring. No rim, no metal, no picture of a
-coin. The roll on Gross to Net is the one drawing of coins: each edge is one euro of a hundred.
+badge is a seal in the surface's own tone, lit on the side that faces the light, with its glyph in the
+text's colour (`BadgeMark`): a drawing of what it stands for, never a number. Months and years grow as a
+tree, entries go from a pencil to a bookcase, and the savers fill a jar with coins. Settings offers Classic
+instead: the band's glass behind the same glyph, which is light on it in every theme (`core/badgeView.ts`).
+One not earned yet is an empty ring in either. No rim and no metal on the seal. The roll on Gross to Net
+is the one drawing of coins: each edge is one euro of a hundred.
 
 ### Today: the numbers
 
@@ -308,6 +315,11 @@ coin. The roll on Gross to Net is the one drawing of coins: each edge is one eur
   between 1.33 and 1.47 px.
 - Category icons come from `components/CategoryIcon.tsx`: a 24 px grid, 2 px stroke, round caps and
   joins.
+- Badge glyphs come from `components/badgeGlyphs.ts`: a 48 unit box, round caps and joins, one per
+  badge and no two the same. The smaller the badge, the larger the glyph in its seal and the heavier
+  its line (`MARK_SIZE` in `core/achievements/badgeMarks.ts`). Each is centred by its measured ink
+  (`GLYPH_OFFSET`, from `scripts/measure-badge-glyphs.mjs`), and `badgeGlyphs.test.ts` keeps every one
+  inside its seal and its empty ring at every size.
 - **Target:** unify stroke width across the rail and the category icons in one shared module.
 
 ## 7. Navigation
@@ -562,37 +574,41 @@ or more on a card, so it is seen and stays behind them (`circleColours.test.ts`)
 
 ### What moves, and why (Today)
 
-| Element            | Motion                                                                                                                                                                  | Why                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Rail token         | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                                                                                                        | shows what the token is before you commit            |
-| Satellites         | fade out with their token's pill, at its pace, and back as it goes                                                                                                      | no dot sits on the pill                              |
-| Orbit flyout       | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace                                                                                      | the group reads as one set                           |
-| The moon           | travels to the new page's token in one 320 ms move                                                                                                                      | tells you where you went                             |
-| Lit token          | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms                                                                                        | never fades or blinks, never all dark                |
-| Pin and unpin      | labels fade; the column changes width in one step                                                                                                                       | no per-frame layout                                  |
-| The page           | opens through `clip-path: circle()` from the destination's token, 320 ms, on the moon's clock; a 1.5 px accent line rides the edge and fades in the last 120 ms         | tells you where you went, and from where             |
-| Switcher plate     | slides from the word chosen before to the one chosen now, `--move-slide`; on the Dashboard the layout below swaps with a 120 ms fade                                    | one control, whatever it switches                    |
-| Summary mark       | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                           | shows which figure the chart draws                   |
-| Hero chart         | draws once when it first has data in a visit, 320 ms                                                                                                                    | shows the direction of time; no other chart draws    |
-| Month line         | draws once as its dot goes along it to today, 620 ms                                                                                                                    | shows how far into the month you are                 |
-| Section line       | draws once when it first comes into view, and a spark runs along it to its dot, 900 ms                                                                                  | says where a section starts                          |
-| Add menu           | the button's disc grows into the menu and the choices come out to their places, `--move-open`; shut, it goes back into the button                                       | the menu is the button, opened                       |
-| A tapped digit     | its ring leaves the key and settles into the progress ring, 420 ms; none from the keyboard                                                                              | every digit counts toward the amount                 |
-| A switch           | the ring crosses to the other side, turns and opens round its satellite, `--move-slide`                                                                                 | shows which way it stands now                        |
-| The wheel of bills | follows the finger; let go or tapped, the category comes round to where the wheel opens, `--move-turn`, and its bills come out of it one after the other, `--move-open` | the bills belong to that circle                      |
-| Add transaction    | the next step slides in from the side it comes from, 16 px, `--move-slide`, and the main button grows round "Add" and the amount, `--move-open`                         | shows which way you went, and what the press will do |
-| Saved              | in Add transaction the progress ring closes round a tick, `--move-turn`, and the sheet goes; elsewhere a ring as wide as the message does                               | the thing is in, and where it went is said beside it |
-| The ground         | its light comes up once, 1.4 s; then it follows the scroll and the mouse a little                                                                                       | the page stands in a place                           |
-| A dialog           | grows from the tap that opened it, and the light narrows toward it; from the keyboard it is there at once                                                               | shows what opened it                                 |
-| Toasts             | sent to the top by a dialog, or back, they fade in at their new place                                                                                                   | they do not jump                                     |
-| Theme change       | opens over the page as a circle from the picture that was tapped, 620 ms                                                                                                | shows what changed, and from where                   |
-| Loading mark       | the dot goes round its disc until the page is there; it stands still under reduced motion                                                                               | the app is still working                             |
-| A figure           | cross-fades in place in 120 ms when its value changes; an unchanged figure does not move                                                                                | shows which numbers changed                          |
-| Header panel       | opens from its button by `clip-path: circle()`, 200 ms; closes by a 120 ms fade                                                                                         | the panel belongs to that button                     |
-| Earned badge       | lit once by the token's circle wipe, 320 ms, the first time it is on screen                                                                                             | shows which badge is new                             |
+| Element            | Motion                                                                                                                                                                    | Why                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Rail token         | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                                                                                                          | shows what the token is before you commit              |
+| Satellites         | fade out with their token's pill, at its pace, and back as it goes                                                                                                        | no dot sits on the pill                                |
+| Orbit flyout       | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace                                                                                        | the group reads as one set                             |
+| The moon           | travels to the new page's token in one 320 ms move                                                                                                                        | tells you where you went                               |
+| Lit token          | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms                                                                                          | never fades or blinks, never all dark                  |
+| Pin and unpin      | labels fade; the column changes width in one step                                                                                                                         | no per-frame layout                                    |
+| The page           | opens through `clip-path: circle()` from the destination's token, 320 ms, on the moon's clock; a 1.5 px accent line rides the edge and fades in the last 120 ms           | tells you where you went, and from where               |
+| Switcher plate     | slides from the word chosen before to the one chosen now, `--move-slide`; on the Dashboard the layout below swaps with a 120 ms fade                                      | one control, whatever it switches                      |
+| Summary mark       | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                             | shows which figure the chart draws                     |
+| A chart            | draws once when it is first seen: the light goes along the line in 900 ms and each string rises as it passes, `--move-open`; the hero's only on its first data in a visit | shows the direction of time                            |
+| A chart's strings  | the point that is taken has its strings plucked once, 730 ms, one after the other; the marks travel to it by `--move-slide`                                               | shows which point the figures are for                  |
+| Month line         | draws once as its dot goes along it to today, 620 ms                                                                                                                      | shows how far into the month you are                   |
+| Section line       | draws once when it first comes into view, and a spark runs along it to its dot, 900 ms                                                                                    | says where a section starts                            |
+| Add menu           | the button's disc grows into the menu and the choices come out to their places, `--move-open`; shut, it goes back into the button                                         | the menu is the button, opened                         |
+| A tapped digit     | its ring leaves the key and settles into the progress ring, 420 ms; none from the keyboard                                                                                | every digit counts toward the amount                   |
+| A switch           | the ring crosses to the other side, turns and opens round its satellite, `--move-slide`                                                                                   | shows which way it stands now                          |
+| The wheel of bills | follows the finger; let go or tapped, the category comes round to where the wheel opens, `--move-turn`, and its bills come out of it one after the other, `--move-open`   | the bills belong to that circle                        |
+| Add transaction    | the next step slides in from the side it comes from, 16 px, `--move-slide`, and the main button grows round "Add" and the amount, `--move-open`                           | shows which way you went, and what the press will do   |
+| Saved              | in Add transaction the progress ring closes round a tick, `--move-turn`, and the sheet goes; elsewhere a ring as wide as the message does                                 | the thing is in, and where it went is said beside it   |
+| The ground         | its light comes up once, 1.4 s; then it follows the scroll and the mouse a little                                                                                         | the page stands in a place                             |
+| A dialog           | grows from the tap that opened it, and the light narrows toward it; from the keyboard it is there at once                                                                 | shows what opened it                                   |
+| Toasts             | sent to the top by a dialog, or back, they fade in at their new place                                                                                                     | they do not jump                                       |
+| Theme change       | opens over the page as a circle from the picture that was tapped, 620 ms                                                                                                  | shows what changed, and from where                     |
+| Loading mark       | the dot goes round its disc until the page is there; it stands still under reduced motion                                                                                 | the app is still working                               |
+| A figure           | cross-fades in place in 120 ms when its value changes; an unchanged figure does not move                                                                                  | shows which numbers changed                            |
+| Header panel       | opens from its button by `clip-path: circle()`, 200 ms; closes by a 120 ms fade                                                                                           | the panel belongs to that button                       |
+| Earned badge       | lit once by the token's circle wipe, 320 ms, the first time it is on screen                                                                                               | shows which badge is new                               |
+| Strip of figures   | the lines draw once from their beads, one after the other, `--move-slide`; a figure that opens something sends its bead along its line                                    | says where each figure starts, and which can be opened |
+| A calendar day     | under a mouse, from the keyboard or as it is opened, a light goes once round its edge, 900 ms, and its icons come forward one after the other, `--move-open`              | the day can be opened, and these are its bills         |
+| Page not found     | the satellite leaves the zero once, `--move-turn`                                                                                                                         | the page went off its orbit                            |
 
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
-changed), and a balance chart's lines draw once on first view.
+changed).
 
 **The page change (Today).** One move: the moon leaves, the token lights and the page
 opens on the same frame, for `--motion-slow`, with `--ease-standard`. Nothing else moves until it
@@ -625,22 +641,33 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
 - Direct labels instead of legends wherever there is room.
 - A comparison uses two series only: scenario A in the accent, B in strong neutral ink.
 - Money colours only for money in and out.
+- **Lines and bars are drawn with strings (Today).** A line is the page's ink, 2 px, and thin upright strings
+  stand under it, 5.4 px apart and 4.4 on a phone (`components/charts/stringLayout.ts`, `ChartStrings`):
+  - Income over expenses: a string is as long as the larger of the two. Its lit part, `--kept`, is what was
+    left; a dashed one in `--expense` is what was missing. Growth over what was paid in is the same drawing.
+  - One line: they hang from it and fade before the axis, so nothing looks filled down to an axis that doesn't
+    start at zero. Where the axis crosses zero they stand on zero, dashed in ink below it.
+  - Two lines that compete: they are the lead, lit for the first and dashed for the second.
+  - A bar is a bundle of three or more under a line at its amount.
+  - One point is in hand. The others stand at 74% and still read at 3:1 or more.
+- **The income and expenses chart says its figures above it (Today).** `IncomeExpenseChart`: the month in hand,
+  its Income, Expenses and Kept, each with the mark that is its part of the drawing. So it has no legend, no end
+  labels and no tooltip over the lines. It is one stop for the keyboard, and the arrow keys take a month.
 - Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
   and labels.
 - Every chart has one sentence above it that says what it shows.
-- Charts are set in the app's text face (Today: IBM Plex Sans via `chartFontDefaults.ts`). The
+- Charts are set in the app's text face (IBM Plex Sans). The
   charts inside PDF reports follow the report's own fonts (section 2).
 - **The Summary drives the hero (Today).** The Summary card lists Net worth, Income,
   Expenses and Kept. The chosen row drives the chart beside it: the chart draws that figure by
   month over the 12 months ending with the period, and its sentence names the figure, the change
   and the period. One row is always chosen; Kept is chosen first.
 - A line chart labels its scale: at least the lowest and the highest gridline, in the app's amount
-  format. Points are joined by straight segments. An area is filled only when the axis starts at
-  zero.
+  format. Points are joined by straight segments.
 - A ranked list of bars uses one hue, the accent. A category is named by its label and icon.
 - Redesigned pages (Dashboard, Accounts, Budgets, Categories, Bills, Portfolio, Goals, Retirement,
   Analytics, Counterparties, and the three Calculators) draw their charts in flat SVG from the
-  theme's tokens, with tooltips in HTML. Chart.js remains only on legacy/report surfaces.
+  theme's tokens, with tooltips in HTML. Chart.js draws only what goes into a PDF report.
 - **No label covers another (Today).** Labels on a chart are placed by
   `frontend/src/components/charts/labelLayout.ts`, most important first: on Retirement the end
   value, then the lifestyle targets, then the crossing tags, then +3% and -3%. Each label tries a
@@ -789,3 +816,8 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-24 | The logo stays blue in every theme                                                                                   | The owner's decision. The mark is the brand's, not the theme's                                                                                                                                   |
 | 2026-12-24 | The theme follows the account; Match device is a choice of its own                                                   | A choice made on one device is in use on the next. Only a choice made in Settings is sent, so a device's old one never overrides it                                                              |
 | 2026-12-24 | The spark on a section line repeats about every 20 s                                                                 | As in the prototype the owner saw. One line at a time, and none under reduced motion                                                                                                             |
+| 2026-12-25 | Figures side by side are parted by a line of light over each, not by upright rules                                   | The owner: "those vertical dividers are like non creative [...] as our horizontal dividers"                                                                                                      |
+| 2026-12-25 | The calendar's icons stand on a lighter tile in one ink, and a day answers with a light round its edge               | The owner: "a tad lighter, so they pop out more", or a flash on the day. The tiles were 1.1:1 off the day                                                                                        |
+| 2026-12-25 | A badge wears a drawing of what it stands for, never a number                                                        | The owner: a number such as 120 is "not beautiful and also confusing". The glyph is larger now that it has the seal to itself                                                                    |
+| 2026-12-25 | Badges are Special or Classic, chosen in Settings, Appearance                                                        | The owner kept the old badges as a choice, "at least for now". Special, the seal, is the standard; both wear the same drawings                                                                   |
+| 2026-12-25 | Lines and bars are drawn with strings, in every chart but the flow, the heat map and the ranked lists                | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |

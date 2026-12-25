@@ -30,8 +30,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A new look.** Every page stands in the light of its theme. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
 - **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it.
+- **Charts are drawn with strings.** On Analytics each month's strings are as long as what came in, and the lit part is what you kept. Tap a month and its figures stand above the chart. The Dashboard, People, Tags and the calculators are drawn the same way.
+- **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.
+- **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
 - **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
 - **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
+- **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **The example households repay their loans.** Every installment is in their entries and linked, so Loans shows what a full history looks like. Refresh example data brings it in.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 - **Shorter forms.** What a field means now sits behind the (i) beside its name, in accounts, categories, loans, bills and import rules.

@@ -183,6 +183,41 @@ none` as a declaration without a value, so in the build every date row kept its 
   (`painted-contrast.ts`), since the page has a lit ground.
 - **Colours nothing read** are gone: 36 tokens, and `--primary-strong`, whose last uses read
   `--primary`. `themeTokens.test.ts` fails on one that comes back.
+- **The fifth round**, from the owner's marks on the before and after page of 30 rows.
+- **Strings** (`components/charts/`), the owner's pick out of four drawings. `stringLayout.ts` says where they
+  stand, `ChartStrings` draws them, `stringMotion.ts` draws a chart once and plucks a point. The income and
+  expenses card on Analytics is `IncomeExpenseChart`: its figures stand above it in place of a tooltip, end
+  labels and twelve tab stops, and it is one slider for the keyboard. `LineChart` (whose `fillArea` is gone),
+  `BarChart` and the three calculators use the same strings (`strings.test.tsx`).
+- **Tags** draws its months with the same chart, transfers as a dotted line. It was the last page on Chart.js, so
+  `Chart.tsx`, `chartHygiene`, `chartFontDefaults` and `chartFloatingTooltip` are gone, and only PDF reports
+  load the library.
+- **The strip of figures** (`tc-figure` in `materials.css`) has no upright hairlines. Each figure stands under a
+  short line of the section line's light with a bead at its start, in one shared style for the shell's strip and
+  Transactions' own. The rules that hid a hairline where a row began, and the 1 px margins that kept the
+  others on their pixel, are gone from five stylesheets (`figureStrip.test.ts`). A figure that opens something
+  sends its bead along the line.
+- **The bill calendar** (`RecurringIconTile`, `.mini`). The icons stood on a tile 1.05 to 1.13:1 off the day, each in
+  its brand's colour, and the paid ones at 48% opacity. The tile is a step of `--raise` now, 1.4:1 or more, the marks
+  are in the page's ink, and a paid one is an outline. A day under the mouse, under the keyboard's focus or just
+  opened has a light go once round its edge (`calendarDay.test.ts`).
+- **No stripes down one side.** Loans' notice, a payment shown on its loan, the note under a missed payment and the
+  tour's next card had a coloured left edge in three colours. `oneSet.test.ts` finds one, and leaves the bar that is
+  a chart's key.
+- **Page not found** had a violet number and a spinner that never stopped. Its zero is an orbit now, which its
+  satellite leaves once.
+- **Badges wear a drawing, never a number.** The 16 that drew a number (`MARK`, gone with its sizes and the
+  number branch of `BadgeMark`) have glyphs of their own: months and years as a tree, entries from a pencil
+  to a bookcase, the savers as a jar of coins. The shared picture draws the glyph too. The glyph is larger in
+  its seal (`MARK_SIZE`: small 2.15 to 2.7, large 1.5 to 2), its line is set from the same table, and
+  `GLYPH_OFFSET` and the new `GLYPH_INK` are measured again. `badgeGlyphs.test.ts` holds each glyph's ink
+  inside its seal and its empty ring at every size, and every badge to a drawing of its own.
+- **Special or Classic**, in Settings, Appearance under the theme. Classic is the band's glass behind the
+  same glyph, light on it in every theme (`--glass-*` in `shared.css`), fetched only in that view.
+  `BadgeMedallion` and `BadgeCoin` read `badgeView` (`core/badgeView.ts`), so every badge changes at once.
+  It is kept as the theme is: `finance-badges` on the device and `badges` (`{ view }`) in the account's
+  state, a new key of `user_state` with no migration (`core/badgeChoice.ts`). What both share, the choice not
+  sent yet and the read at start, is `core/choiceOnAccount.ts`, which `themeChoice.ts` now uses too.
 
 ### Sign out stands in Account's first card (6.1.0)
 
