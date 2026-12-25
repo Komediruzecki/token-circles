@@ -92,8 +92,7 @@
 /* ── Tag create / edit form ──────────────────────────────────────────────── */
 
 .tagForm {
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  border: 1px solid color-mix(in oklab, var(--primary) 12%, var(--border));
+  composes: tc-card from global;
   border-radius: var(--radius);
   padding: 14px 16px;
   margin: 16px 0;
@@ -192,8 +191,7 @@
 }
 
 .tagCard {
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
+  composes: tc-card from global;
   border-radius: var(--radius);
   overflow: hidden;
   display: flex;
@@ -307,16 +305,18 @@
   }
 }
 
-.chartCard,
-.breakdownCard,
-.rulesCard {
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
+.chartCard {
+  composes: tc-card from global;
   border-radius: var(--radius);
   padding: 16px;
 }
 
+.breakdownCard {
+  composes: chartCard;
+}
+
 .rulesCard {
+  composes: chartCard;
   margin-top: 12px;
 }
 

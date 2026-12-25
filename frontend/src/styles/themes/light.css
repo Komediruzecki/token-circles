@@ -174,9 +174,10 @@
   );
   --light-angle: 232deg;
   --card-edge-lit: #fffaf0;
-  --card-edge: #cdbca4;
+  --card-edge: #ddcfba;
   --card-edge-hover: #c27c4e;
-  --card-sheen: rgba(255, 250, 240, 0.6);
+  /* A card's shades from its light side on: the dialog's own, one step under them. */
+  --card-shades: #fdf9f1 0%, #faf6ee 45%, #f6f0e5 100%;
   --card-shadow:
     -1px 2px 3px -1px rgba(96, 64, 32, 0.12), -6px 14px 30px -18px rgba(96, 64, 32, 0.34);
 

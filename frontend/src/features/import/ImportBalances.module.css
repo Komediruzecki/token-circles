@@ -1,9 +1,8 @@
 /* The balances after an import (ImportBalances.tsx): one line an account, and the way to set it. */
 .balances {
+  composes: tc-card from global;
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
 }
 
 /* Inside the after-import card, which is the card. */

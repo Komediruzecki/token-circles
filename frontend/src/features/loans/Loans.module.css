@@ -390,13 +390,12 @@
 }
 
 .empty {
+  composes: tc-card from global;
   display: grid;
   gap: 12px;
   justify-items: start;
   padding: 24px;
-  background: var(--card-bg);
-  border: 1px dashed var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 
 .empty h2 {

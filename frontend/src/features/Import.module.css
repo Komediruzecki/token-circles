@@ -566,15 +566,14 @@
 
 /* A workbook's sheets, under the file: the label on the chips' middle line, not above it. */
 .sheetPicker {
+  composes: tc-card from global;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
   margin: 4px 0 16px;
   padding: 12px 14px;
-  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
 }
 
 .sheetPickerLabel {

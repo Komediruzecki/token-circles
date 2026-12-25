@@ -622,7 +622,7 @@
 }
 
 .heatLevel2 {
-  background: color-mix(in oklab, var(--primary) 36%, var(--surface-hover));
+  background: color-mix(in oklab, var(--primary) 33%, var(--surface-hover));
 }
 
 .heatLevel3 {

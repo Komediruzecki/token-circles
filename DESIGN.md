@@ -203,6 +203,14 @@ Each theme has **one light**, and what takes it takes it from the same side (`--
 ground behind the page, the edge of a card, the face of a dialog. A second glow, a shadow that falls the
 other way or an edge lit all round breaks the picture. Buttons, choices and circles take none of it.
 
+- **A card is lit like a dialog, one step under it.** Its face runs through three shades from the light's side on
+  (`--card-shades`, at the same places as the dialog's), and its edge is bright where the light meets it and gone on
+  the far side. On a dark theme a card that is only dark looks dull beside a sheet. `--card-bg` is the middle shade, for
+  small parts on it. Inside a card `--bg` is the card's well, because the page's own ground would be a hole there. Text
+  reads at 4.5:1 and a field's outline at 3:1 on every shade (`dialogEdges.test.ts`, `fieldEdges.test.ts`).
+- **An outline has to earn its place.** Lines and wells cut a gradient up, and it's the gradient that makes a card look
+  rich. Things that stand side by side in a card (circles, badges, figures) need no box each: only the current one
+  gets a plate. A note that waits for something is a card whose title has the warm dot (`tc-note`).
 - **The ground** is the place itself, drawn behind every page (`components/Ground/`). On the Dashboard
   it is composed on the month line. The stylesheet paints a still picture of the same place first,
   and the drawn one takes over once the first screen is there. **The place stands still:** the page
@@ -830,3 +838,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-25 | A badge wears a drawing of what it stands for, never a number                                                        | The owner: a number such as 120 is "not beautiful and also confusing". The glyph is larger now that it has the seal to itself                                                                    |
 | 2026-12-25 | Badges are Special or Classic, chosen in Settings, Appearance                                                        | The owner kept the old badges as a choice, "at least for now". Special, the seal, is the standard; both wear the same drawings                                                                   |
 | 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |
+| 2026-12-25 | Cards have a dialog's three shades, one step under it, and small things in a card have no outline                    | The owner found a form's ground richer than the app's. The cards were 19 to 24% darker than the dialogs with up to 40% less colour, and boxes cut both up                                        |
