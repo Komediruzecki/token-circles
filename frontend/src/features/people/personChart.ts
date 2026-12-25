@@ -6,6 +6,7 @@
  * you, below zero you owe them (shared/peopleLedger.ts).
  */
 import { formatDate } from '../../../../shared/dateFormat'
+import { PANEL } from './personPanel.messages'
 import type { CurrencyOpenBalance, PersonLedgerRow } from '../../../../shared/peopleLedger'
 import type { LinePoint } from '../../components/charts/LineChart'
 
@@ -48,7 +49,7 @@ export function balancePoints(rows: readonly PersonLedgerRow[], currency: string
 
 /** How to read the chart: which side of zero means what. */
 export function balanceKey(name: string): string {
-  return `Above zero, ${name} owes you. Below zero, you owe ${name}.`
+  return PANEL.chartKey({ name })
 }
 
 /** The chart's accessible name: what it draws, over which days, and how to read it. */
@@ -61,12 +62,15 @@ export function balanceSentence(
   const count = inCurrency.length
   const first = inCurrency[0]
   const last = inCurrency[count - 1]
-  const span =
-    first && last && first.date !== last.date
-      ? `, ${formatDate(first.date)} to ${formatDate(last.date)}`
-      : first
-        ? `, on ${formatDate(first.date)}`
-        : ''
-  const after = count === 1 ? 'after its one row' : `after each of the ${count} rows`
-  return `Your balance with ${name} in ${currency} ${after}${span}. ${balanceKey(name)}`
+  const key = balanceKey(name)
+  if (!first || !last) return key
+  return first.date === last.date
+    ? PANEL.chartOnDay(count, { name, currency, day: formatDate(first.date), key })
+    : PANEL.chartOverDays(count, {
+        name,
+        currency,
+        from: formatDate(first.date),
+        to: formatDate(last.date),
+        key,
+      })
 }

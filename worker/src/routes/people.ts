@@ -347,7 +347,7 @@ export async function loadUnnamedLoanRows(d1: D1Database, profileId: number) {
   );
   const ledger = computePersonRowLedger(
     rows.map(toLedgerInputRow),
-    'Not named yet',
+    PERSON_MESSAGES.notNamed,
     defaultCurrency
   );
   return {

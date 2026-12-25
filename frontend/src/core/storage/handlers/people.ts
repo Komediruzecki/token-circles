@@ -485,7 +485,7 @@ export async function peopleUnnamedRows(headers?: HeadersInit): Promise<Response
     )
     .map((t) => toLedgerInputRow(t, catNames, acctNames))
 
-  const ledger = computePersonRowLedger(unnamed, 'Not named yet', defaultCurrency)
+  const ledger = computePersonRowLedger(unnamed, PERSON_MESSAGES.notNamed, defaultCurrency)
   return json({
     rows: ledger.rows,
     balances: ledger.balances,

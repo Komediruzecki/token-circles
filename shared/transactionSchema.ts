@@ -55,8 +55,12 @@ export const TRANSACTION_MESSAGES = {
   notes: 'Write the notes as text.',
   meansOfPayment: 'Write the means of payment as text.',
   reconciled: 'Set reconciled to true or false.',
-  person: PERSON_MESSAGES.person,
-  loanRole: PERSON_MESSAGES.loanRole,
+  get person() {
+    return PERSON_MESSAGES.person;
+  },
+  get loanRole() {
+    return PERSON_MESSAGES.loanRole;
+  },
 } as const;
 
 /** What a blank field means where it depends on who asks. */
