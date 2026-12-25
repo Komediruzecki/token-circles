@@ -49,6 +49,12 @@ const EN = {
   amountNeeded: 'Enter an amount greater than 0.',
   transferNotRecorded: 'Could not record cross-profile transfer.',
   transferRecorded: 'Cross-profile transfer recorded',
+  // The same, once the form that sent it is closed: which transfer it was. Why it wasn't recorded
+  // follows as a sentence of its own.
+  thatRecorded: 'The transfer of {amount} from {from} to {to} was recorded.',
+  thatNotRecorded: "The transfer of {amount} from {from} to {to} wasn't recorded.",
+  thatUnconfirmed:
+    "The transfer of {amount} from {from} to {to} isn't confirmed. It may still go through, so check before you make it again.",
   reverseSure:
     'Reverse "{description}" ({amount} from {from} to {to})? Both transfer legs and account balance changes will be undone.',
   reverseTransfer: 'Reverse transfer',

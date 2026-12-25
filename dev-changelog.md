@@ -9,6 +9,16 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A late answer to a transfer
+
+- **A transfer's answer belongs to the form that sent it** (`components/HouseholdManager.tsx`). The form can
+  be closed, and opened anew, while it sends. A late refusal showed in the new form, and a late success
+  closed it with what was typed. Both are a notice now, and the new form stays as it is. With no form open
+  a refusal was not said at all.
+- **A 5xx without words of the Worker's own is no "Could not record".** It comes from the gateway, which can
+  answer so after the transfer was saved. The form says that the transfer isn't confirmed and that the same
+  press again counts once (`core/onceKeys.ts`), and the balances are read again.
+
 ### The English of the app moves to messages files, a part at a time
 
 - **What a person reads stays the same, but for one word.** This is step 3 of

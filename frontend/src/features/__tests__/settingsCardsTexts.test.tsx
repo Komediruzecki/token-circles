@@ -1002,7 +1002,10 @@ describe('the form of a transfer', () => {
   const NO_AMOUNT = { transfer: [], amount: ['Enter an amount greater than 0.'] }
 
   it.each([
-    ['500', 'Could not record cross-profile transfer.'],
+    [
+      '500',
+      "Token Circles hasn't confirmed this. Try again without changing anything: it counts only once.",
+    ],
     ['"offline"', "You're offline. Reconnect and try again."],
     ['"lost"', MAY_HAVE_GONE_THROUGH],
     ['"breaks"', 'Could not record cross-profile transfer.'],
