@@ -525,10 +525,11 @@ describe('Budgets, when an action fails', () => {
 
 describe('Categories, when deleting one fails', () => {
   const categoriesShown = () => host.textContent.includes('Groceries')
-  const deleteButton = () => button('button[aria-label^="Delete the "][aria-label$=" category"]')
+  const more = () => button('[data-test-id="category-more"]')
   const deleteCategory = async () => {
     await click(() => button('button[aria-label="Edit Groceries"]'))
-    await click(deleteButton)
+    await click(more)
+    await click(() => button('[data-test-id="delete-category-btn"]'))
     await confirm()
   }
 
@@ -539,7 +540,7 @@ describe('Categories, when deleting one fails', () => {
 
     await toldOnly('That category was already deleted.')
     await vi.waitFor(() => {
-      expect(deleteButton()).toBeNull()
+      expect(more()).toBeNull()
       expect(host.querySelector('[data-test-id="category-card"]')).toBeNull()
     })
   })
