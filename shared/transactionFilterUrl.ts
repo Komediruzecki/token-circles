@@ -27,6 +27,8 @@ export interface TransactionFilterParams {
   type?: TransactionFilterType;
   categoryId?: number;
   category?: string;
+  /** Every category of the name in `category`, for the API. The address keeps the name. */
+  categoryIds?: number[];
   accountId?: number;
   accountIds?: number[];
   tag?: number;
@@ -236,7 +238,7 @@ export function parseTransactionFilterHash(rawHash: string): TransactionFilterPa
  * Build a `/api/transactions?...` URL matching the filter params supported
  * server-side by both the Worker and local-first handlers.
  * Callers only need client-side narrowing for `category` by name (when
- * `categoryId` is omitted) or multi-account selections (`accountIds.length > 1`).
+ * `categoryId` and `categoryIds` are omitted) or multi-account selections (`accountIds.length > 1`).
  */
 export function buildTransactionsApiQuery(
   params: TransactionFilterParams,
@@ -259,8 +261,9 @@ export function buildTransactionsApiQuery(
     qs.set('uncategorised', '1');
   } else {
     const catId = toPositiveInt(params.categoryId);
-    if (catId !== null) {
-      qs.set('category_ids', String(catId));
+    const catIds = catId !== null ? [catId] : (params.categoryIds ?? []);
+    if (catIds.length > 0) {
+      qs.set('category_ids', catIds.join(','));
     }
   }
   const singleAcc =

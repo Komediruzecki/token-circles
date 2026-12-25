@@ -5,6 +5,7 @@ import {
   hasTraceFilterCriteria,
   parseTransactionFilterHash,
 } from '../../../../shared/transactionFilterUrl'
+import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 
 describe('shared/transactionFilterUrl', () => {
   it('builds and round-trips standardized filter parameters', () => {
@@ -82,6 +83,17 @@ describe('shared/transactionFilterUrl', () => {
     ).toBe(
       '/api/transactions?startDate=2026-03-01&endDate=2026-03-31&type=expense&category_ids=5&account_id=2&limit=50'
     )
+
+    // Every category of a name: the API takes their ids, and the address keeps the name.
+    const named: TransactionFilterParams = {
+      period: 'all',
+      category: 'Groceries',
+      categoryIds: [5, 9],
+    }
+    expect(buildTransactionsApiQuery(named, 50)).toBe(
+      '/api/transactions?category_ids=5%2C9&limit=50'
+    )
+    expect(buildTransactionFilterHash(named)).toBe('#transactions?period=all&category=Groceries')
 
     expect(buildTransactionsApiQuery({ period: 'all', type: 'income' }, 200)).toBe(
       '/api/transactions?type=income&limit=200'

@@ -174,6 +174,47 @@ describe('Transactions trace deep-link banner and filter reset', () => {
     })
   })
 
+  it("opens a category by its name in every profile shown, as a figure's drawer counts it", async () => {
+    const db = await getDB()
+    await db.add('profiles', { id: 2, name: 'Joint', created_at: '2026-01-01T00:00:00.000Z' })
+    await db.add('categories', {
+      id: 20,
+      profile_id: 2,
+      name: 'Groceries',
+      type: 'expense',
+      color: '#59d2a2',
+      icon: 'cart',
+      parent_id: null,
+      tax_deductible: false,
+      created_at: '2026-01-01T00:00:00.000Z',
+    })
+    await db.add('transactions', {
+      id: 20,
+      profile_id: 2,
+      account_id: null,
+      category_id: 20,
+      type: 'expense',
+      amount: 60,
+      currency: 'EUR',
+      description: 'Market Hall',
+      date: '2026-03-20',
+      reconciled: false,
+      created_at: '2026-03-20T10:00:00.000Z',
+    } as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+    window.location.hash =
+      '#transactions?from=2026-03-01&to=2026-03-31&type=expense&category=Groceries&trace=Groceries'
+    setPage('transactions')
+    dispose = render(() => <TransactionsRedesign />, host)
+
+    await vi.waitFor(() => {
+      const listed = Array.from(host.querySelectorAll('[data-test-id="transactions-row"]'), (row) =>
+        /Market Hall|Grocery Basket|March Paycheck/.exec(row.textContent)?.at(0)
+      )
+      expect(listed.sort()).toEqual(['Grocery Basket', 'Market Hall'])
+    })
+  })
+
   it("keeps a figure's entries without a category to its type and its days", async () => {
     const db = await getDB()
     const unfiled = (id: number, over: Record<string, unknown>) =>

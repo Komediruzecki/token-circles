@@ -42,7 +42,7 @@ import styles from './TraceDrawer.module.css'
 import { isOfOneCategory } from './traceFacts'
 import type { JSX } from 'solid-js'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
-import type { Transaction } from '../types/models'
+import type { Category, Transaction } from '../types/models'
 
 /** One part of a figure: a name and its amount. */
 export interface TraceBreakdownItem {
@@ -160,11 +160,26 @@ function matchesClientSideFilter(tx: Transaction, filter: TransactionFilterParam
   return true
 }
 
+const isOnlyNamed = (filter: TransactionFilterParams) =>
+  Boolean(filter.category) && filter.categoryId === undefined && !filter.categoryIds?.length
+
 function needsClientNarrowing(filter: TransactionFilterParams): boolean {
-  return Boolean(
-    (filter.category && filter.categoryId === undefined) ||
-    (filter.accountIds && filter.accountIds.length > 1)
-  )
+  return isOnlyNamed(filter) || (filter.accountIds?.length ?? 0) > 1
+}
+
+/**
+ * The filter with every category of its name, in each profile shown, so that all of its entries are
+ * counted and the largest found where they are kept: here only the largest 200 of the days are read, and
+ * a category's may be further down. Where the categories cannot be read it goes by the name.
+ */
+async function withCategoryIds(filter: TransactionFilterParams): Promise<TransactionFilterParams> {
+  if (!isOnlyNamed(filter)) return filter
+  const wanted = filter.category?.trim().toLowerCase()
+  const known = await apiHouseholdGet('/api/categories').then(listRows<Category>, () => [])
+  const categoryIds = known
+    .filter((category) => category.name.trim().toLowerCase() === wanted)
+    .map((category) => category.id)
+  return categoryIds.length > 0 ? { ...filter, categoryIds } : filter
 }
 
 /**
@@ -361,45 +376,47 @@ export default function TraceDrawer(props: TraceDrawerProps) {
     setContributors([])
     setTotalEntries(null)
 
-    const url = buildTransactionsApiQuery(filter, 200, {
-      sortByAmountAbs: true,
-      withTotal: true,
+    const read = async () => {
+      const asked = await withCategoryIds(filter)
+      if (seq !== fetchSeq) return
+      const res = await apiHouseholdGet(
+        buildTransactionsApiQuery(asked, 200, { sortByAmountAbs: true, withTotal: true })
+      )
+      if (seq !== fetchSeq) return
+      const narrowed = listRows<Transaction>(res).filter((tx) =>
+        matchesClientSideFilter(tx, filter)
+      )
+      const serverTotal =
+        res &&
+        typeof res === 'object' &&
+        !Array.isArray(res) &&
+        typeof (res as { total?: unknown }).total === 'number'
+          ? (res as { total: number }).total
+          : null
+      const count =
+        !needsClientNarrowing(asked) && serverTotal !== null ? serverTotal : narrowed.length
+      const sorted = narrowed
+        .filter((tx) => isBehind(tx, filter))
+        .sort((a, b) => {
+          const diff = Math.abs(txBaseValue(b)) - Math.abs(txBaseValue(a))
+          if (diff !== 0) return diff
+          return (b.date ?? '').localeCompare(a.date ?? '')
+        })
+
+      setContributors(sorted.slice(0, TOP_CONTRIBUTOR_LIMIT))
+      // Without a category, Transactions lists the open profile's alone (shared/transactionPage.ts,
+      // activeProfileId): with more profiles shown the button promises no number.
+      setTotalEntries(filter.uncategorised && householdProfileIds().length > 1 ? null : count)
+      setLoadingTx(false)
+    }
+    read().catch((error: unknown) => {
+      if (seq !== fetchSeq) return
+      setContributors([])
+      setTotalEntries(null)
+      setLoadingTx(false)
+      // On a profile shared as totals only, the transactions behind a figure stay with its owner.
+      setTxProblem(isTotalsOnlyRefusal(error) ? 'withheld' : 'notLoaded')
     })
-    void apiHouseholdGet(url)
-      .then((res) => {
-        if (seq !== fetchSeq) return
-        const rows = listRows<Transaction>(res)
-        const narrowed = rows.filter((tx) => matchesClientSideFilter(tx, filter))
-        const serverTotal =
-          res &&
-          typeof res === 'object' &&
-          !Array.isArray(res) &&
-          typeof (res as { total?: unknown }).total === 'number'
-            ? (res as { total: number }).total
-            : null
-
-        const count =
-          !needsClientNarrowing(filter) && serverTotal !== null ? serverTotal : narrowed.length
-        const sorted = narrowed
-          .filter((tx) => isBehind(tx, filter))
-          .sort((a, b) => {
-            const diff = Math.abs(txBaseValue(b)) - Math.abs(txBaseValue(a))
-            if (diff !== 0) return diff
-            return (b.date ?? '').localeCompare(a.date ?? '')
-          })
-
-        setContributors(sorted.slice(0, TOP_CONTRIBUTOR_LIMIT))
-        setTotalEntries(count)
-        setLoadingTx(false)
-      })
-      .catch((error: unknown) => {
-        if (seq !== fetchSeq) return
-        setContributors([])
-        setTotalEntries(null)
-        setLoadingTx(false)
-        // On a profile shared as totals only, the transactions behind a figure stay with its owner.
-        setTxProblem(isTotalsOnlyRefusal(error) ? 'withheld' : 'notLoaded')
-      })
   })
 
   /** What was counted, as the page says it, and the profiles by name where there is more than one. */
