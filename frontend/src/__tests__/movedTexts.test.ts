@@ -14,7 +14,7 @@ import { englishOf, isEnglishMessages, readsEnglish } from '../../scripts/i18n-e
 
 const SRC = join(import.meta.dirname, '..')
 
-/** Folders, and single files, from src/. */
+/** Folders, and single files, from src/, and from shared/ those with texts of their own. */
 const MOVED = [
   'components/AccountDeletion.tsx',
   'components/AccountSelect.tsx',
@@ -41,12 +41,18 @@ const MOVED = [
   'components/GlobalUtility/GlobalUtilityHost.tsx',
   'components/GlobalUtility/ProfilePanel.tsx',
   'components/guidance/AboutThisSpace.tsx',
+  'components/guidance/ArticleLink.tsx',
   'components/guidance/CircleAnswers.tsx',
+  'components/guidance/CircleDetails.tsx',
+  'components/guidance/CircleGlyph.tsx',
   'components/guidance/CircleQuestions.tsx',
+  'components/guidance/DashboardNextStep.tsx',
+  'components/guidance/NextStepCard.tsx',
   'components/guidance/questionParts.tsx',
   'components/guidance/regionWords.ts',
   'components/guidance/SpaceQuestions.tsx',
   'components/guidance/stepAnswer.ts',
+  'components/guidance/WorkingOut.tsx',
   'components/HomeScreenNotice.tsx',
   'components/HouseholdManager.tsx',
   'components/IconPicker.tsx',
@@ -92,6 +98,7 @@ const MOVED = [
   'core/appVersion.ts',
   'core/checkChange.ts',
   'core/checkedPeriod.ts',
+  'core/circlesProfile.ts',
   'core/confirmStore.ts',
   'core/deleteDisclosure.ts',
   'core/emailVerification.ts',
@@ -146,6 +153,12 @@ const MOVED = [
   'features/Loans.tsx',
   'features/people',
   'features/profileForm.ts',
+  'features/progress/CircleSheet.tsx',
+  'features/progress/Growth.tsx',
+  'features/progress/growthShape.ts',
+  'features/progress/NextStepPart.tsx',
+  'features/progress/ProgressSheet.tsx',
+  'features/progress/ReachedRow.tsx',
   'features/redesignShell/DidNotLoad.tsx',
   'features/retirementGoalForm.ts',
   'features/retirementRedesign',
@@ -155,6 +168,39 @@ const MOVED = [
   'features/WaitingRows.tsx',
   'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
+  // What both runtimes say.
+  '../../shared/balanceAnchors.ts',
+  '../../shared/bankImport/parse.ts',
+  '../../shared/bankImport/process.ts',
+  '../../shared/checkedPeriod.ts',
+  '../../shared/guidance/circles.ts',
+  '../../shared/guidance/circleView.ts',
+  '../../shared/guidance/ledger.ts',
+  '../../shared/guidance/nextStep.ts',
+  '../../shared/guidance/path.ts',
+  '../../shared/guidance/questions.ts',
+  '../../shared/importChoices.ts',
+  '../../shared/importDate.ts',
+  '../../shared/importNumber.ts',
+  '../../shared/importPlan.ts',
+  '../../shared/importRowChecks.ts',
+  '../../shared/importSourceSchema.ts',
+  '../../shared/importUpload.ts',
+  '../../shared/loanCostSchema.ts',
+  '../../shared/loanHistory/schema.ts',
+  '../../shared/loanSchema.ts',
+  '../../shared/orientation.ts',
+  '../../shared/peopleLedger.ts',
+  '../../shared/profileSchema.ts',
+  '../../shared/reauth.ts',
+  '../../shared/retirementGoalSchema.ts',
+  '../../shared/retirementPlanSchema.ts',
+  '../../shared/retirementSettings.ts',
+  '../../shared/rowGuard.ts',
+  '../../shared/settingsSchema.ts',
+  '../../shared/signInSchema.ts',
+  '../../shared/transactionInvariant.ts',
+  '../../shared/waitingQuestion.ts',
 ]
 
 /** What is no text of the app's: a name, and what nobody is shown. */
@@ -177,6 +223,9 @@ const STAYS: Record<string, readonly string[]> = {
     'Log:',
     '0.625rem 1rem',
   ],
+  // A color, and a selector.
+  'features/progress/growthShape.ts': ['color-mix(in oklab, var(--old), var(--new) {}%)'],
+  'features/progress/ProgressSheet.tsx': ['input, select, textarea'],
   // What the banks are called.
   'components/guidance/regionWords.ts': ['Sparkasse', 'Erste'],
   'components/HouseholdManager.tsx': ['partner@example.com'],
@@ -266,6 +315,24 @@ const STAYS: Record<string, readonly string[]> = {
   'features/WaitingRows.tsx': [
     'section, [role="dialog"], [data-waiting-host]',
     'button, a, input, [tabindex]',
+  ],
+  // The name of a category, which it is found by.
+  '../../shared/importPlan.ts': ['Other'],
+  '../../shared/peopleLedger.ts': ['Borrowed', 'Loans', 'Loans (household)', 'Loans ({})'],
+  // What the API says a plan was filled in from, and the names of parts no page shows.
+  '../../shared/retirementSettings.ts': [
+    'Equity',
+    'Bonds',
+    'Cash',
+    'Pessimistic',
+    'Expected',
+    'Optimistic',
+    'Asset {}',
+    'Your savings and investment accounts',
+    '{} months of transactions',
+    'Income minus spending over {}',
+    'Your average spending over {}',
+    'Age {} on your retirement goal',
   ],
 }
 

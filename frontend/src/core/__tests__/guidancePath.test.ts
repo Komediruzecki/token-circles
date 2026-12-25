@@ -136,13 +136,13 @@ describe('a circle still to come', () => {
 
 describe('the pace', () => {
   it.each([
-    [0.4, 'Less than a month'],
-    [1, 'About a month'],
-    [7.2, 'About 7 months'],
-    [17.9, 'About 18 months'],
-    [19, 'About 1½ years'],
-    [24, 'About 2 years'],
-    [89.5, 'About 7½ years'],
+    [0.4, 'Less than a month at your pace'],
+    [1, 'About a month at your pace'],
+    [7.2, 'About 7 months at your pace'],
+    [17.9, 'About 18 months at your pace'],
+    [19, 'About 1½ years at your pace'],
+    [24, 'About 2 years at your pace'],
+    [89.5, 'About 7½ years at your pace'],
   ])('%s months reads "%s"', (months, said) => {
     expect(pacePhrase(months)).toBe(said)
   })

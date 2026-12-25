@@ -1,5 +1,6 @@
 /** How far along the seven are, as a chain, opening on what each reached one took. */
 import { For, Show } from 'solid-js'
+import { GUIDANCE } from '../../core/guidance.messages'
 import Chain from './Chain'
 import { ROW } from './chainShape'
 import Icon from './icons'
@@ -18,7 +19,7 @@ export default function ReachedRow(props: {
       <details class={styles.reached} data-test-id="circles-reached">
         <summary>
           <Chain circles={props.circles} size={ROW} />
-          <b>{reached().length} of 7 reached</b>
+          <b>{GUIDANCE.reached(reached().length)}</b>
           <Icon name="down" size={20} />
         </summary>
         <ol class={styles.took}>

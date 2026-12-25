@@ -8,7 +8,7 @@
  */
 import { formatDate } from '../dateFormat';
 import { targetFromSpend } from '../retirement';
-import { A_MONTH_COUNTS } from '../trackedMonths';
+import { TRACKED_MONTH_MIN_TRANSACTIONS } from '../trackedMonths';
 import {
   CIRCLE_NAMES,
   FULL_CUSHION_MONTHS,
@@ -17,23 +17,23 @@ import {
   SORTED_SHARE,
   unreadOf,
 } from './circles';
-import { catchAllShareLine, debtName, gapOf, rateText, shareOf } from './ledger';
+import { formatPercent } from '../i18n/format';
+import { LEDGER } from './circles.messages';
+import { CIRCLE_VIEW } from './circleView.messages';
+import { catchAllsHeld, debtName, gapOf, rateText, shareOf, unreadKey } from './ledger';
+import { yearlyWhy } from './nextStep';
 import { freeMoneyQuestion } from './questions';
 import type { FreeMoneyAnswer } from './answers';
 import type { Check, CheckId, CircleNumber, CirclePlace } from './circles';
-import { EXPENSIVE_DEBT_NOTE } from './facts';
-import type { GuidanceFacts } from './facts';
+import type { Debt, GuidanceFacts } from './facts';
 import type { LedgerWords } from './ledger';
 import type { NextStep } from './nextStep';
 import type { ArticleId } from '../articles';
 
-export type CheckState = 'met' | 'not-yet' | 'not-known';
+/** How many entries make a month count, as the year on file's check says it. */
+export const aMonthCounts = (): string => CIRCLE_VIEW.aMonthCounts(TRACKED_MONTH_MIN_TRANSACTIONS);
 
-export const CHECK_STATES: Readonly<Record<CheckState, string>> = {
-  met: 'Met',
-  'not-yet': 'Not yet',
-  'not-known': 'Not known yet',
-};
+export type CheckState = 'met' | 'not-yet' | 'not-known';
 
 /** One check, as the circle view lists it. */
 export interface CheckRow {
@@ -55,14 +55,6 @@ export interface CheckRow {
   note?: string;
 }
 
-export const WAITING_ON_ANSWER = 'Waiting on your answer';
-export const WAITING_ON_ACCOUNTS = "Your accounts didn't load";
-export const WAITING_ON_PORTFOLIO = "Your portfolio didn't load";
-/** The averages count finished months, this month left out (review M10). */
-export const WAITING_ON_MONTHS = 'Known once 3 finished months are tracked';
-export const WAITING_ON_WORK_OPTIONAL = 'Asked once you reach Work optional';
-const NO_ACCOUNT = 'None of your accounts is a savings, cash or current account yet.';
-
 /** The checks that wait on an answer, not on the person's data, while they are not known. */
 const ASKED: ReadonlySet<CheckId> = new Set([
   'free-money',
@@ -82,10 +74,10 @@ export function checksLine(place: CirclePlace): string {
   const required = place.checks.filter((check) => check.required).length;
   const optional = place.checks.length - required;
   if (optional === 0) {
-    if (required === 1) return 'It needs this one.';
-    return required === 2 ? 'It needs both of these.' : `It needs all ${required} of these.`;
+    if (required === 1) return CIRCLE_VIEW.needsOne;
+    return required === 2 ? CIRCLE_VIEW.needsBoth : CIRCLE_VIEW.needsAll(required);
   }
-  return `It needs ${required} of these, and ${optional} more ${optional === 1 ? 'is' : 'are'} optional.`;
+  return CIRCLE_VIEW.needsSome(optional, { required });
 }
 
 /** "August 2026" for "2026-08". */
@@ -94,7 +86,7 @@ const monthYear = (month: string): string => formatDate(month, 'monthLong');
 /** How a free-money answer reads back, in the words of its chip. */
 function freeMoneyAnswerText(region: string, answer: FreeMoneyAnswer): string | null {
   const option = freeMoneyQuestion(region)?.options.find((one) => one.answer === answer);
-  return option ? `Your answer: ${option.label}.` : null;
+  return option ? CIRCLE_VIEW.yourAnswer({ answer: option.label }) : null;
 }
 
 /**
@@ -107,20 +99,19 @@ function debtDetail(facts: GuidanceFacts, check: Check, here: boolean): string |
     if (here) return null;
     const debt = facts.debts.find((one) => one.expensive === true);
     if (!debt) return null;
-    return debt.rate === null
-      ? `${debtName(debt)} has no rate set, so it counts as 10% or more.`
-      : `${debtName(debt)} is at 10% or more.`;
+    const named = { debt: debtName(debt) };
+    return debt.rate === null ? CIRCLE_VIEW.debtNoRate(named) : CIRCLE_VIEW.debtOver(named);
   }
   if (check.met === null) {
     if (here) return null;
     const card = facts.debts.find((one) => one.expensive === null);
     if (!card) return null;
+    const named = { debt: debtName(card) };
     return card.since
-      ? `${debtName(card)} has been here since ${monthYear(card.since.slice(0, 7))}, too short to show whether you carry its balance.`
-      : `${debtName(card)} has too few entries to show whether you carry its balance.`;
+      ? CIRCLE_VIEW.cardNew({ ...named, month: monthYear(card.since.slice(0, 7)) })
+      : CIRCLE_VIEW.cardFew(named);
   }
-  if (facts.debts.length === 0) return 'No loans or cards on file.';
-  return 'Your loans and cards are under 10% a year, or carry nothing.';
+  return facts.debts.length === 0 ? CIRCLE_VIEW.noDebts : CIRCLE_VIEW.debtsUnder;
 }
 
 /**
@@ -134,11 +125,14 @@ function waitingOn(
 ): string | null {
   if (stateOf(check) !== 'not-known') return null;
   if (check.unknown === 'unread') {
-    return unreadOf(facts) === 'accounts' ? WAITING_ON_ACCOUNTS : WAITING_ON_PORTFOLIO;
+    return CIRCLE_VIEW.unread(unreadOf(facts));
   }
-  if (check.id === 'enough' && current !== 7) return WAITING_ON_WORK_OPTIONAL;
-  if (ASKED.has(check.id)) return WAITING_ON_ANSWER;
-  return facts.averaged ? null : WAITING_ON_MONTHS;
+  if (check.id === 'enough' && current !== 7) {
+    return CIRCLE_VIEW.askedLater({ circle: CIRCLE_NAMES[6] });
+  }
+  if (ASKED.has(check.id)) return CIRCLE_VIEW.answerAwaited;
+  // The averages count finished months, this month left out (review M10).
+  return facts.averaged ? null : CIRCLE_VIEW.monthsAwaited;
 }
 
 /**
@@ -161,10 +155,11 @@ function rowFor(
     needed: null as string | null,
   };
   const money = (amount: number) => words.money(Math.round(amount));
-  const gap = (target: number, value: number) => words.money(gapOf(target, value));
-  /** " €1,580 to go." after what a check needs, while it is not met and no step here says it. */
-  const toGo = (target: number, value: number) =>
-    check.met === false && !here ? ` ${gap(target, value)} to go.` : '';
+  /** "€1,580", the gap, while the check is not met and no step here says it. */
+  const gapHere = (target: number | null, value: number | null): { gap: string } | null =>
+    target === null || value === null || check.met !== false || here
+      ? null
+      : { gap: words.money(gapOf(target, value)) };
   const essentials = facts.essentials;
   const liquid = facts.liquid;
   switch (check.id) {
@@ -172,36 +167,41 @@ function rowFor(
       // The months on file are the key figure and Your numbers'.
       return {
         ...base,
-        title: 'A year on file',
+        title: CIRCLE_VIEW.yearOnFile,
         // The twelve are the title's and the key figure's ("7 of 12 months on file"). It read "12
         // tracked months of the last 13" beside that twelve (review M8).
-        detail: A_MONTH_COUNTS,
+        detail: aMonthCounts(),
       };
     case 'sorted': {
       // The share sorted is Your numbers'.
       const share = facts.sortedShare;
-      const short =
-        share !== null && check.met === false && !here
-          ? ` ${SORTED_SHARE - shareOf(share, 100, false)}% to go.`
-          : '';
+      const asked = formatPercent(SORTED_SHARE);
       return {
         ...base,
-        title: 'Spending sorted',
-        detail: `A category on ${SORTED_SHARE}% of your spending.${short}`,
+        title: CIRCLE_VIEW.sorted,
+        detail:
+          share !== null && check.met === false && !here
+            ? CIRCLE_VIEW.sortedNeedsToGo({
+                asked,
+                share: formatPercent(SORTED_SHARE - shareOf(share, 100, false)),
+              })
+            : CIRCLE_VIEW.sortedNeeds({ asked }),
       };
     }
-    case 'own-income':
+    case 'own-income': {
+      const short = gapHere(facts.spending, facts.ownIncome ?? facts.income);
       return {
         ...base,
-        title: 'Own income covers spending',
+        title: CIRCLE_VIEW.ownIncome,
         // What came in and went out is Your numbers'; the gap is the step's while it is here.
         detail:
           check.via === 'work-optional'
-            ? 'Your investments could cover what you spend, which counts as paying your way.'
-            : check.met !== false || here || facts.income === null || facts.spending === null
+            ? CIRCLE_VIEW.ownIncomeInvested
+            : short === null || facts.income === null
               ? null
-              : `${gap(facts.spending, facts.ownIncome ?? facts.income)} a month short of covering what you spend.`,
+              : CIRCLE_VIEW.ownIncomeShort(short),
       };
+    }
     case 'first-cushion': {
       // A month of essentials is Your numbers' "Needed every month", and the days the key figure:
       // the row says only the gap, while no step here says it.
@@ -209,13 +209,14 @@ function rowFor(
       if (facts.cushionMonths === Number.POSITIVE_INFINITY) {
         detail = null;
       } else if (facts.cushionMonths !== null && liquid !== null && essentials !== null) {
-        detail = toGo(essentials, liquid).trim() || null;
+        const short = gapHere(essentials, liquid);
+        detail = short && CIRCLE_VIEW.toGo(short);
       } else if (facts.accountsKnown && liquid === null) {
-        detail = NO_ACCOUNT;
+        detail = CIRCLE_VIEW.noAccount;
       }
       return {
         ...base,
-        title: 'A month of essentials',
+        title: CIRCLE_VIEW.oneMonth,
         detail,
         ...(here ? {} : { article: 'first-cushion' as const }),
       };
@@ -224,7 +225,7 @@ function rowFor(
       const question = freeMoneyQuestion(facts.region);
       return {
         ...base,
-        title: question?.check ?? 'Free money',
+        title: question?.check ?? CIRCLE_VIEW.freeMoney,
         detail:
           facts.freeMoney === null ? null : freeMoneyAnswerText(facts.region, facts.freeMoney),
       };
@@ -232,25 +233,18 @@ function rowFor(
     case 'no-expensive-debt':
       return {
         ...base,
-        title: 'No debt at 10% or more',
+        title: CIRCLE_VIEW.noDebt,
         detail: debtDetail(facts, check, here),
         // A debt step beside it says the same; the card's question does not.
-        ...(here && check.met === false ? {} : { note: EXPENSIVE_DEBT_NOTE }),
+        ...(here && check.met === false ? {} : { note: LEDGER.rateNote }),
       };
-    case 'yearly-bills': {
-      const bills = facts.yearlyBills;
+    case 'yearly-bills':
       return {
         ...base,
-        title: 'Yearly bills set aside',
+        title: CIRCLE_VIEW.yearlyBills,
         // While Your next step asks it here, the step says the same sentence.
-        detail:
-          !bills || here
-            ? null
-            : bills.count === 1
-              ? `One yearly bill on Bills comes to ${money(bills.perYear)} a year: about ${words.money(Math.ceil(bills.perMonth))} a month.`
-              : `${bills.count} yearly bills on Bills come to ${money(bills.perYear)} a year: about ${words.money(Math.ceil(bills.perMonth))} a month.`,
+        detail: !facts.yearlyBills || here ? null : yearlyWhy(facts, words),
       };
-    }
     case 'solid-cushion':
     case 'full-cushion': {
       const solid = check.id === 'solid-cushion';
@@ -261,50 +255,53 @@ function rowFor(
       if (facts.cushionMonths === Number.POSITIVE_INFINITY) {
         detail = null;
       } else if (facts.cushionMonths !== null && liquid !== null && essentials !== null) {
-        const amount = money(target * essentials);
-        const months = solid ? 'three months' : 'six months';
-        const needs =
-          check.met === true
-            ? `${amount} is ${months}.`
-            : `${amount} would be ${months}.${toGo(target * essentials, liquid)}`;
-        detail = solid ? needs : `${needs} Six is where most guides stop.`;
+        const needs = { amount: money(target * essentials) };
+        const short = gapHere(target * essentials, liquid);
+        if (check.met === true) {
+          detail = solid ? CIRCLE_VIEW.threeMonthsMet(needs) : CIRCLE_VIEW.sixMonthsMet(needs);
+        } else if (short) {
+          detail = solid
+            ? CIRCLE_VIEW.threeMonthsToGo({ ...needs, ...short })
+            : CIRCLE_VIEW.sixMonthsToGo({ ...needs, ...short });
+        } else {
+          detail = solid ? CIRCLE_VIEW.threeMonthsNeeds(needs) : CIRCLE_VIEW.sixMonthsNeeds(needs);
+        }
       } else if (facts.accountsKnown && liquid === null) {
-        detail = NO_ACCOUNT;
+        detail = CIRCLE_VIEW.noAccount;
       }
       return {
         ...base,
-        title: solid ? 'Three months of essentials' : 'Six months of essentials',
+        title: solid ? CIRCLE_VIEW.threeMonths : CIRCLE_VIEW.sixMonths,
         detail,
       };
     }
-    case 'two-years':
+    case 'two-years': {
+      const short = gapHere(check.target, check.value);
       return {
         ...base,
-        title: 'Two years of spending set aside',
+        title: CIRCLE_VIEW.twoYears,
         // Its value and target are the key figure.
-        detail: `Counts what you've invested, plus money in reach beyond six months of essentials.${
-          check.value === null || check.target === null ? '' : toGo(check.target, check.value)
-        }`,
+        detail: short ? CIRCLE_VIEW.twoYearsToGo(short) : CIRCLE_VIEW.twoYearsNeeds,
       };
-    case 'work-optional':
+    }
+    case 'work-optional': {
+      const short = gapHere(check.target, check.value);
       return {
         ...base,
-        title: 'Investments that could cover your spending',
+        title: CIRCLE_VIEW.invested,
         // Its value and target are the key figure, the rate Your numbers'.
-        detail: `Enough invested that your yearly withdrawal covers what you spend.${
-          check.value === null || check.target === null ? '' : toGo(check.target, check.value)
-        }`,
+        detail: short ? CIRCLE_VIEW.investedToGo(short) : CIRCLE_VIEW.investedNeeds,
       };
-    case 'enough':
+    }
+    case 'enough': {
+      const short = gapHere(check.target, check.value);
       return {
         ...base,
-        title: 'Your own number',
+        title: CIRCLE_VIEW.ownNumber,
         // Its value and target are the key figure and Your numbers'.
-        detail:
-          check.value === null || check.target === null
-            ? null
-            : toGo(check.target, check.value).trim() || null,
+        detail: short && CIRCLE_VIEW.toGo(short),
       };
+    }
   }
 }
 
@@ -332,7 +329,7 @@ export function checkRows(
   const name = CIRCLE_NAMES[place.circle];
   return place.checks.map((check) => ({
     ...rowFor(check, facts, words, current, check.id === step),
-    needed: check.required ? `Needed to reach ${name}` : null,
+    needed: check.required ? CIRCLE_VIEW.neededFor({ circle: name }) : null,
   }));
 }
 
@@ -358,23 +355,20 @@ export interface CircleNumbers {
 function partsNote(facts: GuidanceFacts, words: LedgerWords): string | undefined {
   const parts = facts.liquidParts;
   if (!parts) return undefined;
-  const money = (amount: number) => words.money(Math.round(amount));
-  const out: string[] = [];
-  if (parts.savings > 0) out.push(`savings ${money(parts.savings)}`);
-  if (parts.current > 0) {
-    out.push(`current accounts at their lowest in the last 30 days ${money(parts.current)}`);
-  }
-  if (parts.cash > 0) out.push(`cash ${money(parts.cash)}`);
-  if (out.length === 0) return undefined;
+  const written = (amount: number) => words.money(Math.round(amount));
+  const amounts = {
+    savings: written(parts.savings),
+    current: written(parts.current),
+    cash: written(parts.cash),
+  };
+  const [savings, current, cash] = [parts.savings > 0, parts.current > 0, parts.cash > 0];
+  if (savings && current && cash) return CIRCLE_VIEW.parts('all', amounts);
+  if (savings && current) return CIRCLE_VIEW.parts('savingsCurrent', amounts);
+  if (savings && cash) return CIRCLE_VIEW.parts('savingsCash', amounts);
+  if (current && cash) return CIRCLE_VIEW.parts('currentCash', amounts);
   // One part holds it all: its figure is the row's, so it is not said twice. Current accounts
   // still say how they are counted, which the row's figure alone does not.
-  if (out.length === 1) {
-    return parts.current > 0
-      ? 'Your current accounts at their lowest in the last 30 days.'
-      : undefined;
-  }
-  const text = out.join(', ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  return current ? CIRCLE_VIEW.onlyCurrent : undefined;
 }
 
 /**
@@ -387,13 +381,13 @@ function uncategorisedRow(facts: GuidanceFacts): NumberRow {
   const first = facts.months[0];
   const last = facts.months[facts.months.length - 1];
   return {
-    label: 'Spending without a category',
-    value: n === 0 ? 'None' : n === 1 ? '1 entry' : `${n} entries`,
+    label: CIRCLE_VIEW.uncategorised,
+    value: n === 0 ? CIRCLE_VIEW.none : CIRCLE_VIEW.entries(n),
     note:
       first && last
         ? first === last
-          ? `Only spending in ${monthYear(first)} counts here.`
-          : `Only spending from ${monthYear(first)} to ${monthYear(last)} counts here.`
+          ? CIRCLE_VIEW.onlyIn({ month: monthYear(first) })
+          : CIRCLE_VIEW.onlyFrom({ from: monthYear(first), to: monthYear(last) })
         : undefined,
   };
 }
@@ -406,44 +400,38 @@ export function circleNumbers(
   extra: { holdings: number | null; kindsAsked: boolean }
 ): CircleNumbers {
   const money = (amount: number) => words.money(Math.round(amount));
-  const unknown = 'Not known yet';
+  const unknown = CIRCLE_VIEW.notKnown;
   const first = facts.months[0];
   const last = facts.months[facts.months.length - 1];
   const lead =
     facts.averaged && first && last
-      ? `Averages over ${monthYear(first)} to ${monthYear(last)}. Balances as of today.`
-      : 'Averages appear once 3 finished months are tracked. Balances as of today.';
+      ? CIRCLE_VIEW.averages({ from: monthYear(first), to: monthYear(last) })
+      : CIRCLE_VIEW.averagesLater;
   const avg = (value: number | null) => (value === null ? unknown : money(value));
   const invested: NumberRow = {
-    label: 'Invested',
-    value:
-      facts.accountsKnown && facts.holdingsKnown
-        ? money(facts.invested)
-        : `Couldn't read your ${unreadOf(facts)}`,
-    note:
-      extra.holdings !== null && extra.holdings > 0
-        ? 'Holdings at what you paid for them.'
-        : undefined,
+    label: CIRCLE_VIEW.put,
+    value: facts.accountsKnown && facts.holdingsKnown ? money(facts.invested) : unreadKey(facts),
+    note: extra.holdings !== null && extra.holdings > 0 ? CIRCLE_VIEW.putNote : undefined,
   };
   switch (circle) {
     case 1: {
       // Other's share has a category and says nothing about what it is (review M1).
-      const held = catchAllShareLine(facts);
+      const other = catchAllsHeld(facts);
       return {
         lead,
         rows: [
           {
-            label: 'Months on file',
-            value: `${Math.min(facts.monthsInYear, 12)} of 12`,
+            label: CIRCLE_VIEW.months,
+            value: CIRCLE_VIEW.monthsOf({ n: Math.min(facts.monthsInYear, 12) }),
             article: 'one-month',
           },
           {
-            label: 'Spending sorted',
+            label: CIRCLE_VIEW.sorted,
             value:
               facts.sortedShare === null
                 ? unknown
-                : `${shareOf(facts.sortedShare, 100, facts.sortedShare >= 100)}%`,
-            ...(held === null ? {} : { note: `${held}.` }),
+                : formatPercent(shareOf(facts.sortedShare, 100, facts.sortedShare >= 100)),
+            ...(other === null ? {} : { note: LEDGER.other(other.count, other.said) }),
           },
           uncategorisedRow(facts),
         ],
@@ -455,16 +443,13 @@ export function circleNumbers(
       return {
         lead,
         rows: [
-          { label: 'Income a month', value: avg(facts.income) },
+          { label: CIRCLE_VIEW.income, value: avg(facts.income) },
           {
-            label: 'Own income a month',
+            label: CIRCLE_VIEW.own,
             value: avg(facts.ownIncome),
-            note:
-              support >= 0.5
-                ? `Without the ${money(support)} a month you marked as support.`
-                : undefined,
+            note: support >= 0.5 ? CIRCLE_VIEW.ownWithout({ amount: money(support) }) : undefined,
           },
-          { label: 'Spending a month', value: avg(facts.spending) },
+          { label: CIRCLE_VIEW.spending, value: avg(facts.spending) },
         ],
       };
     }
@@ -472,38 +457,39 @@ export function circleNumbers(
     case 4: {
       const unsure =
         facts.unsure.categories > 0 && !extra.kindsAsked
-          ? `${facts.unsure.categories} ${facts.unsure.categories === 1 ? 'category counts' : 'categories count'} as needed because nothing says otherwise. Choose what you need every month.`
+          ? CIRCLE_VIEW.unsure(facts.unsure.categories)
           : undefined;
       const debts = facts.debts.filter((debt) => debt.owed > 0);
+      const debtLine = (debt: Debt): string => {
+        const owes = { debt: debtName(debt), owed: money(debt.owed) };
+        return debt.rate === null
+          ? CIRCLE_VIEW.debtIs(owes)
+          : CIRCLE_VIEW.debtAt({ ...owes, rate: rateText(debt.rate) });
+      };
       return {
         lead,
         rows: [
           {
-            label: 'Money you can reach',
+            label: CIRCLE_VIEW.inReach,
             value: !facts.accountsKnown
-              ? "Couldn't read your accounts"
+              ? unreadKey(facts)
               : facts.liquid === null
-                ? 'No account to count yet'
+                ? CIRCLE_VIEW.noAccountYet
                 : money(facts.liquid),
             note: partsNote(facts, words),
           },
-          { label: 'Needed every month', value: avg(facts.essentials), note: unsure },
+          { label: CIRCLE_VIEW.essentials, value: avg(facts.essentials), note: unsure },
           {
-            label: 'Debts',
+            label: CIRCLE_VIEW.debts,
             value: !facts.accountsKnown
-              ? "Couldn't read your accounts"
+              ? unreadKey(facts)
               : debts.length === 0
-                ? 'None'
+                ? CIRCLE_VIEW.none
                 : money(debts.reduce((sum, debt) => sum + debt.owed, 0)),
             note:
               debts.length === 0
                 ? undefined
-                : `${debts
-                    .map(
-                      (debt) =>
-                        `${debtName(debt)} ${money(debt.owed)}${debt.rate === null ? '' : ` at ${rateText(debt.rate)}%`}`
-                    )
-                    .join(', ')}.`,
+                : CIRCLE_VIEW.debtsAre({ debts: debts.map(debtLine).join(', ') }),
           },
         ],
       };
@@ -517,9 +503,9 @@ export function circleNumbers(
         lead,
         rows: [
           invested,
-          { label: 'Money in reach beyond six months', value: avg(beyond) },
+          { label: CIRCLE_VIEW.beyond, value: avg(beyond) },
           {
-            label: 'Two years of spending',
+            label: CIRCLE_VIEW.twoYearsOf,
             value:
               facts.annualSpending === null
                 ? unknown
@@ -533,11 +519,11 @@ export function circleNumbers(
         lead,
         rows: [
           invested,
-          { label: 'A year of spending', value: avg(facts.annualSpending) },
+          { label: CIRCLE_VIEW.aYearOf, value: avg(facts.annualSpending) },
           {
-            label: 'Withdrawal rate',
-            value: `${rateText(facts.withdrawalRatePct)}%`,
-            link: { hash: '#retirement', label: 'Change it on Retirement' },
+            label: CIRCLE_VIEW.withdrawal,
+            value: rateText(facts.withdrawalRatePct),
+            link: { hash: '#retirement', label: CIRCLE_VIEW.changeIt },
           },
         ],
       };
@@ -551,11 +537,16 @@ export function circleNumbers(
         rows: [
           invested,
           {
-            label: 'Your number',
+            label: CIRCLE_VIEW.yourNumber,
             value:
-              facts.enoughPerYear === null ? 'Not set' : `${money(facts.enoughPerYear)} a year`,
+              facts.enoughPerYear === null
+                ? CIRCLE_VIEW.notSet
+                : CIRCLE_VIEW.aYear({ amount: money(facts.enoughPerYear) }),
           },
-          { label: 'Target', value: target === null ? 'Not set' : money(target) },
+          {
+            label: CIRCLE_VIEW.target,
+            value: target === null ? CIRCLE_VIEW.notSet : money(target),
+          },
         ],
       };
     }

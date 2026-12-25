@@ -10,6 +10,7 @@
 import { createSignal, onCleanup, onMount } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import Icon from './icons'
 import styles from './Sheet.module.css'
@@ -67,7 +68,7 @@ export default function ProgressSheet(props: {
           <button
             type="button"
             class={styles.shut}
-            aria-label="Close"
+            aria-label={WORDS.close}
             data-read-only-ok=""
             data-test-id="progress-sheet-close"
             onClick={() => {
@@ -107,7 +108,7 @@ export function Stepper(props: {
       <button
         type="button"
         ref={back}
-        aria-label="Previous"
+        aria-label={WORDS.previous}
         disabled={props.onStep.back === null}
         data-read-only-ok=""
         data-test-id="sheet-previous"
@@ -125,7 +126,7 @@ export function Stepper(props: {
       <button
         type="button"
         ref={on}
-        aria-label="Next"
+        aria-label={WORDS.next}
         disabled={props.onStep.on === null}
         data-read-only-ok=""
         data-test-id="sheet-next"

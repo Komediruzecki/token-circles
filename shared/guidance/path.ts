@@ -8,9 +8,11 @@
  *
  * The app does not record when a circle was reached, so no word here gives or implies a date.
  */
+import { formatNumber, formatPercent } from '../i18n/format';
 import { DAYS_IN_A_MONTH } from '../orientation';
 import { FIRST_CUSHION_MONTHS, SOLID_CUSHION_MONTHS } from './circles';
-import { firstExpensive, gapOf, monthsText, rateText, shareOf } from './ledger';
+import { firstExpensive, flooredMonths, gapOf, monthsText, rateText, shareOf } from './ledger';
+import { PATH } from './path.messages';
 import type { Check, CheckId, CircleNumber, CirclePlace, Placement } from './circles';
 import type { GuidanceFacts } from './facts';
 import type { LedgerRow, LedgerWords, RowState } from './ledger';
@@ -23,12 +25,16 @@ export interface PathCircle {
   measure: number | null;
   /** The first circle short of a year: the months on file, drawn as twelve. */
   months: number | null;
-  /** Under a reached circle's name: "12 months". */
+  /** Under a reached circle's name: "€800 left a month". */
   took: string | null;
+  /** The same in fewer words, for a drawing with no room for all of it: "€800 left". */
+  tookShort: string | null;
   /** The figure of the circle being worked on: "€24,000". */
   at: string | null;
   /** Under it: "21% of €110,546", or why there is no figure. */
   under: string | null;
+  /** The two of them with the share first, "21%" and "€24,000 of €110,546"; null without one. */
+  shared: { share: string; of: string } | null;
 }
 
 /** As far as a circle that is not reached is drawn. */
@@ -37,52 +43,76 @@ const ALMOST = 0.99;
 const checkOf = (place: CirclePlace, id: CheckId): Check | undefined =>
   place.checks.find((check) => check.id === id);
 
-const months = (n: number): string => {
-  const text = monthsText(n);
-  return `${text} ${text === '1' ? 'month' : 'months'}`;
-};
+const months = (n: number): string => PATH.months(flooredMonths(n), { n: monthsText(n) });
 
-function took(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): string | null {
+/** What a reached circle took, and the same in fewer words where there are any. */
+type Took = readonly [long: string, short: string] | null;
+
+const one = (text: string): Took => [text, text];
+
+function took(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): Took {
   switch (place.circle) {
     case 1:
-      return months(Math.min(facts.monthsInYear, 12));
+      return one(months(Math.min(facts.monthsInYear, 12)));
     case 2: {
-      const left = (facts.ownIncome ?? 0) - (facts.spending ?? 0);
-      return Math.round(left) >= 1
-        ? `${words.money(Math.round(left))} left a month`
-        : 'Spending covered';
+      const left = Math.round((facts.ownIncome ?? 0) - (facts.spending ?? 0));
+      if (left < 1) return one(PATH.covered);
+      const amount = words.money(left);
+      return [PATH.left({ amount }), PATH.leftShort({ amount })];
     }
-    case 3:
-      return facts.liquid === null ? null : `${words.money(Math.round(facts.liquid))} in reach`;
-    case 4:
-      if (facts.cushionMonths === null) return null;
-      return facts.cushionMonths === Infinity
-        ? 'Nothing needed'
-        : `${months(facts.cushionMonths)} put by`;
+    case 3: {
+      if (facts.liquid === null) return null;
+      const amount = words.money(Math.round(facts.liquid));
+      return [PATH.inReach({ amount }), amount];
+    }
+    case 4: {
+      const held = facts.cushionMonths;
+      if (held === null) return null;
+      if (held === Infinity) return one(PATH.nothingNeeded);
+      return [PATH.putBy(flooredMonths(held), { n: monthsText(held) }), months(held)];
+    }
     case 5:
-      return '2 years set aside';
+      return one(PATH.twoYears);
     case 6:
-      return 'Spending covered';
+      return one(PATH.covered);
     case 7: {
       const target = checkOf(place, 'enough')?.target;
-      return target == null ? null : `${words.money(Math.round(target))} reached`;
+      if (target == null) return null;
+      const amount = words.money(Math.round(target));
+      return [PATH.amountReached({ amount }), amount];
     }
   }
 }
 
-type Figure = Pick<PathCircle, 'at' | 'under'>;
+type Figure = Pick<PathCircle, 'at' | 'under'> & Partial<Pick<PathCircle, 'shared'>>;
+
+/** What a circle asks for once, or each month. */
+type Every = Parameters<typeof PATH.of>[0];
 
 /** "€24,000" and "21% of €110,546": money against what the circle asks for. */
-function against(check: Check | undefined, words: LedgerWords, unit = ''): Figure | null {
+function against(
+  check: Check | undefined,
+  words: LedgerWords,
+  every: Every = 'once'
+): Figure | null {
   if (!check || check.value === null || check.target === null) return null;
   const value = Math.max(0, check.value);
   const at = words.money(Math.round(value));
   const target = words.money(Math.round(check.target));
   if (at === target) {
-    return { at: words.money(gapOf(check.target, value)), under: `short of ${target}${unit}` };
+    return {
+      at: words.money(gapOf(check.target, value)),
+      under: PATH.short(every, { target }),
+    };
   }
-  const share = shareOf(value, check.target, false);
-  return { at, under: `${share > 0 ? `${share}% ` : ''}of ${target}${unit}` };
+  const percent = shareOf(value, check.target, false);
+  if (percent === 0) return { at, under: PATH.of(every, { target }) };
+  const share = formatPercent(percent);
+  return {
+    at,
+    under: PATH.shareOf(every, { share, target }),
+    shared: { share, of: PATH.amountOf(every, { amount: at, target }) },
+  };
 }
 
 function cushion(facts: GuidanceFacts, target: number): Figure | null {
@@ -90,23 +120,25 @@ function cushion(facts: GuidanceFacts, target: number): Figure | null {
   if (held === null || held === Infinity) return null;
   const days = Math.floor(held * DAYS_IN_A_MONTH);
   return {
-    at: held < 1 ? `${days} ${days === 1 ? 'day' : 'days'}` : monthsText(held),
-    under: target === 1 ? 'of a month' : `of ${target} months`,
+    at: held < 1 ? PATH.days(days) : monthsText(held),
+    under: target === 1 ? PATH.ofAMonth : PATH.ofMonths(target),
   };
 }
 
 function figure(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): Figure | null {
   switch (place.circle) {
     case 1: {
-      if (facts.monthsInYear < 12) return { at: String(facts.monthsInYear), under: 'of 12 months' };
+      if (facts.monthsInYear < 12) {
+        return { at: formatNumber(facts.monthsInYear), under: PATH.ofAYear };
+      }
       if (facts.sortedShare === null) return null;
       return {
-        at: `${shareOf(facts.sortedShare, 100, false)}%`,
-        under: 'of spending sorted',
+        at: formatPercent(shareOf(facts.sortedShare, 100, false)),
+        under: PATH.sorted,
       };
     }
     case 2:
-      return against(checkOf(place, 'own-income'), words, ' a month');
+      return against(checkOf(place, 'own-income'), words, 'monthly');
     case 3:
       return cushion(facts, FIRST_CUSHION_MONTHS);
     case 4: {
@@ -116,12 +148,15 @@ function figure(place: CirclePlace, facts: GuidanceFacts, words: LedgerWords): F
       if (debt) {
         return {
           at: words.money(Math.round(debt.owed)),
-          under: debt.rate === null ? 'owed, no rate set' : `owed at ${rateText(debt.rate)}%`,
+          under: debt.rate === null ? PATH.owedNoRate : PATH.owed({ rate: rateText(debt.rate) }),
         };
       }
       return facts.cushionMonths === null || facts.cushionMonths === Infinity
         ? null
-        : { at: monthsText(facts.cushionMonths), under: 'months put by' };
+        : {
+            at: monthsText(facts.cushionMonths),
+            under: PATH.monthsPutBy(flooredMonths(facts.cushionMonths)),
+          };
     }
     case 5:
       return against(checkOf(place, 'two-years'), words);
@@ -142,8 +177,21 @@ export function pathCircles(
   return rows.map((row, i) => {
     const place = placement.circles[i];
     const { circle, name, state } = row;
-    const quiet = { circle, name, state, months: null, took: null, at: null, under: null };
-    if (state === 'reached') return { ...quiet, measure: 1, took: took(place, facts, words) };
+    const quiet = {
+      circle,
+      name,
+      state,
+      months: null,
+      took: null,
+      tookShort: null,
+      at: null,
+      under: null,
+      shared: null,
+    };
+    if (state === 'reached') {
+      const [long, short] = took(place, facts, words) ?? [null, null];
+      return { ...quiet, measure: 1, took: long, tookShort: short };
+    }
     if (state === 'later') return { ...quiet, measure: row.measure };
     const known = figure(place, facts, words);
     return {
@@ -152,6 +200,7 @@ export function pathCircles(
       months: row.months,
       at: known?.at ?? null,
       under: known?.under ?? row.key,
+      shared: known?.shared ?? null,
     };
   });
 }
@@ -189,13 +238,13 @@ export function paceToNext(placement: Placement, facts: GuidanceFacts): Pace | n
   return left > PACE_MONTHS ? null : { months: left, keptPerMonth };
 }
 
-/** "About 7½ years": months up to a year and a half, then years to the nearest half. */
+/** "About 7½ years at your pace": months up to a year and a half, then years to the nearest half. */
 export function pacePhrase(monthsLeft: number): string {
-  if (monthsLeft < 1) return 'Less than a month';
+  if (monthsLeft < 1) return PATH.underAMonth;
   const whole = Math.round(monthsLeft);
-  if (whole === 1) return 'About a month';
-  if (whole <= 18) return `About ${whole} months`;
+  if (whole === 1) return PATH.aMonth;
+  if (whole <= 18) return PATH.aboutMonths(whole);
   const halves = Math.round(monthsLeft / 6);
-  const years = Math.floor(halves / 2);
-  return `About ${years}${halves % 2 === 1 ? '½' : ''} years`;
+  const years = formatNumber(Math.floor(halves / 2));
+  return PATH.aboutYears(halves / 2, { n: halves % 2 === 1 ? `${years}½` : years });
 }

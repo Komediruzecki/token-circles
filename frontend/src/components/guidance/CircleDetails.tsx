@@ -15,13 +15,13 @@ import { createEffect, createMemo, createSignal, For, Index, Show, untrack } fro
 import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
 import {
   CARD_CIRCLES,
-  CHECK_STATES,
   checkRows,
   checksLine,
   circleNumbers,
   circleQuestions,
   stepCheck,
 } from '../../../../shared/guidance/circleView'
+import { CIRCLE_VIEW } from '../../../../shared/guidance/circleView.messages'
 import { categoryLookup, takesEssential } from '../../../../shared/guidance/kinds'
 import {
   freeMoneyQuestion,
@@ -33,6 +33,7 @@ import {
 import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { apiPut } from '../../core/api'
 import { asOneWrite } from '../../core/dataVersions'
+import { GUIDANCE } from '../../core/guidance.messages'
 import { saveAnswers } from '../../core/guidanceAnswers'
 import { exploreCircleQuestions } from '../../core/guidanceExplore'
 import { activeIsReadOnly } from '../../core/profileAccess'
@@ -259,7 +260,11 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
 
   return (
     <div class={styles.folds} data-test-id="circle-details">
-      <Fold title="Checks" open={!readOnly() && asksUnderCheck()} testId="circle-fold-checks">
+      <Fold
+        title={GUIDANCE.checks}
+        open={!readOnly() && asksUnderCheck()}
+        testId="circle-fold-checks"
+      >
         <p class={styles.partLead} data-test-id="circle-checks-line">
           {checksLine(props.view.placement.circles[props.circle - 1])}
         </p>
@@ -277,7 +282,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
                   <StateMark state={check().state} />
                   <span class={styles.checkTitle}>{check().title}</span>
                   <span class={styles.checkState} data-test-id="circle-check-state">
-                    {CHECK_STATES[check().state]}
+                    {CIRCLE_VIEW.state(check().state)}
                   </span>
                 </div>
                 <Show when={check().detail}>
@@ -307,7 +312,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
                       when={!readOnly()}
                       fallback={
                         <p class={styles.checkNote} data-test-id="circle-question-read-only">
-                          Only the profile owner can answer this question.
+                          {GUIDANCE.ownerAnswers}
                         </p>
                       }
                     >
@@ -328,7 +333,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
       <Show when={numbers()}>
         {(shown) => (
           <Fold
-            title="Your numbers"
+            title={GUIDANCE.numbers}
             open={!readOnly() && asksNumbersQuestion()}
             testId="circle-fold-numbers"
           >
@@ -365,7 +370,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
               fallback={
                 <Show when={asksNumbersQuestion()}>
                   <p class={styles.numberNote} data-test-id="circle-question-read-only">
-                    The owner shares this profile as View only, so its answers are theirs to change.
+                    {GUIDANCE.ownerChanges}
                   </p>
                 </Show>
               }
@@ -414,7 +419,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
                   setSettingsTab('general')
                 }}
               >
-                Change
+                {GUIDANCE.changeRegion}
               </a>
             </Show>
           </p>
@@ -423,7 +428,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
             question={(ask) =>
               readOnly() ? (
                 <p class={styles.checkNote} data-test-id="circle-question-read-only">
-                  Only the profile owner can answer this question.
+                  {GUIDANCE.ownerAnswers}
                 </p>
               ) : ask === 'household' ? (
                 <HouseholdQuestion
@@ -530,7 +535,7 @@ function SupportQuestion(props: {
       .map((category) => ({
         id: category.id,
         name: category.name,
-        amount: `${props.view.words.money(Math.round(category.perMonth))} a month`,
+        amount: GUIDANCE.aMonth({ amount: props.view.words.money(Math.round(category.perMonth)) }),
         checked: listed().includes(category.id),
       }))
   return (
@@ -581,7 +586,7 @@ function EssentialsQuestion(props: {
     categories().map((category) => ({
       id: category.id,
       name: category.name,
-      amount: `${props.view.words.money(Math.round(category.perMonth))} a month`,
+      amount: GUIDANCE.aMonth({ amount: props.view.words.money(Math.round(category.perMonth)) }),
       checked: category.essential,
     }))
   return (

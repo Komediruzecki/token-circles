@@ -444,7 +444,14 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   comes from `FIELD_NAMES`, as the star in Map columns does, and its test reads the table as it is drawn.
 - **The box to paste rows into shows its example on three lines.** Its placeholder was an attribute with
   `&#10;` in it, beside a spread: Solid hands such a text over as written, so the box showed the code.
-- **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
+- **The circles say each sentence whole** (`shared/guidance/*.messages.ts`). `thenLine` compared the first
+  words of two steps to join them; the one pair that shared any, three months of cushion and then six, is a
+  text of its own. A step also hands over what comes after it without "After this:" (`thenSteps`), a circle
+  its share apart from the rest (`shared`) and what it took in fewer words (`tookShort`): the card, the
+  sheet and the drawing took those out of the English with patterns. `CHECK_STATES`, the `WAITING_ON_…`
+  texts, `EXPENSIVE_DEBT_NOTE` and `A_MONTH_COUNTS` are gone. A cushion of one day reads "1 day", where a
+  circle and Your next step said "1 days".
+- **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
   kinds of text it went past: what a handler without braces says, one word beside a value, and a word in

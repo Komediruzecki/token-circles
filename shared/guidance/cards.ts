@@ -22,9 +22,10 @@ import {
   sourceFor,
 } from './benchmarks';
 import { FIRST_CUSHION_MONTHS, FULL_CUSHION_MONTHS, SORTED_SHARE } from './circles';
-import { andList, gapOf, monthsText, shareOf } from './ledger';
+import { gapOf, monthsText, shareOf } from './ledger';
 import { percentText, principalLine, savingsTitle, shownRate } from './savingsWords';
 import { formatDate } from '../dateFormat';
+import { formatList } from '../i18n/format';
 import { DAYS_IN_A_MONTH, monthName } from '../orientation';
 import { basedOnFinishedMonths } from '../trackedMonths';
 import type { Band, BandEntry, MetricId, Reference, RegionId, Strength } from './benchmarks';
@@ -453,7 +454,7 @@ export function cushionCard(
   const counted = facts.catchAlls.filter((one) => (one.unsure ?? 0) > 0);
   if (counted.length > 0) {
     const perMonth = counted.reduce((sum, one) => sum + (one.unsure ?? 0), 0);
-    body = `That counts ${andList(counted.map((one) => one.name))} (${money(perMonth)} a month) as needed until you sort ${counted.length === 1 ? 'it' : 'them'}. ${body}`;
+    body = `That counts ${formatList(counted.map((one) => one.name))} (${money(perMonth)} a month) as needed until you sort ${counted.length === 1 ? 'it' : 'them'}. ${body}`;
   }
   const context = CUSHION_CONTEXT[region];
   const quoted = referencesFor('cushion.months', region);

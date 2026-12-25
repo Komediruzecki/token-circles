@@ -7,6 +7,7 @@ import { CIRCLE_LINES, PILLS } from '../../../../shared/guidance/ledger'
 import { pacePhrase } from '../../../../shared/guidance/path'
 import CircleDetails from '../../components/guidance/CircleDetails'
 import InfoTip from '../../components/InfoTip'
+import { GUIDANCE } from '../../core/guidance.messages'
 import { circleHash } from '../../core/progressRoute'
 import { openMoneyBasicsGuide } from '../../core/spotlightStore'
 import Chain from './Chain'
@@ -20,12 +21,6 @@ import type { CircleNumber } from '../../../../shared/guidance/circles'
 import type { ProgressData } from './progressData'
 
 const CIRCLES: readonly CircleNumber[] = [1, 2, 3, 4, 5, 6, 7]
-
-/** "21% of €110,546" as its share and what it is of; no share while there is none to say. */
-function parts(at: string, under: string): { figure: string; of: string } {
-  const [, share, of] = /^(\d+%) (.*)$/.exec(under) ?? []
-  return share ? { figure: share, of: `${at} ${of}` } : { figure: at, of: under }
-}
 
 export default function CircleSheet(props: {
   circle: CircleNumber
@@ -44,16 +39,16 @@ export default function CircleSheet(props: {
     /** The circle being made, once there is a share of it to draw. */
     const making = () => {
       const c = drawn()
-      return c?.state === 'current' && c.months === null && c.at !== null && c.under !== null
-        ? { ...parts(c.at, c.under), measure: c.measure ?? 0 }
-        : null
+      if (c?.state !== 'current' || c.months !== null || c.at === null || c.under === null) {
+        return null
+      }
+      // The share is the large one here, once there is one to say.
+      const { share: figure, of } = c.shared ?? { share: c.at, of: c.under }
+      return { figure, of, measure: c.measure ?? 0 }
     }
     const pace = () => (drawn()?.state === 'current' ? props.data.pace() : null)
     const paceTip = () =>
-      [
-        row()?.detail,
-        `The pace is what you kept over your last 12 finished months, ${whole(pace()?.keptPerMonth ?? 0)} a month, if all of it goes here.`,
-      ]
+      [row()?.detail, GUIDANCE.pace({ amount: whole(pace()?.keptPerMonth ?? 0) })]
         .filter(Boolean)
         .join(' ')
     /** What is between the person and this circle, as Your next step says it, or the ledger. */
@@ -107,8 +102,8 @@ export default function CircleSheet(props: {
         <Show when={pace()}>
           {(p) => (
             <p class={styles.detail} data-test-id={test('circle-view-pace')}>
-              {pacePhrase(p().months)} at your pace
-              <InfoTip class={styles.inlineTip} label="About this pace" text={paceTip()} />
+              {pacePhrase(p().months)}
+              <InfoTip class={styles.inlineTip} label={GUIDANCE.aboutPace} text={paceTip()} />
             </p>
           )}
         </Show>
@@ -131,7 +126,7 @@ export default function CircleSheet(props: {
       </div>
       <Show when={circles()}>
         {(drawn) => (
-          <nav class={styles.pager} aria-label="Your seven circles">
+          <nav class={styles.pager} aria-label={GUIDANCE.pager}>
             <Chain circles={drawn()} size={PAGER} on={props.circle} />
             <div>
               <For each={drawn()}>
@@ -180,7 +175,7 @@ export default function CircleSheet(props: {
         }}
       >
         <Icon name="article" size={20} />
-        How circles work
+        {GUIDANCE.howCirclesWork}
       </button>
     </div>
   )

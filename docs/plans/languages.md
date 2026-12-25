@@ -115,6 +115,9 @@ In the way:
    And the Import page, but for its saved sheets, the editor of its rules, and the review of the
    categories that the preview draws (`features/categoryReview/`): the ways in, Map columns,
    the preview with what the import found, the card it leaves, and the imports and deleted rows so far.
+   And the seven circles with their checks, their numbers and Your next step, on Progress and in
+   Dashboard's Your next step. Dashboard's own card of the circles moves with Dashboard; the cards that
+   compare, the badges, the years and the articles' titles still have to move.
    Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
@@ -131,8 +134,7 @@ In the way:
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
    - `ProfileModal.tsx` offers the bigger plan when the API's refusal says "Upgrade for more".
-   - `pageAdds.ts` reads what a page adds from its label ("Add bill"), and `NextStepCard.tsx` cuts "After
-     this: " off a sentence. `growthShape.ts` shortens one by its last words ("a month", "reached").
+   - `pageAdds.ts` reads what a page adds from its label ("Add bill").
    - `DashboardRedesign.tsx` and `AnalyticsRedesign.tsx` know a card by its title ("Net Worth") and a
      filter by its label ("Tag:").
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and

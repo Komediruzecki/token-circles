@@ -4,6 +4,8 @@
  */
 import { createSignal, Show } from 'solid-js'
 import { evaluationFailure, refreshAchievements } from '../../core/achievementsStore'
+import { GUIDANCE } from '../../core/guidance.messages'
+import { WORDS } from '../../core/words.messages'
 import type { JSX } from 'solid-js'
 
 export default function WorkingOut(props: { line?: string; button: string }): JSX.Element {
@@ -15,10 +17,7 @@ export default function WorkingOut(props: { line?: string; button: string }): JS
       .finally(() => setAsking(false))
   }
   return (
-    <Show
-      when={evaluationFailure()}
-      fallback={<p class={props.line}>Working it out from your numbers.</p>}
-    >
+    <Show when={evaluationFailure()} fallback={<p class={props.line}>{GUIDANCE.workingOut}</p>}>
       {(said) => (
         <>
           <p class={props.line} role="alert" data-test-id="working-out-failed">
@@ -31,7 +30,7 @@ export default function WorkingOut(props: { line?: string; button: string }): JS
             onClick={again}
             data-test-id="working-out-again"
           >
-            Try again
+            {WORDS.tryAgain}
           </button>
         </>
       )}

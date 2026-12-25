@@ -131,6 +131,7 @@ describe('Your next step', () => {
     action: { kind: 'open', hash: '#goals', label: 'Open Goals' },
     meter: null,
     then: null,
+    thenSteps: null,
     fine: null,
     ...over,
   })

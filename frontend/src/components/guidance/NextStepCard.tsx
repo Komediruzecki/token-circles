@@ -8,10 +8,13 @@
 import { createUniqueId, For, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
+import { NEXT_STEP } from '../../../../shared/guidance/nextStep.messages'
 import { YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
 import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { circlesProfileLine } from '../../core/circlesProfile'
+import { GUIDANCE } from '../../core/guidance.messages'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
 import { openMoneyBasicsGuide } from '../../core/spotlightStore'
 import ArticleLink from './ArticleLink'
 import CircleGlyph from './CircleGlyph'
@@ -130,7 +133,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         <div class={styles.head}>
           <Dynamic component={level() === 2 ? 'h2' : 'h3'} id={headingId} class={styles.eyebrow}>
             <span class={styles.sun} aria-hidden="true" />
-            Your next step
+            {GUIDANCE.nextStep}
           </Dynamic>
           <Show when={row()}>
             {(r) => (
@@ -153,7 +156,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
                 class={styles.fold}
                 aria-expanded={!folded()}
                 aria-controls={bodyId}
-                aria-label="Step details"
+                aria-label={GUIDANCE.stepDetails}
                 data-test-id="next-step-collapse"
                 data-read-only-ok="true"
                 onClick={() => {
@@ -231,7 +234,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
             <Show when={question() === 'enough'}>
               <AmountForm
                 currency={props.view.inputs.currency}
-                label={`A year of more than enough, in ${props.view.inputs.currency}`}
+                label={GUIDANCE.enoughLabel({ currency: props.view.inputs.currency })}
                 emptyProblem={QUESTIONS.enoughAboveZero}
                 disabled={saving()}
                 testId="next-step-amount"
@@ -281,10 +284,12 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
               )}
             </Show>
 
-            <Show when={props.step.then}>
-              {(then) => (
+            <Show when={props.step.thenSteps}>
+              {(steps) => (
                 <p class={styles.then} data-test-id="next-step-then">
-                  <b>After this:</b> {then().replace(/^After this: /, '')}
+                  {withSlots(NEXT_STEP.then({ ...slots('after'), steps: steps() }), {
+                    after: () => <b>{NEXT_STEP.after}</b>,
+                  })}
                 </p>
               )}
             </Show>
@@ -301,7 +306,7 @@ export function AllCircles(): JSX.Element {
   return (
     <div class={styles.out}>
       <a class={styles.outLink} href="#progress" data-test-id="next-step-circles">
-        See all seven circles
+        {NEXT_STEP.seeAll}
         <ArrowIcon />
       </a>
       <button
@@ -313,7 +318,7 @@ export function AllCircles(): JSX.Element {
           openMoneyBasicsGuide('seven-circles', { openDetail: true })
         }}
       >
-        How circles work
+        {GUIDANCE.howCirclesWork}
       </button>
     </div>
   )
