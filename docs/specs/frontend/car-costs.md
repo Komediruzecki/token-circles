@@ -102,7 +102,9 @@ allows less, which the i says.
 
 ## 6. Changing a typical figure
 
-Prices, fees and rates live in `shared/carCosts/typical.json`, one entry each with `value`, `asOf`,
+Prices, fees and rates live in `shared/carCosts/typical.json`, one entry each with `value`, `from`,
 `checked` and either a `source` or `"basis": "chosen"` for a round figure no published one was found
-for. Change the value and both dates together. The page shows them as they stand there, and
-`frontend/src/core/__tests__/carCostsModel.test.ts` checks the registration against a published total.
+for. `source` and `note` are names, and their words are in `typical.messages.ts` beside it. Some of those
+carry a period or an amount of their own ("for October 2026", "The average is 1,555"), so change the
+value, both dates and these words together. `frontend/src/core/__tests__/carCostsModel.test.ts` holds
+which page each figure is from, and checks the registration against a published total.

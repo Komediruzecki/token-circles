@@ -5,6 +5,8 @@
  */
 import { Show } from 'solid-js'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import { slots, withSlots } from '../../core/richText'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import { whole } from './carWords'
 
@@ -24,15 +26,14 @@ export default function YearReadings(props: { year: YearShown; currency: string 
   return (
     <section class={styles.section} data-test-id="car-readings">
       <InfoTipRow class={styles.head}>
-        <h2>Two ways to read the year</h2>
-        <InfoTip
-          label="About the two ways to read the year"
-          text="Repaying a loan leaves your account but buys a car you own, so it isn't a cost. The value the car loses is a cost, and no payment shows it."
-        />
+        <h2>{CAR_COSTS.readings}</h2>
+        <InfoTip label={CAR_COSTS.aboutReadings} text={CAR_COSTS.readingsTip} />
       </InfoTipRow>
       <figure class={styles.readings}>
         <p class={styles.reading}>
-          <strong>{whole(leaves(), props.currency)}</strong> <span>leaves your account</span>
+          {withSlots(CAR_COSTS.leaves(slots('amount')), {
+            amount: () => <strong>{whole(leaves(), props.currency)}</strong>,
+          })}
         </p>
         <div class={styles.bracketTop} style={{ width: share(leaves()) }} />
         <div class={styles.yearBar}>
@@ -51,20 +52,22 @@ export default function YearReadings(props: { year: YearShown; currency: string 
           {/* Under its bracket, or as near to it as the words leave room for. */}
           <i class={styles.shove} style={{ 'flex-basis': share(props.year.kept) }} />
           <span class={styles.readingWords}>
-            <strong>{whole(costs(), props.currency)}</strong> <span>costs you</span>
+            {withSlots(CAR_COSTS.costs(slots('amount')), {
+              amount: () => <strong>{whole(costs(), props.currency)}</strong>,
+            })}
           </span>
         </p>
         <ul class={styles.readingKey}>
           <Show when={props.year.kept > 0}>
             <li>
               <i class={styles.markKept} />
-              {whole(props.year.kept, props.currency)} pays off the loan and stays yours
+              {CAR_COSTS.kept({ amount: whole(props.year.kept, props.currency) })}
             </li>
           </Show>
           <Show when={props.year.lost > 0}>
             <li>
               <i class={styles.markLost} />
-              {whole(props.year.lost, props.currency)} never shows on the account
+              {CAR_COSTS.unseen({ amount: whole(props.year.lost, props.currency) })}
             </li>
           </Show>
         </ul>

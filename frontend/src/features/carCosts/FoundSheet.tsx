@@ -7,7 +7,9 @@ import { Portal } from 'solid-js/web'
 import { addable, foundRows, pickOf } from '../../../../shared/carCosts/entries'
 import { RUNNING_PARTS } from '../../../../shared/carCosts/model'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { CAR_FOUND } from './carFound.messages'
 import { whole } from './carWords'
 import styles from './FoundSheet.module.css'
 import {
@@ -73,9 +75,10 @@ export default function FoundSheet(props: {
   const total = createMemo(() => tickedOf(rows(), props.plan, partOf))
   const use = () => {
     const { month, loan } = total()
-    const money = `${whole(month, props.currency)} a month`
-    if (month > 0) return loan ? `Use ${money} and the loan` : `Use ${money}`
-    return loan ? 'Use the loan' : total().rows > 0 ? 'Done' : 'None of these'
+    const amount = whole(month, props.currency)
+    if (month > 0) return loan ? CAR_FOUND.useAndLoan({ amount }) : CAR_FOUND.use({ amount })
+    if (loan) return CAR_FOUND.useLoan
+    return total().rows > 0 ? CAR_FOUND.done : CAR_FOUND.noneOfThese
   }
   const save = () => {
     // Every row on the list is decided now. A pick with no row (a profile not in view) is kept.
@@ -126,7 +129,7 @@ export default function FoundSheet(props: {
             {rowName(row())}
             <small data-ask={rowQuestion(row(), part() !== null) ? '' : undefined}>
               {own()
-                ? 'Your own figure is used'
+                ? CAR_FOUND.yourFigure
                 : rowLine(row(), part() !== null, props.whose(row().profile))}
             </small>
           </span>
@@ -141,7 +144,7 @@ export default function FoundSheet(props: {
           </small>
           <Show when={row().from !== 'loan'}>
             <select
-              aria-label={`What ${rowName(row())} pays for`}
+              aria-label={CAR_FOUND.paysFor({ name: rowName(row()) })}
               data-read-only-ok=""
               onChange={(event) => {
                 const chosen = event.currentTarget.value
@@ -191,11 +194,11 @@ export default function FoundSheet(props: {
         >
           <div class={styles.body}>
             <div class={styles.head}>
-              <h2 id={id}>What belongs to the car</h2>
+              <h2 id={id}>{CAR_FOUND.title}</h2>
               <button
                 type="button"
                 class={styles.shut}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 data-read-only-ok=""
                 onClick={() => {
                   props.onClose()
@@ -204,18 +207,14 @@ export default function FoundSheet(props: {
                 <Close />
               </button>
             </div>
-            <p class={styles.when}>
-              {props.found.months.length > 0
-                ? `${windowWords(props.found.months)}, a month`
-                : 'A month'}
-            </p>
+            <p class={styles.when}>{windowWords(props.found.months)}</p>
             <ul class={styles.rows} ref={list}>
               <For each={rows().map(keyOf)}>
                 {(key) => <Row row={() => rows().find((row) => keyOf(row) === key)!} />}
               </For>
             </ul>
             <Show when={rows().length === 0}>
-              <p class={styles.none}>No category, payee or bill of yours names a car.</p>
+              <p class={styles.none}>{CAR_FOUND.none}</p>
             </Show>
             <Show when={searching()}>
               <div class={styles.search}>
@@ -229,8 +228,8 @@ export default function FoundSheet(props: {
                         el.scrollIntoView({ block: 'start' })
                       })
                   }}
-                  aria-label="Find a category, payee or bill"
-                  placeholder="Category, payee or bill"
+                  aria-label={CAR_FOUND.find}
+                  placeholder={CAR_FOUND.findHint}
                   autocomplete="off"
                   data-read-only-ok=""
                   data-test-id="car-found-search"
@@ -263,7 +262,7 @@ export default function FoundSheet(props: {
                 </ul>
                 <Show when={matches().length === 0}>
                   <p class={styles.none}>
-                    {search().trim() === '' ? 'Nothing left to add.' : 'Nothing by that name.'}
+                    {search().trim() === '' ? CAR_FOUND.nothingLeft : CAR_FOUND.noMatch}
                   </p>
                 </Show>
               </div>
@@ -289,7 +288,7 @@ export default function FoundSheet(props: {
                   setAdding(true)
                 }}
               >
-                Add another category or payee
+                {CAR_FOUND.addAnother}
               </button>
             </Show>
           </div>

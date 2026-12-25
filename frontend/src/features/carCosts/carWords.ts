@@ -3,56 +3,34 @@
  * money by the month and by the kilometre.
  */
 import { energyOf, USUAL_CAR } from '../../../../shared/carCosts/typical'
+import { TYPICAL } from '../../../../shared/carCosts/typical.messages'
 import { formatDate } from '../../../../shared/dateFormat'
-import { currencyDigits, formatMoney } from '../../../../shared/i18n/format'
+import { currencyDigits, formatMoney, formatPercent } from '../../../../shared/i18n/format'
 import { convertWithStaticRates } from '../../../../shared/transactionPageRequest'
 import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { writeNumber } from '../../core/typedNumber'
 import { bandedScale } from '../../utils/sliderScale'
+import { CAR_WORDS } from './carWords.messages'
 import type { Car, CarFigures, CarPart, CarPartKey } from '../../../../shared/carCosts/model'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
-import type { Basis, CarPower, Source } from '../../../../shared/carCosts/typical'
+import type { CarPower, Source } from '../../../../shared/carCosts/typical'
 import type { SliderScale } from '../../utils/sliderScale'
 
 /** A car without a name is the person's car. */
-export const carName = (plan: Pick<CarPlan, 'name'>): string => plan.name || 'Your car'
-
-export const POWER_NAMES: Record<CarPower, string> = {
-  petrol: 'Petrol',
-  diesel: 'Diesel',
-  hybrid: 'Hybrid',
-  electric: 'Electric',
-}
-
-const PART_NAMES: Record<CarPartKey, string> = {
-  energy: 'Fuel',
-  insurance: 'Insurance',
-  registration: 'Registration',
-  service: 'Service and repairs',
-  tyres: 'Tyres',
-  parking: 'Parking',
-  tolls: 'Tolls',
-  interest: 'Loan interest',
-  value: 'Value lost',
-  tied: 'Money tied up',
-}
-
-/** Names short enough for a few dashes of road. */
-const SHORT_NAMES: Partial<Record<CarPartKey, string>> = {
-  service: 'Service',
-  interest: 'Interest',
-  value: 'Value',
-  tied: 'Tied up',
-}
+export const carName = (plan: Pick<CarPlan, 'name'>): string => plan.name || CAR_WORDS.yourCar
 
 export function partName(key: CarPartKey, power: CarPower): string {
-  return key === 'energy' && power === 'electric' ? 'Charging' : PART_NAMES[key]
+  return CAR_WORDS.part(key === 'energy' && power === 'electric' ? 'charging' : key)
 }
+
+/** The parts whose name can be shorter over the road. */
+const SHORTER = ['service', 'interest', 'value', 'tied'] as const
 
 /** The names a part can take over the road, the longest first. */
 export function roadNames(key: CarPartKey, power: CarPower): string[] {
-  const short = SHORT_NAMES[key]
-  return short ? [partName(key, power), short] : [partName(key, power)]
+  const shorter = SHORTER.find((one) => one === key)
+  const name = partName(key, power)
+  return shorter ? [name, CAR_WORDS.partShort(shorter)] : [name]
 }
 
 // ── Money ────────────────────────────────────────────────────────────────────
@@ -78,16 +56,8 @@ export function unitPrice(price: number, currency: string): string {
   })
 }
 
-/** The minor unit people price a kilometre in, where the currency has one they use. */
-const MINOR: Record<string, { one: string; many: string; short: string } | undefined> = {
-  ...Object.fromEntries(
-    ['EUR', 'USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'ZAR'].map((code) => [
-      code,
-      { one: 'cent', many: 'cents', short: 'c' },
-    ])
-  ),
-  GBP: { one: 'penny', many: 'pence', short: 'p' },
-}
+/** The currencies whose cents people price a kilometre in; the pound has pence. */
+const WITH_CENTS = ['EUR', 'USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'ZAR']
 
 export interface KmWords {
   /** The heading's: "41 cents". */
@@ -101,11 +71,12 @@ export interface KmWords {
  * minor unit in use. One way for the whole column, chosen by its total, so the rows read like it.
  */
 export function kmWords(km: CarFigures['km'], currency: string): KmWords {
-  const minor = km.step === 1 && km.total < 100 ? MINOR[currency] : undefined
-  if (minor) {
-    return {
-      long: (steps) => `${steps} ${steps === 1 ? minor.one : minor.many}`,
-      short: (steps) => `${steps} ${minor.short}`,
+  if (km.step === 1 && km.total < 100) {
+    if (WITH_CENTS.includes(currency)) {
+      return { long: (n) => CAR_WORDS.cents(n), short: (n) => CAR_WORDS.centsShort({ n }) }
+    }
+    if (currency === 'GBP') {
+      return { long: (n) => CAR_WORDS.pence(n), short: (n) => CAR_WORDS.penceShort({ n }) }
     }
   }
   // A currency without cents still shows a tenth where the step is one: "¥70.2".
@@ -120,8 +91,15 @@ export function kmWords(km: CarFigures['km'], currency: string): KmWords {
 
 // ── Where a figure comes from ────────────────────────────────────────────────
 
-export const energyUnit = (power: CarPower): string => (power === 'electric' ? 'kWh' : 'l')
-export const energyUnitLong = (power: CarPower): string => (power === 'electric' ? 'kWh' : 'litre')
+/** What a car uses for 100 km, in its own unit: "6.5 l", "18 kWh". */
+export const usedWords = (power: CarPower, used: number): string => {
+  const n = writeNumber(used, 2)
+  return power === 'electric' ? CAR_WORDS.kwh({ n }) : CAR_WORDS.litres({ n })
+}
+
+export const km = (value: number): string => CAR_WORDS.km({ n: writeNumber(value) })
+/** "5.37%": a rate, as it is typed. */
+export const rateWords = (rate: number): string => formatPercent(rate, { maximumFractionDigits: 2 })
 
 /** The page a figure was read on, named by its site. */
 export const sourceLink = (source: Source): { url: string; name: string } | undefined =>
@@ -129,69 +107,73 @@ export const sourceLink = (source: Source): { url: string; name: string } | unde
     ? { url: source.url, name: new URL(source.url).hostname.replace(/^www\./, '') }
     : undefined
 
-const BASIS: Record<Basis, string> = {
-  published: 'From',
-  secondHand: 'From',
-  workedOut: 'Worked out from',
-  chosen: 'A round figure: no published one was found',
-}
-
-/** "From informator.hr, …. In force from 1 Oct 2026, checked 22 Dec 2026." */
+/** "From nafta.hr, the regulated prices. As of 15 Dec 2026, checked 22 Dec 2026." */
 export function sourceWords(source: Source): string {
-  const origin = source.source
-    ? `${BASIS[source.basis]} ${source.source}.`
-    : `${BASIS[source.basis]}.`
-  const checked = formatDate(source.checked)
-  const dates =
+  const date = formatDate(source.checked)
+  return [
+    source.source ? TYPICAL.source(source.source) : TYPICAL.noSource,
+    source.note ? TYPICAL.note(source.note) : '',
     source.from === null
-      ? `Checked ${checked}.`
-      : `As of ${formatDate(source.from)}, checked ${checked}.`
-  return [origin, source.note, dates].filter(Boolean).join(' ')
+      ? TYPICAL.checked({ date })
+      : TYPICAL.asOf({ from: formatDate(source.from), date }),
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /** The small line of a part's row: what its figure is made from. */
 export function partLine(part: CarPart, car: Car, plan: CarPlan, currency: string): string {
   const power = plan.power ?? 'petrol'
   const typed = part.key in plan.costs ? plan.costs[part.key as keyof CarPlan['costs']] : undefined
-  if (typed) return `Your figure, ${asTyped(typed.amount, currency)} a ${typed.per}`
-  if (part.source === 'missing') return 'Not in yet'
+  if (typed) {
+    const amount = asTyped(typed.amount, currency)
+    return typed.per === 'month' ? CAR_WORDS.yourMonth({ amount }) : CAR_WORDS.yourYear({ amount })
+  }
+  if (part.source === 'missing') return CAR_WORDS.notIn
   switch (part.key) {
     case 'energy': {
-      const { use, price } = energyOf(power)
-      const used = `${writeNumber(plan.use ?? use.value, 2)} ${energyUnit(power)}`
-      const paid = unitPrice(plan.energyPrice ?? typicalPrice(power, currency), currency)
-      const dated =
-        plan.energyPrice === null && price.from ? ` on ${formatDate(price.from, 'dayMonth')}` : ''
-      const usual = plan.use === null && plan.energyPrice === null ? 'Typical, ' : ''
-      return `${usual}${used} at ${paid}${dated}`
+      const { use, price: paid } = energyOf(power)
+      const used = usedWords(power, plan.use ?? use.value)
+      const price = unitPrice(plan.energyPrice ?? typicalPrice(power, currency), currency)
+      if (plan.energyPrice !== null) return CAR_WORDS.usedAt({ used, price })
+      const date = formatDate(paid.from ?? paid.checked, 'dayMonth')
+      return plan.use === null
+        ? CAR_WORDS.usuallyUsed({ used, price, date })
+        : CAR_WORDS.usedAtOn({ used, price, date })
     }
     case 'insurance':
-      return 'Typical, compulsory only'
+      return CAR_WORDS.compulsoryOnly
     case 'registration': {
       const kw =
         plan.powerKw ?? (power === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw)
-      const engine =
-        power === 'electric' ? '' : `${writeNumber(plan.engineCc ?? USUAL_CAR.engineCc)} cc, `
-      return `By the fees, ${engine}${writeNumber(kw)} kW`
+      const size = CAR_WORDS.kw({ n: writeNumber(kw) })
+      if (power === 'electric') return CAR_WORDS.byTheFeesElectric({ power: size })
+      const engine = CAR_WORDS.cc({ n: writeNumber(plan.engineCc ?? USUAL_CAR.engineCc) })
+      return CAR_WORDS.byTheFees({ engine, power: size })
     }
     case 'service':
     case 'tyres':
-      return `Typical for ${writeNumber(car.kmPerYear)} km a year`
+      return CAR_WORDS.typicalFor({ distance: km(car.kmPerYear) })
     case 'interest':
       return plan.owed
-        ? `${writeNumber(plan.owed.rate, 2)}% on ${asTyped(plan.owed.amount, currency)}`
+        ? CAR_WORDS.rateOn({
+            rate: rateWords(plan.owed.rate),
+            amount: asTyped(plan.owed.amount, currency),
+          })
         : ''
     case 'value': {
       const now = wholeCents(car.worth, currency)
       const next = wholeCents(car.worth - part.cents, currency)
-      return `${part.source === 'typical' ? 'Typical, ' : ''}${now} to ${next} in a year`
+      return part.source === 'typical'
+        ? CAR_WORDS.typicalInAYear({ now, next })
+        : CAR_WORDS.inAYear({ now, next })
     }
     case 'tied': {
       // Only the person's own money: what a bank lent could not sit in a deposit.
       const own = wholeCents(Math.max(0, car.worth - car.owed), currency)
       return car.depositPercent > 0
-        ? `${writeNumber(car.depositPercent, 2)}% on ${own}`
-        : 'Not counted'
+        ? CAR_WORDS.rateOn({ rate: rateWords(car.depositPercent), amount: own })
+        : CAR_WORDS.notCounted
     }
     default:
       return ''

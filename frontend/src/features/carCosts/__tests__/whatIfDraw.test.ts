@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { textWidth } from '../../../components/charts/labelLayout'
 import { carHash, carTabOf } from '../carRoute'
-import { drawRuler, RULE_NAMES } from '../drawRuler'
+import { drawRuler, ruleNames as namesOfTheRules } from '../drawRuler'
 import { drawStrips, EDGE } from '../drawStrips'
 import { change, owningWords, shownOf } from '../whatIfWords'
 
@@ -77,8 +77,8 @@ describe('the ruler', () => {
         expect([first.tall, second.tall].sort()).toEqual([false, true])
         const [tall, low] = first.tall ? [first, second] : [second, first]
         expect(tall.x < low.from || tall.x > low.to, `${costs}, ${leaves}`).toBe(true)
-        expect(ruleNames[0] + textWidth(RULE_NAMES[0], 13)).toBeLessThan(ruleNames[1])
-        expect(ruleNames[1] + textWidth(RULE_NAMES[1], 13)).toBeLessThanOrEqual(width)
+        expect(ruleNames[0] + textWidth(namesOfTheRules()[0], 13)).toBeLessThan(ruleNames[1])
+        expect(ruleNames[1] + textWidth(namesOfTheRules()[1], 13)).toBeLessThanOrEqual(width)
         expect(ticks[5].x).toBeLessThan(width)
       }
     }

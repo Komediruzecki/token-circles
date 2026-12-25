@@ -17,9 +17,12 @@ import {
 import { carFromPlan, emptyCarPlan } from '../../../../shared/carCosts/plan'
 import { registrationCents, typical, valueLostPercent } from '../../../../shared/carCosts/typical'
 import data from '../../../../shared/carCosts/typical.json'
+import { TYPICAL } from '../../../../shared/carCosts/typical.messages'
+import { definedCopies } from '../../../../shared/i18n/copy'
 import type { Car, CarPartKey } from '../../../../shared/carCosts/model'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
 import type { RegisteredCar, Source } from '../../../../shared/carCosts/typical'
+import type { TypicalMessages } from '../../../../shared/carCosts/typical.messages'
 
 const TODAY = '2026-12-22'
 const yearly = (amount: number) => ({ amount, per: 'year' as const })
@@ -416,15 +419,65 @@ describe('the typical figures', () => {
       if (figure.basis === 'chosen') {
         expect([figure.source, figure.url]).toEqual([null, null])
       } else {
-        expect(figure.source).toBeTruthy()
+        // By a name that typical.messages.ts has words for, which say how it was come by.
+        const words = TYPICAL.source((figure as Source).source!)
+        expect(words).toMatch(figure.basis === 'workedOut' ? /^Worked out from / : /^From /)
         expect(figure.url).toMatch(/^https:\/\//)
         // A page without a date says so in the note.
-        if (figure.from === null) expect((figure as Source).note).toMatch(/has no date/)
-        else expect(figure.from).toMatch(/^20\d\d-\d\d-\d\d$/)
+        if (figure.from === null) {
+          expect(TYPICAL.note((figure as Source).note!)).toMatch(/has no date/)
+        } else expect(figure.from).toMatch(/^20\d\d-\d\d-\d\d$/)
         expect((figure.from ?? '') <= figure.checked).toBe(true)
       }
     }
   )
+
+  it('say which page each is from, and what to know of it', () => {
+    expect(
+      Object.fromEntries(
+        sources.map(([name, figure]) => {
+          const { source, note } = figure as Source
+          return [name, [source ?? 'chosen', note ?? ''].filter(Boolean).join(', ')]
+        })
+      )
+    ).toMatchInlineSnapshot(`
+      {
+        "compulsoryInsurance": "insuranceBureau, compulsoryOnly",
+        "depositRate": "centralBank, newDeposits",
+        "dieselPrice": "nafta",
+        "dieselUse": "chosen",
+        "electricUse": "adac, electricUse",
+        "electricityPrice": "eurostat, chargingAtHome",
+        "environment": "environmentCharge, environmentCharge",
+        "hybridUse": "chosen",
+        "loanRate": "centralBank, anyLoan",
+        "medianNetPay": "statistics, median",
+        "petrolPrice": "nafta",
+        "petrolUse": "workedExample, petrolUse",
+        "rentDay": "chosen",
+        "rijekaPass": "rijekaTickets, rijekaZone",
+        "roadFee": "roadFee, roadFee",
+        "service": "fromWorkedExample, serviceYear",
+        "splitPass": "splitTickets, splitCity",
+        "station": "stationFees, stationFees",
+        "taxiKm": "numbeo, zagreb",
+        "taxiStart": "numbeo, zagreb",
+        "tyres": "tyreShops, twoSets",
+        "usedCarFee": "usedCarFee, usedCarFee",
+        "valueLost": "labourStatistics, valueLost",
+        "vehicleTax": "vehicleTax, vehicleTax",
+        "zagrebPass": "zagrebTickets, zagrebYear",
+      }
+    `)
+  })
+
+  it('have each source and each note there are words for', () => {
+    const english = definedCopies().get('i18n:typicalCosts') as unknown as TypicalMessages
+    const named = (of: 'source' | 'note') =>
+      [...new Set(sources.map(([, figure]) => (figure as Source)[of]).filter(Boolean))].sort()
+    expect(named('source')).toEqual(Object.keys(english.source.cases).sort())
+    expect(named('note')).toEqual(Object.keys(english.note.cases).sort())
+  })
 
   it('turn into the person’s currency at the app’s own rates', () => {
     const inEuro = carOf({ worth: 8000 })

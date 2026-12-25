@@ -3,6 +3,7 @@ import { pickOf, rowYear } from '../../../../shared/carCosts/entries'
 import { energyOf } from '../../../../shared/carCosts/typical'
 import { formatDate } from '../../../../shared/dateFormat'
 import { writeNumber } from '../../core/typedNumber'
+import { CAR_FOUND } from './carFound.messages'
 import { hasRate, partName, typicalPrice, wholeCents } from './carWords'
 import type {
   CarEntries,
@@ -26,62 +27,52 @@ export interface Found {
   openList: () => void
 }
 
-/** Several payees whose names say the same. */
-const SEVERAL: Record<string, string> = {
-  energy: 'Petrol stations',
-  insurance: 'Car insurers',
-  registration: 'Registration',
-  service: 'Car services',
-  tyres: 'Tyre shops',
-  parking: 'Parking',
-  tolls: 'Tolls',
-  transit: 'Other transport',
-  gas: 'Gas',
-  garage: 'Garages',
-  station: 'Ina',
-  installment: 'Installments',
-  price: 'Large payments',
-}
+type Several = Parameters<typeof CAR_FOUND.several>[0]
+const SEVERAL: ReadonlySet<string> = new Set<Several>([
+  ...(['energy', 'insurance', 'registration', 'service', 'tyres', 'parking', 'tolls'] as const),
+  ...(['transit', 'gas', 'garage', 'station', 'installment', 'price'] as const),
+])
 
-const QUESTIONS: Partial<Record<NonNullable<FoundRow['doubt']>, string>> = {
-  gas: 'For the car or the home?',
-  garage: 'Parking or repairs?',
-  station: 'A petrol station, or a person?',
-  installment: 'Already in the loan?',
-  lease: 'Loan or leasing?',
-  price: 'The car itself, or a repair?',
-}
+type Often = Parameters<typeof CAR_FOUND.often>[0]
+const OFTEN: ReadonlySet<string> = new Set<Often>([
+  ...(['daily', 'weekly', 'biweekly', 'monthly', 'yearly', 'annual'] as const),
+])
+/** How often a bill comes, or what it has there as it was written. */
+const oftenWords = (often: string | null): string =>
+  often !== null && OFTEN.has(often) ? CAR_FOUND.often(often as Often) : (often ?? '')
 
-const count = (n: number, one: string, many: string) => `${writeNumber(n)} ${n === 1 ? one : many}`
+/** A count as the page writes one: "1,204". */
+const counted = (say: (n: number, values: { n: string }) => string, n: number): string =>
+  say(n, { n: writeNumber(n) })
 
 /** What a name leaves open, while the row is not ticked. */
 export const rowQuestion = (row: FoundRow, ticked: boolean): string | null =>
-  (!ticked && row.doubt && QUESTIONS[row.doubt]) || null
+  ticked || row.doubt === null || row.doubt === 'transit' ? null : CAR_FOUND.question(row.doubt)
 
-export const rowName = (row: FoundRow): string => row.name || SEVERAL[row.id] || 'Entries'
+export const rowName = (row: FoundRow): string =>
+  row.name ||
+  (SEVERAL.has(String(row.id)) ? CAR_FOUND.several(row.id as Several) : CAR_FOUND.unnamed)
 
 /** A row's small line. `whose` names its profile where more than one is in view. */
 export function rowLine(row: FoundRow, ticked: boolean, whose = ''): string {
   const question = rowQuestion(row, ticked)
   if (question) return question
-  const entries = count(row.entries, 'entry', 'entries')
-  const words = (): string => {
+  const entries = counted(CAR_FOUND.entries, row.entries)
+  const words = (): string[] => {
     switch (row.from) {
       case 'category':
-        return `Category, ${entries}`
+        return [CAR_FOUND.category, entries]
       case 'rest':
-        return `Rest of the category, ${entries}`
+        return [CAR_FOUND.restOfCategory, entries]
       case 'bill':
-        return `Bill, ${row.frequency}`
+        return [CAR_FOUND.bill, oftenWords(row.frequency)]
       case 'loan':
-        return `Loan, ${count(row.loan?.debt.length ?? 0, 'payment', 'payments')} left`
+        return [CAR_FOUND.loan, counted(CAR_FOUND.paymentsLeft, row.loan?.debt.length ?? 0)]
       default:
-        return row.payees > 1
-          ? `${count(row.payees, 'payee', 'payees')}, ${entries}`
-          : `Payee, ${entries}`
+        return [row.payees > 1 ? counted(CAR_FOUND.payees, row.payees) : CAR_FOUND.payee, entries]
     }
   }
-  return whose ? `${words()}, ${whose}` : words()
+  return [...words(), whose].filter(Boolean).join(', ')
 }
 
 /** A row's month in whole units, which is what the list shows and adds up. */
@@ -118,11 +109,14 @@ export function tickedOf(
   return sum
 }
 
-/** "Dec 2025 to Nov 2026", the months the sums run over. */
+/** "Dec 2025 to Nov 2026, a month": the months the sums run over, and what of them the list shows. */
 export function windowWords(months: readonly string[]): string {
-  if (months.length === 0) return ''
+  if (months.length === 0) return CAR_FOUND.noWindow
   const [first, last] = [months[0], months[months.length - 1]]
-  return `${formatDate(`${first}-01`, 'month')} to ${formatDate(`${last}-01`, 'month')}`
+  return CAR_FOUND.window({
+    from: formatDate(`${first}-01`, 'month'),
+    to: formatDate(`${last}-01`, 'month'),
+  })
 }
 
 /** A part's small line when its figure is read from entries and bills. */
@@ -134,13 +128,16 @@ export function foundLine(
 ): string {
   const own = rows.filter((row) => pickOf(picks, row)?.part === part)
   const bills = own.filter((row) => row.from === 'bill')
-  const entries = `Your entries, ${count(months, 'month', 'months')}`
-  if (bills.length === 0) return entries
-  const billed =
-    bills.length === 1 ? `Your bill, ${bills[0].frequency}` : `${bills.length} of your bills`
-  return bills.length === own.length
-    ? billed
-    : `${entries}, and ${bills.length === 1 ? 'a bill' : 'bills'}`
+  if (bills.length === 0) return counted(CAR_FOUND.yourEntries, months)
+  if (bills.length < own.length) {
+    return counted(
+      bills.length === 1 ? CAR_FOUND.entriesAndBill : CAR_FOUND.entriesAndBills,
+      months
+    )
+  }
+  return bills.length === 1
+    ? CAR_FOUND.yourBill({ often: oftenWords(bills[0].frequency) })
+    : CAR_FOUND.yourBills(bills.length)
 }
 
 /** The small line of a part's row when its figure is the person's own; null when it is not. */
@@ -153,7 +150,9 @@ export function foundPartLine(
   if (!found) return null
   if (part.key === 'interest') {
     const { loan } = found.costs
-    return loan && !plan.owed ? `${loan.name}, ${wholeCents(loan.owed, currency)} left` : null
+    return loan && !plan.owed
+      ? CAR_FOUND.loanLeft({ loan: loan.name, amount: wholeCents(loan.owed, currency) })
+      : null
   }
   return part.source === 'entries' || part.source === 'bill'
     ? foundLine(part.key as RunningPart, found.rows, plan.picks, found.entries.months.length)
@@ -184,10 +183,10 @@ export function boughtKm(
   return Math.abs(km - kmPerYear) >= kmPerYear * CLOSE ? km : null
 }
 
-/** "Fuel", or "Not the car's". */
+/** "Fuel", or "Not the car’s". */
 export const pickName = (part: PickPart, power: CarPower): string => {
-  if (part === null) return 'Not the car’s'
-  return part === 'loan' ? 'Loan' : partName(part, power)
+  if (part === null) return CAR_FOUND.notTheCar
+  return part === 'loan' ? CAR_FOUND.loan : partName(part, power)
 }
 
 /** "Car Loan, €2,334": a loan in the list of what is still owed. */

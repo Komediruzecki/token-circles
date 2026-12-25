@@ -15,12 +15,13 @@ import {
   priceWithin,
 } from '../../../../shared/carCosts/whatIf'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
-import { writeNumber } from '../../core/typedNumber'
 import styles from './CarCosts.module.css'
-import { asTyped, sourceLink, sourceWords, whole, wholeCents } from './carWords'
+import { asTyped, rateWords, whole, wholeCents } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import { FieldRow, TypedNumber } from './Fields'
 import OtherCarFields from './OtherCarFields'
 import Ruler from './Ruler'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
 import { percentWords, waitingWords, yearsWords } from './whatIfWords'
 import type { CarEntries } from '../../../../shared/carCosts/entries'
@@ -34,12 +35,6 @@ const monthOf = (car: Car) => ({
   costs: carReadings(car).costs / 12,
   leaves: carSide(car, 1).leaves,
 })
-
-const RULE_WORDS: Record<(typeof PAY_RULES)[number]['key'], string> = {
-  '20/4/10': '20/4/10, on net pay',
-  '15': '15% of net pay',
-  '20': '20% of net pay',
-}
 
 export default function Afford(props: {
   state: CarPlanState
@@ -61,7 +56,7 @@ export default function Afford(props: {
   }
   const shareWords = (cents: number) => {
     const percent = share(cents)
-    return percent === null ? undefined : `${percentWords(percent)} of net pay`
+    return percent === null ? undefined : WHAT_IF.ofPay({ percent: percentWords(percent) })
   }
 
   /** What they keep a month: what comes in, typed or found, less what their entries say goes out. */
@@ -74,20 +69,25 @@ export default function Afford(props: {
 
   const fromWhere = () => {
     if (pay().source === 'entries') {
-      return `Average of ${props.entries?.months.length ?? 0} months`
+      return WHAT_IF.payAverage(props.entries?.months.length ?? 0)
     }
-    return pay().source === 'typical' && pay().cents !== null ? 'Typical, the median' : undefined
+    return pay().source === 'typical' && pay().cents !== null ? WHAT_IF.payMedian : undefined
   }
   const median = typical('medianNetPay')
   const shares = (): [Share, Share] | null => {
     const [costs, leaves] = [share(mine().costs), share(mine().leaves)]
     if (needsOf('keep', props.asked).length > 0 || costs === null || leaves === null) return null
     return [
-      { key: 'costs', percent: costs, names: ['Costs you', 'Costs'], amount: percentWords(costs) },
+      {
+        key: 'costs',
+        percent: costs,
+        names: [WHAT_IF.costsYou, WHAT_IF.costsShort],
+        amount: percentWords(costs),
+      },
       {
         key: 'leaves',
         percent: leaves,
-        names: ['Leaves your account', 'Leaves'],
+        names: [WHAT_IF.leaves, WHAT_IF.leavesShort],
         amount: percentWords(leaves),
       },
     ]
@@ -101,7 +101,7 @@ export default function Afford(props: {
     const { cents } = pay()
     if (cents === null || needs().length > 0) return []
     return PAY_RULES.map(({ key, percent }) => ({
-      name: RULE_WORDS[key],
+      name: WHAT_IF.rule(key),
       price: priceWithin((cents * percent) / 100, bought(), rate()),
     }))
   }
@@ -110,14 +110,15 @@ export default function Afford(props: {
     name: string
     amount: string
     small?: string
-    tip?: string
+    /** The words of its i, and what it is about. */
+    tip?: { label: string; text: string }
     testId?: string
   }) => (
     <div>
       <dt>
         {row.name}
         <Show when={row.tip}>
-          {(text) => <InfoTip overhang label={`About ${row.name.toLowerCase()}`} text={text()} />}
+          {(tip) => <InfoTip overhang label={tip().label} text={tip().text} />}
         </Show>
       </dt>
       <dd data-test-id={row.testId}>
@@ -131,7 +132,7 @@ export default function Afford(props: {
     <div class={own.columns}>
       <section class={own.lead} data-test-id="car-pay">
         <div class={styles.head}>
-          <h2>{props.typical ? 'A typical car in your pay' : 'This car in your pay'}</h2>
+          <h2>{props.typical ? WHAT_IF.payTitleTypical : WHAT_IF.payTitle}</h2>
         </div>
         <Show when={needsOf('keep', props.asked).length > 0}>
           <p class={own.waiting}>{waitingWords(needsOf('keep', props.asked))}</p>
@@ -139,10 +140,13 @@ export default function Afford(props: {
         <Show when={shares()}>{(list) => <Ruler shares={list()} />}</Show>
         <div class={styles.fields}>
           <FieldRow
-            label="Net pay a month"
+            label={WHAT_IF.netPay}
             note={fromWhere()}
-            tip={pay().source === 'typical' ? sourceWords(median) : undefined}
-            link={pay().source === 'typical' ? sourceLink(median) : undefined}
+            tip={
+              pay().source === 'typical'
+                ? { label: WHAT_IF.about('pay'), source: median }
+                : undefined
+            }
             error={props.state.error('whatIf.pay')}
           >
             {(control) => (
@@ -151,7 +155,7 @@ export default function Afford(props: {
                 value={props.state.draft().whatIf.pay}
                 decimals={2}
                 write={(amount) => asTyped(amount, currency())}
-                placeholder={pay().cents === null ? 'Not typed' : money(pay().cents ?? 0)}
+                placeholder={pay().cents === null ? CAR_WORDS.notTyped : money(pay().cents ?? 0)}
                 testId="car-net-pay"
                 onChange={(value) => {
                   props.state.setWhatIf({ pay: value })
@@ -165,14 +169,14 @@ export default function Afford(props: {
         </div>
         <Show when={kept() !== null}>
           <dl class={own.ledger}>
-            <Row name="You keep now" amount={money(kept() ?? 0)} testId="car-kept" />
+            <Row name={WHAT_IF.youKeep} amount={money(kept() ?? 0)} testId="car-kept" />
           </dl>
         </Show>
       </section>
 
       <section class={own.inputs}>
         <div class={styles.head}>
-          <h2>Another car instead</h2>
+          <h2>{WHAT_IF.anotherCar}</h2>
         </div>
         <OtherCarFields which="another" state={props.state} asked={props.asked} bought={bought()} />
         <Show
@@ -185,7 +189,7 @@ export default function Afford(props: {
         >
           <dl class={own.ledger} data-test-id="car-another-month">
             <Row
-              name="Costs you a month"
+              name={WHAT_IF.costsYouMonth}
               amount={money(theirs().costs)}
               small={shareWords(theirs().costs)}
               testId="car-another-costs"
@@ -193,8 +197,8 @@ export default function Afford(props: {
             <Row
               name={
                 bought().car.debt.length > 0
-                  ? `Leaves your account, ${yearsWords(bought().car.debt.length / 12)}`
-                  : 'Leaves your account'
+                  ? WHAT_IF.leavesFor({ years: yearsWords(bought().car.debt.length / 12) })
+                  : WHAT_IF.leaves
               }
               amount={money(theirs().leaves)}
               small={shareWords(theirs().leaves)}
@@ -202,9 +206,9 @@ export default function Afford(props: {
             />
             <Show when={kept() !== null}>
               <Row
-                name="You would keep"
+                name={WHAT_IF.wouldKeep}
                 amount={money((kept() ?? 0) + inEntries() - theirs().leaves)}
-                tip="What you keep now, plus what your entries hold for this car, less what would leave your account for the other."
+                tip={{ label: WHAT_IF.aboutWouldKeep, text: WHAT_IF.wouldKeepTip }}
                 testId="car-would-keep"
               />
             </Show>
@@ -215,10 +219,10 @@ export default function Afford(props: {
       <Show when={rules().length > 0}>
         <section class={own.rules} data-test-id="car-rules">
           <InfoTipRow class={styles.head}>
-            <h2>Where the rules land</h2>
+            <h2>{WHAT_IF.rules}</h2>
             <InfoTip
-              label="About where the rules land"
-              text={`The dearest car whose loan and running costs stay within that share, with a fifth paid at once and the rest over 4 years at ${writeNumber(rate(), 2)}%. 20/4/10 is an American rule and goes by pay before tax. Here it goes by net pay, so it allows less.`}
+              label={WHAT_IF.aboutRules}
+              text={WHAT_IF.rulesTip({ rate: rateWords(rate()) })}
             />
           </InfoTipRow>
           <dl class={own.ledger}>
@@ -227,7 +231,9 @@ export default function Afford(props: {
                 <Row
                   name={rule.name}
                   amount={
-                    rule.price === null ? 'no car' : `a car of ${whole(rule.price, currency())}`
+                    rule.price === null
+                      ? WHAT_IF.noCar
+                      : WHAT_IF.carOf({ amount: whole(rule.price, currency()) })
                   }
                 />
               )}

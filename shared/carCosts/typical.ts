@@ -13,6 +13,7 @@
  * 10,000 km a year when the fees changed in September 2024, and a test holds this sum to it.
  */
 import data from './typical.json';
+import type { NoteName, SourceName } from './typical.messages';
 
 /** What a car runs on. A plug-in hybrid counts as a hybrid. */
 export const CAR_POWERS = ['petrol', 'diesel', 'hybrid', 'electric'] as const;
@@ -31,9 +32,11 @@ export interface Source {
   /** The day it was read there, YYYY-MM-DD. */
   checked: string;
   basis: Basis;
-  source: string | null;
+  /** Its words, by their name in typical.messages.ts; null where none was found. */
+  source: SourceName | null;
   url: string | null;
-  note?: string;
+  /** And what else there is to say about it. */
+  note?: NoteName;
 }
 
 export interface TypicalFigure extends Source {

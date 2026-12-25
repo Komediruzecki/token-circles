@@ -7,12 +7,6 @@ import { hashRouteName } from '../../core/hashRoute'
 export const CAR_TABS = ['costs', 'what-if', 'afford'] as const
 export type CarTab = (typeof CAR_TABS)[number]
 
-export const TAB_NAMES: Record<CarTab, string> = {
-  costs: 'Costs',
-  'what-if': 'What if',
-  afford: 'Afford',
-}
-
 /** The tab an address opens; null when it is another page's. */
 export function carTabOf(hash: string): CarTab | null {
   const [page, tab] = hashRouteName(hash).split('/')

@@ -1,9 +1,11 @@
 /** An average month of keeping the car, and of the change, in dashes of one size. */
 import { createMemo, For, Show } from 'solid-js'
 import { createChartBox } from '../../components/charts'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import { whole } from './carWords'
 import { drawStrips, EDGE } from './drawStrips'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
 import type { Month } from './drawStrips'
 
@@ -23,8 +25,10 @@ export default function Strips(props: {
   const said = () =>
     props.rows
       .map(({ name, month }) => {
-        const paid = `${name}, ${whole(month.paid, props.currency)} a month paid`
-        return month.lost > 0 ? `${paid} and ${whole(month.lost, props.currency)} lost` : paid
+        const paid = whole(month.paid, props.currency)
+        return month.lost > 0
+          ? WHAT_IF.stripLost({ name, paid, lost: whole(month.lost, props.currency) })
+          : WHAT_IF.strip({ name, paid })
       })
       .join('. ')
   return (
@@ -66,15 +70,17 @@ export default function Strips(props: {
       <figcaption class={styles.key} aria-hidden="true">
         <span>
           <i class={styles.markPaid} />
-          Paid
+          {CAR_COSTS.paid}
         </span>
         <Show when={props.rows.some((row) => row.month.lost > 0)}>
           <span>
             <i class={styles.markLost} />
-            Lost
+            {CAR_COSTS.lost}
           </span>
         </Show>
-        <span class={styles.keyEnd}>1 dash, {whole(drawn().perDash, props.currency)} a month</span>
+        <span class={styles.keyEnd}>
+          {CAR_COSTS.dashMonth({ amount: whole(drawn().perDash, props.currency) })}
+        </span>
       </figcaption>
     </figure>
   )

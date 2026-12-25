@@ -5,24 +5,26 @@
 import { Show } from 'solid-js'
 import { energyOf, typical, USED_CAR_FEE } from '../../../../shared/carCosts/typical'
 import { otherStart } from '../../../../shared/carCosts/whatIf'
-import { writeNumber } from '../../core/typedNumber'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
 import {
   asTyped,
-  energyUnit,
   hasRate,
-  sourceLink,
-  sourceWords,
+  km,
+  rateWords,
   typicalPrice,
   unitPrice,
+  usedWords,
   whole,
   wholeCents,
   worthScale,
 } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import { FieldRow, Pick, Slider, SourceTip, TypedNumber } from './Fields'
 import Line from './Line'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
-import { chargeLine, drivenLine, km, loanLine, yearsWords } from './whatIfWords'
+import { chargeLine, drivenLine, loanLine, yearsWords } from './whatIfWords'
 import type { Source } from '../../../../shared/carCosts/typical'
 import type { Asked, Bought } from '../../../../shared/carCosts/whatIf'
 import type { OtherCar, OtherCarKey } from '../../../../shared/carCosts/whatIfPlan'
@@ -33,11 +35,9 @@ import type { CarPlanState } from './carPlanState'
 const OLDEST_YEARS = 40
 const LOAN_YEARS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
-const TITLES: Record<OtherCarKey, string> = {
-  cheaper: 'The cheaper car',
-  electric: 'The electric one',
-  another: 'Price',
-}
+/** What the field of its price is called. On Afford the car has a title above, so it is the price. */
+const titleOf = (which: OtherCarKey): string =>
+  which === 'another' ? WHAT_IF.price : WHAT_IF.otherCar(which)
 
 export default function OtherCarFields(props: {
   which: OtherCarKey
@@ -67,15 +67,10 @@ export default function OtherCarFields(props: {
     write: (value: number) => string
     /** What it is without an answer, as the field would show it. */
     usual: string
-    source?: Source
+    /** Where the typical figure comes from, and what its i is about. */
+    tip?: { label: string; source: Source }
   }) => (
-    <FieldRow
-      label={row.label}
-      about={TITLES[props.which]}
-      tip={row.source ? sourceWords(row.source) : undefined}
-      link={row.source ? sourceLink(row.source) : undefined}
-      error={error(row.name)}
-    >
+    <FieldRow label={row.label} about={titleOf(props.which)} tip={row.tip} error={error(row.name)}>
       {(control) => (
         <TypedNumber
           control={control}
@@ -107,13 +102,13 @@ export default function OtherCarFields(props: {
   return (
     <div class={own.other}>
       <FieldRow
-        label={TITLES[props.which]}
+        label={titleOf(props.which)}
         error={error('price')}
         below={
           <Slider
             scale={worthScale(currency())}
             value={props.bought.price / 100}
-            label={`${props.which === 'another' ? 'Price of the other car' : TITLES[props.which]}, slider`}
+            label={WHAT_IF.otherSlider(props.which)}
             valueText={money}
             testId={`car-${props.which}-slider`}
             onChange={(value) => {
@@ -132,7 +127,7 @@ export default function OtherCarFields(props: {
             placeholder={
               props.bought.price > 0
                 ? whole(Math.round(props.bought.price / 100), currency())
-                : 'Not typed'
+                : CAR_WORDS.notTyped
             }
             testId={`car-${props.which}-price`}
             onChange={(value) => {
@@ -147,23 +142,23 @@ export default function OtherCarFields(props: {
       <Line
         words={words()[0]}
         more={words()[1]}
-        about={props.which === 'another' ? 'The other car' : TITLES[props.which]}
+        about={WHAT_IF.otherCar(props.which)}
         testId={`car-${props.which}-line`}
       >
         <Show when={props.which === 'another'}>
           <Typing
             name="down"
-            label="Down payment"
+            label={WHAT_IF.down}
             decimals={2}
             write={money}
             usual={wholeCents(props.bought.down, currency())}
           />
-          <FieldRow label="Loan" about={TITLES[props.which]} error={error('loanYears')}>
+          <FieldRow label={WHAT_IF.loan} about={titleOf(props.which)} error={error('loanYears')}>
             {(control) => (
               <Pick
                 control={control}
                 value={String(typed().loanYears ?? '')}
-                typical={`Typical, ${yearsWords(start().loanYears)}`}
+                typical={CAR_WORDS.typically({ answer: yearsWords(start().loanYears) })}
                 options={LOAN_YEARS.map((n) => ({ value: String(n), label: yearsWords(n) }))}
                 testId={`car-${props.which}-loanYears`}
                 onChange={(value) => {
@@ -177,24 +172,24 @@ export default function OtherCarFields(props: {
           </FieldRow>
           <Typing
             name="loanRate"
-            label="Yearly rate"
+            label={CAR_COSTS.yearlyRate}
             decimals={2}
             kind="quantity"
-            write={(value) => `${writeNumber(value, 2)}%`}
-            usual={`${writeNumber(start().loanRate, 2)}%`}
-            source={typical('loanRate')}
+            write={rateWords}
+            usual={rateWords(start().loanRate)}
+            tip={{ label: WHAT_IF.about('loanRate'), source: typical('loanRate') }}
           />
         </Show>
         <FieldRow
-          label="First registered"
-          about={TITLES[props.which]}
+          label={CAR_COSTS.registered}
+          about={titleOf(props.which)}
           error={error('registeredYear')}
         >
           {(control) => (
             <Pick
               control={control}
               value={String(typed().registeredYear ?? '')}
-              typical={`Typical, ${start().registeredYear}`}
+              typical={CAR_WORDS.typically({ answer: start().registeredYear })}
               options={years().map((year) => ({ value: String(year), label: String(year) }))}
               testId={`car-${props.which}-registeredYear`}
               onChange={(value) => {
@@ -208,7 +203,7 @@ export default function OtherCarFields(props: {
         </FieldRow>
         <Typing
           name="kmPerYear"
-          label="Distance a year"
+          label={CAR_COSTS.distance}
           decimals={0}
           write={km}
           usual={km(props.bought.car.kmPerYear)}
@@ -216,40 +211,36 @@ export default function OtherCarFields(props: {
         <Show when={props.which === 'electric'}>
           <Typing
             name="use"
-            label="Uses for 100 km"
+            label={CAR_COSTS.uses}
             decimals={2}
             kind="quantity"
-            write={(value) => `${writeNumber(value, 2)} ${energyUnit('electric')}`}
-            usual={`${writeNumber(energyOf('electric').use.value, 2)} ${energyUnit('electric')}`}
-            source={energyOf('electric').use}
+            write={(value) => usedWords('electric', value)}
+            usual={usedWords('electric', energyOf('electric').use.value)}
+            tip={{ label: CAR_COSTS.about('uses'), source: energyOf('electric').use }}
           />
           <Typing
             name="energyPrice"
-            label="Price of a kWh"
+            label={CAR_COSTS.priceOfKwh}
             decimals={4}
             write={(value) => unitPrice(value, currency())}
             usual={
               hasRate(currency())
                 ? unitPrice(typicalPrice('electric', currency()), currency())
-                : 'Not typed'
+                : CAR_WORDS.notTyped
             }
-            source={energyOf('electric').price}
+            tip={{ label: CAR_COSTS.about('kwh'), source: energyOf('electric').price }}
           />
         </Show>
         <Typing
           name="insurance"
-          label="Insurance a year"
+          label={WHAT_IF.insurance}
           decimals={2}
           write={money}
           usual={wholeCents(props.bought.car.running.insurance.cents, currency())}
         />
         <div class={styles.fieldHead} data-test-id={`car-${props.which}-fee`}>
-          <span class={styles.fieldName}>Fee for buying it used</span>
-          <SourceTip
-            name="Fee for buying it used"
-            text={sourceWords(USED_CAR_FEE)}
-            link={sourceLink(USED_CAR_FEE)}
-          />
+          <span class={styles.fieldName}>{WHAT_IF.usedFee}</span>
+          <SourceTip label={WHAT_IF.about('usedFee')} source={USED_CAR_FEE} />
           <span class={styles.fieldValue}>{wholeCents(props.bought.fee, currency())}</span>
         </div>
       </Line>

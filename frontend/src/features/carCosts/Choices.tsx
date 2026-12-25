@@ -7,8 +7,9 @@ import { For, Show } from 'solid-js'
 import { CHOICES } from '../../../../shared/carCosts/whatIf'
 import { createChartBox } from '../../components/charts'
 import { textWidth } from '../../components/charts/labelLayout'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
-import { change, CHOICE_NAMES } from './whatIfWords'
+import { change } from './whatIfWords'
 import type { JSX } from 'solid-js'
 import type { Choice } from '../../../../shared/carCosts/whatIf'
 
@@ -43,7 +44,8 @@ export default function Choices(props: {
   const fits = () => {
     const taken = CHOICES.reduce(
       (sum, choice) =>
-        sum + Math.max(textWidth(CHOICE_NAMES[choice], SIZE, 500), textWidth(words(choice), SIZE)),
+        sum +
+        Math.max(textWidth(WHAT_IF.choice(choice), SIZE, 500), textWidth(words(choice), SIZE)),
       0
     )
     return taken + APART * (CHOICES.length - 1) <= box.width()
@@ -62,7 +64,7 @@ export default function Choices(props: {
     <div
       class={own.choices}
       role="radiogroup"
-      aria-label="Instead of this car"
+      aria-label={WHAT_IF.choices}
       onKeyDown={onKey}
       ref={box.ref}
       data-test-id="car-choices"
@@ -96,7 +98,7 @@ export default function Choices(props: {
             >
               {PATHS[choice]()}
             </svg>
-            <span>{CHOICE_NAMES[choice]}</span>
+            <span>{WHAT_IF.choice(choice)}</span>
             <Show when={fits() && words(choice)}>
               <small>{words(choice)}</small>
             </Show>

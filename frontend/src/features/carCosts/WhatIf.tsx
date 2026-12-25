@@ -18,26 +18,21 @@ import {
 import { createChartBox } from '../../components/charts'
 import { textWidth } from '../../components/charts/labelLayout'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import { slots, withSlots } from '../../core/richText'
 import MobileVerdictBar from '../calculatorsRedesign/MobileVerdictBar'
+import { CAR_COSTS } from './carCosts.messages'
 import styles from './CarCosts.module.css'
-import { DISTANCE_SCALE, whole } from './carWords'
+import { DISTANCE_SCALE, km, whole } from './carWords'
+import { CAR_WORDS } from './carWords.messages'
 import Choices from './Choices'
 import { FieldRow, Slider, TypedNumber } from './Fields'
 import { Chevron } from './icons'
 import Mix from './Mix'
 import OtherCarFields from './OtherCarFields'
 import Strips from './Strips'
+import { WHAT_IF } from './whatIf.messages'
 import own from './WhatIf.module.css'
-import {
-  change,
-  CHOICE_NAMES,
-  km,
-  lessOrMore,
-  owningWords,
-  shownOf,
-  waitingWords,
-  yearsWords,
-} from './whatIfWords'
+import { change, owningWords, shownOf, waitingWords, yearsWords } from './whatIfWords'
 import type { Asked, Choice } from '../../../../shared/carCosts/whatIf'
 import type { CarPlanState } from './carPlanState'
 import type { ShownSide } from './whatIfWords'
@@ -80,9 +75,39 @@ export default function WhatIf(props: {
     ) as Record<Choice, number | null>
   const mix = createMemo(() => mixOf(props.asked))
   const month = ({ month: total, lost }: ShownSide) => ({ paid: total - lost, lost })
-  const name = () => CHOICE_NAMES[props.choice]
+  const name = () => WHAT_IF.choice(props.choice)
   const big = () => money(Math.abs(shown().month))
-  const mine = () => (props.typical ? 'Typical car' : 'Keep it')
+  const mine = () => (props.typical ? WHAT_IF.typicalCar : WHAT_IF.keep)
+
+  const monthWords = () => {
+    if (shown().month === 0) return WHAT_IF.month
+    return shown().month < 0 ? WHAT_IF.moreMonth : WHAT_IF.lessMonth
+  }
+  /** Asked again only where its words change: the years stand in it, and keep the focus. */
+  const overWords = createMemo(() =>
+    (shown().total < 0 ? WHAT_IF.moreOver : WHAT_IF.lessOver)(slots('amount', 'years'))
+  )
+  const yearsCompared = (
+    <span class={own.years}>
+      <select
+        aria-label={WHAT_IF.yearsCompared}
+        data-read-only-ok=""
+        data-test-id="car-years"
+        onChange={(event) => {
+          props.onYears(Number(event.currentTarget.value))
+        }}
+      >
+        <For each={YEARS}>
+          {(years) => (
+            <option value={years} selected={years === props.years}>
+              {yearsWords(years)}
+            </option>
+          )}
+        </For>
+      </select>
+      <Chevron />
+    </span>
+  )
 
   // ── Both sides in figures ─────────────────────────────────────────────────
 
@@ -91,10 +116,10 @@ export default function WhatIf(props: {
   const rows = () => {
     const { keep, instead, today } = shown()
     return [
-      { name: 'Costs you, average month', keep: money(keep.month), instead: money(instead.month) },
-      { name: 'Leaves your account now', keep: money(keep.leaves), instead: money(instead.leaves) },
+      { name: WHAT_IF.costsMonth, keep: money(keep.month), instead: money(instead.month) },
+      { name: WHAT_IF.leavesNow, keep: money(keep.leaves), instead: money(instead.leaves) },
       {
-        name: `Over ${yearsWords(props.years)}`,
+        name: WHAT_IF.over({ years: yearsWords(props.years) }),
         keep: money(keep.total),
         instead: money(instead.total),
       },
@@ -102,13 +127,13 @@ export default function WhatIf(props: {
         ? []
         : [
             {
-              name: today < 0 ? 'Put in today' : 'Money freed today',
+              name: today < 0 ? WHAT_IF.putIn : WHAT_IF.freed,
               keep: NONE,
               instead: money(Math.abs(today)),
             },
           ]),
       {
-        name: `Car worth in ${yearsWords(props.years)}`,
+        name: WHAT_IF.worthIn({ years: yearsWords(props.years) }),
         keep: worth(keep),
         instead: worth(instead),
       },
@@ -131,9 +156,9 @@ export default function WhatIf(props: {
         <MobileVerdictBar
           strip
           target={() => verdict}
-          leftLabel={`${name()}, a month`}
+          leftLabel={WHAT_IF.choiceMonth({ choice: name() })}
           leftValue={change(shown().month, currency())}
-          rightLabel={`Over ${yearsWords(props.years)}`}
+          rightLabel={WHAT_IF.over({ years: yearsWords(props.years) })}
           rightValue={change(shown().total, currency())}
           testId="car-what-if-bar"
         />
@@ -156,44 +181,23 @@ export default function WhatIf(props: {
           >
             <div class={own.verdict} ref={verdict} data-test-id="car-verdict-figures">
               <p class={styles.month} aria-live="polite">
-                <Show when={shown().month !== 0} fallback={<strong>The same</strong>}>
+                <Show when={shown().month !== 0} fallback={<strong>{WHAT_IF.same}</strong>}>
                   <strong data-long={big().length > 10 ? '' : undefined} data-test-id="car-saved">
                     {big()}
                   </strong>
                 </Show>
                 <InfoTipRow as="span">
-                  <span>
-                    {shown().month === 0 ? 'a month' : `${lessOrMore(shown().month)} a month`}
-                  </span>
-                  <InfoTip
-                    overhang
-                    label="About the comparison"
-                    text="Both sides are counted alike over the years chosen, in today's money: what you pay, the value lost, and what the money in the car would earn in a term deposit. A used car bought from a person has a fee, which is in here too."
-                  />
+                  <span>{monthWords()}</span>
+                  <InfoTip overhang label={WHAT_IF.aboutComparison} text={WHAT_IF.comparisonTip} />
                 </InfoTipRow>
               </p>
               <p class={own.over}>
-                <strong data-test-id="car-saved-total">{money(Math.abs(shown().total))}</strong>
-                <span>{lessOrMore(shown().total)} over</span>
-                <span class={own.years}>
-                  <select
-                    aria-label="Years compared"
-                    data-read-only-ok=""
-                    data-test-id="car-years"
-                    onChange={(event) => {
-                      props.onYears(Number(event.currentTarget.value))
-                    }}
-                  >
-                    <For each={YEARS}>
-                      {(years) => (
-                        <option value={years} selected={years === props.years}>
-                          {yearsWords(years)}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                  <Chevron />
-                </span>
+                {withSlots(overWords(), {
+                  amount: () => (
+                    <strong data-test-id="car-saved-total">{money(Math.abs(shown().total))}</strong>
+                  ),
+                  years: () => yearsCompared,
+                })}
               </p>
             </div>
             <Strips
@@ -214,14 +218,14 @@ export default function WhatIf(props: {
             <Match when={props.choice === 'less'}>
               <div class={styles.fields}>
                 <FieldRow
-                  label="Distance a year"
-                  note={`Now ${km(props.asked.car.kmPerYear)}`}
+                  label={CAR_COSTS.distance}
+                  note={WHAT_IF.now({ distance: km(props.asked.car.kmPerYear) })}
                   error={props.state.error('whatIf.lessKm')}
                   below={
                     <Slider
                       scale={DISTANCE_SCALE}
                       value={lessKmOf(props.asked)}
-                      label="Distance a year driving less, slider"
+                      label={WHAT_IF.lessSlider}
                       valueText={km}
                       testId="car-less-slider"
                       onChange={(lessKm) => {
@@ -262,7 +266,7 @@ export default function WhatIf(props: {
           <section class={own.sides} ref={table.ref}>
             <table data-stacked={stacked() ? '' : undefined} data-test-id="car-sides">
               <caption class={styles.unseen}>
-                {mine()}, or {name().toLowerCase()}
+                {WHAT_IF.sides(props.choice, { now: mine() })}
               </caption>
               <thead>
                 <tr>
@@ -289,24 +293,23 @@ export default function WhatIf(props: {
         <Show when={props.choice === 'sell' && known()}>
           <section class={styles.section} data-test-id="car-owning">
             <InfoTipRow class={styles.head}>
-              <h2>When owning costs less</h2>
-              <InfoTip
-                label="About when owning costs less"
-                text="The distance a month from which the car is the cheaper way. As it grows, the taxis and rented days of your mix grow with it, and the passes stay."
-              />
+              <h2>{WHAT_IF.owning}</h2>
+              <InfoTip label={WHAT_IF.aboutOwning} text={WHAT_IF.owningTip} />
             </InfoTipRow>
             <dl class={own.ledger}>
               <div>
-                <dt>Against taxis alone</dt>
+                <dt>{WHAT_IF.againstTaxis}</dt>
                 <dd>{owningWords(owningAgainstTaxi(props.asked, mix(), props.years))}</dd>
               </div>
               <div>
-                <dt>Against this mix</dt>
+                <dt>{WHAT_IF.againstMix}</dt>
                 <dd>{owningWords(owningAgainstMix(props.asked, mix(), props.years))}</dd>
               </div>
               <div>
-                <dt>You drive</dt>
-                <dd>{km(Math.round(props.asked.car.kmPerYear / 12))} a month</dd>
+                <dt>{WHAT_IF.youDrive}</dt>
+                <dd>
+                  {CAR_WORDS.aMonth({ amount: km(Math.round(props.asked.car.kmPerYear / 12)) })}
+                </dd>
               </div>
             </dl>
           </section>

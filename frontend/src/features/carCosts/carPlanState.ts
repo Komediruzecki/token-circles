@@ -8,7 +8,7 @@
  *
  * A save names the profile the change was made on, whatever profile is active by the time it goes.
  */
-import { createSignal, onCleanup, onMount } from 'solid-js'
+import { createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { checkCarCosts, emptyCarPlan } from '../../../../shared/carCosts/plan'
 import { apiGet, apiPut } from '../../core/api'
 import { ApiError, plainMessage } from '../../core/apiError'
@@ -20,6 +20,7 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { holdInput, releaseInput } from '../../core/unsavedInput'
 import { localToday } from '../../utils/period'
+import { CAR_COSTS } from './carCosts.messages'
 import { forgetUnsaved, leaveUnsaved, takeUnsaved } from './unsavedCar'
 import type { CarPick } from '../../../../shared/carCosts/entries'
 import type { RunningPart } from '../../../../shared/carCosts/model'
@@ -92,14 +93,10 @@ function holdsCar(car: CarPlan | undefined): boolean {
   return JSON.stringify({ ...car, whatIf: null }) !== JSON.stringify({ ...empty, whatIf: null })
 }
 
-/** The draft with every field that does not fit put back to its last value, and what is wrong. */
-export function fitDraft(
-  draft: CarDraft,
-  last: CarPlan,
-  today: string
-): { plan: CarPlan; errors: FieldErrors } {
+/** The draft with every field that does not fit put back to its last value. */
+export function fitDraft(draft: CarDraft, last: CarPlan, today: string): CarPlan {
   const { plan, errors } = check(draft, today)
-  if (plan) return { plan, errors }
+  if (plan) return plan
   const kept: CarDraft = { ...draft, costs: { ...draft.costs } }
   for (const name of Object.keys(errors)) {
     const [field, part] = name.split('.') as [keyof CarDraft, RunningPart | undefined]
@@ -112,8 +109,7 @@ export function fitDraft(
     } else Object.assign(kept, { [field]: last[field] })
   }
   // The one rule over two fields: a later worth that no longer fits under today's goes.
-  const fitted = check(kept, today).plan ?? check({ ...kept, later: null }, today).plan ?? last
-  return { plan: fitted, errors }
+  return check(kept, today).plan ?? check({ ...kept, later: null }, today).plan ?? last
 }
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
@@ -126,10 +122,11 @@ export function createCarPlan(page: PageName) {
   const [fresh, setFresh] = createSignal(true)
   const [draft, setDraft] = createSignal<CarDraft>(emptyCarPlan())
   const [plan, setPlan] = createSignal<CarPlan>(emptyCarPlan())
-  const [errors, setErrors] = createSignal<FieldErrors>({})
+  /** What is wrong in the draft, in the language of the moment. */
+  const errors = createMemo(() => check(draft(), localToday()).errors)
   const [left, setLeft] = createSignal<ReadonlySet<string>>(new Set())
   const [status, setStatus] = createSignal<SaveStatus>('idle')
-  const [problem, setProblem] = createSignal('')
+  const [problem, setProblem] = createSignal<() => string>(() => '')
 
   // The page shows the first car. Any others a profile has are saved back as they came.
   let others: CarPlan[] = []
@@ -164,7 +161,7 @@ export function createCarPlan(page: PageName) {
         if (gone && !here()) continue
         // Kept, so Try again and the next change send it. A newer change of this profile wins.
         if (!waiting.some((later) => later.profile === next.profile)) waiting = [next, ...waiting]
-        setProblem(plainMessage(err, "Couldn't save your car."))
+        setProblem(() => () => plainMessage(err, CAR_COSTS.notSaved))
         setStatus('failed')
         return
       } finally {
@@ -203,7 +200,6 @@ export function createCarPlan(page: PageName) {
     others = cars.slice(1)
     setPlan(car)
     setDraft(car)
-    setErrors({})
     setLeft(new Set<string>())
   }
 
@@ -280,9 +276,8 @@ export function createCarPlan(page: PageName) {
     const next = edit(draft())
     setDraft(next)
     const fitted = fitDraft(next, plan(), localToday())
-    setErrors(fitted.errors)
-    setPlan(fitted.plan)
-    if (!activeIsReadOnly()) queue([fitted.plan, ...others])
+    setPlan(fitted)
+    if (!activeIsReadOnly()) queue([fitted, ...others])
   }
 
   return {
@@ -294,7 +289,7 @@ export function createCarPlan(page: PageName) {
     draft,
     plan,
     status,
-    problem,
+    problem: () => problem()(),
     reload: () => {
       loadedFor = null
       void load()

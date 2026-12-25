@@ -22,6 +22,7 @@ import { amortizeLoan, roundToCent } from '../loanSchedule';
 import { convertWithStaticRates } from '../transactionPageRequest';
 import { PICK_KINDS } from './entries';
 import { RUNNING_PARTS } from './model';
+import { CAR_COSTS_MESSAGES } from './plan.messages';
 import { CAR_POWERS, energyOf, registrationCents, typical, USUAL_CAR } from './typical';
 import { MOST, readWhatIf } from './whatIfPlan';
 import type { Checked, FieldErrors } from '../refusal';
@@ -29,6 +30,8 @@ import type { CarPick, FoundCosts, PickPart } from './entries';
 import type { Car, DebtMonth, PartSource, RunningPart } from './model';
 import type { CarPower, RegisteredCar } from './typical';
 import type { WhatIfPlan, WhatIfRules } from './whatIfPlan';
+
+export { CAR_COSTS_MESSAGES } from './plan.messages';
 
 /** An amount a person pays each month or each year. */
 export interface TypedAmount {
@@ -89,38 +92,6 @@ export const MAX_PICKS = 300;
 /** The longest payee key a pick names. */
 const MAX_KEY = 200;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const CAR_COSTS_MESSAGES = {
-  cars: `Send a list of up to ${MAX_CARS} cars.`,
-  name: `Use a name of up to ${MAX_NAME} letters.`,
-  worth: 'Enter what the car would sell for today, like 9500, or 0.',
-  registeredYear: 'Enter the year it was first registered, like 2018.',
-  kmPerYear: 'Enter the kilometres a year, from 100 to 500000, like 12000.',
-  power: 'Choose petrol, diesel, hybrid or electric.',
-  owedAmount: 'Enter what is still owed, more than zero, like 4000.',
-  owedRate: 'Enter the yearly rate from 0 to 50 percent, like 5.4.',
-  owedMonths: 'Enter how many payments are left, from 1 to 600.',
-  use: 'Enter what it uses for 100 km, from 0.1 to 100, like 6.5.',
-  energyPrice: 'Enter the price of a litre or a kWh, more than zero, like 1.56.',
-  engineCc: 'Enter the engine size in cubic centimetres, like 1500.',
-  powerKw: 'Enter the engine power in kilowatts, like 77.',
-  co2: 'Enter the CO2 in grams a kilometre, from 0 to 1000, like 125.',
-  laterWorth: 'Enter what it will be worth then: 0 or more, and not above what it is worth today.',
-  laterYears: 'Enter in how many years, from 1 to 20.',
-  depositRate: 'Enter the yearly interest from 0 to 50 percent, like 1.55.',
-  cost: 'Enter the amount as a number of zero or more, like 40.',
-  per: 'Choose a month or a year.',
-  picks: `Send a list of up to ${MAX_PICKS} choices, each with what it is and what it pays for.`,
-  price: 'Enter what it costs to buy, more than zero, like 12000.',
-  down: 'Enter what you would pay at once, like 2400, or 0.',
-  loanYears: 'Choose a loan of 1 to 10 years.',
-  times: 'Enter a whole number, like 2.',
-  passCity: 'Choose Zagreb, Split or Rijeka, or enter a price.',
-  pay: 'Enter your net pay a month, more than zero, like 1345.',
-  cents: 'Use at most two decimal places, like 2.75.',
-  day: 'Enter the day as year, month and day, like 2026-12-22.',
-} as const;
-
 const M = CAR_COSTS_MESSAGES;
 
 export interface NumberRule {
@@ -130,40 +101,41 @@ export interface NumberRule {
   aboveMin?: boolean;
   /** Decimal places; 2 when absent. */
   decimals?: number;
-  message: string;
+  /** What refuses it, by its name in CAR_COSTS_MESSAGES. */
+  message: keyof typeof CAR_COSTS_MESSAGES;
 }
 
 const MOST_MONEY = MONEY_MAX - 0.01;
 
-const WORTH: NumberRule = { min: 0, max: MOST_MONEY, message: M.worth };
-const KM: NumberRule = { min: 100, max: 500_000, decimals: 0, message: M.kmPerYear };
-const USE: NumberRule = { min: 0.1, max: 100, message: M.use };
+const WORTH: NumberRule = { min: 0, max: MOST_MONEY, message: 'worth' };
+const KM: NumberRule = { min: 100, max: 500_000, decimals: 0, message: 'kmPerYear' };
+const USE: NumberRule = { min: 0.1, max: 100, message: 'use' };
 // A pump prices a litre to a tenth of a cent, and a kWh costs a few of them.
 const PRICE: NumberRule = {
   min: 0,
   max: 1_000_000,
   aboveMin: true,
   decimals: 4,
-  message: M.energyPrice,
+  message: 'energyPrice',
 };
-const ENGINE: NumberRule = { min: 50, max: 10_000, decimals: 0, message: M.engineCc };
-const POWER_KW: NumberRule = { min: 1, max: 2_000, decimals: 0, message: M.powerKw };
-const CO2: NumberRule = { min: 0, max: 1_000, decimals: 0, message: M.co2 };
-const DEPOSIT: NumberRule = { min: 0, max: 50, message: M.depositRate };
-const OWED: NumberRule = { min: 0, max: MOST_MONEY, aboveMin: true, message: M.owedAmount };
-const OWED_RATE: NumberRule = { min: 0, max: 50, message: M.owedRate };
-const OWED_MONTHS: NumberRule = { min: 1, max: 600, decimals: 0, message: M.owedMonths };
-const LATER_YEARS: NumberRule = { min: 1, max: 20, decimals: 0, message: M.laterYears };
-const COST: NumberRule = { min: 0, max: MOST_MONEY, message: M.cost };
+const ENGINE: NumberRule = { min: 50, max: 10_000, decimals: 0, message: 'engineCc' };
+const POWER_KW: NumberRule = { min: 1, max: 2_000, decimals: 0, message: 'powerKw' };
+const CO2: NumberRule = { min: 0, max: 1_000, decimals: 0, message: 'co2' };
+const DEPOSIT: NumberRule = { min: 0, max: 50, message: 'depositRate' };
+const OWED: NumberRule = { min: 0, max: MOST_MONEY, aboveMin: true, message: 'owedAmount' };
+const OWED_RATE: NumberRule = { min: 0, max: 50, message: 'owedRate' };
+const OWED_MONTHS: NumberRule = { min: 1, max: 600, decimals: 0, message: 'owedMonths' };
+const LATER_YEARS: NumberRule = { min: 1, max: 20, decimals: 0, message: 'laterYears' };
+const COST: NumberRule = { min: 0, max: MOST_MONEY, message: 'cost' };
 
 const yearRule = (today: string): NumberRule => ({
   min: 1900,
   max: yearOf(today),
   decimals: 0,
-  message: M.registeredYear,
+  message: 'registeredYear',
 });
 
-const upTo = (max: number): NumberRule => ({ min: 0, max, decimals: 0, message: M.times });
+const upTo = (max: number): NumberRule => ({ min: 0, max, decimals: 0, message: 'times' });
 
 const whatIfRules = (today: string): WhatIfRules => ({
   numbers: {
@@ -175,17 +147,17 @@ const whatIfRules = (today: string): WhatIfRules => ({
     rentDays: upTo(MOST.rentDays),
     rentPrice: COST,
     lessKm: KM,
-    pay: { min: 0, max: MOST_MONEY, aboveMin: true, message: M.pay },
+    pay: { min: 0, max: MOST_MONEY, aboveMin: true, message: 'pay' },
   },
   car: {
-    price: { min: 0, max: MOST_MONEY, aboveMin: true, message: M.price },
+    price: { min: 0, max: MOST_MONEY, aboveMin: true, message: 'price' },
     registeredYear: yearRule(today),
     kmPerYear: KM,
     insurance: COST,
     use: USE,
     energyPrice: PRICE,
-    down: { min: 0, max: MOST_MONEY, message: M.down },
-    loanYears: { min: 1, max: 10, decimals: 0, message: M.loanYears },
+    down: { min: 0, max: MOST_MONEY, message: 'down' },
+    loanYears: { min: 1, max: 10, decimals: 0, message: 'loanYears' },
     loanRate: OWED_RATE,
   },
   city: M.passCity,
@@ -281,18 +253,18 @@ function readPlan(
       mark(field, message);
       return null;
     };
-    if (read === null || read < rule.min || read > rule.max) return refuse(rule.message);
-    if (rule.aboveMin && read === rule.min) return refuse(rule.message);
+    if (read === null || read < rule.min || read > rule.max) return refuse(M[rule.message]);
+    if (rule.aboveMin && read === rule.min) return refuse(M[rule.message]);
     const decimals = rule.decimals ?? 2;
     if (Number(read.toFixed(decimals)) !== read) {
-      return refuse(decimals === 2 ? M.cents : rule.message);
+      return refuse(decimals === 2 ? M.cents : M[rule.message]);
     }
     return read;
   };
   /** A number its group cannot do without: `owed` without a rate says nothing. */
   const needed = (field: string, value: unknown, rule: NumberRule): number | null => {
     if (!isBlank(value)) return number(field, value, rule);
-    mark(field, rule.message);
+    mark(field, M[rule.message]);
     return null;
   };
   /** The day something was typed. One that has not come yet, or none, is today. */
@@ -334,7 +306,7 @@ function readPlan(
     const laterWorth = needed('later.worth', then.worth, {
       min: 0,
       max: worth ?? MOST_MONEY,
-      message: M.laterWorth,
+      message: 'laterWorth',
     });
     const years = needed('later.years', then.years, LATER_YEARS);
     if (worth !== null && laterWorth !== null && years !== null)

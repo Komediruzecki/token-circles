@@ -9,8 +9,10 @@ import ScaleRange from '../../components/ScaleRange'
 import { readTyped, writeAmount, writeQuantity } from '../../core/typedNumber'
 import { positionOf } from '../../utils/sliderScale'
 import styles from './CarCosts.module.css'
+import { sourceLink, sourceWords } from './carWords'
 import { Chevron } from './icons'
 import type { JSX } from 'solid-js'
+import type { Source } from '../../../../shared/carCosts/typical'
 import type { NumberKind } from '../../core/typedNumber'
 import type { SliderScale } from '../../utils/sliderScale'
 import type { Typed } from './carPlanState'
@@ -27,9 +29,8 @@ export function FieldRow(props: {
   about?: string
   /** Small, under the label. */
   note?: string
-  /** Behind the i beside the label. */
-  tip?: string
-  link?: { url: string; name: string }
+  /** The i beside the label: what it is about, and where the typical figure comes from. */
+  tip?: { label: string; source: Source }
   error?: string
   children: (control: Control) => JSX.Element
   /** Under the value: a slider. */
@@ -60,7 +61,7 @@ export function FieldRow(props: {
           <Show when={props.note}>{(note) => <small>{note()}</small>}</Show>
         </span>
         <Show when={props.tip}>
-          {(text) => <SourceTip text={text()} name={props.label} link={props.link} />}
+          {(tip) => <SourceTip label={tip().label} source={tip().source} />}
         </Show>
         <span class={styles.fieldValue}>{props.children(control)}</span>
       </div>
@@ -79,14 +80,10 @@ export function FieldRow(props: {
 }
 
 /** The i of a figure: where it comes from, with the way there. */
-export function SourceTip(props: {
-  text: string
-  name: string
-  link?: { url: string; name: string }
-}) {
+export function SourceTip(props: { label: string; source: Source }) {
   return (
-    <InfoTip text={props.text} label={`About ${props.name.toLowerCase()}`} interactive overhang>
-      <Show when={props.link}>
+    <InfoTip text={sourceWords(props.source)} label={props.label} interactive overhang>
+      <Show when={sourceLink(props.source)}>
         {(link) => (
           <a class={styles.tipLink} href={link().url} target="_blank" rel="noopener noreferrer">
             {link().name}
