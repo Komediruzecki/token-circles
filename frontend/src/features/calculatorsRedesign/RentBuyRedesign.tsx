@@ -381,7 +381,11 @@ export default function RentBuyRedesign(props: Props) {
       horizon <= 1 ? pad.left + pw / 2 : pad.left + ((yr - 1) / (horizon - 1)) * pw
     const yPos = (val: number) => pad.top + ph - ((val - yMin) / Math.max(1, yMax - yMin)) * ph
 
-    const xStepCount = Math.max(3, Math.min(8, Math.floor(pw / 90)))
+    // 38 px a year: "Yr 20" is 29 wide.
+    const xStepCount = Math.max(
+      1,
+      Math.min(8, Math.max(3, Math.floor(pw / 90)), Math.floor(pw / 38))
+    )
     const xTickSet = new Set<number>([1, horizon])
     for (let i = 1; i < xStepCount; i++) {
       xTickSet.add(Math.max(1, Math.round(1 + ((horizon - 1) / xStepCount) * i)))

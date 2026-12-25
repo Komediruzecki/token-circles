@@ -113,7 +113,7 @@ export function stringsBetween(
 
 /**
  * One line, with strings that hang from it. They reach `reach` px down at most and never past `floor`.
- * Where the axis crosses zero they stand between the line and zero instead, dashed below it.
+ * Where the axis crosses zero they stop there, and below it they hang from zero, dashed.
  */
 export function stringsOfOne(
   xs: readonly number[],
@@ -132,7 +132,7 @@ export function stringsOfOne(
   })
 }
 
-/** A bar as a bundle of strings, from `base` to `y`. */
+/** A bar as a bundle of strings, from `base` to `y`: three or more, fewer where it is thin. */
 export function stringsOfBar(
   index: number,
   count: number,
@@ -143,9 +143,9 @@ export function stringsOfBar(
   kind: StringKind
 ): ChartString[] {
   if (Math.abs(y - base) <= LEAST) return []
-  const strings = Math.max(3, Math.round(width / 5) + 1)
+  const strings = width >= 10 ? Math.round(width / 5) + 1 : width >= 5 ? 2 : 1
   return Array.from({ length: strings }, (_, k) => ({
-    x: left + (width * k) / (strings - 1),
+    x: strings === 1 ? left + width / 2 : left + (width * k) / (strings - 1),
     top: Math.min(y, base),
     bottom: Math.max(y, base),
     from: base,

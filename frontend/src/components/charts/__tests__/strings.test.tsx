@@ -101,6 +101,40 @@ it('a bar is a bundle of three strings or more, from zero to its amount', () => 
   expect(stringsOfBar(0, 12, 10, 11, 100, 100, 'kept')).toEqual([])
 })
 
+it('bars stay apart however many months there are', () => {
+  // A phone's chart; the box is measured by its own rectangle. Past 110 a month has less than the
+  // 2 px its line is thick.
+  const box = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ width: 324, height: 264, x: 0, y: 0, top: 0, left: 0 } as DOMRect)
+  for (const count of [2, 12, 24, 60, 110]) {
+    const host = mount(() => (
+      <BarChart
+        sentence="Expenses by month"
+        seriesLabel="Expenses"
+        bars={Array.from({ length: count }, (_, i) => ({ label: String(i), value: 100 + i }))}
+      />
+    ))
+    const caps = [...host.querySelectorAll('[class*="barCap"]')].map((line) => [
+      Number(line.getAttribute('x1')) - 1,
+      Number(line.getAttribute('x2')) + 1,
+    ])
+    expect(caps).toHaveLength(count)
+    for (let i = 1; i < count; i++)
+      expect(caps[i]![0]! - caps[i - 1]![1]!, `${String(count)} months`).toBeGreaterThan(-0.001)
+    const middles = [...host.querySelectorAll('[data-string]')].map(
+      (string) => Number(string.getAttribute('x')) + Number(string.getAttribute('width')) / 2
+    )
+    expect(middles.length).toBeGreaterThanOrEqual(count)
+    for (let i = 1; i < middles.length; i++)
+      expect(middles[i]! - middles[i - 1]!, `${String(count)} months`).toBeGreaterThan(2)
+    dispose?.()
+    dispose = undefined
+    host.remove()
+  }
+  box.mockRestore()
+})
+
 const YEAR = [
   { label: 'Jan', name: 'January 2026', income: 3200, expense: 2650 },
   { label: 'Feb', name: 'February 2026', income: 3200, expense: 4850 },

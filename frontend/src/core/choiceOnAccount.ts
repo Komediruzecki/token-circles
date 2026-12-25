@@ -62,6 +62,15 @@ export function choiceOnAccount<K extends 'look' | 'badges', T extends string>(s
     else localStorage.setItem(spec.unsentKey, kept)
   }
 
+  /** Forgets an older unsent choice, which would undo the newer one at the next start. */
+  function dropUnsent(account: string): void {
+    try {
+      keepUnsent(account, undefined)
+    } catch {
+      // Blocked altogether: then nothing older can be read either.
+    }
+  }
+
   let sending: Promise<void> | null = null
 
   /** Sends the account's unsent choice, one write at a time, again while it changed meanwhile. */
@@ -98,6 +107,7 @@ export function choiceOnAccount<K extends 'look' | 'badges', T extends string>(s
         } catch {
           // Storage full or blocked: it is sent once, straight away.
           kept = false
+          dropUnsent(signedIn)
         }
         if (kept) void send(signedIn)
         else void writeAccountState(spec.key, spec.body(choice)).catch(() => undefined)
@@ -109,6 +119,7 @@ export function choiceOnAccount<K extends 'look' | 'badges', T extends string>(s
         if (trusted) keepUnsent(trusted, choice)
       } catch {
         // Storage full or blocked: it holds on this page only.
+        if (trusted) dropUnsent(trusted)
       }
     },
     sent: () => sending ?? Promise.resolve(),

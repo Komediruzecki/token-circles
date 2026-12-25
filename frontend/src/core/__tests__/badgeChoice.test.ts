@@ -158,6 +158,36 @@ describe('signed in, the view chosen', () => {
     }
   })
 
+  it('is not undone by an older one that could not be sent', async () => {
+    await start('account-5')
+    worker.failWrites = true
+    chooseBadges('classic')
+    await badgesSent()
+    worker.failWrites = false
+    const real = globalThis.localStorage
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => {
+        real.removeItem(key)
+      },
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    })
+    try {
+      chooseBadges('special')
+      await vi.waitFor(() => {
+        expect(worker.rows.badges).toBe('{"view":"special"}')
+      })
+    } finally {
+      vi.stubGlobal('localStorage', real)
+    }
+    await start('account-5')
+    await badgesSent()
+    expect(worker.rows.badges).toBe('{"view":"special"}')
+    expect(badgeView()).toBe('special')
+  })
+
   it('is in use on another browser from its next start', async () => {
     worker.rows.badges = '{"view":"classic"}'
     await start('account-5')

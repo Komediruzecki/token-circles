@@ -147,34 +147,44 @@ describe('Wave-3c Calculators Redesign', () => {
   })
 
   describe('RentBuyRedesign', () => {
-    it('keeps the labels at the lines ends clear of the strings, on a phone and a desk', () => {
-      const wide = window.innerWidth
-      for (const width of [390, 1440]) {
-        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
-        dispose = render(() => <RentBuyRedesign />, host)
+    it('keeps the labels at the lines ends clear of the strings, and the years apart', () => {
+      // The room a chart has in a 320 and a 390 px phone, and on a desk.
+      for (const width of [254, 324, 680]) {
+        const box = vi
+          .spyOn(Element.prototype, 'getBoundingClientRect')
+          .mockReturnValue({ width, height: 264, x: 0, y: 0, top: 0, left: 0 } as DOMRect)
+        const inner = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width)
+        dispose = render(() => <RentBuyRedesign currency="CHF" />, host)
         const chart = host.querySelector('[data-test-id="rent-buy-chart"]')!
+        const drawing = chart.matches('svg') ? chart : chart.querySelector('svg[viewBox]')!
+        expect(drawing.getAttribute('viewBox')).toContain(` ${String(width)} `)
         for (const view of ['Net cost', 'Total cash paid', 'Equity vs. invested']) {
           const button = [...host.querySelectorAll('button')].find((b) =>
             b.textContent?.includes(view)
           )
           expect(button, view).toBeDefined()
           button!.click()
+          const at = `${String(width)}: ${view}`
           const end = Number(
             chart.querySelector('[class*="endpointDotSecondary"]')!.getAttribute('cx')
           )
           const labels = [...chart.querySelectorAll('[data-chart-label="end"]')]
-          expect(labels).toHaveLength(2)
+          expect(labels, at).toHaveLength(2)
           for (const label of labels)
-            expect(
-              Number(label.getAttribute('x')),
-              `${width}: ${view}, ${label.textContent}`
-            ).toBeGreaterThanOrEqual(end + 7.9)
+            expect(Number(label.getAttribute('x')), at).toBeGreaterThanOrEqual(end + 7.9)
+          const years = [...chart.querySelectorAll('text')]
+            .filter((t) => /^Yr \d+$/.test(t.textContent ?? ''))
+            .map((t) => Number(t.getAttribute('x')))
+          expect(years.length, at).toBeGreaterThanOrEqual(3)
+          for (let k = 1; k < years.length; k++)
+            expect(years[k]! - years[k - 1]!, at).toBeGreaterThanOrEqual(35)
         }
         dispose()
         dispose = undefined
         host.replaceChildren()
+        box.mockRestore()
+        inner.mockRestore()
       }
-      Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
     })
 
     it('preserves all rent-buy.spec.ts test-ids, props.currency override, and Monthly HOA labeling', () => {

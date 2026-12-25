@@ -16,6 +16,7 @@ import { monthDay } from './loan-review-flow'
 import { paintedContrast } from './painted-contrast'
 import { E2E_BASE, firstProfileId } from './test-helpers'
 import type { APIRequestContext, Page } from '@playwright/test'
+import type { PaintedLine } from './painted-contrast'
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR
 
@@ -357,11 +358,34 @@ async function markedRowFaults(page: Page): Promise<string[]> {
   await row.evaluate((el) => {
     el.setAttribute('data-measured', '')
   })
-  const lines = await paintedContrast(page, { root: '[data-measured]' })
-  await row.evaluate((el) => {
+  // On a phone the table goes past its box: read it in steps, up to its last column.
+  const lines: PaintedLine[] = []
+  const step = (left: number) =>
+    row.evaluate((el, to) => {
+      let box: HTMLElement = el.parentElement!
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) box = box.parentElement!
+      box.scrollLeft = to
+      return { width: box.clientWidth, end: box.scrollWidth - box.clientWidth }
+    }, left)
+  const { width, end } = await step(0)
+  for (let left = 0; ; left = Math.min(end, left + width / 2)) {
+    await step(left)
+    lines.push(...(await paintedContrast(page, { root: '[data-measured]' })))
+    if (left >= end) break
+  }
+  await step(0)
+  const texts = await row.evaluate((el) => {
     el.removeAttribute('data-measured')
+    return [...el.querySelectorAll('td')].flatMap((cell) => {
+      const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()?.textContent
+      return text?.trim() ? [text.replace(/\s+/g, ' ').trim()] : []
+    })
   })
-  expect(lines.length, 'texts measured in the marked row').toBeGreaterThan(2)
+  const read = new Set(lines.map((l) => l.what))
+  expect(
+    texts.filter((text) => !read.has(text)),
+    'texts of the marked row nobody measured'
+  ).toEqual([])
   return [
     ...out,
     ...lines.filter((l) => l.ratio < l.need).map((l) => `"${l.what}" is ${l.ratio}:1`),

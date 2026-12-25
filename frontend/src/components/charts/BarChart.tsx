@@ -90,10 +90,17 @@ export default function BarChart(props: BarChartProps) {
   }
 
   const slot = () => plotW() / Math.max(1, props.bars.length)
+  /**
+   * How far a bar's top line goes past its strings on each side: 1 px, less where that would touch the
+   * next one. Its rounded ends add 1 px more.
+   */
+  const capPast = (width: number) =>
+    Math.max(-width / 2, Math.min(1, (slot() * 0.9 - width) / 2 - 1))
 
   const barRects = createMemo(() => {
     const list = props.bars
-    const barW = Math.max(10, Math.min(40, slot() * 0.6))
+    // 10 px at least while the months have the room, and always clear of its neighbours.
+    const barW = Math.min(40, Math.max(slot() * 0.6, Math.min(10, slot() * 0.64)))
     const s = scale()
     const baseY = zeroY()
     return list.map((bar, i) => {
@@ -285,8 +292,8 @@ export default function BarChart(props: BarChartProps) {
                 />
                 <Show when={r.bar.value !== 0}>
                   <line
-                    x1={r.x - 1}
-                    x2={r.x + r.width + 1}
+                    x1={r.x - capPast(r.width)}
+                    x2={r.x + r.width + capPast(r.width)}
                     y1={r.valY}
                     y2={r.valY}
                     class={styles.barCap}
