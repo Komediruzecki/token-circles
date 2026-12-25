@@ -70,8 +70,13 @@ export type MessageKind = 'text' | 'function' | 'plural' | 'ordinal' | 'select';
 /** The texts of one screen: a flat object, a text under each name. */
 export type Messages = { readonly [name: string]: Message };
 
+/*
+ * The three below are marked free of side effects, so a build drops their words together with texts
+ * nobody reads in it (heldBackQuestions.messages.ts). Unmarked, a `select` keeps its words in.
+ */
+
 /** A count in words: "1 entry", "12 entries". `{n}` is the count. */
-export const plural = <const Forms extends PluralForms>(
+export const plural = /* @__NO_SIDE_EFFECTS__ */ <const Forms extends PluralForms>(
   forms: Forms
 ): Counted<'plural', Forms> => ({
   kind: 'plural',
@@ -79,7 +84,7 @@ export const plural = <const Forms extends PluralForms>(
 });
 
 /** A place in a row: "1st", "2nd", "4th". `{n}` is the place. */
-export const ordinal = <const Forms extends PluralForms>(
+export const ordinal = /* @__NO_SIDE_EFFECTS__ */ <const Forms extends PluralForms>(
   forms: Forms
 ): Counted<'ordinal', Forms> => ({ kind: 'ordinal', forms });
 
@@ -87,7 +92,9 @@ export const ordinal = <const Forms extends PluralForms>(
  * One whole sentence for each case: "Keep it on this phone", "Keep it in this browser". Never a word
  * pasted into a sentence, which only English allows.
  */
-export const select = <const Cases extends SelectCases>(cases: Cases): Selected<Cases> => ({
+export const select = /* @__NO_SIDE_EFFECTS__ */ <const Cases extends SelectCases>(
+  cases: Cases
+): Selected<Cases> => ({
   kind: 'select',
   cases,
 });
