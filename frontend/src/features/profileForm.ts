@@ -1,5 +1,5 @@
 /**
- * A profile's name, written down once: the sidebar's Create Profile dialog (ProfileModal) and the
+ * A profile's name, written down once: the sidebar's Create profile dialog (ProfileModal) and the
  * rename in Settings' household view.
  *
  * The check is the one both runtimes run (shared/profileSchema.ts): a name, at most 100
@@ -27,7 +27,7 @@ export interface ProfileFormValues {
   name: string
 }
 
-/** The sidebar's Create Profile dialog. `onCreated` closes it and switches to the new profile. */
+/** The sidebar's Create profile dialog. `onCreated` closes it and switches to the new profile. */
 export function createProfileCreateForm(options: {
   onCreated: (profile: Profile) => void
 }): Form<ProfileFormValues> {

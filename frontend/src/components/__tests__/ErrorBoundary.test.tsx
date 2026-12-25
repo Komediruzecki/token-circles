@@ -154,9 +154,9 @@ describe('a part that did not load, by cause', () => {
     expect(crashText()).not.toContain('new version')
     expect(crashText()).not.toContain('Update available')
     expect(button('Clear cache & reload')).toBeUndefined()
-    expect(button('Clear Local Storage & Reload')).toBeUndefined()
-    expect(button('Clear IndexedDB & Reload')).toBeUndefined()
-    expect(button('Dismiss & Continue')).toBeDefined()
+    expect(button('Clear local storage & reload')).toBeUndefined()
+    expect(button('Clear IndexedDB & reload')).toBeUndefined()
+    expect(button('Dismiss & continue')).toBeDefined()
   })
 
   it("says Token Circles can't be reached when online but the file gets no answer", async () => {
@@ -204,7 +204,7 @@ describe('a part that did not load, by cause', () => {
     await settle()
 
     expect(crashText()).toContain('Something went wrong')
-    expect(button('Reload App')).toBeDefined()
+    expect(button('Reload app')).toBeDefined()
   })
 })
 
@@ -274,7 +274,7 @@ describe('recovering from a part that did not load offline', () => {
     rejectWith('Cannot read properties of undefined')
     await settle()
 
-    button('Reload App')!.click()
+    button('Reload app')!.click()
     await settle()
 
     expect(button('Waiting for a connection…')).toBeDefined()
@@ -352,8 +352,8 @@ describe('every button does something you can see', () => {
 
   it.each([
     ['Clear cache & reload', { storage: true, database: true }],
-    ['Clear Local Storage & Reload', { storage: false, database: true }],
-    ['Clear IndexedDB & Reload', { storage: true, database: false }],
+    ['Clear local storage & reload', { storage: false, database: true }],
+    ['Clear IndexedDB & reload', { storage: true, database: false }],
   ])('erases what it names and nothing else: %s', async (label, left) => {
     localStorage.setItem('k', 'v')
     ;(await openDB('kept', 1)).close()
@@ -379,7 +379,7 @@ describe('every button does something you can see', () => {
     await settle()
     localStorage.setItem('k', 'v')
 
-    button('Clear Local Storage & Reload')!.click()
+    button('Clear local storage & reload')!.click()
 
     expect(localStorage.getItem('k')).toBeNull()
     expect(navigate).toHaveBeenCalledTimes(1)
@@ -396,7 +396,7 @@ describe('every button does something you can see', () => {
     expect(crashText()).toContain('Something went wrong')
 
     fail = false
-    button('Dismiss & Continue')!.click()
+    button('Dismiss & continue')!.click()
     await settle()
 
     expect(document.querySelector('[data-test-id="crash-modal"]')).toBeNull()
@@ -499,7 +499,7 @@ describe('crash modal theming and issue link', () => {
     expect(detailsStyle).not.toContain('--bg-body')
 
     const reloadBtn = [...card!.querySelectorAll('button')].find(
-      (b) => b.textContent === 'Reload App'
+      (b) => b.textContent === 'Reload app'
     )
     expect(reloadBtn).toBeDefined()
     const reloadStyle = reloadBtn!.getAttribute('style') ?? ''

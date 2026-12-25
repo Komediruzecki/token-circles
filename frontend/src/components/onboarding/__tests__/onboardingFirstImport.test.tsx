@@ -769,7 +769,7 @@ const typeRows = () =>
   )
 
 describe('a YNAB Register file with an account that starts below zero', () => {
-  it('asks what it is, with Credit Card chosen, and makes it one', async () => {
+  it('asks what it is, with Credit card chosen, and makes it one', async () => {
     await openAt('import')
     choose(REGISTER_NAME, REGISTER_WITH_CARD)
     await readUntil('ready')
@@ -782,7 +782,7 @@ describe('a YNAB Register file with an account that starts below zero', () => {
       {
         name: 'Test Card',
         chosen: 'credit',
-        options: ['Giro', 'Savings', 'Investment', 'Cash', 'Credit Card'],
+        options: ['Giro', 'Savings', 'Investment', 'Cash', 'Credit card'],
       },
     ])
     await tapImport()
@@ -853,7 +853,7 @@ describe('a YNAB Register file with an account that starts below zero', () => {
     expect(byTestId('onboarding-import-types')).toBeNull()
   })
 
-  it('forgets the choice with the file: another file starts from Credit Card again', async () => {
+  it('forgets the choice with the file: another file starts from Credit card again', async () => {
     await openAt('import')
     choose(REGISTER_NAME, REGISTER_WITH_CARD)
     await readUntil('ready')

@@ -60,9 +60,9 @@ describe('the account circles legend', () => {
     expect(rows.Everyday.label).toBe('Checking')
   })
 
-  it('names a credit card "Credit Card", with an icon of its own', () => {
+  it('names a credit card "Credit card", with an icon of its own', () => {
     const rows = legend([account(1, 'Everyday', 'giro'), account(2, 'Visa', 'credit')])
-    expect(rows.Visa.label).toBe('Credit Card')
+    expect(rows.Visa.label).toBe('Credit card')
     expect(rows.Visa.icon).not.toBe(rows.Everyday.icon)
   })
 

@@ -4,7 +4,7 @@
  * The panel seeds its year from the app's focus period, once from the month that period starts in.
  * "All time" starts on 1970-01-01, so the seed was 1970. No year select offers 1970, so the browser
  * showed the first option (this year) while the panel kept 1970: picking this year changed nothing,
- * and the annual report came out as "Annual Financial Report 1970" with every figure at zero.
+ * and the annual report came out as "Annual financial report 1970" with every figure at zero.
  * The same split happened for any seeded year without transactions, which the picker does not offer.
  */
 import { render } from 'solid-js/web'
@@ -105,7 +105,7 @@ async function openReports() {
 
 function generateButton(): HTMLButtonElement {
   const button = [...host.querySelectorAll('button')].find((b) =>
-    b.textContent?.includes('Generate PDF Report')
+    b.textContent?.includes('Generate PDF report')
   )
   expect(button, 'the PDF reports card did not render').toBeDefined()
   return button as HTMLButtonElement
@@ -137,7 +137,7 @@ describe('the year a PDF report is made for', () => {
   it('is this year when the app is on All time, not 1970', async () => {
     setPeriod(fromPill('all'))
     await openReports()
-    choose('Report Type', 'annual')
+    choose('Report type', 'annual')
     expect(select('Year').value).toBe(String(THIS_YEAR))
     await generate()
     expect(made).toEqual([['annual', THIS_YEAR]])
@@ -146,7 +146,7 @@ describe('the year a PDF report is made for', () => {
   it('is the year the picker shows when the app was on a year without transactions', async () => {
     setPeriod({ mode: 'month', year: THIS_YEAR - 5, month: 3 })
     await openReports()
-    choose('Report Type', 'tax')
+    choose('Report type', 'tax')
     const shown = Number(select('Year').value)
     await generate()
     expect(made).toEqual([['tax', shown]])
@@ -156,7 +156,7 @@ describe('the year a PDF report is made for', () => {
   it('opens on the year the app was on when that year has transactions', async () => {
     setPeriod({ mode: 'month', year: THIS_YEAR - 1, month: 3 })
     await openReports()
-    choose('Report Type', 'annual')
+    choose('Report type', 'annual')
     expect(select('Year').value).toBe(String(THIS_YEAR - 1))
     await generate()
     expect(made).toEqual([['annual', THIS_YEAR - 1]])
@@ -171,7 +171,7 @@ describe('the year a PDF report is made for', () => {
   it('follows a year picked by hand', async () => {
     setPeriod(fromPill('all'))
     await openReports()
-    choose('Report Type', 'annual')
+    choose('Report type', 'annual')
     choose('Year', String(THIS_YEAR - 1))
     await generate()
     expect(made).toEqual([['annual', THIS_YEAR - 1]])
@@ -185,7 +185,7 @@ describe('the annual report for this year', () => {
   it('says it covers the months so far', async () => {
     setPeriod(fromPill('all'))
     await openReports()
-    choose('Report Type', 'annual')
+    choose('Report type', 'annual')
     expect(hint()?.textContent).toBe(`${THIS_YEAR} so far: ${soFar}.`)
   })
 
@@ -199,7 +199,7 @@ describe('the annual report for this year', () => {
   it('says nothing for a past year', async () => {
     setPeriod(fromPill('all'))
     await openReports()
-    choose('Report Type', 'annual')
+    choose('Report type', 'annual')
     choose('Year', String(THIS_YEAR - 1))
     expect(hint()).toBeNull()
   })

@@ -1,6 +1,6 @@
 /**
  * Pure clustering, monthly normalization, and single-warm-item selection for the
- * redesigned Bills & Subscriptions Recurring Orbit.
+ * redesigned Bills & subscriptions Recurring Orbit.
  *
  * Groups all active recurring items (both regular bills and subscriptions) by category,
  * sorts by monthly equivalent descending, collapses > 5 categories into top 4 + "Other",
@@ -80,7 +80,7 @@ export function recurringCategoryLabel(item: RecurringRecord): string {
   if (explicit) return explicit
   const brand = matchBrand(item.name)
   if (brand.displayName) return brand.defaultCategory
-  return recurringKind(item) === 'bill' ? 'Regular Bills' : 'Other'
+  return recurringKind(item) === 'bill' ? 'Regular bills' : 'Other'
 }
 
 export function shortenClusterName(name: string): string {

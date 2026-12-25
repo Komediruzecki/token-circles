@@ -12,7 +12,7 @@
  * The popover is rendered only while open, takes focus when it opens, and closes on Escape (focus
  * back on the chip), on a click outside it, or when focus leaves it. Its rows keep the old profile
  * menu's behaviour: a checkbox to include a profile in the household view, its name to make it the
- * only one and the primary, the primary marker, Create Profile, Manage Account and Logout, or Sign In.
+ * only one and the primary, the primary marker, Create profile, Manage account and Logout, or Sign in.
  *
  * App owns the state (showDropdown and the profile selection) and its click-outside handler finds
  * the chip and the popover by the old menu's `profileDropdown` class, which the wrapper wears.
@@ -46,16 +46,16 @@ export interface RailHouseholdProps {
   readonly profiles: () => readonly HouseholdProfile[]
   readonly selectedIds: () => readonly number[]
   readonly currentId: () => number | undefined
-  /** Signed in to an account with a profile: Manage Account and Logout instead of Sign In. */
+  /** Signed in to an account with a profile: Manage account and Logout instead of Sign in. */
   readonly signedIn: () => boolean
   readonly onToggleProfile: (id: number) => void
   readonly onSelectProfile: (id: number) => void
   readonly onCreateProfile: () => void
   readonly onLogin: () => void
-  /** Manage Account: Settings, Account. */
+  /** Manage account: Settings, Account. */
   readonly onManageAccount: () => void
   readonly onLogout: () => void
-  /** The chip, for the Create Profile dialog to hand focus back to. */
+  /** The chip, for the Create profile dialog to hand focus back to. */
   readonly chipRef: (el: HTMLButtonElement) => void
 }
 
@@ -327,7 +327,7 @@ function Popover(
                 class={own.popAct}
                 data-test-id="household-sign-in"
                 onClick={() => {
-                  // Closed first, as for Create Profile: nothing of it stays over what opens next.
+                  // Closed first, as for Create profile: nothing of it stays over what opens next.
                   props.close(false)
                   props.onLogin()
                 }}

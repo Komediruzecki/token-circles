@@ -25,10 +25,10 @@ const EN = {
   viewOnly: 'view only',
   viewOnlyTip: 'Its owner shares every record to see, none to change',
 
-  create: 'Create Profile',
-  manageAccount: 'Manage Account',
+  create: 'Create profile',
+  manageAccount: 'Manage account',
   logIn: 'Login',
-  signIn: 'Sign In',
+  signIn: 'Sign in',
   logOut: 'Logout',
   // Not signed in: whose data is on the screen.
   exampleData: 'Example data',

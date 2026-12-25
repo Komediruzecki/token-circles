@@ -218,7 +218,7 @@ describe('what a card says of its statement', () => {
     await play(name)
     expect(said('types-lead')).toBe(line)
     expect(lines('[data-test-id="onboarding-import-type"]')[0]).toBe(
-      'GiroSavingsInvestmentCashCredit Card'
+      'GiroSavingsInvestmentCashCredit card'
     )
   })
 

@@ -84,9 +84,9 @@ describe("the add-transaction form's account select", () => {
 
     const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-account"]')!
     expect(Array.from(select.options, (o) => o.textContent?.trim()).slice(1)).toEqual([
-      'Everyday (Giro / Checking)',
-      'Old current (Giro / Checking)',
-      'Visa (Credit Card)',
+      'Everyday (Giro / checking)',
+      'Old current (Giro / checking)',
+      'Visa (Credit card)',
       'Sock drawer (Other account)',
     ])
   })

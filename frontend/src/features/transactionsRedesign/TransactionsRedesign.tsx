@@ -2596,7 +2596,7 @@ export default function TransactionsRedesign() {
     if (!showReconciled()) {
       chips.push({
         key: 'reconciled-hidden',
-        label: 'Reconciled: Hidden',
+        label: 'Reconciled: hidden',
         remove: () => {
           setShowReconciled(true)
         },
@@ -3632,8 +3632,8 @@ export default function TransactionsRedesign() {
           }}
         >
           {showReconciled()
-            ? `Reconciled: Shown${reconciledCount() > 0 ? ` (${reconciledCount()})` : ''}`
-            : 'Reconciled: Hidden'}
+            ? `Reconciled: shown${reconciledCount() > 0 ? ` (${reconciledCount()})` : ''}`
+            : 'Reconciled: hidden'}
         </button>
 
         <button
@@ -4003,7 +4003,7 @@ export default function TransactionsRedesign() {
                         {renderSortChevron('category')}
                       </button>
                     </th>
-                    <th>Account / Flow</th>
+                    <th>Account / flow</th>
                     <th class={styles.numCol}>
                       <button
                         type="button"

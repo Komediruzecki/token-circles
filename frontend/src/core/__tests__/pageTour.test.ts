@@ -81,7 +81,7 @@ describe('in this browser (local-first)', () => {
     const budgets = watch('budgets')
     const goals = watch('goals')
     startTour('budgets')
-    endSpotlight() // End Tour, Escape
+    endSpotlight() // End tour, Escape
     expect(budgets.offered()).toBe(false)
     expect(goals.offered()).toBe(true)
     budgets.dispose()

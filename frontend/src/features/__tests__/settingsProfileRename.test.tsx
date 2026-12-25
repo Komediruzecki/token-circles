@@ -95,7 +95,7 @@ async function openHousehold(lastId = 3): Promise<void> {
   })
 }
 
-/** Settings, Data, where the Danger Zone is. */
+/** Settings, Data, where the Danger zone is. */
 async function toData(): Promise<void> {
   setSettingsTab('data')
   await vi.waitFor(() => {
@@ -135,7 +135,7 @@ const dangerOptions = () =>
 const buttonNamed = (name: string) =>
   Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === name)
 
-/** Picks a profile in the Danger Zone the way a person does: by the name it shows. */
+/** Picks a profile in the Danger zone the way a person does: by the name it shows. */
 function chooseInDangerZone(name: string): void {
   const option = Array.from(dangerSelect().options).find((o) => o.textContent === name)!
   dangerSelect().value = option.value
@@ -273,7 +273,7 @@ describe('renaming a profile in the household view', () => {
   })
 })
 
-describe('the Danger Zone', () => {
+describe('the Danger zone', () => {
   it('names a renamed profile by its new name, and deletes the one it names', async () => {
     await openHousehold()
     await rename(2, 'Freelance')
@@ -288,11 +288,11 @@ describe('the Danger Zone', () => {
       ])
     })
     chooseInDangerZone('Side business')
-    buttonNamed('Delete Profile')!.click()
+    buttonNamed('Delete profile')!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Delete profile "Side business"?')
     })
-    buttonNamed('Yes, Delete Profile')!.click()
+    buttonNamed('Yes, delete profile')!.click()
 
     await vi.waitFor(async () => {
       expect(await names()).toEqual(['Household', 'Freelance'])
@@ -304,13 +304,13 @@ describe('the Danger Zone', () => {
     await openHousehold()
     await toData()
     chooseInDangerZone('Household')
-    const remove = buttonNamed('Delete Profile')!
+    const remove = buttonNamed('Delete profile')!
     expect(remove.disabled).toBe(false)
     remove.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Delete profile "Household"?')
     })
-    buttonNamed('Yes, Delete Profile')!.click()
+    buttonNamed('Yes, delete profile')!.click()
 
     await vi.waitFor(async () => {
       expect(await names()).toEqual(['Side business', LONG])
@@ -328,7 +328,7 @@ describe('the Danger Zone', () => {
     await toData()
 
     expect(dangerOptions()).toEqual([[1, 'Household']])
-    expect(buttonNamed('Delete Profile')!.disabled).toBe(true)
+    expect(buttonNamed('Delete profile')!.disabled).toBe(true)
     expect(host.textContent).toContain('(Cannot delete the last remaining profile)')
   })
 })

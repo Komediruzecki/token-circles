@@ -3,13 +3,13 @@
  *
  * Matches the locked Round-2 spec:
  * - Transparent resting header -> sticky top fade on scroll (title, year stepper, Overview /
- *   Trends / Flow & Heatmap segmented pills, tag filter + DataScopeInfo).
+ *   Trends / Flow & heatmap segmented pills, tag filter + DataScopeInfo).
  * - Unified 4-cell flat KPI strip (Income, Expenses, Kept with YoY delta, Savings rate).
  * - Overview: straight-segment dual-line Income vs Expenses + stacked RankedBars Where it went
  *   + full-width monochrome azure HeatGrid with day drill-down modal.
  * - Trends: zero-baseline Monthly net kept BarChart + Quarterly savings rate (20% target guide)
  *   + Quarterly cash-flow summary hairline table.
- * - Flow & Heatmap: tokenized 3-column SVG Cash Flow diagram + full-year HeatGrid.
+ * - Flow & heatmap: tokenized 3-column SVG Cash Flow diagram + full-year HeatGrid.
  * - Zero Chart.js or D3 imports; full TraceDrawer, setHashParam, and TotalsOnlyNote support.
  *
  * Every figure and chart follows the period picked, as the Dashboard does (#840): a year, a month or
@@ -123,7 +123,7 @@ interface HeatmapResponse {
 const ANALYTICS_TABS: readonly { id: AnalyticsTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'trends', label: 'Trends' },
-  { id: 'flow', label: 'Flow & Heatmap' },
+  { id: 'flow', label: 'Flow & heatmap' },
 ]
 
 const wholeMoney = (amount: number) =>

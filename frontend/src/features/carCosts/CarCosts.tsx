@@ -1,5 +1,5 @@
 /**
- * Car Costs: what a car really costs its owner, by the month, by the kilometre and by the year.
+ * Car costs: what a car really costs its owner, by the month, by the kilometre and by the year.
  *
  * A figure stands there from the first visit, made of typical costs, and each answer replaces one of
  * them. Until a profile has a car the questions come first; after that the figure does. What if and
@@ -337,7 +337,7 @@ export default function CarCosts() {
     <div class={`${shell.page} ${styles.page}`} data-test-id="car-costs-page">
       <header class={shell.pageHeader}>
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-car">Car Costs</PageTitle>
+          <PageTitle data-tour="calc-car">Car costs</PageTitle>
         </div>
         <div class={shell.headerRight}>
           <GlobalHeaderActions page={PAGE} />
@@ -345,7 +345,7 @@ export default function CarCosts() {
       </header>
 
       <div class={styles.tabRow}>
-        <div class={styles.tabs} role="tablist" aria-label="Car Costs" onKeyDown={onTabKey}>
+        <div class={styles.tabs} role="tablist" aria-label="Car costs" onKeyDown={onTabKey}>
           <For each={CAR_TABS}>
             {(name) => (
               <a

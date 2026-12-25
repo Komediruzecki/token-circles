@@ -267,10 +267,10 @@ describe('Wave-3c Calculators Redesign', () => {
       horizonInput.dispatchEvent(new Event('input', { bubbles: true }))
 
       expect(host.querySelector('[data-test-id="rent-scenario-card"]')?.textContent).toContain(
-        'Rent Scenario (25 years)'
+        'Rent scenario (25 years)'
       )
       expect(host.querySelector('[data-test-id="buy-scenario-card"]')?.textContent).toContain(
-        'Buy Scenario (25 years)'
+        'Buy scenario (25 years)'
       )
 
       // Toggle chart view to Equity vs. invested

@@ -1,5 +1,5 @@
 /**
- * "Reset Categories" in the Danger Zone resets a profile's categories to the defaults. Food is no
+ * "Reset categories" in the Danger zone resets a profile's categories to the defaults. Food is no
  * longer one of them: the reset renames it to Groceries with its entries and budgets, and folds a
  * Groceries the person made into it (shared/defaultCategories.ts), so the confirmation says so
  * before anyone agrees to it.
@@ -34,10 +34,10 @@ afterEach(() => {
   host.remove()
 })
 
-describe('the categories reset in the Danger Zone', () => {
+describe('the categories reset in the Danger zone', () => {
   it('says, before it runs, that Food becomes Groceries and takes in a Groceries already there', () => {
     mount()
-    const open = button('Reset Categories')
+    const open = button('Reset categories')
     expect(open).toBeDefined()
     open!.click()
     const text = host.textContent?.replace(/\s+/g, ' ')
@@ -50,13 +50,13 @@ describe('the categories reset in the Danger Zone', () => {
   it('calls the action a reset from its title to the button that runs it', () => {
     mount()
     // The item: its title, what it does, and the button that asks first.
-    const item = button('Reset Categories')!.closest('div') as HTMLElement
+    const item = button('Reset categories')!.closest('div') as HTMLElement
     const before = item.textContent!.replace(/\s+/g, ' ')
-    expect(before).toContain('Reset Categories')
+    expect(before).toContain('Reset categories')
     expect(before).not.toMatch(/Delete/)
 
-    button('Reset Categories')!.click()
-    const confirm = button('Yes, Reset Categories')!.closest('div')!.parentElement as HTMLElement
+    button('Reset categories')!.click()
+    const confirm = button('Yes, reset categories')!.closest('div')!.parentElement as HTMLElement
     const asked = confirm.textContent!.replace(/\s+/g, ' ')
     expect(asked).toContain('Reset all categories for "Home"?')
     expect(asked).not.toMatch(/Delete/)

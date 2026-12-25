@@ -84,7 +84,7 @@ afterEach(() => {
 const card = () => host.querySelector<HTMLElement>('[data-tour="settings-storage"]')!
 const select = () => card().querySelector('select')!
 const button = () =>
-  [...card().querySelectorAll('button')].find((b) => /Switch/.test(b.textContent))
+  [...card().querySelectorAll('button')].find((b) => /switch/i.test(b.textContent))
 const pick = (mode: string) => {
   select().value = mode
   select().dispatchEvent(new Event('change', { bubbles: true }))
@@ -120,7 +120,7 @@ describe('where the data is kept, in Settings', () => {
     expect(button()).toBeUndefined()
 
     pick('self-hosted')
-    expect(button()?.textContent).toBe('Switch to Server Mode')
+    expect(button()?.textContent).toBe('Switch to server mode')
 
     pick('serverless')
     expect(button()).toBeUndefined()
@@ -204,7 +204,7 @@ describe('where the data is kept, in Settings', () => {
     expect(reloadPage).not.toHaveBeenCalled()
     expect(localStorage.getItem('finance_storage_mode')).toBe('serverless')
     expect(select().disabled).toBe(false)
-    expect(button()?.textContent).toBe('Migrate & Switch')
+    expect(button()?.textContent).toBe('Migrate & switch')
 
     // And it can be asked again, once the question is gone.
     await Promise.resolve()

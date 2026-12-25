@@ -475,7 +475,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(globalUtilityPanel()).toBeNull()
     expect(onApplySelection).toHaveBeenCalledTimes(3)
 
-    // Create Profile, Manage Account, and Logout actions close the panel and fire callbacks.
+    // Create profile, Manage account, and Logout actions close the panel and fire callbacks.
     profileBtn.click()
     ;(host.querySelector('[data-test-id="profile-panel-create"]') as HTMLButtonElement).click()
     expect(globalUtilityPanel()).toBeNull()
@@ -496,7 +496,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
-  it('shows local-only, example-data, and empty-profiles Sign In states in ProfilePanel', () => {
+  it('shows local-only, example-data, and empty-profiles Sign in states in ProfilePanel', () => {
     stubViewport(true)
     const [profiles, setLocalProfiles] = createSignal<{ id: number; name: string }[]>([
       { id: 1, name: 'Personal' },
@@ -545,7 +545,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(onLogin).toHaveBeenCalledTimes(1)
     expect(globalUtilityPanel()).toBeNull()
 
-    // No profiles state still exposes Sign In cleanly.
+    // No profiles state still exposes Sign in cleanly.
     setLocalProfiles([])
     profileBtn.click()
     expect(host.querySelector('[data-test-id="profile-panel-count"]')?.textContent).toBe(

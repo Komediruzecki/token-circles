@@ -6,7 +6,7 @@
  * THEN: The header displays "Housing" and shows monthly housing costs with icons
  *
  * GIVEN: A user wants to add a housing expense
- * WHEN: They click the "Add Expense" button
+ * WHEN: They click the "Add expense" button
  * THEN: An "Add Expense" modal opens with fields for expense type, amount, and due date
  *
  * GIVEN: A user has set up autopay
@@ -194,8 +194,8 @@ export default function HousingForm() {
     const labels: Record<string, string> = {
       rent: 'Rent',
       mortgage: 'Mortgage',
-      hoa: 'HOA Fees',
-      property_tax: 'Property Tax',
+      hoa: 'HOA fees',
+      property_tax: 'Property tax',
       insurance: 'Insurance',
       other: 'Other',
     }
@@ -240,7 +240,7 @@ export default function HousingForm() {
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              Add Expense
+              Add expense
             </button>
           </Show>
         </div>
@@ -253,7 +253,7 @@ export default function HousingForm() {
         data-test-id="housing-summary"
       >
         <div class={styles.summaryCard} data-test-id="housing-summary-total">
-          <div class={styles.summaryLabel}>Monthly Total</div>
+          <div class={styles.summaryLabel}>Monthly total</div>
           <div class={styles.summaryValue} data-test-id="housing-summary-total-value">
             <Figure state={housingsRead()} chars={6}>
               {formatAmount(totalMonthlyCost())}
@@ -261,7 +261,7 @@ export default function HousingForm() {
           </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-active">
-          <div class={styles.summaryLabel}>Active Expenses</div>
+          <div class={styles.summaryLabel}>Active expenses</div>
           <div class={styles.summaryValue}>
             <Figure state={housingsRead()} chars={4}>
               {housings().length}
@@ -269,7 +269,7 @@ export default function HousingForm() {
           </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-autopay">
-          <div class={styles.summaryLabel}>Autopay Enabled</div>
+          <div class={styles.summaryLabel}>Autopay enabled</div>
           <div class={styles.summaryValue}>
             <Figure state={housingsRead()} chars={4}>
               {housings().filter((h) => h.autopay === true || h.autopay === 1).length}
@@ -278,12 +278,12 @@ export default function HousingForm() {
         </div>
       </div>
 
-      {/* Subscription Tracker */}
+      {/* Subscription tracker */}
       {activeSubs().length > 0 && (
         <>
           <OrbitalDivider
             id="housing-sec-subs"
-            label="Subscription Tracker"
+            label="Subscription tracker"
             meta={`${formatCurrency(totalSubsCost())}/mo`}
           />
           <div class={styles.subscriptionSection}>
@@ -335,7 +335,7 @@ export default function HousingForm() {
           <p>Add your first housing expense to start tracking your housing costs.</p>
           <Writable>
             <button class={styles.btnPrimary} onClick={openAdd}>
-              Add Expense
+              Add expense
             </button>
           </Writable>
         </div>
@@ -386,7 +386,7 @@ export default function HousingForm() {
                   </div>
                 </div>
                 <div class={styles.housingAmount}>
-                  <div class={styles.amountLabel}>Monthly Cost</div>
+                  <div class={styles.amountLabel}>Monthly cost</div>
                   <div class={styles.amountValue} data-test-id="housing-card-amount">
                     {formatAmount(getMonthlyAmount(housing))}
                   </div>

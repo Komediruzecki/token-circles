@@ -1,5 +1,5 @@
 /**
- * Every Danger Zone delete says, where it is confirmed, what happens to the records deleted
+ * Every Danger zone delete says, where it is confirmed, what happens to the records deleted
  * imported rows leave: Delete all transactions forgets them, so the next import brings the rows
  * back; clearing a profile, deleting one and resetting everything delete them with every transfer
  * decision. The contract scenario "every Danger Zone delete removes the records deleted rows
@@ -42,12 +42,12 @@ afterEach(() => {
   host.remove()
 })
 
-describe('what each Danger Zone delete says it does with the records of deleted rows', () => {
+describe('what each Danger zone delete says it does with the records of deleted rows', () => {
   it.each([
-    ['Delete Transactions', 'danger-delete-all-line', DELETE_LINES.allTransactions],
-    ['Clear Profile Data', 'danger-clear-line', DELETE_LINES.clearProfile],
-    ['Delete Profile', 'danger-delete-profile-line', DELETE_LINES.profile],
-    ['Reset All Data', 'danger-reset-line', DELETE_LINES.everything],
+    ['Delete transactions', 'danger-delete-all-line', DELETE_LINES.allTransactions],
+    ['Clear profile data', 'danger-clear-line', DELETE_LINES.clearProfile],
+    ['Delete profile', 'danger-delete-profile-line', DELETE_LINES.profile],
+    ['Reset all data', 'danger-reset-line', DELETE_LINES.everything],
   ])('%s', (open, testId, line) => {
     mount()
     button(open)!.click()
@@ -73,7 +73,7 @@ describe('what each Danger Zone delete says it does with the records of deleted 
 
   // maff, 14 Dec: clearing a profile deletes its saved sheets and keeps how its imports read rows.
   // The contract scenario "Clear Profile Data keeps the import rules and the choices and deletes
-  // the saved sheets; Delete Profile deletes all three" proves both lines in both runtimes.
+  // the saved sheets; Delete profile deletes all three" proves both lines in both runtimes.
   it('says what clearing a profile deletes and keeps, and what deleting it takes with it', () => {
     expect(DELETE_LINES.clearProfile).toContain('account and saved sheet in this profile')
     expect(DELETE_LINES.clearProfile).toContain(

@@ -2,8 +2,8 @@
 import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
-  title: 'Create Profile',
-  name: 'Profile Name',
+  title: 'Create profile',
+  name: 'Profile name',
   nameExample: 'Holiday house, Side business...',
   create: 'Create',
   creating: 'Creating…',

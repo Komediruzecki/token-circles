@@ -849,7 +849,7 @@ export default function Spotlight() {
 
             <div class={styles.actions}>
               <button class={styles.btnGhost} onClick={endSpotlight}>
-                End Tour
+                End tour
               </button>
               <div class={styles.navActions}>
                 <button class={styles.btnGhost} onClick={handlePrev} disabled={isFirst()}>

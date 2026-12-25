@@ -135,8 +135,8 @@ describe('the Accounts page shows a stored type as the app reads it', () => {
     const shown = await shownTypes()
     expect(shown.Pension).toEqual(shown.Brokerage)
     expect(shown['Old current']).toEqual(shown.Everyday)
-    expect(shown.Brokerage.word).toBe('Investment / Brokerage')
-    expect(shown.Everyday.word).toBe('Giro / Checking')
+    expect(shown.Brokerage.word).toBe('Investment / brokerage')
+    expect(shown.Everyday.word).toBe('Giro / checking')
     expect(shown.Everyday.legendIcon).toBe(shown.Everyday.icon)
   })
 
@@ -150,7 +150,7 @@ describe('the Accounts page shows a stored type as the app reads it', () => {
 
   it('shows a credit card as a type of its own: word and icon', async () => {
     const shown = await shownTypes()
-    expect(shown.Visa.word).toBe('Credit Card')
+    expect(shown.Visa.word).toBe('Credit card')
     expect(shown.Visa.icon).not.toBe(shown.Everyday.icon)
     expect(shown.Visa.icon).not.toBe(shown['Sock drawer'].icon)
   })
@@ -161,6 +161,6 @@ describe('the Accounts page shows a stored type as the app reads it', () => {
     expect(shown['Old current'].label).toBe('Checking')
     // The page that ships says "Other account" here too, where the old map said "Account".
     expect(shown['Sock drawer'].label).toBe('Other account')
-    expect(shown.Visa.label).toBe('Credit Card')
+    expect(shown.Visa.label).toBe('Credit card')
   })
 })

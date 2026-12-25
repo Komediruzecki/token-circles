@@ -49,14 +49,14 @@ describe('each type has its own colour and icon', () => {
 })
 
 describe('the badge says each type as the account form names it', () => {
-  it('reads Giro / Checking, Savings, Investment / Brokerage, Cash and Credit Card', () => {
+  it('reads Giro / checking, Savings, Investment / brokerage, Cash and Credit card', () => {
     expect(['giro', 'savings', 'ib', 'cash', 'credit', 'checking'].map(accountTypeBadge)).toEqual([
-      'Giro / Checking',
+      'Giro / checking',
       'Savings',
-      'Investment / Brokerage',
+      'Investment / brokerage',
       'Cash',
-      'Credit Card',
-      'Giro / Checking',
+      'Credit card',
+      'Giro / checking',
     ])
   })
 })

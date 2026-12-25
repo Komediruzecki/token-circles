@@ -1,5 +1,5 @@
 /**
- * Redesigned Emergency Fund calculator (Wave-3c).
+ * Redesigned Emergency fund calculator (Wave-3c).
  *
  * - Reactive base currency via getLocalCurrency() everywhere (fixes 4 hardcoded 'EUR' bugs).
  * - Preserves refetchOnActive('emergency', ...) from /api/calculator/emergency-fund and offers
@@ -434,7 +434,7 @@ export default function EmergencyFundRedesign() {
         data-test-id="emergency-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-emergency">Emergency Fund</PageTitle>
+          <PageTitle data-tour="calc-emergency">Emergency fund</PageTitle>
         </div>
 
         <div class={shell.headerRight}>

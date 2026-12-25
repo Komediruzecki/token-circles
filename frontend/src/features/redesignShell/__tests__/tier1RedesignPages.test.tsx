@@ -150,7 +150,7 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
     expect(host.querySelector('[data-test-id="analytics-net-kept-card"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="analytics-quarters-table"]')).not.toBeNull()
 
-    // Switch to Flow & Heatmap tab
+    // Switch to Flow & heatmap tab
     ;(host.querySelector('[data-test-id="analytics-tab-flow"]') as HTMLButtonElement).click()
     expect(host.querySelector('[data-test-id="analytics-flow-svg"]')).not.toBeNull()
   })
@@ -258,7 +258,7 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
       )
     })
 
-    // Switch to Adherence & Forecast tab
+    // Switch to Adherence & forecast tab
     ;(host.querySelector('[data-test-id="budgets-tab-adherence"]') as HTMLButtonElement).click()
     expect(host.querySelector('[data-test-id="budgets-adherence-chart"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="budgets-forecast"]')).not.toBeNull()

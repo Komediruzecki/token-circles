@@ -3,16 +3,16 @@ import { defineCopy } from '../../../../shared/i18n/copy'
 
 const EN = {
   progressAndBadges: 'Progress and badges',
-  changelog: 'View Changelog',
+  changelog: 'View changelog',
   shortcuts: 'Keyboard shortcuts',
   setupWizard: 'Run setup wizard',
   toursHint: 'Brings back the tour button on every page, and starts every tour over',
   toursBack: 'Every page has its tour button again.',
   showTours: 'Show page tours again',
   diagnostics: 'Diagnostics',
-  hideLogs: 'Hide Logs',
-  viewLogs: 'View Logs',
-  logs: 'Application Logs',
+  hideLogs: 'Hide logs',
+  viewLogs: 'View logs',
+  logs: 'Application logs',
   newVersion: 'v{version} is available and loads on your next navigation.',
 } as const
 

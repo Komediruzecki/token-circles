@@ -41,8 +41,8 @@ The pages, grouped as the navigation groups them.
 | Group       | Pages                                                          | The job                                                                                                           |
 | ----------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Everyday    | Dashboard, Transactions, Categories, Accounts, Bills, Progress | Read the month, add and fix entries, see what is due, and follow the seven circles, badges and prints on Progress |
-| Planning    | Budgets, Savings Goals, Loans, Retirement                      | Set limits and targets, pay a loan down, see a retirement number                                                  |
-| Calculators | Compound Interest, Emergency Fund, Rent vs Buy                 | Answer one question with the arithmetic shown                                                                     |
+| Planning    | Budgets, Savings goals, Loans, Retirement                      | Set limits and targets, pay a loan down, see a retirement number                                                  |
+| Calculators | Compound interest, Emergency fund, Rent vs buy                 | Answer one question with the arithmetic shown                                                                     |
 | Reports     | Analytics, Portfolio, Tags                                     | Look back: trends, holdings, spending by tag                                                                      |
 | Tools       | Housing, Counterparties, Import                                | Find an affordable home cost, track who owes whom, bring in a statement or a spreadsheet                          |
 | Footer      | Settings, Tours                                                | Preferences, storage mode, exports; the guided tours of each page                                                 |

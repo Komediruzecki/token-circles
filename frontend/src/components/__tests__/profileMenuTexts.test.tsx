@@ -173,8 +173,8 @@ describe('the profiles menu, word for word', () => {
       'Profiles',
       '3 of 4 selected',
       ...rows,
-      'Create Profile',
-      'Manage Account',
+      'Create profile',
+      'Manage account',
       'Logout',
     ])
     expect(titles()).toEqual([...tips, 'Logout'])
@@ -185,8 +185,8 @@ describe('the profiles menu, word for word', () => {
     expect(words()).toEqual([
       '3 of 4 selected',
       ...rows,
-      'Create Profile',
-      'Manage Account',
+      'Create profile',
+      'Manage account',
       'Logout',
     ])
     expect(titles()).toEqual(tips)
@@ -208,7 +208,7 @@ describe('the profiles menu, word for word', () => {
   })
 
   it.each([
-    ['the rail, signed in, no profile', 'Manage Account'],
+    ['the rail, signed in, no profile', 'Manage account'],
     ['the rail, not signed in, no profile', 'Login'],
   ])('with no profile, one button: %s', async (scene, name) => {
     await play(SCENES, scene)
@@ -216,8 +216,8 @@ describe('the profiles menu, word for word', () => {
   })
 
   it.each([
-    ['a phone, signed in, no profile', ['No profiles', 'Manage Account']],
-    ['a phone, not signed in, no profile', ['No profiles', 'Sign In']],
+    ['a phone, signed in, no profile', ['No profiles', 'Manage account']],
+    ['a phone, not signed in, no profile', ['No profiles', 'Sign in']],
   ])('%s', async (scene, all) => {
     await play(SCENES, scene)
     expect(words()).toEqual(all)
@@ -228,10 +228,10 @@ describe('the profiles menu, word for word', () => {
     ['the example', 'Example data'],
   ])('not signed in, whose data it is: %s', async (whose, status) => {
     await play(SCENES, `the rail, not signed in, ${whose}`)
-    expect(words().slice(-3)).toEqual(['Create Profile', status, 'Sign In'])
+    expect(words().slice(-3)).toEqual(['Create profile', status, 'Sign in'])
     document.body.firstElementChild!.replaceChildren()
     await play(SCENES, `a phone, not signed in, ${whose}`)
-    expect(words().slice(-3)).toEqual(['Create Profile', status, 'Sign In'])
+    expect(words().slice(-3)).toEqual(['Create profile', status, 'Sign in'])
   })
 })
 

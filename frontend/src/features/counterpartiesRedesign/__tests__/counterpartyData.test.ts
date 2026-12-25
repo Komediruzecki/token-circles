@@ -132,7 +132,7 @@ describe('counterpartyData', () => {
     expect(result.map((e) => e.name)).toEqual(['Nordic Cloud GmbH'])
   })
 
-  it('classifies People & Two-way, Income & Organizations, and Shops & Merchants', () => {
+  it('classifies People & two-way, Income & organizations, and Shops & merchants', () => {
     const txs: Transaction[] = [
       // Two-way flow -> people
       makeTx({

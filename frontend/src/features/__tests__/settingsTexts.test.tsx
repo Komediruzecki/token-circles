@@ -266,8 +266,8 @@ describe('what Settings, Data says', () => {
   })
 
   it.each([
-    ['serverless', 'Switch to Local Mode', 'browser storage'],
-    ['self-hosted', 'Switch to Server Mode', 'cloud storage'],
+    ['serverless', 'Switch to local mode', 'browser storage'],
+    ['self-hosted', 'Switch to server mode', 'cloud storage'],
   ] as const)('about a switch to %s without the data', async (target, words, there) => {
     // The page reloads after it, which jsdom cannot.
     vi.spyOn(console, 'error').mockImplementation(() => {})

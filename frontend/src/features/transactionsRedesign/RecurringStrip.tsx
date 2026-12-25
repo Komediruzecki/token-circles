@@ -1,6 +1,6 @@
 /**
  * RecurringStrip: flat hairline collapsible recurring rules strip for TransactionsRedesign.
- * Preserves the exact recurringListOpen storage key, "Recurring Transactions" heading,
+ * Preserves the exact recurringListOpen storage key, "Recurring transactions" heading,
  * "Add recurring transaction" last row (data-test-id="recurring-add-row", >= 44px touch height),
  * and createRecurringForm modal (data-test-id="recurring-modal") with 16px touch inputs.
  */
@@ -202,7 +202,7 @@ export default function RecurringStrip(props: RecurringStripProps) {
           >
             <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <h2 class={styles.recurringHeading}>Recurring Transactions</h2>
+          <h2 class={styles.recurringHeading}>Recurring transactions</h2>
         </button>
         <span class={styles.recurringMeta}>
           <Figure state={itemsRead()} chars={8}>

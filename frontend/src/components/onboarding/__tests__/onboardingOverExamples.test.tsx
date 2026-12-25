@@ -5,7 +5,7 @@
  * The space step used to rename the profile it was on, so the person's space became Example Low
  * Income under a new name, with every example account, transaction and bill in it. Now it makes a
  * new profile and selects it, never renames an example, and asks whether the example profiles
- * stay: removed by default, through the path the Danger Zone deletes a profile with, once the
+ * stay: removed by default, through the path the Danger zone deletes a profile with, once the
  * space is made. A removal that fails keeps the space and says where the examples can go.
  *
  * Run against the real local-first router on fake-indexeddb. `selectProfiles` does what App's
@@ -335,7 +335,7 @@ it('says so when it cannot read which profiles are examples, and removes none', 
   const name = await openSpaceStep()
   await vi.waitFor(() => {
     expect(host.querySelector('[data-test-id="onboarding-examples-failed"]')?.textContent).toBe(
-      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
+      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger zone."
     )
   })
   nameAndContinue(name, 'Our flat')
@@ -367,7 +367,7 @@ it('keeps the new space and says where the examples can go when one will not go'
   expect(toasts().map((t) => [t.message, t.type])).toEqual([
     [LOCAL_ONLY.examplesNotRemoved, 'warning'],
   ])
-  expect(LOCAL_ONLY.examplesNotRemoved).toContain('Settings, under Data, in the Danger Zone')
+  expect(LOCAL_ONLY.examplesNotRemoved).toContain('Settings, under Data, in the Danger zone')
 })
 
 it("renames a profile of the person's own as before, and asks nothing about the examples", async () => {

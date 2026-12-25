@@ -101,7 +101,7 @@ async function openReports() {
 /** The Year select of the PDF reports card: the card's only select with a "Year" label. */
 function yearSelect(): HTMLSelectElement {
   const generate = [...host.querySelectorAll('button')].find((b) =>
-    b.textContent?.includes('Generate PDF Report')
+    b.textContent?.includes('Generate PDF report')
   )
   expect(generate, 'the PDF reports card did not render').toBeDefined()
   const label = [...generate!.parentElement!.querySelectorAll('label')].find(

@@ -7,7 +7,7 @@ import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { convertToBase } from '../../core/currency'
 import type { PortfolioHolding } from '../../types/models'
 
-export type HoldingAssetClass = 'ETFs' | 'Equities' | 'Bonds & Gold' | 'Crypto'
+export type HoldingAssetClass = 'ETFs' | 'Equities' | 'Bonds & gold' | 'Crypto'
 
 export interface LiveQuote {
   price: number
@@ -87,7 +87,7 @@ const KNOWN_BONDS_GOLD = new Set([
 
 const KNOWN_CRYPTO = new Set(['BTC', 'ETH', 'SOL', 'IBIT', 'FBTC', 'ETHA', 'BITO', 'BTCE'])
 
-const CLASS_ORDER: readonly HoldingAssetClass[] = ['ETFs', 'Equities', 'Bonds & Gold', 'Crypto']
+const CLASS_ORDER: readonly HoldingAssetClass[] = ['ETFs', 'Equities', 'Bonds & gold', 'Crypto']
 
 export function classifyHolding(
   ticker: string,
@@ -106,7 +106,7 @@ export function classifyHolding(
       combined
     )
   ) {
-    return 'Bonds & Gold'
+    return 'Bonds & gold'
   }
   if (
     KNOWN_ETFS.has(sym) ||

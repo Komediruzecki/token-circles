@@ -37,7 +37,7 @@ export default function NotFound() {
           Back to Dashboard
         </button>
         <button class={styles.ghostBtn} onClick={goBack}>
-          Go Back
+          Go back
         </button>
       </div>
     </div>

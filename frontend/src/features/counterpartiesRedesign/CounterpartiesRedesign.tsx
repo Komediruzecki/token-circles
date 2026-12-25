@@ -2,15 +2,15 @@
  * Redesigned Counterparties page (Wave-3d).
  *
  * - Sticky top gradient header (useStickyHeader + stickyPeriodBar) with PageTitle,
- *   roving-tabIndex view switcher pills (Overview | People & Orgs | Shops),
+ *   roving-tabIndex view switcher pills (Overview | People & orgs | Shops),
  *   Period selector (30 days | 90 days | YTD | All time), and desktop inline / mobile 44px
  *   expandable search input (`type="text"`).
  * - Unified 4-cell hairline KPI strip (Two-way net, Received, Paid out, Tracked entities)
  *   with accurate directional cash-flow terminology (no misleading "We Owe" labels).
  * - Compact FlowMeridian in the left `c5` card paired with a bottom-aligned Group Mix footer
  *   so left and right desktop cards balance cleanly.
- * - Grouped Counterparty Directory in the right `c7` card: People & Two-way, Income &
- *   Organizations, and Shops & Merchants (collapsed to a summary bar on Overview, full
+ * - Grouped Counterparty Directory in the right `c7` card: People & two-way, Income &
+ *   organizations, and Shops & merchants (collapsed to a summary bar on Overview, full
  *   directory on Shops with `Hide small (< €25)` toggle active by default).
  * - Mobile-safe rows (clickable outer `<div>` + left-anchored `<button>` title) staying clear
  *   of the bottom-right `+` FAB with 0px horizontal overflow at 360px and 390px.
@@ -64,7 +64,7 @@ import type {
 
 const VIEW_TABS: readonly { id: CounterpartyView; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'key', label: 'People & Orgs' },
+  { id: 'key', label: 'People & orgs' },
   { id: 'shops', label: 'Shops' },
 ]
 
@@ -939,7 +939,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--transfer)' }}
                           aria-hidden="true"
                         />
-                        <span>People &amp; Two-way</span>
+                        <span>People &amp; two-way</span>
                         <span class={styles.groupMixCount}>{peopleEntities().length}</span>
                       </button>
                       <span
@@ -966,7 +966,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--income)' }}
                           aria-hidden="true"
                         />
-                        <span>Income &amp; Organizations</span>
+                        <span>Income &amp; organizations</span>
                         <span class={styles.groupMixCount}>{orgEntities().length}</span>
                       </button>
                       <span
@@ -993,7 +993,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--spent)' }}
                           aria-hidden="true"
                         />
-                        <span>Shops &amp; Merchants</span>
+                        <span>Shops &amp; merchants</span>
                         <span class={styles.groupMixCount}>{shopEntities().length}</span>
                       </button>
                       <span
@@ -1096,7 +1096,7 @@ export default function CounterpartiesRedesign() {
                 >
                   <Show when={view() === 'shops'}>
                     {renderGroupSection(
-                      'Shops & Merchants',
+                      'Shops & merchants',
                       sortedDisplayedShops(),
                       hiddenSmallShopCount() > 0
                         ? `${hiddenSmallShopCount()} one-offs hidden`
@@ -1108,7 +1108,7 @@ export default function CounterpartiesRedesign() {
                   <Show when={view() !== 'shops'}>
                     <Show when={filteredPeople().length > 0}>
                       {renderGroupSection(
-                        'People & Two-way',
+                        'People & two-way',
                         filteredPeople(),
                         undefined,
                         'cp-group-people'
@@ -1116,7 +1116,7 @@ export default function CounterpartiesRedesign() {
                     </Show>
                     <Show when={filteredOrgs().length > 0}>
                       {renderGroupSection(
-                        'Income & Organizations',
+                        'Income & organizations',
                         filteredOrgs(),
                         undefined,
                         'cp-group-orgs'
@@ -1124,7 +1124,7 @@ export default function CounterpartiesRedesign() {
                     </Show>
                     <Show when={normalizedQuery().length > 0 && sortedSearchShops().length > 0}>
                       {renderGroupSection(
-                        'Shops & Merchants (matching search)',
+                        'Shops & merchants (matching search)',
                         sortedSearchShops(),
                         undefined,
                         'cp-group-shops-search'
@@ -1143,7 +1143,7 @@ export default function CounterpartiesRedesign() {
                             <EntityTileIcon group={'shops' as CounterpartyGroup} />
                           </span>
                           <div class={styles.shopsSummaryCopy}>
-                            <div class={styles.shopsSummaryTitle}>Shops &amp; Merchants</div>
+                            <div class={styles.shopsSummaryTitle}>Shops &amp; merchants</div>
                             <div class={styles.shopsSummarySub}>
                               {shopEntities().length}{' '}
                               {shopEntities().length === 1 ? 'merchant' : 'merchants'} · -

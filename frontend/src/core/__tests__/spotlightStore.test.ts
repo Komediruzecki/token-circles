@@ -279,8 +279,8 @@ describe('tourKeyAction', () => {
 
   it('leaves Enter to a focused button — it is that button that activates', () => {
     // The handler preventDefaults whatever it claims, so claiming Enter here stopped the
-    // tour's own "End Tour" and "Back" from firing and advanced the tour instead: tab to
-    // End Tour, press Enter, and the tour went forward rather than closing.
+    // tour's own "End tour" and "Back" from firing and advanced the tour instead: tab to
+    // End tour, press Enter, and the tour went forward rather than closing.
     const onButton = { modifier: false, editableFocus: false, activatableFocus: true }
     expect(tourKeyAction('Enter', onButton)).toBeNull()
   })

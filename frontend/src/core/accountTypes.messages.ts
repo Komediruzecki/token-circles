@@ -3,11 +3,11 @@ import { defineCopy, select } from '../../../shared/i18n/copy'
 
 const EN = {
   short: select({
-    giro: 'Giro / Checking',
+    giro: 'Giro / checking',
     savings: 'Savings',
     ib: 'Investment',
     cash: 'Cash',
-    credit: 'Credit Card',
+    credit: 'Credit card',
   }),
 } as const
 
