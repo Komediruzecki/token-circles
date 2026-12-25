@@ -31,6 +31,20 @@ export const AUTO_POUR_DELAY_MS = 2000
  */
 export const SLOW_PAINT_MS = 150
 
+/** WebGL paints timed with the picture finished: the first compiles the shaders, the second is what a paint costs. */
+const TIMED_WEBGL_PAINTS = 2
+
+/** Returns once the canvas holds its picture. Without this a clock only sees the GPU's commands being queued. */
+const waitForPicture = (canvas: HTMLCanvasElement) => {
+  const probe = document.createElement('canvas')
+  probe.width = 1
+  probe.height = 1
+  const ctx = probe.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return
+  ctx.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1)
+  ctx.getImageData(0, 0, 1, 1)
+}
+
 // Track stores that have already played or yielded to user interaction so route switches and
 // viewport breakpoint crossings never replay the one-shot presentation pour.
 const autoPourConsumed = new WeakSet<JarStore>()
@@ -127,23 +141,28 @@ export function JarStage(props: {
   // Paint-speed tracking: quickest non-first paint (for SLOW_PAINT_MS) + rolling 10-frame median (for 2x cap)
   let paintedWith: ColumnRenderer | null = null
   let quickestPaintMs: number | null = null
-  let webglFirstPaintMs: number | null = null
-  let webglQuickestPaintMs: number | null = null
+  let timedWebglPaints = 0
+  let webglFrameMs: number | null = null
   const recentPaints: number[] = []
   let wasCappedMoving = false
   const uiMeasurer = makeUiTextMeasurer()
 
-  const isSlowWebgl = (): boolean => {
-    if (!webglAvailable || !webglRenderer) return false
-    if (webglQuickestPaintMs !== null) return webglQuickestPaintMs > SLOW_PAINT_MS
-    return webglFirstPaintMs !== null && webglFirstPaintMs > SLOW_PAINT_MS * 2.5
-  }
+  const isSlowWebgl = (): boolean =>
+    webglAvailable &&
+    webglRenderer !== null &&
+    webglFrameMs !== null &&
+    webglFrameMs > SLOW_PAINT_MS
 
   const getAnimationRenderer = (): ColumnRenderer =>
     isSlowWebgl() ? flatRenderer : activeRenderer()
 
   const ensureAnimationReady = async (): Promise<ColumnRenderer> => {
     await ensureReady()
+    // At rest there may have been one paint only, and the first says nothing about speed
+    for (let i = 0; i < TIMED_WEBGL_PAINTS; i++) {
+      if (disposed || !webglAvailable || timedWebglPaints >= TIMED_WEBGL_PAINTS) break
+      paintFrame(window.performance.now())
+    }
     return getAnimationRenderer()
   }
 
@@ -388,14 +407,10 @@ export function JarStage(props: {
       ctx.restore()
     }
 
+    const timed = renderer === webglRenderer && timedWebglPaints < TIMED_WEBGL_PAINTS
+    if (timed) waitForPicture(canvas)
     const paintMs = window.performance.now() - paintStart
-    if (renderer === webglRenderer) {
-      if (webglFirstPaintMs === null) {
-        webglFirstPaintMs = paintMs
-      } else {
-        webglQuickestPaintMs = Math.min(webglQuickestPaintMs ?? paintMs, paintMs)
-      }
-    }
+    if (timed && ++timedWebglPaints === TIMED_WEBGL_PAINTS) webglFrameMs = paintMs
     if (renderer !== paintedWith) {
       if (!(props.playing && renderer === flatRenderer && webglAvailable)) {
         quickestPaintMs = null
@@ -649,7 +664,11 @@ export function JarStage(props: {
           return
         }
         autoPourConsumed.add(props.store)
-        if (quickestPaintMs !== null && quickestPaintMs > SLOW_PAINT_MS) return
+        const slow =
+          paintedWith === webglRenderer
+            ? isSlowWebgl()
+            : quickestPaintMs !== null && quickestPaintMs > SLOW_PAINT_MS
+        if (slow) return
         startPour(true)
       }, AUTO_POUR_DELAY_MS)
     }

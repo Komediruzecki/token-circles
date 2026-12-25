@@ -230,13 +230,21 @@ describe('JarStage 2-second presentation auto-pour', () => {
     /** How long a paint takes with the 2D renderer, and how many there were. */
     const paint = { ms: 0, count: 0 }
     let spent = 0
+    /** What the GPU still has to do. As in Chrome, only reading a pixel back waits for it. */
+    let queued = 0
 
     beforeEach(() => {
       Object.assign(paint, { ms: 0, count: 0 })
       spent = 0
+      queued = 0
       const now = window.performance.now.bind(window.performance)
       vi.spyOn(window.performance, 'now').mockImplementation(() => now() + spent)
-      const context = new Proxy({} as Record<string | symbol, unknown>, {
+      const getImageData = () => {
+        spent += queued
+        queued = 0
+        return { width: 1, height: 1, data: [0, 0, 0, 0] }
+      }
+      const context = new Proxy({ getImageData } as Record<string | symbol, unknown>, {
         get: (target, key) =>
           target[key] ??
           (() => ({ width: 1, height: 1, data: [], addColorStop: () => undefined }) as unknown),
@@ -252,7 +260,17 @@ describe('JarStage 2-second presentation auto-pour', () => {
       } as never)
     })
 
-    const showJar = () => {
+    const webglDrawing = (work: () => void): ColumnRenderer => ({
+      kind: 'webgl',
+      draw: () => {
+        work()
+        return document.createElement('canvas')
+      },
+      setLook: () => undefined,
+      dispose: () => undefined,
+    })
+
+    const showJar = (reducedMotion = false) => {
       const [playing, setPlaying] = createSignal(false)
       let handle: JarStageHandle | undefined
       const dispose = render(
@@ -262,7 +280,7 @@ describe('JarStage 2-second presentation auto-pour', () => {
             view="card"
             playing={playing()}
             setPlaying={setPlaying}
-            reducedMotion={false}
+            reducedMotion={reducedMotion}
             onBind={(h) => {
               handle = h
             }}
@@ -271,7 +289,11 @@ describe('JarStage 2-second presentation auto-pour', () => {
         host
       )
       onTestFinished(dispose)
-      return { playing, pourAgain: () => handle?.pourAgain() }
+      return {
+        playing,
+        pourAgain: () => handle?.pourAgain(),
+        animationKind: async () => (await handle!.ensureAnimationReady()).kind,
+      }
     }
 
     it('rests until Pour again is pressed', async () => {
@@ -295,6 +317,27 @@ describe('JarStage 2-second presentation auto-pour', () => {
       await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
       expect(draw).toHaveBeenCalled()
       expect(jar.playing()).toBe(false)
+    })
+
+    it('counts the time until the picture is there, not the time to ask for it', async () => {
+      webgl.renderer = webglDrawing(() => {
+        queued += slow
+      })
+      const jar = showJar()
+      await vi.advanceTimersByTimeAsync(AUTO_POUR_DELAY_MS + 1000)
+      expect(jar.playing()).toBe(false)
+      expect(await jar.animationKind()).toBe('flat')
+    })
+
+    it('does not take the shaders compiling in the first paint for a slow machine', async () => {
+      let compiled = false
+      webgl.renderer = webglDrawing(() => {
+        spent += compiled ? 5 : 1000
+        compiled = true
+      })
+      const jar = showJar(true)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(await jar.animationKind()).toBe('webgl')
     })
 
     it('pours by itself when one paint was quick, whatever the ones after it took', async () => {

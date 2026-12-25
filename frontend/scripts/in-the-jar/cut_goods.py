@@ -564,6 +564,49 @@ def segment_good(item: str, rgb: np.ndarray, bg: np.ndarray) -> tuple[np.ndarray
     return subject, translucency
 
 
+# Studio backdrop that shows between the silver key and the wooden block: beside the block, and in the
+# two corners under it. In pixels of the finished 432x527 picture. It has the key's own grey, so no
+# threshold tells them apart: it is cut by its outline.
+RENT_GAPS = (
+    (
+        (253.6, 342.0), (252.4, 350.0), (251.2, 358.0), (250.4, 366.0), (250.4, 380.0), (250.6, 396.0),
+        (250.8, 414.0), (264.0, 414.0), (264.0, 337.5), (261.5, 340.2), (259.5, 341.8), (257.0, 342.6),
+    ),
+    (
+        (160.0, 477.7), (166.0, 477.2), (170.0, 476.9), (174.0, 476.2), (178.6, 476.2), (178.4, 477.5),
+        (171.5, 484.4), (171.9, 485.6), (172.7, 486.6), (172.9, 490.0), (160.0, 490.0),
+    ),
+    (
+        (229.1, 467.1), (231.5, 467.0), (234.0, 466.6), (240.0, 466.6), (240.0, 474.0), (228.9, 474.0),
+        (228.7, 471.5), (228.9, 470.0),
+    ),
+)  # fmt: skip
+
+
+def clean_rent(img: Image.Image) -> Image.Image:
+    """Cut RENT_GAPS out, and take the backdrop's light dashes off the block's left edge."""
+    if img.size != (432, 527):
+        raise RuntimeError(f"rent is {img.size}, RENT_GAPS are drawn for 432x527")
+    px = np.asarray(img).astype(np.float32).copy()
+    h, w = px.shape[:2]
+    weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    ss = 8
+    outline = Image.new("L", (w * ss, h * ss), 0)
+    for gap in RENT_GAPS:
+        ImageDraw.Draw(outline).polygon([(x * ss, y * ss) for x, y in gap], fill=255)
+    outline = outline.filter(ImageFilter.GaussianBlur(ss * 0.55)).resize((w, h), Image.Resampling.BOX)
+    px[..., 3] *= 1.0 - np.asarray(outline, dtype=np.float32) / 255.0
+    for y in range(h):
+        solid = np.where(px[y, :, 3] > 8)[0]
+        if len(solid) == 0 or solid[0] >= 22:
+            continue
+        x0 = int(solid[0])
+        inner = px[y, x0 + 6 : x0 + 10, :3].mean(axis=0)
+        rim = px[y, x0 : x0 + 6, :3]
+        rim[rim @ weights > inner @ weights + 14.0] = inner
+    return Image.fromarray(np.clip(np.round(px), 0, 255).astype(np.uint8), "RGBA")
+
+
 def process_good(item: str, src_path: str, max_dim: int = 640) -> dict:
     raw = np.asarray(Image.open(src_path).convert("RGB"), dtype=np.float32)
     h, w, _ = raw.shape
@@ -636,6 +679,8 @@ def process_good(item: str, src_path: str, max_dim: int = 640) -> dict:
         axis=-1,
     )
     pil_img = Image.fromarray(rgba, "RGBA").resize((out_w, out_h), Image.Resampling.LANCZOS)
+    if item == "rent":
+        pil_img = clean_rent(pil_img)
 
     # Measure true tabletop contact row (`foot`): bottom-most row holding >= 12% of object width
     # (for round boules, saucers, bottles and cookies this lands cleanly on the contact line rather
