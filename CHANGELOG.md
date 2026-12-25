@@ -10,6 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Four themes: Dark, Dusk, Patina and Patina light.** Pick one in Settings, Appearance, or let your device decide between dark and light. The one you pick is on your other devices too.
 - **A payment you added and the bank's line for it are one.** The import joins the line to your row, which keeps its date, words and category, and Separate in its details takes them apart again.
 - **Put a row right in your sheet and its entry follows.** Change a date, an amount, the words or the account there, and the next import updates the entry you have. It used to come in a second time.
 - **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
@@ -27,6 +28,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A new look.** Every page stands in the light of its theme. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
+- **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it.
+- **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
 - **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **The example households repay their loans.** Every installment is in their entries and linked, so Loans shows what a full history looks like. Refresh example data brings it in.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.

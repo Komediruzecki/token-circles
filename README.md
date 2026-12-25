@@ -41,7 +41,7 @@ Open **http://localhost:3800** — it runs entirely in your browser (client-only
 - **Investments** — portfolio tracker with live price lookup and allocation breakdown.
 - **Reports & export** — CSV / JSON export and PDF monthly/annual reports (tax & P&L on paid / self-host).
 - **Cloud (managed or self-hosted)** — sync across devices, email reminders (budget alerts + spending reports), receipt storage, multi-profile households.
-- Dark / light theme, mobile-responsive, PWA, and a no-account demo.
+- Four themes (three dark, one light), mobile-responsive, PWA, and a no-account demo.
 
 ## Architecture
 

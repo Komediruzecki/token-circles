@@ -88,7 +88,7 @@ Both sites carry the gallery, so both need a version bump and a tag
 | `PROFILE`  | looked up                        | profile id; default is the fixture, by name |
 | `EMAIL`    | `e2e@tokencircles.test`          | account to sign in as                       |
 | `PASSWORD` | the fixture's                    | its password                                |
-| `LIGHT=1`  | off                              | light theme instead of the published dark   |
+| `LIGHT=1`  | off                              | Patina light instead of the published Dark  |
 | `CHROMIUM` | Playwright's own                 | chromium binary path                        |
 
 ## Where the data comes from

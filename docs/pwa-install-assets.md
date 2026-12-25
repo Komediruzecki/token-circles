@@ -71,7 +71,7 @@ wrong image rather than an error:
 - **The theme is pinned to dark via `finance-theme` in an init script.** That is the key
   `public/theme-init.js` reads. With nothing pinned the app follows `prefers-color-scheme`, and
   headless Chromium reports _light_ — so an unpinned run returns a whole light set to sit beside a
-  `#0a0e1c` splash screen. (The e2e fixture state's `darkMode` key is dead; nothing has read it
+  `#050816` splash screen. (The e2e fixture state's `darkMode` key is dead; nothing has read it
   since the theme moved to `core/theme.ts`.)
 - **Animation and scrollbar suppression is an init script, not `addStyleTag`.** A style tag belongs
   to the document that was live when it ran, so it evaporates on the first navigation and only the

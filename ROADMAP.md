@@ -121,5 +121,5 @@ Ideal for first-time contributors — each can be done in a few hours:
 3. [ ] **Number formatting** — Thousands separator (`1,234.56`) everywhere
 4. [ ] **Transaction deduplication** — Detect and warn about duplicate entries
 5. [ ] **Empty state illustrations** — Friendly empty states with CTAs for every list
-6. [ ] **Dark mode auto-detect** — Follow system preference by default
+6. [x] **Dark mode auto-detect** — Follow system preference by default
 7. [ ] **Favicon** — Add `<link>` tags for existing icon assets
