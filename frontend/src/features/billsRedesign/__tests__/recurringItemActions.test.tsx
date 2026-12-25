@@ -263,6 +263,52 @@ describe('mark paid', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  // Its payee words ("example lettings") name the charge, as they do where charges link on their own.
+  it("has the charge the bill's payee words find chosen, and links it with no new expense", async () => {
+    const db = await getDB()
+    const expense = (description: string, amount: number) =>
+      db.add('transactions', {
+        profile_id: 1,
+        type: 'expense',
+        description,
+        beneficiary: '',
+        payor: '',
+        amount,
+        amount_local: amount,
+        currency: 'EUR',
+        date: localToday(),
+      } as never) as Promise<number>
+    await expense('CORNER GROCER', 20)
+    const rent = await expense('EXAMPLE LETTINGS 22', 700)
+    await seed({
+      id: STREAM,
+      name: 'Sample Rent',
+      amount: 600,
+      due_date: localToday(),
+      payee_pattern: 'example lettings',
+    })
+    await mountPage()
+
+    markPaid(STREAM)!.click()
+    const offered = () => [
+      ...host.querySelectorAll<HTMLElement>('[data-test-id="mark-paid-charge"]'),
+    ]
+    await vi.waitFor(() => {
+      expect(offered()).toHaveLength(1)
+    })
+    expect(offered()[0]!.textContent).toContain('EXAMPLE LETTINGS')
+    expect(offered()[0]!.querySelector('input')!.checked).toBe(true)
+    host.querySelector<HTMLButtonElement>('[data-test-id="mark-paid-link"]')!.click()
+
+    await vi.waitFor(() => {
+      expect(successToasts()).toEqual(['Marked "Sample Rent" paid.'])
+    })
+    expect(await db.getAll('transactions')).toHaveLength(2)
+    expect(await db.getAll('bill_payments')).toMatchObject([
+      { bill_id: STREAM, transaction_id: rent, kind: 'confirmed' },
+    ])
+  })
+
   it('undoes later from the editor: Mark unpaid on the latest payment', async () => {
     await seed({ id: STREAM, name: 'Sample Stream' })
     await mountPage()

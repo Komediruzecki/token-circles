@@ -7,6 +7,8 @@
  * "monthly") and words under three letters name nothing. The rest stay one tap away, for a payee
  * the bank writes differently ("Rent" paid to a landlord).
  */
+import { amountFits } from '../../../shared/billMatcher'
+import { baseAmountOf } from '../../../shared/billPayments'
 import { namesBillByWords, payeeFits } from '../../../shared/payeeText'
 import { matchMerchant } from './subscriptionDetection'
 import type { BillCharge } from '../../../shared/billPayments'
@@ -27,6 +29,29 @@ export function namesBill(
   if (text === '') return false
   const merchant = matchMerchant(bill.name)
   return merchant !== null && matchMerchant(text)?.name === merchant.name
+}
+
+/** A bill as Mark paid reads it: what finds its charge by name, and by amount. */
+export interface ChargedBill {
+  name: string
+  amount: number
+  payee_pattern?: string | null
+  amount_min?: number | null
+  amount_max?: number | null
+}
+
+/**
+ * The charge Mark paid has chosen before the person says, or null: the nearest that names the bill
+ * at its amount (shared/billMatcher.ts amountFits, the rule charges link by on their own), else the
+ * nearest that names it, else the only one at its amount. Of two other names at the amount it takes
+ * neither. It took the nearest charge whatever it was for, so a bill of 8.99 was one press from being
+ * paid by 126.10 of shopping. `charges` come nearest the date first.
+ */
+export function likelyCharge(bill: ChargedBill, charges: readonly BillCharge[]): BillCharge | null {
+  const atAmount = charges.filter((charge) => amountFits(bill, baseAmountOf(charge)))
+  const both = atAmount.find((charge) => namesBill(bill, charge))
+  const found = both ?? charges.find((charge) => namesBill(bill, charge))
+  return found ?? (atAmount.length === 1 ? atAmount[0]! : null)
 }
 
 /** The charges whose payee names the bill, in the order they came, and the others. */
