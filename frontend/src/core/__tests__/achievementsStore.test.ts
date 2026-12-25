@@ -40,6 +40,8 @@ vi.mock('../api', () => ({
 const toasts: string[] = []
 /** The channelled toasts on screen: a toast on a channel replaces the one before it there. */
 const onScreen: { message: string; channel?: string }[] = []
+/** Whether a sheet is open, behind which a message that can wait waits. */
+let sheetIsOpen = false
 vi.mock('../toastStore', () => ({
   addToast: vi.fn((m: string, _type?: string, opts?: { channel?: string }) => {
     toasts.push(m)
@@ -49,7 +51,9 @@ vi.mock('../toastStore', () => ({
     }
     onScreen.push({ message: m, channel: opts.channel })
   }),
-  hasToastOnChannel: (channel: string) => onScreen.some((t) => t.channel === channel),
+  hasToastOnChannel: (channel: string) =>
+    !sheetIsOpen && onScreen.some((t) => t.channel === channel),
+  waitsForSheet: (channel: string) => sheetIsOpen && onScreen.some((t) => t.channel === channel),
   removeToastsByChannel: (channel: string) => {
     for (let i = onScreen.length - 1; i >= 0; i--) {
       if (onScreen[i].channel === channel) onScreen.splice(i, 1)
@@ -891,7 +895,7 @@ describe('badges earned while the setup wizard is open', () => {
     expect(toasts).toEqual([`${newly.length} badges earned from your history so far.`])
   })
 
-  it('from two evaluations are each announced by name when setup closes, as outside it', async () => {
+  it('from two evaluations are announced together when setup closes, none over another', async () => {
     seed(
       JSON.stringify({
         v: 1,
@@ -911,8 +915,7 @@ describe('badges earned while the setup wizard is open', () => {
 
     skipOnboarding()
 
-    expect(toasts).toHaveLength(first.length + second.length)
-    for (const toast of toasts) expect(toast).toMatch(/^Badge unlocked: .+\.$/)
+    expect(toasts).toEqual([`${first.length + second.length} badges unlocked.`])
   })
 
   it('one still on screen when setup opens goes, and comes back when setup closes', async () => {
@@ -962,6 +965,51 @@ describe('badges earned while the setup wizard is open', () => {
     completeOnboarding()
 
     expect(toasts).toEqual([])
+  })
+})
+
+describe('badges earned while a sheet is open', () => {
+  afterEach(() => {
+    sheetIsOpen = false
+  })
+  const seedFirstEntry = (...more: string[]) => {
+    seed(
+      JSON.stringify({
+        v: 1,
+        unlocks: ['first-entry', 'named-everything', ...more].map((id) => ({
+          id,
+          earnedOn: '2026-07-01',
+          unlockedAt: '2026-08-01T00:00:00.000Z',
+        })),
+      })
+    )
+  }
+  /** What the last badge message was given. */
+  const lastOptions = () => vi.mocked(addToast).mock.calls.at(-1)![2]!
+
+  it('can wait until it is shut, unless another profile is in use by then', async () => {
+    localStorage.setItem('currentProfileId', '1')
+    calls.transactions = [...month(thisMonth)]
+    await refreshAchievements()
+    const waits = lastOptions().waits as () => boolean
+    expect(waits()).toBe(true)
+    localStorage.setItem('currentProfileId', '2')
+    expect(waits()).toBe(false)
+  })
+
+  it('at two moments are said together, with their print', async () => {
+    seedFirstEntry('one-month', 'a-quarter')
+    sheetIsOpen = true
+    calls.transactions = Array.from({ length: 11 }, (_, i) => month(monthsAgo(10 - i))).flat()
+    const first = await refreshAchievements()
+    calls.transactions = Array.from({ length: 12 }, (_, i) => month(monthsAgo(11 - i))).flat()
+    const second = await refreshAchievements()
+    expect(second.map((u) => u.id)).toContain('a-year')
+    expect(first.map((u) => u.id)).toEqual(['half-a-year'])
+    expect(toasts.at(-1)).toBe(
+      `${1 + second.length} badges unlocked. Your first print is on Progress.`
+    )
+    expect(lastOptions().action?.label).toBe('See my print')
   })
 })
 

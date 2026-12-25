@@ -1,6 +1,7 @@
 /**
  * A message stands at the foot of the screen, and at its top while a dialog is open. It fades in at
- * its new place, both ways, and is only there at once for someone who asked for less motion.
+ * its new place, both ways, and is only there at once for someone who asked for less motion. On a
+ * phone it stands under the title of a sheet that reaches up to it, and news waits for the sheet.
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './test-helpers'
@@ -77,4 +78,42 @@ test('with less motion it is there at once', async ({ page }) => {
   await withMessage(page)
   await thereAndBack(page)
   expect(await faded(page)).toBe('')
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('it covers neither the title nor the cross of a tall sheet, and news waits', async ({
+    page,
+  }) => {
+    await withMessage(page)
+    await page.evaluate(async (path) => {
+      type Toasts = { addToast: (message: string, type: string, opts: object) => void }
+      const store = (await import(/* @vite-ignore */ path)) as Toasts
+      store.addToast('Badge unlocked: One month.', 'success', {
+        waits: true,
+        durationMs: 120_000,
+      })
+    }, '/src/core/toastStore.ts')
+    const news = page.getByText('Badge unlocked: One month.')
+    await expect(news).toBeVisible()
+    await page.getByTestId('edit-category-btn').first().click()
+    const sheet = page.getByRole('dialog').filter({ visible: true })
+    const cross = sheet.getByRole('button', { name: 'Close category dialog' })
+    await expect(cross).toBeVisible()
+    await expect(news).toHaveCount(0)
+
+    const apart = async (part: ReturnType<Page['locator']>) => {
+      const [message, box] = await Promise.all([
+        page.locator('[data-toast-container]').boundingBox(),
+        part.boundingBox(),
+      ])
+      return message!.y + message!.height <= box!.y || message!.y >= box!.y + box!.height
+    }
+    await expect.poll(() => apart(cross)).toBe(true)
+    await expect.poll(() => apart(sheet.getByRole('heading').first())).toBe(true)
+
+    await cross.click()
+    await expect(news).toBeVisible()
+  })
 })

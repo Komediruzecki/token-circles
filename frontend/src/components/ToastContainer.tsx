@@ -1,16 +1,19 @@
 /**
  * Toast notification container — renders signal-driven toasts at the foot of the screen, beside the
  * quick add button; on a phone, across the screen above it and under the drawer while it is open.
- * At the top while a dialog or the button's fan is open (Toast.module.css, read from aria-modal).
+ * At the top while a dialog or the button's fan is open (Toast.module.css, read from aria-modal), and
+ * under the dialog's title where it reaches up there (`standClear`). What may come while a dialog is
+ * open, and what waits until it is shut, is said once, in core/toastStore.ts.
  *
  * Deliberately plain: the icon, the message, and a border tinted by severity are what carry
  * information. A `title` renders as a coloured prefix on the message (not a heading above it),
  * an `action` is one underlined word or two (`also` a second before it), and every toast can be
  * dismissed by hand.
  */
-import { For, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createEffect, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
 import { removeToast, toasts } from '../core/toastStore'
+import { headOf, openSheets, restingEdges, watchSheets } from '../utils/openSheet'
 import styles from './Toast.module.css'
 import { TOASTS } from './toasts.messages'
 import type { Component } from 'solid-js'
@@ -100,10 +103,52 @@ function keepRoom(el: HTMLDivElement): void {
   })
 }
 
+/** The sheet on top: focus is kept in it (utils/dialogFocus.ts), or it is the last in the page. */
+function sheetOnTop(): HTMLElement | undefined {
+  const sheets = openSheets()
+  return sheets.find((sheet) => sheet.contains(document.activeElement)) ?? sheets.at(-1)
+}
+
+/**
+ * Where the toasts would lie over an open sheet's title or cross, they stand just under them instead
+ * (--message-top, Toast.module.css). At the foot they covered its buttons (4 Nov 2026).
+ */
+function standClear(el: HTMLDivElement): void {
+  el.style.removeProperty('--message-top')
+  const sheet = toasts().length > 0 ? sheetOnTop() : undefined
+  if (!sheet) return
+  const own = restingEdges(el)
+  const head = headOf(sheet)
+  const over =
+    own.left < head.right &&
+    own.right > head.left &&
+    own.top < head.bottom &&
+    own.bottom + GAP_PX > head.top
+  if (over) el.style.setProperty('--message-top', `${String(Math.round(head.bottom + GAP_PX))}px`)
+}
+
 export default function ToastContainer() {
+  let box!: HTMLDivElement
+  const place = () => {
+    standClear(box)
+  }
+  onMount(() => {
+    window.addEventListener('resize', place)
+    onCleanup(() => {
+      window.removeEventListener('resize', place)
+    })
+  })
+  createEffect(() => {
+    if (toasts().length === 0) return
+    place()
+    onCleanup(watchSheets(place))
+  })
   return (
     <div
-      ref={keepRoom}
+      ref={(el) => {
+        box = el
+        keepRoom(el)
+      }}
       data-toast-container=""
       class={styles.toastContainer}
       classList={{ [styles.underDrawer]: !getSidebarCollapsed() }}

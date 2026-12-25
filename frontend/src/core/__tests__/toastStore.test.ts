@@ -124,3 +124,120 @@ describe('toastStore', () => {
     expect(store.toasts().map((t) => t.message)).toEqual(['saved'])
   })
 })
+
+describe('a message that can wait', () => {
+  /** A sheet over the page. */
+  const openSheet = () => {
+    const sheet = document.createElement('div')
+    sheet.setAttribute('role', 'dialog')
+    sheet.setAttribute('aria-modal', 'true')
+    document.body.append(sheet)
+    return sheet
+  }
+  const said = (store: Awaited<ReturnType<typeof freshStore>>) =>
+    store.toasts().map((toast) => toast.message)
+  /** What the page's changes set off has run. */
+  const settled = () => vi.advanceTimersByTimeAsync(0)
+
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
+
+  it('is held back while a sheet is open, and comes when it shuts, for its whole time', async () => {
+    const store = await freshStore()
+    const sheet = openSheet()
+    store.addToast('A badge', 'success', { waits: true, durationMs: 9000 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(said(store)).toEqual([])
+
+    sheet.remove()
+    await settled()
+    expect(said(store)).toEqual(['A badge'])
+    await vi.advanceTimersByTimeAsync(8999)
+    expect(said(store)).toEqual(['A badge'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(said(store)).toEqual([])
+  })
+
+  it('comes at once with no sheet open', async () => {
+    const store = await freshStore()
+    store.addToast('A badge', 'success', { waits: true })
+    expect(said(store)).toEqual(['A badge'])
+  })
+
+  it('on screen as a sheet opens, it goes, and comes back when the sheet shuts', async () => {
+    const store = await freshStore()
+    store.addToast('Entry added', 'success')
+    store.addToast('A badge', 'success', { waits: true })
+    const sheet = openSheet()
+    await settled()
+    expect(said(store)).toEqual(['Entry added'])
+    sheet.remove()
+    await settled()
+    expect(said(store)).toEqual(['Entry added', 'A badge'])
+  })
+
+  it('waits for the second of two sheets that open one after the other', async () => {
+    const store = await freshStore()
+    const first = openSheet()
+    store.addToast('A badge', 'success', { waits: true })
+    first.remove()
+    const second = openSheet()
+    await settled()
+    expect(said(store)).toEqual([])
+    second.remove()
+    await settled()
+    expect(said(store)).toEqual(['A badge'])
+  })
+
+  it('comes for a sheet that stays in the page and is shut', async () => {
+    const store = await freshStore()
+    const sheet = openSheet()
+    store.addToast('A badge', 'success', { waits: true })
+    sheet.removeAttribute('aria-modal')
+    await settled()
+    expect(said(store)).toEqual(['A badge'])
+  })
+
+  it('leaves a message that answers what was just done alone', async () => {
+    const store = await freshStore()
+    openSheet()
+    store.addToast('Category saved', 'success')
+    await settled()
+    expect(said(store)).toEqual(['Category saved'])
+  })
+
+  it('is dropped when its subject has gone, by its channel or by its own word', async () => {
+    const store = await freshStore()
+    const sheet = openSheet()
+    store.addToast('Version 2 is ready', 'info', { waits: true, channel: 'app-update' })
+    store.addToast("Another profile's badge", 'success', { waits: () => false })
+    store.addToast('A badge', 'success', { waits: () => true })
+    expect(store.waitsForSheet('app-update')).toBe(true)
+    store.removeToastsByChannel('app-update')
+    expect(store.waitsForSheet('app-update')).toBe(false)
+    sheet.remove()
+    await settled()
+    expect(said(store)).toEqual(['A badge'])
+  })
+
+  it('gives way to a newer one on its channel', async () => {
+    const store = await freshStore()
+    const sheet = openSheet()
+    store.addToast('Version 2 is ready', 'info', { waits: true, channel: 'app-update' })
+    store.addToast('Version 3 is ready', 'info', { waits: true, channel: 'app-update' })
+    sheet.remove()
+    await settled()
+    expect(said(store)).toEqual(['Version 3 is ready'])
+  })
+
+  it('looks at the page only while a message is up or waits', async () => {
+    const store = await freshStore()
+    expect(vi.getTimerCount()).toBe(0)
+    store.addToast('A badge', 'success', { waits: true, durationMs: 1000 })
+    expect(vi.getTimerCount()).toBeGreaterThan(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(said(store)).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})

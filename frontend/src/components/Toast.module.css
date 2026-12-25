@@ -1,6 +1,7 @@
 /* Toasts: a plain rounded rectangle, one row, at the foot of the screen: beside the quick add
    button, or on a phone across the screen above it. While a dialog or the button's fan is open they
-   stand at the top instead: in the right corner, or on a phone across the screen.
+   stand at the top instead: in the right corner, or on a phone across the screen, and under the
+   dialog's title where it stands that high.
 
    Deliberately plain — the icon, the message and a border tinted by severity are
    what carry information; the surface and shadow come from the app's own theme
@@ -53,7 +54,9 @@ html {
    ORBIT_ADD_MENU_ID names. */
 html:has([aria-modal='true']) .toastContainer,
 html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
-  top: calc(env(safe-area-inset-top, 0px) + 0.6rem);
+  /* --message-top: under the title of a dialog that reaches up to where they stand, so that neither
+     its name nor its cross is covered (ToastContainer.tsx). */
+  top: var(--message-top, calc(env(safe-area-inset-top, 0px) + 0.6rem));
   right: 0.6rem;
   bottom: auto;
 }
@@ -325,7 +328,7 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   /* Across the top while a dialog or the fan is open (above), over an open drawer too. */
   html:has([aria-modal='true']) .toastContainer,
   html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
-    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    top: var(--message-top, calc(env(safe-area-inset-top, 0px) + 10px));
     right: calc(env(safe-area-inset-right, 0px) + 10px);
     z-index: 10000;
   }
