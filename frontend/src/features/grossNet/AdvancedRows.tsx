@@ -10,8 +10,10 @@ import Toggle from '../../components/Toggle'
 import { AmountField, Chevron, Pick, Stepper } from './controls'
 import styles from './GrossNet.module.css'
 import { extraLimit, extrasCounted, MAX_DEPENDANTS } from './payAdvanced'
+import { PAY_ADVANCED } from './payAdvanced.messages'
 import { euro, roundEuro } from './payForm'
-import { AGE_TIP, dependantTip, EXTRA_NAMES, FIRST_JOB_TIP, RETURNED_TIP } from './payWords'
+import { PAY_TIPS } from './payTips.messages'
+import { dependantTip } from './payWords'
 import type { JSX } from 'solid-js'
 import type { AdvancedSettings } from './payAdvanced'
 import type { PayAnswer, PaySettings } from './payForm'
@@ -43,25 +45,26 @@ export default function AdvancedRows(props: Props) {
 
   const kindValue = () => {
     const { kind, other, scheme, firstJob } = props.settings
-    if (kind === 'contract') return 'Contract for work'
+    if (kind === 'contract') return PAY_ADVANCED.contract
     return [
-      'Salary',
-      other > 0 && 'two jobs',
-      scheme === 'first' && 'first pillar',
-      firstJob && 'first job',
+      PAY_ADVANCED.salary,
+      other > 0 && PAY_ADVANCED.twoJobs,
+      scheme === 'first' && PAY_ADVANCED.firstPillar,
+      firstJob && PAY_ADVANCED.firstJobShort,
     ]
       .filter(Boolean)
       .join(', ')
   }
   const extrasValue = () => {
     const sum = extrasCounted(props.settings)
-    return sum > 0 ? `${euro(sum)} a year` : 'None'
+    return sum > 0 ? PAY_ADVANCED.extrasYear({ amount: euro(sum) }) : PAY_ADVANCED.noExtras
   }
   const settlementValue = () => {
     const { age, months, returned } = props.settings
-    const who = returned ? 'Moved back' : { to25: 'To 25', to30: '26 to 30', over30: '' }[age]
-    const time = months < 12 ? `${months} ${months === 1 ? 'month' : 'months'}` : ''
-    return [who, time].filter(Boolean).join(', ') || 'Full year'
+    const ages = { to25: PAY_ADVANCED.to25, to30: PAY_ADVANCED.to30Long, over30: '' }
+    const who = returned ? PAY_ADVANCED.movedBackShort : ages[age]
+    const time = months < 12 ? PAY_ADVANCED.months(months) : ''
+    return [who, time].filter(Boolean).join(', ') || PAY_ADVANCED.fullYear
   }
 
   const Group = (group: {
@@ -110,14 +113,14 @@ export default function AdvancedRows(props: Props) {
 
   return (
     <div data-test-id="gross-net-advanced">
-      <Group id="kind" name="Kind of pay" value={kindValue()}>
+      <Group id="kind" name={PAY_ADVANCED.kind} value={kindValue()}>
         <div class={styles.row}>
-          <Name>Paid as</Name>
+          <Name>{PAY_ADVANCED.paidAs}</Name>
           <Pick
-            label="Paid as"
+            label={PAY_ADVANCED.paidAs}
             choices={[
-              ['salary', 'Salary'],
-              ['contract', 'Contract for work'],
+              ['salary', PAY_ADVANCED.salary],
+              ['contract', PAY_ADVANCED.contract],
             ]}
             value={props.settings.kind}
             testId="gross-net-paid-as"
@@ -128,9 +131,9 @@ export default function AdvancedRows(props: Props) {
         </div>
         <Show when={salary()}>
           <div class={styles.row}>
-            <Name>Gross from another job</Name>
+            <Name>{PAY_ADVANCED.otherJob}</Name>
             <AmountField
-              label="Gross from another job, a month"
+              label={PAY_ADVANCED.otherJobMonth}
               value={props.settings.other}
               testId="gross-net-other"
               onType={(other) => {
@@ -143,12 +146,12 @@ export default function AdvancedRows(props: Props) {
           </div>
         </Show>
         <div class={styles.row}>
-          <Name>Pension pillars</Name>
+          <Name>{PAY_ADVANCED.pillars}</Name>
           <Pick
-            label="Pension pillars"
+            label={PAY_ADVANCED.pillars}
             choices={[
-              ['both', 'Both'],
-              ['first', 'First only'],
+              ['both', PAY_ADVANCED.bothPillars],
+              ['first', PAY_ADVANCED.firstOnly],
             ]}
             value={props.settings.scheme}
             testId="gross-net-scheme"
@@ -159,8 +162,8 @@ export default function AdvancedRows(props: Props) {
         </div>
         <Show when={salary()}>
           <div class={styles.row}>
-            <Name tip={FIRST_JOB_TIP}>First permanent job</Name>
-            <Switch of="firstJob" label="First permanent job" testId="gross-net-first-job" />
+            <Name tip={PAY_TIPS.firstJob}>{PAY_ADVANCED.firstJob}</Name>
+            <Switch of="firstJob" label={PAY_ADVANCED.firstJob} testId="gross-net-first-job" />
           </div>
         </Show>
       </Group>
@@ -168,18 +171,18 @@ export default function AdvancedRows(props: Props) {
       <Show when={salary()}>
         <Group
           id="allowance"
-          name="Untaxed allowance"
+          name={PAY_ADVANCED.allowance}
           value={euro(monthlyAllowance(props.answer.rules, props.answer.person))}
         >
           <Show when={props.settings.children > 0}>
             <div class={styles.row}>
-              <Name>Children, your share</Name>
+              <Name>{PAY_ADVANCED.childrenShare}</Name>
               <Pick
-                label="Your share of the children"
+                label={PAY_ADVANCED.yourShare}
                 choices={[
-                  [10000, 'All'],
-                  [5000, 'Half'],
-                  [0, 'None'],
+                  [10000, PAY_ADVANCED.allChildren],
+                  [5000, PAY_ADVANCED.halfChildren],
+                  [0, PAY_ADVANCED.noChildren],
                 ]}
                 value={props.settings.childShare}
                 testId="gross-net-share"
@@ -191,14 +194,14 @@ export default function AdvancedRows(props: Props) {
           </Show>
           <div class={styles.row}>
             <Name id="gross-net-dependants-name" tip={dependantTip(props.answer.rules)}>
-              Other dependants
+              {PAY_ADVANCED.dependants}
             </Name>
             <Stepper
               labelledBy="gross-net-dependants-name"
               value={props.settings.dependants}
               max={MAX_DEPENDANTS}
-              less="Fewer dependants"
-              more="More dependants"
+              less={PAY_ADVANCED.fewerDependants}
+              more={PAY_ADVANCED.moreDependants}
               testId="gross-net-dependants"
               onPick={(dependants) => {
                 props.onPick({ dependants })
@@ -206,13 +209,13 @@ export default function AdvancedRows(props: Props) {
             />
           </div>
           <div class={styles.row}>
-            <Name>Disability</Name>
+            <Name>{PAY_ADVANCED.disability}</Name>
             <Pick
-              label="Disability"
+              label={PAY_ADVANCED.disability}
               choices={[
-                ['none', 'None'],
-                ['partial', 'Partial'],
-                ['full', 'Full'],
+                ['none', PAY_ADVANCED.noDisability],
+                ['partial', PAY_ADVANCED.partial],
+                ['full', PAY_ADVANCED.full],
               ]}
               value={props.settings.disability}
               testId="gross-net-disability"
@@ -223,10 +226,10 @@ export default function AdvancedRows(props: Props) {
           </div>
         </Group>
 
-        <Group id="extras" name="Untaxed extras" value={extrasValue()}>
+        <Group id="extras" name={PAY_ADVANCED.extras} value={extrasValue()}>
           <For each={HR_UNTAXED_EXTRAS}>
             {(extra) => {
-              const name = EXTRA_NAMES[extra.id]!
+              const name = () => PAY_ADVANCED.extra(extra.id)
               const amount = () => props.settings.extras[extra.id] ?? 0
               const limit = () => extraLimit(extra, props.settings)
               const over = () => amount() - limit()
@@ -234,18 +237,18 @@ export default function AdvancedRows(props: Props) {
                 <Show when={extra.per !== 'child' || props.settings.children > 0}>
                   <div class={styles.row}>
                     <span class={styles.what}>
-                      <Name>{name}</Name>
+                      <Name>{name()}</Name>
                       <small
                         id={`gross-net-${extra.id}-limit`}
                         classList={{ [styles.bad!]: over() > 0 }}
                       >
                         {over() > 0
-                          ? `${euro(over())} over: taxed as pay, not counted`
-                          : `Up to ${roundEuro(limit())} a year`}
+                          ? PAY_ADVANCED.extraOver({ amount: euro(over()) })
+                          : PAY_ADVANCED.extraLimit({ amount: roundEuro(limit()) })}
                       </small>
                     </span>
                     <AmountField
-                      label={`${name}, a year`}
+                      label={PAY_ADVANCED.extraYear({ extra: name() })}
                       value={amount()}
                       describedBy={`gross-net-${extra.id}-limit`}
                       bad={over() > 0}
@@ -264,15 +267,15 @@ export default function AdvancedRows(props: Props) {
           </For>
         </Group>
 
-        <Group id="settlement" name="Yearly settlement" value={settlementValue()}>
+        <Group id="settlement" name={PAY_ADVANCED.settlement} value={settlementValue()}>
           <div class={styles.row}>
-            <Name tip={AGE_TIP}>Age this year</Name>
+            <Name tip={PAY_TIPS.age}>{PAY_ADVANCED.age}</Name>
             <Pick
-              label="Age you reach this year"
+              label={PAY_ADVANCED.ageReached}
               choices={[
-                ['to25', 'To 25'],
-                ['to30', '26–30'],
-                ['over30', '31+'],
+                ['to25', PAY_ADVANCED.to25],
+                ['to30', PAY_ADVANCED.to30],
+                ['over30', PAY_ADVANCED.over30],
               ]}
               value={props.settings.age}
               testId="gross-net-age"
@@ -282,14 +285,14 @@ export default function AdvancedRows(props: Props) {
             />
           </div>
           <div class={styles.row}>
-            <Name id="gross-net-months-name">Months paid</Name>
+            <Name id="gross-net-months-name">{PAY_ADVANCED.monthsPaid}</Name>
             <Stepper
               labelledBy="gross-net-months-name"
               value={props.settings.months}
               min={1}
               max={12}
-              less="Fewer months"
-              more="More months"
+              less={PAY_ADVANCED.fewerMonths}
+              more={PAY_ADVANCED.moreMonths}
               testId="gross-net-months"
               onPick={(months) => {
                 props.onPick({ months })
@@ -297,8 +300,8 @@ export default function AdvancedRows(props: Props) {
             />
           </div>
           <div class={styles.row}>
-            <Name tip={RETURNED_TIP}>Moved back to Croatia</Name>
-            <Switch of="returned" label="Moved back to Croatia" testId="gross-net-returned" />
+            <Name tip={PAY_TIPS.returned}>{PAY_ADVANCED.movedBack}</Name>
+            <Switch of="returned" label={PAY_ADVANCED.movedBack} testId="gross-net-returned" />
           </div>
         </Group>
       </Show>

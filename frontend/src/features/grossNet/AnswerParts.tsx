@@ -1,9 +1,10 @@
 /** What Advanced adds to the answer: how the year ends, and on a phone the answer kept in sight. */
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import InfoTip from '../../components/InfoTip'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import { euro } from './payForm'
-import { SECOND_JOB_TIP, SETTLED_TIP } from './payWords'
+import { PAY_TIPS } from './payTips.messages'
 import type { YearTotals } from './payTotals'
 
 /** The second job, the settlement, the extras, and all that reaches the person in the year. */
@@ -14,8 +15,8 @@ export function YearRows(props: { totals: YearTotals; times: number }) {
         {(second) => (
           <div class={styles.row}>
             <span class={styles.name}>
-              Net from the second job
-              <InfoTip text={SECOND_JOB_TIP} overhang class={styles.tip} />
+              {GROSS_NET.secondNet}
+              <InfoTip text={PAY_TIPS.secondJob} overhang class={styles.tip} />
             </span>
             <b data-test-id="gross-net-second">{euro(second().net * props.times)}</b>
           </div>
@@ -27,22 +28,22 @@ export function YearRows(props: { totals: YearTotals; times: number }) {
             <div class={styles.row}>
               <span class={styles.name}>
                 <span data-test-id="gross-net-back-name">
-                  {settled().back < 0 ? 'Tax to pay after the year' : 'Tax back after the year'}
+                  {settled().back < 0 ? GROSS_NET.taxToPay : GROSS_NET.taxBack}
                 </span>
-                <InfoTip text={SETTLED_TIP} overhang class={styles.tip} />
+                <InfoTip text={PAY_TIPS.settled} overhang class={styles.tip} />
               </span>
               <b data-test-id="gross-net-back">
-                {settled().back === 0 ? 'None' : euro(Math.abs(settled().back))}
+                {settled().back === 0 ? GROSS_NET.noTaxBack : euro(Math.abs(settled().back))}
               </b>
             </div>
             <Show when={settled().extras > 0}>
               <div class={styles.row}>
-                <span>Untaxed extras in the year</span>
+                <span>{GROSS_NET.extrasSum}</span>
                 <b data-test-id="gross-net-extras-sum">{euro(settled().extras)}</b>
               </div>
             </Show>
             <div class={`${styles.row} ${styles.sum}`}>
-              <span>Reaches you in the year</span>
+              <span>{GROSS_NET.reaches}</span>
               <b class={styles.kept} data-test-id="gross-net-reaches">
                 {euro(settled().reaches)}
               </b>

@@ -1,7 +1,9 @@
 /** The words behind each i, and the laws every number comes from. Each amount is the answer's own. */
-import { formatPercent } from '../../../../shared/i18n/format'
+import { formatList, formatPercent } from '../../../../shared/i18n/format'
 import { HR_DEPENDANT_INCOME, pensionCap } from '../../../../shared/pay/hr'
+import { GROSS_NET } from './grossNet.messages'
 import { euro, roundEuro } from './payForm'
+import { PAY_TIPS } from './payTips.messages'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { BasisPoints, Cents, PayPart, PayRules } from '../../../../shared/pay/types'
 import type { MonthPay } from '../../../../shared/salary'
@@ -17,24 +19,29 @@ export const ratePair = (rates: readonly BasisPoints[]): string => rates.map(per
 /** "Rovinj" for "Rovinj – Rovigno": the list shows both names, a line of text the first. */
 export const townName = (town: PayTown): string => town.name.split(' – ')[0] ?? town.name
 
+/** With a capital at its start. */
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
 const sentences = (...parts: (string | false)[]): string => parts.filter(Boolean).join(' ')
 
-export const YEAR_TIP =
-  "Tax goes by the day you're paid. December's pay that arrives in January follows January's rules."
-
 const capped = (part: PayPart, gross: Cents): string | false =>
-  part.base + part.relief < gross && `Charged on ${euro(part.base + part.relief)} at most.`
+  part.base + part.relief < gross && PAY_TIPS.capped({ amount: euro(part.base + part.relief) })
 
 export function pillarTip(answer: PayAnswer, part: PayPart | undefined): string {
   if (!answer.month || !part) return ''
   const { gross } = answer.month
   if (part.id === 'pillar2') {
-    return sentences(`${percent(part.rate)} into your own pension fund.`, capped(part, gross))
+    return sentences(PAY_TIPS.pillar2({ percent: percent(part.rate) }), capped(part, gross))
   }
+  const relief = answer.person.otherGross > 0 ? PAY_TIPS.reliefTogether : PAY_TIPS.relief
   return sentences(
-    `${percent(part.rate)} for the state pension.`,
+    PAY_TIPS.pillar1({ percent: percent(part.rate) }),
     part.relief > 0 &&
-      `${answer.person.otherGross > 0 ? 'Two jobs under' : 'Gross under'} ${roundEuro(answer.rules.kinds.salary.withheld.both[0]?.relief?.to ?? 0)}${answer.person.otherGross > 0 ? ' together are' : ' is'} charged on less: ${euro(part.base)} instead of ${euro(gross)}.`,
+      relief({
+        limit: roundEuro(answer.rules.kinds.salary.withheld.both[0]?.relief?.to ?? 0),
+        base: euro(part.base),
+        gross: euro(gross),
+      }),
     capped(part, gross)
   )
 }
@@ -49,92 +56,90 @@ export function taxTip(answer: PayAnswer): string {
   const bands = month.bands.filter((band) => band.base > 0)
   return sentences(
     person.kind === 'contract'
-      ? `${euro(month.income)} after pensions. A contract for work has no untaxed allowance.`
-      : `${euro(month.income)} after pensions, less the untaxed ${euro(month.allowance)}.`,
+      ? PAY_TIPS.taxContract({ income: euro(month.income) })
+      : PAY_TIPS.taxSalary({ income: euro(month.income), allowance: euro(month.allowance) }),
     bands.length === 0
-      ? 'Nothing is left to tax.'
-      : `${bands.map((band) => `${percent(band.rate)} of ${euro(band.base)}`).join(' and ')} is ${euro(month.taxBeforeCut)}.`,
-    isHalved(answer) &&
-      month.taxBeforeCut > 0 &&
-      `People who live in ${townName(town)} pay half of it.`
+      ? PAY_TIPS.nothingToTax
+      : PAY_TIPS.bands({
+          bands: formatList(
+            bands.map((band) =>
+              PAY_TIPS.band({ percent: percent(band.rate), amount: euro(band.base) })
+            )
+          ),
+          tax: euro(month.taxBeforeCut),
+        }),
+    isHalved(answer) && month.taxBeforeCut > 0 && PAY_TIPS.halved({ town: townName(town) })
   )
 }
 
 export function costTip(answer: PayAnswer): string {
   if (!answer.month) return ''
   const health = answer.month.onTop[0]
-  if (!health) return 'The gross alone: no health insurance on top for up to a year.'
-  return `The gross and ${euro(health.amount)} for health insurance (${percent(health.rate)}), paid on top.`
+  if (!health) return PAY_TIPS.costAlone
+  return PAY_TIPS.cost({ amount: euro(health.amount), percent: percent(health.rate) })
 }
-
-export const FIRST_JOB_TIP =
-  'For someone who never had a permanent contract, the employer pays no health contribution for up to a year. Your net stays the same.'
 
 export const dependantTip = (rules: PayRules): string =>
-  `A partner or parent you support who earns up to ${roundEuro(HR_DEPENDANT_INCOME)} a year. Each adds ${roundEuro((rules.allowance.month * rules.allowance.dependant) / 10)} a month to the untaxed allowance.`
+  PAY_TIPS.dependant({
+    limit: roundEuro(HR_DEPENDANT_INCOME),
+    amount: roundEuro((rules.allowance.month * rules.allowance.dependant) / 10),
+  })
 
-export const AGE_TIP =
-  'The age you reach during the year. Up to 25 the lower-rate tax on pay comes back in full, from 26 to 30 half of it. It comes after the year, not on the payslip.'
-
-export const RETURNED_TIP =
-  'Croatian citizens who lived abroad for two years or more get the tax on their pay back for five years.'
-
-export const SETTLED_TIP =
-  'The tax administration adds the year up and returns what was paid over. Months without pay, a second job and your age all count.'
-
-/** The untaxed extras, by the id they have in shared/pay/hr.ts. */
-export const EXTRA_NAMES: Record<string, string> = {
-  award: 'Performance award',
-  bonus: 'Christmas and holiday bonus',
-  meals: 'Meals',
-  holiday: 'Holiday services',
-  home: 'Work from home',
-  gift: 'Gifts for children up to 15',
-}
-
-export const SECOND_JOB_TIP =
-  'Taxed from the first euro: the untaxed allowance is used at the job above.'
-
-export const SALARY_TIP =
-  'Income filed under Salary or Wages that month. Meals, travel and bonuses often arrive with the pay, so it can be more than the net.'
+/** Which net the page compares with: one job's or both's, and in the year view a month's. */
+export type NetName = 'one' | 'both' | 'oneMonthly' | 'bothMonthly'
 
 /** What arrived beside a net: how many payments when more than one, and the difference. */
-export function gapWords(pay: MonthPay, net: Cents, netName: string): string {
-  const gap = pay.cents - net
-  const beside =
-    gap === 0
-      ? `equal to ${netName}`
-      : `${euro(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${netName}`
-  const words = pay.payments > 1 ? `${pay.payments} payments, ${beside}` : beside
-  return words.charAt(0).toUpperCase() + words.slice(1)
+export function gapWords(pay: MonthPay, net: Cents, netName: NetName): string {
+  const between = pay.cents - net
+  const amount = euro(Math.abs(between))
+  const gap =
+    between === 0
+      ? GROSS_NET.gapNone(netName)
+      : (between > 0 ? GROSS_NET.gapMore : GROSS_NET.gapLess)(netName, { amount })
+  return capital(pay.payments > 1 ? GROSS_NET.payments(pay.payments, { gap }) : gap)
 }
 
 /** The plan's monthly income as it is. Its Simple does not count one, its Advanced does. */
 export const planNow = ({ cents, counts }: PlanIncome): string =>
-  `Monthly income ${counts ? 'there' : 'in its Advanced'} now: ${euro(cents)}`
+  (counts ? GROSS_NET.planNow : GROSS_NET.advancedNow)({ amount: euro(cents) })
 
 /** What a change to it says, there and back. */
-export const planSaved = ({ cents, counts }: PlanIncome, way: 'now' | 'back'): string =>
-  `Monthly income in ${counts ? 'Retirement' : "Retirement's Advanced"} is ${way === 'now' ? 'now' : 'back to'} ${euro(cents)}.`
+export function planSaved({ cents, counts }: PlanIncome, way: 'now' | 'back'): string {
+  const amount = euro(cents)
+  if (way === 'back') {
+    return (counts ? GROSS_NET.planBack : GROSS_NET.advancedBack)({ amount })
+  }
+  return (counts ? GROSS_NET.planSaved : GROSS_NET.advancedSaved)({ amount })
+}
 
 const GAZETTE = 'https://narodne-novine.nn.hr/clanci/sluzbeni/'
 const TAX_OFFICE = 'https://porezna-uprava.gov.hr/hr/'
-const CONTRIBUTIONS = { href: `${TAX_OFFICE}oporezivanje-rada/4747`, link: 'Tax administration' }
+const contributions = () => ({
+  href: `${TAX_OFFICE}oporezivanje-rada/4747`,
+  link: PAY_TIPS.taxOffice,
+})
 
 /** An issue of the state's own paper, Narodne novine, by its number and year. */
-const gazette = (issue: string): string => `Official Gazette ${issue}`
+const gazette = (issue: string): string => PAY_TIPS.gazette({ issue })
 
-/** The orders that state a year's own numbers. The rest hold for every year the page has. */
+/**
+ * The orders that state a year's own numbers: the address of each, and its issue. The rest hold for
+ * every year the page has.
+ */
 const YEAR_SOURCES: Record<number, { cap: [string, string]; minimum: [string, string] }> = {
   2026: {
-    cap: [`${GAZETTE}2025_12_150_2237.html`, gazette('150/25')],
-    minimum: [`${GAZETTE}2025_10_132_1931.html`, gazette('132/25')],
+    cap: [`${GAZETTE}2025_12_150_2237.html`, '150/25'],
+    minimum: [`${GAZETTE}2025_10_132_1931.html`, '132/25'],
   },
   2027: {
-    cap: [`${GAZETTE}2026_11_136_1684.html`, gazette('136/26')],
-    minimum: [`${GAZETTE}2026_10_124_1481.html`, gazette('124/26')],
+    cap: [`${GAZETTE}2026_11_136_1684.html`, '136/26'],
+    minimum: [`${GAZETTE}2026_10_124_1481.html`, '124/26'],
   },
 }
+const orderOf = (order: [string, string] | undefined) => ({
+  href: order?.[0] ?? '',
+  link: order ? gazette(order[1]) : '',
+})
 
 export interface PaySource {
   name: string
@@ -160,64 +165,60 @@ export function paySources(answer: PayAnswer): PaySource[] {
   const decision = (rates?.decision ?? '').replace(/^NN /, '')
   return [
     {
-      name: 'Pension, first pillar',
+      name: GROSS_NET.pillar1,
       value: percent(first?.rate ?? 0),
-      from: 'Contributions Act, article 13',
-      ...CONTRIBUTIONS,
+      from: PAY_TIPS.contributionsAct({ article: '13' }),
+      ...contributions(),
     },
     {
-      name: 'Pension, second pillar',
+      name: GROSS_NET.pillar2,
       value: percent(second?.rate ?? 0),
-      from: 'Contributions Act, article 17',
-      ...CONTRIBUTIONS,
+      from: PAY_TIPS.contributionsAct({ article: '17' }),
+      ...contributions(),
     },
     {
-      name: `Low-pay relief, gross under ${roundEuro(relief?.to ?? 0)}`,
-      value: `up to ${roundEuro(relief?.full ?? 0)} less`,
-      from: 'Contributions Act, article 21.a',
+      name: PAY_TIPS.reliefName({ amount: roundEuro(relief?.to ?? 0) }),
+      value: PAY_TIPS.reliefValue({ amount: roundEuro(relief?.full ?? 0) }),
+      from: PAY_TIPS.contributionsAct({ article: '21.a' }),
       href: `${GAZETTE}2023_10_114_1611.html`,
       link: gazette('114/23'),
     },
     {
-      name: `Highest monthly pension base, ${rules.year}`,
+      name: PAY_TIPS.capName({ year: rules.year }),
       value: roundEuro(pensionCap(rules)),
-      from: rules.capIsDerived
-        ? 'Six average pays, worked out: the order is due in January'
-        : `Order on the bases for ${rules.year}`,
-      href: own?.cap[0] ?? '',
-      link: own?.cap[1] ?? '',
+      from: rules.capIsDerived ? PAY_TIPS.capDerived : PAY_TIPS.capOrder({ year: rules.year }),
+      ...orderOf(own?.cap),
     },
     {
-      name: 'Untaxed allowance',
-      value: `${roundEuro(rules.allowance.month)} a month`,
-      from: 'Income Tax Act, article 14',
+      name: PAY_TIPS.allowanceName,
+      value: PAY_TIPS.aMonth({ amount: roundEuro(rules.allowance.month) }),
+      from: PAY_TIPS.incomeTaxAct({ article: '14' }),
       ...act,
     },
     {
-      name: 'Higher tax rate',
-      value: `over ${roundEuro(rules.bands[0]?.month ?? 0)} a month`,
-      from: 'Income Tax Act, article 24',
+      name: PAY_TIPS.higherRate,
+      value: PAY_TIPS.overAMonth({ amount: roundEuro(rules.bands[0]?.month ?? 0) }),
+      from: PAY_TIPS.incomeTaxAct({ article: '24' }),
       ...act,
     },
     {
-      name: `Tax rates, ${townName(town)}, ${townYear}`,
+      name: PAY_TIPS.townRates({ town: townName(town), year: townYear }),
       value: ratePair(rates?.rates ?? []),
-      from: `Town decision, ${gazette(decision)}`,
+      from: PAY_TIPS.townDecision({ gazette: gazette(decision) }),
       href: `${TAX_OFFICE}porezne-stope-godisnjeg-poreza-na-dohodak/4764`,
-      link: 'Tax administration',
+      link: PAY_TIPS.taxOffice,
     },
     {
-      name: 'Health, paid by the employer',
+      name: PAY_TIPS.health,
       value: percent(onTop[0]?.rate ?? 0),
-      from: 'Contributions Act, article 14',
-      ...CONTRIBUTIONS,
+      from: PAY_TIPS.contributionsAct({ article: '14' }),
+      ...contributions(),
     },
     {
-      name: `Minimum pay, full time, ${rules.year}`,
+      name: PAY_TIPS.minimumPay({ year: rules.year }),
       value: roundEuro(rules.minimumWage),
-      from: 'Government decree',
-      href: own?.minimum[0] ?? '',
-      link: own?.minimum[1] ?? '',
+      from: PAY_TIPS.decree,
+      ...orderOf(own?.minimum),
     },
   ]
 }
@@ -228,54 +229,65 @@ export function advancedSources({ rules }: PayAnswer): PaySource[] {
   const { withheld, onTop } = kinds.contract
   const share = (tenths: number) => roundEuro((allowance.month * tenths) / 10)
   const incomeTax = { href: `${GAZETTE}2024_12_152_2505.html`, link: gazette('152/24') }
+  const [first, second] = withheld.both
   return [
     {
-      name: 'Contract for work',
-      value: `${withheld.both.map((c) => percent(c.rate)).join(' and ')} off, ${percent(onTop[0]?.rate ?? 0)} on top`,
-      from: 'Contributions Act, articles 13, 14 and 17',
-      ...CONTRIBUTIONS,
+      name: PAY_TIPS.contractName,
+      value: PAY_TIPS.contractValue({
+        first: percent(first?.rate ?? 0),
+        second: percent(second?.rate ?? 0),
+        health: percent(onTop[0]?.rate ?? 0),
+      }),
+      from: PAY_TIPS.contributionsActs,
+      ...contributions(),
     },
     {
-      name: 'First pillar only',
+      name: PAY_TIPS.firstPillarOnly,
       value: percent(kinds.salary.withheld.first[0]?.rate ?? 0),
-      from: 'Contributions Act, article 13',
-      ...CONTRIBUTIONS,
+      from: PAY_TIPS.contributionsAct({ article: '13' }),
+      ...contributions(),
     },
     {
-      name: 'First permanent job',
-      value: 'no health on top',
-      from: 'Contributions Act, article 20',
+      name: PAY_TIPS.firstJobName,
+      value: PAY_TIPS.noHealth,
+      from: PAY_TIPS.contributionsAct({ article: '20' }),
       href: `${GAZETTE}2024_12_152_2506.html`,
       link: gazette('152/24'),
     },
     {
-      name: 'Other dependant',
-      value: `${share(allowance.dependant)} a month`,
-      from: `Income Tax Act, articles 14 and 17: earning up to ${roundEuro(HR_DEPENDANT_INCOME)} a year`,
+      name: PAY_TIPS.otherDependant,
+      value: PAY_TIPS.aMonth({ amount: share(allowance.dependant) }),
+      from: PAY_TIPS.dependantFrom({ amount: roundEuro(HR_DEPENDANT_INCOME) }),
       ...incomeTax,
     },
     {
-      name: 'Disability',
-      value: `${share(allowance.disability.partial)} or ${share(allowance.disability.full)} a month`,
-      from: 'Income Tax Act, article 14: partial or full',
+      name: PAY_TIPS.disability,
+      value: PAY_TIPS.disabilityValue({
+        partial: share(allowance.disability.partial),
+        full: share(allowance.disability.full),
+      }),
+      from: PAY_TIPS.disabilityFrom,
       ...incomeTax,
     },
     {
-      name: 'Tax back, to 25 and 26 to 30',
-      value: `${percent(settlement.to25)} and ${percent(settlement.to30)}`,
-      from: 'Income Tax Act, article 46: of the lower-rate tax',
+      name: PAY_TIPS.ageBack,
+      value: PAY_TIPS.ageBackValue({
+        to25: percent(settlement.to25),
+        to30: percent(settlement.to30),
+      }),
+      from: PAY_TIPS.ageBackFrom,
       ...incomeTax,
     },
     {
-      name: 'Tax back, moved back to Croatia',
-      value: 'all, five years',
-      from: 'Income Tax Act, article 46',
+      name: PAY_TIPS.returnedBack,
+      value: PAY_TIPS.returnedValue,
+      from: PAY_TIPS.incomeTaxAct({ article: '46' }),
       ...incomeTax,
     },
     {
-      name: 'Untaxed extras',
-      value: 'up to a limit each',
-      from: 'Income tax rulebook, article 7',
+      name: PAY_TIPS.extras,
+      value: PAY_TIPS.extrasValue,
+      from: PAY_TIPS.extrasFrom,
       href: `${GAZETTE}2025_01_16_148.html`,
       link: gazette('16/25'),
     },

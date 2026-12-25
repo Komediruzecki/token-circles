@@ -2,6 +2,7 @@
 import { createUniqueId } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import styles from './GrossNet.module.css'
 import type { JSX } from 'solid-js'
@@ -48,7 +49,7 @@ export default function PaySheet(props: Props) {
             <button
               type="button"
               class={styles.close}
-              aria-label="Close"
+              aria-label={WORDS.close}
               onClick={() => {
                 props.onClose()
               }}

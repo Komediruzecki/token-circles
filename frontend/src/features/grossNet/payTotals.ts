@@ -1,8 +1,10 @@
 /** The year behind a month's pay, and what Simple has to say about the choices made in Advanced. */
 import { payMonth, settleYear } from '../../../../shared/pay/engine'
 import { townRates } from '../../../../shared/pay/hrTowns'
+import { GROSS_NET } from './grossNet.messages'
 import { DEFAULT_ADVANCED, extrasCounted, monthsPaid } from './payAdvanced'
 import { payAnswer } from './payForm'
+import { capital } from './payWords'
 import type { Cents, PayMonth } from '../../../../shared/pay/types'
 import type { AdvancedSettings } from './payAdvanced'
 import type { PayAnswer, PaySettings } from './payForm'
@@ -61,32 +63,32 @@ interface Choice {
   words: (settings: PaySettings) => string
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
 /** The choices that can change a number on Simple, in the order Advanced asks them. */
 const CHOICES: Choice[] = [
-  { group: 'kind', key: 'kind', always: true, words: () => 'contract for work' },
-  { group: 'kind', key: 'other', words: () => 'second job' },
-  { group: 'kind', key: 'scheme', always: true, words: () => 'first pillar only' },
-  { group: 'kind', key: 'firstJob', words: () => 'first permanent job' },
+  { group: 'kind', key: 'kind', always: true, words: () => GROSS_NET.contract },
+  { group: 'kind', key: 'other', words: () => GROSS_NET.secondJob },
+  { group: 'kind', key: 'scheme', always: true, words: () => GROSS_NET.firstPillarOnly },
+  { group: 'kind', key: 'firstJob', words: () => GROSS_NET.firstPermanentJob },
   {
     group: 'allowance',
     key: 'childShare',
     words: (s) =>
-      s.childShare === 0
-        ? 'children not counted'
-        : `${count(s.children, 'child', 'children')} shared`,
+      s.childShare === 0 ? GROSS_NET.childrenLeftOut : GROSS_NET.childrenShared(s.children),
   },
   {
     group: 'allowance',
     key: 'dependants',
-    words: (s) => count(s.dependants, 'other dependant', 'other dependants'),
+    words: (s) => GROSS_NET.otherDependants(s.dependants),
   },
-  { group: 'allowance', key: 'disability', words: (s) => `${s.disability} disability` },
+  {
+    group: 'allowance',
+    key: 'disability',
+    words: (s) => (s.disability === 'none' ? '' : GROSS_NET.disability(s.disability)),
+  },
   {
     group: 'settlement',
     key: 'months',
-    words: (s) => `${count(s.months, 'month', 'months')} paid`,
+    words: (s) => GROSS_NET.monthsPaid(s.months),
   },
 ]
 
@@ -128,8 +130,13 @@ export function countedFromAdvanced(
   )
   const first = counted[0]
   if (!first || now === plain) return null
-  const named = counted.slice(0, 2).map((choice) => choice.words(settings))
-  const more = counted.length - named.length
-  const text = named.join(', ') + (more > 0 ? ` and ${more} more` : '')
-  return { text: text.charAt(0).toUpperCase() + text.slice(1), group: first.group }
+  const words = first.words(settings)
+  const second = counted[1]?.words(settings)
+  const more = counted.length - 2
+  let text = words
+  if (second) {
+    const two = { first: words, second }
+    text = more > 0 ? GROSS_NET.choicesMore(more, two) : GROSS_NET.choices(two)
+  }
+  return { text: capital(text), group: first.group }
 }

@@ -14,12 +14,15 @@ import { getCurrentProfile, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import { changePlanIncome, loadPlanIncome, loadSalary, PAY_CURRENCY } from './inApp'
 import { euro } from './payForm'
-import { gapWords, planNow, planSaved, SALARY_TIP } from './payWords'
+import { PAY_TIPS } from './payTips.messages'
+import { gapWords, planNow, planSaved } from './payWords'
 import type { Cents } from '../../../../shared/pay/types'
 import type { PlanIncome, Whose } from './inApp'
+import type { NetName } from './payWords'
 
 const CHANNEL = 'gross-net-plan'
 const UNDO_TOAST_MS = 8000
@@ -31,8 +34,8 @@ interface Props {
   today: string
   /** The net of a month, both jobs together; null without an amount. */
   net: Cents | null
-  /** How the page calls that net: "this net". */
-  netName: string
+  /** Which net that is. */
+  netName: NetName
   /** A contract for work is no salary to compare with one. */
   salaried: boolean
   /** With a key, focus has to go on somewhere: the button that had it is gone. */
@@ -83,7 +86,7 @@ export default function InApp(props: Props) {
       const back = isAnswerLost(reply) ? was.cents : Math.round(reply.settings.monthlyIncome * 100)
       showToast(planSaved({ ...was, cents: back }, 'back'), 'success', { channel: CHANNEL })
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't undo it. Change it in Retirement."), 'error', {
+      showToast(plainMessage(err, GROSS_NET.notUndone), 'error', {
         channel: CHANNEL,
       })
     }
@@ -98,19 +101,19 @@ export default function InApp(props: Props) {
       const said = planSaved({ ...was, cents: net }, 'now')
       // Saved with its answer lost, what it was before is not known: no Undo to offer.
       if (isAnswerLost(reply)) {
-        showToast(`${said} To undo it, open Retirement.`, 'success', { channel: CHANNEL })
+        showToast(`${said} ${GROSS_NET.undoThere}`, 'success', { channel: CHANNEL })
       } else {
         showToast(said, 'success', {
           channel: CHANNEL,
           durationMs: UNDO_TOAST_MS,
           action: {
-            label: 'Undo',
+            label: GROSS_NET.undo,
             onClick: () => void undo(profileId, reply.before.monthlyIncome, was),
           },
         })
       }
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't change the plan. Try again."), 'error', {
+      showToast(plainMessage(err, GROSS_NET.notChanged), 'error', {
         channel: CHANNEL,
       })
     } finally {
@@ -133,15 +136,18 @@ export default function InApp(props: Props) {
                   props.onStart(arrived().cents, e.detail === 0)
                 }}
               >
-                Start from {monthName(arrived().month, 'long')}'s salary, {euro(arrived().cents)}
+                {GROSS_NET.start({
+                  month: monthName(arrived().month, 'long'),
+                  amount: euro(arrived().cents),
+                })}
               </button>
             }
           >
             <div class={`${styles.row} ${styles.salary}`} data-test-id="gross-net-salary">
               <span class={styles.what}>
                 <span class={styles.name}>
-                  Your salary in {monthName(arrived().month, 'long')}
-                  <InfoTip text={SALARY_TIP} overhang class={styles.tip} />
+                  {GROSS_NET.salaryIn({ month: monthName(arrived().month, 'long') })}
+                  <InfoTip text={PAY_TIPS.salary} overhang class={styles.tip} />
                 </span>
                 <small>{gapWords(arrived(), props.net ?? 0, props.netName)}</small>
               </span>
@@ -165,9 +171,11 @@ export default function InApp(props: Props) {
                 data-test-id="gross-net-use"
                 onClick={() => void use(net(), was())}
               >
-                {same()
-                  ? `Retirement${was().counts ? '' : "'s Advanced"} has ${props.netName}`
-                  : `Use ${props.netName} in Retirement`}
+                {(same()
+                  ? was().counts
+                    ? GROSS_NET.planHas
+                    : GROSS_NET.advancedHas
+                  : GROSS_NET.use)(props.netName)}
               </button>
               <Show when={!same()}>
                 <small id="gross-net-plan-now">{planNow(was())}</small>

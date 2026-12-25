@@ -93,7 +93,7 @@ export function hrPayRules(year: number): PayRules {
 
 /** What an employer may add to a salary without tax or contributions, up to a limit. */
 export interface UntaxedExtra {
-  id: string;
+  id: 'award' | 'bonus' | 'meals' | 'holiday' | 'home' | 'gift';
   limit: Cents;
   /** What the limit is for: the whole year, each month paid, or each child up to 15. */
   per: 'year' | 'month' | 'child';
