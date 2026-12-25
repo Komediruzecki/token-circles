@@ -94,6 +94,7 @@ function open() {
 
 it('says what stands in the way of deleting the account, and what stays deleted', () => {
   open()
+  byTestId('account-drawer-more')!.click()
   byTestId('account-delete-btn')!.click()
   expect(confirmRequests()).toMatchObject([
     {

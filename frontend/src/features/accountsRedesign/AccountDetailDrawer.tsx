@@ -2,7 +2,7 @@
  * AccountDetailDrawer: flat slide-over on desktop (420px) and keyboard-aware bottom sheet on
  * mobile (<= 768px). Shows exact balance with cents, last balance-check date (no redundant
  * "Whole unit" label), inline flagged balance-check / WaitingRows review, action bar, and up to
- * 15 recent transactions for the selected account.
+ * 15 recent transactions for the selected account. Delete is in the menu beside the cross.
  *
  * An account that works back from its first check (no starting balance, no starting date, no
  * opening: shared/balanceAnchors.ts worksBackFrom) says how its balance before that check is
@@ -17,7 +17,8 @@ import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
 } from '../../../../shared/transactionFilterUrl'
-import ConfirmButton from '../../components/ConfirmButton'
+import { MENU_ICONS } from '../../components/menuIcon'
+import SheetMenu from '../../components/SheetMenu'
 import { Writable } from '../../components/WriteGate'
 import { accountActivityPresentation } from '../../core/accountActivity'
 import { accountTypeBadge } from '../../core/accountTypes'
@@ -25,6 +26,8 @@ import { answered } from '../../core/answered'
 import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { waitingBlocks } from '../../core/checkedPeriod'
+import { CONFIRM } from '../../core/confirm.messages'
+import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
 import { DELETE_LINES } from '../../core/deleteDisclosure.messages'
 import { activeIsReadOnly } from '../../core/profileAccess'
@@ -35,6 +38,7 @@ import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { WaitingRows } from '../WaitingRows'
 import { wholeMoney } from './AccountCircles'
+import { ACCOUNTS } from './accounts.messages'
 import styles from './AccountsRedesign.module.css'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { ReadState } from '../../components/Figure'
@@ -207,6 +211,17 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
 
   const exactMoney = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
+  const askToDelete = async () => {
+    // Held through the question: the page can read its accounts again behind it.
+    const { account } = props
+    const sure = await showConfirm(DELETE_LINES.account, {
+      title: ACCOUNTS.deleteThis,
+      confirmText: CONFIRM.delete,
+      danger: true,
+    })
+    if (sure) await props.onDelete(account)
+  }
+
   return (
     <div
       class={styles.overlay}
@@ -238,6 +253,21 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
               {subtitle()}
             </div>
           </div>
+          <Writable>
+            <SheetMenu
+              label={ACCOUNTS.more({ name: props.account.name })}
+              testId="account-drawer-more"
+              items={[
+                {
+                  label: CONFIRM.delete,
+                  icon: MENU_ICONS.delete,
+                  danger: true,
+                  testId: 'account-delete-btn',
+                  onSelect: () => void askToDelete(),
+                },
+              ]}
+            />
+          </Writable>
           <button
             type="button"
             class={styles.drawerClose}
@@ -494,30 +524,6 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
             </Show>
           </div>
         </Show>
-
-        <Writable>
-          <div
-            class={styles.drawerDangerFooter}
-            classList={{
-              // The row above ends in a hairline of its own when no transactions sit between.
-              [styles.drawerDangerFooterFlush]:
-                isPropertyAccount(props.account.type) && recentTransactions().length === 0,
-            }}
-          >
-            <div class={styles.drawerDangerCopy}>
-              <span class={styles.drawerDangerTitle}>Delete account</span>
-            </div>
-            <ConfirmButton
-              class={styles.dangerBtn}
-              data-test-id="account-delete-btn"
-              aria-label={`Delete ${props.account.name}`}
-              title="Delete this account?"
-              message={DELETE_LINES.account}
-              label="Delete"
-              onConfirm={() => props.onDelete(props.account)}
-            />
-          </div>
-        </Writable>
       </div>
     </div>
   )
