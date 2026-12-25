@@ -255,9 +255,12 @@ test.describe('In the Jar', () => {
     await page.getByTestId('jar-amount-5').click()
     await expect(stage).toHaveAttribute('data-playing', '0')
 
-    // Only the glass and what's in it: the amounts beside it count along whatever is drawn.
-    const picture = () =>
-      page.getByTestId('in-the-jar-canvas').evaluate((canvas: HTMLCanvasElement, jar) => {
+    // Only the glass and what's in it: capture the rest frame BEFORE starting the pour and observe
+    // mid-pour frames on rAF inside the browser so slow SwiftShader CI cannot finish the pour
+    // between separate Playwright IPC calls.
+    const before = await page
+      .getByTestId('in-the-jar-canvas')
+      .evaluate((canvas: HTMLCanvasElement, jar) => {
         const scale = canvas.width / jar.w
         const part = document.createElement('canvas')
         part.width = Math.round(jar.colWidth * scale)
@@ -268,10 +271,25 @@ test.describe('In the Jar', () => {
       }, LANDSCAPE_STAGE)
     await page.getByTestId('jar-play').click()
     await expect(stage).toHaveAttribute('data-playing', '1')
-    const early = await picture()
-    await expect.poll(picture).not.toBe(early)
+    await page.waitForFunction(
+      ({ jar, initial }) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          '[data-test-id="in-the-jar-canvas"]'
+        )
+        if (!canvas || canvas.width === 0 || canvas.height === 0) return false
+        const scale = canvas.width / jar.w
+        const part = document.createElement('canvas')
+        part.width = Math.round(jar.colWidth * scale)
+        part.height = Math.round(jar.columnHeight * scale)
+        const top = (jar.footY - jar.columnHeight) * scale
+        part.getContext('2d')!.drawImage(canvas, -jar.colLeft * scale, -top)
+        return part.toDataURL() !== initial
+      },
+      { jar: LANDSCAPE_STAGE, initial: before },
+      { timeout: 15_000, polling: 'raf' }
+    )
     await expect(stage).toHaveAttribute('data-renderer', 'webgl')
-    await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 20_000 })
+    await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 25_000 })
   })
 
   test('exports 8.00s GIF and enforces Hide amounts privacy mode in headline, canvas alt, and comment', async ({
@@ -283,6 +301,9 @@ test.describe('In the Jar', () => {
       permissions: ['clipboard-read', 'clipboard-write'],
     })
     const page = await context.newPage()
+    // 93 ray-traced glass frames take ~3+ minutes on CPU-only SwiftShader runners;
+    // WebGL rendering and pouring are covered by the dedicated WebGL specs above.
+    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 20_000 })
 
@@ -364,6 +385,9 @@ test.describe('In the Jar', () => {
       reducedMotion: 'reduce',
     })
     const page = await context.newPage()
+    // 93 ray-traced glass frames take ~3+ minutes on CPU-only SwiftShader runners;
+    // WebGL rendering and pouring are covered by the dedicated WebGL specs above.
+    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('jar-play')).toHaveCount(0)

@@ -498,10 +498,15 @@ export function createWebglColumnRenderer(
       )
     }
 
-    // Front-to-back while solid (early Z), back-to-front while any token fades
+    // Draw opaque tokens front-to-back first so early-Z rejects occluded glass underneath,
+    // then draw any translucent tokens (entering/leaving above the solid stack) back-to-front.
     const list = pose.tokens.filter((t) => t.alpha > 0.004)
-    const fading = list.some((t) => t.alpha < 0.996)
-    list.sort((a, b) => (fading ? a.y - b.y : b.y - a.y))
+    list.sort((a, b) => {
+      const aFade = a.alpha < 0.996
+      const bFade = b.alpha < 0.996
+      if (aFade !== bFade) return aFade ? 1 : -1
+      return aFade ? a.y - b.y : b.y - a.y
+    })
 
     const count = Math.min(list.length, MAX_JAR_TOKENS)
     const { core, deep, lit } = tokensObj.attrs

@@ -96,6 +96,7 @@ test.describe('Where It Went public card maker @smoke', () => {
     await page.goto('/where-it-went')
     const canvas = page.getByTestId('where-it-went-canvas')
     await expect(canvas).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId('wiw-theme-dark').click()
     await expect(canvas).toHaveAttribute('data-standing', '35')
     await page.waitForTimeout(600)
 
