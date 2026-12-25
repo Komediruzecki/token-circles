@@ -147,10 +147,20 @@ describe('ActivityPanel incoming household invites', () => {
       expect(host.querySelector('[data-test-id="activity-invite-decline-88"]')).toBeTruthy()
     })
 
-    host.querySelector<HTMLButtonElement>('[data-test-id="activity-invite-decline-88"]')!.click()
+    const decline = host.querySelector<HTMLButtonElement>(
+      '[data-test-id="activity-invite-decline-88"]'
+    )!
+    decline.focus()
+    decline.click()
     await vi.waitFor(() => {
       expect(calls).toEqual(['decline:88'])
       expect(host.querySelector('[data-test-id="activity-section-household-invites"]')).toBeNull()
+    })
+    // The row went with the button that had the focus: it is on the tabs, not lost to the page.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        host.querySelector('[data-test-id="activity-filter-all"]')
+      )
     })
   })
 

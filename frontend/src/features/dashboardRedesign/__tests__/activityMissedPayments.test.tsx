@@ -241,6 +241,31 @@ describe('the Activity panel', () => {
     })
   })
 
+  it('leaves the focus on the tabs when the answered row goes', async () => {
+    await feed([bill()])
+    const host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(
+      () => <ActivityPanel onClose={() => {}} onSelectFocus={() => {}} today={TODAY} />,
+      host
+    )
+    const dots = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLButtonElement>('[data-test-id="missed-more"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    dots.focus()
+    dots.click()
+    vi.spyOn(api, 'getBills').mockResolvedValue([])
+    document.querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="activity-section-needs-you"]')).toBeNull()
+      expect(document.activeElement).toBe(
+        host.querySelector('[data-test-id="activity-filter-all"]')
+      )
+    })
+  })
+
   it('opens the bill it asks about, or the Bills page where that bill may not be changed', async () => {
     window.location.hash = ''
     await feed([bill()])
