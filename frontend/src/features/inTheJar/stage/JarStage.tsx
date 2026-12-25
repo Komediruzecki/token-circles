@@ -5,8 +5,10 @@ import { paintColumnStage } from '../card/paintColumn'
 import { paintJarLandscape } from '../card/paintLandscape'
 import { createFlatColumnRenderer } from '../column/flatColumn'
 import {
+  fitLeaderRows,
   LANDSCAPE_STAGE,
   layerScreenY,
+  makeUiTextMeasurer,
   phoneStageGeometry,
   resolveLeaderYs,
 } from '../column/geometry'
@@ -47,6 +49,9 @@ export interface JarPourOpacity {
 export interface JarStageHandle {
   getRenderer: () => ColumnRenderer
   ensureReady: () => Promise<ColumnRenderer>
+  /** Returns the 2D glass painter when WebGL paints exceed SLOW_PAINT_MS; WebGL otherwise. */
+  getAnimationRenderer: () => ColumnRenderer
+  ensureAnimationReady: () => Promise<ColumnRenderer>
   getCanvas: () => HTMLCanvasElement | undefined
   togglePlay: () => void
   pourAgain: () => void
@@ -80,6 +85,7 @@ export function JarStage(props: {
 
   const [webglReady, setWebglReady] = createSignal(false)
   const [goodTick, setGoodTick] = createSignal(0)
+  const [fontTick, setFontTick] = createSignal(0)
   const [stageWidth, setStageWidth] = createSignal(390)
   const [hoverLayer, setHoverLayer] = createSignal<number | null>(null)
 
@@ -121,8 +127,25 @@ export function JarStage(props: {
   // Paint-speed tracking: quickest non-first paint (for SLOW_PAINT_MS) + rolling 10-frame median (for 2x cap)
   let paintedWith: ColumnRenderer | null = null
   let quickestPaintMs: number | null = null
+  let webglFirstPaintMs: number | null = null
+  let webglQuickestPaintMs: number | null = null
   const recentPaints: number[] = []
   let wasCappedMoving = false
+  const uiMeasurer = makeUiTextMeasurer()
+
+  const isSlowWebgl = (): boolean => {
+    if (!webglAvailable || !webglRenderer) return false
+    if (webglQuickestPaintMs !== null) return webglQuickestPaintMs > SLOW_PAINT_MS
+    return webglFirstPaintMs !== null && webglFirstPaintMs > SLOW_PAINT_MS * 2.5
+  }
+
+  const getAnimationRenderer = (): ColumnRenderer =>
+    isSlowWebgl() ? flatRenderer : activeRenderer()
+
+  const ensureAnimationReady = async (): Promise<ColumnRenderer> => {
+    await ensureReady()
+    return getAnimationRenderer()
+  }
 
   const stageGeom = createMemo(() =>
     props.view === 'card' ? LANDSCAPE_STAGE : phoneStageGeometry(stageWidth(), JAR.h)
@@ -132,6 +155,10 @@ export function JarStage(props: {
   const currentCopy = createMemo(() =>
     jarCopy(props.store.input(), currentLayout(), props.store.isExample(), props.store.eurRegion)
   )
+  const leaderFit = createMemo(() => {
+    void fontTick()
+    return fitLeaderRows(currentCopy().layers, stageGeom(), uiMeasurer)
+  })
 
   const emitSteppedHeadline = (headline: string | null) => {
     if (headline === lastHeadlineKey) return
@@ -193,7 +220,7 @@ export function JarStage(props: {
     const geom = stageGeom()
     const layout = currentLayout()
     const copy = currentCopy()
-    const renderer = activeRenderer()
+    const renderer = props.playing && isSlowWebgl() ? flatRenderer : activeRenderer()
     renderer.setLook(activeLook)
 
     // Sync canvas backing resolution to exact devicePixelRatio
@@ -356,20 +383,30 @@ export function JarStage(props: {
       paintColumnStage(ctx, frame, copy, geom, renderer, scale, {
         drawAmounts: false,
         rendererScale,
+        leaderFit: leaderFit(),
       })
       ctx.restore()
     }
 
     const paintMs = window.performance.now() - paintStart
+    if (renderer === webglRenderer) {
+      if (webglFirstPaintMs === null) {
+        webglFirstPaintMs = paintMs
+      } else {
+        webglQuickestPaintMs = Math.min(webglQuickestPaintMs ?? paintMs, paintMs)
+      }
+    }
     if (renderer !== paintedWith) {
-      quickestPaintMs = null
-      recentPaints.length = 0
+      if (!(props.playing && renderer === flatRenderer && webglAvailable)) {
+        quickestPaintMs = null
+        recentPaints.length = 0
+        paintedWith = renderer
+      }
     } else {
       quickestPaintMs = Math.min(quickestPaintMs ?? paintMs, paintMs)
       recentPaints.push(paintMs)
       if (recentPaints.length > 10) recentPaints.shift()
     }
-    paintedWith = renderer
 
     if (!props.playing && pendingWebglSwap) {
       completePendingWebglHandoff()
@@ -530,6 +567,8 @@ export function JarStage(props: {
     props.onBind({
       getRenderer: activeRenderer,
       ensureReady,
+      getAnimationRenderer,
+      ensureAnimationReady,
       getCanvas: () => canvasEl,
       togglePlay,
       pourAgain,
@@ -562,7 +601,10 @@ export function JarStage(props: {
     }
 
     const fontsReady = ensureCardFonts('0123456789€$£%In the Jar').then(() => {
-      if (!disposed) schedulePaint()
+      if (!disposed) {
+        setFontTick((n) => n + 1)
+        schedulePaint()
+      }
     })
 
     const canAutoPour = () =>
@@ -692,7 +734,7 @@ export function JarStage(props: {
     if (rect.width <= 0 || rect.height <= 0) return null
     const x = ((clientX - rect.left) / rect.width) * LANDSCAPE_STAGE.w
     const y = ((clientY - rect.top) / rect.height) * LANDSCAPE_STAGE.h
-    if (x < LANDSCAPE_STAGE.colLeft - 12 || x > LANDSCAPE_STAGE.amountRight + 16) return null
+    if (x < LANDSCAPE_STAGE.colLeft - 12 || x > leaderFit().amountRight + 16) return null
     const layout = currentLayout()
     const rawYs = layout.layers.map((l) =>
       layerScreenY(LANDSCAPE_STAGE.footY, l.midY, LANDSCAPE_STAGE.pxPerUnit)
@@ -806,7 +848,7 @@ export function JarStage(props: {
                   style={{
                     top: `${band.top}px`,
                     height: `${band.height}px`,
-                    'font-size': `${stageGeom().amountFontSize}px`,
+                    'font-size': `${leaderFit().amountFontSize}px`,
                   }}
                   data-test-id={`jar-layer-band-${band.idx}`}
                   data-layer-id={band.id}

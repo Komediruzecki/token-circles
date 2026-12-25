@@ -162,7 +162,7 @@ void main() {
 `
 
 const ORBIT_V = /* glsl */ `
-attribute vec2 aGo; varying vec3 vP; flat varying vec2 vGo;
+attribute vec3 aGo; varying vec3 vP; flat varying vec3 vGo;
 void main() {
   vP = position; vGo = aGo;
   gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0);
@@ -172,11 +172,15 @@ void main() {
 const ORBIT_F = /* glsl */ `
 precision highp float;
 ${ROOM}
-varying vec3 vP; flat varying vec2 vGo; uniform vec3 uInk;
+varying vec3 vP; flat varying vec3 vGo; uniform vec3 uInk, uGoalInk;
 void main() {
   float to = acos(clamp(dot(normalize(vP.xz), normalize(uL.xz)), -1.0, 1.0)) / 3.14159;
-  float a = clamp(0.35 + 0.9 * pow(max(0.0, 1.0 - to * 2.0), 1.5), 0.0, 1.0) * (uLight > 0.5 ? 0.75 : 0.95) * smoothstep(vGo.x * 1.08, vGo.x * 1.08 - 0.08, to) * vGo.y;
-  gl_FragColor = vec4(screen(uInk) * a, a);
+  float isGoalLight = step(0.5, vGo.z) * step(0.5, uLight);
+  vec3 ink = mix(uInk, uGoalInk, isGoalLight);
+  float aNorm = clamp(0.35 + 0.9 * pow(max(0.0, 1.0 - to * 2.0), 1.5), 0.0, 1.0) * (uLight > 0.5 ? 0.75 : 0.95);
+  float aGoal = clamp(0.86 + 0.14 * pow(max(0.0, 1.0 - to * 1.6), 1.2), 0.0, 1.0);
+  float a = mix(aNorm, aGoal, isGoalLight) * smoothstep(vGo.x * 1.08, vGo.x * 1.08 - 0.08, to) * vGo.y;
+  gl_FragColor = vec4(screen(ink) * a, a);
 }
 `
 
@@ -392,12 +396,13 @@ export function createWebglColumnRenderer(
 
   const orbitGeo = new TorusGeometry(JAR.orbitR, 0.62, 8, 240)
   orbitGeo.rotateX(Math.PI / 2)
-  const orbitGo = new InstancedBufferAttribute(new Float32Array(MAX_ORBITS * 2), 2)
+  const orbitGo = new InstancedBufferAttribute(new Float32Array(MAX_ORBITS * 3), 3)
   orbitGeo.setAttribute('aGo', orbitGo)
+  const lightGoalInk = lin('#645343')
   const orbitMat = new ShaderMaterial({
     vertexShader: ORBIT_V,
     fragmentShader: ORBIT_F,
-    uniforms: { ...shared, uInk: shared.uLamp },
+    uniforms: { ...shared, uInk: shared.uLamp, uGoalInk: { value: lightGoalInk } },
     ...over1,
     depthWrite: false,
   })
@@ -555,8 +560,9 @@ export function createWebglColumnRenderer(
     const goArr = orbitGo.array as Float32Array
     for (let i = 0; i < orbitCount; i++) {
       const o = pose.orbits[i]!
-      goArr[i * 2] = o.go
-      goArr[i * 2 + 1] = o.alpha
+      goArr[i * 3] = o.go
+      goArr[i * 3 + 1] = o.alpha
+      goArr[i * 3 + 2] = o.isGoal ? 1 : 0
       orbits.setMatrixAt(i, mat4.makeTranslation(0, o.y, 0))
     }
     orbits.count = orbitCount

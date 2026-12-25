@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import InfoTip from '../../../components/InfoTip'
@@ -34,6 +34,30 @@ import type { JarFrameReadout, JarPourOpacity, JarStageHandle } from '../stage/J
 
 type ActiveSheet = 'edit' | 'goods' | 'options' | 'share' | null
 
+const DISPLAY_FONT = 'Jost, "IBM Plex Sans", system-ui, sans-serif'
+let headlineMeasureCtx: CanvasRenderingContext2D | null | undefined
+
+function fitJarHeadlinePx(text: string, maxWidthPx: number, maxSz = 60, minSz = 36): number {
+  if (!text || maxWidthPx <= 0) return maxSz
+  if (typeof document !== 'undefined' && headlineMeasureCtx === undefined) {
+    headlineMeasureCtx = document.createElement('canvas').getContext('2d')
+  }
+  const ctx = headlineMeasureCtx
+  const measure = (sz: number): number => {
+    if (ctx && typeof ctx.measureText === 'function') {
+      ctx.font = `600 ${sz}px ${DISPLAY_FONT}`
+      const w = ctx.measureText(text).width
+      if (w > 0) return w
+    }
+    return text.length * sz * 0.56
+  }
+  let sz = maxSz
+  while (sz > minSz && measure(sz) > maxWidthPx) {
+    sz -= 1
+  }
+  return sz
+}
+
 function centsToUnits(cents: number): number | null {
   return cents > 0 ? Number((cents / 100).toFixed(2)) : null
 }
@@ -68,9 +92,14 @@ export function JarMobileView(props: {
   const [shareShape, setShareShape] = createSignal<CardShape>('portrait')
   const [shiftY, setShiftY] = createSignal<number>(0)
   const [liveReadout, setLiveReadout] = createSignal<JarFrameReadout | null>(null)
+  const [claimWidth, setClaimWidth] = createSignal<number>(
+    typeof window !== 'undefined' ? Math.max(260, window.innerWidth - 40) : 350
+  )
+  const [fontTick, setFontTick] = createSignal(0)
 
   let stageHandle: JarStageHandle | undefined
   let columnEl: HTMLDivElement | undefined
+  let claimBlockEl: HTMLDivElement | undefined
   let headlineEl: HTMLParagraphElement | undefined
   let sublineWrapEl: HTMLDivElement | undefined
   const goodsTextRefs: (HTMLSpanElement | undefined)[] = []
@@ -108,7 +137,39 @@ export function JarMobileView(props: {
     store: props.store,
     getRenderer: () => stageHandle!.getRenderer(),
     ensureReady: () => stageHandle!.ensureReady(),
+    getAnimationRenderer: () => stageHandle!.getAnimationRenderer(),
+    ensureAnimationReady: () => stageHandle!.ensureAnimationReady(),
     shape: shareShape,
+  })
+
+  onMount(() => {
+    const el = claimBlockEl
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const sync = () => {
+        const w = el.clientWidth
+        if (w > 0) setClaimWidth(w)
+      }
+      sync()
+      const ro = new ResizeObserver(sync)
+      ro.observe(el)
+      onCleanup(() => {
+        ro.disconnect()
+      })
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      let alive = true
+      void document.fonts.ready.then(() => {
+        if (alive) setFontTick((t) => t + 1)
+      })
+      onCleanup(() => {
+        alive = false
+      })
+    }
+  })
+
+  const headlinePx = createMemo(() => {
+    void fontTick()
+    return fitJarHeadlinePx(copy().headline, claimWidth(), 60, 36)
   })
 
   const openEditLayerById = (layerId: string, returnEl?: HTMLElement) => {
@@ -296,18 +357,17 @@ export function JarMobileView(props: {
         </header>
 
         <main class={wiw.mobileMain}>
-          <div class={wiw.mobileClaimBlock}>
+          <div ref={claimBlockEl} class={styles.jarClaimBlock}>
             <p
               ref={headlineEl}
-              class={wiw.mobileClaim}
-              classList={{ [wiw.mobileClaimCompact]: copy().headline.length > 15 }}
-              style={{ 'font-variant-numeric': 'tabular-nums' }}
+              class={styles.jarPhoneHeadline}
+              style={{ 'font-size': `${headlinePx()}px` }}
               data-test-id="jar-headline"
             >
               {liveReadout()?.headline ?? copy().headline}
             </p>
             <div ref={sublineWrapEl} class={styles.sublineWrap}>
-              <p class={wiw.mobileSub} data-test-id="jar-subline">
+              <p class={styles.jarPhoneSubline} data-test-id="jar-subline">
                 {copy().subline}
               </p>
               <Show when={activeDeficitTip()}>

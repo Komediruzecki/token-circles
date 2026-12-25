@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   amountCenters,
+  estimateUiTextWidth,
+  fitLeaderRows,
   LANDSCAPE_STAGE,
   phoneStageGeometry,
   PORTRAIT_STAGE,
@@ -51,6 +53,49 @@ describe('In the Jar glass token layout, goods, stepped pour, and Hide amounts p
       expect(ys).toHaveLength(6)
       for (let i = 1; i < ys.length; i++) {
         expect(ys[i - 1]! - ys[i]!).toBeGreaterThanOrEqual(stage.minLabelGap - 0.01)
+      }
+    }
+  })
+
+  it('fits long 16-char layer names with large amounts cleanly while leaving the example card unchanged', () => {
+    const exampleInp = jarInputFromPreset('six-years')
+    const exampleLayout = layoutJar(exampleInp, JAR.h)
+    const exampleCopy = jarCopy(exampleInp, exampleLayout, true)
+
+    for (const stage of [LANDSCAPE_STAGE, PORTRAIT_STAGE, phoneStageGeometry(390)]) {
+      const exFit = fitLeaderRows(exampleCopy.layers, stage, estimateUiTextWidth)
+      expect(exFit.labelFontSize).toBe(stage.labelFontSize)
+      expect(exFit.amountFontSize).toBe(stage.amountFontSize)
+      expect(exFit.amountRight).toBe(stage.amountRight)
+      expect(exFit.labels).toEqual(exampleCopy.layers.map((l) => l.label))
+    }
+
+    const longRows = [
+      { label: 'House downpaymnt', value: '€1,234,567' },
+      { label: 'Emergency buffer', value: '€987,654' },
+      { label: '2026', value: '€16,500' },
+    ]
+    const stages = [
+      { name: 'landscape', stage: LANDSCAPE_STAGE, minGap: 12 },
+      { name: 'portrait', stage: PORTRAIT_STAGE, minGap: 12 },
+      { name: 'phone-390', stage: phoneStageGeometry(390), minGap: 8 },
+      { name: 'phone-360', stage: phoneStageGeometry(360), minGap: 8 },
+      { name: 'phone-320', stage: phoneStageGeometry(320), minGap: 8 },
+    ] as const
+
+    for (const { name, stage, minGap } of stages) {
+      const fit = fitLeaderRows(longRows, stage, estimateUiTextWidth)
+      expect(fit.labelFontSize, name).toBeGreaterThanOrEqual(stage.minLabelFontSize)
+      expect(fit.labelFontSize, name).toBeLessThanOrEqual(stage.labelFontSize)
+      expect(fit.amountFontSize, name).toBeLessThanOrEqual(stage.amountFontSize)
+      expect(fit.amountRight, name).toBeLessThanOrEqual(stage.maxAmountRight)
+
+      const labelX = stage.leaderEndX + fit.labelFontSize * 0.5
+      for (let i = 0; i < longRows.length; i++) {
+        const lw = estimateUiTextWidth(fit.labels[i]!, 400, fit.labelFontSize)
+        const aw = estimateUiTextWidth(longRows[i]!.value, 500, fit.amountFontSize)
+        const gap = fit.amountRight - aw - (labelX + lw)
+        expect(gap, `${name} row ${i}`).toBeGreaterThanOrEqual(minGap - 0.01)
       }
     }
   })

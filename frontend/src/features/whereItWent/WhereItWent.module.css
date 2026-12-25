@@ -1139,13 +1139,26 @@
   color: var(--text);
 }
 
-/* Sticky bottom Share bar above safe area over the live Ground */
+/* Sticky bottom Share bar with full-bleed Ground base fill and 24 px top fade */
 .mobileShareBar {
   position: sticky;
   bottom: 0;
   z-index: 10;
-  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  margin-left: calc(-1 * max(20px, env(safe-area-inset-left, 0px)));
+  margin-right: calc(-1 * max(20px, env(safe-area-inset-right, 0px)));
   margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  padding: 12px max(20px, env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  background: var(--ground-base);
+}
+
+.mobileShareBar::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 24px;
+  background: linear-gradient(to top, var(--ground-base), transparent);
+  pointer-events: none;
 }
 
 .mobileShareBtn {

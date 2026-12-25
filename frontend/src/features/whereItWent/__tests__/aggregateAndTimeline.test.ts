@@ -223,6 +223,10 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
       f0.run!.coins.map((c) => [c.tiltDeg, c.metal, c.patina])
     )
     expect(f0.run!.standingCount).toBe(35)
+    // While spent coins lift (1400..2499 ms), the centre stays at 35 and switches to 100 at 2500 ms
+    expect(timeline.at(1450).run!.standingCount).toBe(35)
+    expect(timeline.at(2480).run!.standingCount).toBe(35)
+    expect(timeline.at(2500).run!.standingCount).toBe(100)
     expect(timeline.at(2700).run!.standingCount).toBe(100)
 
     // Stepped figures: standing count only visits exact remaining group milestones (100, 71, 57, 48, 41, 35)

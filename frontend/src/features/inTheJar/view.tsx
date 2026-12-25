@@ -46,6 +46,8 @@ function JarDesktopView(props: {
     store: props.store,
     getRenderer: () => stageHandle!.getRenderer(),
     ensureReady: () => stageHandle!.ensureReady(),
+    getAnimationRenderer: () => stageHandle!.getAnimationRenderer(),
+    ensureAnimationReady: () => stageHandle!.ensureAnimationReady(),
     shape: () => 'landscape',
   })
 

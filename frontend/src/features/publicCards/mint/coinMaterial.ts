@@ -19,6 +19,8 @@ import type { ThemeId } from '../../../core/themes'
 
 export interface MintCoinMaterialOptions {
   theme: ThemeId
+  /** Background surface behind the coins: `'card'` on desktop/exports, `'page'` on live phones. */
+  surface?: 'card' | 'page'
   iconAtlas?: Texture | null
   /** Optional clip plane Y below which fragments discard (unused by default, -1e6). */
   envMapIntensity?: number
@@ -109,7 +111,7 @@ export function getSharedCoinMaps(renderer?: WebGLRenderer): SharedCoinMaps {
 
 export interface MintCoinMaterialHandle {
   material: MeshStandardMaterial
-  setTheme(theme: ThemeId): void
+  setTheme(theme: ThemeId, surface?: 'card' | 'page'): void
   setIconAtlas(atlas: Texture | null): void
   setClearY(y: number): void
   dispose(): void
@@ -131,12 +133,25 @@ export function createMintCoinMaterial(
   const maps = getSharedCoinMaps(renderer)
   const initialLook = RUN_LOOKS[opts.theme]
 
+  let currentSurface: 'card' | 'page' = opts.surface ?? 'card'
+  const setDimGround = (target: Color, theme: ThemeId, surface: 'card' | 'page'): Color => {
+    target.set(surface === 'page' ? CARD_LOOKS[theme].ground : CARD_LOOKS[theme].card)
+    // In Patina light on phones, open bottom sheets dim the Ground canvas behind the ring;
+    // scaling linear ground slightly darker ensures dimmed coins never glow brighter than the page.
+    if (theme === 'light' && surface === 'page') {
+      target.multiplyScalar(0.72)
+    }
+    return target
+  }
+
   const uniforms = {
     uOrmMap: { value: maps.orm },
     uPatinaMap: { value: maps.patina },
     uIconAtlas: { value: opts.iconAtlas ?? maps.orm },
     uHasIconAtlas: { value: opts.iconAtlas ? 1.0 : 0.0 },
-    uGround: { value: new Color(CARD_LOOKS[opts.theme].card) },
+    uGround: { value: setDimGround(new Color(), opts.theme, currentSurface) },
+    uDimMax: { value: opts.theme === 'light' ? 0.48 : 0.72 },
+    uDimCap: { value: opts.theme === 'light' ? 1.0 : 0.0 },
     uClearY: { value: -1e6 },
     uCrustA: {
       value: new Vector3(initialLook.crustA[0], initialLook.crustA[1], initialLook.crustA[2]),
@@ -155,7 +170,7 @@ export function createMintCoinMaterial(
     envMapIntensity: opts.envMapIntensity ?? (opts.theme === 'light' ? 0.92 : 1.02),
   })
 
-  material.customProgramCacheKey = () => `tc-mint-coin-v4-${opts.cacheKey ?? 'std'}`
+  material.customProgramCacheKey = () => `tc-mint-coin-v5-${opts.cacheKey ?? 'std'}`
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOrmMap = uniforms.uOrmMap
@@ -163,6 +178,8 @@ export function createMintCoinMaterial(
     shader.uniforms.uIconAtlas = uniforms.uIconAtlas
     shader.uniforms.uHasIconAtlas = uniforms.uHasIconAtlas
     shader.uniforms.uGround = uniforms.uGround
+    shader.uniforms.uDimMax = uniforms.uDimMax
+    shader.uniforms.uDimCap = uniforms.uDimCap
     shader.uniforms.uClearY = uniforms.uClearY
     shader.uniforms.uCrustA = uniforms.uCrustA
     shader.uniforms.uCrustB = uniforms.uCrustB
@@ -228,6 +245,8 @@ export function createMintCoinMaterial(
         uniform sampler2D uIconAtlas;
         uniform float uHasIconAtlas;
         uniform vec3 uGround;
+        uniform float uDimMax;
+        uniform float uDimCap;
         uniform float uClearY;
         uniform vec3 uCrustA;
         uniform vec3 uCrustB;
@@ -400,11 +419,14 @@ export function createMintCoinMaterial(
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `
-        // Optional per-instance dim toward linear ground (works identically for direct sRGB screen
-        // rendering in Still Standing AND linear HDR HalfFloat render targets in In the Jar)
+        // Optional per-instance dim toward the surface behind the coins (card or phone page).
+        // In Patina light, cap dimmed speculars below the page ground before mixing at <= 50%
+        // so unselected coins never wash out brighter than the page behind them.
         float dimAmt = clamp(vPatina.w, 0.0, 1.0);
         if (dimAmt > 0.001) {
-          outgoingLight = mix(outgoingLight, uGround, dimAmt * 0.72);
+          float capMix = smoothstep(0.0, 0.35, dimAmt) * uDimCap;
+          vec3 muted = mix(outgoingLight, min(outgoingLight, uGround * 0.92), capMix);
+          outgoingLight = mix(muted, uGround, dimAmt * uDimMax);
         }
         #include <opaque_fragment>
         `
@@ -413,9 +435,12 @@ export function createMintCoinMaterial(
 
   return {
     material,
-    setTheme(theme: ThemeId) {
+    setTheme(theme: ThemeId, surface?: 'card' | 'page') {
+      if (surface) currentSurface = surface
       const look = RUN_LOOKS[theme]
-      uniforms.uGround.value.set(CARD_LOOKS[theme].card)
+      setDimGround(uniforms.uGround.value, theme, currentSurface)
+      uniforms.uDimMax.value = theme === 'light' ? 0.48 : 0.72
+      uniforms.uDimCap.value = theme === 'light' ? 1.0 : 0.0
       uniforms.uCrustA.value.set(look.crustA[0], look.crustA[1], look.crustA[2])
       uniforms.uCrustB.value.set(look.crustB[0], look.crustB[1], look.crustB[2])
       material.envMapIntensity = theme === 'light' ? 0.92 : 1.02

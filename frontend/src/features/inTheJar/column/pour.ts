@@ -27,6 +27,7 @@ export interface OrbitPose {
   readonly y: number
   readonly go: number
   readonly alpha: number
+  readonly isGoal?: boolean
 }
 
 export interface JarPose {
@@ -100,7 +101,7 @@ export function runningSumAt(plan: JarPlan, idx: number): number {
 export function poseAt(plan: JarPlan, rawMs: number, opts: PoseOptions = {}): JarPose {
   const N = plan.tokens.length
   if (N === 0) {
-    const orbits: OrbitPose[] = plan.goal ? [{ y: plan.goal.y, go: 1, alpha: 1 }] : []
+    const orbits: OrbitPose[] = plan.goal ? [{ y: plan.goal.y, go: 1, alpha: 1, isGoal: true }] : []
     return {
       h: plan.h,
       thick: plan.thick,
@@ -284,7 +285,7 @@ export function poseAt(plan: JarPlan, rawMs: number, opts: PoseOptions = {}): Ja
     alpha: still || ms < AT.pour ? years[i + 1]! : 1,
   }))
   if (plan.goal) {
-    orbits.push({ y: plan.goal.y, go: 1, alpha: 1 })
+    orbits.push({ y: plan.goal.y, go: 1, alpha: 1, isGoal: true })
   }
 
   // Stepped headline total: strictly one of the real running sums when a year closes.

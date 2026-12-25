@@ -1,6 +1,7 @@
 import { drawTokenFace } from '../../whereItWent/faces'
 import { RUN_LOOKS } from '../../whereItWent/run/looks'
 import { CARD_PALETTES, METAL_KEPT, mixHex, rgbTupleToHex, scaleHex } from '../../whereItWent/tones'
+import { CARD_LOOKS } from '../cardLooks'
 import { rgba } from '../paintSurface'
 import { ALLOY_F0, COPPER_F0 } from './alloys'
 import type { ThemeId } from '../../../core/themes'
@@ -105,6 +106,15 @@ export function mintChipStops(metal: Metal, theme: ThemeId): MintChipStops {
   }
 }
 
+function capHexBelow(hex: string, ceilingHex: string): string {
+  const a = Number.parseInt(hex.slice(1), 16)
+  const b = Number.parseInt(ceilingHex.slice(1), 16)
+  const r = Math.min(a >> 16, Math.round((b >> 16) * 0.94))
+  const g = Math.min((a >> 8) & 255, Math.round(((b >> 8) & 255) * 0.94))
+  const bl = Math.min(a & 255, Math.round((b & 255) * 0.94))
+  return rgbTupleToHex(r, g, bl)
+}
+
 /**
  * Paint one struck PBR-styled miniature metal coin chip onto a 2D canvas.
  * Used by landscape breakdown rows, portrait two-column key, and the 2D flat fallback.
@@ -117,12 +127,19 @@ export function paintMintChip(
   metal: Metal,
   theme: ThemeId,
   face?: TokenFaceSpec,
-  dim = 0
+  dim = 0,
+  surface: 'card' | 'page' = 'card'
 ): void {
-  const pal = CARD_PALETTES[theme]
   const s = mintChipStops(metal, theme)
-  const dimAmt = Math.max(0, Math.min(1, dim)) * 0.72
-  const applyDim = (hex: string) => (dimAmt > 0.001 ? mixHex(hex, pal.ground, dimAmt) : hex)
+  const clampedDim = Math.max(0, Math.min(1, dim))
+  const rawTarget = surface === 'page' ? CARD_LOOKS[theme].ground : CARD_LOOKS[theme].card
+  const dimTarget = theme === 'light' && surface === 'page' ? scaleHex(rawTarget, 0.8) : rawTarget
+  const dimAmt = clampedDim * (theme === 'light' ? 0.48 : 0.72)
+  const applyDim = (hex: string) => {
+    if (dimAmt <= 0.001) return hex
+    const base = theme === 'light' ? capHexBelow(hex, dimTarget) : hex
+    return mixHex(base, dimTarget, dimAmt)
+  }
 
   const spec = applyDim(s.spec)
   const mid = applyDim(s.mid)
@@ -135,11 +152,12 @@ export function paintMintChip(
 
   ctx.save()
 
-  // 1. Subtle grounded drop shadow beneath chip
+  // 1. Subtle grounded drop shadow beneath chip (fades with dim in edit-sheet focus)
   ctx.save()
   ctx.beginPath()
   ctx.arc(cx + r * 0.06, cy + r * 0.09, r * 1.01, 0, Math.PI * 2)
-  ctx.fillStyle = rgba(RUN_LOOKS[theme].shade, theme === 'light' ? 0.18 : 0.52)
+  const shadowBase = theme === 'light' ? 0.18 : 0.52
+  ctx.fillStyle = rgba(RUN_LOOKS[theme].shade, shadowBase * (1 - clampedDim * 0.72))
   ctx.fill()
   ctx.restore()
 

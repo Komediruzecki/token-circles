@@ -301,9 +301,6 @@ test.describe('In the Jar', () => {
       permissions: ['clipboard-read', 'clipboard-write'],
     })
     const page = await context.newPage()
-    // 93 ray-traced glass frames take ~3+ minutes on CPU-only SwiftShader runners;
-    // WebGL rendering and pouring are covered by the dedicated WebGL specs above.
-    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 20_000 })
 
@@ -385,9 +382,6 @@ test.describe('In the Jar', () => {
       reducedMotion: 'reduce',
     })
     const page = await context.newPage()
-    // 93 ray-traced glass frames take ~3+ minutes on CPU-only SwiftShader runners;
-    // WebGL rendering and pouring are covered by the dedicated WebGL specs above.
-    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('jar-play')).toHaveCount(0)

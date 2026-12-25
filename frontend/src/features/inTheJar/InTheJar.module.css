@@ -91,7 +91,34 @@
   letter-spacing: -0.01em;
 }
 
-/* Phone headline subline */
+/* Phone headline & subline (60 px down to 36 px fitted, 15 px subline) */
+.jarClaimBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+}
+
+.jarPhoneHeadline {
+  margin: 0;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.jarPhoneSubline {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
 .sublineWrap {
   display: flex;
   align-items: center;
@@ -110,7 +137,7 @@
 .goodsList {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
+  margin-top: 0;
 }
 
 .goodsRow {
@@ -118,8 +145,8 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 66px;
-  padding: 10px 0;
+  min-height: 58px;
+  padding: 6px 0;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -132,8 +159,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 76px;
-  height: 52px;
+  width: 74px;
+  height: 46px;
   flex-shrink: 0;
 }
 
@@ -141,7 +168,7 @@
   display: block;
   width: auto;
   height: auto;
-  max-height: 52px;
+  max-height: 46px;
   object-fit: contain;
 }
 

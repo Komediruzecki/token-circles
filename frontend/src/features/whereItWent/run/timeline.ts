@@ -695,9 +695,11 @@ export function createLoopTimeline(
     isShort: primary.scale === 'income' && primary.kept[primary.lead] < 0,
   }
 
+  // Fade out the resting figure right before the last spent coin stands upright (2450..2500 ms),
+  // switching to 100 at 2500 ms when every coin is standing.
   const milestones: StepMilestone[] = [
     {
-      atMs: 1400,
+      atMs: 2450,
       standingCount: 100,
       remainingMoney: primary.income,
       isShort: false,
@@ -846,23 +848,26 @@ export function createLoopTimeline(
       ballPhiDeg = 4.5 * (1 - u)
     }
 
-    // Stepped headline, numeral, and money line: 50 ms fade-out of previous, 70 ms fade-in of next
-    let mIdx = 0
+    // Stepped headline, numeral, and money line: stay at the resting figure while spent coins lift
+    // (1400..2450 ms), fade out over 50 ms, then switch to 100 at 2500 ms when the last coin stands.
+    let mIdx = -1
     for (let m = 0; m < milestones.length; m++) {
       if (milestones[m]!.atMs <= t) mIdx = m
     }
-    const curM = milestones[mIdx]!
-    const prevM = mIdx === 0 ? restStep : milestones[mIdx - 1]!
-    const dtStep = t - curM.atMs
-    let shownM: StepMilestone = curM
+    let shownM: StepMilestone = mIdx < 0 ? restStep : milestones[mIdx]!
     let stepAlpha = 1
-    if (!sameMilestone(prevM, curM)) {
-      if (dtStep < 50) {
-        shownM = prevM
-        stepAlpha = 1 - dtStep / 50
-      } else if (dtStep < 120) {
-        shownM = curM
-        stepAlpha = (dtStep - 50) / 70
+    if (mIdx >= 0) {
+      const curM = milestones[mIdx]!
+      const prevM = mIdx === 0 ? restStep : milestones[mIdx - 1]!
+      const dtStep = t - curM.atMs
+      if (!sameMilestone(prevM, curM)) {
+        if (dtStep < 50) {
+          shownM = prevM
+          stepAlpha = 1 - dtStep / 50
+        } else if (dtStep < 120) {
+          shownM = curM
+          stepAlpha = (dtStep - 50) / 70
+        }
       }
     }
 

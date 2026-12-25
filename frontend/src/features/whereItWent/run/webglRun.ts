@@ -160,7 +160,7 @@ export function createWebglRunRenderer(
     currentTheme = theme
     currentSteep = steep
     floor.setTheme(theme)
-    coinMatHandle.setTheme(theme)
+    coinMatHandle.setTheme(theme, steep ? 'page' : 'card')
     renderer.toneMappingExposure = theme === 'light' ? 0.92 : 0.96
   }
 
@@ -196,20 +196,13 @@ export function createWebglRunRenderer(
     }
 
     const run = frame.run ?? buildRestingRunPose(frame.activeModel, () => -1, frame.dim, null)
-
-    floor.update({
-      figure: run.floorFigure,
-      tone: run.floorTone,
-      figureScale: run.floorFigureScale,
-      dualOrbit: run.dualOrbit,
-      hasOverflow: run.hasOverflowArc,
-      ballPos: run.ballPos,
-      ballVisible: run.ballVisible,
-    })
-
     const count = Math.min(run.coins.length, MAX_COINS)
     coinsMesh.count = count
     const e = tmpMat.elements
+
+    let maxDim = 0
+    let ring2LitCount = 0
+    const litPhis: number[] = []
 
     for (let i = 0; i < count; i++) {
       const c = run.coins[i]!
@@ -253,14 +246,65 @@ export function createWebglRunRenderer(
       alloyArr[i3 + 1] = f0g
       alloyArr[i3 + 2] = f0b
 
+      const coinDim = frame.dim?.[c.slotIndex] ?? c.dim
+      if (coinDim > maxDim) maxDim = coinDim
+      if (coinDim < 0.15) {
+        if (c.ringId === 0) {
+          let phi = Math.atan2(-p.cx, p.cz)
+          if (phi < 0) phi += Math.PI * 2
+          litPhis.push(phi)
+        } else if (c.ringId === 2) {
+          ring2LitCount += 1
+        }
+      }
+
       const i4 = i * 4
       patinaArr[i4] = c.patina
       patinaArr[i4 + 1] = c.seed
       patinaArr[i4 + 2] = c.visibility
-      patinaArr[i4 + 3] = frame.dim?.[c.slotIndex] ?? c.dim
+      patinaArr[i4 + 3] = coinDim
 
       iconArr[i] = c.faceIndex
     }
+
+    let litArc: readonly [number, number, number, number] = [0, 0, 0, 0]
+    if (maxDim > 0.005) {
+      const fade = maxDim * (currentTheme === 'light' ? 0.72 : 0.6)
+      if (litPhis.length > 0) {
+        litPhis.sort((a, b) => a - b)
+        let bestGap = -1
+        let gapAfterIdx = 0
+        for (let k = 0; k < litPhis.length; k++) {
+          const a = litPhis[k]!
+          const b = k + 1 < litPhis.length ? litPhis[k + 1]! : litPhis[0]! + Math.PI * 2
+          const gap = b - a
+          if (gap > bestGap) {
+            bestGap = gap
+            gapAfterIdx = k
+          }
+        }
+        const arcStart = litPhis[(gapAfterIdx + 1) % litPhis.length]!
+        const arcSpan = Math.max(0, Math.PI * 2 - bestGap)
+        const centerPhi = (arcStart + arcSpan * 0.5) % (Math.PI * 2)
+        const halfSpan = arcSpan * 0.5 + 0.14
+        litArc = [centerPhi, halfSpan, fade, 1]
+      } else if (ring2LitCount > 0) {
+        litArc = [0, -1, fade, 1]
+      } else {
+        litArc = [0, 0, fade, 1]
+      }
+    }
+
+    floor.update({
+      figure: run.floorFigure,
+      tone: run.floorTone,
+      figureScale: run.floorFigureScale,
+      dualOrbit: run.dualOrbit,
+      hasOverflow: run.hasOverflowArc,
+      ballPos: run.ballPos,
+      ballVisible: run.ballVisible,
+      litArc,
+    })
 
     coinsMesh.instanceMatrix.needsUpdate = true
     aAlloy.needsUpdate = true

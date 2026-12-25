@@ -8,6 +8,8 @@ export function useJarExport(opts: {
   store: JarStore
   getRenderer: () => ColumnRenderer
   ensureReady?: () => Promise<ColumnRenderer>
+  getAnimationRenderer?: () => ColumnRenderer
+  ensureAnimationReady?: () => Promise<ColumnRenderer>
   shape: () => CardShape
 }) {
   const resolveRenderer = async (): Promise<ColumnRenderer> => {
@@ -15,6 +17,16 @@ export function useJarExport(opts: {
     const r = opts.getRenderer()
     await r.waitReady?.()
     return r
+  }
+
+  const resolveAnimationRenderer = async (): Promise<ColumnRenderer> => {
+    if (opts.ensureAnimationReady) return await opts.ensureAnimationReady()
+    if (opts.getAnimationRenderer) {
+      const r = opts.getAnimationRenderer()
+      await r.waitReady?.()
+      return r
+    }
+    return await resolveRenderer()
   }
 
   return useExportJobs({
@@ -43,7 +55,7 @@ export function useJarExport(opts: {
     renderGif: async (onProgress, signal) =>
       await exportJarGif(
         opts.store.input(),
-        await resolveRenderer(),
+        await resolveAnimationRenderer(),
         opts.shape(),
         opts.store.isExample(),
         opts.store.eurRegion,
@@ -53,7 +65,7 @@ export function useJarExport(opts: {
     renderVideo: async (fmt, onProgress, signal) =>
       await exportJarVideo(
         opts.store.input(),
-        await resolveRenderer(),
+        await resolveAnimationRenderer(),
         opts.shape(),
         opts.store.isExample(),
         opts.store.eurRegion,

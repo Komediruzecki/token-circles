@@ -5,7 +5,9 @@ import {
   COL_WIN_HALF_W,
   columnWindow,
   COS_PITCH,
+  fitLeaderRows,
   layerScreenY,
+  makeUiTextMeasurer,
   resolveLeaderYs,
   SIN_PITCH,
 } from '../column/geometry'
@@ -13,7 +15,7 @@ import { GLASS_LOOKS } from '../column/looks'
 import { GOOD_PHOTOS } from '../scale/goodsImages'
 import { paintInitialDisc } from '../scale/initialDisc'
 import type { ThemeId } from '../../../core/themes'
-import type { CardStageGeometry } from '../column/geometry'
+import type { CardStageGeometry, LeaderFitResult } from '../column/geometry'
 import type { ColumnFrame, ColumnRenderer } from '../column/types'
 import type { JarCopy } from '../copy'
 import type { GoodId } from '../model'
@@ -25,6 +27,8 @@ export interface ColumnPaintExtras {
   drawAmounts?: boolean
   /** Override renderer scale (e.g. cap to 2x while moving on slow phones). */
   rendererScale?: number
+  /** Pre-computed shared leader fit (used by live phone stage so HTML amounts and canvas labels stay locked). */
+  leaderFit?: LeaderFitResult
 }
 
 /**
@@ -222,32 +226,10 @@ export function paintColumnStage(
 
     const x0 = stage.leaderStartX
     const x1 = stage.leaderEndX
-    const fy = stage.labelFontSize
-    let fa = stage.amountFontSize
-
-    // Shrink amount font slightly only if a very long currency string would touch the year label
-    if (extras?.drawAmounts !== false) {
-      const labelX = x1 + fy * 0.5
-      let maxLabelW = 0
-      ctx.font = `400 ${fy}px ${UI_FONT}`
-      for (const l of copy.layers) {
-        const lw = ctx.measureText(l.label).width
-        if (lw > maxLabelW) maxLabelW = lw
-      }
-      const room = Math.max(48, stage.amountRight - (labelX + maxLabelW + 12))
-      while (fa > Math.max(14, Math.round(stage.amountFontSize * 0.65))) {
-        ctx.font = `500 ${fa}px ${UI_FONT}`
-        let fits = true
-        for (const l of copy.layers) {
-          if (ctx.measureText(l.value).width > room) {
-            fits = false
-            break
-          }
-        }
-        if (fits) break
-        fa -= 1
-      }
-    }
+    const fit = extras?.leaderFit ?? fitLeaderRows(copy.layers, stage, makeUiTextMeasurer(ctx))
+    const fy = fit.labelFontSize
+    const fa = fit.amountFontSize
+    const rightEdge = fit.amountRight
 
     ctx.textBaseline = 'middle'
     for (let i = 0; i < copy.layers.length; i++) {
@@ -275,14 +257,14 @@ export function paintColumnStage(
       ctx.textAlign = 'left'
       ctx.fillStyle = look.secondary
       ctx.font = `400 ${fy}px ${UI_FONT}`
-      ctx.fillText(item.label, x1 + fy * 0.5, labelY + 1)
+      ctx.fillText(fit.labels[i] ?? item.label, x1 + fy * 0.5, labelY + 1)
 
       // Amount text (always painted on cards, and for non-editable Goal ref on phone)
       if (extras?.drawAmounts !== false || item.isGoalRef) {
         ctx.textAlign = 'right'
         ctx.fillStyle = look.text
         ctx.font = `500 ${fa}px ${UI_FONT}`
-        ctx.fillText(item.value, stage.amountRight, labelY + 1)
+        ctx.fillText(item.value, rightEdge, labelY + 1)
       }
 
       ctx.restore()

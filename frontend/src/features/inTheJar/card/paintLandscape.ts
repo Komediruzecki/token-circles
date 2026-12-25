@@ -115,7 +115,7 @@ export function paintJarLandscape(
   const isShares = input.display === 'shares'
   const base = isShares ? 392 : 212
 
-  paintSteppedHeadline(ctx, input, frame, copy, X, base, 112, 60, room, 28, 46)
+  paintSteppedHeadline(ctx, input, frame, copy, X, base, 112, 48, room, 28, 46)
 
   // Goods / stats rows separated by hairlines (fade in after last token lands; never roll)
   const rows = copy.cardRows.slice(0, 2)

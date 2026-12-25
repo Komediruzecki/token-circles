@@ -237,13 +237,16 @@ export function createFlatColumnRenderer(initialTheme: ThemeId): ColumnRenderer 
       g.globalAlpha = 1
     }
 
-    // Inter-year & goal orbit lines
+    // Inter-year & goal orbit lines (goal line uses high-contrast #645343 in Patina light)
+    const lightGoalInk = hexToLinearRgb('#645343')
     for (const o of pose.orbits) {
+      const isLightGoal = Boolean(o.isGoal && G.light)
+      const ink = isLightGoal ? lightGoalInk : lamp
       const gr = g.createLinearGradient(cx - 93 * k, 0, cx + 93 * k, 0)
-      gr.addColorStop(s > 0 ? 0 : 1, linearRgbToCss(lamp, 0.35 * o.alpha))
-      gr.addColorStop(s > 0 ? 1 : 0, linearRgbToCss(lamp, 0.95 * o.alpha))
+      gr.addColorStop(s > 0 ? 0 : 1, linearRgbToCss(ink, (isLightGoal ? 0.84 : 0.35) * o.alpha))
+      gr.addColorStop(s > 0 ? 1 : 0, linearRgbToCss(ink, (isLightGoal ? 0.98 : 0.95) * o.alpha))
       g.strokeStyle = gr
-      g.lineWidth = Math.max(0.9, 1.24 * k * 0.6)
+      g.lineWidth = isLightGoal ? Math.max(1.4, 1.5 * k * 0.65) : Math.max(0.9, 1.24 * k * 0.6)
       g.beginPath()
       g.ellipse(cx, Y(o.y), JAR.orbitR * k, JAR.orbitR * JAR_SIN * k, 0, -0.15, Math.PI + 0.15)
       g.stroke()

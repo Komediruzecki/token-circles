@@ -113,6 +113,103 @@ def erode_mask(mask: np.ndarray, radius: int) -> np.ndarray:
     return np.asarray(img) > 127
 
 
+def smooth_mask(mask: np.ndarray, radius: float = 2.0, level: float = 0.5) -> np.ndarray:
+    """Isotropic Gaussian contour smoothing (eliminates square Min/MaxFilter stair-stepping)."""
+    if radius <= 0.1:
+        return mask.copy()
+    blurred = gaussian_blur_f32(mask.astype(np.float32), radius=radius)
+    return blurred >= level
+
+
+def smooth_bottle_neck(mask: np.ndarray, h: int, w: int) -> np.ndarray:
+    """
+    Smoothly repair clear-glass neck notches on an axisymmetric glass bottle silhouette.
+    Traces row-wise outer left/right edges, removes inward notches where clear glass blended
+    with the mid-grey seamless backdrop, and applies Gaussian contour smoothing.
+    """
+    out = mask.copy()
+    ys = np.where(out.any(axis=1))[0]
+    if len(ys) < 40:
+        return out
+    y_top, y_bot = int(ys[0]), int(ys[-1])
+    y_cap_end = y_top + int((y_bot - y_top) * 0.085)
+    y_shoulder_end = y_top + int((y_bot - y_top) * 0.34)
+
+    x_left = np.full(h, np.nan, dtype=np.float64)
+    x_right = np.full(h, np.nan, dtype=np.float64)
+    for y in range(y_top, y_bot + 1):
+        xs = np.where(out[y])[0]
+        if len(xs) >= 10:
+            x_left[y] = float(xs[0])
+            x_right[y] = float(xs[-1])
+
+    # Between neck collar (y_cap_end) and full shoulder (y_shoulder_end):
+    # A real milk bottle profile widens monotonically from the narrow neck down to the shoulder
+    # (x_left decreases monotonically, x_right increases monotonically). Any row that jumps
+    # inward relative to the running outer envelope is a clear-glass notch -> bridge smoothly.
+    seg_y = np.arange(y_cap_end, y_shoulder_end + 1)
+    lx = x_left[seg_y].copy()
+    rx = x_right[seg_y].copy()
+
+    # Find narrowest valid neck anchor near top of glass neck
+    neck_band = slice(0, max(6, int(len(seg_y) * 0.25)))
+    if np.isfinite(lx[neck_band]).any() and np.isfinite(rx[neck_band]).any():
+        # Start from the clean collar row just below the white cap lip
+        start_idx = int(np.nanargmax(lx[neck_band]))
+        # Enforce smooth monotonic outward expansion from narrow neck down to shoulder
+        # First take lower convex envelope for lx (decreasing) and upper for rx (increasing),
+        # then blend smoothly with a Gaussian-smoothed 1D curve.
+        def repair_side(vals: np.ndarray, sign: float) -> np.ndarray:
+            # sign = -1 for left edge (decreasing with y), +1 for right edge (increasing with y)
+            n = len(vals)
+            valid = np.isfinite(vals)
+            if valid.sum() < 4:
+                return vals
+            # Keep only outer envelope anchor points (lower hull for left, upper hull for right)
+            # In coordinates (idx, sign * vals[idx]), outward bumps are higher y-values
+            pts: list[tuple[int, float]] = []
+            for idx in range(start_idx, n):
+                if not valid[idx]:
+                    continue
+                v = sign * float(vals[idx])
+                # Skip obvious inward dips (> 1.5 px inward from previous kept point)
+                if pts and v < pts[-1][1] - 1.5:
+                    continue
+                pts.append((idx, v))
+            # Build upper concave hull of (idx, sign * val) so clear-glass notches are cleanly spanned
+            # Wait: a milk bottle neck flares OUTWARD (concave upward in radius), so the bottle wall
+            # curves smoothly outward; simple isotonic (monotone) + Savitzky/Gaussian smoothing
+            # preserves the concave flare while closing inward notches completely!
+            out_v = vals.copy()
+            if len(pts) >= 2:
+                # Linearly interpolate across skipped notched rows first
+                px = np.array([p[0] for p in pts], dtype=np.float64)
+                py = np.array([sign * p[1] for p in pts], dtype=np.float64)
+                out_v[start_idx:] = np.interp(np.arange(start_idx, n), px, py)
+            # 1D Gaussian smooth along y (sigma = 5 px) for razor-smooth glass flare
+            k_rad = 14
+            kx = np.arange(-k_rad, k_rad + 1, dtype=np.float64)
+            kern = np.exp(-0.5 * (kx / 4.5) ** 2)
+            kern /= kern.sum()
+            padded = np.pad(out_v, k_rad, mode="edge")
+            smoothed = np.convolve(padded, kern, mode="valid")
+            return smoothed
+
+        lx_clean = repair_side(lx, -1.0)
+        rx_clean = repair_side(rx, 1.0)
+
+        for idx, y in enumerate(seg_y):
+            if idx < start_idx:
+                continue
+            xl = int(round(lx_clean[idx]))
+            xr = int(round(rx_clean[idx]))
+            if 0 <= xl < xr < w:
+                out[y, :] = False
+                out[y, xl : xr + 1] = True
+
+    return keep_largest_component(smooth_mask(out, radius=2.2, level=0.5))
+
+
 def flood_from_edges(bg_candidate: np.ndarray) -> np.ndarray:
     """4-connected BFS flood fill starting from all 4 image edges across bg_candidate pixels."""
     h, w = bg_candidate.shape
@@ -338,7 +435,8 @@ def segment_good(item: str, rgb: np.ndarray, bg: np.ndarray) -> tuple[np.ndarray
         )
         lower_ext = flood_from_edges(lower_floor_cand)
         subject = subject & (~lower_ext)
-        subject = keep_largest_component(dilate_mask(erode_mask(subject, 2), 2))
+        # Isotropic Gaussian smoothing avoids square Min/MaxFilter stair-stepping on ceramic curves
+        subject = keep_largest_component(smooth_mask(subject, radius=2.8, level=0.52))
 
     elif item == "groceries":
         # Kraft paper bag, green lettuce, red tomatoes, orange carrots, feathery green carrot tops
@@ -378,9 +476,6 @@ def segment_good(item: str, rgb: np.ndarray, bg: np.ndarray) -> tuple[np.ndarray
         )
         exterior = flood_from_edges(bg_cand)
         subject = keep_largest_component(~exterior)
-        # Smooth the glass neck shoulder curve cleanly (closes tiny 2px specular dip at meniscus)
-        neck_closed = erode_mask(dilate_mask(subject, 3), 3)
-        subject = np.where((yy > h * 0.25) & (yy < h * 0.36), neck_closed, subject)
         # Strip neutral grey cast shadow tucked directly under the green-tinted glass bottle foot
         foot_floor_cand = (
             exterior
@@ -388,13 +483,11 @@ def segment_good(item: str, rgb: np.ndarray, bg: np.ndarray) -> tuple[np.ndarray
         )
         foot_ext = flood_from_edges(foot_floor_cand)
         subject = keep_largest_component(subject & (~foot_ext))
-        # Clean lower foot edge with morphological opening so glass base curve is razor-smooth
-        lower_clean = dilate_mask(erode_mask(subject, 2), 2)
-        subject = np.where(yy > h * 0.84, lower_clean, subject)
-        subject = keep_largest_component(subject)
+        # Repair clear-glass neck notches and smooth the entire bottle silhouette isotropically
+        subject = smooth_bottle_neck(subject, h, w)
 
         neck_zone = (yy > h * 0.205) & (yy < h * 0.305) & (xx > w * 0.37) & (xx < w * 0.63) & subject
-        neck_inner = erode_mask(subject, 7) & neck_zone
+        neck_inner = smooth_mask(erode_mask(subject, 6), radius=2.0, level=0.5) & neck_zone
         bg_sim = np.max(np.abs(rgb - bg), axis=-1)
         clear_glass = np.clip(1.0 - (bg_sim - 6.0) / 26.0, 0.0, 1.0)
         clear_glass = np.where(neck_inner, clear_glass, 0.0)
@@ -426,27 +519,44 @@ def segment_good(item: str, rgb: np.ndarray, bg: np.ndarray) -> tuple[np.ndarray
             exterior
             | ((yy > h * 0.64) & left_of_silver & ((warmth < 18.0) | (chroma < 20.0)))
             | ((yy > h * 0.68) & (xx > w * 0.53) & ((warmth < 22.0) | (chroma < 24.0)))
-            | ((yy > h * 0.715) & (warmth < 19.0) & (chroma < 22.0) & (grad < 10.5) & (l_rgb < 152.0))
-            | (yy > h * 0.816)
+            | ((yy > h * 0.72) & (warmth < 18.0) & (chroma < 20.0) & (grad < 8.0) & (l_rgb > 95.0) & (l_rgb < 155.0))
+            | ((yy > h * 0.772) & (xx > w * 0.505) & (warmth < 18.0) & (chroma < 20.0) & (l_rgb < 135.0))
+            | (yy > h * 0.807)
         )
         floor_ext = flood_from_edges(floor_cand)
         subject = subject & (~floor_ext)
 
-        # Clean stray shadow wisps tucked around the bottom of the silver key tip
-        lower_open = dilate_mask(erode_mask(subject, 3), 3)
-        subject = np.where(yy > h * 0.74, lower_open, subject)
+        # Clean any thin stray shadow lip under the silver key tip without chewing the solid blade
+        lower_smooth = smooth_mask(subject, radius=2.2, level=0.52)
+        subject = np.where(yy > h * 0.755, lower_smooth, subject)
 
-        # Punch neutral studio background pockets inside the key ring / gap between shafts & oak fob
+        # Punch neutral studio background pockets inside the key ring, upper gap, and the enclosed
+        # gap between the brass key and silver key (left_of_silver has only warm brass key pixels)
         flat_bg_interior = (
             subject
-            & (chroma < 8.0)
-            & (chroma_diff < 7.5)
-            & (np.abs(l_diff) < 16.0)
-            & (grad < 3.0)
+            & (yy < h * 0.52)
+            & (chroma < 8.5)
+            & (chroma_diff < 8.0)
+            & (np.abs(l_diff) < 18.0)
+            & (grad < 3.5)
         )
-        pockets = dilate_mask(erode_mask(flat_bg_interior, 2), 2)
+        key_gap_pocket = (
+            subject
+            & (yy >= h * 0.45)
+            & (yy < h * 0.78)
+            & left_of_silver
+            & (chroma < 13.0)
+            & (warmth < 11.0)
+            & (np.abs(l_diff) < 28.0)
+            & (grad < 7.0)
+        )
+        pockets = smooth_mask(flat_bg_interior | key_gap_pocket, radius=1.8, level=0.52)
         subject = subject & (~pockets)
-        subject = keep_largest_component(subject)
+        # Smooth entire contour isotropically so the vertical oak block & key bevels have zero steps
+        subject = keep_largest_component(smooth_mask(subject, radius=2.0, level=0.52))
+        # Fill any tiny enclosed pinhole inside the lower solid silver key blade (never refill the key gap!)
+        lower_ext = flood_from_edges(~subject)
+        subject = np.where((yy > h * 0.65) & (~left_of_silver), ~lower_ext, subject)
 
     else:
         raise ValueError(f"Unknown good id: {item}")
@@ -459,6 +569,13 @@ def process_good(item: str, src_path: str, max_dim: int = 640) -> dict:
     h, w, _ = raw.shape
     bg = fit_backdrop_plane(raw)
     subject, translucency = segment_good(item, raw, bg)
+
+    # Keys source photo is lit from the left; mirror horizontally so all 6 goods match the right-side lamp
+    if item == "rent":
+        raw = raw[:, ::-1, :].copy()
+        subject = subject[:, ::-1].copy()
+        if translucency is not None:
+            translucency = translucency[:, ::-1].copy()
 
     ys, xs = np.where(subject)
     if len(ys) == 0:
@@ -485,14 +602,15 @@ def process_good(item: str, src_path: str, max_dim: int = 640) -> dict:
     out_w = max(32, int(round(cw * scale)))
     out_h = max(32, int(round(ch * scale)))
 
-    # Inset mask by 1 native pixel so zero JPEG-mixed background fringe survives,
-    # then feather by 1.5 output pixels (1.5 / scale native px)
-    inset = erode_mask(crop_mask, 1)
-    feather_native = max(0.8, 1.5 / max(scale, 0.2))
+    # Smooth the mask outline isotropically and inset slightly before feathering
+    # (eliminates square 3x3 MinFilter stair-stepping on curves and straight edges)
+    smooth_outline = gaussian_blur_f32(crop_mask.astype(np.float32), radius=max(1.4, 1.0 / max(scale, 0.25)))
+    inset = smooth_outline >= 0.58
+    feather_native = max(0.9, 1.5 / max(scale, 0.2))
     alpha_blur = gaussian_blur_f32(inset.astype(np.float32), radius=feather_native * 0.65)
     alpha = np.clip((alpha_blur - 0.08) / 0.84, 0.0, 1.0)
     # Lock solid interior to exact 1.0 so inner detail is never softened
-    solid_core = erode_mask(inset, max(2, int(round(feather_native))))
+    solid_core = gaussian_blur_f32(inset.astype(np.float32), radius=max(1.8, feather_native)) >= 0.96
     alpha = np.where(solid_core, 1.0, alpha)
 
     # Decontaminate edge colours BEFORE applying optional clear-glass translucency

@@ -111,7 +111,7 @@ export function createFlatRunRenderer(initialTheme: ThemeId): TrayRenderer {
       ctx.save()
       ctx.translate(item.sx, item.sy)
       ctx.scale(1, Math.min(1, squashY))
-      paintMintChip(ctx, 0, 0, rPx, c.metal, theme, face, dim)
+      paintMintChip(ctx, 0, 0, rPx, c.metal, theme, face, dim, axis === 'column' ? 'card' : 'page')
       ctx.restore()
     }
 

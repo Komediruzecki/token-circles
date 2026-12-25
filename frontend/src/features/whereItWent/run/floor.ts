@@ -14,6 +14,7 @@ import {
   ShadowMaterial,
   SphereGeometry,
   Vector3,
+  Vector4,
 } from 'three'
 import { CARD_LOOKS } from '../../publicCards/cardLooks'
 import { COPPER_F0 } from '../../publicCards/mint/alloys'
@@ -36,6 +37,8 @@ export interface StillStandingFloor {
     hasOverflow?: boolean
     ballPos: Vec3Tuple
     ballVisible: boolean
+    /** Optional active highlight sector `(centerPhi, halfSpan, shadowFade, active)` for edit-sheet shadow dimming. */
+    litArc?: readonly [number, number, number, number]
   }): void
   dispose(): void
 }
@@ -257,6 +260,7 @@ export function createStillStandingFloor(
     uLamp: { value: srgbVec(CARD_LOOKS[initialTheme].lamp) },
     uAmount: { value: new Vector3(initLook.shadeA, initLook.groove, initLook.lip) },
     uPool: { value: initLook.pool },
+    uLitArc: { value: new Vector4(0, 0, 0, 0) },
   }
 
   const floorMat = new ShadowMaterial({ transparent: true, depthWrite: false })
@@ -264,7 +268,7 @@ export function createStillStandingFloor(
   floorMat.blendEquation = AddEquation
   floorMat.blendSrc = OneFactor
   floorMat.blendDst = OneMinusSrcAlphaFactor
-  floorMat.customProgramCacheKey = () => 'tc-still-standing-card-floor-v1'
+  floorMat.customProgramCacheKey = () => 'tc-still-standing-card-floor-v2'
   floorMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, floorUniforms)
     shader.vertexShader = shader.vertexShader
@@ -297,6 +301,7 @@ export function createStillStandingFloor(
         uniform float uHasOverflow;
         uniform float uRingR;
         uniform float uInnerR;
+        uniform vec4 uLitArc;
         varying vec3 vFloorWorld;
         varying vec4 vFloorClip;
         float grain(vec2 p) {
@@ -324,7 +329,23 @@ export function createStillStandingFloor(
         float keep =
           (1.0 - smoothstep(mix(336.0, 392.0, uHasOverflow), mix(398.0, 456.0, uHasOverflow), dist)) *
           (1.0 - smoothstep(0.84, 0.96, max(ndc.x, ndc.y)));
-        float dark = 1.0 - (1.0 - uAmount.x * (1.0 - getShadowMask())) * (1.0 - uAmount.y * groove);
+        float shadowScale = 1.0;
+        float grooveScale = 1.0;
+        if (uLitArc.w > 0.5) {
+          // Shift slightly back toward the shadow-casting key light so each shadow tracks its coin
+          vec2 shadowSrc = vFloorWorld.xz + vec2(8.7, 20.9);
+          float litMask = 0.0;
+          if (uLitArc.y < 0.0) {
+            litMask = smoothstep(uRingR + 18.0, uRingR + 48.0, length(shadowSrc));
+          } else {
+            float phi = mod(atan(-shadowSrc.x, shadowSrc.y), 6.2831853);
+            float dPhi = abs(mod(phi - uLitArc.x + 3.14159265, 6.2831853) - 3.14159265);
+            litMask = 1.0 - smoothstep(uLitArc.y, uLitArc.y + 0.14, dPhi);
+          }
+          shadowScale = mix(1.0 - uLitArc.z, 1.0, litMask);
+          grooveScale = mix(0.48, 1.0, litMask);
+        }
+        float dark = 1.0 - (1.0 - uAmount.x * shadowScale * (1.0 - getShadowMask())) * (1.0 - uAmount.y * grooveScale * groove);
         float lit = (uPool * pool + uAmount.z * lip * (0.35 + 0.65 * pool)) * (1.0 - dark);
         float n = (grain(gl_FragCoord.xy + 17.1) - grain(gl_FragCoord.xy + 59.3)) / 255.0;
         gl_FragColor = vec4((uShade * dark + uLamp * lit + n * lit * 8.0) * keep, dark * keep);
@@ -463,9 +484,14 @@ export function createStillStandingFloor(
       setSrgbVec(inlayMat.uniforms.uShortInkB!.value as Vector3, look.shortInkB)
       ballMat.envMapIntensity = isLight ? 0.96 : 1.1
     },
-    update({ figure, tone, figureScale, dualOrbit, hasOverflow, ballPos, ballVisible }) {
+    update({ figure, tone, figureScale, dualOrbit, hasOverflow, ballPos, ballVisible, litArc }) {
       floorUniforms.uDualOrbit.value = dualOrbit ? 1.0 : 0.0
       floorUniforms.uHasOverflow.value = hasOverflow ? 1.0 : 0.0
+      if (litArc) {
+        floorUniforms.uLitArc.value.set(litArc[0], litArc[1], litArc[2], litArc[3])
+      } else {
+        floorUniforms.uLitArc.value.set(0, 0, 0, 0)
+      }
       ballMesh.visible = ballVisible
       ballMesh.position.set(ballPos.x, ballPos.y, ballPos.z)
 
