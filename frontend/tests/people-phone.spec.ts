@@ -199,6 +199,25 @@ test.describe('Who owes whom on a phone', () => {
       /^You owe \D*40\.00$/
     )
 
+    // A name too long for the row takes one line and is cut off, and its open row says all of it.
+    const longest = 'Maximiliana Konstantinopoulou-Featherstonehaugh'
+    await openPageAdd(page, 'add-person-btn')
+    await savePerson(page, longest)
+    const longName = row(page, longest).getByTestId('person-row-toggle')
+    const drawn = () =>
+      longName.evaluate((el) => ({
+        oneLine:
+          el.getBoundingClientRect().height <
+          parseFloat(window.getComputedStyle(el).lineHeight) * 1.5,
+        cutOff: el.scrollWidth > el.clientWidth,
+      }))
+    expect(await drawn()).toEqual({ oneLine: true, cutOff: true })
+    await longName.tap()
+    await expect(longName).toHaveAttribute('aria-expanded', 'true')
+    expect(await drawn()).toEqual({ oneLine: false, cutOff: false })
+    await longName.tap()
+    await expect(longName).toHaveAttribute('aria-expanded', 'false')
+
     // A tap on the row opens it downwards: a repayment from there, then the line and the rows.
     const nika = row(page, 'Nika Horvat')
     const toggle = nika.getByTestId('person-row-toggle')

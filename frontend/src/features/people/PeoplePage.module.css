@@ -344,10 +344,11 @@ button.rowToggle::after {
   color: var(--text-secondary);
 }
 
+/* The "i" beside the title reaches 10 px out of its line for a fingertip: the chart starts past it. */
 .chartBlock {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -506,6 +507,19 @@ button.rowToggle::after {
 
 .ledgerMeta .ledgerAct {
   margin-inline-start: 10px;
+}
+
+/* A fingertip around the word: the shell's own ends half a pixel short of 44 on this line. */
+@media (pointer: coarse), (max-width: 768px) {
+  .ledgerLine .ledgerAct {
+    position: relative;
+  }
+
+  .ledgerLine .ledgerAct::after {
+    position: absolute;
+    inset: -13px -8px;
+    content: '';
+  }
 }
 
 .ledgerFlag {
