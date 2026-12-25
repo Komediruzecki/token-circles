@@ -354,6 +354,42 @@ describe('install', () => {
     expect(h.fetched).not.toContain(ENTRY_CSS);
   });
 
+  it('fetches what keeps its name anew, and copies none of it forward', async () => {
+    const caches = new FakeCacheStorage();
+    const previous = await caches.open(`${CACHE_PREFIX}deadbeef`);
+    const old = () => new Response('old', { headers: { 'content-type': 'image/png' } });
+    await previous.put('/icon-192.png', old());
+    await previous.put('/favicon.png', old());
+
+    const fresh = () => new Response('new', { headers: { 'content-type': 'image/png' } });
+    const h = harness({
+      caches,
+      manifest: [...MANIFEST, { url: '/favicon.png', revision: null }],
+      routes: { ...healthyRoutes(), '/icon-192.png': fresh, '/favicon.png': fresh },
+    });
+    await h.runtime.install();
+
+    const served = async (path: string) => (await h.runtime.handleFetch(request(path)))?.text();
+    // One the shell needs is here before it is asked for; the other comes when it is.
+    expect(await h.cacheEntries()).toContain('/icon-192.png');
+    expect(await served('/icon-192.png')).toBe('new');
+    expect(await served('/favicon.png')).toBe('new');
+  });
+
+  it('takes a new version of a named file when nothing else in the build changed', async () => {
+    const caches = new FakeCacheStorage();
+    const icon = (text: string) => () =>
+      new Response(text, { headers: { 'content-type': 'image/png' } });
+    await harness({
+      caches,
+      routes: { ...healthyRoutes(), '/icon-192.png': icon('old') },
+    }).runtime.install();
+    // The same set of URLs, so the same cache.
+    const next = harness({ caches, routes: { ...healthyRoutes(), '/icon-192.png': icon('new') } });
+    await next.runtime.install();
+    expect(await (await next.runtime.handleFetch(request('/icon-192.png')))?.text()).toBe('new');
+  });
+
   it('does not copy forward a URL this build no longer ships', async () => {
     const caches = new FakeCacheStorage();
     const previous = await caches.open(`${CACHE_PREFIX}deadbeef`);
