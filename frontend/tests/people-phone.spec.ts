@@ -230,8 +230,15 @@ test.describe('Who owes whom on a phone', () => {
     await expect(panel).toBeVisible()
     const record = panel.getByTestId('record-money-btn')
     const dots = panel.getByTestId('person-panel-menu')
-    const [wide, small] = [await record.boundingBox(), await dots.boundingBox()]
-    expect(Math.abs(wide!.y + wide!.height / 2 - (small!.y + small!.height / 2))).toBeLessThan(1)
+    // On one line. Both are measured at once, as the row may still be opening.
+    const apart = await panel.evaluate((el) => {
+      const middle = (id: string) => {
+        const box = el.querySelector(`[data-test-id="${id}"]`)!.getBoundingClientRect()
+        return box.y + box.height / 2
+      }
+      return Math.abs(middle('record-money-btn') - middle('person-panel-menu'))
+    })
+    expect(apart).toBeLessThan(1)
     await record.click()
     await expect(page.getByTestId('record-kind-they-repaid')).toHaveAttribute(
       'aria-pressed',
