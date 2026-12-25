@@ -1,9 +1,9 @@
 /**
- * Redesigned Bills & Subscriptions page (Wave-3b).
+ * Redesigned Bills & subscriptions page (Wave-3b).
  *
  * - Default unified Overview tab (Overview | Subscriptions N | Bills N | Calendar) so users
  *   with subscriptions and 0 regular bills never land on an empty void.
- * - Page title "Bills & Subscriptions" with zero legacy subtitle.
+ * - Page title "Bills & subscriptions" with zero legacy subtitle.
  * - Compact 4-cell flat hairline KPI strip (Monthly pace, Remaining <Month>, Next charge,
  *   Regular bills) collapsing to a 2x2 hairline grid on <= 768px phones.
  * - 2-tier clustered Recurring Orbit (c7) + Interactive Monthly Calendar (c5) height-aligned
@@ -856,7 +856,7 @@ export default function BillsRedesign() {
       >
         <div class={shell.titleWrap}>
           <h1 data-test-id="bills-header" data-tour="bills-header">
-            Bills & Subscriptions
+            Bills & subscriptions
           </h1>
         </div>
 
@@ -923,7 +923,7 @@ export default function BillsRedesign() {
                   openAddModal(billTab() === 'subscriptions' ? 'subscription' : 'bill')
                 }}
               >
-                {billTab() === 'subscriptions' ? 'Add Subscription' : 'Add Bill'}
+                {billTab() === 'subscriptions' ? 'Add subscription' : 'Add bill'}
               </button>
             </Writable>
           </Show>

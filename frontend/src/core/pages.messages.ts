@@ -8,7 +8,7 @@ const EN = {
   accounts: 'Accounts',
   loans: 'Loans',
   retirement: 'Retirement',
-  goals: 'Savings Goals',
+  goals: 'Savings goals',
   analytics: 'Analytics',
   progress: 'Progress',
 } as const

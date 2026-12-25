@@ -100,7 +100,7 @@ export function Reports() {
     if (reportType() === 'monthly') {
       const m = reportMonth()
       if (m === 0) {
-        // "All Months" selected — generate annual report instead
+        // "All months" selected — generate annual report instead
         void downloadReport(() => pdf.generateAnnualPdf(y, dark), `annual-report-${y}.pdf`)
         return
       }

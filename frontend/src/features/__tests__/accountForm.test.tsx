@@ -403,11 +403,11 @@ describe('a credit card and an overdraft', () => {
     expect(new Set([icon('Visa'), icon('Wallet'), icon('Everyday')]).size).toBe(3)
     const opened = await openDrawer('Visa')
     expect(opened.querySelector('[data-test-id="drawer-account-meta"]')?.textContent).toBe(
-      'Credit Union · Credit Card'
+      'Credit Union · Credit card'
     )
   })
 
-  it("opens a credit card's edit on Credit Card, not as a plain account", async () => {
+  it("opens a credit card's edit on Credit card, not as a plain account", async () => {
     const db = await getDB()
     await db.put('accounts', { ...(await db.get('accounts', EVERYDAY)), type: 'credit' })
     await mountPage()
@@ -417,7 +417,7 @@ describe('a credit card and an overdraft', () => {
     const select = field('Account Type') as unknown as HTMLSelectElement
     expect(select.value).toBe('credit')
     const chosen = select.selectedOptions[0]
-    expect(chosen.textContent).toBe('Credit Card')
+    expect(chosen.textContent).toBe('Credit card')
     expect(chosen.disabled).toBe(false)
     expect(Array.from(select.options).map((o) => o.textContent)).not.toContain('Other account')
   })

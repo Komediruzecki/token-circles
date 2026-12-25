@@ -25,14 +25,14 @@ const LABELS: Record<string, string> = {
   bills: 'Bills',
   progress: 'Progress',
   budgets: 'Budgets',
-  goals: 'Savings Goals',
+  goals: 'Savings goals',
   loans: 'Loans',
   retirement: 'Retirement',
-  compound: 'Compound Interest',
-  emergency: 'Emergency Fund',
-  rentBuy: 'Rent vs Buy',
-  grossNet: 'Gross to Net (Croatia)',
-  carCosts: 'Car Costs',
+  compound: 'Compound interest',
+  emergency: 'Emergency fund',
+  rentBuy: 'Rent vs buy',
+  grossNet: 'Gross to net (Croatia)',
+  carCosts: 'Car costs',
   analytics: 'Analytics',
   portfolio: 'Portfolio',
   tags: 'Tags',
@@ -710,7 +710,7 @@ describe("the rail's household", () => {
     expect(document.activeElement).toBe(chip)
   })
 
-  it('closes before Create Profile opens its dialog', () => {
+  it('closes before Create profile opens its dialog', () => {
     const { host, calls, q } = mount()
     click(q('[data-test-id="profile-dropdown-btn"]'), 1)
     click(q('[data-test-id="profile-create-item"]'), 1)
@@ -718,11 +718,11 @@ describe("the rail's household", () => {
     expect(host.querySelector('#rail-household')).toBeNull()
   })
 
-  // Manage Account opens Settings, Account: a signed-in account is never asked to sign in.
-  it('closes before Manage Account opens Settings, Account, or Sign In opens sign-in', () => {
+  // Manage account opens Settings, Account: a signed-in account is never asked to sign in.
+  it('closes before Manage account opens Settings, Account, or Sign in opens sign-in', () => {
     for (const [signedIn, name, opened] of [
-      [true, 'Manage Account', 'account'],
-      [false, 'Sign In', 'login'],
+      [true, 'Manage account', 'account'],
+      [false, 'Sign in', 'login'],
     ] as const) {
       const { host, calls, q } = mount({ signedIn })
       click(q('[data-test-id="profile-dropdown-btn"]'), 1)
@@ -743,16 +743,16 @@ describe("the rail's household", () => {
       (b) => b.textContent?.trim()
     )
 
-  it('offers Manage Account and Logout while signed in', () => {
+  it('offers Manage account and Logout while signed in', () => {
     const { host, calls, q } = mount()
     click(q('[data-test-id="profile-dropdown-btn"]'), 1)
-    expect(actions(host)).toEqual(['Create Profile', 'Manage Account', 'Logout'])
+    expect(actions(host)).toEqual(['Create profile', 'Manage account', 'Logout'])
     const logout = q('#rail-household [title="Logout"]')
     click(logout, 1)
     expect(calls.logout).toBe(1)
   })
 
-  it('keeps the chip while no one is signed in, with status caption and Sign In in the popover, and no Login token', () => {
+  it('keeps the chip while no one is signed in, with status caption and Sign in in the popover, and no Login token', () => {
     const { host, calls, q } = mount({ signedIn: false })
     const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
     expect(buttons()).not.toContain('Login')
@@ -760,10 +760,10 @@ describe("the rail's household", () => {
     expect(q('[data-test-id="household-auth-status"]').textContent?.trim()).toBe(
       'This browser only'
     )
-    expect(actions(host)).toEqual(['Create Profile', 'Sign In'])
+    expect(actions(host)).toEqual(['Create profile', 'Sign in'])
     click(
       [...host.querySelectorAll<HTMLElement>('#rail-household button')].find(
-        (b) => b.textContent?.trim() === 'Sign In'
+        (b) => b.textContent?.trim() === 'Sign in'
       )!,
       1
     )
@@ -778,7 +778,7 @@ describe("the rail's household", () => {
     const { host, q } = mount({ profiles: demo, selected: [2], current: 2, signedIn: false })
     click(q('[data-test-id="profile-dropdown-btn"]'), 1)
     expect(q('[data-test-id="household-auth-status"]').textContent?.trim()).toBe('Example data')
-    expect(actions(host)).toEqual(['Create Profile', 'Sign In'])
+    expect(actions(host)).toEqual(['Create profile', 'Sign in'])
   })
 
   it('shows Login in place of the chip when there is no profile at all', () => {

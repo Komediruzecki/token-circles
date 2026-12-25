@@ -209,7 +209,7 @@ export default function GrossNet() {
   return (
     <div class={styles.page} data-test-id="gross-net-page">
       <header class={styles.header} data-test-id="gross-net-header">
-        <PageTitle data-tour="calc-grossnet">Gross to Net</PageTitle>
+        <PageTitle data-tour="calc-grossnet">Gross to net</PageTitle>
         <div class={styles.when}>
           <InfoTip text={YEAR_TIP} leading testId="gross-net-year-tip" />
           <span>

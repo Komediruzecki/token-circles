@@ -73,12 +73,12 @@ describe('portfolioModel pure helpers', () => {
     localStorage.setItem('localCurrency', 'EUR')
   })
 
-  it('classifies ETFs, Equities, Bonds & Gold, and Crypto cleanly from ticker and description', () => {
+  it('classifies ETFs, Equities, Bonds & gold, and Crypto cleanly from ticker and description', () => {
     expect(classifyHolding('VWCE')).toBe('ETFs')
     expect(classifyHolding('MSFT', 'Microsoft Corporation')).toBe('Equities')
-    expect(classifyHolding('SGLD', 'Invesco Physical Gold ETC')).toBe('Bonds & Gold')
+    expect(classifyHolding('SGLD', 'Invesco Physical Gold ETC')).toBe('Bonds & gold')
     expect(classifyHolding('BTC', 'Bitcoin')).toBe('Crypto')
-    expect(classifyHolding('CUSTOM', 'Global Bond Aggregate')).toBe('Bonds & Gold')
+    expect(classifyHolding('CUSTOM', 'Global Bond Aggregate')).toBe('Bonds & gold')
   })
 
   it('enriches holdings with live quotes, day change, weights, and dynamic class filters', () => {

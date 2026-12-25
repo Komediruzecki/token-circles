@@ -38,9 +38,9 @@ export interface CounterpartyDetailDrawerProps {
 const MAX_RECENT_TX = 15
 
 const GROUP_DISPLAY_LABEL: Record<CounterpartyOverride, string> = {
-  people: 'People & Two-way',
-  orgs: 'Income & Organizations',
-  shops: 'Shops & Merchants',
+  people: 'People & two-way',
+  orgs: 'Income & organizations',
+  shops: 'Shops & merchants',
   hidden: 'Hidden',
 }
 

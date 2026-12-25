@@ -205,11 +205,11 @@ describe('the menu of accounts, word for word', () => {
   const MENU = ['Choose account…', 'Everyday', 'New account…']
   const FORM = [
     'Account name',
-    'Giro / Checking',
+    'Giro / checking',
     'Savings',
     'Investment',
     'Cash',
-    'Credit Card',
+    'Credit card',
     ...['EUR', 'USD', 'GBP', 'JPY', 'CAD'],
     'Opening balance (optional)',
   ]

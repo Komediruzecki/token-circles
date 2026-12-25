@@ -309,10 +309,10 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
     ],
   },
 
-  // ── Savings Goals ──
+  // ── Savings goals ──
   {
     id: 'goals',
-    label: 'Savings Goals',
+    label: 'Savings goals',
     page: 'goals',
     steps: [
       step(
@@ -451,7 +451,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
   // ── Import ──
   {
     id: 'import',
-    label: 'Import Data',
+    label: 'Import data',
     page: 'import',
     steps: [
       step(
@@ -609,13 +609,13 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
       step(
         'calc-grossnet',
         'grossNet',
-        'Gross to Net',
+        'Gross to net',
         'What reaches your account from a Croatian gross pay, or the gross a net takes.'
       ),
       step(
         'calc-car',
         'carCosts',
-        'Car Costs',
+        'Car costs',
         'What your car costs you by the month, the kilometre and the year, with the value it loses.'
       ),
       step(
@@ -931,7 +931,7 @@ export function tourKeyAction(
   if (key === 'Escape') return 'end'
   if (opts.modifier || opts.editableFocus) return null
   // Enter belongs to a focused button or link, and the handler preventDefaults whatever it
-  // claims — so claiming Enter here stopped the tour's OWN "End Tour" and "Back" buttons from
+  // claims — so claiming Enter here stopped the tour's OWN "End tour" and "Back" buttons from
   // activating and advanced the tour instead. Arrows are still ours: a button does not use them.
   if (key === 'Enter') return opts.activatableFocus === true ? null : 'next'
   if (key === 'ArrowRight') return 'next'

@@ -107,7 +107,7 @@ describe('product voice on redesigned pages', () => {
     // A template literal's text, from the sentences loanCopy.ts builds.
     expect(texts.some((t) => t.includes('would never be repaid'))).toBe(true)
     // A messages file beside its page's folder, and one in shared/.
-    expect(texts).toContain('Manage Account')
+    expect(texts).toContain('Manage account')
     expect(texts).toContain('Deleted rows your imports skip')
   })
 

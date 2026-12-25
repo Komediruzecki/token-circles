@@ -213,9 +213,9 @@ describe('layoutCard edge cases', () => {
 
 describe('copy, phoneCopy, Shares only privacy, and Kept Day', () => {
   it('generates exact phoneCopy lines across all states and shortens "&" labels', () => {
-    expect(shortGroupLabel('Bills & Subs')).toBe('Bills')
-    expect(shortGroupLabel('Family & Giving')).toBe('Family')
-    expect(shortGroupLabel('Loans & Taxes')).toBe('Loans')
+    expect(shortGroupLabel('Bills & subs')).toBe('Bills')
+    expect(shortGroupLabel('Family & giving')).toBe('Family')
+    expect(shortGroupLabel('Loans & taxes')).toBe('Loans')
     expect(shortGroupLabel('Housing')).toBe('Housing')
 
     const balMonth = cardInputFromPreset('balanced', { period: 'month' })

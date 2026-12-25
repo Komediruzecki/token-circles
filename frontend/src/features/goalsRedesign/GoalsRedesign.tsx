@@ -1,5 +1,5 @@
 /**
- * Redesigned Savings Goals page.
+ * Redesigned Savings goals page.
  *
  * Matches the locked Round-2 spec while preserving every open-gate contract:
  * - Root carries data-test-id="page-goals", header carries data-test-id="goals-header".
@@ -409,7 +409,7 @@ export default function GoalsRedesign() {
         data-tour="goals-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Savings Goals</PageTitle>
+          <PageTitle>Savings goals</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>

@@ -122,7 +122,7 @@ describe('Settings on a profile shared as View only', () => {
     expect(byTestId('export-totals-only')).toBeNull()
   })
 
-  it('omits the shared View only profile from Danger Zone and keeps Delete Profile disabled', async () => {
+  it('omits the shared View only profile from Danger zone and keeps Delete profile disabled', async () => {
     await openSettings('data')
     const select = await vi.waitFor(() => {
       const el = host.querySelector<HTMLSelectElement>('#danger-profile-select')
@@ -132,7 +132,7 @@ describe('Settings on a profile shared as View only', () => {
     const labels = Array.from(select.options).map((o) => o.textContent?.trim())
     expect(labels).toEqual(['Sam Sample'])
     const deleteProfileBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Delete Profile'
+      (b) => b.textContent?.trim() === 'Delete profile'
     )
     expect(deleteProfileBtn?.disabled).toBe(true)
   })

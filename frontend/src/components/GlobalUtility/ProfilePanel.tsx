@@ -28,7 +28,7 @@ export interface GlobalHouseholdActions {
   readonly onApplySelection: () => void
   readonly onCreateProfile: () => void
   readonly onLogin: () => void
-  /** Manage Account: Settings, Account. */
+  /** Manage account: Settings, Account. */
   readonly onManageAccount: () => void
   readonly onLogout: () => void
 }

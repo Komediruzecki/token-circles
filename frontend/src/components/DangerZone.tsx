@@ -43,7 +43,7 @@ type ConfirmAction =
 export default function DangerZone(props: DangerZoneProps) {
   const [confirming, setConfirming] = createSignal<ConfirmAction>(null)
   const [loading, setLoading] = createSignal(false)
-  // Reseed Demo Data: the selected example profile only, or all of them.
+  // Reseed demo data: the selected example profile only, or all of them.
   const [reseedScope, setReseedScope] = createSignal<'profile' | 'all'>('profile')
   // What the reseed would do, read when its confirmation opens. A signal, not a resource: a
   // resource read here would suspend the Settings page around it while the database loads.
@@ -272,7 +272,7 @@ export default function DangerZone(props: DangerZoneProps) {
       </div>
 
       <div class={styles['danger-zone-items']}>
-        {/* Delete All Transactions */}
+        {/* Delete all transactions */}
         <div class={styles['danger-zone-item']}>
           <Show
             when={confirming() !== 'transactions'}
@@ -319,7 +319,7 @@ export default function DangerZone(props: DangerZoneProps) {
           </Show>
         </div>
 
-        {/* Reset Categories */}
+        {/* Reset categories */}
         <div class={styles['danger-zone-item']}>
           <Show
             when={confirming() !== 'categories'}
@@ -364,7 +364,7 @@ export default function DangerZone(props: DangerZoneProps) {
           </Show>
         </div>
 
-        {/* Clear Profile Data */}
+        {/* Clear profile data */}
         <div class={styles['danger-zone-item']}>
           <Show
             when={confirming() !== 'profile'}
@@ -581,7 +581,7 @@ export default function DangerZone(props: DangerZoneProps) {
           </div>
         </Show>
 
-        {/* Reset All Data */}
+        {/* Reset all data */}
         <div class={styles['danger-zone-item']}>
           <Show
             when={confirming() !== 'reset'}

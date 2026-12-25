@@ -74,6 +74,8 @@ Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
 - Weights 400, 500 and 600 only.
 - Figures in columns set `font-variant-numeric: tabular-nums`: tables, lists, tooltips and chart
   labels. A lone total in the display face keeps that face's own figures.
+- A title, a label, a button and a menu have one capital: "Add transaction", "Due date". Names keep
+  their own ([docs/languages.md](docs/languages.md)).
 - Headings are geometric sans (`Jost 600`), not serif; hierarchy comes from size, weight and space.
 - Inputs stay at 16 px on touch screens, so focusing one never zooms the page (Today).
 
@@ -122,7 +124,7 @@ what leaves the app wears the brand's own colours. Today.
 card, a row or a badge. Target, phase two: the census finds 11 backgrounds filled with `--income`
 or `--expense`, and the Over badge is an expense-red fill.
 
-**Kept And Spent.** On the pages drawn without cards (Progress, Car Costs, Gross to Net) a colour says
+**Kept And Spent.** On the pages drawn without cards (Progress, Car costs, Gross to net) a colour says
 what became of the money: `--kept` is kept or finished, `--spent` is spent or still being made, with
 `--kept-text` and `--spent-text` for the same in words. Each theme has its own pair, the first cool and
 the second warm: azure and amber in Dark, lilac and peach in Dusk, verdigris and copper in the
@@ -308,7 +310,7 @@ badge is a seal in the surface's own tone, lit on the side that faces the light,
 text's colour (`BadgeMark`): a drawing of what it stands for, never a number. Months and years grow as a
 tree, entries go from a pencil to a bookcase, and the savers fill a jar with coins. Settings offers Classic
 instead: the band's glass behind the same glyph, which is light on it in every theme (`core/badgeView.ts`).
-One not earned yet is an empty ring in either. No rim and no metal on the seal. The roll on Gross to Net
+One not earned yet is an empty ring in either. No rim and no metal on the seal. The roll on Gross to net
 is the one drawing of coins: each edge is one euro of a hundred.
 
 ### Today: the numbers
@@ -361,8 +363,8 @@ is the one drawing of coins: each edge is one euro of a hundred.
   layout; from 769 to 1023 px it has no pin. The layout follows the media query when it changes.
 
 - **Everyday tokens:** Dashboard, Transactions, Categories, Accounts, Bills, Progress.
-- **Groups**, one token each: Planning (Budgets, Savings Goals, Loans, Retirement), Calculators
-  (Gross to Net, Compound Interest, Emergency Fund, Rent vs Buy), Reports (Analytics, Portfolio,
+- **Groups**, one token each: Planning (Budgets, Savings goals, Loans, Retirement), Calculators
+  (Gross to net, Compound interest, Emergency fund, Rent vs buy), Reports (Analytics, Portfolio,
   Tags), Tools (Housing, Counterparties, Import). No group is named after one of its pages. Page
   labels do not change.
 - **Foot:** Settings, Tours, then the household chip (or Login when signed out).
@@ -446,10 +448,10 @@ from the edges; 52 px and 16 px at 620 px and below): a plain disc in the main a
 thin plus. No rim, no satellites. It takes
 the place of every add button in the page headers. What sat beside an add moved next to what it
 acts on: Auto-categorize to the three-dot menu at the end of the Transactions filters (on a phone,
-beside the filters' button), Scan and Catalog to a row on the Subscriptions tab, Refresh Prices
+beside the filters' button), Scan and Catalog to a row on the Subscriptions tab, Refresh prices
 beside the Holdings heading.
 
-- **Two kinds of page.** A page with adds of its own (Bills, Accounts, Categories, Savings Goals,
+- **Two kinds of page.** A page with adds of its own (Bills, Accounts, Categories, Savings goals,
   Loans, Housing, Portfolio, Retirement, Tags, Budgets) names the button "Add", and a press opens
   the menu: the page dims, the button's disc grows into a round menu centred on it, the plus turns into the
   close, and the choices come out to their places round it. It is one disc from start to finish: shut, it

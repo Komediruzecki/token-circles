@@ -1,5 +1,5 @@
 /**
- * Redesigned Compound Interest calculator (Wave-3c).
+ * Redesigned Compound interest calculator (Wave-3c).
  *
  * - Pure synchronous local calculation via compoundMath.ts (instant 60fps updates, zero 400ms
  *   network round-trip or "Calculating..." unmount flicker).
@@ -264,7 +264,7 @@ export default function CompoundRedesign() {
     let pt = pts.find((p) => p.year > 0 && p.interest >= p.contributions)
     let label = ''
     if (pt) {
-      label = g.phone ? `Yr ${pt.year} · >50% growth` : `Yr ${pt.year} · Growth > Paid`
+      label = g.phone ? `Yr ${pt.year} · >50% growth` : `Yr ${pt.year} · Growth > paid`
     } else if (yrs >= 4) {
       const idx = Math.min(pts.length - 1, Math.round(yrs * 0.65))
       pt = pts[idx]
@@ -418,7 +418,7 @@ export default function CompoundRedesign() {
         data-tour="compound-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-compound">Compound Interest</PageTitle>
+          <PageTitle data-tour="calc-compound">Compound interest</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
@@ -1027,7 +1027,7 @@ export default function CompoundRedesign() {
                 <tr>
                   <th>Scenario</th>
                   <th class={`${styles.numCol} ${styles.hideSm}`}>Return</th>
-                  <th class={styles.hideSm}>Principal vs. Growth</th>
+                  <th class={styles.hideSm}>Principal vs. growth</th>
                   <th class={styles.numCol}>Final balance</th>
                   <th class={styles.numCol}>Interest</th>
                 </tr>
@@ -1052,7 +1052,7 @@ export default function CompoundRedesign() {
                         <td class={styles.hideSm}>
                           <div
                             class={styles.splitBar}
-                            title={`Contributions ${wholeMoney(row.end.contributions, currency())} / Interest ${signedMoney(row.end.interest, currency())}`}
+                            title={`Contributions ${wholeMoney(row.end.contributions, currency())} / interest ${signedMoney(row.end.interest, currency())}`}
                           >
                             <div
                               class={styles.splitSegContrib}

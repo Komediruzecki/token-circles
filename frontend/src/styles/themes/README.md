@@ -71,7 +71,7 @@ touch in a view. Animate transform, opacity and clip-path, never width; under
 
 ## Pages without cards
 
-Progress, Car Costs and Gross to Net are drawn straight on the ground, with hairlines and space
+Progress, Car costs and Gross to net are drawn straight on the ground, with hairlines and space
 between their parts. On a phone their words stand `--page-gutter` from the screen's edge, title
 included (20 px, 16 under 360 px wide): the page takes back the app's gutter with `margin-inline:
 calc(-1 * var(--main-gutter))` and pads with this one.

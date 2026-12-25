@@ -64,9 +64,9 @@ const PAGES: Record<string, { shows: string; reads?: true }> = {
   // still offer no change.
   dashboard: { shows: 'Dashboard', reads: true },
   progress: { shows: 'Progress', reads: true },
-  emergency: { shows: 'Emergency Fund', reads: true },
+  emergency: { shows: 'Emergency fund', reads: true },
   // Every control tries a figure out; on View only none of it is saved.
-  carCosts: { shows: 'Car Costs', reads: true },
+  carCosts: { shows: 'Car costs', reads: true },
   analytics: { shows: 'Analytics', reads: true },
 }
 

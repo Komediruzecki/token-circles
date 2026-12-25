@@ -739,7 +739,7 @@ export function App() {
     if (state.showDropdown) applyProfileSelection(selectedProfileIds())
     else setShowDropdown(true)
   }
-  // Create Profile and Login can open from an item in this button's menu, gone by the time the
+  // Create profile and Login can open from an item in this button's menu, gone by the time the
   // dialog shuts: focus goes back to the button, or to the phone drawer toggle when the drawer
   // closed first.
   let profileButton: HTMLButtonElement | undefined
@@ -791,7 +791,7 @@ export function App() {
     openAccountSettings()
   }
 
-  /** Manage Account, from the rail and the phone panel: Settings, Account. */
+  /** Manage account, from the rail and the phone panel: Settings, Account. */
   const openAccountSettings = () => {
     window.location.hash = '#settings?tab=account'
   }
@@ -907,7 +907,7 @@ export function App() {
 
     // Past each await below, a closed App stops (`disposed`, above loadProfiles).
     // Local-first (serverless) mode has no account session: skip /api/auth/me so the app never
-    // treats a local workspace as signed in (no Manage Account or Logout without an account).
+    // treats a local workspace as signed in (no Manage account or Logout without an account).
     const session = serverMode ? await api.sessionCheck() : null
     if (disposed) return
     const account = session?.kind === 'signed-in' ? session.account : null
@@ -1364,14 +1364,14 @@ export function App() {
     { name: 'categories' as PageName, label: 'Categories' },
     { name: 'budgets' as PageName, label: 'Budgets' },
     { name: 'loans' as PageName, label: 'Loans' },
-    { name: 'goals' as PageName, label: 'Savings Goals' },
+    { name: 'goals' as PageName, label: 'Savings goals' },
     { name: 'bills' as PageName, label: 'Bills' },
     { name: 'progress' as PageName, label: 'Progress' },
-    { name: 'grossNet' as PageName, label: 'Gross to Net (Croatia)' },
-    { name: 'rentBuy' as PageName, label: 'Rent vs Buy' },
-    { name: 'compound' as PageName, label: 'Compound Interest' },
-    { name: 'emergency' as PageName, label: 'Emergency Fund' },
-    { name: 'carCosts' as PageName, label: 'Car Costs' },
+    { name: 'grossNet' as PageName, label: 'Gross to net (Croatia)' },
+    { name: 'rentBuy' as PageName, label: 'Rent vs buy' },
+    { name: 'compound' as PageName, label: 'Compound interest' },
+    { name: 'emergency' as PageName, label: 'Emergency fund' },
+    { name: 'carCosts' as PageName, label: 'Car costs' },
     { name: 'import' as PageName, label: 'Import' },
     { name: 'accounts' as PageName, label: 'Accounts' },
     { name: 'counterparties' as PageName, label: 'Counterparties' },

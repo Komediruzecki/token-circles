@@ -240,7 +240,7 @@ describe('local-first', () => {
     expect(gateShown()).toBe(false)
   })
 
-  it('keeps local-first signed out, never shows Logout or Manage Account, and offers one-click Sign In', async () => {
+  it('keeps local-first signed out, never shows Logout or Manage account, and offers one-click Sign in', async () => {
     await mountApp('serverless')
 
     await vi.waitFor(() => {
@@ -254,8 +254,8 @@ describe('local-first', () => {
       expect(byTestId('household-sign-in')).not.toBeNull()
     }, waitLong)
     expect(document.querySelector('button[title="Logout"]')).toBeNull()
-    expect(host.textContent).not.toContain('Manage Account')
-    expect(byTestId('household-sign-in')?.textContent?.trim()).toBe('Sign In')
+    expect(host.textContent).not.toContain('Manage account')
+    expect(byTestId('household-sign-in')?.textContent?.trim()).toBe('Sign in')
     expect(byTestId('household-auth-status')?.textContent?.trim()).toBe('Example data')
     // The banner is a part of its own (App.tsx, #899): drawn once its chunk is in.
     await vi.waitFor(() => {

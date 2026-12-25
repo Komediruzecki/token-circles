@@ -1,5 +1,5 @@
 /**
- * The sidebar's Create Profile dialog, run against the real local-first router on fake-indexeddb.
+ * The sidebar's Create profile dialog, run against the real local-first router on fake-indexeddb.
  *
  * It refused nothing itself: a blank name kept the button disabled with no word why, and every
  * refusal (a name taken, one too long) was the runtime's sentence in a red box above the buttons,
@@ -121,7 +121,7 @@ describe('creating a profile', () => {
   it('labels the name field', async () => {
     await mount()
     const label = host.querySelector<HTMLLabelElement>(`label[for="${input().id}"]`)
-    expect(label?.textContent).toBe('Profile Name')
+    expect(label?.textContent).toBe('Profile name')
     expect(input().required).toBe(true)
   })
 

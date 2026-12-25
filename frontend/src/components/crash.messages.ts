@@ -27,7 +27,7 @@ const EN = {
   noConnectionBody: '{what} Reload to carry on.',
   onThisScreen: 'The app hit a problem on this screen.',
 
-  reloadApp: 'Reload App',
+  reloadApp: 'Reload app',
   reloading: 'Reloading…',
   waiting: 'Waiting for a connection…',
   waitingNote: "It reloads by itself once you're back online.",
@@ -40,9 +40,9 @@ const EN = {
   clearCache: 'Clear cache & reload',
   clearing: 'Clearing…',
   stillStuck: 'Still stuck? These erase local accounts & transactions on this device:',
-  clearLocalStorage: 'Clear Local Storage & Reload',
-  clearDatabase: 'Clear IndexedDB & Reload',
-  dismiss: 'Dismiss & Continue',
+  clearLocalStorage: 'Clear local storage & reload',
+  clearDatabase: 'Clear IndexedDB & reload',
+  dismiss: 'Dismiss & continue',
 
   // The menu's column, when the menu is the part that did not load.
   menu: 'The menu did not load.',

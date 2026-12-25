@@ -534,7 +534,7 @@ describe('each step, its fields and its buttons', () => {
   const CURRENCIES = ['EUR', 'USD', 'GBP', 'JPY', 'CAD']
   const FIELDS = [
     ...['Account name', 'e.g. Main checking'],
-    ...['Type', 'Giro / Checking', 'Savings', 'Investment', 'Cash', 'Credit Card'],
+    ...['Type', 'Giro / checking', 'Savings', 'Investment', 'Cash', 'Credit card'],
     ...['Balance today', '0.00', 'Account currency', ...CURRENCIES],
     'What your bank shows now. Entries you import here are worked back from it.',
   ]
@@ -694,11 +694,11 @@ it.each([
   ],
   [
     'an example that will not go',
-    'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger Zone.',
+    'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger zone.',
   ],
   [
     'examples that can no longer be told',
-    "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone.",
+    "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger zone.",
   ],
   [
     'the balance of the account not set after the statement',

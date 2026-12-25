@@ -1,5 +1,5 @@
 /**
- * The last cards Settings takes from other folders: the household, Danger Zone, the log and putting the
+ * The last cards Settings takes from other folders: the household, Danger zone, the log and putting the
  * app on the Home Screen, and what a profile shared as Totals only or View only says instead of its
  * records. Each is brought to its states as a person would (__tests__/scenes.tsx).
  *
@@ -263,7 +263,7 @@ const HOUSEHOLD_SCENES: readonly Scene[] = [
   ),
 ]
 
-// ── Danger Zone ──────────────────────────────────────────────────────
+// ── Danger zone ──────────────────────────────────────────────────────
 
 const example = (id: number, name: string, more: Partial<ExampleResetProfile> = {}) =>
   ({
@@ -311,7 +311,7 @@ async function ask(at: number, yes = false) {
 
 const RESEED = 4
 
-/** Danger Zone in this browser alone, with the reseed's question open. */
+/** Danger zone in this browser alone, with the reseed's question open. */
 async function reseed(what: ExampleResetPreview | null, profiles = [LOW, MID, HIGH], all = false) {
   local.preview = what
   await openDanger(profiles, 'serverless')
@@ -327,16 +327,16 @@ const TWICE = preview({
 })
 
 const DANGER_SCENES: readonly Scene[] = [
-  ['Danger Zone', {}, () => openDanger(undefined, 'serverless')],
-  ['Danger Zone, the last profile', {}, () => openDanger(THREE.slice(0, 1))],
-  ['Danger Zone with no profile', {}, () => openDanger([])],
+  ['Danger zone', {}, () => openDanger(undefined, 'serverless')],
+  ['Danger zone, the last profile', {}, () => openDanger(THREE.slice(0, 1))],
+  ['Danger zone with no profile', {}, () => openDanger([])],
   ...[
     ['all transactions', 'DELETE /api/transactions'],
     ['categories', 'DELETE /api/categories'],
     ["a profile's data", 'DELETE /api/profile/data'],
   ].flatMap(([what, request], at) =>
     ([...ANY, 'waits'] as const).map((answer): Scene => [
-      `Danger Zone, ${what}: ${JSON.stringify(answer)}`,
+      `Danger zone, ${what}: ${JSON.stringify(answer)}`,
       { [request]: answer },
       async () => {
         await openDanger()
@@ -345,7 +345,7 @@ const DANGER_SCENES: readonly Scene[] = [
     ])
   ),
   [
-    'Danger Zone, a profile',
+    'Danger zone, a profile',
     {},
     async () => {
       await openDanger()
@@ -353,7 +353,7 @@ const DANGER_SCENES: readonly Scene[] = [
     },
   ],
   [
-    'Danger Zone, everything',
+    'Danger zone, everything',
     {},
     async () => {
       await openDanger()
@@ -710,7 +710,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('says what each delete does, and that the last profile stays', async () => {
-    await play('Danger Zone, the last profile')
+    await play('Danger zone, the last profile')
     expect(
       lines('[class*="danger-zone-item-desc"]').map((line) => line.replace(/\s+/gu, ' '))
     ).toEqual([
@@ -723,9 +723,9 @@ describe('a sentence that was put together from pieces reads as it did', () => {
   })
 
   it('has a name for a profile when there is none', async () => {
-    await play('Danger Zone with no profile')
+    await play('Danger zone with no profile')
     expect(new Set(lines('[class*="danger-zone-item-desc"] strong'))).toEqual(
-      new Set(['Selected Profile'])
+      new Set(['Selected profile'])
     )
   })
 
@@ -788,7 +788,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
 })
 
 describe('each button asks and says what is its own', () => {
-  const ZONE = 'Danger Zone, '
+  const ZONE = 'Danger zone, '
 
   it.each([
     [
@@ -818,19 +818,19 @@ describe('each button asks and says what is its own', () => {
     [
       `${ZONE}all transactions: {}`,
       'Delete all transactions for "Flat"?',
-      'Yes, Delete Transactions',
+      'Yes, delete transactions',
       'All transactions deleted',
     ],
     [
       `${ZONE}categories: {}`,
       'Reset all categories for "Flat"?',
-      'Yes, Reset Categories',
+      'Yes, reset categories',
       'Categories reset to defaults',
     ],
     [
       `${ZONE}a profile's data: {}`,
       'Clear all data for "Flat"?',
-      'Yes, Clear Profile Data',
+      'Yes, clear profile data',
       'Profile data cleared',
     ],
   ])('%s', async (scene, question, yes, said) => {
@@ -843,8 +843,8 @@ describe('each button asks and says what is its own', () => {
   })
 
   it.each([
-    [`${ZONE}a profile`, 'Delete profile "Flat"?', 'Yes, Delete Profile'],
-    [`${ZONE}everything`, 'Are you absolutely sure?', 'Yes, Delete Everything'],
+    [`${ZONE}a profile`, 'Delete profile "Flat"?', 'Yes, delete profile'],
+    [`${ZONE}everything`, 'Are you absolutely sure?', 'Yes, delete everything'],
   ])('%s', async (scene, question, yes) => {
     await play(scene)
     expect(new Set(lines('[class*="danger-confirm-title"]'))).toEqual(new Set([question]))

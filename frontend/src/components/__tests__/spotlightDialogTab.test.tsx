@@ -66,7 +66,7 @@ describe("a running tour's card over a dialog", () => {
     await settle()
     expect(document.activeElement).toBe(host.querySelector('[data-test-id="amount"]'))
 
-    const end = [...host.querySelectorAll('button')].find((b) => b.textContent === 'End Tour')!
+    const end = [...host.querySelectorAll('button')].find((b) => b.textContent === 'End tour')!
     end.focus()
     const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     end.dispatchEvent(event)

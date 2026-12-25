@@ -811,7 +811,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       },
       {
         id: 'page-goals',
-        title: 'Savings Goals',
+        title: 'Savings goals',
         subtitle: 'Page · Targets and contribution progress',
         keywords: 'goals emergency fund targets savings',
         action: () => {

@@ -14,11 +14,11 @@ import type { AccountType } from '../../../shared/accountKinds'
  * the stored id ("giro", "credit") before (first-week test run, B7).
  */
 export const ACCOUNT_TYPE_NAMES: Readonly<Record<AccountType, string>> = {
-  giro: 'Giro / Checking',
+  giro: 'Giro / checking',
   savings: 'Savings',
-  ib: 'Investment / Brokerage',
+  ib: 'Investment / brokerage',
   cash: 'Cash',
-  credit: 'Credit Card',
+  credit: 'Credit card',
   property: 'Property',
 }
 

@@ -106,7 +106,7 @@ function words(source: string): string[] {
 describe("the Orbit rail's words", () => {
   it('reads the copy it is meant to read', () => {
     const all = sources.flatMap(([, source]) => words(source)).join('\n')
-    for (const phrase of ['Keep the sidebar open', 'Tours', 'Create Profile', 'Manage Account']) {
+    for (const phrase of ['Keep the sidebar open', 'Tours', 'Create profile', 'Manage account']) {
       expect(all).toContain(phrase)
     }
   })

@@ -313,7 +313,7 @@ export function createFirstImport(options: FirstImportOptions) {
   /**
    * The accounts such a file names that start below zero and this import makes: a card or a loan
    * in YNAB, which as a current account read as an overdraft, expensive debt that held Solid
-   * ground back (3 Nov review A4). Setup asks what each one is, with Credit Card chosen; the
+   * ground back (3 Nov review A4). Setup asks what each one is, with Credit card chosen; the
    * others are current accounts, unasked. An account the profile has keeps its own type.
    */
   const belowZero = (row: BankFileRow): string[] => {
@@ -324,7 +324,7 @@ export function createFirstImport(options: FirstImportOptions) {
       (name) => (opening[name]?.amount ?? 0) < 0 && !have.has(name.trim().toLowerCase())
     )
   }
-  /** The type an account that starts below zero is made as: Credit Card until chosen. */
+  /** The type an account that starts below zero is made as: Credit card until chosen. */
   const typeOf = (name: string): string => flow.accountTypes()[name] ?? 'credit'
   const setTypeOf = (name: string, type: string) => {
     flow.setAccountTypes({ ...flow.accountTypes(), [name]: type })
@@ -494,7 +494,7 @@ export function createFirstImport(options: FirstImportOptions) {
       }
       await placeAndRead(mine)
       if (mine !== generation) return
-      // What the import makes them as: Credit Card, until the person chooses another.
+      // What the import makes them as: Credit card, until the person chooses another.
       for (const row of flow.bankFiles()) {
         for (const name of belowZero(row)) setTypeOf(name, typeOf(name))
       }

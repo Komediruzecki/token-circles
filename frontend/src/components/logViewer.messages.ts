@@ -4,7 +4,7 @@ import { defineCopy, plural, select } from '../../../shared/i18n/copy'
 const EN = {
   copied: 'Logs copied to clipboard',
   downloadedInstead: 'The clipboard is blocked, so the logs were downloaded as a file.',
-  title: 'Log Viewer',
+  title: 'Log viewer',
   refresh: 'Refresh',
   export: 'Export',
   copy: 'Copy',
@@ -19,7 +19,7 @@ const EN = {
   lastDay: 'Last 24h',
   lastWeek: 'Last 7d',
   search: 'Search logs...',
-  allComponents: 'All Components',
+  allComponents: 'All components',
   time: 'Time',
   levelHead: 'Level',
   level: select({ error: 'Error', warn: 'Warning', info: 'Info', debug: 'Debug' }),

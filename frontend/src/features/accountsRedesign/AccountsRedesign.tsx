@@ -85,18 +85,18 @@ type AccountFilter = 'all' | 'cash' | 'savings' | 'invest' | 'credit'
 
 const ACCOUNT_FILTERS: readonly { id: AccountFilter; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'cash', label: 'Cash & Checking' },
+  { id: 'cash', label: 'Cash & checking' },
   { id: 'savings', label: 'Savings' },
   { id: 'invest', label: 'Investments' },
   { id: 'credit', label: 'Credit' },
 ]
 
 type AccountRoleGroup =
-  'Cash & Checking' | 'Savings & Investments' | 'Credit' | 'Property' | 'Other'
+  'Cash & checking' | 'Savings & investments' | 'Credit' | 'Property' | 'Other'
 
 const ROLE_GROUP_ORDER: readonly AccountRoleGroup[] = [
-  'Cash & Checking',
-  'Savings & Investments',
+  'Cash & checking',
+  'Savings & investments',
   'Credit',
   'Property',
   'Other',
@@ -104,8 +104,8 @@ const ROLE_GROUP_ORDER: readonly AccountRoleGroup[] = [
 
 function roleGroupOf(type: string): AccountRoleGroup {
   const known = knownAccountType(type)
-  if (known === 'giro' || known === 'cash') return 'Cash & Checking'
-  if (known === 'savings' || known === 'ib') return 'Savings & Investments'
+  if (known === 'giro' || known === 'cash') return 'Cash & checking'
+  if (known === 'savings' || known === 'ib') return 'Savings & investments'
   if (known === 'credit') return 'Credit'
   if (known === 'property') return 'Property'
   return 'Other'

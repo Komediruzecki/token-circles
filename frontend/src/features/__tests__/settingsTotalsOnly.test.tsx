@@ -127,7 +127,7 @@ describe('Settings on a profile shared as totals only', () => {
     const labels = Array.from(select.options).map((o) => o.textContent?.trim())
     expect(labels).toEqual(['Sam Sample'])
     const deleteProfileBtn = Array.from(host.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Delete Profile'
+      (b) => b.textContent?.trim() === 'Delete profile'
     )
     expect(deleteProfileBtn?.disabled).toBe(true)
   })

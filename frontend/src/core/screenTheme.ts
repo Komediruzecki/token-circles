@@ -52,7 +52,7 @@ export function recordedScreen(): Screen {
 
 /**
  * The screen App recorded last, or null when none is on record: a first visit, or storage cleared
- * since (the crash screen's Clear Local Storage). Unlike `recordedScreen`, which a theme can
+ * since (the crash screen's Clear local storage). Unlike `recordedScreen`, which a theme can
  * default, no record is no evidence that anyone was signed in.
  */
 export function screenOnRecord(): Screen | null {

@@ -13,7 +13,7 @@ const EN = {
   kind: select({
     ETFs: 'ETFs',
     Equities: 'Equities',
-    'Bonds & Gold': 'Bonds & Gold',
+    'Bonds & gold': 'Bonds & gold',
     Crypto: 'Crypto',
   }),
 

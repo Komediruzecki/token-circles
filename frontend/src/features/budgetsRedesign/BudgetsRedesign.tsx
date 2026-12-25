@@ -9,7 +9,7 @@
  * - Unified 5-cell KPI strip (Income, Allocated, Spent, Remaining, Unallocated).
  * - Allocations tab: Budget Orbit with 31-day perimeter ticks + shared-guide Spending vs budget
  *   (strictly one warm touch) + live inline editable Category allocations table + Rollover toggles.
- * - Adherence & Forecast tab: 6-month adherence line chart + month-end category forecast.
+ * - Adherence & forecast tab: 6-month adherence line chart + month-end category forecast.
  * - Full WriteGate protection (Writable + disabled controls on View-only profiles; ViewOnlyBanner
  *   is rendered by App.tsx above RECORD_PAGES).
  */
@@ -121,7 +121,7 @@ type BudgetsTab = 'allocations' | 'adherence'
 
 const BUDGETS_TABS: readonly { id: BudgetsTab; label: string }[] = [
   { id: 'allocations', label: 'Allocations' },
-  { id: 'adherence', label: 'Adherence & Forecast' },
+  { id: 'adherence', label: 'Adherence & forecast' },
 ]
 
 interface ZeroBasedSummaryRaw {
@@ -1450,7 +1450,7 @@ export default function BudgetsRedesign() {
                             setAllocFilter('near')
                           }}
                         >
-                          Over / Near {nearCount()}
+                          Over / near {nearCount()}
                         </button>
                         <button
                           type="button"

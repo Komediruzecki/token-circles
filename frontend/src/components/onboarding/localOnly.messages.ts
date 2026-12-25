@@ -42,9 +42,9 @@ const EN = {
       "{names} stay. Setup can't tell them from a profile you made, so they are kept as yours.",
   }),
   examplesNotRead:
-    "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone.",
+    "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger zone.",
   examplesNotRemoved:
-    'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger Zone.',
+    'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger zone.',
 } as const
 
 export type LocalOnlyMessages = typeof EN

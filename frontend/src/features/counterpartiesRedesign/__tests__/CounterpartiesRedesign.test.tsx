@@ -344,7 +344,7 @@ describe('CounterpartiesRedesign', () => {
     // Unnamed transaction description does NOT leak into Counterparties
     expect(host.textContent).not.toContain('Unnamed Coffee Swipe')
 
-    // Overview shows People & Orgs rows + collapsed Shops summary bar
+    // Overview shows People & orgs rows + collapsed Shops summary bar
     expect(host.querySelector('[data-test-id="cp-group-people"]')?.textContent).toContain(
       'Helena Kovac'
     )

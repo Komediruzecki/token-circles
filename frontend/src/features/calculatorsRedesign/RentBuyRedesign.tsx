@@ -1,5 +1,5 @@
 /**
- * Redesigned Rent vs. Buy calculator (Wave-3c).
+ * Redesigned Rent vs buy calculator (Wave-3c).
  *
  * - Synchronous createMemo math (zero 400ms loading flicker; only localStorage write debounced).
  * - Preserves props.currency override + falls back to reactive getLocalCurrency().
@@ -550,14 +550,14 @@ export default function RentBuyRedesign(props: Props) {
         data-test-id="rent-buy-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-rentbuy">Rent vs. Buy</PageTitle>
+          <PageTitle data-tour="calc-rentbuy">Rent vs buy</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
           <div
             class={shell.tabPills}
             role="tablist"
-            aria-label="Rent vs Buy assumptions complexity"
+            aria-label="Rent vs buy assumptions complexity"
           >
             <For each={MODES}>
               {(item, idx) => (
@@ -974,7 +974,7 @@ export default function RentBuyRedesign(props: Props) {
           </div>
 
           <div class={shell.cardBody}>
-            <div class={styles.chartToggles} role="group" aria-label="Rent vs Buy chart metric">
+            <div class={styles.chartToggles} role="group" aria-label="Rent vs buy chart metric">
               <For each={CHART_VIEWS}>
                 {(item) => (
                   <button
@@ -1010,7 +1010,7 @@ export default function RentBuyRedesign(props: Props) {
                   class={styles.chartSvg}
                   viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
                   role="img"
-                  aria-label="Rent versus Buy comparison chart"
+                  aria-label="Rent versus buy comparison chart"
                   data-test-id="rent-buy-chart-svg"
                   onMouseLeave={() => {
                     setHoverIdx(null)
@@ -1280,7 +1280,7 @@ export default function RentBuyRedesign(props: Props) {
               <div class={styles.comparePair}>
                 <div class={styles.compareCol} data-test-id="rent-scenario-card">
                   <div class={styles.compareColHead}>
-                    <span>Rent Scenario ({parsedInput().horizon} years)</span>
+                    <span>Rent scenario ({parsedInput().horizon} years)</span>
                   </div>
                   <div class={styles.kvRow} data-test-id="total-rent-paid">
                     <span class={styles.kvKey}>Total rent paid</span>
@@ -1304,7 +1304,7 @@ export default function RentBuyRedesign(props: Props) {
 
                 <div class={styles.compareCol} data-test-id="buy-scenario-card">
                   <div class={styles.compareColHead}>
-                    <span>Buy Scenario ({parsedInput().horizon} years)</span>
+                    <span>Buy scenario ({parsedInput().horizon} years)</span>
                   </div>
                   <div class={styles.kvRow} data-test-id="total-mortgage-costs">
                     <span class={styles.kvKey}>Mortgage + holding costs</span>

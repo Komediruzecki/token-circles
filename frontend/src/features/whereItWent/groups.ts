@@ -50,7 +50,7 @@ export const GROUP_TEMPLATES: readonly GroupTemplate[] = [
   },
   {
     key: 'bills',
-    label: 'Bills & Subs',
+    label: 'Bills & subs',
     icon: 'zap',
     items: [
       { key: 'bills:power', label: 'Power and heating', icon: 'zap' },
@@ -72,7 +72,7 @@ export const GROUP_TEMPLATES: readonly GroupTemplate[] = [
   },
   {
     key: 'family',
-    label: 'Family & Giving',
+    label: 'Family & giving',
     icon: 'users',
     items: [
       { key: 'family:childcare', label: 'Childcare', icon: 'baby' },
@@ -97,7 +97,7 @@ export const GROUP_TEMPLATES: readonly GroupTemplate[] = [
   },
   {
     key: 'loans',
-    label: 'Loans & Taxes',
+    label: 'Loans & taxes',
     icon: 'creditcard',
     items: [
       { key: 'loans:debt', label: 'Loans and credit cards', icon: 'creditcard' },

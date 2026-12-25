@@ -50,6 +50,9 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   </p>
   ```
 
+- **One capital** in a title, a label, a button and a menu: "Add transaction", "Due date". A name keeps
+  its own, and so does another label named in one: "Google Sheets", "Open Transactions".
+  [oneCapital.test.ts](../frontend/src/__tests__/oneCapital.test.ts) finds the rest.
 - **A word every screen has** (Save, Cancel, Close) is in
   [WORDS](../frontend/src/core/words.messages.ts), and a page's name in
   [PAGES](../frontend/src/core/pages.messages.ts). One that means two things ("Clear" for a filter and for

@@ -589,11 +589,11 @@ describe('says what became of the work, and what helps', () => {
       'Details',
       'Copy details',
       'Report on GitHub',
-      'Reload App',
+      'Reload app',
       'Clear cache & reload',
-      'Clear Local Storage & Reload',
-      'Clear IndexedDB & Reload',
-      'Dismiss & Continue',
+      'Clear local storage & reload',
+      'Clear IndexedDB & reload',
+      'Dismiss & continue',
     ])
   })
 
@@ -624,8 +624,8 @@ describe('says what became of the work, and what helps', () => {
         'Details',
         'Copy details',
         'Report on GitHub',
-        'Reload App',
-        'Dismiss & Continue',
+        'Reload app',
+        'Dismiss & continue',
       ])
     }
   )

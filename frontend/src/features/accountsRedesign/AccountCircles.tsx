@@ -50,7 +50,7 @@ const TYPE_LABELS: Record<AccountType, string> = {
   savings: 'Savings',
   ib: 'Investment',
   cash: 'Cash',
-  credit: 'Credit Card',
+  credit: 'Credit card',
   property: 'Property',
 }
 

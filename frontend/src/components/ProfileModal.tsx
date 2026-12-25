@@ -18,7 +18,7 @@ export interface ProfileModalProps {
 }
 
 /**
- * The sidebar's Create Profile dialog. The name is checked with the rules both runtimes run, and a
+ * The sidebar's Create profile dialog. The name is checked with the rules both runtimes run, and a
  * refused one is marked under the field (features/profileForm.ts).
  */
 export default function ProfileModal(props: ProfileModalProps) {

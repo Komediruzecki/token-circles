@@ -241,7 +241,7 @@ translated.
 | English                     | Croatian                             |                                                                      |
 | --------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
 | Accounts                    | Računi                               |                                                                      |
-| Bills & Subscriptions       | Računi i pretplate                   | the page, and Bills in the menu and in Search: always the whole name |
+| Bills & subscriptions       | Računi i pretplate                   | the page, and Bills in the menu and in Search: always the whole name |
 | Bills, the tab in that page | Računi                               | beside _Pretplate_ it can only mean bills                            |
 | Subscriptions               | Pretplate                            |                                                                      |
 | Utilities                   | Režije                               | the starter category, in a space made in Croatian                    |
@@ -254,7 +254,7 @@ translated.
 | Circle                      | Krug                                 |                                                                      |
 | Payee                       | Primatelj                            | wrong for money coming in                                            |
 
-Gross to Net has its official words already. They stood beside the English until this change, and
+Gross to net has its official words already. They stood beside the English until this change, and
 come back as the Croatian: _bruto_, _neto_, _bruto 2_, _MIO I. i II. stup_, _porez na dohodak_, _vrsta
 primitka_, _osobni odbitak_, _neoporezivo_, _godišnji obračun_, _nagrada za rezultate_, _prigodna
 nagrada_, _prehrana_, _odmor_, _rad od kuće_, _dar djetetu_.
