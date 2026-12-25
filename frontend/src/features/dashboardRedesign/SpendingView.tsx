@@ -1,6 +1,7 @@
 import { createMemo, createResource, For, Show } from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, LineChart, RankedBars } from '../../components/charts'
+import { TRACE } from '../../components/TraceDrawer.messages'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
 import { answered } from '../../core/answered'
 import { apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
@@ -296,7 +297,7 @@ export default function SpendingView(props: SpendingViewProps) {
       const limit = row.effective_budget ?? row.amount ?? 0
       byId.set(row.category_id, {
         id: row.category_id,
-        label: row.category_name || 'Uncategorised',
+        label: row.category_name || TRACE.noCategory,
         amount: row.spent || 0,
         limit: limit > 0 ? limit : undefined,
       })
@@ -312,9 +313,11 @@ export default function SpendingView(props: SpendingViewProps) {
       if (existing) {
         if (catAmt > existing.amount) existing.amount = catAmt
       } else if (catAmt > 0) {
+        // The entries without a category go by the name the page's drawer finds them under.
+        const label = cat.category_name || TRACE.noCategory
         byId.set(id >= 0 ? id : -(byId.size + 1), {
-          id: cat.category_id ?? cat.category_name,
-          label: cat.category_name || 'Uncategorised',
+          id: cat.category_id ?? label,
+          label,
           amount: catAmt,
         })
       }
