@@ -38,6 +38,7 @@ vi.mock('../../core/apiFetch', () => ({
           id: profile * 10,
           profile_id: profile,
           name: 'Everyday',
+          type: 'giro',
           balance: 100,
           currency: api.currency,
         },
@@ -53,7 +54,6 @@ const PROFILES = [
 ]
 const REFUSED = JSON.stringify({ error: 'THE-REASON' })
 const GATEWAY = '<html>Bad gateway</html>'
-const RECORDED = 'Cross-profile transfer recorded'
 /** The one `send` sends, as a notice tells it from what a form opened since holds. */
 const THAT = 'The transfer of €40.00 from Flat to Studio'
 const COUNTS_ONCE =
@@ -64,7 +64,7 @@ let dispose: (() => void) | undefined
 let host: HTMLElement
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const amount = () => at('cross-transfer-amount') as HTMLInputElement
-const error = () => at('cross-transfer-error')?.textContent ?? null
+const error = () => at('cross-transfer-error')?.textContent || null
 const notices = () => toasts().map(({ type, message }) => [type, message.replaceAll('\u00a0', ' ')])
 /** Lets what was answered go through. */
 const settle = async () => {
@@ -84,7 +84,9 @@ function type(value: string) {
   amount().dispatchEvent(new InputEvent('input', { bubbles: true }))
 }
 const close = () => {
-  at('cross-transfer-modal')!.querySelector<HTMLElement>('button[aria-label="Close"]')!.click()
+  at('cross-transfer-modal')!
+    .querySelector<HTMLElement>('button[aria-label="Close transfer dialog"]')!
+    .click()
   expect(at('cross-transfer-modal')).toBeNull()
 }
 
@@ -247,7 +249,7 @@ describe('a transfer answered while its form is open', () => {
     api.answer(201, '{}')
     await settle()
     expect(at('cross-transfer-modal')).toBeNull()
-    expect(notices()).toEqual([['success', RECORDED]])
+    expect(notices()).toEqual([['success', `${THAT} was recorded.`]])
   })
 
   it("does not say that it failed when a 5xx has no words of the Worker's, and reads the balances again", async () => {
@@ -299,6 +301,6 @@ describe('a transfer answered while its form is open', () => {
     await send()
     api.answer(400, '')
     await settle()
-    expect(error()).toBe('Could not record cross-profile transfer.')
+    expect(error()).toBe("Couldn't record the transfer. Try again.")
   })
 })

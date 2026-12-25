@@ -29,6 +29,7 @@ import {
   type,
 } from '../../__tests__/scenes'
 import { unmovedTexts } from '../../__tests__/unmovedTexts'
+import { choicesOf, saidOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { transactionDeleteLine } from '../../core/deleteDisclosure'
 import { openLanguage } from '../../core/language'
@@ -140,8 +141,8 @@ const HOUSEHOLD = {
   'GET /api/households/invites/incoming': INCOMING,
   'GET /api/transfers/balances': BALANCES,
   'GET /api/accounts': [
-    { id: 10, profile_id: 1, name: 'Everyday', balance: 1000, currency: 'EUR' },
-    { id: 20, profile_id: 2, name: 'Savings', balance: 200, currency: 'EUR' },
+    { id: 10, profile_id: 1, name: 'Everyday', type: 'giro', balance: 1000, currency: 'EUR' },
+    { id: 20, profile_id: 2, name: 'Savings', type: 'savings', balance: 200, currency: 'EUR' },
   ],
 } as const
 
@@ -871,7 +872,7 @@ describe('each button asks and says what is its own', () => {
     [`${HOUSE}somebody removed: 500`, 'Could not remove member'],
     [`${HOUSE}a profile closed to it: {}`, 'Profile visibility updated'],
     [`${HOUSE}a profile closed to it: 500`, 'Could not update profile visibility'],
-    [`${HOUSE}a transfer: {}`, 'Cross-profile transfer recorded'],
+    [`${HOUSE}a transfer: {}`, 'The transfer of €40.00 from Flat to Studio was recorded.'],
     [`${HOUSE}a transfer reversed: 500`, 'Could not reverse cross-profile transfer'],
     [
       'a reseed that cannot read the profiles',
@@ -896,7 +897,7 @@ describe('each button asks and says what is its own', () => {
     [
       'the household',
       [
-        ...['About Who owes whom', 'Open Who owes whom', 'Record cross-profile transfer'],
+        ...['About Who owes whom', 'Open Who owes whom', 'Record transfer'],
         ...['Reverse transfer Rent share', 'Reverse transfer Rent share'],
         ...['Accept invite to Oak House', 'Decline invite to Oak House'],
         ...['New household name', 'Create household'],
@@ -940,24 +941,27 @@ describe('each button asks and says what is its own', () => {
     expect(lines('[aria-label="Invite role for Elm House"] option')).toEqual(['Member', 'Admin'])
   })
 
-  it('names the fields of a transfer, and what it can be', async () => {
+  it('names the questions of a transfer, and what it can be', async () => {
     await play('the household, a transfer with no amount')
-    expect(lines('form select:has([value="borrowed"]) option')).toEqual([
-      ...['Borrowed (creates IOU)', 'Reimbursement (settles IOU)', 'Standard transfer (no IOU)'],
+    expect(lines('[data-test-id="cross-transfer-modal"] [data-label]')).toEqual([
+      ...['Amount', 'From', 'To', 'What happened', 'Date'],
     ])
-    expect(lines('form label > span:first-child')).toEqual([
-      ...['From profile', 'From account', 'To profile', 'To account'],
-      ...['Amount', 'Date', 'Transfer type', 'Description'],
+    expect(choicesOf(byId('cross-transfer-role')).map((choice) => choice.label)).toEqual([
+      ...['Studio borrowed it', 'Flat paid Studio back', 'Moved, nobody owes'],
     ])
   })
 
   it.each([
-    ['a transfer with no amount', 'cross-transfer-amount-error'],
-    ['a transfer: 500', 'cross-transfer-error'],
+    [
+      'a transfer with no amount',
+      () => one(`[id="${byId('cross-transfer-amount').getAttribute('aria-describedby')}"]`),
+    ],
+    ['a transfer: 500', () => byId('cross-transfer-error')],
   ])('says it again when the language turns: %s', async (scene, error) => {
     await play(HOUSE + scene)
     await openLanguage('en-XA')
-    expect(unmovedTexts(byId(error))).toEqual([])
+    expect(error().textContent).not.toBe('')
+    expect(unmovedTexts(error())).toEqual([])
   })
 
   it('says why the app belongs on the Home Screen', async () => {
@@ -995,11 +999,11 @@ describe('the form of a transfer', () => {
     "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again."
   /** What it says of the whole transfer, and of the amount alone. */
   const errors = () => ({
-    transfer: lines('[data-test-id="cross-transfer-error"]'),
-    amount: lines('[data-test-id="cross-transfer-amount-error"]'),
+    transfer: byId('cross-transfer-error')?.textContent ?? '',
+    amount: saidOf(one(AMOUNT)),
   })
-  const NONE = { transfer: [], amount: [] }
-  const NO_AMOUNT = { transfer: [], amount: ['Enter an amount greater than 0.'] }
+  const NONE = { transfer: '', amount: '' }
+  const NO_AMOUNT = { transfer: '', amount: 'Enter an amount greater than 0.' }
 
   it.each([
     [
@@ -1008,10 +1012,10 @@ describe('the form of a transfer', () => {
     ],
     ['"offline"', "You're offline. Reconnect and try again."],
     ['"lost"', MAY_HAVE_GONE_THROUGH],
-    ['"breaks"', 'Could not record cross-profile transfer.'],
+    ['"breaks"', "Couldn't record the transfer. Try again."],
   ])('says why it stays open: %s', async (answer, words) => {
     await play(`${HOUSE}a transfer: ${answer}`)
-    expect(errors()).toEqual({ transfer: [words], amount: [] })
+    expect(errors()).toEqual({ transfer: words, amount: '' })
   })
 
   it('says of a reversal without an answer that it may still go through', async () => {
@@ -1052,7 +1056,7 @@ describe('the form of a transfer', () => {
     async (scene) => {
       await play(HOUSE + scene)
       expect(errors()).not.toEqual(NONE)
-      await click('[data-test-id="cross-transfer-modal"] button[aria-label="Close"]')
+      await click('[data-test-id="cross-transfer-modal"] button[aria-label^="Close"]')
       await press('open-cross-transfer-btn')
       expect(errors()).toEqual(NONE)
     }

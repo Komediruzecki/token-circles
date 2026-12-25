@@ -4,9 +4,11 @@ import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import ConfirmDialog from '../ConfirmDialog'
 import HouseholdManager from '../HouseholdManager'
+import { choicesOf, give, openedOf, saidOf, type, valueOf } from '../lineForm/testing'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
+const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!
 
 beforeAll(async () => {
   await import('../../core/storage/localApiRouter')
@@ -92,11 +94,9 @@ describe('HouseholdManager cross-profile transfers UI', () => {
     amountInput.value = '250'
     amountInput.dispatchEvent(new Event('input', { bubbles: true }))
 
-    const descInput = host.querySelector<HTMLInputElement>(
-      '[data-test-id="cross-transfer-description"]'
-    )!
-    descInput.value = 'Rent split'
-    descInput.dispatchEvent(new Event('input', { bubbles: true }))
+    const more = [...host.querySelectorAll('button')]
+    more.find((button) => button.textContent.trim() === 'Description')!.click()
+    type(byTestId('cross-transfer-description'), 'Rent split')
 
     const submitBtn = host.querySelector<HTMLButtonElement>(
       '[data-test-id="cross-transfer-submit"]'
@@ -137,10 +137,10 @@ describe('HouseholdManager cross-profile transfers UI', () => {
     })
   })
 
-  it('shows inline validation and currency-mismatch errors inside the transfer modal', async () => {
+  it('says under the amount what is wrong with it, and offers only accounts in the same currency', async () => {
     const db = await getDB()
     await db.put('accounts', {
-      id: 20,
+      id: 21,
       profile_id: 2,
       name: 'Joint USD',
       type: 'giro',
@@ -154,36 +154,64 @@ describe('HouseholdManager cross-profile transfers UI', () => {
     ]
     dispose = render(() => <HouseholdManager profiles={profiles} />, host)
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="open-cross-transfer-btn"]')).toBeTruthy()
+      expect(byTestId('open-cross-transfer-btn')).toBeTruthy()
     })
-    host.querySelector<HTMLButtonElement>('[data-test-id="open-cross-transfer-btn"]')!.click()
+    byTestId('open-cross-transfer-btn').click()
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="cross-transfer-modal"]')).toBeTruthy()
+      expect(byTestId('cross-transfer-modal')).toBeTruthy()
     })
 
-    // Invalid amount -> inline field error under Amount
-    const amountInput = host.querySelector<HTMLInputElement>(
-      '[data-test-id="cross-transfer-amount"]'
-    )!
-    amountInput.value = '0'
-    amountInput.dispatchEvent(new Event('input', { bubbles: true }))
-    host.querySelector<HTMLButtonElement>('[data-test-id="cross-transfer-submit"]')!.click()
-
+    type(byTestId('cross-transfer-amount'), '0')
+    byTestId('cross-transfer-submit').click()
     await vi.waitFor(() => {
-      expect(
-        host.querySelector('[data-test-id="cross-transfer-amount-error"]')?.textContent
-      ).toContain('greater than 0')
+      expect(saidOf(byTestId('cross-transfer-amount'))).toBe('Enter an amount greater than 0.')
     })
 
-    // Positive amount between EUR and USD -> inline server error inside modal
-    amountInput.value = '50'
-    amountInput.dispatchEvent(new Event('input', { bubbles: true }))
-    host.querySelector<HTMLButtonElement>('[data-test-id="cross-transfer-submit"]')!.click()
+    expect(choicesOf(byTestId('cross-transfer-from')).map((choice) => choice.label)).toEqual([
+      'Personal Checking Personal €1,000.00',
+      'Joint Checking Joint €200.00',
+      'Joint USD Joint $200.00',
+    ])
+    expect(choicesOf(byTestId('cross-transfer-to')).map((choice) => choice.value)).toEqual(['20'])
 
+    // From the dollars there is nowhere to go.
+    give(byTestId('cross-transfer-from'), '21')
+    expect(valueOf(byTestId('cross-transfer-to'))).toBe('')
+    expect(openedOf(byTestId('cross-transfer-to')).textContent).toBe(
+      'No other profile has an account in USD yet.'
+    )
+    type(byTestId('cross-transfer-amount'), '50')
+    byTestId('cross-transfer-submit').click()
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="cross-transfer-error"]')?.textContent).toContain(
-        'same currency'
-      )
+      expect(saidOf(byTestId('cross-transfer-to'))).toBe('Choose the account it went to.')
     })
+  })
+
+  it('turns the two accounts round when the money comes from the other one', async () => {
+    const profiles = [
+      { id: 1, name: 'Personal' },
+      { id: 2, name: 'Joint' },
+    ]
+    dispose = render(() => <HouseholdManager profiles={profiles} />, host)
+    await vi.waitFor(() => {
+      expect(byTestId('open-cross-transfer-btn')).toBeTruthy()
+    })
+    byTestId('open-cross-transfer-btn').click()
+    await vi.waitFor(() => {
+      expect(byTestId('cross-transfer-modal')).toBeTruthy()
+    })
+    const between = () => [
+      valueOf(byTestId('cross-transfer-from')),
+      valueOf(byTestId('cross-transfer-to')),
+    ]
+    expect(between()).toEqual(['10', '20'])
+    give(byTestId('cross-transfer-from'), '20')
+    expect(between()).toEqual(['20', '10'])
+    // Who owes whom goes with it.
+    expect(choicesOf(byTestId('cross-transfer-role')).map((choice) => choice.label)).toEqual([
+      'Personal borrowed it',
+      'Joint paid Personal back',
+      'Moved, nobody owes',
+    ])
   })
 })
