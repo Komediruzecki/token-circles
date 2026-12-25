@@ -14,8 +14,9 @@
  * - `tours`: the guided tours this account has finished, `{ seen: [tour ids] }`.
  * - `getting_started`: the Dashboard's Getting started card, `{ hidden }`. Written when the wizard
  *   finishes, so an account that never met the wizard has no row and no card.
+ * - `look`: the theme chosen in Settings, `{ theme }`. No row until one is chosen there.
  */
-export const USER_STATE_KEYS = ['onboarding', 'tours', 'getting_started'] as const;
+export const USER_STATE_KEYS = ['onboarding', 'tours', 'getting_started', 'look'] as const;
 
 export type UserStateKey = (typeof USER_STATE_KEYS)[number];
 
@@ -95,6 +96,27 @@ export interface ToursRecord {
 /** The Getting started card, as stored under `getting_started`. */
 export interface GettingStartedRecord {
   hidden: boolean;
+}
+
+/**
+ * What Settings offers as a theme: `device`, light or dark as the device is set, or one of the app's
+ * themes by its id (frontend/src/core/themes.ts). An id is stored on accounts and devices and in
+ * backups, so it is never renamed.
+ */
+export const THEME_CHOICES = ['device', 'dark', 'dusk', 'patina', 'light'] as const;
+
+export type ThemeChoice = (typeof THEME_CHOICES)[number];
+
+export function isThemeChoice(theme: unknown): theme is ThemeChoice {
+  return (THEME_CHOICES as readonly unknown[]).includes(theme);
+}
+
+/**
+ * The theme an account chose, as stored under `look`. Read from a row it can be one this build does
+ * not know (a newer build's), which the app leaves alone.
+ */
+export interface LookRecord {
+  theme: string;
 }
 
 /** The most a stored value may take, in bytes of its JSON. */

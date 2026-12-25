@@ -394,6 +394,7 @@ describe('a backup and the account state', () => {
     await setState('onboarding', FINISHED);
     await setState('tours', { seen: ['dashboard', 'import'] });
     await setState('getting_started', { hidden: true });
+    await setState('look', { theme: 'dusk' });
     const file = await backup();
     await env.DB.prepare('DELETE FROM user_state WHERE user_id = ?').bind(USER).run();
 
@@ -403,6 +404,7 @@ describe('a backup and the account state', () => {
       onboarding: FINISHED,
       tours: { seen: ['dashboard', 'import'] },
       getting_started: { hidden: true },
+      look: { theme: 'dusk' },
     });
   });
 
@@ -435,14 +437,16 @@ describe('a backup and the account state', () => {
     expect((await state()).onboarding).toEqual({ ...UNFINISHED, step: 'import' });
   });
 
-  it('takes nothing back: a finished wizard, a tour seen and a hidden card stay as they are', async () => {
+  it('takes nothing back: a finished wizard, a tour seen, a hidden card and a theme stay as they are', async () => {
     await setState('onboarding', { ...UNFINISHED, step: 'account' });
     await setState('tours', { seen: ['dashboard'] });
     await setState('getting_started', { hidden: false });
+    await setState('look', { theme: 'dusk' });
     const file = await backup();
     await setState('onboarding', FINISHED, '2026-12-10 12:00:00');
     await setState('tours', { seen: ['dashboard', 'import'] }, '2026-12-10 12:00:00');
     await setState('getting_started', { hidden: true }, '2026-12-10 12:00:00');
+    await setState('look', { theme: 'patina' }, '2026-12-10 12:00:00');
     const before = await stateRows();
 
     await restore(file);
