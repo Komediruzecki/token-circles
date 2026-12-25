@@ -724,6 +724,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 form={form()}
                 name="account_id"
                 label={values().type === 'transfer' ? TX_SHEET.fromAccount : TX_SHEET.account}
+                keeps={values().type === 'transfer'}
                 icon={<LineIcon name="account" />}
                 look="rows"
                 testId="tx-account"
@@ -751,6 +752,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               form={form()}
               name="transfer_account_id"
               label={TX_SHEET.toAccount}
+              keeps
               icon={<LineIcon name="account" />}
               look="rows"
               testId="tx-transfer-account"

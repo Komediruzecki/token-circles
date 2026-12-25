@@ -495,6 +495,47 @@ describe('choices', () => {
     }
   })
 
+  it('stand under what they belong to, which the answer and a listener are told as well', () => {
+    const [account, setAccount] = createSignal('')
+    dispose = render(() => {
+      form = makeForm({})
+      return (
+        <LineForm>
+          <ChoiceLine
+            form={form}
+            name="category"
+            label="From"
+            keeps
+            icon={<LineIcon name="account" />}
+            look="rows"
+            choices={[
+              { value: '1', label: 'Everyday', group: 'Flat' },
+              { value: '2', label: 'Savings', group: 'Flat' },
+              { value: '3', label: 'Everyday', group: 'Studio' },
+            ]}
+            value={account()}
+            onInput={setAccount}
+          />
+        </LineForm>
+      )
+    }, host)
+    const row = asked(host, 'From')
+    const heard = choicesOf(row).map((choice) => choice.label)
+    expect(heard).toEqual(['Everyday Flat', 'Savings Flat', 'Everyday Studio'])
+    // One heading over those of one profile, for the eye alone.
+    const list = host.querySelector('[role="listbox"]')!
+    const headings = [...list.children].filter((child) => child.role !== 'option')
+    expect(headings.map((heading) => heading.textContent)).toEqual(['Flat', 'Studio'])
+    expect(headings.every((heading) => heading.ariaHidden === 'true')).toBe(true)
+    // A letter still goes to the one it starts.
+    list
+      .querySelector('[role="option"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }))
+    give(row, '3')
+    expect(shownOf(row)).toBe('Everyday Studio')
+    expect(row.closest('[data-line]')!.hasAttribute('data-keeps')).toBe(true)
+  })
+
   it('say what stands in their place, and give the focus to their row when what is under it goes', () => {
     const [read, setRead] = createSignal<'waiting' | 'failed'>('waiting')
     dispose = render(() => {
