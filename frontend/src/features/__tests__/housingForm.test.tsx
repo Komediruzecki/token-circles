@@ -1,11 +1,12 @@
 /**
- * The Housing page's "Add Housing Expense" dialog, run against the real local-first router on
+ * The Housing page's "Add housing expense" form, run against the real local-first router on
  * fake-indexeddb.
  *
  * A refused save said "Failed to save housing expense" in a toast with nothing in the dialog
  * marked, the browser's own bubbles said the rest, and a due day that was not a number became the
- * 1st without a word. Now the dialog checks the values with the rules both runtimes run
- * (shared/housingSchema.ts) and marks the field in their words.
+ * 1st without a word. Now the form checks the values with the rules both runtimes run
+ * (shared/housingSchema.ts) and says at the question what is wrong, in their words. The month and
+ * the day it falls due are one question, a day.
  *
  * Nothing about a housing expense is the runtime's alone to know (no link to another row, no name
  * that must be unique), so the one refusal the runtime makes that the dialog does not is a newer
@@ -13,15 +14,17 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDate } from '../../../../shared/dateFormat'
 import { HOUSING_MESSAGES as M } from '../../../../shared/housingSchema'
 import { refusalOf } from '../../../../shared/refusal'
+import { answer, asked, choicesOf, saidOf, type, valueOf } from '../../components/lineForm/testing'
 import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
-import { localMonth } from '../../utils/period'
+import { localMonth, localToday } from '../../utils/period'
 import type { apiPost as ApiPost } from '../../core/api'
 
 /** Set to a refusal to have the next POST answer it, as a newer runtime would. */
@@ -102,31 +105,11 @@ async function openDialog(): Promise<void> {
 
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="housing-modal"]')
 
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return label.parentElement!.querySelector<HTMLInputElement>('input, select, textarea')!
-}
-
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
+const field = (label: string) => asked(dialog()!, label) as HTMLInputElement
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -150,27 +133,30 @@ describe('adding a housing expense', () => {
     submit()
     await settle()
 
-    const name = field('Property / Description')
+    const name = field('Name')
     expect(name.getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(name)).toBe(M.name)
-    expect(describedBy(field('Monthly Amount'))).toBe(M.amount)
+    expect(saidOf(name)).toBe(M.name)
+    expect(saidOf(field('Monthly amount'))).toBe(M.amount)
     expect(document.activeElement).toBe(name)
     expect(await housings()).toEqual([])
     expect(failureToasts()).toEqual([])
   })
 
-  it('marks an amount of zero and a due day that is not one, under each', async () => {
+  it('marks an amount of zero and a due date that is none, under each', async () => {
     await openDialog()
-    type(field('Property / Description'), 'Flat')
-    type(field('Monthly Amount'), '0')
-    type(field('Due Day'), '40')
+    type(field('Name'), 'Flat')
+    type(field('Monthly amount'), '0')
+    type(field('Due date'), 'the 40th')
+    field('Name').focus()
 
     submit()
     await settle()
 
-    expect(describedBy(field('Monthly Amount'))).toBe(M.amountPositive)
-    expect(describedBy(field('Due Day'))).toBe(M.dueDay)
-    expect(document.activeElement).toBe(field('Monthly Amount'))
+    expect(saidOf(field('Monthly amount'))).toBe(M.amountPositive)
+    expect(saidOf(field('Due date'))).toBe(
+      `Enter a real date, like ${formatDate(localToday(), 'dayMonth')}.`
+    )
+    expect(document.activeElement).toBe(field('Monthly amount'))
     expect(await housings()).toEqual([])
     expect(failureToasts()).toEqual([])
   })
@@ -180,18 +166,18 @@ describe('adding a housing expense', () => {
     submit()
     await settle()
 
-    type(field('Property / Description'), 'Flat')
+    type(field('Name'), 'Flat')
 
-    expect(field('Property / Description').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('Monthly Amount'))).toBe(M.amount)
+    expect(field('Name').getAttribute('aria-invalid')).toBeNull()
+    expect(saidOf(field('Monthly amount'))).toBe(M.amount)
   })
 
   it('adds an expense with a comma for the cents, due this month, says so, and closes', async () => {
     await openDialog()
-    expect(field('Due Month').value).toBe(String(Number(localMonth().slice(5, 7))))
-    type(field('Property / Description'), 'Flat on the corner')
-    type(field('Monthly Amount'), '850,50')
-    type(field('Due Day'), '5')
+    expect(valueOf(field('Due date'))).toBe(`${localMonth()}-01`)
+    type(field('Name'), 'Flat on the corner')
+    type(field('Monthly amount'), '850,50')
+    type(field('Due date'), `5 ${formatDate(localToday(), 'dayMonth').replace(/[\d.\s]/g, '')}`)
 
     submit()
 
@@ -211,21 +197,77 @@ describe('adding a housing expense', () => {
     })
     expect(successToasts()).toEqual(['Added "Flat on the corner" to your housing costs.'])
     expect(failureToasts()).toEqual([])
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="housing-card-due"]')?.textContent).toBe(
+        formatDate(`${localMonth()}-05`, 'dayMonth')
+      )
+    })
+  })
+
+  it('stores the kind that was chosen, a day of another month, autopay and the notes', async () => {
+    await openDialog()
+    expect(choicesOf(field('Expense type')).map((c) => c.label)).toEqual([
+      'Rent',
+      'Mortgage',
+      'HOA fees',
+      'Property tax',
+      'Insurance',
+      'Other',
+    ])
+    answer(dialog()!, 'Expense type', 'property_tax')
+    type(field('Name'), 'Flat on the corner')
+    type(field('Monthly amount'), '40')
+    type(field('Due date'), '29 Feb 2028')
+    field('Autopay').click()
+    dialog()!.querySelector<HTMLElement>('[data-test-id="line-add-notes"]')!.click()
+    type(field('Notes'), 'Paid with the water')
+
+    submit()
+
+    await vi.waitFor(async () => {
+      expect(await housings()).toEqual([
+        expect.objectContaining({
+          type: 'property_tax',
+          due_date: '02-29',
+          autopay: 1,
+          notes: 'Paid with the water',
+        }),
+      ])
+    })
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="housing-card-type"]')?.textContent).toBe(
+        'Property tax'
+      )
+    })
+  })
+
+  it('says a refusal of the day or the month at the one question that asks for both', async () => {
+    await openDialog()
+    type(field('Name'), 'Flat')
+    type(field('Monthly amount'), '850')
+    next.refusal = { due_day: 'April has no 31st. Enter a day from 1 to 30.' }
+
+    submit()
+
+    await vi.waitFor(() => {
+      expect(saidOf(field('Due date'))).toBe('April has no 31st. Enter a day from 1 to 30.')
+    })
+    expect(document.activeElement).toBe(field('Due date'))
   })
 
   it("marks a field the runtime refuses, in the runtime's words, and keeps the dialog open", async () => {
     await openDialog()
-    type(field('Property / Description'), 'Flat')
-    type(field('Monthly Amount'), '850')
+    type(field('Name'), 'Flat')
+    type(field('Monthly amount'), '850')
     next.refusal = { monthly_amount: M.amountMax }
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Monthly Amount'))).toBe(M.amountMax)
+      expect(saidOf(field('Monthly amount'))).toBe(M.amountMax)
     })
-    expect(field('Monthly Amount').getAttribute('aria-invalid')).toBe('true')
-    expect(document.activeElement).toBe(field('Monthly Amount'))
+    expect(field('Monthly amount').getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(field('Monthly amount'))
     expect(dialog()).not.toBeNull()
     expect(await housings()).toEqual([])
     expect(failureToasts()).toEqual([])

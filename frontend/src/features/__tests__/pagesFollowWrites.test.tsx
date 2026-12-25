@@ -745,9 +745,9 @@ const OWN_WRITES: OwnWrite[] = [
         .find((a) => a.testId === 'add-housing-btn')!
         .run()
       await settle()
-      typeInto(root, '[data-test-id="housing-property-input"]', 'Studio')
-      typeInto(root, '[data-test-id="housing-amount-input"]', '400')
-      submit(root, '[data-test-id="housing-submit-btn"]')
+      typeInto(root, '[data-test-id="housing-form-name"]', 'Studio')
+      typeInto(root, '[data-test-id="housing-form-amount"]', '400')
+      submit(root, '[data-test-id="housing-form-submit"]')
     },
     helper: 'apiPost',
     method: 'POST',

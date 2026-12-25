@@ -7,7 +7,7 @@
  *
  * GIVEN: A user wants to add a housing expense
  * WHEN: They click the "Add expense" button
- * THEN: An "Add Expense" modal opens with fields for expense type, amount, and due date
+ * THEN: HousingDialog.tsx asks for its name, kind, monthly amount and due date
  *
  * GIVEN: A user has set up autopay
  * WHEN: They toggle the autopay switch
@@ -27,14 +27,12 @@
  * Manages housing-related expenses and property information
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { formatDate, monthName } from '../../../shared/dateFormat'
+import { formatDate } from '../../../shared/dateFormat'
 import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure } from '../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
 import RenewalCycle from '../components/RenewalCycle'
-import ToggleField from '../components/ToggleField'
 import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, errorStatus, showToast } from '../core/api'
@@ -46,10 +44,10 @@ import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
 import { frequencyLabel, monthlyEquivalent } from '../core/subscriptionMath'
-import { useSheetViewport } from '../core/visualViewport'
-import { dialogFocus } from '../utils/dialogFocus'
 import RecurringIconTile from './billsRedesign/RecurringIconTile'
+import HousingDialog from './HousingDialog'
 import { createHousingForm } from './housingForm'
+import { housingKind, HousingMark } from './housingKinds'
 import styles from './HousingPage.module.css'
 import { DidNotLoad } from './redesignShell/DidNotLoad'
 import type { ReadState } from '../components/Figure'
@@ -72,6 +70,10 @@ function getPropertyName(h: Housing): string {
   return h.property_name || h.name || 'Unknown'
 }
 
+/** "1 Dec" for the "12-01" a row keeps. The year only makes a day of it, one with a 29 February. */
+const dueDay = (stored: string): string =>
+  /^\d{2}-\d{2}$/.test(stored) ? formatDate(`2000-${stored}`, 'dayMonth') : stored
+
 function getMonthlyAmount(h: Housing): number {
   return Math.abs(parseFloat(String(h.monthly_amount || 0)))
 }
@@ -83,7 +85,6 @@ export default function HousingForm() {
   /** The housing list's read: the summary waits for it, and a failure is a dash, not a zero. */
   const [housingsRead, setHousingsRead] = createSignal<ReadState>('waiting')
   const [showAddModal, setShowAddModal] = createSignal(false)
-  useSheetViewport(showAddModal)
   const housingForm = createHousingForm({ onSaved: () => setShowAddModal(false) })
   const openAdd = () => {
     housingForm.open()
@@ -160,47 +161,6 @@ export default function HousingForm() {
   const totalMonthlyCost = createMemo(() => {
     return housings().reduce((sum, h) => sum + getMonthlyAmount(h), 0)
   })
-
-  // Get type icon SVG
-  const getTypeIcon = (type: string) => {
-    const paths: Record<string, string> = {
-      rent: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
-      mortgage:
-        'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
-      hoa: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4',
-      property_tax:
-        'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
-      insurance: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
-      other:
-        'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
-    }
-    const d = paths[type] || paths.other
-    return (
-      <svg
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        viewBox="0 0 24 24"
-      >
-        <path d={d} />
-      </svg>
-    )
-  }
-
-  // Get type label
-  const getTypeLabel = (type: string): string => {
-    const labels: Record<string, string> = {
-      rent: 'Rent',
-      mortgage: 'Mortgage',
-      hoa: 'HOA fees',
-      property_tax: 'Property tax',
-      insurance: 'Insurance',
-      other: 'Other',
-    }
-    return labels[type] || 'Other'
-  }
 
   // Format currency
   const formatAmount = (amount: number): string => {
@@ -345,13 +305,15 @@ export default function HousingForm() {
             {(housing) => (
               <div class={styles.housingCard} data-test-id="housing-card">
                 <div class={styles.housingHeader}>
-                  <div class={styles.housingIcon}>{getTypeIcon(housing.type)}</div>
+                  <div class={styles.housingIcon}>
+                    <HousingMark type={housing.type} />
+                  </div>
                   <div class={styles.housingInfo}>
                     <h3 class={styles.housingName} data-test-id="housing-card-name">
                       {getPropertyName(housing)}
                     </h3>
                     <p class={styles.housingType} data-test-id="housing-card-type">
-                      {getTypeLabel(housing.type)}
+                      {housingKind(housing.type)}
                     </p>
                   </div>
                   <div class={styles.housingActions}>
@@ -395,7 +357,7 @@ export default function HousingForm() {
                   <div class={styles.detailItem}>
                     <span class={styles.detailLabel}>Due</span>
                     <span class={styles.detailValue} data-test-id="housing-card-due">
-                      {housing.due_date || 'Not set'}
+                      {housing.due_date ? dueDay(housing.due_date) : 'Not set'}
                     </span>
                   </div>
                   {housing.notes && (
@@ -413,201 +375,9 @@ export default function HousingForm() {
         </div>
       )}
 
-      {/* Add Housing Modal */}
-      {showAddModal() && (
-        <div
-          ref={(el) => {
-            dialogFocus(el, { onEscape: () => setShowAddModal(false) })
-          }}
-          class={styles.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          data-test-id="housing-modal"
-          onclick={(e) => {
-            if (e.target === e.currentTarget) setShowAddModal(false)
-          }}
-        >
-          <div
-            class={styles.modal}
-            onclick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={styles.modalHeader}>
-              <h3 class={styles.modalTitle}>Add Housing Expense</h3>
-              <button
-                type="button"
-                class={styles.modalClose}
-                aria-label="Close"
-                onClick={() => setShowAddModal(false)}
-              >
-                <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <form class={styles.modalBody} {...housingForm.attrs} data-test-id="housing-form">
-              <FormNotice form={housingForm} testId="housing-form-notice" />
-              <Field
-                form={housingForm}
-                name="type"
-                label="Expense Type"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    class={styles.formControl}
-                    data-test-id="housing-type-select"
-                    value={housingForm.values.type}
-                    onChange={(e) => housingForm.set('type', e.currentTarget.value)}
-                  >
-                    <option value="rent">Rent</option>
-                    <option value="mortgage">Mortgage</option>
-                    <option value="hoa">HOA Fees</option>
-                    <option value="property_tax">Property Tax</option>
-                    <option value="insurance">Insurance</option>
-                    <option value="other">Other</option>
-                  </select>
-                )}
-              </Field>
-              <Field
-                form={housingForm}
-                name="property_name"
-                label="Property / Description"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={styles.formControl}
-                    data-test-id="housing-property-input"
-                    placeholder="e.g., Main Apartment, Monthly Payment"
-                    value={housingForm.values.property_name}
-                    onInput={(e) => housingForm.set('property_name', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                form={housingForm}
-                name="monthly_amount"
-                label="Monthly Amount"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputmode="decimal"
-                    class={styles.formControl}
-                    data-test-id="housing-amount-input"
-                    placeholder="1200.00"
-                    value={housingForm.values.monthly_amount}
-                    onInput={(e) => housingForm.set('monthly_amount', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <div class={styles.formRow}>
-                <Field
-                  form={housingForm}
-                  name="due_month"
-                  label="Due Month"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={styles.formControl}
-                      data-test-id="housing-due-month-select"
-                      value={housingForm.values.due_month}
-                      onChange={(e) => housingForm.set('due_month', e.currentTarget.value)}
-                    >
-                      {/* The options are inserted after the select's value is set, so each says
-                          whether it is the one chosen: the select showed January otherwise, while
-                          the form held this month. */}
-                      {Array.from({ length: 12 }, (_, i) => (
-                        <option
-                          value={String(i + 1)}
-                          selected={housingForm.values.due_month === String(i + 1)}
-                        >
-                          {monthName(i + 1, 'long')}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                <Field
-                  form={housingForm}
-                  name="due_day"
-                  label="Due Day"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputmode="numeric"
-                      class={styles.formControl}
-                      data-test-id="housing-due-day-input"
-                      placeholder="1"
-                      value={housingForm.values.due_day}
-                      onInput={(e) => housingForm.set('due_day', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </div>
-              <div class={styles.formGroup}>
-                <ToggleField
-                  title="Autopay"
-                  data-test-id="housing-autopay-toggle"
-                  checked={() => housingForm.values.autopay}
-                  onChange={(v) => housingForm.set('autopay', v)}
-                />
-              </div>
-              <Field
-                form={housingForm}
-                name="notes"
-                label="Notes (optional)"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <textarea
-                    {...control}
-                    class={styles.formControl}
-                    data-test-id="housing-notes-input"
-                    placeholder="Additional details..."
-                    value={housingForm.values.notes}
-                    onInput={(e) => housingForm.set('notes', e.currentTarget.value)}
-                    rows={2}
-                  />
-                )}
-              </Field>
-              <div class={styles.modalFooter}>
-                <button type="button" class={styles.cancel} onClick={() => setShowAddModal(false)}>
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={styles.btnPrimary}
-                  data-test-id="housing-submit-btn"
-                  busy={housingForm.submitting()}
-                  savingLabel="Adding…"
-                >
-                  Add Expense
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Show when={showAddModal()}>
+        <HousingDialog form={housingForm} onClose={() => setShowAddModal(false)} />
+      </Show>
     </div>
   )
 }
