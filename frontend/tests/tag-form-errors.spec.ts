@@ -32,9 +32,9 @@ interface Tag {
 }
 
 const tagsHeader = (page: Page): Locator => page.locator('[data-tour="tags-header"]')
-const form = (page: Page): Locator => page.getByTestId('tag-form')
-const nameField = (page: Page): Locator => page.getByTestId('tag-name-input')
-const create = (page: Page) => form(page).getByRole('button', { name: 'Create' }).click()
+const form = (page: Page): Locator => page.getByTestId('tag-modal')
+const nameField = (page: Page): Locator => page.getByTestId('tag-form-name')
+const create = (page: Page) => page.getByTestId('tag-form-submit').click()
 
 for (const mode of MODES) {
   test.describe(`the tag form, ${mode.name}`, () => {
