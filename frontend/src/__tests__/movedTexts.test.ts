@@ -30,6 +30,7 @@ const MOVED = [
   'components/ErrorBoundary.tsx',
   'components/FinishSignUp.tsx',
   'components/form',
+  'components/GettingStarted.tsx',
   'components/guidance/AboutThisSpace.tsx',
   'components/guidance/CircleAnswers.tsx',
   'components/guidance/CircleQuestions.tsx',

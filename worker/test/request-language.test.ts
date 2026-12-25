@@ -12,6 +12,7 @@ import { testText } from '../../shared/i18n/testLanguage';
 import { mailSamples } from '../scripts/mail-samples';
 import { inLanguage } from '../src/request-language';
 import { issueTwofaChallengeCookie } from '../src/twofa';
+import { weekOneDay7Content } from '../src/weekOne';
 import { sessionCookie } from './helpers/session';
 
 const USER = 7901;
@@ -235,6 +236,23 @@ describe('a mail', () => {
     const english = read();
     expect(inLanguage('hr', read)).toEqual(english);
     expect(inLanguage('en-XA', read)).toEqual(english);
+  });
+
+  it('has its next step in English too, which the app words in its own language', async () => {
+    await env.DB.prepare(
+      "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date, import_id) VALUES (?, 'Example market', 20, 20, 'EUR', 'expense', '2026-11-12', 'example-import')"
+    )
+      .bind(PROFILE)
+      .run();
+    const read = () => weekOneDay7Content(env, USER, new Date('2026-11-20T11:00:00Z'), 'UTC');
+    const english = {
+      title: 'Import a year of statements',
+      reason: '0 of 12 months tracked. A month counts once it holds 3 entries.',
+      hash: '#import/bank',
+      label: 'Import',
+    };
+    expect((await read())?.step).toEqual(english);
+    expect((await inLanguage('en-XA', read))?.step).toEqual(english);
   });
 });
 

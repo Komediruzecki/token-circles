@@ -40,9 +40,11 @@ import { sendMail } from './email';
 import { renderWeekOneDay2, renderWeekOneDay7 } from './emailTemplates';
 import type { RenderedEmail, WeekOneCounts, WeekOneStep } from './emailTemplates';
 import { ensureUnsubToken, mailOriginsOf, unsubscribeUrl } from './reminders';
+import { inMailLanguage } from './request-language';
 import { WELCOME_KEY } from './welcome';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
 import { nextSteps } from '../../shared/orientation';
+import type { OrientationFacts } from '../../shared/orientation';
 import { isTrackedMonth, printsOf, trackedMonthsInYearWindow } from '../../shared/trackedMonths';
 import { mailHourSql, noZones, zonesInMailHour } from './mailHour';
 import type { MailHourZones } from './mailHour';
@@ -250,7 +252,7 @@ export async function weekOneDay7Content(
   // Getting started's rules, with what the Worker can count. The subscription scan, the month in
   // the red, the top category without a budget and the cushion are the app's own reads and do not
   // apply here, so the step is the first of the rest: in week one nearly always the year.
-  const [first] = nextSteps({
+  const facts: OrientationFacts = {
     today,
     trackedMonthsInYear: monthsTracked,
     subscriptionsSpotted: 0,
@@ -262,6 +264,13 @@ export async function weekOneDay7Content(
     loans: loans?.n ?? 0,
     cushionMonths: null,
     cushionAgainst: 'spending',
+  };
+  // For a mail, so in the mail's language.
+  const step = inMailLanguage(() => {
+    const [first] = nextSteps(facts);
+    return first
+      ? { title: first.title, reason: first.reason, hash: first.link.hash, label: first.link.label }
+      : null;
   });
   return {
     counts: {
@@ -272,9 +281,7 @@ export async function weekOneDay7Content(
       bills: bills?.n ?? 0,
       uncategorised,
     },
-    step: first
-      ? { title: first.title, reason: first.reason, hash: first.link.hash, label: first.link.label }
-      : null,
+    step,
   };
 }
 
