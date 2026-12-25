@@ -53,17 +53,17 @@ const SAYS: readonly (readonly [string, () => unknown[], string[]])[] = [
   [
     'a long name',
     () => refused({ name: 'x'.repeat(PERSON_NAME_MAX + 1) }),
-    ['Keep the name to 120 characters or fewer.'],
+    [`Keep the name to ${PERSON_NAME_MAX} characters or fewer.`],
   ],
   [
     'a long note',
     () => refused({ note: 'x'.repeat(PERSON_NOTE_MAX + 1) }),
-    ['Keep the note to 500 characters or fewer.'],
+    [`Keep the note to ${PERSON_NOTE_MAX} characters or fewer.`],
   ],
   [
     'a note that is no text',
     () => refused({ note: 5 }),
-    ['Keep the note to 500 characters or fewer.'],
+    [`Keep the note to ${PERSON_NOTE_MAX} characters or fewer.`],
   ],
   [
     'no such profile',

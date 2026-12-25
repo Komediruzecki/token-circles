@@ -23,7 +23,7 @@ const EN = {
   show: 'Show',
   hide: 'Hide',
 
-  // A person's row. {date} is a day: 3 Dec.
+  // A person's row. {date} is a day: 3 Dec, or 1 Dec 2026 for the household.
   rowHint: 'Shows the balance over time and every row',
   household: 'Household',
   householdNamed: 'Household: {name}',
