@@ -50,22 +50,28 @@ test.describe('People Ledger (Who owes whom)', () => {
     const anaRow = personRow(page, anaName)
     await expect(anaRow).toBeVisible()
 
-    // Record €100 lent to Ana, straight from her row.
-    await anaRow.getByTestId('person-lend-btn').click()
+    // Open her row, and record €100 lent to Ana. With nothing open yet, "You lent" is chosen.
+    await anaRow.getByTestId('person-row-toggle').click()
+    await expect(anaRow.getByTestId('person-panel')).toBeVisible()
+    await anaRow.getByTestId('record-money-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
-    await expect(page.getByTestId('record-dir-out')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('record-amount-input').fill('100')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
     await expect(anaRow.getByTestId('person-row-balance')).toContainText('Owes you')
     await expect(anaRow.getByTestId('person-row-balance')).toContainText('100.00')
 
-    // Open her row, and record €60 partial repayment from Ana there.
-    await anaRow.getByTestId('person-row-toggle').click()
+    // Her row moved to the open ones and is open still. She owes you now, so the same button starts
+    // on her repayment, with all of it filled in: €60 of it comes back.
     await expect(anaRow.getByTestId('person-panel')).toBeVisible()
-    await anaRow.getByTestId('record-repayment-btn').click()
+    await anaRow.getByTestId('record-money-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
-    await expect(page.getByTestId('record-dir-in')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('record-kind-they-repaid')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await expect(page.getByTestId('record-amount-input')).toHaveValue('100')
     await page.getByTestId('record-amount-input').fill('60')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
@@ -95,14 +101,14 @@ test.describe('People Ledger (Who owes whom)', () => {
     const anaAltRow = personRow(page, anaAltName)
     await expect(anaAltRow).toBeVisible()
 
-    await anaAltRow.getByTestId('person-lend-btn').click()
+    await anaAltRow.getByTestId('person-row-toggle').click()
+    await anaAltRow.getByTestId('record-money-btn').click()
     await page.getByTestId('record-amount-input').fill('15')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
     await expect(anaAltRow.getByTestId('person-row-balance')).toContainText('15.00')
 
     // Merge Ana Alt into Ana, from the menu in her open row -> combined open balance 55.00.
-    await anaAltRow.getByTestId('person-row-toggle').click()
     await expect(anaAltRow.getByTestId('person-panel')).toBeVisible()
     await anaAltRow.getByTestId('person-panel-menu').click()
     await page.getByTestId('person-merge-item').click()
@@ -127,13 +133,7 @@ test.describe('People Ledger (Who owes whom)', () => {
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
     )
     expect(listOverflow).toBe(true)
-    for (const id of [
-      'person-edit-btn',
-      'person-lend-btn',
-      'person-borrow-btn',
-      'record-repayment-btn',
-      'person-panel-close',
-    ]) {
+    for (const id of ['record-money-btn', 'person-panel-menu']) {
       const box = await anaRow.getByTestId(id).boundingBox()
       expect(box, id).not.toBeNull()
       expect(box!.height, id).toBeGreaterThanOrEqual(44)

@@ -14,7 +14,9 @@ test.describe('the buttons of a dialog taller than the window', () => {
     await page.evaluate(() => {
       window.location.hash = 'people'
     })
-    await page.getByTestId('person-edit-btn').first().click()
+    await page.getByTestId('person-row-toggle').first().click()
+    await page.getByTestId('person-panel-menu').click()
+    await page.getByTestId('person-edit-btn').click()
     const dialog = page.locator('[role="dialog"][aria-modal="true"]')
     await expect(dialog).toBeVisible()
     await atRest(page)

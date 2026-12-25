@@ -2,7 +2,7 @@
  * On a tablet the dialogs, sheets and drawers take a fingertip too, as the pages do
  * (tablet-fingertips.spec.ts). A sweep on 23 December 2026 at 820x1180 with touch found 34 px close
  * buttons in seven of them (30 px in the period picker), the tour menu's 30 px tabs and 32 to 36 px
- * buttons, 40 px choices in Record loan and the counterparty drawer, and 19 px bill names in a
+ * buttons, 40 px choices in Record money and the counterparty drawer, and 19 px bill names in a
  * calendar day. With a coarse pointer each takes a 44 px area that draws nothing, or meets its
  * neighbour's. The period picker's year arrows (39 px wide) and the checkboxes of Mark paid and the
  * category form (38 px) already meet their neighbours' areas.
@@ -16,6 +16,13 @@ import { gotoServerless } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 const OPEN = '[role="dialog"][aria-modal="true"]'
+
+/** Open the first person's row on People: Record money and the menu are in it. */
+async function openPerson(page: Page): Promise<void> {
+  const row = page.getByTestId('person-row-toggle').first()
+  await expect(row).toBeVisible({ timeout: 15_000 })
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+}
 
 /** Where each dialog lives, and the press that opens it. */
 const DIALOGS: Array<[string, string, (page: Page) => Promise<void>]> = [
@@ -46,8 +53,23 @@ const DIALOGS: Array<[string, string, (page: Page) => Promise<void>]> = [
     },
   ],
   ['a category', 'categories', (page) => page.getByTestId('edit-category-btn').first().click()],
-  ['a person', 'people', (page) => page.getByTestId('person-edit-btn').first().click()],
-  ['Record loan', 'people', (page) => page.getByTestId('person-lend-btn').first().click()],
+  [
+    'a person',
+    'people',
+    async (page) => {
+      await openPerson(page)
+      await page.getByTestId('person-panel-menu').click()
+      await page.getByTestId('person-edit-btn').click()
+    },
+  ],
+  [
+    'Record money',
+    'people',
+    async (page) => {
+      await openPerson(page)
+      await page.getByTestId('record-money-btn').click()
+    },
+  ],
   ['a holding', 'portfolio', (page) => page.getByTestId('portfolio-row-name').first().click()],
   [
     'a counterparty',

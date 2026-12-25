@@ -1,8 +1,9 @@
 /**
  * Who owes whom on a 360 px phone. A person is added from the empty page's shortcut and from the
- * add button's Add person, lent to and borrowed from with the buttons on their row, opened to the
- * balance over time and the history, and Counterparties' "Who owes whom" link opens their row.
- * Nothing scrolls sideways, every button is at least 44 px tall and no text is under 12 px.
+ * add button's Add person, their row opens to Record money, the balance over time and the history, and
+ * Counterparties' "Who owes whom" link opens their row. A long name takes one line until its row is
+ * open, and the open row's two buttons stand beside each other. Nothing scrolls sideways, every button
+ * is at least 44 px tall and no text is under 12 px.
  *
  * Local-first (the IndexedDB router): the case makes its own people in its own browser, so the
  * Worker's shared fixture is left alone. The example profiles come with people of their own, so the
@@ -182,15 +183,17 @@ test.describe('Who owes whom on a phone', () => {
     await openPageAdd(page, 'add-person-btn')
     await savePerson(page, 'Pavle Ries')
 
-    // Lend and Borrow open the record dialog from the row, on the right side.
-    await row(page, 'Nika Horvat').getByTestId('person-lend-btn').click()
-    await expect(page.getByTestId('record-dir-out')).toHaveAttribute('aria-pressed', 'true')
+    // Record money is in the open row, and starts on "You lent" with somebody new.
+    await row(page, 'Nika Horvat').getByTestId('person-row-toggle').tap()
+    await row(page, 'Nika Horvat').getByTestId('record-money-btn').tap()
+    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-pressed', 'true')
     await saveRecord(page, '120')
     await expect(row(page, 'Nika Horvat').getByTestId('person-row-balance')).toHaveText(
       /^Owes you \D*120\.00$/
     )
-    await row(page, 'Pavle Ries').getByTestId('person-borrow-btn').click()
-    await expect(page.getByTestId('record-dir-in')).toHaveAttribute('aria-pressed', 'true')
+    await row(page, 'Pavle Ries').getByTestId('person-row-toggle').tap()
+    await row(page, 'Pavle Ries').getByTestId('record-money-btn').tap()
+    await page.getByTestId('record-kind-borrowed').tap()
     await saveRecord(page, '40')
     await expect(row(page, 'Pavle Ries').getByTestId('person-row-balance')).toHaveText(
       /^You owe \D*40\.00$/
@@ -206,8 +209,15 @@ test.describe('Who owes whom on a phone', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     const panel = nika.getByTestId('person-panel')
     await expect(panel).toBeVisible()
-    await panel.getByTestId('record-repayment-btn').click()
-    await expect(page.getByTestId('record-dir-in')).toHaveAttribute('aria-pressed', 'true')
+    const record = panel.getByTestId('record-money-btn')
+    const dots = panel.getByTestId('person-panel-menu')
+    const [wide, small] = [await record.boundingBox(), await dots.boundingBox()]
+    expect(Math.abs(wide!.y + wide!.height / 2 - (small!.y + small!.height / 2))).toBeLessThan(1)
+    await record.click()
+    await expect(page.getByTestId('record-kind-they-repaid')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
     await saveRecord(page, '50')
     await expect(nika.getByTestId('person-row-balance')).toHaveText(/^Owes you \D*70\.00$/)
     await expect(panel.getByTestId('person-ledger-row')).toHaveCount(2)
@@ -219,8 +229,9 @@ test.describe('Who owes whom on a phone', () => {
     expect(fit.short, 'buttons under 44 px tall').toEqual([])
     expect(fit.small, 'text under 12 px').toEqual([])
 
-    // Edit opens the person, filled in, and its Escape leaves the row open.
-    await nika.getByTestId('person-edit-btn').click()
+    // Edit, in the menu, opens the person, filled in, and its Escape leaves the row open.
+    await dots.click()
+    await page.getByTestId('person-edit-btn').click()
     const edit = page.getByTestId('person-modal')
     await expect(edit.getByRole('heading')).toHaveText('Edit person')
     await expect(page.getByTestId('person-name-input')).toHaveValue('Nika Horvat')

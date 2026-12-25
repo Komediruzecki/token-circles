@@ -1,8 +1,7 @@
 /**
- * "Not named yet" has no Edit, Lend or Borrow on its row, so on a wide screen its amount stood
- * further right than every person's: each row sized its own actions column, and its had none. The
- * list now shares its columns between rows, so every row's amount ends on one line, at every width
- * from a phone to a wide desktop.
+ * Every row of the Open list ends its amount on one line, "Not named yet" too, at every width from a
+ * phone to a wide desktop: the rows share the list's columns. Sizing its own, "Not named yet" once stood
+ * further right than every person's.
  *
  * Local-first (the IndexedDB router), on the demo's own people: the case adds its own nameless
  * loan rows in its own browser. Invented descriptions and amounts.
@@ -88,7 +87,7 @@ test('every amount in the Open list ends on one line, "Not named yet" too, at ev
   await gotoServerless(page, 'people', 'page-people')
 
   // The demo's people with something open, and the rows that name nobody leading the list.
-  await expect(page.getByTestId('person-edit-btn').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('person-row-toggle').first()).toBeVisible({ timeout: 15_000 })
   await importBorrowedRows(page)
   await expect(page.getByTestId('unnamed-row-item')).toBeVisible({ timeout: 15_000 })
   const rows = page.getByTestId('people-open-rows').locator(':scope > li')
