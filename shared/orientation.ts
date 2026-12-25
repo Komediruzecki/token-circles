@@ -200,7 +200,7 @@ const RULES: Rule[] = [
         // Analytics shows a year at a time; Transactions shows the month.
         hash: `#transactions?period=${heavyMonth}`,
         page: 'transactions',
-        article: 'one-month',
+        article: 'red-month',
       };
     },
   },

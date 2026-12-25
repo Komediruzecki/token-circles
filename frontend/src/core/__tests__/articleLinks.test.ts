@@ -28,7 +28,12 @@ const ON_THE_SITE: Record<ArticleId, string> = {
   'token-circles': 'what-token-circles-is',
   'bank-year': 'getting-a-year-out-of-your-bank',
   'one-month': 'why-one-month-lies',
+  'red-month': 'a-month-in-the-red',
   'first-cushion': 'your-first-cushion',
+  'debt-or-savings': 'debt-or-savings-first',
+  'savings-rate': 'what-your-savings-rate-buys',
+  'optional-work': 'when-work-becomes-optional',
+  enough: 'your-number-for-enough',
 }
 
 /** Getting started with every rule applying: four months on file, a red September, 15 days put by. */
@@ -50,8 +55,18 @@ const known = (id: ArticleId | undefined | null) =>
   id === undefined || id === null || IDS.includes(id)
 
 describe('the list of articles', () => {
-  it("holds the site's four in its order, each at /articles/<name>/ beside the legal pages", () => {
-    expect(IDS).toEqual(['token-circles', 'bank-year', 'one-month', 'first-cushion'])
+  it("holds the site's nine in its order, each at /articles/<name>/ beside the legal pages", () => {
+    expect(IDS).toEqual([
+      'token-circles',
+      'bank-year',
+      'one-month',
+      'red-month',
+      'first-cushion',
+      'debt-or-savings',
+      'savings-rate',
+      'optional-work',
+      'enough',
+    ])
     for (const id of IDS) {
       expect(ARTICLES[id].path).toBe(`/articles/${ON_THE_SITE[id]}/`)
       expect(articleUrl(id)).toBe(`https://about.tokencircles.com/articles/${ON_THE_SITE[id]}/`)
@@ -63,12 +78,8 @@ describe('the list of articles', () => {
     expect(new Set(IDS.map((id) => ARTICLES[id].path)).size).toBe(IDS.length)
   })
 
-  it('marks the three the site opens as lessons', () => {
-    expect(IDS.filter((id) => ARTICLES[id].lesson)).toEqual([
-      'bank-year',
-      'one-month',
-      'first-cushion',
-    ])
+  it('marks every one but the introduction as a lesson, as the site opens it', () => {
+    expect(IDS.filter((id) => !ARTICLES[id].lesson)).toEqual(['token-circles'])
   })
 
   it('shares its site with the legal links', () => {
@@ -86,7 +97,7 @@ describe('Getting started', () => {
       'review-subscriptions': undefined,
       'sort-uncategorised': undefined,
       'budget-top-category': undefined,
-      'heavy-month': 'one-month',
+      'heavy-month': 'red-month',
       cushion: 'first-cushion',
       'loan-payoff': undefined,
     })

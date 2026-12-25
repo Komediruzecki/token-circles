@@ -9,6 +9,16 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Five more lessons in the list of articles
+
+- **`ARTICLES` holds the site's nine articles, in its order** (`shared/articles.ts`): the introduction, then
+  the eight lessons from circle 1 out. Progress lists them (`features/progress/ArticlesPart.tsx`), so the part
+  goes from four rows to nine. The new ids are `red-month`, `debt-or-savings`, `savings-rate`,
+  `optional-work` and `enough`. The about site has had the five since its 0.4.0 (`tc-v0.4.0`).
+- **A month in the red links to its own lesson.** Getting started's heavy month (`shared/orientation.ts`) and
+  the advice card (`inTheRed`, `core/achievements/advice.ts`) name `red-month`. Both named `one-month`, "Why
+  one month lies", which stays with the months on file.
+
 ### One year to go on Retirement
 
 - **"Age 90 (1 yr)", and "Projected net worth over 1 year"** (`features/retirementRedesign/retirement.messages.ts`).

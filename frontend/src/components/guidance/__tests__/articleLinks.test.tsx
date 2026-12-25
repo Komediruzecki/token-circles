@@ -93,13 +93,13 @@ describe('Getting started', () => {
           step({
             id: 'heavy-month',
             title: 'See what put September in the red',
-            article: 'one-month',
+            article: 'red-month',
           }),
         ]}
       />
     ))
     const rows = [...c.querySelectorAll<HTMLElement>('[data-test-id="next-step"]')]
-    expect(rows.map((row) => links(row))).toEqual([[opens('bank-year')], [], [opens('one-month')]])
+    expect(rows.map((row) => links(row))).toEqual([[opens('bank-year')], [], [opens('red-month')]])
     // Under the reason, not inside the step's own link or its reason.
     const first = rows[0]
     expect(
@@ -181,7 +181,7 @@ describe('Worth a look', () => {
             id: 'in-the-red:2026-09',
             kind: 'in-the-red',
             title: 'September 2026 spent more than it earned',
-            article: 'one-month',
+            article: 'red-month',
           }),
           card({}),
         ]}
@@ -190,7 +190,7 @@ describe('Worth a look', () => {
       />
     ))
     const cards = [...c.querySelectorAll<HTMLElement>('[data-advice-card]')]
-    expect(cards.map((one) => links(one))).toEqual([[opens('one-month')], []])
+    expect(cards.map((one) => links(one))).toEqual([[opens('red-month')], []])
     expect(cards[0].querySelector('details p + [data-test-id="article-link"]')).not.toBeNull()
   })
 })
