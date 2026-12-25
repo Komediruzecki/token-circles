@@ -1,8 +1,9 @@
 import { ACCOUNT_MESSAGES, importedAccountTypeError } from '../../accountSchema';
 import { BANK_IMPORT_RULES_SCHEMA } from '../../bankImport/rulesSpec';
 import { freshImportTypes } from '../../importCategoryTypes';
-import { IMPORT_UPLOAD_MESSAGES } from '../../importUpload';
-import { IMPORT_SOURCE_MESSAGES, SHEET_UNREADABLE } from '../../importSourceSchema';
+import { IMPORT_PLAN } from '../../importPlan.messages';
+import { IMPORT_UPLOAD_MESSAGES } from '../../importUpload.messages';
+import { IMPORT_SOURCE_MESSAGES } from '../../importSourceSchema.messages';
 import { addCategory, balanceOf, expectMoney, listTransactions, rowsOf } from '../helpers';
 import { SHEETS } from '../outbound';
 import { expectOk, scenario } from '../types';
@@ -455,6 +456,32 @@ export const imports = [
   ),
 
   scenario(
+    'an import refuses a starting balance it cannot read, and writes nothing',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      for (const dry_run of [true, false]) {
+        const reply = await api.post(
+          '/api/import/execute',
+          executeBody({ accountBalances: { Savings: 'a little' }, dry_run })
+        );
+        expect(reply.status, `dry_run ${dry_run}`).toBe(422);
+        // The Worker counts them all, and the browser names the first.
+        expect(reply.body.error).toBe(
+          api.runtime === 'worker'
+            ? IMPORT_PLAN.balances
+            : IMPORT_PLAN.balanceOf({ name: 'Savings' })
+        );
+        expect(reply.body.validation_errors).toContainEqual({
+          field: 'accountBalances.Savings',
+          reason: IMPORT_PLAN.balance,
+        });
+      }
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect(await accountNamed(api, expect, 'Savings')).toBeUndefined();
+    }
+  ),
+
+  scenario(
     'an import reads an account type as the Accounts form does, and makes no type a giro',
     async (api, expect) => {
       await account(api, expect, 'Everyday', 1000);
@@ -709,7 +736,7 @@ export const imports = [
     });
     // DIFFERENCE sheet-unread-status
     expect(unread.status).toBe(api.runtime === 'worker' ? 501 : 422);
-    expect(unread.body).toMatchObject({ error: SHEET_UNREADABLE });
+    expect(unread.body).toMatchObject({ error: IMPORT_SOURCE_MESSAGES.sheetUnreadable });
     expect(unread.body.fields).toBeUndefined();
   }),
 

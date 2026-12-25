@@ -2,12 +2,12 @@
  * Local-first concurrency and partial-commit guards for POST /api/transfer-reviews/scan:
  * 1. If a concurrent transfer_reviews row (kept_apart, open, or dismissed) appears before the
  *    scan's write transaction starts, nothing mutates (no transaction update, no source move,
- *    no deletion, no review overwrite) and the scan returns 409 ROWS_CHANGED when linked === 0.
+ *    no deletion, no review overwrite) and the scan returns 409 ROW_GUARD_MESSAGES when linked === 0.
  * 2. If link 0 commits and link 1 hits a concurrent review or edit, the scan skips link 1,
  *    continues to open review pairs, and returns 200 with accurate { linked, opened, skipped }.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import { transferPairKey } from '../../../../../shared/transferLinks'
 import * as baseCurrency from '../baseCurrency'
 import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
@@ -162,7 +162,7 @@ describe('local-first transferReviewsScan concurrency guards', () => {
       const res = await transferReviewsScan({ dryRun: false }, { 'X-Profile-Id': String(pid) })
       expect(injected).toBe(true)
       expect(res.status).toBe(409)
-      expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+      expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
 
       const db = await getDB()
       const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)

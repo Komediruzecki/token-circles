@@ -88,26 +88,29 @@ In the way:
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
    `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
    Settings, where their answers are, and what is wrong with a profile's name
-   (`shared/profileSchema.ts`). And setup itself, but for what it shows of other parts: the scan of the
-   regular payments, the import's button and why an account is refused (`shared/accountSchema.ts`).
-   Getting started has moved with its steps (`shared/orientation.ts`), which the day-7 mail reads in
-   English (`inMailLanguage`); the articles' names have not. And the smaller parts of the app's frame:
-   the profiles menu, the buttons at the top right with the panels they open, the entries that wait on
-   the device, and the note over the example data. And parts that several pages draw: the menu of
-   accounts, the gallery of icons (an icon's name is its key, and stays), the entries without a
-   category, the tip on what a figure counts, the menus of a month, and the changelog's frame (what is
-   in it stays in English). And Who owes whom, with why a person or a loan row is refused and the note
-   under a row whose role doesn't fit (the category it makes for loans keeps its name, which it is found
-   by again). And Transfers to check and the balance checks, with the rows that wait at one, why each is
-   refused, and the question before a change that reaches a check. A transfer to check keeps the reason
-   it was made with, in the language it was made in, and the line a linked transfer adds to its notes
-   stays as written. And Retirement, with why a goal or a plan is refused: a lifestyle the app names
-   (the first one, and each one added) keeps that name, as the person's own. And Loans, all of it: the
-   list, a loan with its schedule, costs and extra payments, the comparison, the review of older
-   payments, and the windows that link one from Bills and from an entry, with why each is refused. The
-   file a schedule is saved to keeps its column names. And what an import says of its rows
-   (`shared/importPlan.ts`, `shared/importRowChecks.ts`), with what is wrong with a transaction as a
-   whole. Any other refusal the API words itself is in English until its own texts move.
+   (`shared/profileSchema.ts`). And setup itself, but for what it shows of other parts: the import's
+   button and why an account is refused (`shared/accountSchema.ts`). Getting started has moved with its
+   steps (`shared/orientation.ts`), which the day-7 mail reads in English (`inMailLanguage`); the
+   articles' names have not. And the smaller parts of the app's frame: the profiles menu, the buttons at
+   the top right with the panels they open, the entries that wait on the device, and the note over the
+   example data. And parts that several pages draw: the menu of accounts, the gallery of icons (an
+   icon's name is its key, and stays), the entries without a category, the tip on what a figure counts,
+   the menus of a month, and the changelog's frame (what is in it stays in English). And Who owes whom,
+   with why a person or a loan row is refused and the note under a row whose role doesn't fit (the
+   category it makes for loans keeps its name, which it is found by again). And Transfers to check and
+   the balance checks, with the rows that wait at one, why each is refused, and the question before a
+   change that reaches a check. A transfer to check keeps the reason it was made with, in the language
+   it was made in, and the line a linked transfer adds to its notes stays as written. And Retirement,
+   with why a goal or a plan is refused: a lifestyle the app names (the first one, and each one added)
+   keeps that name, as the person's own. And Loans, all of it: the list, a loan with its schedule, costs
+   and extra payments, the comparison, the review of older payments, and the windows that link one from
+   Bills and from an entry, with why each is refused. The file a schedule is saved to keeps its column
+   names. And what an import says of its rows (`shared/importPlan.ts`, `shared/importRowChecks.ts`),
+   with what is wrong with a transaction as a whole. So has why a sheet, a file or an import's saved
+   choices are refused, what Map columns calls each column, and what the reader of a bank's statement
+   says of a file, and that rows a change was planned from have changed since (`shared/rowGuard.ts`).
+   An import's log keeps what it said in the language the import ran in.
+   Any other refusal the API words itself is in English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.

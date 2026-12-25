@@ -14,7 +14,7 @@
 import { createRoot } from 'solid-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
-import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload.messages'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
 import type { ImportFlow } from '../importFlow'

@@ -12,7 +12,7 @@
 import { env, SELF } from 'cloudflare:test';
 import * as XLSX from 'xlsx';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { IMPORT_UPLOAD_MESSAGES as M } from '../../shared/importUpload';
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../shared/importUpload.messages';
 import { sessionCookie } from './helpers/session';
 
 let cookie = '';

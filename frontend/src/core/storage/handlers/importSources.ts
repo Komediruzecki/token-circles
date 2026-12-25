@@ -10,8 +10,8 @@ import {
   checkImportSourceCreate,
   checkImportSourceEdit,
   foreignSourceAccount,
-  IMPORT_SOURCE_MESSAGES,
 } from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES } from '../../../../../shared/importSourceSchema.messages'
 import { CHOICES_STORE, getDB, markChoicesToCheck } from '../idb'
 import {
   adapter,
@@ -104,7 +104,9 @@ export async function importSourcesDelete(
   const id = idParam(params)
   const pid = await writeProfileIdFromHeaders(headers)
   const existing = (await db.get('import_sources', id)) as Record<string, unknown> | undefined
-  if (!existing || existing.profile_id !== pid) return json({ error: 'Source not found' }, 404)
+  if (!existing || existing.profile_id !== pid) {
+    return json({ error: IMPORT_SOURCE_MESSAGES.notFound }, 404)
+  }
   // The rows stay, and so do the sheet's choices, marked: its next import opens Map columns
   // first. That tab only, as on the Worker (worker/src/routes/import-sources.ts).
   const key = sheetKeyOf((existing.config as { url?: unknown } | undefined)?.url)

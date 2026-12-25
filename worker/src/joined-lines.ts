@@ -22,7 +22,7 @@ import {
 } from '../../shared/transferReviews';
 import type { ReviewSource, TransferReviewRow } from '../../shared/transferReviews';
 import type { FiledMark } from '../../shared/filedBy';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 
 /**
  * A condition on a `transaction_sources` row named `alias`: it is no line joined to a row. A
@@ -265,7 +265,7 @@ export async function separateLine(
   });
   const results = await DB.batch(statements);
   if (!landed(results, statements.length - 1)) {
-    return { status: 409, body: { error: ROWS_CHANGED } };
+    return { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
   }
   result.separated_transaction_id = Number(results[insertAt]?.meta?.last_row_id) || null;
   await recomputeBalancesForAccounts(

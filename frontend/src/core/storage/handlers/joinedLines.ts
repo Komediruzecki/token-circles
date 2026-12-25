@@ -15,7 +15,7 @@ import {
   SEPARATE_MESSAGES,
   SEPARATED_STATUS,
 } from '../../../../../shared/joinedLines'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import {
   readReviewDetail,
   rebuiltRow,
@@ -200,7 +200,7 @@ export async function transactionSeparate(
   ) {
     tx.abort()
     await tx.done.catch(() => undefined)
-    return json({ error: ROWS_CHANGED }, 409)
+    return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
   }
   const separatedId = (await tx
     .objectStore('transactions')

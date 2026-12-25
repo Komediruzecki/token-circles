@@ -7,7 +7,7 @@ import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { undoLinksOfImport } from '../transfer-reviews';
 import { separateJoinsOfImport } from '../joined-lines';
 import { storedBankFormats } from '../../../shared/bankFormats';
-import { ROWS_CHANGED } from '../../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../../shared/rowGuard';
 
 // Import session log (migration 0014). The Import page POSTs one row after a successful
 // /api/import/execute and lists past sessions so users can audit what an import created.
@@ -145,7 +145,7 @@ importLogsRoutes.delete('/api/import-logs/:id', requireAuth, async (c) => {
       );
     }
     // The log stays, so the undo can run again once the person has reloaded.
-    if (undone.changedElsewhere) return c.json({ error: ROWS_CHANGED }, 409);
+    if (undone.changedElsewhere) return c.json({ error: ROW_GUARD_MESSAGES.changed }, 409);
   }
   await db.run(c.env.DB, 'DELETE FROM import_logs WHERE id = ? AND profile_id = ?', logId, pid);
   return c.json({ deleted, import_id: log.import_id ?? null });

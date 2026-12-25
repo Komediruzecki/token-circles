@@ -43,7 +43,8 @@ describe('the Expected columns table', () => {
 
   it('requires exactly the columns Map columns stars', async () => {
     const { FIELD_NAMES } = await import('../../../../../shared/importMapping')
-    const starred = FIELD_NAMES.filter((f) => f.required).map((f) => f.label)
+    const { IMPORT_FIELDS } = await import('../../../../../shared/importMapping.messages')
+    const starred = FIELD_NAMES.filter((f) => f.required).map((f) => IMPORT_FIELDS[f.key])
     const required = tableClaims()
       .filter(([, req]) => req === 'Yes')
       .map(([col]) => col)

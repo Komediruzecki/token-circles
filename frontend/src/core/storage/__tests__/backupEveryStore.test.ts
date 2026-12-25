@@ -10,7 +10,7 @@ import * as XLSX from 'xlsx'
 import { outbound } from '../../../../../shared/contract/outbound'
 import { DELETED_KEY, fillRichAccount, KEPT_KEY } from '../../../../../shared/contract/richAccount'
 import { canonical, describeDiff, diffTables } from '../../../../../shared/contract/tableDiff'
-import { readUploadedSheet } from '../../../../../shared/importUpload'
+import { readSheet } from '../../../../../shared/importUpload'
 import { theme } from '../../theme'
 import { getDB, IndexedDBAdapter } from '../idb.js'
 import { routeApiRequest } from '../localApiRouter.js'
@@ -59,7 +59,7 @@ class StandInWorker {
   postMessage(request: { id: number } | UploadRequest) {
     setTimeout(() => {
       if (this.readsUploads && 'file' in request) {
-        const data = readUploadedSheet(XLSX, request.file, request.requested)
+        const data = readSheet(XLSX, request.file, request.requested)
         this.onmessage?.({ data } as MessageEvent)
         return
       }

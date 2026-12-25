@@ -1,6 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { IMPORT_SOURCE_MESSAGES as M } from '../../shared/importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES as M } from '../../shared/importSourceSchema.messages';
 import { sessionCookie } from './helpers/session';
 
 // Saved import origins — "Connected Sources" (migration 0020, routes/import-sources.ts). A row

@@ -4,7 +4,7 @@
  * refused at `file`; one that answers in time is the answer, and its reader is stopped after.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload.messages'
 import { readUploadWithin, UPLOAD_READ_LIMIT_MS } from '../handlers/uploadRead'
 import type { Reader } from '../handlers/uploadRead'
 

@@ -23,8 +23,9 @@ import {
 import { mappingByHeader, rememberedImport } from '../../../../shared/importChoices'
 import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/importLogDetails'
 import { readImportHandling } from '../../../../shared/importPlan'
-import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
-import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
+import { readSheetUrl } from '../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES } from '../../../../shared/importSourceSchema.messages'
+import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload.messages'
 import { rawOccurrencesOf } from '../../../../shared/transactionSources'
 import { apiPut, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
@@ -2744,7 +2745,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const refused = await apiErrorFrom(response)
         // A sheet the runtime could not read (422 in local-first, 501 on the Worker) names no
         // field, and its `error` is marked at the link: how to share the sheet or upload it
-        // instead (SHEET_UNREADABLE), or, from the Worker, that the sheet is empty (SHEET_EMPTY).
+        // instead (`sheetUnreadable`), or, from the Worker, that the sheet is empty (`sheetEmpty`).
         const unread =
           Object.keys(refused.fields).length === 0 &&
           (response.status === 422 || response.status === 501)
@@ -2755,7 +2756,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
       const data = await response.json()
       const hasHeaders = Array.isArray(data.headers) && data.headers.length > 0
-      if (!hasHeaders && rethrow) throw new ApiError(422, SHEET_EMPTY, { url: SHEET_EMPTY })
+      if (!hasHeaders && rethrow) {
+        const empty = () => IMPORT_SOURCE_MESSAGES.sheetEmpty
+        throw new ApiError(422, empty, { url: empty() })
+      }
       setSheetNames(data.sheetNames || [])
       setSheetResult({
         ...data,

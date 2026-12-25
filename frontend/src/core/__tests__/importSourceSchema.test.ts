@@ -9,9 +9,9 @@ import {
   checkSheetFetch,
   foreignSourceAccount,
   IMPORT_SOURCE_LABEL_MAX,
-  IMPORT_SOURCE_MESSAGES as M,
   readSheetUrl,
 } from '../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES as M } from '../../../../shared/importSourceSchema.messages'
 
 const SHEET = 'https://docs.google.com/spreadsheets/d/1AbC-d_9/edit#gid=42'
 const fieldsOf = (checked: { ok: boolean; fields?: Record<string, string> }) =>
@@ -23,6 +23,10 @@ describe('the words', () => {
       url: 'Paste the link to a Google Sheet. It starts with https://docs.google.com/spreadsheets/d/.',
       published:
         'A "Publish to web" link can\'t be read. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead.',
+      sheetUnreadable:
+        'Couldn\'t read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File Upload tab.',
+      sheetEmpty:
+        'That sheet has no header row to read. Check the link points at the tab with your transactions.',
       label: 'Give the source a name as text, or leave it blank.',
       labelLength: 'Keep the name to 200 characters or fewer.',
       kind: 'Choose google_sheet, google_drive_folder or bank_aggregator.',

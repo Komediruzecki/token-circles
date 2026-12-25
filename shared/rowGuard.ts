@@ -9,7 +9,7 @@
 // the rows again inside its write transaction and compares them with stillAsRead.
 
 /** What both runtimes answer when a guarded write found its rows changed. */
-export const ROWS_CHANGED = 'These rows were changed on another device. Reload and try again.';
+export { ROW_GUARD_MESSAGES } from './rowGuard.messages';
 
 /** The values of a stored row that a guarded write checks. */
 export interface RowAsRead {

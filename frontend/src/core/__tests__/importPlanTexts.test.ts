@@ -419,15 +419,21 @@ describe('what an import says, in English', () => {
     `)
   })
   it('puts the sentences on a value in this order', () => {
-    const note = (paidFrom: string[], notAccounts: string[]) =>
+    const note = (paidFrom: string[], notAccounts: string[], types = ['expense']) =>
       markedAccountUsedAsCategoryNote({
         ...{ name: 'Pets', rows: 3, paidFrom, notAccounts },
-        ...{ categorised: true, types: ['expense'], preview: true },
+        ...{ categorised: true, types, preview: true },
       })
-    expect([note(['Rent'], []), note(['Rent'], ['Fun'])]).toMatchInlineSnapshot(`
+    // Only what was spent can be a transfer into it.
+    expect([
+      ...[note(['Rent'], []), note(['Rent'], ['Fun'])],
+      ...[note(['Rent'], [], ['income']), note(['Rent'], [], ['income', 'expense'])],
+    ]).toMatchInlineSnapshot(`
       [
         ""Pets" is set to Account in the mapping step, but its 3 rows have Rent as their Means of Payment, so they will come off Rent in the Pets category. Set Pets to Expense. To move the money into Pets instead, change these rows' Type to Transfer before you import.",
         ""Pets" is set to Account in the mapping step, but its 3 rows have Rent and Fun as their Means of Payment. The rows with Rent will be booked to it, and the rest will be left with no account because Fun is not an account. All of them will be in the Pets category. Set Pets to Expense. To move the money into Pets instead, change these rows' Type to Transfer before you import.",
+        ""Pets" is set to Account in the mapping step, but its 3 rows have Rent as their Means of Payment, so they will go into Rent in the Pets category. Set Pets to Income.",
+        ""Pets" is set to Account in the mapping step, but its 3 rows have Rent as their Means of Payment, so they will be booked to Rent in the Pets category. Set Pets to Expense or Income.",
       ]
     `)
   })

@@ -5,7 +5,7 @@
  * invented.
  */
 import { addDays } from '../../calendarMonths';
-import { ROWS_CHANGED } from '../../rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../rowGuard';
 import {
   addCategory,
   addTransaction,
@@ -1004,7 +1004,7 @@ export const joinAdded = [
       });
       expect(late.status).toBe(409);
       expect(typeof late.body.error).toBe('string');
-      void ROWS_CHANGED;
+      void ROW_GUARD_MESSAGES.changed;
     }
   ),
 

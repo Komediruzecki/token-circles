@@ -13,7 +13,7 @@ import { filedColumns, NOT_FILED } from '../../../../../shared/filedBy'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
 import { isJoined, joinPairKey } from '../../../../../shared/joinedLines'
-import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES, rowAsRead, stillAsRead } from '../../../../../shared/rowGuard'
 import {
   effectiveLinkSettings,
   readTransferDecision,
@@ -287,10 +287,10 @@ async function decide(
         if (i === 0 && strictFirst && plan.reviewId === targets[0]?.review.id) {
           tx.abort()
           await tx.done.catch(() => undefined)
-          return json({ error: ROWS_CHANGED }, 409)
+          return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
         }
         result.linked = result.linked.filter((link) => link.review_id !== plan.reviewId)
-        result.skipped.push({ review_id: plan.reviewId, error: ROWS_CHANGED })
+        result.skipped.push({ review_id: plan.reviewId, error: ROW_GUARD_MESSAGES.changed })
         continue
       }
       const tags = [
@@ -487,7 +487,7 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
         if (linked === 0) {
           tx.abort()
           await tx.done.catch(() => undefined)
-          return json({ error: ROWS_CHANGED }, 409)
+          return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
         }
         skipped += 1
         continue
@@ -870,7 +870,7 @@ export async function transactionUnlink(
   if (!unchanged || second?.transaction_id !== id || second.status !== 'active') {
     tx.abort()
     await tx.done.catch(() => undefined)
-    return json({ error: ROWS_CHANGED }, 409)
+    return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
   }
   await heldCategoryOf(tx.objectStore('categories'), pid, ctx, new Map())
   await txStore.put(keptRecord(ctx, now))

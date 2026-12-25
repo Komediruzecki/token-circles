@@ -10,7 +10,7 @@
  * "Invalid Google Sheets URL or ID", or "URL is required", at no field.
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema.messages'
 import { getDB } from '../idb'
 
 let routeApiRequest: (url: string, init?: RequestInit) => Promise<Response>

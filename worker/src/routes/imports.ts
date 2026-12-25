@@ -29,19 +29,21 @@ import type {
   PlannedLink,
   PlannedRow,
 } from '../../../shared/importPlan';
+import { IMPORT_PLAN } from '../../../shared/importPlan.messages';
 import type { SourceConnection } from '../../../shared/transactionSources';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
 import { accept, HttpError } from '../http';
 import { refusalOf, summarizeFields } from '../../../shared/refusal';
-import { readSheetUrl, SHEET_EMPTY, SHEET_UNREADABLE } from '../../../shared/importSourceSchema';
+import { readSheetUrl } from '../../../shared/importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES } from '../../../shared/importSourceSchema.messages';
 import {
   IMPORT_UPLOAD_MAX_BYTES,
-  IMPORT_UPLOAD_MESSAGES,
   readUploadedSheet,
   uploadRefusal,
 } from '../../../shared/importUpload';
+import { IMPORT_UPLOAD_MESSAGES } from '../../../shared/importUpload.messages';
 import { parseImportNumber } from '../import-number';
 import { importedAccountTypeError } from '../../../shared/accountSchema';
 import {
@@ -77,7 +79,7 @@ import { checksForAccounts } from '../anchors';
 import { CLEAR_FILED } from '../filed-by';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
 import type { Guard } from '../recompute-balances';
-import { ROWS_CHANGED, rowAsRead } from '../../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES, rowAsRead } from '../../../shared/rowGuard';
 import { localToday, requestTimeZone } from '../local-date';
 
 // Parse CSV text into headers + data rows. The implementation moved to shared/ so this and the
@@ -308,7 +310,13 @@ export async function fetchGoogleSheetRows(
     // XLSX fallback this deployment lacks; the reason is beside them now, as `reason`.
     return {
       status: 501,
-      body: { error: err instanceof SheetEmpty ? SHEET_EMPTY : SHEET_UNREADABLE, reason },
+      body: {
+        error:
+          err instanceof SheetEmpty
+            ? IMPORT_SOURCE_MESSAGES.sheetEmpty
+            : IMPORT_SOURCE_MESSAGES.sheetUnreadable,
+        reason,
+      },
     };
   }
 }
@@ -646,10 +654,7 @@ export async function executeImport(
     return {
       status: 422,
       body: {
-        error:
-          refusedType !== null
-            ? importedAccountTypeError(refusedType)
-            : 'One or more account starting balances are invalid or ambiguous.',
+        error: refusedType !== null ? importedAccountTypeError(refusedType) : IMPORT_PLAN.balances,
         validation_errors: plan.accountErrors.map(({ field, reason }) => ({ field, reason })),
         skipped_items: plan.skipped,
         warnings,
@@ -1256,7 +1261,7 @@ export async function executeImport(
     const lost = storedGroups.some((group) => !landed(results, (at += group.length)));
     if (lost) {
       await recomputeBalancesForAccounts(DB, [...accountIdByKey.values()]);
-      return { status: 409, body: { error: ROWS_CHANGED } };
+      return { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
     }
   }
 
@@ -1465,8 +1470,8 @@ export async function executeImport(
         JSON.stringify(releasing)
       );
       return Number(stillHeld?.n ?? 0) < releasing.length
-        ? { status: 409, body: { error: 'These rows no longer wait.', code: NOT_WAITING } }
-        : { status: 409, body: { error: ROWS_CHANGED } };
+        ? { status: 409, body: { error: IMPORT_PLAN.notWaiting, code: NOT_WAITING } }
+        : { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
     }
     inserted = written;
   } else {

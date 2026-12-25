@@ -14,12 +14,7 @@
 import { createRoot } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  IMPORT_SOURCE_MESSAGES as M,
-  SHARE_SHEET_BY_LINK,
-  SHEET_EMPTY,
-  SHEET_UNREADABLE,
-} from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema.messages'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
@@ -288,18 +283,20 @@ describe('Connected Sources: Add a sheet', () => {
     await vi.waitFor(() => {
       expect(urlInput().getAttribute('aria-invalid')).toBe('true')
     })
-    expect(describedBy(urlInput())).toContain(SHEET_UNREADABLE)
+    expect(describedBy(urlInput())).toContain(M.sheetUnreadable)
     expect(net.sent).toEqual(['POST /api/import/googlesheet'])
     const [answer] = net.answers
     expect(answer).toMatchObject({
       path: '/api/import/googlesheet',
       status: 422,
-      body: { error: SHEET_UNREADABLE },
+      body: { error: M.sheetUnreadable },
     })
     // The advice is the link's own, to share it by its link, not to publish it: the field refuses
     // the link Publish to web gives (M.published).
-    expect(SHEET_UNREADABLE).toContain(SHARE_SHEET_BY_LINK)
-    expect(SHEET_UNREADABLE).not.toMatch(/publish/i)
+    expect(M.sheetUnreadable).toContain(
+      'In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead.'
+    )
+    expect(M.sheetUnreadable).not.toMatch(/publish/i)
     expect(await storedSources()).toEqual([])
     expect(failureToasts()).toEqual([])
     expect(byTestId('source-add-form')).not.toBeNull()
@@ -310,7 +307,7 @@ describe('Connected Sources: Add a sheet', () => {
     type(urlInput(), EMPTY)
     submit(save())
     await vi.waitFor(() => {
-      expect(describedBy(urlInput())).toContain(SHEET_EMPTY)
+      expect(describedBy(urlInput())).toContain(M.sheetEmpty)
     })
     expect(await storedSources()).toEqual([])
     expect(failureToasts()).toEqual([])
@@ -523,7 +520,7 @@ describe("the Import page's Google Sheets link", () => {
     await vi.waitFor(() => {
       expect(urlInput().getAttribute('aria-invalid')).toBe('true')
     })
-    expect(describedBy(urlInput())).toContain(SHEET_UNREADABLE)
+    expect(describedBy(urlInput())).toContain(M.sheetUnreadable)
     expect(net.sent).toEqual(['POST /api/import/googlesheet'])
     expect(flow.error()).toBeNull()
     expect(flow.activeStep()).toBe('upload')
@@ -535,8 +532,8 @@ describe("the Import page's Google Sheets link", () => {
     // As the Worker answers them (fetchGoogleSheetRows in worker/src/routes/imports.ts): 501, its
     // words as `error`, its own reason beside them, and no field named.
     for (const [words, reason] of [
-      [SHEET_UNREADABLE, 'HTTP 404'],
-      [SHEET_EMPTY, 'No rows found'],
+      [M.sheetUnreadable, 'HTTP 404'],
+      [M.sheetEmpty, 'No rows found'],
     ]) {
       net.answerOnce = {
         path: '/api/import/googlesheet',

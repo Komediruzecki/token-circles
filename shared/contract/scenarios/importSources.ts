@@ -1,4 +1,4 @@
-import { IMPORT_SOURCE_MESSAGES as M } from '../../importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES as M } from '../../importSourceSchema.messages';
 import { expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
@@ -82,8 +82,9 @@ export const importSources = [
     expectOk(expect, removed, 'DELETE the source');
     expect(removed.body).toEqual({ deleted: true });
     expect(await sources(api, expect)).toEqual([]);
-    expect((await api.delete(`/api/import-sources/${id}`)).status).toBe(404);
-    expect((await api.put(`/api/import-sources/${id}`, { label: 'Gone' })).status).toBe(404);
+    const gone = expect.objectContaining({ status: 404, body: { error: M.notFound } });
+    expect(await api.delete(`/api/import-sources/${id}`)).toEqual(gone);
+    expect(await api.put(`/api/import-sources/${id}`, { label: 'Gone' })).toEqual(gone);
   }),
 
   scenario("another profile's connected sheet is not changed or removed", async (api, expect) => {

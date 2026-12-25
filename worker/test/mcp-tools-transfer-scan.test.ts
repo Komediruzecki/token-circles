@@ -1,11 +1,11 @@
 /**
  * The stored-row cleanup scan tool (`scan_transfer_reviews`, L4b) and its concurrent-edit guard:
  * dry-run default, live link + review creation, `link: false` review-only mode, write-scope check,
- * and 409 ROWS_CHANGED when a transaction changes between read and write.
+ * and 409 ROW_GUARD_MESSAGES when a transaction changes between read and write.
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 import { transferPairKey } from '../../shared/transferLinks';
 import { mintApiToken } from '../src/apitoken';
 import { executeImport } from '../src/routes/imports';
@@ -129,7 +129,7 @@ describe('scan_transfer_reviews through MCP and row-guard concurrency', () => {
     expect(list.counts).toEqual({ pair: 1, card_wallet: 0, waiting: 0 });
   });
 
-  it('refuses with 409 ROWS_CHANGED and loses neither row if a transaction changes mid-scan', async () => {
+  it('refuses with 409 ROW_GUARD_MESSAGES.changed and loses neither row if a transaction changes mid-scan', async () => {
     const raced = dbWithStep(realDb, /FROM transfer_reviews WHERE profile_id = \?/, async () => {
       await realDb
         .prepare(
@@ -144,7 +144,7 @@ describe('scan_transfer_reviews through MCP and row-guard concurrency', () => {
       link: true,
     });
     expect(raced.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // Neither transaction was deleted or merged, and the concurrent edit stayed intact.
     expect(await count('transactions')).toBe(4);
     const edited = await realDb
@@ -197,7 +197,7 @@ describe('scan_transfer_reviews through MCP and row-guard concurrency', () => {
         link: true,
       });
       expect(raced.ran()).toBe(true);
-      expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+      expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
 
       // Neither transaction changed, neither source moved, and the review kept its exact status.
       expect(await count('transactions')).toBe(4);

@@ -4,11 +4,11 @@
  * message whatever it was, so a network failure's internal text reached the page; then it gave its
  * own reason ("got HTML instead of CSV", "HTTP 404") and an XLSX fallback the deployment lacks.
  * Now `error` says what local-first says of a sheet it cannot read, how to share it or upload it
- * (SHEET_UNREADABLE), and an empty sheet says it has no header row (SHEET_EMPTY). The reason goes
+ * (`sheetUnreadable`), and an empty sheet says it has no header row (`sheetEmpty`). The reason goes
  * in `reason`: its own reasons as they are, anything else logged and replaced with a plain one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SHEET_EMPTY, SHEET_UNREADABLE } from '../../shared/importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES } from '../../shared/importSourceSchema.messages';
 import { fetchGoogleSheetRows } from '../src/routes/imports';
 
 const SHEET = 'https://docs.google.com/spreadsheets/d/SHEET123/edit#gid=0';
@@ -37,7 +37,10 @@ describe('fetchGoogleSheetRows failures', () => {
     });
     const { status, body } = await fetchGoogleSheetRows(SHEET);
     expect(status).toBe(501);
-    expect(body).toEqual({ error: SHEET_UNREADABLE, reason: 'the download did not complete' });
+    expect(body).toEqual({
+      error: IMPORT_SOURCE_MESSAGES.sheetUnreadable,
+      reason: 'the download did not complete',
+    });
     expect(JSON.stringify(body)).not.toMatch(/ECONNREFUSED|egress-proxy/);
 
     const line = consoleError.mock.calls
@@ -56,7 +59,7 @@ describe('fetchGoogleSheetRows failures', () => {
     const { status, body } = await fetchGoogleSheetRows(SHEET);
     expect(status).toBe(501);
     expect(body).toEqual({
-      error: SHEET_UNREADABLE,
+      error: IMPORT_SOURCE_MESSAGES.sheetUnreadable,
       reason: 'Sheet is not publicly accessible (got HTML instead of CSV)',
     });
     expect(consoleError).not.toHaveBeenCalled();
@@ -66,7 +69,7 @@ describe('fetchGoogleSheetRows failures', () => {
     serve(() => new Response('', { status: 200 }));
     const { status, body } = await fetchGoogleSheetRows(SHEET);
     expect(status).toBe(501);
-    expect(body).toEqual({ error: SHEET_EMPTY, reason: 'No rows found' });
+    expect(body).toEqual({ error: IMPORT_SOURCE_MESSAGES.sheetEmpty, reason: 'No rows found' });
     expect(consoleError).not.toHaveBeenCalled();
   });
 
@@ -74,7 +77,7 @@ describe('fetchGoogleSheetRows failures', () => {
     serve(() => new Response('not found', { status: 404 }));
     const { status, body } = await fetchGoogleSheetRows(SHEET);
     expect(status).toBe(501);
-    expect(body).toEqual({ error: SHEET_UNREADABLE, reason: 'HTTP 404' });
+    expect(body).toEqual({ error: IMPORT_SOURCE_MESSAGES.sheetUnreadable, reason: 'HTTP 404' });
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

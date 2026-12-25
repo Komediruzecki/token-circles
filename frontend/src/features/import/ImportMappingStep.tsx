@@ -4,6 +4,7 @@
  * flagged as accounts). Shared by the Import page and the onboarding wizard.
  */
 import { createUniqueId, For, Show } from 'solid-js'
+import { IMPORT_FIELDS } from '../../../../shared/importMapping.messages'
 import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
@@ -136,7 +137,7 @@ export function ImportMappingStep(props: {
             {(field) => (
               <div class={styles.mappingField}>
                 <label class={styles.mappingLabel}>
-                  {field.label}
+                  {IMPORT_FIELDS[field.key]}
                   {field.required && <span class={styles.required}>*</span>}
                 </label>
                 <select

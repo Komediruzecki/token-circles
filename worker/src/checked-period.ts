@@ -34,7 +34,7 @@ import type {
   ReplayItem,
 } from '../../shared/checkedPeriod';
 import { waitingLedger } from './waiting-ledger';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 import type { SourceConnection } from '../../shared/transactionSources';
 import type { TransferReviewRow } from '../../shared/transferReviews';
 
@@ -243,7 +243,10 @@ export async function importCheckedPeriod(
       continue;
     }
     if (ran.status !== 200) {
-      const error = ran.status === 409 ? ROWS_CHANGED : String(ran.body.error ?? ROWS_CHANGED);
+      const error =
+        ran.status === 409
+          ? ROW_GUARD_MESSAGES.changed
+          : String(ran.body.error ?? ROW_GUARD_MESSAGES.changed);
       for (const item of group) result.refused.push({ id: item.review.id, error });
       continue;
     }

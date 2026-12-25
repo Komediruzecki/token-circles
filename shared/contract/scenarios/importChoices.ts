@@ -1,5 +1,5 @@
-import { IMPORT_CHOICES_MESSAGES as M } from '../../importChoices';
-import { IMPORT_SOURCE_MESSAGES as SOURCE } from '../../importSourceSchema';
+import { IMPORT_CHOICES_MESSAGES as M } from '../../importChoices.messages';
+import { IMPORT_SOURCE_MESSAGES as SOURCE } from '../../importSourceSchema.messages';
 import { addTransaction } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';

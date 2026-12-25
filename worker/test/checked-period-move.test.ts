@@ -8,7 +8,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { importCheckedPeriod } from '../src/checked-period';
 import { executeImport } from '../src/routes/imports';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 import { dbWithStepAt, realDb } from './helpers/racing-db';
 import type { CheckedPeriodRequest } from '../../shared/checkedPeriod';
 
@@ -202,7 +202,7 @@ describe('Import anyway of rows that link with stored ones, one of which changes
       body: {
         imported: 0,
         linked: 0,
-        refused: links.map((row) => ({ id: row.id, error: ROWS_CHANGED })),
+        refused: links.map((row) => ({ id: row.id, error: ROW_GUARD_MESSAGES.changed })),
       },
     });
     expect(await waiting()).toEqual(before);

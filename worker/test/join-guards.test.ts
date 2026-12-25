@@ -8,7 +8,7 @@
  */
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 import { executeImport } from '../src/routes/imports';
 import { importBatchDeletes } from '../src/routes/import-logs';
 import { separateLine } from '../src/joined-lines';
@@ -105,7 +105,7 @@ describe('an import joining a line to a row the person added', () => {
     const racing = dbWithStep(realDb, PLAN_READ, deleteRow(id));
     const outcome = await importJoining(racing.db, id);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect([await transactions(), await activeSources(), await joinRecords()]).toEqual([0, 0, 0]);
   });
 
@@ -114,7 +114,7 @@ describe('an import joining a line to a row the person added', () => {
     const racing = dbWithStep(realDb, PLAN_READ, editRow(id));
     const outcome = await importJoining(racing.db, id);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect([await transactions(), await activeSources(), await joinRecords()]).toEqual([1, 0, 0]);
   });
 });
@@ -139,7 +139,7 @@ describe('Separate', () => {
     const racing = dbWithStep(realDb, PLAN_READ, deleteRow(id));
     const outcome = await separateLine(racing.db, PROFILE, id, sourceId, false);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // The line stays out as the deleted row's tombstone, and no row of its own came.
     expect([await transactions(), await activeSources(), await joinRecords()]).toEqual([0, 0, 0]);
   });
@@ -151,7 +151,7 @@ describe('Separate', () => {
     });
     const outcome = await separateLine(racing.db, PROFILE, id, sourceId, false);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // One row of its own, not two.
     expect(await transactions()).toBe(2);
     expect(await activeSources()).toBe(1);

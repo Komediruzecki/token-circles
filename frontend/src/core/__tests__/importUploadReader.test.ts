@@ -11,7 +11,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as XLSX from 'xlsx'
 import { checkImportRowNumbers } from '../../../../shared/importRowChecks'
-import { IMPORT_UPLOAD_MESSAGES as M, readUploadedSheet } from '../../../../shared/importUpload'
+import { readUploadedSheet } from '../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../shared/importUpload.messages'
 import type { SheetReader } from '../../../../shared/importUpload'
 
 /** SheetJS, and a spy on its read. */

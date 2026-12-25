@@ -12,7 +12,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
-import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload.messages'
 
 let routeApiRequest: (url: string, init?: RequestInit) => Promise<Response>
 

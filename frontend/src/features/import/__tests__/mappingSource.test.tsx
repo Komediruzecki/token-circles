@@ -159,10 +159,11 @@ describe('Map columns', () => {
     const intro = host!.querySelector('[data-test-id="import-map-intro"]')
     expect(intro?.textContent).toBe('Starred fields are required.')
     const { FIELD_NAMES } = await import('../../../core/importMapping')
+    const { IMPORT_FIELDS } = await import('../../../../../shared/importMapping.messages')
     const starred = Array.from(host!.querySelectorAll('label'))
       .filter((label) => label.querySelector('span')?.textContent === '*')
       .map((label) => label.textContent?.replace('*', '').trim())
-    expect(starred).toEqual(FIELD_NAMES.filter((f) => f.required).map((f) => f.label))
+    expect(starred).toEqual(FIELD_NAMES.filter((f) => f.required).map((f) => IMPORT_FIELDS[f.key]))
   })
 
   it('names nothing for pasted text, which is no file', () => {

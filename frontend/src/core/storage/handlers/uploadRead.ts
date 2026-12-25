@@ -6,8 +6,9 @@
  * while the page stays usable, and given up on after UPLOAD_READ_LIMIT_MS: the thread is stopped,
  * and the file is refused at `file`, as a file that cannot be read is.
  */
-import { IMPORT_UPLOAD_MESSAGES, readUploadedSheet } from '../../../../../shared/importUpload'
-import type { UploadedFile, UploadedSheet } from '../../../../../shared/importUpload'
+import { readUploadedSheet, saidOfSheet } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES } from '../../../../../shared/importUpload.messages'
+import type { SheetRead, UploadedFile, UploadedSheet } from '../../../../../shared/importUpload'
 import type { Checked } from '../../../../../shared/refusal'
 
 /** How long a file is given to be read. */
@@ -70,8 +71,8 @@ const readOnItsOwnThread: Reader = (file, requested) => {
     type: 'module',
   })
   const answer = new Promise<Checked<UploadedSheet>>((resolve) => {
-    worker.onmessage = (event: MessageEvent<Checked<UploadedSheet>>) => {
-      resolve(event.data)
+    worker.onmessage = (event: MessageEvent<SheetRead>) => {
+      resolve(saidOfSheet(event.data))
     }
     worker.onerror = () => {
       resolve(unreadable())
