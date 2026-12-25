@@ -60,21 +60,25 @@ interface OverflowMenuProps {
 const EDGE = 8
 
 /**
- * Takes the click the press under way ends in, before anything hears it. One let go where no click
- * comes of it takes nothing: the next press starts anew.
+ * Takes the click the press under way ends in, before anything hears it. One let go where no click comes
+ * of it takes nothing: the click comes right as the press is let go, and one after the next press or key
+ * is its own.
  */
 function takeItsClick() {
+  const over = new AbortController()
   const done = () => {
-    window.removeEventListener('click', take, true)
-    window.removeEventListener('mousedown', done, true)
+    over.abort()
   }
+  const until = { capture: true, signal: over.signal }
   const take = (e: MouseEvent) => {
     e.stopImmediatePropagation()
     e.preventDefault()
     done()
   }
-  window.addEventListener('click', take, true)
-  window.addEventListener('mousedown', done, true)
+  window.addEventListener('click', take, until)
+  window.addEventListener('mouseup', () => setTimeout(done), until)
+  window.addEventListener('mousedown', done, until)
+  window.addEventListener('keydown', done, until)
 }
 
 /**
@@ -228,7 +232,7 @@ export default function OverflowMenu(props: OverflowMenuProps) {
       close()
       // The ground beside a sheet shuts the sheet on the click this press ends in.
       const sheet = props.mount?.()
-      if (sheet && !sheet.contains(t)) takeItsClick()
+      if (e.button === 0 && sheet && !sheet.contains(t)) takeItsClick()
     }
     // A scroll that moves the trigger would leave the fixed-position menu floating away from its
     // card, so it closes. Scroll events come a frame late, though: the one for a scroll that came
