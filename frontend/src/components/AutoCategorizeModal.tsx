@@ -1,34 +1,43 @@
 /**
- * Auto Categorize — assign categories to the transactions that have none.
+ * Auto-categorize: gives a category to the entries that have none.
  *
  * Uncategorized rows come from imports (a gated category name imports with category_id null);
  * the app itself will not create one. So the person looking at this list is looking at rows they
- * did NOT type in, which is why every row carries its metadata — date, signed amount, account —
+ * did NOT type in, which is why every row carries its metadata (date, signed amount, account)
  * and not just a description. A bare description off someone's bank statement ("411111XXXXXX1111,
- * Revolut**3333* Dublin") identifies nothing.
+ * Revolut**3333* Dublin") identifies nothing. A press on it shows all of it.
  *
- * Two paths out of the list:
- *  - a mapping match suggests a category, staged with one click (or all at once);
- *  - no match: every row carries a category picker, so "no suggestion" is not "no way forward".
+ * A row is the entry at the left and its category at the right:
+ *  - a mapping match suggests one, taken with one press (or all of them at once);
+ *  - no match: a field to pick one, so "no suggestion" is not "no way forward".
  *
- * Staging and applying are separate. The footer says "Apply N" and that is the only thing that
- * writes — an earlier version applied on the row click AND again from the footer, so the label
+ * Picking and applying are separate. The foot says "Apply N" and that is the only thing that
+ * writes: an earlier version applied on the row click AND again from the foot, so the label
  * lied in both directions.
  *
- * A pick that does not save is said so, and stays staged for the next Apply. The modal used to
+ * A pick that does not save is said so, and stays picked for the next Apply. The modal used to
  * close the same way whatever came back, so a refused pick looked like a saved one until the row
  * turned up uncategorized again.
+ *
+ * An import can leave thousands. The rows are drawn as the list is scrolled (ROWS_AT_ONCE).
  */
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { formatFixed, formatNumber } from '../../../shared/i18n/format'
 import { api, formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { asOneWrite } from '../core/dataVersions'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { AUTO_CATEGORIZE } from './autoCategorize.messages'
-import autoCategorizeModalStyles from './AutoCategorizeModal.module.css'
+import styles from './AutoCategorizeModal.module.css'
 import type { CategoryMapping } from '../types/models'
+import type { ReadState } from './Figure'
+
+/** Rows drawn when it opens, and added each time the list is scrolled near its end. */
+const ROWS_AT_ONCE = 60
+/** How near, in px: about ten rows. */
+const NEAR_THE_END = 640
 
 export interface AutoCategorizeTransaction {
   id: number
@@ -46,6 +55,9 @@ export interface AutoCategorizeModalProps {
   isOpen: () => boolean
   onClose: () => void
   uncategorizedTransactions: () => AutoCategorizeTransaction[]
+  /** Their read: only one that answered says that none are left. Without it, they are in. */
+  read?: () => ReadState
+  onRetry?: () => void
   /**
    * Categories on offer for the manual pick, filtered to the row's type where known. The
    * transactions' own profile's: an edit refuses another profile's category.
@@ -62,10 +74,12 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
   const [loading, setLoading] = createSignal(false)
   const [applying, setApplying] = createSignal(false)
   const [pendingUpdates, setPendingUpdates] = createSignal<Record<number, number>>({})
+  const [drawn, setDrawn] = createSignal(ROWS_AT_ONCE)
   createEffect(() => {
     if (props.isOpen()) {
       void loadCategoryMappings()
       setPendingUpdates({})
+      setDrawn(ROWS_AT_ONCE)
     }
   })
 
@@ -81,15 +95,19 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     }
   }
 
-  const findMatchingCategory = (description: string): CategoryMapping | null => {
-    const desc = description.toLowerCase()
+  /** The mappings by their pattern in lower case; of two that are the same, the first. */
+  const byPattern = createMemo(() => {
+    const map = new Map<string, CategoryMapping>()
     for (const mapping of categoryMappings()) {
-      if (mapping.pattern.toLowerCase() === desc) return mapping
+      const pattern = mapping.pattern.toLowerCase()
+      if (!map.has(pattern)) map.set(pattern, mapping)
     }
-    return null
-  }
+    return map
+  })
+  const findMatchingCategory = (description: string): CategoryMapping | undefined =>
+    byPattern().get(description.toLowerCase())
 
-  /** Stage a choice. Nothing is written until Apply. */
+  /** Pick a category. Nothing is written until Apply. */
   const stage = (transactionId: number, categoryId: number | null) => {
     setPendingUpdates((prev) => {
       const next = { ...prev }
@@ -112,6 +130,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
   }
 
   const applyAll = async () => {
+    if (applying() || stagedCount() === 0) return
     setApplying(true)
     const staged = Object.entries(pendingUpdates())
     const failed: Record<number, number> = {}
@@ -138,16 +157,37 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
       props.onClose()
       return
     }
-    // What saved leaves the list as it reloads. What did not stays staged, so Apply tries it again.
+    // What saved leaves the list as it reloads. What did not stays picked, so Apply tries it again.
     setPendingUpdates(failed)
-    toast(AUTO_CATEGORIZE.notAll({ n: failures, total: staged.length }), 'error')
+    toast(
+      AUTO_CATEGORIZE.someFailed({
+        failed: formatNumber(failures),
+        n: formatNumber(staged.length),
+      }),
+      'error'
+    )
   }
 
   const uncategorized = createMemo(() => props.uncategorizedTransactions())
+  const shown = createMemo(() => uncategorized().slice(0, drawn()))
   const matchCount = createMemo(
     () => uncategorized().filter((tx) => findMatchingCategory(tx.description)).length
   )
   const stagedCount = createMemo(() => Object.keys(pendingUpdates()).length)
+
+  /** The list, or why there is none. */
+  const state = (): 'loading' | 'failed' | 'nothing' | 'list' => {
+    const read = props.read?.() ?? 'ready'
+    if (read === 'failed') return 'failed'
+    if (read === 'waiting' || loading()) return 'loading'
+    return uncategorized().length === 0 ? 'nothing' : 'list'
+  }
+
+  const drawMore = (list: HTMLElement) => {
+    if (drawn() >= uncategorized().length) return
+    if (list.scrollHeight - list.scrollTop - list.clientHeight > NEAR_THE_END) return
+    setDrawn((n) => n + ROWS_AT_ONCE)
+  }
 
   const money = (tx: AutoCategorizeTransaction) => {
     if (tx.amount === undefined || tx.amount === null) return null
@@ -155,9 +195,13 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     try {
       formatted = formatCurrency(Math.abs(tx.amount), tx.currency || getLocalCurrency())
     } catch {
-      formatted = Math.abs(tx.amount).toFixed(2)
+      formatted = formatFixed(Math.abs(tx.amount), 2)
     }
-    return tx.type === 'expense' ? `−${formatted}` : formatted
+    return tx.type === 'expense'
+      ? `−${formatted}`
+      : tx.type === 'income'
+        ? `+${formatted}`
+        : formatted
   }
 
   /** "Erste Current" for a plain row; "Erste Current → Revolut" for a transfer. */
@@ -166,7 +210,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
       id !== undefined && id !== null ? props.accountName?.(id) : undefined
     const from = name(tx.account_id) ?? tx.means_of_payment ?? undefined
     const to = name(tx.transfer_account_id)
-    if (from && to) return `${from} → ${to}`
+    if (from && to) return AUTO_CATEGORIZE.fromTo({ from, to })
     return from ?? to ?? null
   }
 
@@ -189,30 +233,137 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     },
   })
 
+  // A button that leaves with what it stood under (Try again, once the read is on its way) would drop
+  // the focus to the page behind.
+  createEffect(
+    on(
+      state,
+      () => {
+        queueMicrotask(() => {
+          if (props.isOpen() && document.activeElement === document.body)
+            modalRef?.focus({ preventScroll: true })
+        })
+      },
+      { defer: true }
+    )
+  )
+
+  const Row = (row: { tx: AutoCategorizeTransaction }) => {
+    const tx = () => row.tx
+    const matching = createMemo(() => findMatchingCategory(tx().description))
+    const staged = () => pendingUpdates()[tx().id]
+    const [whole, setWhole] = createSignal(false)
+    return (
+      <li class={styles.row} data-test-id="auto-cat-row">
+        {/* A name that is cut off: a press shows all of it, as does the keyboard's focus in the row. A
+            screen reader reads all of it as it is. */}
+        <div
+          class={styles.info}
+          classList={{ [styles.whole]: whole() }}
+          onClick={() => setWhole((v) => !v)}
+        >
+          <p class={styles.name} title={tx().description}>
+            {tx().description}
+          </p>
+          {/* The metadata that actually identifies an imported row: when, how much, and which
+              account it touched. */}
+          <p class={styles.meta} data-test-id="auto-cat-meta">
+            <Show when={tx().date}>
+              <span>{formatDate(tx().date)}</span>
+            </Show>
+            <Show when={money(tx())}>
+              <span class={styles.amount}>{money(tx())}</span>
+            </Show>
+            <Show when={accountLine(tx())}>
+              <span class={styles.account}>{accountLine(tx())}</span>
+            </Show>
+          </p>
+        </div>
+        <Show
+          when={matching()}
+          fallback={
+            /* No suggestion is not a dead end: pick one by hand. */
+            <select
+              class={styles.pick}
+              classList={{ [styles.picked]: staged() !== undefined }}
+              data-test-id="auto-cat-manual-select"
+              aria-label={AUTO_CATEGORIZE.categoryOf({ name: tx().description })}
+              disabled={applying()}
+              onChange={(e) => {
+                const v = e.currentTarget.value
+                stage(tx().id, v ? Number(v) : null)
+              }}
+            >
+              <option value="">{AUTO_CATEGORIZE.category}</option>
+              <For each={categoriesFor(tx())}>
+                {(c) => (
+                  <option value={c.id} selected={staged() === c.id}>
+                    {c.name}
+                  </option>
+                )}
+              </For>
+            </select>
+          }
+        >
+          {(match) => (
+            <button
+              class={styles.use}
+              type="button"
+              data-test-id="auto-cat-use"
+              aria-pressed={staged() !== undefined}
+              aria-label={AUTO_CATEGORIZE.use({
+                category: match().category_name,
+                name: tx().description,
+              })}
+              disabled={applying()}
+              onClick={() => {
+                stage(tx().id, staged() === undefined ? match().category_id : null)
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d={staged() === undefined ? 'M12 5v14M5 12h14' : 'M20 6 9 17l-5-5'} />
+              </svg>
+              <span class={styles.useName}>{match().category_name}</span>
+            </button>
+          )}
+        </Show>
+      </li>
+    )
+  }
+
   return (
-    <div
-      class={autoCategorizeModalStyles.overlay}
-      classList={{ [autoCategorizeModalStyles.isOpen]: props.isOpen() }}
-    >
+    <div class={styles.overlay} classList={{ [styles.isOpen]: props.isOpen() }}>
       {/* Modal only while open: it stays in the page when closed. */}
       <div
-        class={autoCategorizeModalStyles.modal}
+        class={styles.modal}
         ref={modalRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
         aria-labelledby="auto-categorize-heading"
+        aria-busy={applying() || state() === 'loading' ? 'true' : undefined}
         data-test-id="auto-cat-modal"
       >
-        <div class={autoCategorizeModalStyles.header}>
-          <h2 class={autoCategorizeModalStyles.title} id="auto-categorize-heading">
+        <div class={styles.header}>
+          <h2 class={styles.title} id="auto-categorize-heading">
             {AUTO_CATEGORIZE.title}
           </h2>
           <button
-            class={autoCategorizeModalStyles.closeButton}
+            class={styles.closeButton}
             onClick={props.onClose}
             disabled={applying()}
             type="button"
-            aria-label={AUTO_CATEGORIZE.close}
+            aria-label={WORDS.close}
           >
             <svg
               width="20"
@@ -221,190 +372,115 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
               fill="none"
               stroke="currentColor"
               stroke-width="2"
+              aria-hidden="true"
             >
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
-        <div class={autoCategorizeModalStyles.content}>
-          <div class={autoCategorizeModalStyles.stats}>
-            <span class={autoCategorizeModalStyles.statItem} data-test-id="auto-cat-count">
-              {AUTO_CATEGORIZE.uncategorized(uncategorized().length)}
-            </span>
-            <span class={autoCategorizeModalStyles.statItem}>
-              {AUTO_CATEGORIZE.selected(stagedCount())}
-            </span>
-            <Show when={matchCount() > 0}>
+        <Switch>
+          <Match when={state() === 'loading'}>
+            <p class={styles.state} role="status">
+              {AUTO_CATEGORIZE.loading}
+            </p>
+          </Match>
+          <Match when={state() === 'failed'}>
+            <p class={styles.state} role="alert" data-test-id="auto-cat-failed">
+              {AUTO_CATEGORIZE.notLoaded}
+            </p>
+          </Match>
+          <Match when={state() === 'nothing'}>
+            <p class={styles.state} data-test-id="auto-cat-nothing">
+              {AUTO_CATEGORIZE.nothingLeft}
+            </p>
+          </Match>
+          <Match when={state() === 'list'}>
+            <div class={styles.over}>
+              <span data-test-id="auto-cat-count">
+                {AUTO_CATEGORIZE.count(uncategorized().length, {
+                  n: formatNumber(uncategorized().length),
+                })}
+              </span>
+              <Show when={matchCount() > 0}>
+                <button
+                  class={styles.useAll}
+                  type="button"
+                  data-test-id="auto-cat-select-matches"
+                  disabled={applying()}
+                  onClick={stageAllMatches}
+                >
+                  {AUTO_CATEGORIZE.useAll(matchCount(), { n: formatNumber(matchCount()) })}
+                </button>
+              </Show>
+            </div>
+            <div
+              class={styles.scroll}
+              onScroll={(e) => {
+                drawMore(e.currentTarget)
+              }}
+            >
+              {/* By entry, not by place: a pick is kept apart from the entries, so none is made anew as it
+                  is changed, and one that saved leaves without its field turning into the next one's. */}
+              <ul class={styles.list}>
+                <For each={shown()}>{(tx) => <Row tx={tx} />}</For>
+              </ul>
+            </div>
+          </Match>
+        </Switch>
+
+        <div class={styles.footer}>
+          <Show
+            when={state() !== 'nothing'}
+            fallback={
               <button
-                class={autoCategorizeModalStyles.stageAllBtn}
+                class={styles.mainButton}
+                onClick={props.onClose}
+                data-test-id="auto-cat-done"
                 type="button"
-                data-test-id="auto-cat-select-matches"
-                disabled={applying()}
-                onClick={stageAllMatches}
               >
-                {AUTO_CATEGORIZE.selectAll(matchCount())}
+                {AUTO_CATEGORIZE.done}
+              </button>
+            }
+          >
+            <button
+              class={styles.cancelButton}
+              onClick={props.onClose}
+              disabled={applying()}
+              type="button"
+            >
+              {WORDS.cancel}
+            </button>
+            <Show
+              when={state() !== 'failed'}
+              fallback={
+                <button
+                  class={styles.mainButton}
+                  onClick={() => props.onRetry?.()}
+                  data-test-id="auto-cat-retry"
+                  type="button"
+                >
+                  {WORDS.tryAgain}
+                </button>
+              }
+            >
+              {/* Busy, it is not disabled: that would drop the focus to the page. */}
+              <button
+                class={styles.mainButton}
+                onClick={() => void applyAll()}
+                disabled={stagedCount() === 0}
+                aria-disabled={applying() ? 'true' : undefined}
+                data-test-id="auto-cat-apply"
+                type="button"
+              >
+                {applying()
+                  ? AUTO_CATEGORIZE.applying
+                  : stagedCount() === 0
+                    ? AUTO_CATEGORIZE.apply
+                    : AUTO_CATEGORIZE.applySome({ n: formatNumber(stagedCount()) })}
               </button>
             </Show>
-          </div>
-
-          {loading() ? (
-            <div class={autoCategorizeModalStyles.loading}>{AUTO_CATEGORIZE.loading}</div>
-          ) : uncategorized().length === 0 ? (
-            <div class={autoCategorizeModalStyles.empty}>
-              <svg
-                width="48"
-                height="48"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-              >
-                <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <p>{AUTO_CATEGORIZE.none}</p>
-            </div>
-          ) : (
-            <div class={autoCategorizeModalStyles.transactionList}>
-              <For each={uncategorized()}>
-                {(tx) => {
-                  const matching = findMatchingCategory(tx.description)
-                  const staged = () => pendingUpdates()[tx.id]
-                  const isStaged = () => tx.id in pendingUpdates()
-
-                  return (
-                    <div
-                      data-test-id="auto-cat-row"
-                      class={`${autoCategorizeModalStyles.transactionItem} ${isStaged() ? autoCategorizeModalStyles.selected : ''}`}
-                    >
-                      <div class={autoCategorizeModalStyles.txInfo}>
-                        <p class={autoCategorizeModalStyles.txDescription}>{tx.description}</p>
-                        {/* The metadata that actually identifies an imported row: when, how
-                            much, and which account it touched. */}
-                        <p class={autoCategorizeModalStyles.txMeta} data-test-id="auto-cat-meta">
-                          <Show when={tx.date}>
-                            <span>{formatDate(tx.date)}</span>
-                          </Show>
-                          <Show when={money(tx)}>
-                            <span
-                              classList={{
-                                [autoCategorizeModalStyles.metaExpense]: tx.type === 'expense',
-                                [autoCategorizeModalStyles.metaIncome]: tx.type === 'income',
-                              }}
-                            >
-                              {money(tx)}
-                            </span>
-                          </Show>
-                          <Show when={accountLine(tx)}>
-                            <span>{accountLine(tx)}</span>
-                          </Show>
-                        </p>
-                        <div class={autoCategorizeModalStyles.rowAction}>
-                          <Show
-                            when={matching}
-                            fallback={
-                              /* No suggestion is not a dead end: pick one by hand. */
-                              <select
-                                class={autoCategorizeModalStyles.categorySelect}
-                                data-test-id="auto-cat-manual-select"
-                                disabled={applying()}
-                                onChange={(e) => {
-                                  const v = e.currentTarget.value
-                                  stage(tx.id, v ? Number(v) : null)
-                                }}
-                              >
-                                <option value="">{AUTO_CATEGORIZE.pick}</option>
-                                <For each={categoriesFor(tx)}>
-                                  {(c) => (
-                                    <option value={c.id} selected={staged() === c.id}>
-                                      {c.name}
-                                    </option>
-                                  )}
-                                </For>
-                              </select>
-                            }
-                          >
-                            <span
-                              class={`${autoCategorizeModalStyles.badge} ${autoCategorizeModalStyles.confidenceHigh}`}
-                            >
-                              {matching!.category_name}
-                            </span>
-                          </Show>
-                        </div>
-                      </div>
-                      <button
-                        class={autoCategorizeModalStyles.selectBtn}
-                        onClick={() => {
-                          if (isStaged()) stage(tx.id, null)
-                          else if (matching) stage(tx.id, matching.category_id)
-                        }}
-                        disabled={applying() || (!matching && !isStaged())}
-                        type="button"
-                        aria-label={
-                          isStaged()
-                            ? AUTO_CATEGORIZE.remove
-                            : matching
-                              ? AUTO_CATEGORIZE.use({ category: matching.category_name ?? '' })
-                              : AUTO_CATEGORIZE.pickFirst
-                        }
-                      >
-                        {isStaged() ? (
-                          <svg
-                            width="20"
-                            height="20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                          >
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        ) : (
-                          '+'
-                        )}
-                      </button>
-                    </div>
-                  )
-                }}
-              </For>
-            </div>
-          )}
-        </div>
-
-        <div class={autoCategorizeModalStyles.footer}>
-          <button
-            class={autoCategorizeModalStyles.cancelButton}
-            onClick={props.onClose}
-            disabled={applying()}
-            type="button"
-          >
-            {WORDS.cancel}
-          </button>
-          <button
-            class={`${autoCategorizeModalStyles.applyButton} ${stagedCount() === 0 ? autoCategorizeModalStyles.disabled : ''}`}
-            onClick={() => void applyAll()}
-            disabled={applying() || stagedCount() === 0}
-            data-test-id="auto-cat-apply"
-            type="button"
-          >
-            {applying() ? (
-              <span class={autoCategorizeModalStyles.spinner}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="3"
-                    stroke-dasharray="30"
-                    stroke-dashoffset="60"
-                  />
-                </svg>
-              </span>
-            ) : (
-              AUTO_CATEGORIZE.apply({ n: stagedCount() })
-            )}
-          </button>
+          </Show>
         </div>
       </div>
     </div>

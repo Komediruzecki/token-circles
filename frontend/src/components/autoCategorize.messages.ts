@@ -2,24 +2,25 @@
 import { defineCopy, plural } from '../../../shared/i18n/copy'
 
 const EN = {
-  title: 'Auto Categorize',
-  close: 'Close modal',
-  loading: 'Loading category suggestions...',
-  none: 'All transactions are categorized!',
+  title: 'Auto-categorize',
+  count: plural({ one: '{n} entry without a category', other: '{n} entries without a category' }),
+  useAll: plural({ one: 'Use the suggestion', other: 'Use all {n} suggestions' }),
+  loading: 'Loading the entries…',
+  notLoaded: "Couldn't load the entries",
+  nothingLeft: 'Every entry has a category',
+  done: 'Done',
 
-  uncategorized: plural({ one: '{n} uncategorized', other: '{n} uncategorized' }),
-  selected: plural({ one: '{n} selected', other: '{n} selected' }),
-  // Entries whose description already has a category.
-  selectAll: plural({ one: 'Select all {n} match', other: 'Select all {n} matches' }),
+  // One entry.
+  use: 'Use {category}: {name}',
+  categoryOf: 'Category: {name}',
+  /** What stands in the field until a category is picked. */
+  category: 'Category',
+  fromTo: '{from} → {to}',
 
-  pick: 'Pick a category…',
-  pickFirst: 'Pick a category first',
-  use: 'Use {category}',
-  remove: 'Remove from selection',
-
-  // {n} is how many entries are given their category.
-  apply: 'Apply {n}',
-  notAll: "Couldn't categorize {n} of {total}. Try again.",
+  apply: 'Apply',
+  applySome: 'Apply {n}',
+  applying: 'Applying…',
+  someFailed: "Couldn't categorize {failed} of {n}. Try again.",
 } as const
 
 export type AutoCategorizeMessages = typeof EN

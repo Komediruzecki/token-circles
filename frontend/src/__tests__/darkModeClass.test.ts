@@ -30,8 +30,8 @@ function stylesheets(dir: string, found: string[] = []): string[] {
 
 /**
  * Each line that styles `.dark-mode`, as `<line>: <text>`. Comments are blanked first, keeping
- * their line breaks so the numbers stay right: AutoCategorizeModal.module.css explains the class
- * in a comment, and an explanation is not a rule.
+ * their line breaks so the numbers stay right: a comment may explain the class, and an explanation
+ * is not a rule.
  */
 function darkModeRules(css: string): string[] {
   return css

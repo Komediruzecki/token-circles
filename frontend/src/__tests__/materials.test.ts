@@ -198,6 +198,7 @@ const CHIPS = [
   'features/categoriesRedesign/CategoriesRedesign.module.css .budgetActionBtn',
   'features/transactionsRedesign/TransactionsRedesign.module.css .pickerChip',
   'components/CommandBar.module.css .chip',
+  'components/AutoCategorizeModal.module.css .use',
 ]
 
 describe('a chip', () => {

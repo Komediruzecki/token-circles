@@ -2470,9 +2470,12 @@ export default function TransactionsRedesign() {
   // Auto-categorize works through the uncategorised entries, not only the loaded ones: it reads
   // them when it opens, a page of PAGE_LIMIT_MAX at a time.
   const [autoRows, setAutoRows] = createSignal<Transaction[]>([])
+  const [autoRead, setAutoRead] = createSignal<ReadState>('waiting')
+  const [autoTries, setAutoTries] = createSignal(0)
   createEffect(
-    on(isAutoCategorizeModalOpen, (open) => {
+    on([isAutoCategorizeModalOpen, autoTries], ([open]) => {
       if (!open) return
+      setAutoRead('waiting')
       let cancelled = false
       onCleanup(() => {
         cancelled = true
@@ -2480,6 +2483,7 @@ export default function TransactionsRedesign() {
       void (async () => {
         const rows: Transaction[] = []
         let cursor: string | undefined
+        let failed = false
         try {
           do {
             const answer = await source.fetchPage(
@@ -2491,8 +2495,14 @@ export default function TransactionsRedesign() {
           } while (cursor && rows.length < AUTO_ROWS_MAX && !cancelled)
         } catch (error) {
           console.error('Failed to read the uncategorised entries:', error)
+          failed = true
         }
-        if (!cancelled) setAutoRows(rows)
+        if (cancelled) return
+        batch(() => {
+          setAutoRows(rows)
+          // What came before a page that failed is there to work through.
+          setAutoRead(failed && rows.length === 0 ? 'failed' : 'ready')
+        })
       })()
     })
   )
@@ -4297,6 +4307,8 @@ export default function TransactionsRedesign() {
           isOpen={isAutoCategorizeModalOpen}
           onClose={() => setAutoCategorizeModalOpen(false)}
           uncategorizedTransactions={autoRows}
+          read={autoRead}
+          onRetry={() => setAutoTries((n) => n + 1)}
           categories={activeCategories}
           accountName={(id) => accountsById().get(id)}
           onApply={handleAutoApplyCategory}

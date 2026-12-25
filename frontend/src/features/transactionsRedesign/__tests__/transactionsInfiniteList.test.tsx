@@ -341,6 +341,37 @@ describe('an old link with ?page=', () => {
 })
 
 describe('Auto-categorize over the list it reads', () => {
+  const openAutoCategorize = () => {
+    byTestId('auto-categorize-btn')!.click()
+  }
+
+  it('says that its read failed, not that nothing is left, and reads again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // The suggestions are still out: the failed read does not wait for them.
+    let answerMappings: (rows: never[]) => void = () => {}
+    vi.spyOn(api, 'getCategoryMappings').mockImplementation(
+      () => new Promise((resolve) => (answerMappings = resolve))
+    )
+    await mount(800)
+    await answerNext()
+    openAutoCategorize()
+    await flush()
+    const modal = byTestId('auto-cat-modal')!
+    expect(asked[0]!.query.uncategorised).toBe(true)
+    expect(modal.textContent).toContain('Loading the entries…')
+    await answerNext(true)
+    expect(byTestId('auto-cat-failed')?.textContent).toBe("Couldn't load the entries")
+    expect(byTestId('auto-cat-nothing')).toBeNull()
+
+    byTestId('auto-cat-retry')!.click()
+    await flush()
+    expect(byTestId('auto-cat-failed')).toBeNull()
+    await answerNext()
+    answerMappings([])
+    await flush()
+    expect(byTestId('auto-cat-count')?.textContent).toBe('400 entries without a category')
+  })
+
   it('drops each entry that saved, so a second Apply sends only what failed', async () => {
     holding = false
     // Six uncategorised entries among filed ones.
@@ -359,7 +390,7 @@ describe('Auto-categorize over the list it reads', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await mount(800)
     await flush()
-    byTestId('auto-categorize-btn')!.click()
+    openAutoCategorize()
     await flush()
     await flush()
     const picks = () =>

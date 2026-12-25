@@ -1,6 +1,5 @@
-/* Themed via the app's CSS variables. The previous version hardcoded a light palette and
-   put the dark palette behind a `.dark-mode` ancestor class that nothing ever applied
-   (the app toggles `data-theme` on <html>), so the modal stayed white in dark mode. */
+/* Auto-categorize: the entries without a category, one row each on the dialog itself with a hairline
+   between, and the category at the right. */
 
 .overlay {
   composes: tc-scrim from global;
@@ -11,12 +10,14 @@
   justify-content: center;
   opacity: 0;
   visibility: hidden;
-  transition: all 0.2s ease;
+  transition:
+    opacity 0.16s ease,
+    visibility 0s linear 0.16s;
   z-index: 1000;
   padding: 16px;
+  padding-top: calc(16px + var(--safe-top));
   box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
@@ -26,37 +27,40 @@
   transition: none;
 }
 
+/* The title and the foot stay put, and the rows scroll between them. */
 .modal {
   composes: tc-dialog from global;
   border-radius: var(--radius-dialog);
-  width: min(500px, 100%);
+  width: min(600px, 100%);
   max-width: 100%;
-  max-height: calc(100vh - 2rem);
-  max-height: calc(var(--vvh, 100dvh) - 2rem);
+  max-height: min(720px, calc(100vh - 2rem));
+  max-height: min(720px, calc(var(--vvh, 100dvh) - 2rem - var(--safe-top)));
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  overflow: hidden;
   overscroll-behavior: contain;
-  transform: scale(0.95);
-  transition: transform 0.2s ease;
+  transform: translateY(8px) scale(0.99);
+  transition: transform var(--motion-base) var(--ease-standard);
   box-sizing: border-box;
   margin: auto;
 }
 
 .overlay.isOpen .modal {
-  transform: scale(1);
+  transform: none;
 }
 
 .header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 1.5rem;
-  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  padding: 20px 22px 8px;
 }
 
 .title {
   font: var(--dialog-title);
+  margin: 0;
   word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
@@ -70,204 +74,249 @@
   opacity: 0.5;
 }
 
-.content {
-  padding: 1.5rem;
+/* What every row has in common, said once over them, and all the suggestions in one press. */
+.over {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 36px;
+  padding: 0 22px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+
+.useAll {
+  flex: none;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.useAll:disabled {
+  color: var(--text-secondary);
+  cursor: progress;
+}
+
+.useAll:focus-visible,
+.use:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The scrollbar at the dialog's edge, the rows in from it. */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: 0 22px 8px;
 }
 
-.stats {
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows out of sight are not laid out: an import can leave hundreds. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.info {
   display: flex;
-  gap: 1rem;
-  padding-bottom: 1rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.statItem {
-  font-size: 0.875rem;
+.name {
+  overflow: hidden;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One line: the account gives way, the day and the amount stay whole. */
+.meta {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.meta > * {
+  flex: none;
+}
+
+.meta > * + *::before {
+  content: '·';
+  margin-inline: 5px;
   color: var(--text-secondary);
 }
 
-.transactionList {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.transactionItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem;
-  border: 2px solid var(--border);
-  border-radius: 10px;
-  background: var(--card-bg);
-  transition: all 0.15s ease;
-  font-size: 0.95rem;
-  color: var(--text);
-}
-
-.transactionItem:hover,
-.transactionItem.selected {
-  border-color: var(--primary);
-  background: var(--primary-light, rgba(99, 102, 241, 0.1));
-}
-
-.txInfo {
-  flex: 1;
+.meta > .account {
+  flex: 0 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.txDescription {
-  font-weight: 500;
+.amount {
   color: var(--text);
 }
 
-.badge {
+/* Pressed, or its category reached from the keyboard: all of the name and the account. */
+:is(.whole, .row:has(:focus-visible)) .name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:is(.whole, .row:has(:focus-visible)) .meta {
+  flex-wrap: wrap;
+}
+
+:is(.whole, .row:has(:focus-visible)) .meta > .account {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The category: a field to pick one, or the one the app suggests. */
+.pick {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--border-field);
+  border-radius: 10px;
+  background-color: var(--dialog-well);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+
+.picked {
+  color: var(--text);
+}
+
+.pick option {
+  color: var(--text);
+}
+
+.use {
+  composes: tc-pill tc-choice from global;
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-secondary);
-  align-self: flex-start;
-}
-
-.badge.confidenceHigh {
-  background: rgba(34, 197, 94, 0.18);
-  color: #22c55e;
-}
-
-.selectBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  background: var(--card-bg);
-  border: 2px solid var(--border);
-  border-radius: var(--radius-button);
-  color: var(--text-secondary);
+  justify-self: end;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
-  font-size: 1.25rem;
-  line-height: 1;
-  flex-shrink: 0;
 }
 
-.selectBtn:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-light, rgba(99, 102, 241, 0.1));
-  color: var(--primary-text);
+.use:disabled {
+  cursor: progress;
 }
 
-.selectBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.use svg {
+  flex: none;
 }
 
-.selected {
-  composes: tc-chosen from global;
+.useName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.spinnerIcon {
-  animation: spin 1s linear infinite;
-  color: var(--primary);
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 4rem 2rem;
+/* Loading, not loaded, or nothing left: one line. */
+.state {
+  margin: 0;
+  padding: 18px 22px 22px;
   color: var(--text-secondary);
-  text-align: center;
-}
-
-.empty svg {
-  margin-bottom: 1rem;
-  opacity: 0.5;
-}
-
-.empty p {
-  font-size: 1rem;
-  color: var(--text-secondary);
-}
-
-.loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4rem 2rem;
-  color: var(--text-secondary);
-  font-size: 0.95rem;
+  font-size: 15px;
 }
 
 .footer {
   display: flex;
-  gap: 0.75rem;
-  padding: 1.25rem 1.5rem;
-  border-top: 1px solid var(--border);
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px 18px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
 .cancelButton {
   composes: tc-word from global;
-  flex: 1;
-  padding: 0.75rem 1.5rem;
+  min-height: 44px;
+  padding: 8px 16px;
   border: 1px solid;
-  font-size: 0.95rem;
+  font-size: 15px;
   cursor: pointer;
 }
 
-.applyButton {
+.mainButton {
   composes: tc-primary from global;
-  flex: 1;
-  padding: 0.75rem 1.5rem;
-  font-size: 0.95rem;
+  min-width: 104px;
+  min-height: 44px;
+  padding: 8px 22px;
+  font-size: 15px;
   cursor: pointer;
 }
 
-.applyButton.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.spinner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.spinner svg {
-  animation: spin 1s linear infinite;
-  color: var(--on-primary);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+.mainButton[aria-disabled='true'] {
+  cursor: progress;
 }
 
 @media (max-width: 768px) {
   .overlay {
     align-items: flex-end;
     padding: var(--vvt, 0px) 0 var(--vvb, 0px);
-    overflow: hidden;
   }
 
   .modal {
     width: 100%;
-    max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
     border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
@@ -275,86 +324,47 @@
     border-bottom: 0;
   }
 
+  .header {
+    padding: 16px 16px 6px;
+  }
+
+  .over {
+    padding: 0 16px;
+  }
+
+  .scroll {
+    padding: 0 16px 8px;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) 136px;
+    gap: 12px;
+  }
+
+  .state {
+    padding: 14px 16px 22px;
+  }
+
   .footer {
-    border-radius: 0;
-    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
+/* A finger's 44 px, and a field under 16 px zooms the page on an iPhone. */
 @media (max-width: 768px), (pointer: coarse) {
-  .categorySelect {
-    font-size: max(16px, 1rem);
+  .pick {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .useAll {
     min-height: 44px;
   }
 }
 
-@media (max-width: 480px) {
-  .transactionItem {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .modal {
+    transition: none;
   }
-
-  .selectBtn {
-    align-self: flex-end;
-  }
-}
-
-/* The metadata line under the description: date, signed amount, account. The description alone
-   is a bank-statement string that identifies nothing. */
-.txMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.metaExpense {
-  color: var(--expense-text);
-  font-weight: 600;
-}
-
-.metaIncome {
-  color: var(--income-text);
-  font-weight: 600;
-}
-
-.rowAction {
-  margin-top: 6px;
-}
-
-.categorySelect {
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border-field);
-  background: var(--input-bg, var(--card-bg));
-  color: var(--text);
-  font-size: 12px;
-}
-
-.stageAllBtn {
-  margin-left: auto;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--primary-text);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.stageAllBtn:hover:not(:disabled) {
-  border-color: var(--primary);
-}
-
-.stageAllBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
