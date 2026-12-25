@@ -157,7 +157,7 @@ async function showWealthFocus(page: Page): Promise<void> {
 
 async function holdingForm(
   page: Page,
-  fields: { ticker?: string; shares?: number; price?: number; date?: string }
+  fields: { ticker?: string; shares?: number; price?: number; date?: string; held?: 'merge' }
 ): Promise<void> {
   const modal = page.getByTestId('portfolio-modal')
   await expect(modal).toBeVisible()
@@ -168,6 +168,7 @@ async function holdingForm(
   if (fields.price !== undefined)
     await setAmount(modal.getByTestId('portfolio-form-price'), fields.price)
   if (fields.date !== undefined) await setDay(modal.getByTestId('portfolio-form-date'), fields.date)
+  if (fields.held !== undefined) await choose(modal, 'portfolio-form-held', { value: fields.held })
   await modal.getByTestId('portfolio-modal-submit').click()
 }
 
@@ -466,11 +467,16 @@ for (const [pass, test] of both) {
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
       await expect(onDashboard).toContainText(money(120 * 5000))
 
-      // Merge: a second buy of the same ticker, merged into the one position.
+      // Merge: a second buy of the same ticker, which the form asks about.
       await goPage(page, 'portfolio', 'portfolio-header')
       await openPageAdd(page, 'add-holding-btn')
-      await holdingForm(page, { ticker, shares: 30, price: 5000, date: localIso(-5) })
-      await acceptConfirm(page)
+      await holdingForm(page, {
+        ticker,
+        shares: 30,
+        price: 5000,
+        date: localIso(-5),
+        held: 'merge',
+      })
       await expect(row).toHaveCount(1)
       await expect(row.locator('td').nth(1)).toHaveText('150')
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
