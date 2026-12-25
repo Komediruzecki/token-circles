@@ -284,6 +284,14 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
 - **A dialog's edge** reads 3:1 on the dimmed page in the dark themes, all the way round. In Patina
   light the dialog is the brightest thing on the page and stands off it at 2:1 (`dialogEdges.test.ts`).
 
+**A form is questions on a line** (`components/lineForm/`; how to build one: rule 6 in
+`.claude/skills/solid-forms/SKILL.md`). Each question is a circle on one orbit, and its answer stands beside it
+in the page's own type, with no box round it and no label over it: the name of the question stands in the
+answer's place until there is one, and then small at the end of the row. The line is lit as far as the answers
+go, and a ring with its satellite marks the question one is at. The name of the thing and what it costs are
+the two large ones. What a form can go without is a button under the line. A sheet is as high as its
+questions, and its choices open in it, under the question, never in a window over it.
+
 **Circles** are money, and plain. One is an outline of 1.5 px in the page's ink round an icon, and its area
 is the amount; the one that is open, or under the pointer, is filled with that ink (`circleColours.test.ts`).
 No filled disc with a rim round it: that is a coin. A line between two circles is an orbit, never a spoke.
@@ -622,6 +630,8 @@ or more on a card, so it is seen and stays behind them (`circleColours.test.ts`)
 | Summary mark       | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                             | shows which figure the chart draws                     |
 | A chart            | draws once when it is first seen: the light goes along the line in 900 ms and each string rises as it passes, `--move-open`; the hero's only on its first data in a visit | shows the direction of time                            |
 | A chart's strings  | the point that is taken has its strings plucked once, 730 ms, one after the other; the marks travel to it by `--move-slide`                                               | shows which point the figures are for                  |
+| A form's sheet     | grows and shrinks with the choices that open in it, `--move-slide`: on a phone its top moves and the buttons stay, on a PC its foot; the questions below go the same way  | the choices belong to the question above them          |
+| The ring in a form | goes along the line to the question one is at, `--move-slide`                                                                                                             | shows which question the choices are for               |
 | Month line         | draws once as its dot goes along it to today, 620 ms                                                                                                                      | shows how far into the month you are                   |
 | Section line       | draws once when it first comes into view, and a spark runs along it to its dot, 900 ms                                                                                    | says where a section starts                            |
 | Add menu           | the button's disc grows into the menu and the choices come out to their places, `--move-open`; shut, it goes back into the button                                         | the menu is the button, opened                         |

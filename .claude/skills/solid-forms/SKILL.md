@@ -109,8 +109,8 @@ is one gesture away and type-ahead works ("1990"). It gives the same `YYYY-MM` s
 unchanged. While one of the two is blank its value is the half that is picked (`-05`, `1985-`), which
 the schema refuses in words.
 
-A full date (`type="date"`) stays the device's own field, a loan's first payment years ago included:
-it takes a typed date, and its picker has a list or wheels for the year.
+A full date in a form on a line is a `DateLine` (section 6): typed as people write one, or pressed in
+the calendar under it. Anywhere else `type="date"` stays the device's own field.
 
 ## 5. A refused save is said in the form, under the field it is about
 
@@ -197,6 +197,56 @@ test `frontend/src/features/__tests__/categoryForms.test.tsx`; `accountForm.ts` 
 page opens for a new or an existing row) with `accountForm.test.tsx`; and `transactionForm.ts`, the
 Transactions form's values, body and check, which `transactionsRedesign/TransactionsRedesign.tsx`
 builds the form from, with `transactionForm.test.tsx`.
+
+## 6. A form that adds or changes a thing is questions on a line
+
+**What the user sees otherwise:** a stack of labels and grey boxes, two screens of it on a phone, with
+the four fields nobody fills in between the two that matter.
+
+**The fix:** `frontend/src/components/lineForm/`. The form itself is still `createForm` (section 5); these
+only draw it. Every question is a circle on one line, its answer beside it, and its name at the end of the
+row once there is an answer.
+
+```tsx
+<FormDialog form={form} title={…} titleId="tag-modal-heading" closeLabel={…} onClose={…}
+  submit={editing() ? WORDS.save : WORDS.add} savingLabel={editing() ? undefined : WORDS.adding}>
+  <LineForm more={[{ name: 'notes', label: …, filled: () => values().notes !== '', draw: () => <TextLine … /> }]}>
+    <TextLine form={form} name="name" label={…} icon={<LineIcon name="name" />} look="title" … />
+    <TextLine form={form} name="amount" label={…} icon={<AmountMark currency={…} />} look="amount" sign="€" … />
+    <ChoiceLine form={form} name="category_id" label={…} icon={…} look="rounds" choices={…} … />
+    <DateLine form={form} name="due_date" label={…} icon={…} looks="ahead" … />
+    <SwitchLine name="autopay" label={…} icon={…} on={…} onChange={…} />
+  </LineForm>
+</FormDialog>
+```
+
+| The question                                                 | Drawn by                                                                                              |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| the name of the thing                                        | `TextLine look="title"`                                                                               |
+| what it costs, the one large figure                          | `TextLine look="amount"` with its `sign`                                                              |
+| another amount, a count, a rate                              | `TextLine` with a `sign` or a `unit`; `exact` for shares and a price per share                        |
+| an amount that can be below zero                             | `below`: a button that turns the sign, since a phone's number keys have no minus                      |
+| one of a few short words                                     | `ChoiceLine look="track"`, or `KindTrack` when it changes what the form asks                          |
+| one of a list                                                | `ChoiceLine look="rows"` (a `figure` at the end), `rounds` (an icon each), `marks` (icons or colours) |
+| several of a list                                            | `SeveralLine`                                                                                         |
+| a day                                                        | `DateLine`: `ahead` for what falls due, `behind` for what has happened, `far` for years away          |
+| yes or no                                                    | `SwitchLine`                                                                                          |
+| what can't be changed here, or what follows from the answers | `FactLine`, or a `hint` worked out under the question                                                 |
+
+- The order is the name, the amount, then what is asked least often last. What a form can well go without
+  goes into `more`: a button under the line until it is pressed or has an answer.
+- Start with what is likely filled in (today, the usual account) and leave the rest blank. "None" is an
+  answer of its own, last in its list, not a blank.
+- An answer chosen from a list leads to the next question without one. Nothing else moves by itself.
+- One question for one thing a person knows. A due month and a due day are one day, and what either is
+  refused for is said there (`housingForm.ts`). A second window that asks something after Add belongs on
+  the line (`holdingForm.ts`, a buy of a share one holds already).
+- `steady` for a form that fills a phone with one question open; `side` for one beside the list it belongs to.
+- In a test find a question by its words: `asked(root, 'Due date')`, `answer(root, 'Category', '3')`,
+  `saidOf(control)` (`components/lineForm/testing.ts`). In a browser spec use its `data-test-id`; `data-value`
+  holds what the form does.
+
+Worked examples: `TagDialog.tsx` (two questions), `HousingDialog.tsx`, and `billsRedesign/BillEditorDialog.tsx`.
 
 ## Testing this
 

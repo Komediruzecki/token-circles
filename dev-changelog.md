@@ -352,6 +352,25 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
+### Forms are questions on a line
+
+- **`components/lineForm/` draws a form, `components/form/` still is one.** `FormDialog` is the dialog, `LineForm`
+  the line, and a question is a `TextLine`, `ChoiceLine`, `SeveralLine`, `DateLine`, `SwitchLine` or `FactLine`.
+  Rule 6 in `.claude/skills/solid-forms/SKILL.md` says which is for what. Ten forms are built of them: entry, bill,
+  recurring transaction, category, tag, budget, goal, account, housing cost, holding. Their words are in
+  messages files, and `oneCapital.test.ts` has no exemption for a form any more.
+- **A test asks as a person does:** `asked(root, 'Due date')` and `answer(…)` (`lineForm/testing.ts`). In a browser
+  spec a question's test id is as before where it had one, and `data-value` holds what the form does.
+- **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
+  (`looks="behind"`) the last there was. The calendar is `lineForm/Calendar.tsx`; `type="date"` is left to other forms.
+- **A new account sends one balance.** `starting_balance` is worked out from it as an edit's always was, so the two
+  can't disagree (`features/accountForm.ts`).
+- **A new tag takes the next of the five category colours** (`defaultTagColor`, `shared/tagSchema.ts`), in the app, the
+  API and the MCP endpoint alike. It was a colour out of a list of its own.
+- **Housing's due month and day are one question** and two fields of the body still. A refusal of either is said there.
+- **Merging a buy into a holding is an answer of the form** (`with_held`), asked once its ticker names one. It was
+  `showChoice` after the submit, which the entry queue alone uses now.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not
