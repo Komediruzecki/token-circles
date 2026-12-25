@@ -24,6 +24,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
 - **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together, and the charges say what they have in common once. "This is a loan payment" and the like are in a menu in its corner, and Scan and Catalog stand side by side on Bills. A scan that couldn't reach your data says so and tries again, where it said it had found nothing.
 - **More windows look like the rest.** Contact support, Record transfer, Free alternatives and Add Housing Expense have the same title and cross. A day in Analytics leads to its transactions with its one button, a budget's rollover is a switch, and the small print in five windows is larger.
+- **A bill's and an entry's details are plain rows with one main button.** Pause, Duplicate and Delete are behind the three dots beside the cross, and an entry that pays a loan opens that loan.
+- **A figure opens to the parts that add up to it.** The total stands at the top with every category under it, where the Dashboard listed the six largest. On Analytics each part opens its entries too.
+- **Selected entries have a bar of one line.** Category and Tag stand on it, and its three dots hold the rest by name. "Mark as a loan" is "Lent or borrowed", so it no longer sounds like "This is a loan payment".
+- **Marking entries as reconciled asks first.** "Mark 2 entries as reconciled?" is the question for the ones you ticked. Marking all of them is in the three dots on Transactions, and says how many they are and in which profile.
+- **Auto-categorize is a list of rows.** Each entry has its category at the right, and hundreds of them stay quick. On a phone it's in the three dots, and the filters only filter.
+- **Activity lists what is due first.** The badges come last and go together with Clear. A row opens its own bill or badge.
+- **Mark paid picks a charge only when its name or its amount fits the bill.** "Also add it to my transactions" stands with "Paid outside the app", where it counts.
+- **A saved sheet has two buttons, Sync and Preview.** They shared one box, and Sync was called Auto sync.
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
@@ -37,6 +45,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **One year is one year on Retirement.** A plan with one year to go said "1 yrs", and its chart was called "Projected net worth over 1 years".
 - **Changing an insurance policy or a fee of a loan says so.** On a loan's Costs the button kept its "Add" while you changed one, and there was no Cancel. It reads "Save changes" now, with Cancel beside it.
 - **One day of interest "goes" with the next installment.** A loan's Extra payments said "1 day of interest on it go".
+- **A longer period opens on this month.** With Year to date, the calendar in Bills, Categories, Search and the PDF report took January, so bills and limits looked gone.
+- **Entries without a category open with the figure's type and days.** From a figure's parts they opened as every type, All time.
+- **A figure opened while another month loads doesn't show the last month's amounts.**
+- **A message no longer covers the title and the cross of an open window.** A new badge, print or version is said once the window is closed.
+- **Mark paid opened from Activity is no longer cut off at its side.**
 
 ## [6.1.0] — 2026-12-25
 
