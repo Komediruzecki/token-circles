@@ -140,7 +140,7 @@ describe('Transactions trace deep-link banner and filter reset', () => {
 
     await vi.waitFor(() => {
       const banner = host.querySelector('[data-test-id="transactions-trace-banner"]')
-      expect(banner?.textContent).toContain('Showing: Groceries')
+      expect(banner?.textContent).toContain('Opened from: Groceries')
       expect(host.textContent).toContain('Grocery Basket')
       expect(host.textContent).not.toContain('March Paycheck')
       expect(host.textContent).not.toContain('April Market')
@@ -153,7 +153,7 @@ describe('Transactions trace deep-link banner and filter reset', () => {
 
     await vi.waitFor(() => {
       const banner = host.querySelector('[data-test-id="transactions-trace-banner"]')
-      expect(banner?.textContent).toContain('Showing: April Spend')
+      expect(banner?.textContent).toContain('Opened from: April Spend')
       expect(host.textContent).toContain('April Market')
       expect(host.textContent).not.toContain('Grocery Basket')
     })
