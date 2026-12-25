@@ -19,6 +19,7 @@ import { fieldErrorsOf } from '../../../../shared/refusal'
 import { apiPost } from '../../core/api'
 import { readAmount } from '../../core/typedNumber'
 import { createForm } from '../form'
+import { SETUP } from './setup.messages'
 import type { AnswerChanges, AnswersRecord } from '../../../../shared/guidance/answers'
 import type { FieldErrors } from '../../../../shared/refusal'
 import type { Form } from '../form'
@@ -54,7 +55,7 @@ export function createSpaceForm(options: SpaceFormOptions): Form<SpaceValues> {
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save your space. Try again.",
+    failure: () => SETUP.spaceNotSaved,
   })
 }
 
@@ -152,7 +153,7 @@ export function createFirstAccountForm(options: FirstAccountFormOptions): Form<F
       form.reset({ ...blankAccount(created.currency), type: created.type })
       void options.onCreated(created)
     },
-    failure: "Couldn't create the account. Try again.",
+    failure: () => SETUP.accountNotCreated,
   })
   return form
 }

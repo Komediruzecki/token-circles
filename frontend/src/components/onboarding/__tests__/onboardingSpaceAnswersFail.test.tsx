@@ -23,6 +23,7 @@ import {
 } from '../../../core/onboardingStore'
 import { getDB } from '../../../core/storage/idb'
 import { removeToast, toasts } from '../../../core/toastStore'
+import { SETUP } from '../setup.messages'
 
 const saveAnswers = vi.fn()
 vi.mock('../../../core/guidanceAnswers', async (importOriginal) => ({
@@ -68,7 +69,7 @@ afterEach(() => {
 it('moves on with the space saved when its answers fail to save, and says where to give them', async () => {
   saveAnswers.mockRejectedValue(new Error('offline'))
   startOnboarding('space')
-  const { OnboardingWizard, SPACE_ANSWERS_NOT_SAVED } = await import('../OnboardingWizard')
+  const { OnboardingWizard } = await import('../OnboardingWizard')
   dispose = render(() => <OnboardingWizard selectProfiles={() => {}} />, host)
 
   const name = await vi.waitFor(() => {
@@ -95,11 +96,11 @@ it('moves on with the space saved when its answers fail to save, and says where 
   // The space is saved: the profile has its new name.
   expect(await (await getDB()).get('profiles', 1)).toMatchObject({ name: 'Our flat' })
   expect(toasts().map((t) => [t.message, t.type])).toContainEqual([
-    SPACE_ANSWERS_NOT_SAVED,
+    SETUP.answersNotSaved,
     'warning',
   ])
-  expect(SPACE_ANSWERS_NOT_SAVED).toMatch(/space is saved/)
-  expect(SPACE_ANSWERS_NOT_SAVED).toMatch(/Settings, under About this space/)
+  expect(SETUP.answersNotSaved).toMatch(/space is saved/)
+  expect(SETUP.answersNotSaved).toMatch(/Settings, under About this space/)
   expect(host.querySelector('[data-test-id="onboarding-space-notice"]')?.textContent ?? '').toBe('')
 })
 

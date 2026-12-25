@@ -8,7 +8,8 @@
  * through the storage seam by the evaluation the done step runs anyway: the same in both runtimes,
  * and after a reload.
  */
-import { counted, listed } from './FirstImport'
+import { formatList, formatNumber } from '../../../../shared/i18n/format'
+import { SETUP } from './setup.messages'
 import type { AchievementsSnapshot } from '../../core/achievementsStore'
 
 export interface ProfileHolds {
@@ -26,14 +27,13 @@ export interface ProfileHolds {
  */
 export function doneLine(name: string, holds: ProfileHolds): string {
   const parts: string[] = []
-  if (holds.accounts > 0) parts.push(counted(holds.accounts, 'account'))
-  if (holds.transactions > 0) parts.push(counted(holds.transactions, 'transaction'))
-  if (holds.bills > 0) {
-    parts.push(
-      counted(holds.bills, 'regular payment tracked on Bills', 'regular payments tracked on Bills')
-    )
+  if (holds.accounts > 0)
+    parts.push(SETUP.accounts(holds.accounts, { n: formatNumber(holds.accounts) }))
+  if (holds.transactions > 0) {
+    parts.push(SETUP.transactions(holds.transactions, { n: formatNumber(holds.transactions) }))
   }
-  return parts.length > 0 ? `${name} has ${listed(parts)}.` : `${name} is ready.`
+  if (holds.bills > 0) parts.push(SETUP.bills(holds.bills, { n: formatNumber(holds.bills) }))
+  return parts.length > 0 ? SETUP.holds({ name, what: formatList(parts) }) : SETUP.ready({ name })
 }
 
 /**

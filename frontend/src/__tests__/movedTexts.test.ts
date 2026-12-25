@@ -43,6 +43,7 @@ const MOVED = [
   'components/LegalLinks.tsx',
   'components/LoginScreen.tsx',
   'components/LogViewer.tsx',
+  'components/onboarding',
   'components/OrbitRail/RailFailed.tsx',
   'components/OrbitSpinner.tsx',
   'components/PageFailure.tsx',
@@ -90,6 +91,7 @@ const MOVED = [
   'features/ApiAccess.tsx',
   'features/baseCurrencyForm.ts',
   'features/notificationsForm.ts',
+  'features/import/accountTypeChoices.ts',
   'features/profileForm.ts',
   'features/redesignShell/DidNotLoad.tsx',
   'features/settings',
@@ -123,6 +125,11 @@ const STAYS: Record<string, readonly string[]> = {
   'components/HouseholdManager.tsx': ['partner@example.com'],
   // The name beside the logo.
   'components/LoginScreen.tsx': ['Token Circles'],
+  // The name an account is saved under, the kind of a drop that carries files, the name the first
+  // profile is saved under, and a key.
+  'components/onboarding/FirstImport.tsx': ['Imported account', 'Files'],
+  'components/onboarding/OnboardingWizard.tsx': ['Personal Profile', 'Ctrl'],
+  'components/onboarding/statementTargets.ts': ['Imported account'],
   'components/OrbitSpinner.tsx': ['Token Circles'],
   'components/ResetPassword.tsx': ['Token Circles'],
   // Styles.

@@ -30,7 +30,7 @@ import {
   Switch,
 } from 'solid-js'
 import { waitingAtCheckLine, willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
-import { formatNumber } from '../../../../shared/i18n/format'
+import { formatList, formatNumber } from '../../../../shared/i18n/format'
 import { getLocalCurrency } from '../../core/api'
 import { listAdapters } from '../../core/bankImport'
 import { IMPORT_ACCOUNT_TYPES } from '../../features/import/accountTypeChoices'
@@ -38,6 +38,7 @@ import { createImportFlow, namesItsAccounts } from '../../features/import/import
 import { JoinPairs } from '../../features/import/JoinPairs'
 import { PreviewCategories } from '../../features/import/PreviewCategories'
 import { dayText } from '../../utils/dayText'
+import { FIRST_IMPORT } from './firstImport.messages'
 import styles from './Onboarding.module.css'
 import { inOtherCurrency, newAccountName, statementTargets } from './statementTargets'
 import type { BankId } from '../../core/bankImport'
@@ -122,17 +123,6 @@ export function bankLabel(bankId: BankId | null): string {
   return listAdapters().find((a) => a.id === bankId)?.label ?? ''
 }
 
-/** "a", "a and b", "a, b and c". */
-export function listed(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-}
-
-/** "1 transaction", "1,234 transactions". */
-export function counted(n: number, one: string, many = `${one}s`): string {
-  return `${formatNumber(n)} ${n === 1 ? one : many}`
-}
-
 /** "14 Apr to 1 Jul" this year, "28 Dec 2025 to 3 Jan 2026" across years; ISO dates in. */
 export function dateRangeText(
   from: string,
@@ -143,7 +133,7 @@ export function dateRangeText(
   // Each date holds together (no-break spaces): a narrow card wraps between the dates, never
   // inside one.
   const day = (iso: string) => dayText(iso, !sameYear)
-  return from === to ? day(from) : `${day(from)} to ${day(to)}`
+  return from === to ? day(from) : FIRST_IMPORT.dates({ from: day(from), to: day(to) })
 }
 
 /** A choice for "Goes into": an account the profile has, or one the import creates. */
@@ -709,19 +699,11 @@ function PlusGlyph() {
   )
 }
 
-/**
- * Why a statement in another currency is set aside, in its card's words: what it would do to the
- * balances, and no promise of converting it, which nothing here does.
- */
-function otherCurrencyLine(currency: string, base: string): string {
-  return `This statement is in ${currency}. Your balances are kept in ${base}, so importing it would count its amounts as ${base}.`
-}
-
 /** Up to three names, then how many more. */
 function someOf(names: readonly string[]): string {
   const shown = names.slice(0, 3)
   const more = names.length - shown.length
-  return listed(more > 0 ? [...shown, `${more} more`] : shown)
+  return formatList(more > 0 ? [...shown, FIRST_IMPORT.more({ n: more })] : shown)
 }
 
 /**
@@ -735,7 +717,7 @@ export function FirstImportPanel(props: {
 }) {
   const importer = props.importer
   const inputId = `onboarding-import-input-${createUniqueId()}`
-  const banks = () => listed(listAdapters().map((a) => a.label))
+  const banks = () => formatList(listAdapters().map((a) => a.label))
   onCleanup(() => {
     importer.attachPicker(undefined)
   })
@@ -750,7 +732,7 @@ export function FirstImportPanel(props: {
   const categoriesLine = () => {
     const { flow } = importer
     const names = [...flow.newCategories(), ...flow.pickedCategories().map(({ name }) => name)]
-    return names.length === 0 ? '' : `New categories: ${someOf(names)}.`
+    return names.length === 0 ? '' : FIRST_IMPORT.newCategories({ names: someOf(names) })
   }
 
   /**
@@ -762,21 +744,19 @@ export function FirstImportPanel(props: {
     const summary = importer.imported()
     if (summary && summary.imported === 0) {
       return importer.waitedLines().length > 0
-        ? 'Nothing was imported yet.'
-        : 'Nothing new was imported: every transaction in it was here already.'
+        ? FIRST_IMPORT.nothingYet
+        : FIRST_IMPORT.nothingCameIn
     }
     const earlier = importer.earlier()
     const total = earlier?.imported || summary?.imported || 0
-    if (total === 0) return 'Nothing new was imported: every transaction in it was here already.'
+    if (total === 0) return FIRST_IMPORT.nothingCameIn
     const into = earlier ? earlier.into : (importer.importedInto() ?? [])
-    if (into === null) return `Imported ${counted(total, 'transaction')}.`
-    const where =
-      into.length === 0
-        ? 'your account'
-        : into.length <= 3
-          ? listed(into)
-          : counted(into.length, 'account')
-    return `Imported ${counted(total, 'transaction')} into ${where}.`
+    const n = formatNumber(total)
+    if (into === null) return FIRST_IMPORT.imported(total, { n })
+    if (into.length === 0) return FIRST_IMPORT.importedIntoYours(total, { n })
+    return into.length <= 3
+      ? FIRST_IMPORT.importedInto(total, { n, accounts: formatList(into) })
+      : FIRST_IMPORT.importedIntoMany(total, { n, accounts: formatNumber(into.length) })
   }
 
   /** A file set aside can go to Import from its card when nothing else is waiting to import. */
@@ -793,7 +773,10 @@ export function FirstImportPanel(props: {
       const parts: string[] = []
       const bank = importer.bank(entry().file)
       if (bank) parts.push(bank)
-      if (state() === 'ready') parts.push(counted(importer.newIn(entry().file), 'new transaction'))
+      if (state() === 'ready') {
+        const fresh = importer.newIn(entry().file)
+        parts.push(FIRST_IMPORT.newInIt(fresh, { n: formatNumber(fresh) }))
+      }
       return parts.join(' · ')
     }
     // The dates the statement covers, on a line of their own: after the count, a phone's card
@@ -827,7 +810,7 @@ export function FirstImportPanel(props: {
             <button
               type="button"
               class={styles.iconBtn}
-              aria-label={`Remove ${entry().file.name}`}
+              aria-label={FIRST_IMPORT.remove({ file: entry().file.name })}
               data-test-id="onboarding-import-remove"
               disabled={busy()}
               onClick={() => {
@@ -842,7 +825,7 @@ export function FirstImportPanel(props: {
         <Show when={state() === 'reading'}>
           <p class={styles.cardLine} role="status">
             <span class={styles.inlineSpinner} aria-hidden="true" />
-            Reading the statement…
+            {FIRST_IMPORT.reading}
           </p>
         </Show>
 
@@ -851,15 +834,15 @@ export function FirstImportPanel(props: {
             <>
               <Show when={importer.namesAccounts(statement())}>
                 <p class={styles.hint} data-test-id="onboarding-import-accounts">
-                  Each row goes to its own account: {someOf(importer.fileAccounts(statement()))}.
+                  {FIRST_IMPORT.ownAccounts({
+                    accounts: someOf(importer.fileAccounts(statement())),
+                  })}
                 </p>
               </Show>
               <Show when={importer.belowZero(statement()).length > 0}>
                 <fieldset class={styles.typeChoice} data-test-id="onboarding-import-types">
                   <legend class={styles.hint} data-test-id="onboarding-import-types-lead">
-                    {importer.belowZero(statement()).length === 1
-                      ? 'Starts below zero, as a card often does. What kind of account is it?'
-                      : 'These start below zero, as cards often do. What kind of account is each?'}
+                    {FIRST_IMPORT.belowZero(importer.belowZero(statement()).length)}
                   </legend>
                   <For each={importer.belowZero(statement())}>
                     {(name) => (
@@ -893,7 +876,7 @@ export function FirstImportPanel(props: {
               </Show>
               <Show when={!importer.namesAccounts(statement())}>
                 <label class={`${styles.field} ${styles.target}`}>
-                  <span class={styles.fieldLabel}>Goes into</span>
+                  <span class={styles.fieldLabel}>{FIRST_IMPORT.goesInto}</span>
                   <select
                     class={styles.input}
                     data-test-id="onboarding-import-target"
@@ -908,7 +891,9 @@ export function FirstImportPanel(props: {
                           value={choice.name}
                           selected={choice.name === statement().targetAccount}
                         >
-                          {choice.isNew ? `New account: ${choice.name}` : choice.name}
+                          {choice.isNew
+                            ? FIRST_IMPORT.newAccount({ name: choice.name })
+                            : choice.name}
                         </option>
                       )}
                     </For>
@@ -919,8 +904,10 @@ export function FirstImportPanel(props: {
                 {(other) => (
                   <div data-test-id="onboarding-import-other-account">
                     <p class={styles.hint}>
-                      {counted(other().rows, 'transaction')} in it are in {other().name} already,
-                      with the same dates and amounts. Does it belong there?
+                      {FIRST_IMPORT.elsewhere(other().rows, {
+                        n: formatNumber(other().rows),
+                        account: other().name,
+                      })}
                     </p>
                     <button
                       type="button"
@@ -931,22 +918,19 @@ export function FirstImportPanel(props: {
                         void importer.setTarget(entry().file, other().name)
                       }}
                     >
-                      Switch to {other().name}
+                      {FIRST_IMPORT.switchTo({ account: other().name })}
                     </button>
                   </div>
                 )}
               </Show>
               <Show when={counts().here > 0}>
                 <p class={styles.hint}>
-                  {counted(counts().here, 'transaction')} in it {counts().here === 1 ? 'is' : 'are'}{' '}
-                  here already and stay as they are.
+                  {FIRST_IMPORT.hereAlready(counts().here, { n: formatNumber(counts().here) })}
                 </p>
               </Show>
               <Show when={counts().repeats > 0}>
                 <p class={styles.hint} data-test-id="onboarding-import-repeats">
-                  {counted(counts().repeats, 'transaction')} in it{' '}
-                  {counts().repeats === 1 ? 'is' : 'are'} in an earlier file too, and go
-                  {counts().repeats === 1 ? 'es' : ''} in once.
+                  {FIRST_IMPORT.repeats(counts().repeats, { n: formatNumber(counts().repeats) })}
                 </p>
               </Show>
             </>
@@ -955,9 +939,7 @@ export function FirstImportPanel(props: {
 
         <Show when={state() === 'nothing-new'}>
           <p class={styles.cardLine} data-test-id="onboarding-import-nothing-new">
-            {counts().here === 0
-              ? 'Nothing new: every transaction in it is in an earlier file too.'
-              : 'Nothing new: every transaction in it is here already.'}
+            {FIRST_IMPORT.nothingNew(counts().here === 0 ? 'earlierFile' : 'here')}
           </p>
         </Show>
 
@@ -966,15 +948,15 @@ export function FirstImportPanel(props: {
             when={entry().currency}
             fallback={
               <p class={styles.cardLine} data-test-id="onboarding-import-problem">
-                {importer.problemOf(entry()) === 'unknown'
-                  ? "We don't recognise the bank in this file. The Import page reads it once you match its columns."
-                  : "We couldn't read any transactions in this file. The Import page shows what's in it."}
+                {FIRST_IMPORT.problem(importer.problemOf(entry()))}
               </p>
             }
           >
             {(currency) => (
               <p class={styles.cardLine} data-test-id="onboarding-import-currency">
-                {otherCurrencyLine(currency(), getLocalCurrency())}
+                {/* What it would do to the balances, and no promise of converting it, which nothing
+                    here does. */}
+                {FIRST_IMPORT.otherCurrency({ currency: currency(), base: getLocalCurrency() })}
               </p>
             )}
           </Show>
@@ -985,7 +967,7 @@ export function FirstImportPanel(props: {
               data-test-id="onboarding-import-open-file"
               onClick={() => props.onOpenInImport?.(entry().file)}
             >
-              Open {entry().file.name} in Import
+              {FIRST_IMPORT.openFile({ file: entry().file.name })}
             </button>
           </Show>
         </Show>
@@ -1045,17 +1027,14 @@ export function FirstImportPanel(props: {
             <span class={styles.pickGlyph}>
               <FileGlyph />
             </span>
-            <b>Choose a statement</b>
-            <span>CSV or Excel, as your bank's app exports it. Several at once is fine.</span>
+            <b>{FIRST_IMPORT.choose}</b>
+            <span>{FIRST_IMPORT.kinds}</span>
           </label>
           <p class={styles.hint} data-test-id="onboarding-import-banks">
-            Reads exports from {banks()}. Any other file goes to the Import page, where you match
-            its columns.
+            {FIRST_IMPORT.banks({ banks: banks() })}
           </p>
           <p class={styles.hint} data-test-id="onboarding-import-ynab">
-            Moving from YNAB? Choose the Register file from its Export Plan download here. Each row
-            goes to its own account, transfers stay transfers, and YNAB's starting balances go to
-            accounts that are new or still empty.
+            {FIRST_IMPORT.ynab}
           </p>
         </Match>
 
@@ -1079,7 +1058,7 @@ export function FirstImportPanel(props: {
                 importer.another()
               }}
             >
-              Bring in another statement
+              {FIRST_IMPORT.another}
             </button>
           </div>
           <Index each={importer.setAside()}>{(entry) => fileCard(entry, true)}</Index>
@@ -1132,7 +1111,7 @@ export function FirstImportPanel(props: {
             onClick={() => importer.openPicker()}
           >
             <PlusGlyph />
-            Add another file
+            {FIRST_IMPORT.addFile}
           </button>
         </Match>
       </Switch>

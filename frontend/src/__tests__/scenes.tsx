@@ -132,6 +132,23 @@ export async function play(scenes: readonly Scene[], name: string) {
 export const lines = (selector: string) =>
   [...host.querySelectorAll(selector)].map((line) => line.textContent.trim())
 
+/**
+ * Every text of a part, in order: what each element says itself, what a field shows while it is empty,
+ * and the name of what has one. All of a card in one list, so that two that changed places are noticed.
+ */
+export const words = (part: Element = host): string[] =>
+  [...part.querySelectorAll('*')]
+    .flatMap((element) => [
+      element.getAttribute('aria-label'),
+      element.getAttribute('placeholder'),
+      [...element.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join(''),
+    ])
+    .map((text) => text?.replaceAll('\u00a0', ' ').trim() ?? '')
+    .filter((text) => text !== '')
+
 /** What each button, link and named field is called, in order. */
 export const controls = () =>
   [...host.querySelectorAll('button, a, input[aria-label], select[aria-label]')].map(
@@ -192,7 +209,9 @@ export function noPlainWordIsLeft(scenes: readonly Scene[], theirs: readonly str
       serverSays(answers)
       turnsLast = true
       await act()
+      // Two keep the words they came with: a message in the corner, and a question that is still open.
       for (const toast of toasts()) removeToast(toast.id)
+      for (const { id } of confirmRequests()) resolveConfirm(id, false)
       files.length = 0
       await openLanguage('en-XA')
       await settle()

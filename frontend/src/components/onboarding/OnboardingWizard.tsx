@@ -28,6 +28,8 @@
  * new profile and selects it, and asks whether the example profiles stay (localOnly.ts).
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
+import { MONEY_ACCOUNT_TYPES } from '../../../../shared/accountSchema'
+import { formatFixed, formatNumber } from '../../../../shared/i18n/format'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
 import { createdRow } from '../../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
@@ -63,9 +65,11 @@ import {
   setupSoFar,
   skipOnboarding,
 } from '../../core/onboardingStore'
+import { slots, withSlots } from '../../core/richText'
 import { rememberTypedBalance, typedBalances } from '../../core/setupTypedBalances'
 import { noteBaseCurrency } from '../../core/shownCurrency'
 import { getStorageMode, setStorageMode } from '../../core/storage/storageFactory'
+import { WORDS } from '../../core/words.messages'
 import { handFileToImport } from '../../features/import/importHandoff'
 import { menuOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
@@ -78,12 +82,9 @@ import { LogoMark } from '../Logo'
 import { SubscriptionScanPanel } from '../SubscriptionScan'
 import { SCAN } from '../SubscriptionScan.messages'
 import { doneLine, holdsOf } from './doneLine'
-import { counted, createFirstImport, FirstImportPanel } from './FirstImport'
+import { createFirstImport, FirstImportPanel } from './FirstImport'
 import {
   accountHoldsData,
-  EXAMPLES_CHOICE_LEGEND,
-  EXAMPLES_NOT_READ,
-  EXAMPLES_NOT_REMOVED,
   examplesChoiceNote,
   examplesKeptNote,
   leaveSelectionForLocalWorkspace,
@@ -91,6 +92,7 @@ import {
   readLocalWorkspace,
   stopFirstWeekMails,
 } from './localOnly'
+import { LOCAL_ONLY } from './localOnly.messages'
 import styles from './Onboarding.module.css'
 import {
   blankAccount,
@@ -98,6 +100,7 @@ import {
   createSpaceForm,
   spaceAnswerChanges,
 } from './onboardingForms'
+import { SETUP } from './setup.messages'
 import { workBackTypedBalances } from './setupBalances'
 import type { AnswerChanges, Answers } from '../../../../shared/guidance/answers'
 import type { OrientationStep } from '../../../../shared/orientation'
@@ -113,14 +116,6 @@ const COUNTED_STEPS = 3
 /** The progress ring: a 24 px glyph in the header, filled by the step's share of the three. */
 const RING_R = 9
 const RING_C = 2 * Math.PI * RING_R
-
-const ACCOUNT_TYPE_LABELS: { value: AccountType; label: string }[] = [
-  { value: 'giro', label: 'Giro / Checking' },
-  { value: 'savings', label: 'Savings' },
-  { value: 'ib', label: 'Investment' },
-  { value: 'cash', label: 'Cash' },
-  { value: 'credit', label: 'Credit Card' },
-]
 
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'JPY', 'CAD']
 
@@ -206,10 +201,6 @@ const glyph = {
   ),
 }
 
-/** What the space step says when the space is saved and its answers are not. */
-export const SPACE_ANSWERS_NOT_SAVED =
-  "Your space is saved, but your answers didn't save. You can give them in Settings, under About this space."
-
 /**
  * What Close asks, by where setup is: what is still to do, and where setup runs again. On the
  * subscriptions, `imported` says whether a statement went in on this visit: setup can also reopen
@@ -222,17 +213,13 @@ export function leaveSetupQuestion(
 ): string {
   switch (step) {
     case 'account':
-      return 'Leave setup? Your main account and a statement can wait. Settings can run setup again.'
+      return SETUP.leaveQuestion('account')
     case 'import':
-      return 'Leave setup? Your statement can wait: the Import page takes one any time, and Settings can run setup again.'
+      return SETUP.leaveQuestion('statement')
     case 'subscriptions':
-      return imported
-        ? 'Leave setup? Your import is saved, and Bills can scan for subscriptions any time.'
-        : 'Leave setup? Bills can scan your transactions for subscriptions any time, and Settings can run setup again.'
+      return SETUP.leaveQuestion(imported ? 'imported' : 'scan')
     default:
-      return screen === 'about'
-        ? 'Leave setup? Your main account and a statement can wait. Settings can run setup again.'
-        : 'Leave setup? Your space, your main account and a statement can all wait. Settings can run setup again.'
+      return SETUP.leaveQuestion(screen === 'about' ? 'account' : 'space')
   }
 }
 
@@ -331,7 +318,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       examples = named.filter((p) => ids.has(p.id))
     } catch {
       // The database's chunk did not load: none is removed, and the person is told.
-      showToast(EXAMPLES_NOT_READ, 'warning')
+      showToast(LOCAL_ONLY.examplesNotRead, 'warning')
       return
     }
     const removed = new Set<number>()
@@ -347,7 +334,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       setProfiles(getProfiles().filter((p) => !removed.has(p.id)))
       bumpProfileVersion()
     }
-    if (removed.size < examples.length) showToast(EXAMPLES_NOT_REMOVED, 'warning')
+    if (removed.size < examples.length) showToast(LOCAL_ONLY.examplesNotRemoved, 'warning')
   }
 
   // What it checks and says is onboardingForms.ts; a refused name is said under the name.
@@ -386,7 +373,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           () => api.getProfiles(),
           (p) => p.name === name
         )
-        if (created === null) throw new ApiError(0, SAVED_NOT_SHOWN.space({ name }))
+        if (created === null) throw new ApiError(0, () => SAVED_NOT_SHOWN.space({ name }))
         setProfiles([...getProfiles().filter((p) => p.id !== created.id), created])
         props.selectProfiles([created.id])
         if (leaving.length > 0) await removeExamples(leaving)
@@ -412,7 +399,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       setStoredAnswers(await saveAnswers(spaceAnswerChanges(chosenAnswers())))
       setChosenAnswers({})
     } catch {
-      showToast(SPACE_ANSWERS_NOT_SAVED, 'warning')
+      showToast(SETUP.answersNotSaved, 'warning')
     } finally {
       setSavingAnswers(false)
     }
@@ -493,9 +480,9 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const skipAccount = async () => {
     const typed = accountForm.values.name.trim() !== '' || accountForm.values.balance.trim() !== ''
     if (typed) {
-      const sure = await showConfirm('Leave this account out? What you typed is not saved.', {
-        confirmText: 'Leave it out',
-        cancelText: 'Keep it',
+      const sure = await showConfirm(SETUP.leaveAccountOut, {
+        confirmText: SETUP.leaveOut(1),
+        cancelText: SETUP.keep(1),
       })
       if (!sure) return
       accountForm.reset(blankAccount(accountForm.values.currency))
@@ -524,7 +511,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       if (summary.imported > 0) {
         void workBackTypedBalances(typedBalances()).catch((err: unknown) => {
           console.error('Could not set the balance today after the statement:', err)
-          showToast("Couldn't set your account's balance today. Accounts can set it.", 'warning')
+          showToast(SETUP.balanceNotSet, 'warning')
         })
       }
       // On to what the import made possible. With nothing new, the step says so and stays; so it
@@ -546,14 +533,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const skipStatement = async () => {
     if (firstImport.state() === 'ready') {
       const ready = firstImport.files().filter((one) => firstImport.stateOf(one) === 'ready')
-      const sure = await showConfirm(
-        ready.length > 1
-          ? `Leave these ${ready.length} statements out? Nothing from them is imported. The Import page can bring them in later.`
-          : 'Leave this statement out? Nothing from it is imported. The Import page can bring it in later.',
-        ready.length > 1
-          ? { confirmText: 'Leave them out', cancelText: 'Keep them' }
-          : { confirmText: 'Leave it out', cancelText: 'Keep it' }
-      )
+      const sure = await showConfirm(SETUP.leaveStatementsOut(ready.length), {
+        confirmText: SETUP.leaveOut(ready.length),
+        cancelText: SETUP.keep(ready.length),
+      })
       if (!sure) return
     }
     firstImport.clear()
@@ -624,7 +607,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
             bills: subsAdded(),
           }
         : holdsOf(from, accountsHeld())
-    return doneLine(state.currentProfile?.name ?? 'Your space', holds)
+    return doneLine(state.currentProfile?.name ?? SETUP.yourSpace, holds)
   }
 
   const finish = () => {
@@ -695,8 +678,8 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       const sure = await showConfirm(
         leaveSetupQuestion(onboardingStep(), spaceScreen(), imported),
         {
-          confirmText: 'Leave setup',
-          cancelText: 'Stay',
+          confirmText: SETUP.leave,
+          cancelText: SETUP.stay,
         }
       )
       if (sure) skipOnboarding()
@@ -832,8 +815,8 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
     const question = localOnlyQuestion(found, accountEmpty)
     const sure = await showConfirm(question.lines, {
       title: question.title,
-      confirmText: 'Keep it here',
-      cancelText: 'Cancel',
+      confirmText: LOCAL_ONLY.yes,
+      cancelText: WORDS.cancel,
     })
     if (!sure) return
     await stopFirstWeekMails()
@@ -866,22 +849,20 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const nameScreen = () => (
     <div class={styles.step} data-test-id="onboarding-step-space">
       <h1 class={`${styles.title} ${styles.welcomeTitle}`} tabindex="-1" data-step-heading>
-        Welcome to Token Circles
+        {SETUP.welcome}
       </h1>
-      <p class={styles.lead}>
-        Three steps: your space, your main account and a statement. Each one can wait.
-      </p>
+      <p class={styles.lead}>{SETUP.steps}</p>
       {/* Enter in the name continues, as the footer's Continue does. */}
       <form class={styles.stack} {...spaceForm.attrs} data-test-id="onboarding-space-form">
         <FormNotice form={spaceForm} testId="onboarding-space-notice" />
         <Field
           form={spaceForm}
           name="name"
-          label="Profile name"
+          label={SETUP.profileName}
           class={styles.field}
           labelClass={styles.fieldLabel}
           // Setup says "space"; the menu lists it as a profile (review M20).
-          hint="It shows as a profile in the menu."
+          hint={SETUP.profileNameHint}
           hintClass={styles.hint}
         >
           {(control) => (
@@ -904,10 +885,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <Field
           form={spaceForm}
           name="currency"
-          label="Base currency"
+          label={SETUP.currency}
           class={styles.field}
           labelClass={styles.fieldLabel}
-          hint="Your accounts, totals and charts use it."
+          hint={SETUP.currencyHint}
           hintClass={styles.hint}
         >
           {(control) => (
@@ -930,10 +911,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         </Field>
         <Show when={overExample() && namedExamples().length > 0}>
           <fieldset class={choiceStyles.question} data-test-id="onboarding-examples-choice">
-            <legend class={choiceStyles.legend}>{EXAMPLES_CHOICE_LEGEND}</legend>
+            <legend class={choiceStyles.legend}>{LOCAL_ONLY.examples}</legend>
             <Show when={ruleExampleIds() === 'failed'}>
               <p class={choiceStyles.note} data-test-id="onboarding-examples-failed">
-                {EXAMPLES_NOT_READ}
+                {LOCAL_ONLY.examplesNotRead}
               </p>
             </Show>
             <Show when={exampleProfiles().length > 0}>
@@ -951,7 +932,9 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
                         onChange={() => setExamplesChoice(choice)}
                       />
                       <span>
-                        {`${choice === 'remove' ? 'Remove' : 'Keep'} ${exampleProfiles().length === 1 ? 'it' : 'them'}`}
+                        {choice === 'remove'
+                          ? LOCAL_ONLY.remove(exampleProfiles().length)
+                          : LOCAL_ONLY.keep(exampleProfiles().length)}
                       </span>
                     </label>
                   )}
@@ -979,7 +962,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
             onClick={() => void chooseLocalOnly()}
           >
             {glyph.device}
-            Keep my data in this browser only
+            {SETUP.localOnly}
           </button>
         </Show>
       </form>
@@ -989,7 +972,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const aboutScreen = () => (
     <div class={styles.step} data-test-id="onboarding-step-about">
       <h2 class={styles.title} tabindex="-1" data-step-heading>
-        About this space
+        {SETUP.about}
       </h2>
       <p class={styles.lead} data-test-id="onboarding-space-questions-lead">
         {spaceQuestionsLead()}
@@ -1013,10 +996,12 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         fallback={
           <>
             <h2 class={styles.title} tabindex="-1" data-step-heading>
-              Your accounts
+              {SETUP.yourAccounts}
             </h2>
             <p class={styles.lead}>
-              {`You have ${counted(profileAccounts().length, 'account')}. Add another here, or skip.`}
+              {SETUP.accountsHeld(profileAccounts().length, {
+                n: formatNumber(profileAccounts().length),
+              })}
             </p>
             <div class={styles.chips}>
               <For each={profileAccounts()}>
@@ -1035,9 +1020,9 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         }
       >
         <h2 class={styles.title} tabindex="-1" data-step-heading>
-          Add your main account
+          {SETUP.mainAccount}
         </h2>
-        <p class={styles.lead}>The one you pay from most. Add the rest from Accounts later.</p>
+        <p class={styles.lead}>{SETUP.mainAccountLead}</p>
       </Show>
       <form
         class={styles.stack}
@@ -1056,7 +1041,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <Field
           form={accountForm}
           name="name"
-          label="Account name"
+          label={SETUP.accountName}
           class={styles.field}
           labelClass={styles.fieldLabel}
         >
@@ -1065,7 +1050,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               {...control}
               class={styles.input}
               data-test-id="onboarding-account-name"
-              placeholder="e.g. Main checking"
+              placeholder={SETUP.accountNameExample}
               autocomplete="off"
               value={accountForm.values.name}
               onInput={(e) => accountForm.set('name', e.currentTarget.value)}
@@ -1075,7 +1060,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <Field
           form={accountForm}
           name="type"
-          label="Type"
+          label={SETUP.type}
           class={styles.field}
           labelClass={styles.fieldLabel}
         >
@@ -1087,10 +1072,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               value={accountForm.values.type}
               onInput={(e) => accountForm.set('type', e.currentTarget.value)}
             >
-              <For each={ACCOUNT_TYPE_LABELS}>
-                {(t) => (
-                  <option value={t.value} selected={t.value === accountForm.values.type}>
-                    {t.label}
+              <For each={MONEY_ACCOUNT_TYPES}>
+                {(type) => (
+                  <option value={type} selected={type === accountForm.values.type}>
+                    {SETUP.accountType(type)}
                   </option>
                 )}
               </For>
@@ -1100,10 +1085,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <Field
           form={accountForm}
           name="balance"
-          label="Balance today"
+          label={SETUP.balance}
           class={styles.field}
           labelClass={styles.fieldLabel}
-          hint="What your bank shows now. Entries you import here are worked back from it."
+          hint={SETUP.balanceHint}
           hintClass={styles.hint}
         >
           {(control) => (
@@ -1114,14 +1099,14 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
                 data-test-id="onboarding-account-balance"
                 type="text"
                 inputmode="decimal"
-                placeholder="0.00"
+                placeholder={formatFixed(0, 2)}
                 autocomplete="off"
                 value={accountForm.values.balance}
                 onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
               />
               <select
                 class={`${styles.input} ${styles.currencySelect}`}
-                aria-label="Account currency"
+                aria-label={SETUP.accountCurrency}
                 data-test-id="onboarding-account-currency"
                 value={accountForm.values.currency}
                 onInput={(e) => accountForm.set('currency', e.currentTarget.value)}
@@ -1144,12 +1129,9 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const importStep = () => (
     <div class={styles.step} data-test-id="onboarding-step-import">
       <h2 class={styles.title} tabindex="-1" data-step-heading>
-        Bring in a statement
+        {SETUP.statement}
       </h2>
-      <p class={styles.lead}>
-        Export a CSV or Excel file from your bank's app, then choose it here. More than one bank?
-        Choose them all.
-      </p>
+      <p class={styles.lead}>{SETUP.statementLead}</p>
       <div class={styles.stack}>
         <FirstImportPanel importer={firstImport} onOpenInImport={openInImport} />
       </div>
@@ -1161,12 +1143,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const subscriptionsStep = () => (
     <div class={styles.step} data-test-id="onboarding-step-subscriptions">
       <h2 class={styles.title} tabindex="-1" data-step-heading>
-        {spotted() ? 'Regular payments we spotted' : 'Regular payments'}
+        {spotted() ? SETUP.regularSpotted : SETUP.regular}
       </h2>
       <Show when={spotted()}>
-        <p class={styles.lead}>
-          Tick the ones to track. They go under Bills, where you can change them.
-        </p>
+        <p class={styles.lead}>{SETUP.regularLead}</p>
       </Show>
       <div class={`${styles.stack} ${styles.subscriptions}`}>
         <SubscriptionScanPanel
@@ -1193,14 +1173,14 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <span class={styles.doneSatellite} />
       </div>
       <h2 class={styles.title} tabindex="-1" data-step-heading>
-        Your orbit is set
+        {SETUP.done}
       </h2>
       <p class={styles.doneSummary} data-test-id="onboarding-done-summary">
         {doneSummary()}
       </p>
       <Show when={nextUp().length > 0}>
         <section class={styles.nextSteps} data-test-id="onboarding-next-steps">
-          <h3 class={styles.nextStepsTitle}>Next steps</h3>
+          <h3 class={styles.nextStepsTitle}>{SETUP.nextSteps}</h3>
           {/* A step's link leaves setup the way Go to my dashboard does, for the step's page. */}
           {/* Titles only: Getting started on Dashboard lists the same steps with why. */}
           <NextSteps
@@ -1215,8 +1195,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       {/* A keyboard shortcut, so only where there is a keyboard to press it: not on touch. */}
       {/* The sidebar's button by its label (B2): Tours opens the tour menu, titled Tours too. */}
       <p class={styles.tip} data-test-id="onboarding-done-tip">
-        Press <kbd>Ctrl</kbd>+<kbd>K</kbd> anywhere to add a transaction, and take a page tour any
-        time from Tours in the navigation rail.
+        {withSlots(SETUP.tip(slots('ctrl', 'key')), {
+          ctrl: () => <kbd>Ctrl</kbd>,
+          key: () => <kbd>K</kbd>,
+        })}
       </p>
     </div>
   )
@@ -1225,7 +1207,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
 
   const statementAction = (): FooterAction => {
     const skip = (disabled = false) => ({
-      label: 'Skip',
+      label: SETUP.skip,
       run: () => void skipStatement(),
       disabled,
       testId: 'onboarding-import-skip',
@@ -1233,7 +1215,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
     switch (firstImport.state()) {
       case 'empty':
         return {
-          label: 'Choose a file',
+          label: SETUP.chooseFile,
           run: firstImport.openPicker,
           disabled: false,
           testId: 'onboarding-import-choose',
@@ -1241,10 +1223,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         }
       case 'reading':
         return {
-          label: 'Choose a file',
+          label: SETUP.chooseFile,
           run: () => undefined,
           disabled: true,
-          busy: 'Reading…',
+          busy: SETUP.reading,
           testId: 'onboarding-import-choose',
           skip: skip(true),
         }
@@ -1254,13 +1236,13 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           label: firstImport.flow.importAction().label,
           run: () => void firstImport.importNow(),
           disabled: firstImport.flow.importAction().disabled,
-          busy: firstImport.importing() && 'Importing…',
+          busy: firstImport.importing() && SETUP.importing,
           testId: 'onboarding-import-selected',
           skip: skip(firstImport.importing()),
         }
       case 'failed':
         return {
-          label: 'Try again',
+          label: WORDS.tryAgain,
           run: () => void firstImport.retry(),
           disabled: false,
           testId: 'onboarding-import-retry',
@@ -1268,7 +1250,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         }
       case 'unreadable':
         return {
-          label: 'Open in Import',
+          label: SETUP.openInImport,
           run: () => {
             openInImport()
           },
@@ -1278,7 +1260,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         }
       default:
         // Nothing new in it, or imported already: on to what comes next.
-        return { label: 'Continue', run: afterStatement, disabled: false }
+        return { label: SETUP.next, run: afterStatement, disabled: false }
     }
   }
 
@@ -1286,13 +1268,13 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
     switch (onboardingStep()) {
       case 'account':
         return {
-          label: 'Add account',
+          label: SETUP.addAccount,
           run: () => void accountForm.submit(),
           disabled: accountForm.submitting() || !accountsLoaded(),
-          busy: accountForm.submitting() && 'Adding…',
+          busy: accountForm.submitting() && SETUP.adding,
           testId: 'onboarding-account-create',
           skip: {
-            label: 'Skip',
+            label: SETUP.skip,
             run: () => void skipAccount(),
             disabled: accountForm.submitting(),
             testId: 'onboarding-account-skip',
@@ -1306,7 +1288,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         if (scan && picked > 0) {
           return {
             // Where they go, in the done step's words (review M12): a rent is not a subscription.
-            label: `Track ${picked} on Bills`,
+            label: SETUP.track({ n: picked }),
             run: () => {
               void scan.addSelected().then(() => {
                 // A subscription that was refused stays chosen, marked under its row or named in
@@ -1315,10 +1297,10 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               })
             },
             disabled: scan.submitting(),
-            busy: scan.submitting() && 'Adding…',
+            busy: scan.submitting() && SETUP.adding,
             testId: 'onboarding-subs-add-continue',
             skip: {
-              label: 'Skip',
+              label: SETUP.skip,
               run: () => {
                 goToOnboardingStep('done')
               },
@@ -1328,7 +1310,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           }
         }
         return {
-          label: 'Continue',
+          label: SETUP.next,
           run: () => {
             goToOnboardingStep('done')
           },
@@ -1337,7 +1319,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
       }
       case 'done':
         return {
-          label: 'Go to my dashboard',
+          label: SETUP.finish,
           run: finish,
           disabled: false,
           testId: 'onboarding-finish',
@@ -1346,16 +1328,16 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         // The space step, either screen.
         return spaceScreen() === 'about'
           ? {
-              label: 'Continue',
+              label: SETUP.next,
               run: () => void saveAnswersAndContinue(),
               disabled: savingAnswers(),
-              busy: savingAnswers() && 'Saving…',
+              busy: savingAnswers() && SETUP.saving,
             }
           : {
-              label: 'Continue',
+              label: SETUP.next,
               run: () => void spaceForm.submit(),
               disabled: spaceForm.submitting(),
-              busy: spaceForm.submitting() && 'Saving…',
+              busy: spaceForm.submitting() && SETUP.saving,
             }
     }
   }
@@ -1368,7 +1350,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           class={styles.panel}
           role="dialog"
           aria-modal="true"
-          aria-label="Token Circles setup"
+          aria-label={SETUP.dialog}
           tabindex="-1"
           ref={panelRef}
           data-test-id="onboarding-panel"
@@ -1385,7 +1367,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               <button
                 type="button"
                 class={styles.iconBtn}
-                aria-label="Back"
+                aria-label={SETUP.back}
                 data-test-id="onboarding-back"
                 disabled={holding() || firstImport.state() === 'reading'}
                 onClick={() => {
@@ -1415,9 +1397,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
                       transform="rotate(-90 12 12)"
                     />
                   </svg>
-                  <span>
-                    Step {n()} of {COUNTED_STEPS}
-                  </span>
+                  <span>{SETUP.progress({ step: n(), steps: COUNTED_STEPS })}</span>
                 </span>
               )}
             </Show>
@@ -1425,7 +1405,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
               <button
                 type="button"
                 class={styles.iconBtn}
-                aria-label="Leave setup"
+                aria-label={SETUP.leave}
                 data-test-id="onboarding-skip"
                 disabled={holding()}
                 onClick={() => void requestLeave()}

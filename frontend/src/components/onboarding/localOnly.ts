@@ -11,9 +11,11 @@
  * LOCAL_SETUP_PENDING_KEY), where the person names a space of their own and chooses whether the
  * examples stay (examplesChoiceNote).
  */
+import { formatList } from '../../../../shared/i18n/format'
 import { apiFetch } from '../../core/apiFetch'
 import { forgetProfile, openProfile } from '../../core/apiProfileScope'
 import { isExampleProfileName } from '../../core/demoMode'
+import { LOCAL_ONLY } from './localOnly.messages'
 
 /** The local database, as core/storage/idb.ts names it. */
 export const LOCAL_DATABASE = 'finance-manager'
@@ -121,20 +123,11 @@ export function leaveSelectionForLocalWorkspace(found: LocalWorkspace): void {
   forgetProfile()
 }
 
-const quoted = (name: string) => `"${name}"`
-
-/** "a", "a and b", "a, b and c". */
-function joined(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-}
-
 /** The profiles of the person's own, named: three at most, then how many more. */
 function ownProfiles(names: readonly string[]): string {
-  if (names.length === 1) return `your profile ${quoted(names[0])}`
-  if (names.length <= 3) return `your profiles ${joined(names.map(quoted))}`
-  const more = names.length - 3
-  return `your profiles ${names.slice(0, 3).map(quoted).join(', ')} and ${String(more)} more`
+  const shown = names.slice(0, 3).map((name) => LOCAL_ONLY.name({ name }))
+  const more = names.length - shown.length
+  return formatList(more > 0 ? [...shown, LOCAL_ONLY.more({ n: more })] : shown)
 }
 
 /** A profile as GET /api/profiles counts what is in it, in both runtimes. */
@@ -172,41 +165,19 @@ export interface LocalOnlyQuestion {
  * the dialog, and over a fresh workspace two short lines say the rest.
  */
 export function localOnlyQuestion(found: LocalWorkspace, accountEmpty: boolean): LocalOnlyQuestion {
-  const title = 'Keep your data in this browser only?'
-  const cloud = 'Nothing syncs to the cloud, and Settings can switch back.'
-  const account = accountEmpty
-    ? 'Your account stays empty and sends no first-week mails.'
-    : 'Your account stays as it is and sends no first-week mails.'
+  const title = LOCAL_ONLY.question
+  const rest = [LOCAL_ONLY.cloud, LOCAL_ONLY.account(accountEmpty ? 'empty' : 'used')]
   switch (found.kind) {
     case 'none':
-      return { title, lines: [cloud, account] }
+      return { title, lines: rest }
     case 'examples':
-      return {
-        title,
-        lines: [
-          "This browser has the demo's example profiles. Next you name a space of your own and choose whether they stay.",
-          cloud,
-          account,
-        ],
-      }
-    case 'own':
-      return {
-        title,
-        lines: [
-          `This browser already has a local workspace with ${ownProfiles(found.names)}. You carry on with it.`,
-          cloud,
-          account,
-        ],
-      }
+      return { title, lines: [LOCAL_ONLY.overExamples, ...rest] }
+    case 'own': {
+      const names = ownProfiles(found.names)
+      return { title, lines: [LOCAL_ONLY.overOwn(found.names.length, { names }), ...rest] }
+    }
     default:
-      return {
-        title,
-        lines: [
-          'If this browser already has a local workspace, you carry on with that one.',
-          cloud,
-          account,
-        ],
-      }
+      return { title, lines: [LOCAL_ONLY.overUnknown, ...rest] }
   }
 }
 
@@ -245,15 +216,11 @@ export async function stopFirstWeekMails(
   }
 }
 
-/** The legend of the choice on the space step, over the example profiles. */
-export const EXAMPLES_CHOICE_LEGEND = 'The example profiles'
-
 /** What each answer to the choice does, said under it. */
 export function examplesChoiceNote(choice: 'remove' | 'keep', names: readonly string[]): string {
-  const them = names.length === 1 ? 'it' : 'them'
   return choice === 'remove'
-    ? `Deletes ${joined(names)} and everything in ${them}: accounts, transactions, bills, budgets, people and balance checks.`
-    : `${names.length === 1 ? 'It stays' : 'They stay'} in the profile switcher, beside your new space.`
+    ? LOCAL_ONLY.removeNote(names.length, { names: formatList(names) })
+    : LOCAL_ONLY.keepNote(names.length)
 }
 
 /**
@@ -261,14 +228,5 @@ export function examplesChoiceNote(choice: 'remove' | 'keep', names: readonly st
  * (exampleProfiles.ts): setup removes none of them.
  */
 export function examplesKeptNote(names: readonly string[]): string {
-  const one = names.length === 1
-  return `${joined(names)} ${one ? 'stays' : 'stay'}. Setup can't tell ${one ? 'it' : 'them'} from a profile you made, so ${one ? 'it is' : 'they are'} kept as yours.`
+  return LOCAL_ONLY.keptNote(names.length, { names: formatList(names) })
 }
-
-/** Said when setup could not read which profiles are examples, so it removes none. */
-export const EXAMPLES_NOT_READ =
-  "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
-
-/** Said when the space is saved and an example profile could not be removed. */
-export const EXAMPLES_NOT_REMOVED =
-  'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger Zone.'

@@ -35,7 +35,7 @@ import * as localDb from '../../../core/storage/idb'
 import { getDB } from '../../../core/storage/idb'
 import { setStorageMode } from '../../../core/storage/storageFactory'
 import { removeToast, toasts } from '../../../core/toastStore'
-import { EXAMPLES_NOT_REMOVED } from '../localOnly'
+import { LOCAL_ONLY } from '../localOnly.messages'
 import type { Profile } from '../../../types/models'
 
 let host: HTMLDivElement
@@ -364,8 +364,10 @@ it('keeps the new space and says where the examples can go when one will not go'
   const ours = stored[1].id
   expect(useAppState().currentProfile).toMatchObject({ id: ours, name: 'Our flat' })
   expect(getProfiles().map((p) => p.name)).toEqual(['Example Mid Income', 'Our flat'])
-  expect(toasts().map((t) => [t.message, t.type])).toEqual([[EXAMPLES_NOT_REMOVED, 'warning']])
-  expect(EXAMPLES_NOT_REMOVED).toContain('Settings, under Data, in the Danger Zone')
+  expect(toasts().map((t) => [t.message, t.type])).toEqual([
+    [LOCAL_ONLY.examplesNotRemoved, 'warning'],
+  ])
+  expect(LOCAL_ONLY.examplesNotRemoved).toContain('Settings, under Data, in the Danger Zone')
 })
 
 it("renames a profile of the person's own as before, and asks nothing about the examples", async () => {

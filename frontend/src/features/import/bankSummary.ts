@@ -14,7 +14,8 @@
  * are those rows' first and last day.
  */
 import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
-import { bankLabel, counted, dateRangeText, listed } from '../../components/onboarding/FirstImport'
+import { formatList, formatNumber } from '../../../../shared/i18n/format'
+import { bankLabel, dateRangeText } from '../../components/onboarding/FirstImport'
 import { namesItsAccounts } from './importFlow'
 import type { BankFileRow, RowsThatWait } from './importFlow'
 
@@ -66,13 +67,13 @@ export interface BankSummary {
   joins: string | null
 }
 
-const entries = (n: number) => counted(n, 'entry', 'entries')
+const entries = (n: number) => `${formatNumber(n)} ${n === 1 ? 'entry' : 'entries'}`
 
 /** Up to three names, then how many more. */
 function someOf(names: readonly string[]): string {
   const shown = names.slice(0, 3)
   const more = names.length - shown.length
-  return listed(more > 0 ? [...shown, `${more} more`] : shown)
+  return formatList(more > 0 ? [...shown, `${more} more`] : shown)
 }
 
 function otherAccountText(input: BankSummaryInput): string | null {
@@ -81,7 +82,7 @@ function otherAccountText(input: BankSummaryInput): string | null {
   const which =
     input.files.length === 1 || found.files.length === 0
       ? 'this statement'
-      : listed(found.files.map((file) => file.name))
+      : formatList(found.files.map((file) => file.name))
   const verb = input.files.length > 1 && found.files.length > 1 ? 'Do' : 'Does'
   return `${entries(found.rows)} are in ${found.name} already, with the same dates and amounts. ${verb} ${which} belong there?`
 }
@@ -129,7 +130,7 @@ export function bankSummary(
   const otherAccount = otherAccountText(input)
   const waits = waitNotes(input.rowsThatWait)
   const banks = [...new Set(input.files.map((f) => bankLabel(f.bankId)).filter(Boolean))]
-  const recognised = `${listed(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
+  const recognised = `${formatList(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
 
   const here = new Set(input.alreadyHere)
   const adds = input.newRows ?? [...input.selected].filter((index) => !here.has(index))
@@ -197,14 +198,14 @@ export function bankSummary(
   const dates = from ? `, ${dateRangeText(from, to, thisYear)}` : ''
   const accounts = [...new Set(input.files.map((f) => f.targetAccount).filter(Boolean))]
   const notes: string[] = []
-  if (accounts.length > 0) notes.push(`Goes into ${listed(accounts)}.`)
+  if (accounts.length > 0) notes.push(`Goes into ${formatList(accounts)}.`)
   if (input.newCategories.length > 0) notes.push(`New categories: ${someOf(input.newCategories)}.`)
   notes.push(...hereNote, ...waits)
   if (input.invalid > 0) {
     notes.push(
       input.invalid === 1
         ? "1 row can't be imported as it is. Check the columns to see why."
-        : `${counted(input.invalid, 'row')} can't be imported as they are. Check the columns to see why.`
+        : `${formatNumber(input.invalid)} rows can't be imported as they are. Check the columns to see why.`
     )
   }
   return {
