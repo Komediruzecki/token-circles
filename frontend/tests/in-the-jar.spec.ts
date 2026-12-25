@@ -1,7 +1,47 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { LANDSCAPE_STAGE } from '../src/features/inTheJar/column/geometry'
+import { E2E_PORT } from './e2e-constants'
 
-const BASE = process.env.WIW_BASE_URL ?? 'http://127.0.0.1:3800'
+/** In numbers, where neither the fixture account's cookie nor its settings go: the page is public. */
+const BASE = `http://127.0.0.1:${E2E_PORT}`
+
+/**
+ * No WebGL, so the jar draws with its 2D renderer, which is quick on any machine. In WebGL without a
+ * graphics card one paint of the phone's jar takes 3 to 7 s on GitHub's slower machines, and a walk
+ * through its sheets has more of them than a test's 60 s hold.
+ */
+const withoutWebgl = (page: Page) =>
+  page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...rest: unknown[]
+    ) {
+      return kind.startsWith('webgl') ? null : real.call(this, kind, ...rest)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+
+/** Every paint of the jar takes `ms` longer. `window.jarPaints`: when each began, and if in a pour. */
+const withSlowPaints = (page: Page, ms: number) =>
+  page.addInitScript((ms) => {
+    const paints: { at: number; pouring: boolean }[] = []
+    Object.assign(window, { jarPaints: paints })
+    const real = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      if (this.dataset.testId === 'in-the-jar-canvas') {
+        const at = performance.now()
+        paints.push({ at, pouring: this.closest('[data-playing="1"]') !== null })
+        while (performance.now() - at < ms);
+      }
+      return real.call(this, ...args)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  }, ms)
 
 test.describe('In the Jar: Core Sample', () => {
   test('@smoke opens /in-the-jar directly without sign-in, survives round-trip switch, and keeps Hide amounts live', async ({
@@ -84,6 +124,7 @@ test.describe('In the Jar: Core Sample', () => {
       isMobile: true,
     })
     const page = await context.newPage()
+    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
     await expect(page.getByTestId('in-the-jar-mobile')).toBeVisible({ timeout: 20_000 })
 
@@ -170,12 +211,6 @@ test.describe('In the Jar: Core Sample', () => {
     await expect(page.getByTestId('jar-headline')).toHaveText(restHeadline)
     await expect(page.getByTestId('jar-layer-band-5')).toHaveText(restTopBand)
 
-    // Open Share sheet and verify 1080x1350 portrait preview PNG renders
-    await page.getByTestId('jar-share-btn').click()
-    await expect(page.getByTestId('jar-share-sheet')).toBeVisible()
-    await expect(page.getByTestId('jar-export-png')).toBeEnabled({ timeout: 15_000 })
-    await page.keyboard.press('Escape')
-
     // Narrow 320px viewport keeps zero sideways scroll
     await page.setViewportSize({ width: 320, height: 640 })
     const overflow320 = await page.evaluate(
@@ -184,6 +219,57 @@ test.describe('In the Jar: Core Sample', () => {
     expect(overflow320).toBeLessThanOrEqual(0)
 
     await context.close()
+  })
+
+  test('draws the phone jar in WebGL at @3x and readies its picture to share', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000)
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+      hasTouch: true,
+      isMobile: true,
+    })
+    const page = await context.newPage()
+    await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-renderer', 'webgl', {
+      timeout: 30_000,
+    })
+
+    // Open Share sheet and verify 1080x1350 portrait preview PNG renders
+    await page.getByTestId('jar-share-btn').click()
+    await expect(page.getByTestId('jar-share-sheet')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('jar-export-png')).toBeEnabled({ timeout: 30_000 })
+    await context.close()
+  })
+
+  test('Pour again pours in WebGL on a desktop, and ends', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'domcontentloaded' })
+    const stage = page.getByTestId('in-the-jar-stage')
+    await expect(stage).toHaveAttribute('data-renderer', 'webgl', { timeout: 30_000 })
+    // A press in the builder keeps the jar from pouring by itself, so the pour is the one pressed.
+    await page.getByTestId('jar-amount-5').click()
+    await expect(stage).toHaveAttribute('data-playing', '0')
+
+    // Only the glass and what's in it: the amounts beside it count along whatever is drawn.
+    const picture = () =>
+      page.getByTestId('in-the-jar-canvas').evaluate((canvas: HTMLCanvasElement, jar) => {
+        const scale = canvas.width / jar.w
+        const part = document.createElement('canvas')
+        part.width = Math.round(jar.colWidth * scale)
+        part.height = Math.round(jar.columnHeight * scale)
+        const top = (jar.footY - jar.columnHeight) * scale
+        part.getContext('2d')!.drawImage(canvas, -jar.colLeft * scale, -top)
+        return part.toDataURL()
+      }, LANDSCAPE_STAGE)
+    await page.getByTestId('jar-play').click()
+    await expect(stage).toHaveAttribute('data-playing', '1')
+    const early = await picture()
+    await expect.poll(picture).not.toBe(early)
+    await expect(stage).toHaveAttribute('data-renderer', 'webgl')
+    await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 20_000 })
   })
 
   test('exports 8.00s GIF and enforces Hide amounts privacy mode in headline, canvas alt, and comment', async ({
@@ -232,11 +318,12 @@ test.describe('In the Jar: Core Sample', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 960 })
+    await withoutWebgl(page)
     await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'domcontentloaded' })
     const stage = page.getByTestId('in-the-jar-stage')
     await expect(stage).toBeVisible({ timeout: 20_000 })
 
-    // Rests calmly on load, then runs one presentation pour after ~2s
+    // At rest on load, then one presentation pour after ~2s
     await expect(stage).toHaveAttribute('data-playing', '0')
     await expect(stage).toHaveAttribute('data-playing', '1', { timeout: 12_000 })
     await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 15_000 })
@@ -244,6 +331,29 @@ test.describe('In the Jar: Core Sample', () => {
     // Does not replay on its own after settling
     await page.waitForTimeout(2500)
     await expect(stage).toHaveAttribute('data-playing', '0')
+  })
+
+  test('stays at rest where a paint is slow, and Pour again still pours once', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await withoutWebgl(page)
+    await withSlowPaints(page, 400)
+    await page.goto(`${BASE}/in-the-jar`, { waitUntil: 'networkidle' })
+    const stage = page.getByTestId('in-the-jar-stage')
+    await expect(stage).toBeVisible({ timeout: 20_000 })
+
+    // The pour would start 2 s after the last paint, the one of the fonts or the coins as they came.
+    type Paints = { jarPaints: { at: number; pouring: boolean }[] }
+    await page.waitForFunction(() => {
+      const last = (window as unknown as Paints).jarPaints.at(-1)
+      return last !== undefined && performance.now() - last.at > 4_000
+    })
+    const paints = await page.evaluate(() => (window as unknown as Paints).jarPaints)
+    expect(paints.filter((paint) => paint.pouring)).toEqual([])
+    await expect(stage).toHaveAttribute('data-playing', '0')
+
+    await page.getByTestId('jar-play').click()
+    await expect(stage).toHaveAttribute('data-playing', '1')
+    await expect(stage).toHaveAttribute('data-playing', '0', { timeout: 15_000 })
   })
 
   test('respects prefers-reduced-motion', async ({ browser }) => {

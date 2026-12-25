@@ -17,8 +17,14 @@ import { getLoadedScalePlate, loadScalePlate } from '../scale/scaleObjects'
 import type { ColumnRenderer } from '../column/types'
 import type { JarStore } from '../createJar'
 
-/** Calm rest hold after stage assets finish loading before the one-shot presentation pour. */
+/** How long the loaded jar rests before the one-shot presentation pour. */
 export const AUTO_POUR_DELAY_MS = 2000
+
+/**
+ * A paint slower than this keeps the jar still until Pour again is pressed. Without a graphics card
+ * one paint can take seconds and holds up the whole page, for as long as the pour lasts.
+ */
+export const SLOW_PAINT_MS = 150
 
 // Track stores that have already played or yielded to user interaction so route switches and
 // viewport breakpoint crossings never replay the one-shot presentation pour.
@@ -54,7 +60,6 @@ export function JarStage(props: {
   reducedMotion: boolean
   litLayerIndex?: number | null
   userInteracting?: boolean
-  autoPourDelayMs?: number
   onPickLayer?: (index: number) => void
   onFrame?: (readout: JarFrameReadout | null) => void
   onBind: (handle: JarStageHandle) => void
@@ -102,6 +107,10 @@ export function JarStage(props: {
   let dimCurrent: number[] = []
   let lastPaintMs = 0
 
+  // The quickest paint with the renderer in use, but for its first, which also builds the shaders.
+  let paintedWith: ColumnRenderer | null = null
+  let quickestPaintMs: number | null = null
+
   const stageGeom = createMemo(() =>
     props.view === 'card' ? LANDSCAPE_STAGE : phoneStageGeometry(stageWidth(), 556)
   )
@@ -133,6 +142,7 @@ export function JarStage(props: {
     rafId = 0
     const canvas = canvasEl
     if (!canvas) return
+    const paintStart = window.performance.now()
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -194,8 +204,11 @@ export function JarStage(props: {
       }
     } else {
       loopStartMs = null
-      autoPourActive = false
-      oneShotPlay = false
+      // Reduced motion only holds a pour: it is still the one that ends by itself.
+      if (!props.playing) {
+        autoPourActive = false
+        oneShotPlay = false
+      }
     }
 
     let openingMs: number | null = null
@@ -280,6 +293,12 @@ export function JarStage(props: {
       })
       ctx.restore()
     }
+
+    const paintMs = window.performance.now() - paintStart
+    const renderer = activeRenderer()
+    if (renderer !== paintedWith) quickestPaintMs = null
+    else quickestPaintMs = Math.min(quickestPaintMs ?? paintMs, paintMs)
+    paintedWith = renderer
 
     const needsNext =
       (props.playing && !props.reducedMotion) ||
@@ -396,6 +415,7 @@ export function JarStage(props: {
       props.store.isExample(),
       props.store.burstSeq(),
       props.playing,
+      props.reducedMotion,
       props.litLayerIndex,
       hoverLayer(),
       webglReady(),
@@ -490,7 +510,8 @@ export function JarStage(props: {
         return
       }
 
-      const delay = props.autoPourDelayMs ?? AUTO_POUR_DELAY_MS
+      // Only a second paint tells how quickly this device draws.
+      if (quickestPaintMs === null) schedulePaint()
       autoPourTimer = window.setTimeout(() => {
         autoPourTimer = null
         if (!canAutoPour()) return
@@ -498,9 +519,15 @@ export function JarStage(props: {
           schedulePresentationPour()
           return
         }
+        if (quickestPaintMs === null && paintedWith !== null) {
+          // WebGL took over in a hidden tab and has painted once since: rest again, for its second.
+          schedulePresentationPour()
+          return
+        }
         autoPourConsumed.add(props.store)
+        if (quickestPaintMs !== null && quickestPaintMs > SLOW_PAINT_MS) return
         startPour(true)
-      }, delay)
+      }, AUTO_POUR_DELAY_MS)
     }
 
     if (canAutoPour()) {
