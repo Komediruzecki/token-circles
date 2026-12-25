@@ -3,8 +3,10 @@ import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
   title: 'Create profile',
+  close: 'Close profile dialog',
   name: 'Profile name',
-  nameExample: 'Holiday house, Side business...',
+  nameInfo:
+    'A profile has accounts, bills and budgets of its own: for a holiday house, say, or a side business.',
   create: 'Create',
   creating: 'Creating…',
   upgrade: 'Upgrade',
