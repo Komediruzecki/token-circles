@@ -198,7 +198,8 @@ export default function PeoplePage() {
    * that person when no loan row is left to assign, and back to "Not named yet" when some are.
    */
   const [assignedTo, setAssignedTo] = createSignal<{
-    personId: number
+    /** Null for a new person whose answer was lost: their row is not known. */
+    personId: number | null
     before: PeopleListSummary | null
   } | null>(null)
   const [nameTargetChoice, setNameTargetChoice] = createSignal('')
@@ -535,7 +536,7 @@ export default function PeoplePage() {
     if (!wanted || !sum || sum === wanted.before) return
     setAssignedTo(null)
     if (sum.unnamed.count === 0) {
-      setPendingReveal(wanted.personId)
+      if (wanted.personId !== null) setPendingReveal(wanted.personId)
       return
     }
     queueMicrotask(() => {
@@ -732,10 +733,20 @@ export default function PeoplePage() {
     setNameFormError(null)
     try {
       const before = summary()
-      const res = await api.markTransactionsAsLoan(payload)
+      const answer = await api.markTransactionsAsLoan(payload)
+      // Assigned with its answer lost: what was asked for is what was done.
+      const res = isAnswerLost(answer)
+        ? {
+            updated: ids.length,
+            person_id: payload.person_id ?? null,
+            person_name:
+              payload.person_name ??
+              before?.people.find((person) => person.id === payload.person_id)?.name,
+          }
+        : answer
       setNameModalIds(null)
       setSelectedUnnamedIds([])
-      if (res.person_id !== null) setAssignedTo({ personId: res.person_id, before })
+      setAssignedTo({ personId: res.person_id, before })
       showToast(
         res.person_name
           ? PEOPLE.assigned(res.updated, { name: res.person_name })

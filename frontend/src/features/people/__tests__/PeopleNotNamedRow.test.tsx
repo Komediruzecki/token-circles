@@ -51,7 +51,7 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
 })
 
 import { api, showToast } from '../../../core/api'
-import { ApiError } from '../../../core/apiError'
+import { ApiError, lostAnswer } from '../../../core/apiError'
 import { invalidateForRequest } from '../../../core/dataVersions'
 import PeoplePage from '../PeoplePage'
 
@@ -536,6 +536,66 @@ describe('when the last loan row is assigned', () => {
     expect(document.activeElement).toBe(q(host, 'unnamed-row-toggle'))
     // One row left: nothing to select.
     expect(q(host, 'unnamed-bulk-bar')).toBeNull()
+  })
+})
+
+describe('when the answer to an assign is lost on the way', () => {
+  /** The rows are assigned, and `left` are still without a person. */
+  const assignsUnheard = (left: Parameters<typeof serve>[1]) => {
+    vi.spyOn(api, 'markTransactionsAsLoan').mockImplementation(async () => {
+      serve([ANA, BEN, CLEO], left)
+      invalidateForRequest('/api/transactions/mark-loan', 'POST', true)
+      return lostAnswer() as Awaited<ReturnType<typeof api.markTransactionsAsLoan>>
+    })
+  }
+  const pick = async (host: HTMLElement, value: string) => {
+    const select = host.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+  }
+
+  it('focus goes back to the rows still to assign, also from someone new', async () => {
+    assignsUnheard([FARE])
+    const host = mount()
+    await flush()
+    await openNotNamed(host)
+
+    // As a keyboard opens it. The button goes with its row.
+    const opener = q(loanRowOf(host, 901), 'unnamed-assign-btn') as HTMLElement
+    opener.focus()
+    click(opener)
+    await flush()
+    await pick(host, '__new__')
+    typeInto(
+      host.querySelector<HTMLInputElement>('[data-test-id="name-person-new-input"]')!,
+      'Dana'
+    )
+    await flush()
+    click(q(host, 'name-person-submit'))
+    await flush()
+
+    expect(qa(host, 'unnamed-row').map((r) => r.getAttribute('data-row-id'))).toEqual(['902'])
+    expect(document.activeElement).toBe(q(host, 'unnamed-row-toggle'))
+  })
+
+  it('with none left it goes to the person who was picked', async () => {
+    assignsUnheard([])
+    const host = mount()
+    await flush()
+    await openNotNamed(host)
+
+    click(q(loanRowOf(host, 901), 'unnamed-row-check'))
+    click(q(loanRowOf(host, 902), 'unnamed-row-check'))
+    await flush()
+    click(q(host, 'unnamed-bulk-assign-btn'))
+    await flush()
+    await pick(host, String(BEN.id))
+    click(q(host, 'name-person-submit'))
+    await flush()
+
+    expect(q(host, 'unnamed-row-item')).toBeNull()
+    expect(document.activeElement).toBe(personToggle(host, BEN.id))
   })
 })
 

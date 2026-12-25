@@ -9,6 +9,14 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Loan rows assigned, and the answer lost
+
+- **What was asked for is what was done** (`features/people/PeoplePage.tsx`,
+  `features/transactionsRedesign/TransactionsRedesign.tsx`). A change that was saved and whose answer broke
+  on the way is no failure (`isAnswerLost`, `core/apiError.ts`), but both read the count and the name out of
+  that answer: "Updated undefined loan rows." They say the number of rows sent and the person picked or
+  typed now, and focus still goes back to "Not named yet" while rows are left there.
+
 ### A late answer to a transfer, and the crash screen without a connection
 
 - **A transfer's answer belongs to the form that sent it** (`components/HouseholdManager.tsx`). The form can

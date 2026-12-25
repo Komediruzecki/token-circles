@@ -2292,7 +2292,15 @@ export default function TransactionsRedesign() {
     const ids = selectedTransactions()
     if (ids.length === 0) return
     try {
-      const res = await api.markTransactionsAsLoan({ ids, ...params })
+      const answer = await api.markTransactionsAsLoan({ ids, ...params })
+      // Marked with its answer lost: what was asked for is what was done.
+      const res = isAnswerLost(answer)
+        ? {
+            updated: ids.length,
+            person_name:
+              params.person_name ?? people().find((one) => one.id === params.person_id)?.name,
+          }
+        : answer
       const noun = res.updated === 1 ? 'row' : 'rows'
       toast(
         res.person_name
