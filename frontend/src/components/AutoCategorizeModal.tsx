@@ -95,17 +95,16 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
     }
   }
 
-  /** The mappings by their pattern in lower case; of two that are the same, the first. */
+  /** What each mapping suggests, by its pattern in lower case; of two that are the same, the first. */
   const byPattern = createMemo(() => {
-    const map = new Map<string, CategoryMapping>()
-    for (const mapping of categoryMappings()) {
-      const pattern = mapping.pattern.toLowerCase()
-      if (!map.has(pattern)) map.set(pattern, mapping)
+    const map = new Map<string, { category_id: number; category_name: string }>()
+    for (const { pattern, category_id, category_name } of categoryMappings()) {
+      const words = pattern.toLowerCase()
+      if (category_name && !map.has(words)) map.set(words, { category_id, category_name })
     }
     return map
   })
-  const findMatchingCategory = (description: string): CategoryMapping | undefined =>
-    byPattern().get(description.toLowerCase())
+  const findMatchingCategory = (description: string) => byPattern().get(description.toLowerCase())
 
   /** Pick a category. Nothing is written until Apply. */
   const stage = (transactionId: number, categoryId: number | null) => {
