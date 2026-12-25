@@ -465,14 +465,18 @@ export default function TraceDrawer(props: TraceDrawerProps) {
 
   const nameOf = (tx: Transaction): string => tx.description || tx.category_name || TRACE.unnamed
 
+  /** The day of an entry: without its year in a figure of one year, and none in a figure of one day. */
+  const dayOf = (tx: Transaction): string => {
+    const { from, to } = props.trace?.filter ?? {}
+    if (from !== undefined && from === to) return ''
+    const oneYear = from !== undefined && from.slice(0, 4) === to?.slice(0, 4)
+    return formatDate(tx.date, oneYear ? 'dayMonth' : 'day')
+  }
+
   /** The day and the category of an entry, where the figure and the entry's name do not say them. */
   const underOf = (tx: Transaction): string => {
-    const filter = props.trace?.filter
-    const oneDay = filter?.from !== undefined && filter.from === filter.to
-    const categorySaid = isOfOneCategory(filter) || !tx.description
-    return [oneDay ? '' : formatDate(tx.date), categorySaid ? '' : tx.category_name]
-      .filter(Boolean)
-      .join(' · ')
+    const categorySaid = isOfOneCategory(props.trace?.filter) || !tx.description
+    return [dayOf(tx), categorySaid ? '' : tx.category_name].filter(Boolean).join(' · ')
   }
 
   return (
