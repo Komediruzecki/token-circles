@@ -1,6 +1,6 @@
 import { freshAddress, reloadToLatest } from '@pwa-kit'
 import { catchError, createMemo, createSignal, onCleanup, onMount, Show, untrack } from 'solid-js'
-import { ApiError } from '../core/apiError'
+import { ApiError, RequestTimeoutError } from '../core/apiError'
 import { displayVersion } from '../core/appVersion'
 import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
 import { boundedWait } from '../core/boundedWait'
@@ -12,6 +12,7 @@ import { WORDS } from '../core/words.messages'
 import { CRASH } from './crash.messages'
 import type { Component, JSX } from 'solid-js'
 import type { CrashCause } from '../core/crashCause'
+import type { Failure } from '../core/loadFailure'
 
 interface Props {
   children: JSX.Element
@@ -282,8 +283,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** What the crash screen says first: what went wrong, in plain words, never the error itself. */
-function crashSentence(error: Error): string {
-  const failure = describeFailure(error)
+function crashSentence(failure: Failure): string {
   return failure.kind === 'broken' ? CRASH.onThisScreen : failure.message
 }
 
@@ -301,18 +301,44 @@ export interface CrashWords {
 /**
  * The crash screen's words for each cause (`null` while the file is being asked about). Offline
  * says offline, never "a new version": a part that is not on this device yet is not an update, and
- * the buttons that clear the cache or erase data are no answer to a missing connection.
+ * the buttons that clear the cache or erase data are no answer to a missing connection. Nor are they
+ * when it is a request that got no answer and threw while a screen was drawn.
  */
 export function crashWords(cause: CrashCause | null, error: Error): CrashWords {
-  const broken = cause === 'broken'
+  if (cause !== 'broken') {
+    return {
+      title: CRASH.title(cause ?? 'checking'),
+      body: CRASH.body(cause ?? 'checking'),
+      reload: WORDS.reload,
+      clearing: cause === 'update' || cause === 'hiccup',
+      tone: 'info',
+    }
+  }
+  const failure = describeFailure(error)
+  const what = crashSentence(failure)
+  // On a dead line the browser still says online, and a request ends when its time is up. A load
+  // that took too long for another reason (LoadTimeoutError) keeps the buttons.
+  const noConnection =
+    error instanceof RequestTimeoutError || failure.kind === 'unreachable'
+      ? 'unreachable'
+      : failure.kind === 'offline'
+        ? 'offline'
+        : null
+  if (noConnection !== null) {
+    return {
+      title: CRASH.title(noConnection),
+      body: CRASH.noConnectionBody({ what }),
+      reload: CRASH.reloadApp,
+      clearing: false,
+      tone: 'info',
+    }
+  }
   return {
-    title: CRASH.title(cause ?? 'checking'),
-    body: broken
-      ? CRASH.brokenBody({ what: crashSentence(error) })
-      : CRASH.body(cause ?? 'checking'),
-    reload: broken ? CRASH.reloadApp : WORDS.reload,
-    clearing: cause === 'update' || cause === 'hiccup' || broken,
-    tone: broken ? 'danger' : 'info',
+    title: CRASH.title('broken'),
+    body: CRASH.brokenBody({ what }),
+    reload: CRASH.reloadApp,
+    clearing: true,
+    tone: 'danger',
   }
 }
 
