@@ -1,8 +1,8 @@
 /**
  * Toggle.
  *
- * The switch grew two things: an optional label rendered inside the button, and a compact
- * size. The label matters for accessibility as much as for layout — putting the words in
+ * The switch takes two things: an optional label rendered inside the button, and a larger size for a
+ * setting with a row of its own. The label matters for accessibility as much as for layout — putting the words in
  * the control means clicking them flips it and they name it for a screen reader, which a
  * `<label>` wrapped round a `<button>` would not do. The tests hold both ends of that:
  * the existing label-less usages must be untouched, and the labelled one must behave like
@@ -87,16 +87,13 @@ describe('Toggle', () => {
     expect(toggle.getAttribute('aria-label')).toBe('Lifestyle markers')
   })
 
-  it('carries the compact class only when asked for it', () => {
-    const compact = mount(() => (
-      <Toggle checked={false} onChange={() => {}} size="compact" label="A" />
-    ))
-    expect(compact.className).toMatch(/compact/)
-    dispose?.()
-    host.remove()
-
-    const normal = mount(() => <Toggle checked={false} onChange={() => {}} label="A" />)
-    expect(normal.className).not.toMatch(/compact/)
+  it('is an empty ring while off, and the logo lit while on', () => {
+    const [on, setOn] = createSignal(false)
+    mount(() => <Toggle checked={on()} onChange={setOn} label="A" />)
+    const lit = () => /\bon\b|_on_/.test(host.querySelector('[data-switch]')!.className)
+    expect(lit()).toBe(false)
+    setOn(true)
+    expect(lit()).toBe(true)
   })
 
   it('does not fire while disabled', () => {

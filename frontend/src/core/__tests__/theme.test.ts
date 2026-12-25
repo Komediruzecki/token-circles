@@ -36,6 +36,7 @@ function installMatchMedia(prefersLight: boolean) {
 }
 
 const activeTheme = () => document.documentElement.getAttribute('data-theme')
+const activeScheme = () => document.documentElement.getAttribute('data-scheme')
 
 beforeEach(() => {
   localStorage.clear()
@@ -115,6 +116,38 @@ describe('ThemeStore following the system', () => {
 
     mm.set(false) // OS goes dark; the explicit choice wins
     expect(activeTheme()).toBe('light')
+  })
+})
+
+describe('ThemeStore with the four looks', () => {
+  it('stamps each with its scheme, for the rules that mean any dark theme', () => {
+    installMatchMedia(false)
+    const store = new ThemeStore()
+    store.init()
+    for (const [id, scheme] of [
+      ['dusk', 'dark'],
+      ['light', 'light'],
+      ['patina', 'dark'],
+      ['dark', 'dark'],
+    ] as const) {
+      store.setTheme(id)
+      expect(activeTheme()).toBe(id)
+      expect(activeScheme()).toBe(scheme)
+      expect(store.isDark()).toBe(scheme === 'dark')
+      expect(localStorage.getItem(KEY)).toBe(id)
+    }
+  })
+
+  it('goes back to the device once its choice is taken away', () => {
+    const mm = installMatchMedia(true)
+    const store = new ThemeStore()
+    store.init()
+    store.setTheme('patina')
+    store.followDevice()
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(activeTheme()).toBe('light')
+    mm.set(false)
+    expect(activeTheme()).toBe('dark')
   })
 })
 

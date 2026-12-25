@@ -27,6 +27,7 @@ export interface PaintedLine {
 const ONBOARDING_PANEL = '[data-test-id="onboarding-panel"]'
 const FIELD = '[data-test-id="onboarding-backdrop"]'
 const HIDE_TEXT = 'painted-contrast-hide-text'
+const NO_FADE = 'painted-contrast-no-fade'
 const HIDE_FIELD = 'painted-contrast-hide-field'
 
 /**
@@ -50,7 +51,8 @@ export async function paintedContrast(
   const PANEL = root
   // Settle what is still arriving: the panel's rise, the progress arc, a step's entrance.
   await page.locator(PANEL).evaluate(async (panel) => {
-    await Promise.all(
+    // One that is cut short is over too.
+    await Promise.allSettled(
       panel
         .getAnimations({ subtree: true })
         .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
@@ -93,7 +95,8 @@ export async function paintedContrast(
 
         // Where the line shows: inside every box that clips it, and clear of a faded edge.
         const clips: { left: number; top: number; right: number; bottom: number }[] = []
-        for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+        // The page itself is clipped by the window, whose box is added below.
+        for (let n = el; n !== document.documentElement; n = n.parentElement!) {
           const s = window.getComputedStyle(n)
           if (s.overflowX === 'visible' && s.overflowY === 'visible' && s.clipPath === 'none') {
             continue
@@ -145,6 +148,9 @@ export async function paintedContrast(
         for (const svg of Array.from(panel.querySelectorAll('svg'))) {
           if (svg.parentElement?.closest('svg') || !shows(svg)) continue
           if (svg.closest('button:disabled, [aria-disabled="true"]')) continue
+          // The orbit in a switch is its ground: the sun and the moon on it are held to 3:1 by
+          // onPrimaryContrast.test.ts.
+          if (svg.closest('[role="switch"]')) continue
           const style = window.getComputedStyle(svg.querySelector('path, circle, rect') ?? svg)
           const paint = style.stroke !== 'none' ? style.stroke : style.fill
           if (!paint || paint === 'none' || paint.startsWith('url(')) continue
@@ -257,17 +263,28 @@ export async function paintedContrast(
       },
       { id, css }
     )
-  const unstyle = (id: string) => page.evaluate((id) => document.getElementById(id)?.remove(), id)
+  // Reading a style here makes the page take the change at once, before the next one.
+  const unstyle = (id: string) =>
+    page.evaluate((id) => {
+      document.getElementById(id)?.remove()
+      return window.getComputedStyle(document.body).color
+    }, id)
 
-  // The text goes transparent, and with it a caret, a placeholder and an underline.
+  // The text goes transparent, and with it a caret, a placeholder and an underline. A menu's drawn
+  // arrow goes too where marks are read: it is a mark on the ground, not the ground.
+  // It goes and comes back at once: a word whose colour fades would still be half there.
+  await style(
+    NO_FADE,
+    `${PANEL}, ${PANEL} *, ${PANEL} *::before, ${PANEL} *::after { transition: none !important; }`
+  )
   await style(
     HIDE_TEXT,
-    `${PANEL} *, ${PANEL} *::before, ${PANEL} *::after, ${PANEL} *::placeholder {
+    `${PANEL}, ${PANEL} *, ${PANEL} *::before, ${PANEL} *::after, ${PANEL} *::placeholder {
       color: transparent !important;
       -webkit-text-fill-color: transparent !important;
       text-shadow: none !important;
       caret-color: transparent !important;
-    }${marks ? `\n${PANEL} svg, ${PANEL} svg * { stroke: transparent !important; fill: transparent !important; }` : ''}`
+    }${marks ? `\n${PANEL} svg, ${PANEL} svg * { stroke: transparent !important; fill: transparent !important; }\n${PANEL} select { background-image: none !important; }` : ''}`
   )
   try {
     // The ground with no orbit field at all, for the field's share of each line's ground.
@@ -310,6 +327,7 @@ export async function paintedContrast(
     }
   } finally {
     await unstyle(HIDE_TEXT)
+    await unstyle(NO_FADE)
     await page.evaluate((FIELD) => {
       const field = document.querySelector(FIELD)
       for (const a of document.getAnimations()) {

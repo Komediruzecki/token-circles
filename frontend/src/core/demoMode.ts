@@ -10,6 +10,9 @@
  * module just (a) forces serverless mode in case the browser was previously
  * switched to a real account, and (b) records which income tier to open, which
  * App.tsx selects once the profiles have loaded.
+ *
+ * `/?demo=mid&theme=dusk` opens it in that theme (core/themes.ts), which public/theme-init.js keeps for
+ * the link's own tab.
  */
 import { clearLocalSetupPending } from './onboardingFlag'
 import { setStorageMode } from './storage/storageFactory'
@@ -86,11 +89,12 @@ export function parseDemoTier(
 
 /**
  * Return `href` with the `demo` param removed — from the query string and/or the
- * hash (`?demo=`, `#demo=`, `#page?demo=`). The page/route and any other params
- * are preserved. Pure, so it's unit-testable.
+ * hash (`?demo=`, `#demo=`, `#page?demo=`), and the `theme` beside it. The page/route
+ * and any other params are preserved. Pure, so it's unit-testable.
  */
 export function stripDemoParam(href: string): string {
   const url = new URL(href)
+  if (url.searchParams.has('demo')) url.searchParams.delete('theme')
   url.searchParams.delete('demo')
 
   const rawHash = url.hash.replace(/^#/, '')

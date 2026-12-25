@@ -16,7 +16,10 @@ interface Frame {
   place: boolean
   /** The card stands. */
   card: boolean
-  /** Where the Summary under it starts, from the top of the page. */
+  /**
+   * Where the Summary under it starts, from the top of the page. Its place in the layout: a card
+   * rises 12 px into that place as the page opens, which moves nothing beside it.
+   */
   top: number
   /** How high the Summary is. */
   height: number
@@ -28,15 +31,21 @@ async function watchFrames(page: Page): Promise<void> {
     const frames: Frame[] = []
     Object.assign(window, { nextStepFrames: frames })
     const find = (id: string) => document.querySelector(`[data-test-id="${id}"]`)
+    const placeOf = (el: HTMLElement) => {
+      let top = 0
+      for (let at: Element | null = el; at instanceof HTMLElement; at = at.offsetParent)
+        top += at.offsetTop
+      return top
+    }
     const look = () => {
-      const summary = find('dashboard-metrics')
+      const summary = find('dashboard-metrics') as HTMLElement | null
       const card = find('next-step-card') !== null
       if (summary) {
         frames.push({
           place: find('next-step-place') !== null,
           card,
-          top: Math.round(summary.getBoundingClientRect().top + window.scrollY),
-          height: Math.round(summary.getBoundingClientRect().height),
+          top: placeOf(summary),
+          height: summary.offsetHeight,
         })
       }
       if (!card) requestAnimationFrame(look)

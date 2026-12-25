@@ -12,7 +12,8 @@
  *   it, the entries that were waiting are in.
  *
  * Now the categories and accounts kept on the device stand in while a read is on its way
- * (core/quickEntryLists.ts); Add keeps the entry on the device and closes the orb at once, then
+ * (core/quickEntryLists.ts); Add keeps the entry on the device, says at once that it is saved (the
+ * ring closes round a tick, and the orb goes with it), then
  * sends it from there, and an entry whose send hangs counts as waiting after 3 s (the outbox,
  * core/entryQueueWrites.ts sendFromOutbox); and the notice that it is in takes the place of the
  * one that it waits (ENTRY_QUEUE_TOAST_CHANNEL).
@@ -99,26 +100,34 @@ async function pickFirstCategory(orb: Locator, within = 2_000): Promise<void> {
 }
 
 /**
- * Tap Add; how long the orb took to close, measured in the page: from the tap's pointerdown on
- * Add to the moment the dialog stops being modal, so Playwright's own polling adds nothing.
+ * Tap Add; how long until the orb said it was saved, and until it closed, measured in the page: from the
+ * tap's pointerdown on Add to the tick in the ring, and to the moment the dialog stops being modal, so
+ * Playwright's own polling adds nothing.
  */
-async function addAndTimeClose(page: Page, orb: Locator): Promise<number> {
+async function addAndTimeClose(
+  page: Page,
+  orb: Locator
+): Promise<{ saidIn: number; closedIn: number }> {
   const add = orb.getByRole('button', { name: /^Add / })
   await expect(add).toBeEnabled()
   const closed = page.evaluate(
     () =>
-      new Promise<number>((done) => {
+      new Promise<{ saidIn: number; closedIn: number }>((done) => {
         const dialog = () =>
           document.querySelector('[role="dialog"][aria-label="Add transaction"][aria-modal="true"]')
         let pressedAt = 0
+        let saidIn = Infinity
         document.addEventListener(
           'pointerdown',
           () => {
             pressedAt = performance.now()
             const watch = new MutationObserver(() => {
+              const now = performance.now() - pressedAt
+              if (saidIn === Infinity && document.querySelector('[data-test-id="orbit-saved"]'))
+                saidIn = now
               if (dialog() !== null) return
               watch.disconnect()
-              done(performance.now() - pressedAt)
+              done({ saidIn, closedIn: now })
             })
             watch.observe(document.body, { subtree: true, attributes: true, childList: true })
           },
@@ -171,9 +180,11 @@ test.describe('the orb with no connection, on a phone', () => {
       const orb = await orbWithAmount(page, '50')
       await context.setOffline(true)
       await pickFirstCategory(orb)
-      const closedIn = await addAndTimeClose(page, orb)
+      const { saidIn, closedIn } = await addAndTimeClose(page, orb)
       test.info().annotations.push({ type: 'orb closed after Add', description: `${closedIn} ms` })
-      expect(closedIn).toBeLessThan(500)
+      expect(saidIn, 'says it is saved').toBeLessThan(500)
+      // The ring takes 750 ms to close.
+      expect(closedIn - saidIn, 'and closes').toBeLessThan(1000)
 
       await expect(notifications(page).getByText(WAITS)).toBeVisible()
       await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting')
@@ -247,11 +258,13 @@ test.describe('the orb with no connection, on a phone', () => {
         await pickFirstCategory(orb, 3_000)
         await expect(orb.getByTestId('orbit-categories-loading')).toHaveCount(0)
 
-        const closedIn = await addAndTimeClose(page, orb)
+        const { saidIn, closedIn } = await addAndTimeClose(page, orb)
         test
           .info()
           .annotations.push({ type: 'orb closed after Add', description: `${closedIn} ms` })
-        expect(closedIn).toBeLessThan(500)
+        expect(saidIn, 'says it is saved').toBeLessThan(500)
+        // The ring takes 750 ms to close.
+        expect(closedIn - saidIn, 'and closes').toBeLessThan(1000)
         // Its send hangs: after 3 s it counts as waiting, in words true of a slow connection too.
         await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting', {
           timeout: 6_000,

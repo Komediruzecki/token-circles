@@ -214,7 +214,7 @@ export default function PeriodOrbit(props: Props) {
           }}
         >
           <div class={styles.header}>
-            <span class={styles.title}>Jump to period</span>
+            <h2 class={styles.title}>Jump to period</h2>
             <button
               type="button"
               class={styles.close}

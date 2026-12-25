@@ -1,0 +1,122 @@
+/**
+ * What every theme shares: type, motion, sizes, and the shades that are black or white whatever the
+ * hue. Declared once, on :root, so no theme can miss one.
+ */
+
+:root {
+  --font-inter: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Jost', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-display-word-spacing: 0em;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Durations: --motion-fast for a reveal or a fade, --motion-base for a surface that grows or
+     opens, --motion-slow for one thing travelling across the view. --ease-standard brings a thing
+     in and settles it; --ease-exit takes it away. Animate transform, opacity and clip-path, never
+     width; under prefers-reduced-motion: reduce a component drops its transitions to 0ms and keeps
+     only opacity fades of --motion-fast or less. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  /* Crosses the screen from one place to another, and is watched on its way. */
+  --ease-travel: cubic-bezier(0.55, 0, 0.25, 1);
+
+  /* Movements whose duration belongs to their curve, for a whole `transition` or `animation`:
+     --move-slide, the choice goes to what was tapped (a switcher's plate, a switch, the pane beside
+     it); --move-open, something comes out of its place (a menu, the circles in a circle, a tick);
+     --move-turn, something goes round (the wheel, a ring that fills or closes). The two springs have a
+     stiffness of 190 and 120 and a damping of 22 and 19. A browser without linear() drops the
+     transition, and the thing is simply there. Code takes the same set from core/motion.ts. */
+  --move-slide: 420ms cubic-bezier(0.3, 0.9, 0.3, 1);
+  --move-open: 590ms
+    linear(
+      0,
+      0.048,
+      0.159,
+      0.298,
+      0.441,
+      0.573,
+      0.687,
+      0.781,
+      0.855,
+      0.911,
+      0.951,
+      0.979,
+      0.997,
+      1.008,
+      1.013,
+      1.015,
+      1.015,
+      1.014,
+      1.012,
+      1.01,
+      1.007,
+      1.006,
+      1.004,
+      1.003,
+      1
+    );
+  --move-turn: 730ms
+    linear(
+      0,
+      0.046,
+      0.151,
+      0.281,
+      0.414,
+      0.538,
+      0.646,
+      0.736,
+      0.809,
+      0.865,
+      0.908,
+      0.94,
+      0.963,
+      0.979,
+      0.99,
+      0.997,
+      1.001,
+      1.003,
+      1.004,
+      1.004,
+      1.004,
+      1.004,
+      1.003,
+      1.002,
+      1
+    );
+
+  /* Things that come together come one after the other, this far apart. */
+  --move-after: 40ms;
+
+  /* What something runs on or along: an orbit, a ring, the edge of a switch. */
+  --line-orbit: 1.25px;
+  /* The edge of a circle that is money, and of a category's mark. */
+  --line-circle: 1.5px;
+  /* The line of a mark or an icon, which is small and has to hold. */
+  --line-mark: 1.75px;
+
+  --radius: 14px;
+  /* A dialog, and the top of one that comes up from the foot of a phone. */
+  --radius-dialog: 22px;
+  /* What a dialog calls itself. */
+  --dialog-title: 600 18px/1.3 var(--font-display);
+  /* Every button with words on it, the quiet one beside the main one included. */
+  --radius-button: 999px;
+
+  /* A badge's glass in the classic view (BadgeMedallion, BadgeCoin): the same picture in every theme,
+     so the same light mark on it, and the glass's own navy under the picture until that is in. */
+  --glass-ink: #ffffff;
+  --glass-ground: #0b1c48;
+  --glass-ground-edge: #060b1a;
+  --glass-shade: rgba(4, 8, 20, 0.9);
+
+  /* Delete, where it is the question asked (styles/materials.css): 6:1 and more in every theme. */
+  --danger-solid: #a92f3d;
+  --on-danger: #fff6f5;
+
+  /* A row that is dealt with (paused, ticked off, revoked, already tracked), and a badge not earned
+     yet. It goes back no further than its smallest words still read at 4.5:1 on a card and on the
+     page (dimmedText.test.ts). */
+  --settled-opacity: 0.9;
+}

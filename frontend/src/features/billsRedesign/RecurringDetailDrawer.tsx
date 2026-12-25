@@ -138,6 +138,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
           })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby={alternatives.labelledBy('recurring-drawer-title')}

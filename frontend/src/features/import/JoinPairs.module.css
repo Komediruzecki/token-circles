@@ -89,6 +89,7 @@
 }
 
 .option {
+  composes: tc-choice from global;
   min-height: 44px;
   padding: 0 14px;
   border: 0;
@@ -106,8 +107,6 @@
 }
 
 .option[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .option:focus-visible {

@@ -18,12 +18,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { THEMES } from '../core/theme'
+import { colour, contrast, cssFiles, ratio, rules as themeRules, stops, THEMED } from './themeCss'
 
 const SRC = resolve(__dirname, '..')
 
 /** The grounds a field stands on. */
-const GROUNDS = ['--bg', '--bg-secondary', '--surface', '--card-bg', '--stat-bg']
+const GROUNDS = ['--bg', '--bg-secondary', '--surface', '--card-bg']
 const MIN_EDGE = 3
 
 /**
@@ -31,8 +31,6 @@ const MIN_EDGE = 3
  * scan stops at the first box it meets, and these are hairlines on purpose.
  */
 const NOT_A_FIELD: Record<string, string> = {
-  'components/GuidedOrbit.module.css .summary':
-    'the summary of a guided entry, a card whose rows hold the date and the note',
   'features/redesignShell/RedesignShell.module.css .periodCtrl':
     "a page's period stepper, whose middle is the year's menu on Analytics",
 }
@@ -215,43 +213,37 @@ describe('every form field wears the field outline', () => {
   })
 })
 
-/** WCAG contrast between two colours written as #rrggbb. */
-function contrast(a: string, b: string): number {
-  const luminance = (hex: string) => {
-    const [r, g, blue] = [1, 3, 5]
-      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * blue
-  }
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
 describe('the field outline can be seen on every ground, in every theme', () => {
-  // A block that sets --card-bg gives the page its grounds: a theme, a variant of one such as
-  // .instrument-deck, or the two looks of the public cards. Each sets an outline of its own.
-  const grounded = files(SRC, /\.css$/).flatMap((file) =>
-    rules(file)
-      .filter((r) => /--card-bg\s*:/.test(r.body))
-      .map((r) => [r.selector, r.body] as const)
-  )
-  const token = (body: string, name: string) =>
-    new RegExp(`${name}\\s*:\\s*(#[0-9a-f]{6})\\b`, 'i').exec(body)?.[1]
+  // A block that sets --card-bg gives the page its grounds: a theme, or one of the two looks of the
+  // public cards. Each sets an outline of its own. A dialog's is measured below.
+  const grounded = cssFiles()
+    .flatMap(themeRules)
+    .filter((r) => r.decls.has('--card-bg') && r.selector !== '.tc-dialog')
+    .map((r) => [r.selector, r.decls] as const)
 
-  it('finds a block for every theme, the variant and the public cards', () => {
-    for (const { id } of THEMES) {
+  it('finds a block for every theme and the public cards', () => {
+    for (const { id } of THEMED) {
       expect(grounded.map(([selector]) => selector)).toContain(`[data-theme='${id}']`)
     }
-    expect(grounded.length).toBeGreaterThanOrEqual(THEMES.length + 3)
+    expect(grounded.length).toBeGreaterThanOrEqual(THEMED.length + 2)
   })
 
-  it.each(grounded)('%s', (_selector, body) => {
-    const edge = token(body, '--border-field')
-    expect(edge).toBeDefined()
-    const weak = GROUNDS.map((ground) => [ground, token(body, ground)] as const)
-      .filter((pair): pair is readonly [string, string] => pair[1] !== undefined)
-      .map(([ground, colour]) => [ground, Math.round(contrast(edge!, colour) * 100) / 100] as const)
-      .filter(([, ratio]) => ratio < MIN_EDGE)
+  it.each(grounded)('%s', (_selector, decls) => {
+    expect(decls.has('--border-field')).toBe(true)
+    const weak = GROUNDS.filter((ground) => decls.has(ground))
+      .map((ground) => [ground, contrast(decls, '--border-field', ground)] as const)
+      .filter(([, found]) => found < MIN_EDGE)
     expect(weak).toEqual([])
   })
+
+  it.each(THEMED)(
+    'in a dialog of $id, on every shade of its face and in its well',
+    ({ tokens }) => {
+      const field = colour(tokens, '--dialog-field')
+      const weak = [...stops(tokens, 'var(--dialog-face)'), colour(tokens, '--dialog-well')]
+        .map((ground) => ratio(field, ground))
+        .filter((found) => found < MIN_EDGE)
+      expect(weak).toEqual([])
+    }
+  )
 })

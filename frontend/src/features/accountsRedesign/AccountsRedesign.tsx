@@ -22,6 +22,7 @@ import { Figure, FigureLine, readState } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
@@ -68,6 +69,7 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import AccountCircles, { wholeMoney } from './AccountCircles'
 import AccountDetailDrawer, { transactionPresentationForAccount } from './AccountDetailDrawer'
+import { ACCOUNTS } from './accounts.messages'
 import styles from './AccountsRedesign.module.css'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { NetWorthResponse } from '../../types/models'
@@ -1090,6 +1092,11 @@ export default function AccountsRedesign() {
               }
             >
               {/* Flat Whole-Unit Account Circles (c5) */}
+              <OrbitalDivider
+                label={ACCOUNTS.balances}
+                class={shell.c12}
+                testId="accounts-divider-balances"
+              />
               <section class={`${shell.card} ${shell.c5}`} data-test-id="accounts-circles-card">
                 <div class={shell.cardHead}>
                   <InfoTipRow>
@@ -1499,7 +1506,7 @@ export default function AccountsRedesign() {
                 {(control) => (
                   <select
                     {...control}
-                    class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                    class={shell.ctrlSelect}
                     value={accountForm.values.type}
                     onInput={(e) => {
                       const type = e.currentTarget.value

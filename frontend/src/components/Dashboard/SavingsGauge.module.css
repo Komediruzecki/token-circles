@@ -1,12 +1,10 @@
 /* Dashboard's savings gauge, under the metrics grid. Controls are at least 48 px tall and no text
    is under 12 px (compact-ui TAP-01, TYPE-01). */
 .card {
+  composes: tc-card from global;
   margin-bottom: 24px;
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  box-shadow: var(--shadow);
   min-width: 0;
 }
 

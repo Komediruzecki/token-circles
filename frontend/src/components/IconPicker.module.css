@@ -4,6 +4,7 @@
  */
 
 .picker-overlay {
+  composes: tc-scrim from global;
   position: fixed;
   top: 0;
   left: 0;
@@ -18,10 +19,10 @@
   box-sizing: border-box;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  background: rgba(0, 0, 0, 0.45);
 }
 
 .picker {
+  composes: tc-dialog from global;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -30,10 +31,7 @@
   /* dvh second, so a mobile browser with a retracting toolbar gets the honest height. */
   max-height: calc(100vh - 4rem);
   max-height: calc(var(--vvh, 100dvh) - 4rem);
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-dialog);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -49,29 +47,14 @@
 }
 
 .picker-title {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
   color: var(--text-primary);
 }
 
 .picker-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.picker-close:hover {
-  background: var(--btn-secondary-bg);
-  color: var(--text-primary);
+  composes: tc-close from global;
 }
 
 .picker-search {
@@ -176,7 +159,8 @@
     width: 100%;
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
@@ -186,10 +170,5 @@
   .picker-search-input {
     font-size: max(16px, 1rem);
     min-height: 44px;
-  }
-
-  .picker-close {
-    width: 44px;
-    height: 44px;
   }
 }

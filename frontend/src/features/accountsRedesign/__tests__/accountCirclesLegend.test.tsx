@@ -1,9 +1,9 @@
 /**
- * The account circles' legend names each account's type, and its dot takes that type's colour.
+ * The account circles' legend names each account's type, with the icon that type has in its circle.
  *
  * The Accounts page hands the circles each type as the Worker stored it, so a row older versions
  * saved still says `retirement` or `checking`. The legend reads those as the types that replaced
- * them, and a type this build does not have as "Other account", in a colour of its own.
+ * them, and a type this build does not have as "Other account".
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -33,7 +33,7 @@ const account = (id: number, name: string, type: string): AccountCircleItem => (
   balance: 1000 - id * 100,
 })
 
-/** Each legend row's account name, type label and dot colour. */
+/** Each legend row's account name, type label and icon, which its circle has too. */
 function legend(accounts: AccountCircleItem[]) {
   dispose = render(() => <AccountCircles accounts={accounts} onSelect={() => {}} />, host)
   const items = Array.from(
@@ -46,7 +46,7 @@ function legend(accounts: AccountCircleItem[]) {
         a.name,
         {
           label: row.querySelector('[data-test-id="constellation-type"]')?.textContent,
-          color: row.querySelector<HTMLElement>('span[style]')!.style.background,
+          icon: row.querySelector('path')!.getAttribute('d'),
         },
       ]
     })
@@ -54,24 +54,19 @@ function legend(accounts: AccountCircleItem[]) {
 }
 
 describe('the account circles legend', () => {
-  it('names a type this build does not have "Other account", in the plain colour', () => {
+  it('names a type this build does not have "Other account"', () => {
     const rows = legend([account(1, 'Everyday', 'giro'), account(2, 'Sock drawer', 'sock_drawer')])
     expect(rows['Sock drawer'].label).toBe('Other account')
-    expect(rows['Sock drawer'].color).not.toBe(rows.Everyday.color)
+    expect(rows.Everyday.label).toBe('Checking')
   })
 
-  it('names a credit card "Credit Card", in a colour of its own', () => {
-    const rows = legend([
-      account(1, 'Everyday', 'giro'),
-      account(2, 'Visa', 'credit'),
-      account(3, 'Sock drawer', 'sock_drawer'),
-    ])
+  it('names a credit card "Credit Card", with an icon of its own', () => {
+    const rows = legend([account(1, 'Everyday', 'giro'), account(2, 'Visa', 'credit')])
     expect(rows.Visa.label).toBe('Credit Card')
-    expect(rows.Visa.color).not.toBe(rows.Everyday.color)
-    expect(rows.Visa.color).not.toBe(rows['Sock drawer'].color)
+    expect(rows.Visa.icon).not.toBe(rows.Everyday.icon)
   })
 
-  it('names a type v4 renamed as the type that replaced it, in its colour', () => {
+  it('names a type v4 renamed as the type that replaced it, with its icon', () => {
     const rows = legend([
       account(1, 'Everyday', 'giro'),
       account(2, 'Brokerage', 'ib'),
@@ -83,6 +78,12 @@ describe('the account circles legend', () => {
     expect(rows.Pension).toEqual(rows.Brokerage)
     expect(rows.Funds).toEqual(rows.Brokerage)
     expect(rows.Brokerage.label).toBe('Investment')
-    expect(rows.Everyday.label).toBe('Checking')
+  })
+
+  it('shows the same icon in the circle as in the row', () => {
+    const rows = legend([account(1, 'Everyday', 'giro'), account(2, 'Visa', 'credit')])
+    const inCircle = (id: number) =>
+      host.querySelector(`[data-test-id="account-circle-node-${id}"] path`)!.getAttribute('d')
+    expect([inCircle(1), inCircle(2)]).toEqual([rows.Everyday.icon, rows.Visa.icon])
   })
 })

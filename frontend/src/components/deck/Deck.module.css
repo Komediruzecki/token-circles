@@ -129,9 +129,7 @@
 }
 
 .chipOn {
-  background: var(--primary-bg);
-  border-color: color-mix(in oklab, var(--primary) 50%, transparent);
-  color: var(--primary-text);
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 
@@ -153,6 +151,7 @@
 }
 
 .find {
+  composes: tc-bare from global;
   flex: 1 1 auto;
   min-width: 0;
   border: 0;
@@ -231,25 +230,17 @@
 }
 
 .btnPrimary {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--ease-standard);
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--primary-hover);
 }
 
 .btnPrimary:focus-visible {
@@ -270,7 +261,7 @@
   min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background: var(--surface);
   color: var(--text);
   font: inherit;

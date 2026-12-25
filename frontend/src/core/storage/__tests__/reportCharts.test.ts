@@ -37,7 +37,7 @@ describe('brandPalette PDF theme', () => {
     expect(dark.rgb.income).toEqual([125, 255, 176])
   })
 
-  it('resolves the dawn (light) ground with deep azure for contrast', () => {
+  it('resolves the paper (light) ground with deep azure for contrast', () => {
     expect(light.dark).toBe(false)
     expect(light.bg).toBe('#f7f9ff')
     expect(light.income).toBe('#14985a')

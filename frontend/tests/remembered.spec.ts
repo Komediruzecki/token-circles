@@ -7,7 +7,7 @@
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { paintedContrast } from './painted-contrast'
-import { gotoServerlessZeroState } from './test-helpers'
+import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 const SHOTS = process.env.REMEMBERED_SHOTS ?? ''
@@ -133,6 +133,7 @@ async function inTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
 
 /** Nothing runs past the screen's side; every control is a fingertip; no text is under 11 px. */
 async function measure(page: Page): Promise<void> {
+  await atRest(page)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   ).toBeLessThanOrEqual(0)

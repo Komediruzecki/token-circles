@@ -330,14 +330,14 @@ export function createServiceWorkerRuntime(options: SwRuntimeOptions): ServiceWo
   /** Fetch one allowlisted URL and store it, but never fail the caller. */
   const warm = async (cache: Cache, pathname: string): Promise<void> => {
     if (!allowedPaths.has(pathname)) return;
+    const immutable = pathname.startsWith(assetPathPrefix);
     // Copied forward from the previous build, or already warmed this install.
-    if ((await cache.match(pathname)) !== undefined) return;
+    if (immutable && (await cache.match(pathname)) !== undefined) return;
     try {
       // Hashed build output is immutable — the filename is its revision — so let the HTTP cache
       // answer without a revalidation round-trip: the visit that installs this worker has just
-      // downloaded these same files to render the page. Stable names (the manifest, the icons)
-      // still revalidate with the server.
-      const immutable = pathname.startsWith(assetPathPrefix);
+      // downloaded these same files to render the page. Stable names (the manifest, the icons, a
+      // script that runs before the build's) still revalidate with the server.
       const response = await env.fetch(pathname, immutable ? undefined : { cache: 'no-cache' });
       if (isCacheableAsset(pathname, response)) await cache.put(pathname, response);
     } catch {
@@ -350,7 +350,9 @@ export function createServiceWorkerRuntime(options: SwRuntimeOptions): ServiceWo
    * Copy every still-valid entry out of the builds this one replaces. Hashed names are content
    * addresses, so a URL this build also ships is byte-for-byte the same file — copying it makes a
    * per-build cache cost one HTTP request per *changed* chunk instead of a fresh download of the
-   * whole first-paint set. The shell is excluded: it is the one file whose URL does not change.
+   * whole first-paint set. Nothing else is copied. The shell, the manifest, an icon or a script
+   * with a stable name can be another file in this build, and a copy would be served for as long as
+   * the worker lives, and copied into the next one after that.
    */
   const adoptPreviousCaches = async (cache: Cache): Promise<void> => {
     const names = (await env.caches.keys()).filter(
@@ -362,8 +364,7 @@ export function createServiceWorkerRuntime(options: SwRuntimeOptions): ServiceWo
       await Promise.all(
         requests.map(async (request) => {
           const { pathname } = new URL(request.url);
-          if (pathname === shellKey) return;
-          if (!allowedPaths.has(pathname)) return;
+          if (!pathname.startsWith(assetPathPrefix) || !allowedPaths.has(pathname)) return;
           if ((await cache.match(pathname)) !== undefined) return;
           const response = await previous.match(request);
           if (response === undefined) return;

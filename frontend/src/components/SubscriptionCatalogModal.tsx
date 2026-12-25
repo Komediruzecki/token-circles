@@ -25,6 +25,7 @@ import { ApiError } from '../core/apiError'
 import { paletteColor } from '../core/brandPalette'
 import { readAmount, typedAmount, writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
 import { CATALOG_ITEMS, SUBSCRIPTION_CATALOG } from '../features/subscriptionCatalog'
@@ -32,6 +33,7 @@ import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { createForm, FormNotice, SubmitButton } from './form'
 import { refusedMessages } from './refusedSubscriptions'
+import { CATALOG } from './SubscriptionCatalogModal.messages'
 import styles from './SubscriptionCatalogModal.module.css'
 import type { JSX } from 'solid-js'
 import type { FieldErrors } from '../../../shared/refusal'
@@ -413,14 +415,16 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
         class={styles.modal}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
-        aria-label="Subscription catalog"
+        aria-label={CATALOG.title}
       >
         <div class={styles.head}>
-          <div>
-            <h2 class={styles.title}>Add subscriptions</h2>
-            <p class={styles.sub}>Pick the ones you have · choose a plan or type your price</p>
-          </div>
-          <button class={styles.close} onClick={props.onClose} aria-label="Close" type="button">
+          <h2 class={styles.title}>{CATALOG.title}</h2>
+          <button
+            class={styles.close}
+            onClick={props.onClose}
+            aria-label={WORDS.close}
+            type="button"
+          >
             <svg
               width="22"
               height="22"

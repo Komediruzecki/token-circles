@@ -1,6 +1,6 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { cardRouteOf, IN_THE_JAR, WHERE_IT_WENT } from '../../core/hashRoute'
-import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
+import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
 import { CARD_PALETTES } from '../whereItWent/tones'
 import { createEntriesSource } from './entriesSource'
 import styles from './PublicCards.module.css'
@@ -241,9 +241,8 @@ export default function PublicCards(props: PublicCardsProps) {
   createEffect(() => {
     const t = theme()
     const r = route()
-    const root = document.documentElement
-    root.setAttribute('data-wiw-theme', t)
-    root.setAttribute('data-theme', t)
+    document.documentElement.setAttribute('data-wiw-theme', t)
+    stampTheme(t)
     document.title =
       r === IN_THE_JAR ? 'In the Jar | Token Circles' : 'Where It Went | Token Circles'
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
@@ -326,24 +325,8 @@ export default function PublicCards(props: PublicCardsProps) {
       }
       storeDisposers.length = 0
       document.title = prevTitle
-      const root = document.documentElement
-      root.removeAttribute('data-wiw-theme')
-      let stored: string | null = null
-      try {
-        stored = localStorage.getItem(THEME_KEY)
-      } catch {
-        // Storage blocked
-      }
-      const systemLight =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: light)').matches
-      const restoreTheme = themeFor(stored, recordedScreen(), systemLight)
-      root.setAttribute('data-theme', restoreTheme)
-      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      const bg = window.getComputedStyle(root).getPropertyValue('--bg').trim()
-      if (meta && bg) {
-        meta.setAttribute('content', bg)
-      }
+      document.documentElement.removeAttribute('data-wiw-theme')
+      restoreScreenTheme()
     })
   })
 

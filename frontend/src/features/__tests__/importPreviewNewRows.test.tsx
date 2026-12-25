@@ -283,7 +283,7 @@ describe("the preview's buttons and pills", () => {
     await previewTheSheet()
 
     const action = executeButton()!
-    expect(action.classList.contains(shell.btnPrimary)).toBe(true)
+    expect([...action.classList]).toEqual(expect.arrayContaining(shell.btnPrimary.split(' ')))
     const cancel = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === 'Cancel'
     )!
@@ -302,12 +302,14 @@ describe("the preview's buttons and pills", () => {
       'Repeats (1)',
     ])
     for (const pill of pills) {
-      expect(pill.classList.contains(shell.tabPill)).toBe(true)
-      expect(pill.parentElement!.classList.contains(importStyles.filterPills)).toBe(true)
+      expect(pill.classList.contains(shell.tabPill.split(' ')[0]!)).toBe(true)
+      expect(pill.parentElement!.classList.contains(importStyles.filterPills.split(' ')[0]!)).toBe(
+        true
+      )
     }
     const on = () =>
       pillsNow()
-        .filter((pill) => pill.classList.contains(shell.tabPillActive))
+        .filter((pill) => pill.classList.contains(shell.tabPillActive.split(' ')[0]!))
         .map((pill) => pill.textContent)
     expect(on()).toEqual(['All (8)'])
     expect(pills.map((pill) => pill.getAttribute('aria-pressed'))).toEqual([

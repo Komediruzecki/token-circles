@@ -15,6 +15,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
 import { essentialOf } from '../../../../shared/guidance/kinds'
 import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
@@ -22,7 +23,8 @@ import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import type { Component } from 'solid-js'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
+/** A colour to pick in the form. */
+const [, , PICKED] = CATEGORY_COLORS
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -444,14 +446,15 @@ describe('an edit', () => {
     // This build goes by the name's guess for a kind it does not know.
     expect(kindField()!.value).toBe('')
     expect(neededBox()!.checked).toBe(true)
-    const swatch = Array.from(
-      host.querySelectorAll<HTMLButtonElement>('[data-test-id="category-color-swatch"]')
-    ).find((b) => b.title !== FOOD.color)!
-    swatch.click()
+    host
+      .querySelector<HTMLButtonElement>(
+        `[data-test-id="category-color-swatch"][title="${PICKED.name}"]`
+      )!
+      .click()
     save()
     await vi.waitFor(async () => {
       expect(await stored('Food')).toMatchObject({
-        color: swatch.title,
+        color: PICKED.color,
         kind: 'pets',
         essential: 1,
       })

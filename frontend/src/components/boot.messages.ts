@@ -17,7 +17,6 @@ const EN = {
     unknown: 'This is taking longer than usual.',
   }),
   part: 'Loading…',
-  page: 'Loading...',
   pageStill: 'Still loading this page.',
 
   title: select({

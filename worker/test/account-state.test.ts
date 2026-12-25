@@ -88,7 +88,13 @@ describe('who reaches the state', () => {
     expect((await write(mine, 'onboarding', { step: 'import' })).status).toBe(200);
 
     const theirState = (await (await read(theirs)).json()) as Record<string, unknown>;
-    expect(theirState).toEqual({ onboarding: null, tours: null, getting_started: null });
+    expect(theirState).toEqual({
+      onboarding: null,
+      tours: null,
+      getting_started: null,
+      look: null,
+      badges: null,
+    });
 
     expect((await write(theirs, 'tours', { seen: ['loans'] })).status).toBe(200);
     const myState = (await (await read(mine)).json()) as { tours: { seen: string[] } };
@@ -101,7 +107,13 @@ describe('what a write may store', () => {
   it('answers every key, null where nothing is stored', async () => {
     const got = await read(mine);
     expect(got.status).toBe(200);
-    expect(await got.json()).toEqual({ onboarding: null, tours: null, getting_started: null });
+    expect(await got.json()).toEqual({
+      onboarding: null,
+      tours: null,
+      getting_started: null,
+      look: null,
+      badges: null,
+    });
   });
 
   it('answers 404 for a key that is not on the list, and stores nothing', async () => {
@@ -135,6 +147,14 @@ describe('what a write may store', () => {
       ['tours', { seen: [], reset: 'yes' }, 'reset'],
       ['getting_started', { hidden: 'yes' }, 'hidden'],
       ['getting_started', {}, 'hidden'],
+      ['look', {}, 'theme'],
+      ['look', { theme: 'sepia' }, 'theme'],
+      ['look', { theme: 'constructor' }, 'theme'],
+      ['look', { theme: true }, 'theme'],
+      ['badges', {}, 'view'],
+      ['badges', { view: 'gold' }, 'view'],
+      ['badges', { view: 'constructor' }, 'view'],
+      ['badges', { view: 1 }, 'view'],
     ];
     for (const [key, body, field] of cases) {
       const res = await write(mine, key, body);
@@ -161,6 +181,8 @@ describe('what a write may store', () => {
       onboarding: null,
       tours: { seen: [] },
       getting_started: { hidden: true },
+      look: null,
+      badges: null,
     });
   });
 });
@@ -201,6 +223,56 @@ describe('the Getting started card', () => {
     expect(late.status).toBe(200);
     expect(await late.json()).toEqual({ getting_started: { hidden: true } });
     expect(await stored(ME)).toEqual([{ key: 'getting_started', value: '{"hidden":true}' }]);
+  });
+});
+
+describe('the theme chosen', () => {
+  it('keeps the last one chosen, and the way back to the device', async () => {
+    for (const theme of ['dusk', 'patina', 'light', 'dark', 'device']) {
+      expect(await (await write(mine, 'look', { theme })).json()).toEqual({ look: { theme } });
+    }
+    expect(await stored(ME)).toEqual([{ key: 'look', value: '{"theme":"device"}' }]);
+  });
+
+  it('stores the theme alone, nothing else that was sent with it', async () => {
+    await write(mine, 'look', { theme: 'dusk', note: 'x'.repeat(40) });
+    expect(await stored(ME)).toEqual([{ key: 'look', value: '{"theme":"dusk"}' }]);
+  });
+
+  it("answers a newer build's theme as it is, and lets another take its place", async () => {
+    await env.DB.prepare("INSERT INTO user_state (user_id, key, value) VALUES (?, 'look', ?)")
+      .bind(ME, '{"theme":"verdigris"}')
+      .run();
+    const state = (await (await read(mine)).json()) as { look: unknown };
+    expect(state.look).toEqual({ theme: 'verdigris' });
+    expect((await write(mine, 'look', { theme: 'verdigris' })).status).toBe(400);
+    expect((await write(mine, 'look', { theme: 'dusk' })).status).toBe(200);
+    expect(await stored(ME)).toEqual([{ key: 'look', value: '{"theme":"dusk"}' }]);
+  });
+});
+
+describe('the view of the badges chosen', () => {
+  it('keeps the last one chosen, beside the theme and apart from it', async () => {
+    for (const view of ['classic', 'special', 'classic']) {
+      expect(await (await write(mine, 'badges', { view })).json()).toEqual({ badges: { view } });
+    }
+    await write(mine, 'look', { theme: 'dusk' });
+    await write(mine, 'badges', { view: 'classic', theme: 'patina' });
+    expect(await stored(ME)).toEqual([
+      { key: 'badges', value: '{"view":"classic"}' },
+      { key: 'look', value: '{"theme":"dusk"}' },
+    ]);
+  });
+
+  it("answers a newer build's view as it is, and lets another take its place", async () => {
+    await env.DB.prepare("INSERT INTO user_state (user_id, key, value) VALUES (?, 'badges', ?)")
+      .bind(ME, '{"view":"engraved"}')
+      .run();
+    const state = (await (await read(mine)).json()) as { badges: unknown };
+    expect(state.badges).toEqual({ view: 'engraved' });
+    expect((await write(mine, 'badges', { view: 'engraved' })).status).toBe(400);
+    expect((await write(mine, 'badges', { view: 'special' })).status).toBe(200);
+    expect(await stored(ME)).toEqual([{ key: 'badges', value: '{"view":"special"}' }]);
   });
 });
 
@@ -379,6 +451,8 @@ describe('a value another build wrote', () => {
       ['onboarding', 'not json', { outcome: 'completed' }],
       ['tours', '{"seen":"dashboard"}', { seen: ['loans'] }],
       ['getting_started', '{"hidden":"no"}', { hidden: true }],
+      ['look', '{"theme":7}', { theme: 'dusk' }],
+      ['badges', '{"view":"Not A View"}', { view: 'classic' }],
     ];
     for (const [key, value, body] of unreadable) {
       await env.DB.prepare('DELETE FROM user_state WHERE user_id = ?').bind(ME).run();
@@ -400,6 +474,8 @@ describe('a value another build wrote', () => {
       onboarding: 'unreadable',
       tours: 'unreadable',
       getting_started: null,
+      look: null,
+      badges: null,
     });
     // Reading it changes nothing.
     expect(await row('onboarding')).toBe('{"step":"welcome","started_at":"yesterday"}');

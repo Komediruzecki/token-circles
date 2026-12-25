@@ -439,7 +439,7 @@ export default function Import() {
           dropzone — don't stack the page-sized overlay on top of it. */}
       <Show when={(flow.loading() || preparing()) && !flow.dropProcessing()}>
         <div class={styles.loadingOverlay} data-test-id="import-loading">
-          <OrbitSpinner size={72} label="Processing your data…" />
+          <OrbitSpinner label="Processing your data…" />
         </div>
       </Show>
 

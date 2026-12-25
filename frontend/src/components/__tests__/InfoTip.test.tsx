@@ -236,20 +236,6 @@ describe('InfoTip, rendered where nothing can move it', () => {
     expect(trigger.getAttribute('aria-describedby')).toBe(panel()!.id)
   })
 
-  it("keeps the deck's theme scope, so a tip on Analytics paints the deck's own pair", () => {
-    const deck = document.createElement('div')
-    deck.dataset.scope = ''
-    deck.className = 'instrument-deck'
-    const trigger = mountIn(deck)
-    trigger.click()
-    const scope = panel()!.closest('.instrument-deck')
-    expect(scope).not.toBeNull()
-    expect(scope).not.toBe(deck)
-    // The scope only carries tokens: it draws no box of its own, so the deck's background and
-    // radius never paint around the panel.
-    expect((scope as HTMLElement).style.display).toBe('contents')
-  })
-
   // Every visited page stays mounted and is hidden with display: none (#317), and the panel lives
   // at the end of the page, outside it. A tip pinned on Dashboard stayed open over the next page,
   // after a hash change or Back, drawn at the top left of the window from its hidden icon's empty
@@ -290,11 +276,6 @@ describe('InfoTip, rendered where nothing can move it', () => {
     host.style.display = 'none'
     window.dispatchEvent(new Event('scroll'))
     expect(panel()).toBeNull()
-  })
-
-  it('takes no scope when its icon sits in none', () => {
-    mount().click()
-    expect(panel()!.closest('.instrument-deck')).toBeNull()
   })
 
   // Analytics' and Budgets' titles each hold a tip, and a title sets the display serif. The

@@ -737,7 +737,7 @@ export default function LoanForm(props: Props) {
           <div class={pageStyles.modalFooter}>
             <button
               type="button"
-              class={styles.button}
+              class={pageStyles.cancel}
               onClick={() => {
                 props.onClose()
               }}

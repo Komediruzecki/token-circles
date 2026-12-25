@@ -14,6 +14,7 @@ import {
   backgroundOf,
   countFrom,
   dashboardNetWorth,
+  drawnColour,
   emergencyTotal,
   expectGets,
   expectNoRepeats,
@@ -22,10 +23,8 @@ import {
   localIso,
   money,
   reloadOn,
-  rgb,
   settledValue,
   showFollower,
-  shownPage,
   writeElsewhere,
   writeInTab,
 } from './follow-helpers'
@@ -35,9 +34,9 @@ import {
   calendarPopoverRow,
   categoryCard,
   closeCalendarPopover,
+  colourNamed,
   commandBarExpense,
   counterparty,
-  dotAbove,
   dotBeside,
   dueThisMonth,
   goalCard,
@@ -283,27 +282,15 @@ for (const [pass, test] of both) {
       await expect(progress).toHaveText(wholeMoney(50), { timeout: 15_000 })
     })
 
-    test('2.17 a renamed, recoloured category reaches the recurring lists and Housing @release', async ({
+    test('2.17 a renamed, recoloured category reaches the recurring lists @release', async ({
       m,
     }) => {
       const { page } = m
       const oldName = `zz-old${m.suffix}`
       const newName = `zz-new${m.suffix}`
-      const sub = `zz-catsub${m.suffix}`
       const recur = `zz-catrec${m.suffix}`
-      const [before, after] = ['#6e9bff', '#e0708a']
+      const [before, after] = ['Blue', 'Rose'].map(colourNamed)
       const catId = await arrangeCategory(m, oldName, before)
-      await m.api('/api/bills', {
-        method: 'POST',
-        body: {
-          name: sub,
-          amount: 12,
-          dueDate: dueThisMonth(),
-          frequency: 'monthly',
-          type: 'subscription',
-          category_id: catId,
-        },
-      })
       await m.api('/api/recurring', {
         method: 'POST',
         body: {
@@ -321,29 +308,26 @@ for (const [pass, test] of both) {
       await page.getByTestId('dashboard-focus-subscriptions').click()
       await expect(recurringCard(page)).toBeVisible({ timeout: 20_000 })
 
-      // SubscriptionsView lists the category name in its table row; RecurringStrip and Housing
-      // show the category as a coloured dot.
+      // SubscriptionsView lists the category name in its table row; RecurringStrip shows the
+      // category as a dot in its hue.
       const cardRow = recurringCard(page).getByTestId('subs-table-row').filter({ hasText: recur })
       const sectionDot = dotBeside(recurringSection(page).getByText(recur, { exact: true }))
-      const housingDot = () => dotAbove(shownPage(page).getByText(sub, { exact: true }))
+      const [was, is] = [await drawnColour(page, before), await drawnColour(page, after)]
+      expect(was).not.toBe(is)
 
       // Each shows the category as it is now.
       await expect(cardRow).toContainText(oldName)
       await goPage(page, 'transactions', 'transactions-header')
       await recurringSection(page).getByRole('heading', { name: 'Recurring Transactions' }).click()
-      await expect.poll(() => backgroundOf(sectionDot)).toBe(rgb(before))
-      await goPage(page, 'housing', 'housing-header')
-      await expect.poll(() => backgroundOf(housingDot())).toBe(rgb(before))
+      await expect.poll(() => backgroundOf(sectionDot)).toBe(was)
 
       await renameCategory(page, oldName, newName, after)
 
       // Each follows.
       await showFollower(m, 'transactions', 'transactions-header', [/^\/api\/recurring$/])
-      await expect.poll(() => backgroundOf(sectionDot)).toBe(rgb(after))
+      await expect.poll(() => backgroundOf(sectionDot)).toBe(is)
       await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
       await expect(cardRow).toContainText(newName)
-      await showFollower(m, 'housing', 'housing-header', [/^\/api\/bills\?type=subscription$/])
-      await expect.poll(() => backgroundOf(housingDot())).toBe(rgb(after))
     })
 
     test('2.17b the bill calendar shows a renamed, recoloured category @release', async ({ m }) => {
@@ -351,7 +335,7 @@ for (const [pass, test] of both) {
       const oldName = `zz-old${m.suffix}`
       const newName = `zz-new${m.suffix}`
       const bill = `zz-catbill${m.suffix}`
-      const [before, after] = ['#6e9bff', '#e0708a']
+      const [before, after] = ['Blue', 'Rose'].map(colourNamed)
       const catId = await arrangeCategory(m, oldName, before)
       await m.api('/api/bills', {
         method: 'POST',

@@ -16,7 +16,7 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: './tests/redesign',
   testMatch:
-    /(rail-build|add-button-build|dialog-prefetch-build|rail-offline|shell-chunks-build|update-reload-build|offline-recovery-build|where-it-went-build|in-the-jar-build)\.spec\.ts$/,
+    /(rail-build|add-button-build|dialog-prefetch-build|rail-offline|shell-chunks-build|styles-build|update-reload-build|offline-recovery-build|where-it-went-build|in-the-jar-build)\.spec\.ts$/,
   // rail-offline.spec.ts serves each build on one port in turn.
   workers: 1,
   retries: process.env.CI ? 1 : 0,

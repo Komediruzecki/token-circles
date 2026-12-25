@@ -158,7 +158,7 @@ test.describe('net worth with loans and a home on Accounts', () => {
       // A payment in another year says its year.
       await expect(page.getByTestId('accounts-loan-row').first()).toContainText('1 Jan 2090')
       // The circles hold money only, and the middle is what they add up to: money.
-      await expect(page.getByTestId('accounts-circles-card')).toContainText('€45,756MONEY')
+      await expect(page.getByTestId('accounts-circles-card')).toContainText('€45,756Money')
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 800 })
         expect(

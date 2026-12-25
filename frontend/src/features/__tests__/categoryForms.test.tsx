@@ -18,6 +18,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
 import * as api from '../../core/api'
 import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
@@ -25,7 +26,8 @@ import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import type { Component } from 'solid-js'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
+/** A colour to pick in the form. */
+const [, , PICKED] = CATEGORY_COLORS
 
 interface Surface {
   page: Parameters<typeof setPage>[0]
@@ -378,16 +380,17 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
       expect(nameField().value).toBe(name)
     })
 
-    const swatch = dialogForm().querySelector<HTMLButtonElement>(
-      '[data-test-id="category-color-swatch"]'
-    )!
-    swatch.click()
+    dialogForm()
+      .querySelector<HTMLButtonElement>(
+        `[data-test-id="category-color-swatch"][title="${PICKED.name}"]`
+      )!
+      .click()
     submitDialog()
 
     await vi.waitFor(async () => {
       expect(await (await getDB()).get('categories', 2)).toMatchObject({
         name,
-        color: swatch.title,
+        color: PICKED.color,
       })
     })
     expect(put).toHaveBeenCalledWith('/api/categories/2', expect.objectContaining({ name }), {

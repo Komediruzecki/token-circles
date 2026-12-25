@@ -3,9 +3,9 @@ import { createMemo, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { ACHIEVEMENTS, BANDS } from '../../core/achievements/definitions'
 import { monthsTo } from '../../core/achievements/evaluate'
+import BadgeCoin from './BadgeCoin'
 import badges from './Badges.module.css'
 import { BadgeLink } from './BadgesPart'
-import GlassBadge from './GlassBadge'
 import { Stepper } from './ProgressSheet'
 import { createShare } from './sharing'
 import styles from './Sheet.module.css'
@@ -58,7 +58,7 @@ export default function BadgeSheet(props: {
     <div data-test-id="badge-view" data-badge={badge().id}>
       <Stepper label={BANDS[badge().band].label} onStep={{ back: step(-1), on: step(1) }} />
       <div class={styles.stage}>
-        <GlassBadge id={badge().id} band={badge().band} earned={earnedOn() !== undefined} />
+        <BadgeCoin id={badge().id} earned={earnedOn() !== undefined} />
       </div>
       <h2 data-test-id="badge-name">{badge().name}</h2>
       <p class={styles.means}>{badge().rule}</p>

@@ -13,8 +13,10 @@
  */
 import { expect, test } from '@playwright/test'
 import { monthDay } from './loan-review-flow'
+import { paintedContrast } from './painted-contrast'
 import { E2E_BASE, firstProfileId } from './test-helpers'
 import type { APIRequestContext, Page } from '@playwright/test'
+import type { PaintedLine } from './painted-contrast'
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR
 
@@ -176,21 +178,6 @@ async function faults(page: Page, width: number): Promise<string[]> {
         }
       }
     }
-    const lum = (c: string) => {
-      const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0]
-      const [r, g, b] = m.slice(0, 3).map((v) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      })
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-    }
-    const backgroundOf = (el: Element | null): string => {
-      for (let at = el; at; at = at.parentElement) {
-        const bg = getComputedStyle(at).backgroundColor
-        if (bg && !bg.startsWith('rgba(0, 0, 0, 0)') && bg !== 'transparent') return bg
-      }
-      return getComputedStyle(document.body).backgroundColor
-    }
     const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim()
@@ -200,15 +187,21 @@ async function faults(page: Page, width: number): Promise<string[]> {
       if (style.visibility === 'hidden' || el.getBoundingClientRect().width === 0) continue
       const size = parseFloat(style.fontSize)
       if (size < 11) out.push(`"${text}" is ${String(size)} px`)
-      const [a, b] = [lum(style.color), lum(backgroundOf(el))]
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-      if (ratio < 4.5) out.push(`"${text}" is ${ratio.toFixed(2)}:1`)
       if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') {
         if (style.overflow === 'hidden') out.push(`"${text}" is cut`)
       }
     }
     return [...new Set(out)]
   }, width)
+}
+
+/** The review's words too faint on what is painted behind them, read in a window that holds it all. */
+async function faint(page: Page, width: number, height: number): Promise<string[]> {
+  await page.setViewportSize({ width, height: 3000 })
+  const lines = await paintedContrast(page, { root: '[data-test-id="loan-review"]' })
+  await page.setViewportSize({ width, height })
+  expect(lines.length, 'words measured').toBeGreaterThan(5)
+  return lines.filter((l) => l.ratio < l.need).map((l) => `"${l.what}" is ${l.ratio}:1`)
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -223,9 +216,11 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
     await expect(page.getByTestId('loan-review-question')).toHaveCount(3)
     for (const width of [390, 360, 320, 768, 1280]) {
-      await page.setViewportSize({ width, height: width < 700 ? 844 : 900 })
+      const height = width < 700 ? 844 : 900
+      await page.setViewportSize({ width, height })
       await page.getByTestId('loan-review-card').scrollIntoViewIfNeeded()
       expect(await faults(page, width), `at ${String(width)} px, ${theme}`).toEqual([])
+      expect(await faint(page, width, height), `at ${String(width)} px, ${theme}`).toEqual([])
       if (EVIDENCE_DIR) {
         await shoot(page, {
           path: `${EVIDENCE_DIR}/loan-review-${String(width)}-${theme}.png`,
@@ -345,56 +340,56 @@ async function splitWords(page: Page): Promise<string[]> {
 
 /** What is wrong with the first marked month's row: its Paid date off its line, or a faint text. */
 async function markedRowFaults(page: Page): Promise<string[]> {
-  return page
-    .locator('[data-test-id="loans-schedule-row"][data-shown]')
-    .first()
-    .evaluate((row) => {
-      const out: string[] = []
-      const words = [...row.querySelectorAll('td')].flatMap((cell) => {
-        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-        const node = walker.nextNode()
-        if (!node?.textContent?.trim()) return []
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        const box = range.getBoundingClientRect()
-        return [
-          {
-            text: node.textContent.trim(),
-            el: node.parentElement!,
-            middle: box.top + box.height / 2,
-          },
-        ]
-      })
-      const middles = words.map((word) => word.middle)
-      const apart = Math.max(...middles) - Math.min(...middles)
-      if (apart > 1) out.push(`its texts are ${apart.toFixed(1)} px apart in height`)
-      // Its colors as they are painted: the tint lies on what is behind the row.
-      const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = 1
-      const paint = canvas.getContext('2d', { willReadFrequently: true })!
-      const luminance = (colors: readonly string[]) => {
-        for (const color of colors) {
-          paint.fillStyle = color
-          paint.fillRect(0, 0, 1, 1)
-        }
-        const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
-          const s = value / 255
-          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-        })
-        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-      }
-      const behind = (el: Element): string[] => {
-        const under = el.parentElement ? behind(el.parentElement) : []
-        return [...under, getComputedStyle(el).backgroundColor]
-      }
-      for (const { text, el } of words) {
-        const back = behind(el)
-        const [a, b] = [luminance([...back, getComputedStyle(el).color]), luminance(back)]
-        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-        if (ratio < 4.5) out.push(`"${text}" is ${ratio.toFixed(2)}:1`)
-      }
-      return out
+  const row = page.locator('[data-test-id="loans-schedule-row"][data-shown]').first()
+  const apart = await row.evaluate((el) => {
+    const middles = [...el.querySelectorAll('td')].flatMap((cell) => {
+      const node = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()
+      if (!node?.textContent?.trim()) return []
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const box = range.getBoundingClientRect()
+      return [box.top + box.height / 2]
     })
+    return Math.max(...middles) - Math.min(...middles)
+  })
+  const out = apart > 1 ? [`its texts are ${apart.toFixed(1)} px apart in height`] : []
+  // Against the pixels behind each text: the tint lies on a card, and a card's ground is drawn as
+  // an image, which no computed background color tells.
+  await row.evaluate((el) => {
+    el.setAttribute('data-measured', '')
+  })
+  // On a phone the table goes past its box: read it in steps, up to its last column.
+  const lines: PaintedLine[] = []
+  const step = (left: number) =>
+    row.evaluate((el, to) => {
+      let box: HTMLElement = el.parentElement!
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) box = box.parentElement!
+      box.scrollLeft = to
+      return { width: box.clientWidth, end: box.scrollWidth - box.clientWidth }
+    }, left)
+  const { width, end } = await step(0)
+  for (let left = 0; ; left = Math.min(end, left + width / 2)) {
+    await step(left)
+    lines.push(...(await paintedContrast(page, { root: '[data-measured]' })))
+    if (left >= end) break
+  }
+  await step(0)
+  const texts = await row.evaluate((el) => {
+    el.removeAttribute('data-measured')
+    return [...el.querySelectorAll('td')].flatMap((cell) => {
+      const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode()?.textContent
+      return text?.trim() ? [text.replace(/\s+/g, ' ').trim()] : []
+    })
+  })
+  const read = new Set(lines.map((l) => l.what))
+  expect(
+    texts.filter((text) => !read.has(text)),
+    'texts of the marked row nobody measured'
+  ).toEqual([])
+  return [
+    ...out,
+    ...lines.filter((l) => l.ratio < l.need).map((l) => `"${l.what}" is ${l.ratio}:1`),
+  ]
 }
 
 /** Opens the review of `loan` in `profile`. */

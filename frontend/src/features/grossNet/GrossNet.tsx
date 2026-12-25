@@ -14,12 +14,13 @@ import { useAppState } from '../../core/appStore'
 import { deviceOwner } from '../../core/deviceOwner'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
+import { useLocalDay } from '../../utils/localDay'
+import { createFlowMarks } from '../redesignShell/flowMarks'
 import AdvancedRows from './AdvancedRows'
 import { AnswerBar, YearRows } from './AnswerParts'
 import { Chevron, Pick, Stepper, stepTo } from './controls'
 import styles from './GrossNet.module.css'
 import InApp from './InApp'
-import { useLocalDay } from './localDay'
 import { MAX_AMOUNT, monthsPaid } from './payAdvanced'
 import {
   amountNote,
@@ -82,6 +83,7 @@ export default function GrossNet() {
 
   const year = () => settings().year ?? thisYear()
   const answer = createMemo(() => payAnswer(settings(), year()))
+  const answerInFlow = createFlowMarks()
   const month = () => answer().month
   const fromGross = () => settings().from === 'gross'
   const main = () => {
@@ -406,7 +408,7 @@ export default function GrossNet() {
         </form>
 
         <section class={styles.result} aria-label="Answer">
-          <div class={styles.answer}>
+          <div ref={answerInFlow} class={styles.answer}>
             <h2>{answerName()}</h2>
             <p
               ref={shown}

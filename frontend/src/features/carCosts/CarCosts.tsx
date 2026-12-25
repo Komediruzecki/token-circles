@@ -265,6 +265,7 @@ export default function CarCosts() {
   const Costs = () => (
     <>
       <MobileVerdictBar
+        strip
         target={() => figure}
         away
         leftLabel="A month"

@@ -23,6 +23,8 @@ export interface OverflowMenuItem {
   icon?: () => JSX.Element
   /** Renders in the danger tone (destructive actions). */
   danger?: boolean
+  /** In the menu, but not to be pressed now: what it does is on its way, or would be lost. */
+  disabled?: boolean
   /** The item's data-test-id. */
   testId?: string
   onSelect: () => void
@@ -37,6 +39,11 @@ interface OverflowMenuProps {
   testId?: string
   /** The open menu's data-test-id. */
   menuTestId?: string
+  /**
+   * Where the menu is put, for one opened inside a dialog: the dialog. On the page, a menu of a
+   * dialog is drawn under it, and a screen reader, which keeps to the dialog, does not find it.
+   */
+  mount?: () => HTMLElement | undefined
 }
 
 /** Room kept between the menu and the edge of the window. */
@@ -187,7 +194,7 @@ export default function OverflowMenu(props: OverflowMenuProps) {
         </svg>
       </button>
       <Show when={open()}>
-        <Portal>
+        <Portal mount={props.mount?.()}>
           <div
             ref={menuEl}
             id={menuId}
@@ -210,7 +217,9 @@ export default function OverflowMenu(props: OverflowMenuProps) {
                   tabIndex={-1}
                   class={`${styles.item}${item.danger ? ` ${styles.danger}` : ''}`}
                   data-test-id={item.testId}
+                  aria-disabled={item.disabled ? 'true' : undefined}
                   onClick={() => {
+                    if (item.disabled) return
                     close(true)
                     item.onSelect()
                   }}

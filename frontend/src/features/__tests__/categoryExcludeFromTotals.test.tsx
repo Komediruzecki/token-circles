@@ -12,8 +12,6 @@ import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import Categories from '../categoriesRedesign/CategoriesRedesign'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 

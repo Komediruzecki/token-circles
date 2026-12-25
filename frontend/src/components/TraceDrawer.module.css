@@ -1,7 +1,7 @@
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: var(--modal-overlay, rgba(0, 0, 0, 0.5));
   z-index: 1000;
   display: flex;
   justify-content: flex-end;
@@ -9,21 +9,16 @@
   box-sizing: border-box;
   overflow: hidden;
   overscroll-behavior: contain;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
 }
 
 .sheet {
-  background: var(--card-bg, var(--bg-secondary));
-  color: var(--text);
-  border: 1px solid var(--border-dialog);
-  border-radius: 16px 0 0 16px;
+  composes: tc-dialog from global;
+  border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
   width: min(520px, 100%);
   max-width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.28);
   overflow: hidden;
 }
 
@@ -50,11 +45,10 @@
 }
 
 .title {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
   color: var(--text);
-  line-height: 1.3;
 }
 
 .subtitle {
@@ -64,22 +58,7 @@
 }
 
 .closeBtn {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.closeBtn:hover {
-  color: var(--text);
-  border-color: var(--border);
-  background: var(--bg-secondary);
+  composes: tc-close from global;
 }
 
 .body {
@@ -372,6 +351,7 @@
 }
 
 .primaryCta {
+  composes: tc-primary from global;
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -379,17 +359,9 @@
   gap: 8px;
   min-height: 44px;
   padding: 10px 16px;
-  background: var(--primary);
-  color: var(--on-primary);
-  border: 1px solid transparent;
-  border-radius: 10px;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.primaryCta:hover {
-  background: var(--primary-hover, var(--primary));
 }
 
 .secondaryBtn {
@@ -398,7 +370,7 @@
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -419,13 +391,9 @@
     width: 100%;
     height: auto;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
-  }
-
-  .closeBtn {
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 

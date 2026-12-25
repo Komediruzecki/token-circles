@@ -37,7 +37,7 @@ that are not negotiable.
 
 - [DESIGN.md](../DESIGN.md): Visual design system (type, colour, orbit motif, Orbit rail, add button, motion, and data visualisation rules)
 - [PRODUCT.md](../PRODUCT.md): Product voice, audience, and wording rules
-- [Theme tokens](../frontend/src/styles/themes/README.md): Theme token contract (`orbit-dark`, `dawn-light`, `instrument-deck`), contrast rules, and motion tokens
+- [Theme tokens](../frontend/src/styles/themes/README.md): The four themes (Dark, Dusk, Patina, Patina light), the tokens each one sets, contrast rules, materials, and how to add a theme
 - [Mail art](design/mail-art/README.md): the engraved art at the top of the mails, its master and prompt, and why a file under `frontend/public/email/` is never overwritten
 
 ## Languages

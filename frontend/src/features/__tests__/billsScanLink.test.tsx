@@ -125,7 +125,7 @@ describe('with nothing imported yet', () => {
       expect(el).not.toBeNull()
       return el!
     })
-    expect(nothing.textContent).toContain('No transactions to scan yet.')
+    expect(nothing.textContent).toContain('No transactions to scan yet')
     expect(host.querySelector('[data-test-id="sub-scan-empty"]')).toBeNull()
     const link = host.querySelector<HTMLAnchorElement>('[data-test-id="sub-scan-import"]')
     expect(link?.getAttribute('href')).toBe('#import/bank')

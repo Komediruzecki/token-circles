@@ -10,8 +10,12 @@ export type CardWithRoom = 'next_step' | 'summary'
 
 const keyOf = (card: CardWithRoom) => `dashboard_${card}_room`
 
-/** Your next step open, as most steps draw it, the same at 390, 834, 1180 and 1440 px. */
-export const USUAL_NEXT_STEP = 275
+/**
+ * Your next step open, as most steps draw it, measured at 1440, 834 and 390 px: its parts stand in
+ * more columns the wider the window is.
+ */
+export const usualNextStep = (): number =>
+  window.innerWidth >= 1024 ? 163 : window.innerWidth > 640 ? 215 : 259
 
 /**
  * The height in px, 0 where no card stood, or null when nothing kept fits: no card was drawn in this

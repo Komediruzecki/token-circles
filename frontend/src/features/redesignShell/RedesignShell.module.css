@@ -125,81 +125,21 @@
 }
 
 .tabPillsWrap {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
-  scrollbar-width: none;
+  composes: tc-track-row from global;
   flex: 0 1 auto;
 }
 
-.tabPillsWrap::-webkit-scrollbar {
-  display: none;
-}
-
 .tabPills {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  composes: tc-track from global;
 }
 
-/* At least 30 px, and never narrower than its words: with larger text the pill grows round them
-   instead of letting them fall out, and the bar scrolls sideways. */
 .tabPill {
-  position: relative;
-  flex-shrink: 0;
-  min-height: 30px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 30px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-/* A press on the bar's own edge above or below a pill (its 3 px padding and border) is a press on
-   the pill. */
-.tabPill::after {
-  position: absolute;
-  inset: -4px 0;
-  content: '';
-}
-
-.tabPill:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  color: var(--text-primary, var(--text));
-}
-
-.tabPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-segment from global;
 }
 
 .tabPillActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.tabPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .headerRight {
@@ -225,7 +165,7 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -273,28 +213,18 @@
 }
 
 .btnPrimary {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 38px;
   padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--primary-hover);
-  color: var(--on-primary);
 }
 
 .btnPrimary:disabled {
@@ -315,7 +245,7 @@
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -386,13 +316,12 @@
 
 /* Flat hairline card */
 .card {
+  composes: tc-card from global;
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 18px 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -452,11 +381,10 @@
   scrollbar-width: thin;
 }
 
-/* Unified flat KPI strip (4 or 5 cells separated by hairlines) */
+/* The strip of figures: three to five, each under its own line of light (materials.css, .tc-figure). */
 .kpiStrip {
+  composes: tc-card from global;
   display: grid;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -474,22 +402,12 @@
 }
 
 .kpiCell {
-  position: relative;
+  composes: tc-figure from global;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 16px 20px;
+  padding: 19px 20px 16px var(--figure-inset);
   min-width: 0;
-}
-
-.kpiCell + .kpiCell::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 16px;
-  bottom: 16px;
-  width: 1px;
-  background: var(--border);
 }
 
 .kpiButton {
@@ -687,6 +605,7 @@
 }
 
 .tagBanner {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -694,9 +613,7 @@
   flex-wrap: wrap;
   padding: 10px 14px;
   margin-bottom: 14px;
-  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--card-bg);
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -715,6 +632,7 @@
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
+  text-align: start;
   cursor: pointer;
   text-decoration: none;
 }
@@ -731,6 +649,7 @@
 
 /* Modals (flat border, dialogEdges + dialogsSayTheyAreModal compliant) */
 .modalOverlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -738,10 +657,10 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .modal {
+  composes: tc-dialog from global;
   box-sizing: border-box;
   width: min(480px, 100%);
   max-width: 100%;
@@ -750,11 +669,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 20px;
-  border-radius: 12px;
-  border: 1px solid var(--border-dialog);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
+  border-radius: var(--radius-dialog);
 }
 
 .modalHeader {
@@ -766,10 +681,8 @@
 }
 
 .modalTitle {
+  font: var(--dialog-title);
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
   word-spacing: var(--font-display-word-spacing);
   color: var(--text-primary, var(--text));
 }
@@ -784,35 +697,7 @@
 }
 
 .modalClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.modalClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.modalClose:active {
-  transform: scale(0.94);
-}
-
-.modalClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .modalFooter {
@@ -825,6 +710,43 @@
   border-top: 1px solid var(--border);
 }
 
+/* One filled button in a dialog, and the other answer a word beside it (tc-word). */
+.modalFooter .btnSecondary:has(~ .btnPrimary) {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .modalFooter .btnSecondary:has(~ .btnPrimary):hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+/* Where the form is taller than the dialog its fields scroll and its buttons stay. A phone keeps them
+   at the end of the sheet: its keyboard leaves the form too little room. */
+@media (min-width: 769px) {
+  .modalFooter .btnSecondary {
+    min-height: 38px;
+  }
+
+  .modal:has(.modalFooter) {
+    scroll-padding-bottom: 90px;
+  }
+
+  /* A sticky box is held inside its scroller's padding, so the foot reaches past the dialog's 20 px:
+     at 0 it stood 20 px up, over the last field, and the fields scrolled by below it. */
+  .modal .modalFooter {
+    position: sticky;
+    bottom: -20px;
+    z-index: 1;
+    margin: 18px -20px -20px;
+    padding: 14px 20px 20px;
+    background: var(--dialog-foot);
+  }
+}
+
 .formGrid {
   display: flex;
   flex-direction: column;
@@ -835,6 +757,17 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+/* The label of a field whose page gives it no look of its own, small and quiet like the others. The
+   room under it keeps the control's focus ring off the words. */
+.formGrid > div > label:not([class]),
+.formTwoCol > div > label:not([class]) {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .textInput {
@@ -850,6 +783,15 @@
   color: var(--text-primary, var(--text));
   font-family: inherit;
   font-size: 14px;
+}
+
+/* A menu in a dialog is a field like the others: their width, height and type. */
+:where(.modal) .ctrlSelect {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 /* The same box on iOS: there a date input with appearance auto is a menu button that WebKit
@@ -876,34 +818,13 @@
   .cols5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .cols4 .kpiCell,
-  .cols5 .kpiCell {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .cols4 .kpiCell:nth-child(odd)::before,
-  .cols5 .kpiCell:nth-child(3n + 1)::before {
-    display: none;
-  }
-
-  .cols4 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
 }
 
 /* From 769 to 1279 px the strips flow as they do on a phone (the rules under max-width: 768px say
    how): with larger text a cell whose figure doesn't fit beside its neighbours takes a row of its own
    instead of ending in an ellipsis, and at 100% every cell lands where the grid had it. A cell is
    the strip's share wide (--strip-across) and does not grow, so a strip with a cell less than its
-   columns leaves the same room empty as the grid. The first of each row has no margin on its left
-   and the last none on its right, the others -1 px and +1 px, so a cell that starts a row at 200%
-   sits 1 px under the strip's edge, where overflow hides its hairline. The cell that ends a row
-   takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
+   columns leaves the same room empty as the grid. The cell that ends a row takes what the others leave (flex: 1 1 min-content): its share while they fit, less when a
    figure beside it needs a few pixels more, and the whole row when it wraps. */
 @media (min-width: 769px) and (max-width: 1279px) {
   .kpiStrip,
@@ -916,21 +837,13 @@
   .kpiFlow.kpiFlow > * {
     flex: 0 1 calc(100% / var(--strip-across, 1));
     min-width: min-content;
-    margin-top: -1px;
-    margin-inline: -1px 1px;
-    border-top: 1px solid var(--border);
   }
 
   .cols3 {
     --strip-across: 3;
   }
 
-  .cols3 > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .cols3 > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -940,12 +853,7 @@
     --strip-across: 2;
   }
 
-  .cols4 > :nth-child(odd) {
-    margin-left: 0;
-  }
-
   .cols4 > :nth-child(even) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 
@@ -953,12 +861,7 @@
     --strip-across: 3;
   }
 
-  .cols5 > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .cols5 > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -968,12 +871,7 @@
     --strip-across: 4;
   }
 
-  .cols4 > :nth-child(4n + 1) {
-    margin-left: 0;
-  }
-
   .cols4 > :nth-child(4n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 
@@ -981,12 +879,7 @@
     --strip-across: 5;
   }
 
-  .cols5 > :nth-child(5n + 1) {
-    margin-left: 0;
-  }
-
   .cols5 > :nth-child(5n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -1022,8 +915,9 @@
   /* The words start 16 px in, where the cards under the strip start theirs. A page that wants its
      strip lower changes padding-block alone. */
   .kpiCell {
-    padding: 12px 10px 12px 16px;
-    border-bottom: 1px solid var(--border);
+    --figure-inset: 16px;
+    --figure-top: 7px;
+    padding: 15px 10px 10px var(--figure-inset);
   }
 
   /* Three across on a phone too: the first cell keeps the cards' edge, the other two close up, and
@@ -1033,41 +927,16 @@
   }
 
   .cols3 .kpiCell {
-    padding-inline: 10px 6px;
-    border-bottom: 0;
+    --figure-inset: 10px;
+    padding-inline-end: 6px;
   }
 
   .cols3 .kpiCell:first-child {
-    padding-inline-start: 16px;
-  }
-
-  .cols5 .kpiCell:nth-child(3n + 1)::before {
-    display: block;
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: none;
-  }
-
-  .cols3 .kpiCell:last-child::before {
-    display: block;
-  }
-
-  .cols4 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 1px solid var(--border);
+    --figure-inset: 16px;
   }
 
   .cols5 .kpiCell:last-child {
     grid-column: 1 / -1;
-    border-bottom: 0;
-  }
-
-  .cols5 .kpiCell:last-child::before {
-    display: none;
   }
 
   .kpiValue {
@@ -1076,11 +945,8 @@
 
   /* With larger text (Safari's aA menu) a figure is never cut: the cells flow in rows that wrap,
      and a cell whose words don't fit beside its neighbour takes a row of its own. At 100% every
-     cell lands where the grid had it. The 1 px margins keep each hairline on its old pixel and
-     slide a cell that starts a row 1 px under the strip's edge, where overflow hides its hairline;
-     each cell's top border does the same for the line between rows (it lies on the old bottom
-     border of the row above). A strip of a page's own takes it with .kpiFlow, doubled here so it
-     wins over that page's grid. */
+     cell lands where the grid had it. A strip of a page's own takes it with .kpiFlow, doubled here
+     so it wins over that page's grid. */
   .kpiStrip,
   .kpiFlow.kpiFlow {
     display: flex;
@@ -1089,20 +955,8 @@
 
   .kpiStrip > *,
   .kpiFlow.kpiFlow > * {
-    flex: 1 1 calc(50% - 1px);
+    flex: 1 1 50%;
     min-width: min-content;
-    margin-top: -1px;
-    border-top: 1px solid var(--border);
-  }
-
-  .kpiStrip > :nth-child(odd),
-  .kpiFlow.kpiFlow > :nth-child(odd) {
-    margin-inline: 0 1px;
-  }
-
-  .kpiStrip > :nth-child(even),
-  .kpiFlow.kpiFlow > :nth-child(even) {
-    margin-inline: -1px 0;
   }
 
   /* Three across: each column as wide as its words, the rest shared out. */
@@ -1110,17 +964,8 @@
     flex: 1 1 auto;
   }
 
-  .cols3 > :nth-child(2) {
-    margin-inline: -1px 1px;
-  }
-
-  .cols3 > :nth-child(3) {
-    margin-inline: -1px 0;
-  }
-
   .cols5 > :last-child {
     flex-basis: 100%;
-    margin-inline: 0;
   }
 
   .threeColGrid,
@@ -1135,10 +980,12 @@
     justify-content: space-between;
   }
 
+  /* The arrows' 44 px and its own outline: a round one that is pressed stays inside it. */
   .periodCtrl {
     width: 100%;
     justify-content: space-between;
-    height: 44px;
+    height: 46px;
+    padding: 0;
   }
 
   .periodStep {
@@ -1164,21 +1011,10 @@
     content: '';
   }
 
-  .tabPill {
-    min-height: 44px;
-    min-width: 44px;
-    line-height: 44px;
-  }
-
   .ctrlBtn,
   .btnPrimary,
   .btnSecondary {
     min-height: 44px;
-  }
-
-  .modalClose {
-    width: 44px;
-    height: 44px;
   }
 
   .textInput,
@@ -1201,7 +1037,8 @@
     width: 100%;
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
@@ -1222,7 +1059,6 @@
   .ctrlBtn,
   .btnPrimary,
   .btnSecondary,
-  .modalClose,
   .periodStep,
   .periodLabelBtn {
     position: relative;
@@ -1230,22 +1066,10 @@
 
   .ctrlBtn::after,
   .btnPrimary::after,
-  .btnSecondary::after,
-  .modalClose::after {
+  .btnSecondary::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px));
     content: '';
-  }
-
-  /* The bar scrolls sideways and clips: 3 px more of it above and below, taken back by the margin,
-     lets a pill's press reach 44 px without moving anything. */
-  .tabPillsWrap {
-    padding-block: 3px;
-    margin-block: -3px;
-  }
-
-  .tabPill::after {
-    inset: min(-4px, calc(50% - 22px)) 0;
   }
 
   /* The month's arrows and its name: each 44 px tall, and the arrows 44 wide. An arrow stands above
@@ -1273,11 +1097,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .periodStep,
-  .tabPill,
   .ctrlBtn,
   .btnPrimary,
-  .btnSecondary,
-  .modalClose {
+  .btnSecondary {
     transition: none;
   }
 }

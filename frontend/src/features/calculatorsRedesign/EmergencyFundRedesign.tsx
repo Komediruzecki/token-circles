@@ -15,9 +15,13 @@ import {
   chartBoxClass,
   chartBoxFrameClass,
   ChartFrame,
+  ChartStrings,
   ChartTooltip,
   createChartBox,
+  drawStrings,
   layoutLabels,
+  onFirstSeen,
+  stringsOfOne,
   textWidth,
 } from '../../components/charts'
 import { Figure, FigureLine } from '../../components/Figure'
@@ -73,6 +77,13 @@ export default function EmergencyFundRedesign() {
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   // The trajectory fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
   const trajBox = createChartBox({ width: 680, height: 206 })
+  let chartSvg: SVGSVGElement | undefined
+  onFirstSeen(
+    () => chartSvg,
+    () => {
+      drawStrings(chartSvg)
+    }
+  )
   // The gauge keeps its height and draws as wide as it is shown, so its 12-unit text is 12 px.
   const gaugeBox = createChartBox({ width: 680, height: 74 })
 
@@ -268,7 +279,12 @@ export default function EmergencyFundRedesign() {
           `${i === 0 ? 'M' : 'L'}${xPos(pt.month).toFixed(1)} ${yPos(pt.balance).toFixed(1)}`
       )
       .join(' ')
-    const areaPath = `${linePath} L${xPos(p.horizonMonths).toFixed(1)} ${yPos(0).toFixed(1)} L${xPos(0).toFixed(1)} ${yPos(0).toFixed(1)} Z`
+    const strings = stringsOfOne(
+      p.trajectory.map((pt) => xPos(pt.month)),
+      p.trajectory.map((pt) => yPos(pt.balance)),
+      phone ? 4.4 : 5.4,
+      { reach: Math.round(ph * 0.45), floor: yPos(0), zero: yMin < 0 ? yPos(0) : undefined }
+    )
 
     const ty = yPos(p.targetAmount)
     const ex = xPos(lastPt?.month ?? p.horizonMonths)
@@ -335,10 +351,11 @@ export default function EmergencyFundRedesign() {
         h: 22,
         priority: 80,
         anchor: { x: crossing.cx, y: crossing.cy },
+        // The line climbs to the right: to the left of the crossing and above it, the tag is clear of it.
         candidates: [
+          { x: crossing.cx - crossing.tagW - 10, y: crossing.cy - 30 },
           { x: crossing.bx, y: crossing.cy - 34 },
           { x: crossing.bx, y: crossing.cy + 12 },
-          { x: crossing.cx - crossing.tagW - 12, y: crossing.cy - 30 },
         ],
         slide: { step: 6, max: 48 },
       })
@@ -369,7 +386,7 @@ export default function EmergencyFundRedesign() {
       xPos,
       yPos,
       linePath,
-      areaPath,
+      strings,
       ty,
       ex,
       ey,
@@ -752,14 +769,14 @@ export default function EmergencyFundRedesign() {
                     {/* Crisp neutral target pin */}
                     <line
                       x1={gaugeGeom().tgtX.toFixed(1)}
-                      y1="15"
+                      y1="19"
                       x2={gaugeGeom().tgtX.toFixed(1)}
                       y2={gaugeGeom().barY + gaugeGeom().barH + 4}
                       class={isFunded() ? styles.gaugePinLineComplete : styles.gaugePinLine}
                     />
                     <circle
                       cx={gaugeGeom().tgtX.toFixed(1)}
-                      cy="15"
+                      cy="19"
                       r="3"
                       class={isFunded() ? styles.gaugePinDotComplete : styles.gaugePinDot}
                     />
@@ -784,6 +801,7 @@ export default function EmergencyFundRedesign() {
                   style={trajBox.frameStyle()}
                 >
                   <svg
+                    ref={chartSvg}
                     class={styles.chartSvg}
                     viewBox={`0 0 ${trajGeom().TW} ${trajGeom().TH}`}
                     role="img"
@@ -855,8 +873,8 @@ export default function EmergencyFundRedesign() {
                     </Show>
 
                     {/* Trajectory area & primary curve */}
-                    <path d={trajGeom().areaPath} class={styles.areaGrowth} />
-                    <path d={trajGeom().linePath} class={styles.linePrimary} />
+                    <ChartStrings strings={trajGeom().strings} />
+                    <path d={trajGeom().linePath} class={styles.linePrimary} data-string-line="" />
 
                     {/* Endpoint dot & direct label */}
                     <circle

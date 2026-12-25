@@ -13,6 +13,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
   untrack,
@@ -24,8 +25,10 @@ import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
+import { settleLines } from '../../components/dividerMotion'
 import { readState } from '../../components/Figure'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -59,7 +62,7 @@ import {
 import { useGuidance } from '../../core/guidance'
 import { cardFailure, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
-import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
+import { gatedSource, refetchOnActive, usePageActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import {
   activeIsReadOnly,
@@ -70,6 +73,7 @@ import {
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { createViewChoice } from '../../core/viewChoice'
+import { useLocalDay } from '../../utils/localDay'
 import {
   chartWindow,
   localToday,
@@ -92,6 +96,7 @@ import {
 } from '../dashboardMonth'
 import { addHomeValue } from '../netWorthHome'
 import { missedBills, primeActivityBills, refreshActivityFeeds } from './activityStore'
+import { DASHBOARD } from './dashboard.messages'
 import { dashboardBills } from './dashboardBills'
 import DashboardCard from './DashboardCard'
 import {
@@ -102,6 +107,8 @@ import {
 } from './dashboardFocus'
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
+import { playEntrance } from './entrance'
+import MonthLine from './MonthLine'
 import NetWorthAsk from './NetWorthAsk'
 import {
   holdsMoreThanMoney,
@@ -267,6 +274,7 @@ export default function DashboardRedesign() {
     })
   }
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+  const today = useLocalDay(usePageActive('dashboard'))
 
   // The one month the Spending view shows: a carried year or range is its month that has today, or
   // its last month (monthIn), not the month it starts in.
@@ -462,13 +470,15 @@ export default function DashboardRedesign() {
       dateTo = range.to
     }
 
-    const hadMetrics = metrics() !== null
-    setLoadingMetrics(!hadMetrics)
-    setPeriodRefetching(hadMetrics)
-    setLoadingCharts(monthlyData() === null)
     // The view this refresh reads, to tell a refresh of the figures on screen from a read for
     // another view (metricsFor above).
     const scope = viewScope()
+    const hadMetrics = metrics() !== null
+    setLoadingMetrics(!hadMetrics)
+    // Only another view's figures wait. The same month's stay up until the new ones are in: after an
+    // entry was added they used to go blank for as long as the answer took.
+    setPeriodRefetching(hadMetrics && metricsFor() !== scope)
+    setLoadingCharts(monthlyData() === null)
 
     const metricsPromise = withinTime(
       api.getDashboard(month, year, dateFrom, dateTo, isAll, includeExcluded(), selectedTagId())
@@ -1019,6 +1029,23 @@ export default function DashboardRedesign() {
     }
   })
 
+  // Every bill, for the month line's marks on the days they fall due. A profile shared as Totals
+  // only lists no single bills, so the line asks for none.
+  const [lineBills] = createResource(
+    () => (activeIsTotalsOnly() ? false : { round: subscriptionsReload() }),
+    ({ round }) => dashboardBills(round).catch(() => [] as Models.Bill[])
+  )
+  // The cards rise once, as they first appear, and never when the figures come in. The section
+  // lines draw once the figures are in and nothing on the page moves any more.
+  onMount(() => {
+    requestAnimationFrame(playEntrance)
+  })
+  const pageReady = createMemo(
+    () => !loadingMetrics() && !loadingCharts() && metrics() !== null && monthlyData() !== null
+  )
+  createEffect(() => {
+    if (pageReady()) requestAnimationFrame(() => requestAnimationFrame(settleLines))
+  })
   const upcomingBills = createMemo(() => {
     const list = metrics()?.upcomingBills ?? []
     return [...list].sort((a, b) => daysToDue(a) - daysToDue(b)).slice(0, 5)
@@ -1156,6 +1183,13 @@ export default function DashboardRedesign() {
 
   const renderOverview = () => (
     <>
+      <MonthLine
+        year={shownMonth().year}
+        month={shownMonth().month}
+        today={today()}
+        bills={answered(lineBills) ?? []}
+        ready={pageReady()}
+      />
       <Show when={!activeIsTotalsOnly()}>
         <WidgetBoundary id="next-step" title="Your next step">
           <div class={styles.nextStepWrap}>
@@ -1243,6 +1277,11 @@ export default function DashboardRedesign() {
           />
         </Show>
 
+        <OrbitalDivider
+          label={DASHBOARD.spending}
+          class={styles.span12}
+          testId="dashboard-divider-spending"
+        />
         <div
           class={`${styles.span12} ${styles.grid}`}
           data-test-id="dashboard-overview-deck"
@@ -1350,8 +1389,9 @@ export default function DashboardRedesign() {
                                   class={styles.upcomingOwner}
                                 />{' '}
                               </Show>
-                              {dueDateLabel(nextDue(bill))} ·{' '}
-                              <Show when={isSoonestUrgent()} fallback={dueInWords(days())}>
+                              {dueDateLabel(nextDue(bill))}{' '}
+                              {/* The soonest one's own dot stands where the others have a middle dot. */}
+                              <Show when={isSoonestUrgent()} fallback={<>· {dueInWords(days())}</>}>
                                 <span class={styles.warmUrgent} data-warm-touch="true">
                                   <span class={styles.warmDot} aria-hidden="true" />
                                   {dueInWords(days())}
@@ -1434,6 +1474,11 @@ export default function DashboardRedesign() {
         </div>
 
         <Show when={isVisible('deck-heatmap')}>
+          <OrbitalDivider
+            label={DASHBOARD.yourYear}
+            class={`${styles.span12} ${styles.desktopOnly}`}
+            testId="dashboard-divider-year"
+          />
           <DashboardCard
             title={`Spending by day, ${shownMonth().year}`}
             loading={heatmapResource.loading && !heatmapData()}
@@ -1468,6 +1513,11 @@ export default function DashboardRedesign() {
         </Show>
 
         <Show when={isVisible('badges') && !activeIsTotalsOnly()}>
+          <OrbitalDivider
+            label={DASHBOARD.progress}
+            class={styles.span12}
+            testId="dashboard-divider-progress"
+          />
           <WidgetBoundary id="badges" title="Badges and streak" class={styles.span12}>
             <OverviewBadgeStrip
               class={styles.span12}

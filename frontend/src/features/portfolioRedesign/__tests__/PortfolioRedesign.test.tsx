@@ -186,7 +186,7 @@ describe('PortfolioRedesign component integration', () => {
     vi.restoreAllMocks()
   })
 
-  it('drops .instrument-deck, renders KPI strip, dynamic class filters, RankedBars toggle, and HoldingDetailDrawer with ConfirmButton delete', async () => {
+  it('renders KPI strip, dynamic class filters, RankedBars toggle, and HoldingDetailDrawer with ConfirmButton delete', async () => {
     dispose = render(
       () => (
         <>
@@ -202,9 +202,6 @@ describe('PortfolioRedesign component integration', () => {
       expect(host.querySelectorAll('[data-test-id="portfolio-holding-row"]').length).toBe(3)
     })
 
-    // Zero .instrument-deck black override anywhere
-    expect(host.querySelector('.instrument-deck')).toBeNull()
-    expect(host.innerHTML).not.toContain('instrument-deck')
     // Zero legacy subtitle
     expect(host.textContent).not.toContain('Track your investments and monitor performance')
     // KPI strip and Allocation RankedBars render

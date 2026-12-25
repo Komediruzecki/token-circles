@@ -369,8 +369,10 @@ async function assertSignInDomOrderAndFilledButtons(page: Page, vpName: string):
       }
     }
 
-    const hasFill = (bg: string): boolean => {
-      const match = /rgba?\(([^)]+)\)/.exec(bg)
+    // A colour, or the metal's gradient (styles/controls.css).
+    const hasFill = (style: CSSStyleDeclaration): boolean => {
+      if (style.backgroundImage !== 'none') return true
+      const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor)
       if (!match) return false
       const parts = match[1]
         .split(/[ ,/]+/)
@@ -383,7 +385,7 @@ async function assertSignInDomOrderAndFilledButtons(page: Page, vpName: string):
     const filledButtons = [...card.querySelectorAll<HTMLButtonElement>('button')]
       .filter((btn) => {
         const r = btn.getBoundingClientRect()
-        return r.width > 0 && r.height > 0 && hasFill(getComputedStyle(btn).backgroundColor)
+        return r.width > 0 && r.height > 0 && hasFill(getComputedStyle(btn))
       })
       .map((btn) => btn.textContent?.trim() ?? '')
 

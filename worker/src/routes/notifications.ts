@@ -262,8 +262,8 @@ notificationsRoutes.post('/api/notifications/trigger', requireAuth, async (c) =>
 type UnsubscribeContext = Context<AppEnv>;
 
 /**
- * The page's button and link: white on the app's blue (--primary in
- * frontend/src/styles/themes/dawn-light.css), 4.63:1, where the #4f6ef7 they had was 4.28:1, under
+ * The page's button and link: white on the brand's blue (the mails' own, whatever theme the app is
+ * in), 4.63:1, where the #4f6ef7 they had was 4.28:1, under
  * the 4.5:1 their 14px text needs (review D1).
  */
 const APP_BLUE = '#3b6fe0';

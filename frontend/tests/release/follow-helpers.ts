@@ -5,6 +5,7 @@
  * them or somewhere else entirely, then look at every page again without a reload. These helpers
  * are the pieces of that shape the release fixtures do not already have.
  */
+import { categoryColour } from '../../src/core/categoryColour'
 import { E2E_BASE } from '../e2e-constants'
 import { openPageAdd } from '../test-helpers'
 import { expect, sendPast } from './release-fixtures'
@@ -460,10 +461,15 @@ export async function writeInTab<T = Record<string, unknown>>(
 // Colours on screen
 // ---------------------------------------------------------------------------------------------
 
-/** "#e0708a" as the browser reports a computed colour: "rgb(224, 112, 138)". */
-export function rgb(hex: string): string {
-  const n = Number.parseInt(hex.replace('#', ''), 16)
-  return `rgb(${String((n >> 16) & 255)}, ${String((n >> 8) & 255)}, ${String(n & 255)})`
+/** The colour a stored one is drawn in (core/categoryColour.ts), as the browser reports it. */
+export async function drawnColour(page: Page, stored: string): Promise<string> {
+  return page.evaluate((colour) => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.background = colour
+    const drawn = window.getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return drawn
+  }, categoryColour(stored))
 }
 
 /** The computed background colour of an element (a category dot, a swatch). */

@@ -36,8 +36,11 @@
   width: var(--rail-offset, 76px);
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 0
     calc(env(safe-area-inset-bottom, 0px) + 12px) env(safe-area-inset-left, 0px);
-  border-right: 1px solid var(--sidebar-line);
-  background: var(--sidebar-bg);
+  /* The rail's face, and the theme's light down its edge. */
+  border-right: 1px solid transparent;
+  background:
+    var(--rail-face) padding-box,
+    var(--rail-edge) border-box;
   color: var(--sidebar-text);
 }
 
@@ -126,7 +129,16 @@
   z-index: 1;
   margin-top: auto;
   padding-top: 10px;
-  background: var(--sidebar-bg);
+  /* Solid, as the list scrolls under it: the rail's own face, cut where the foot stands (--below:
+     from its lower edge to the rail's), so no edge shows until something waits under it. */
+  --below: calc(env(safe-area-inset-bottom, 0px) + 56px);
+  background: var(--rail-face) left bottom calc(-1 * var(--below)) / 100% 100vh no-repeat
+    var(--sidebar-bg);
+  background-size: 100% 100dvh;
+}
+
+.rail[data-layout='captioned'] .foot {
+  --below: calc(env(safe-area-inset-bottom, 0px) + 80px);
 }
 
 .foot::before {

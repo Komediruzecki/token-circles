@@ -6,9 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <!-- Kept in sync with the active theme's --bg by public/theme-init.js (pre-paint) and
-         core/theme.ts (on switch). The literal here is only the pre-script default. -->
-    <meta name="theme-color" content="#0a0e1c" />
+    <!-- Kept in sync with the strip at the top of the active theme's page (--bg) by
+         public/theme-init.js (pre-paint) and core/screenTheme.ts (on switch). The literal here,
+         the Dark theme's, is only the pre-script default. -->
+    <meta name="theme-color" content="#060b1d" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!-- `default`, not `black-translucent`. The translucent value makes the web view fill the
@@ -231,7 +232,7 @@
           wrap.setAttribute(
             'style',
             'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
-              "justify-content:center;background:#0a0e1c;color:#f1f5f9;font-family:'IBM Plex Sans'," +
+              "justify-content:center;background:#050816;color:#f1f5f9;font-family:'IBM Plex Sans'," +
               'system-ui,-apple-system,sans-serif;padding:24px;text-align:center'
           )
           var box = document.createElement('div')

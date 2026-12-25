@@ -8,13 +8,26 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Four themes: Dark, Dusk, Patina and Patina light.** Pick one in Settings, Appearance, or let your device decide between dark and light. The one you pick is on your other devices too.
+
 ### Changed
 
+- **A new look.** Every page stands in the light of its theme. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
+- **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it.
+- **Charts are drawn with strings.** On Analytics each month's strings are as long as what came in, and the lit part is what you kept. Tap a month and its figures stand above the chart. The Dashboard, People, Tags and the calculators are drawn the same way.
+- **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.
+- **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
+- **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
+- **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together, and the charges say what they have in common once. "This is a loan payment" and the like are in a menu in its corner, and Scan and Catalog stand side by side on Bills. A scan that couldn't reach your data says so and tries again, where it said it had found nothing.
+- **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 
 ### Fixed
 
 - **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
+- **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.
 - **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
 
 ## [6.1.0] — 2026-12-25

@@ -81,22 +81,14 @@
 }
 
 .btnPrimary {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 7px 16px;
-  background: var(--primary);
-  color: var(--on-primary);
-  border: none;
-  border-radius: 6px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: filter 0.15s;
-}
-
-.btnPrimary:hover {
-  filter: brightness(1.1);
 }
 
 .btnGhost {
@@ -106,7 +98,7 @@
   padding: 7px 10px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;

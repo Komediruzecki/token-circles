@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EDGE_FADE_MS,
   isPageReady,
   isWipeDisabledForSession,
+  LIFTED_CHROME,
   onPageReady,
   resetPageTransitionState,
   signalPageReady,
@@ -91,7 +94,9 @@ describe('pageTransition (PR 4)', () => {
     addBtn.id = 'orbit-add-btn'
     const toasts = document.createElement('div')
     toasts.setAttribute('data-toast-container', '')
-    document.body.append(rail, addBtn, toasts)
+    const menu = document.createElement('button')
+    menu.setAttribute('data-rail-toggle', '')
+    document.body.append(rail, addBtn, toasts, menu)
 
     let releaseFinished!: () => void
     const finishedPromise = new Promise<void>((resolve) => {
@@ -113,6 +118,7 @@ describe('pageTransition (PR 4)', () => {
         observedNamesWhileRunning.rail = rail.style.viewTransitionName
         observedNamesWhileRunning.add = addBtn.style.viewTransitionName
         observedNamesWhileRunning.toasts = toasts.style.viewTransitionName
+        observedNamesWhileRunning.menu = menu.style.viewTransitionName
         const ready = Promise.resolve(cb())
         return { ready, finished: finishedPromise }
       })
@@ -132,6 +138,7 @@ describe('pageTransition (PR 4)', () => {
       rail: 'tc-rail',
       add: 'tc-add',
       toasts: 'tc-toasts',
+      menu: 'tc-toggle',
     })
     expect(rootAnimateCalls[0]!.opts.duration).toBe(WIPE_DURATION_MS)
     expect(rootAnimateCalls[0]!.opts.pseudoElement).toBe('::view-transition-new(root)')
@@ -144,7 +151,20 @@ describe('pageTransition (PR 4)', () => {
     expect(rail.style.viewTransitionName).toBe('')
     expect(addBtn.style.viewTransitionName).toBe('')
     expect(toasts.style.viewTransitionName).toBe('')
+    expect(menu.style.viewTransitionName).toBe('')
     expect(EDGE_FADE_MS).toBe(120)
+  })
+
+  it('never fades what it holds still: each name is without the browser cross-fade', () => {
+    const css = readFileSync(resolve(__dirname, '../../styles/index.css'), 'utf8')
+    const ruled = (rule: string) =>
+      new RegExp(String.raw`((?:::view-transition-[^{}]+)+)\{\s*${rule};\s*\}`).exec(css)?.[1] ?? ''
+    // The new one alone: with the old one under it, words and lines stood bolder until the wipe ended.
+    for (const { name } of LIFTED_CHROME) {
+      expect(ruled('animation: none'), name).toContain(`::view-transition-group(${name})`)
+      expect(ruled('animation: none'), name).toContain(`::view-transition-new(${name})`)
+      expect(ruled('display: none'), name).toContain(`::view-transition-old(${name})`)
+    }
   })
 
   it('disables the wipe for the session after two consecutive slow wipes (<14 frames)', async () => {

@@ -59,96 +59,28 @@
 
 /* Segmented pill-based import method switcher (Wave-3d) */
 .tabPillsWrap {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
+  composes: tc-track-row from global;
   align-self: flex-start;
-}
-
-/* On a tablet with a finger a method takes 44 px: the bar clips, so it has 2 px more above and below,
-   taken back by its margin. */
-@media (min-width: 769px) and (pointer: coarse) {
-  .tabPillsWrap {
-    padding-block: 2px;
-    margin-block: -2px;
-  }
-
-  .pillTab {
-    position: relative;
-  }
-
-  .pillTab::after {
-    position: absolute;
-    inset: calc(50% - 22px) 0;
-    content: '';
-  }
-}
-
-.tabPillsWrap::-webkit-scrollbar {
-  display: none;
+  scroll-snap-type: x proximity;
 }
 
 .pillTabBar {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  composes: tc-track from global;
   flex-wrap: nowrap;
 }
 
 .pillTab {
+  composes: tc-segment from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  cursor: pointer;
   scroll-snap-align: start;
-  flex: 0 0 auto;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.pillTab:hover {
-  background: var(--surface-hover, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.pillTab:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 .pillTabActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.pillTabActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .tabIcon {
@@ -185,6 +117,7 @@
 }
 
 .dropzone {
+  background: var(--card-bg);
   position: relative;
   border: 2px dashed var(--border);
   border-radius: var(--radius);
@@ -192,9 +125,6 @@
   text-align: center;
   cursor: pointer;
   transition: all 0.15s;
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
 .dropzone:hover {
@@ -667,6 +597,7 @@
 }
 
 .sheetTab {
+  composes: tc-choice from global;
   min-height: 32px;
   padding: 5px 14px;
   border: 1px solid var(--border);
@@ -684,12 +615,6 @@
 
 .sheetTab:hover:not(:disabled) {
   border-color: var(--primary);
-}
-
-.sheetTab[aria-pressed='true'] {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 .sheetTab:focus-visible {
@@ -774,10 +699,6 @@
   font-family: inherit;
   color: var(--text);
   background: var(--card-bg);
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2364748b' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
   cursor: pointer;
 }
 
@@ -810,13 +731,10 @@
 
 /* Category type review */
 .categoryReview {
+  composes: tc-card from global;
   margin-bottom: 24px;
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
 .categoryReviewTitle {
@@ -1127,10 +1045,9 @@
    noticed, grouped by what the person does about it. 24px above it and 16px below keep it apart
    from the command bar and from the table's filter. */
 .findings {
+  composes: tc-card from global;
   margin: 24px 0 16px;
-  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card-bg);
 }
 
 .findingsHead {
@@ -1284,16 +1201,18 @@
 }
 
 .filterPills {
+  composes: tc-track from global;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
   min-width: 0;
   max-width: 100%;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--bg-secondary);
+  border-radius: 19px;
+}
+/* On two lines each pill keeps a finger's 44 px to itself. */
+@media (max-width: 768px), (pointer: coarse) {
+  .filterPills {
+    row-gap: 14px;
+  }
 }
 
 /* Pagination */
@@ -1324,13 +1243,12 @@
 /* Import action bar — a stacked panel: command row (stats + actions), then a
    compact options row, then any informational blocks (duplicates, categories). */
 .actionBar {
+  composes: tc-card from global;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card-bg);
 }
 
 .commandRow {
@@ -1458,18 +1376,11 @@
   }
 }
 
-/* Phone & compact screens: single-row 44px horizontally scrollable pill rail so the
-   import methods and link field stay above the fold (import-page-top.spec.ts). */
+/* Phone & compact screens: one row that scrolls sideways, so the import methods and the link field
+   stay above the fold (import-page-top.spec.ts). */
 @media (max-width: 640px) {
   .tabPillsWrap {
     width: 100%;
-  }
-
-  .pillTab {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 14px;
-    font-size: 13.5px;
   }
 }
 
@@ -1576,12 +1487,9 @@
 
 /* Default settings card */
 .settingsCard {
+  composes: tc-card from global;
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
 .settingsCardTitle {
@@ -1757,13 +1665,10 @@
 
 /* Template download */
 .templateSection {
+  composes: tc-card from global;
   text-align: center;
   padding: 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 10%, var(--border));
   border-radius: var(--radius);
-  background: color-mix(in oklab, var(--card-bg) 74%, transparent);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
 .templateSection p {
@@ -1778,7 +1683,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-button);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -1792,16 +1697,7 @@
 }
 
 .btnPrimary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  border: var(--btn-primary-border);
-  box-shadow: var(--btn-primary-shadow);
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--btn-primary-bg-hover);
-  border-color: var(--btn-primary-border-hover);
-  color: var(--btn-primary-fg);
+  composes: tc-primary from global;
 }
 
 .btnSecondary {

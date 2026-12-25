@@ -261,9 +261,7 @@
 }
 
 .checkBoxChecked {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-ticked from global;
 }
 
 .optionDot {
@@ -277,7 +275,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary);
+  color: var(--own, var(--text-secondary));
   flex-shrink: 0;
 }
 

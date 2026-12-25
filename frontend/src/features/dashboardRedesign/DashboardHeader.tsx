@@ -43,74 +43,12 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
   const [openPanel, setOpenPanel] = createSignal<HeaderPanelKind | null>(null)
   const [stuck, setStuck] = createSignal(false)
   const unreadActivityCount = createMemo(() => getUnreadActivityCount())
-  const [clipInset, setClipInset] = createSignal<string | null>(null)
-  const [litTrackWidth, setLitTrackWidth] = createSignal<number | null>(null)
-  const [pillBoxes, setPillBoxes] = createSignal<
-    Partial<Record<DashboardFocus, { left: number; top: number; width: number; height: number }>>
-  >({})
 
   let headerRef: HTMLElement | undefined
-  let focusListRef: HTMLDivElement | undefined
   let searchBtn: HTMLButtonElement | undefined
   let activityBtn: HTMLButtonElement | undefined
   let viewsBtn: HTMLButtonElement | undefined
   const pillRefs: Partial<Record<DashboardFocus, HTMLButtonElement>> = {}
-
-  const measureFocusClip = (activeFocus: DashboardFocus = props.focus) => {
-    const list = focusListRef
-    const activeEl = pillRefs[activeFocus]
-    if (!list || !activeEl) return
-    const totalW = list.scrollWidth
-    if (totalW <= 0 || activeEl.offsetWidth <= 0) {
-      setClipInset(null)
-      return
-    }
-    const listRect = list.getBoundingClientRect()
-    const useRect = listRect.width > 0
-    const borderLeft = list.clientLeft
-    const borderTop = list.clientTop
-    const boxes: Partial<
-      Record<DashboardFocus, { left: number; top: number; width: number; height: number }>
-    > = {}
-    for (const key of DASHBOARD_FOCUSES) {
-      const btn = pillRefs[key]
-      if (!btn || btn.offsetWidth <= 0) continue
-      if (useRect) {
-        const r = btn.getBoundingClientRect()
-        boxes[key] = {
-          left: r.left - listRect.left - borderLeft + list.scrollLeft,
-          top: r.top - listRect.top - borderTop + list.scrollTop,
-          width: r.width,
-          height: r.height,
-        }
-      } else {
-        boxes[key] = {
-          left: btn.offsetLeft,
-          top: btn.offsetTop,
-          width: btn.offsetWidth,
-          height: btn.offsetHeight,
-        }
-      }
-    }
-    const activeBox = boxes[activeFocus]
-    if (!activeBox) {
-      setClipInset(null)
-      return
-    }
-    setPillBoxes(boxes)
-    setLitTrackWidth(totalW)
-    const left = Math.max(0, activeBox.left)
-    const right = Math.max(0, totalW - (activeBox.left + activeBox.width))
-    const top = Math.max(0, activeBox.top)
-    const bottom = Math.max(0, list.clientHeight - (activeBox.top + activeBox.height))
-    setClipInset(
-      `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 999px)`
-    )
-  }
-
-  createEffect(() => {
-    measureFocusClip(props.focus)
-  })
 
   createEffect(() => {
     if (globalUtilityPanel() !== null) {
@@ -119,26 +57,6 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
   })
 
   onMount(() => {
-    measureFocusClip()
-    const fontsReady = document.fonts?.ready
-    if (fontsReady) {
-      let alive = true
-      onCleanup(() => {
-        alive = false
-      })
-      void fontsReady.then(() => {
-        if (alive) measureFocusClip()
-      })
-    }
-    if (typeof ResizeObserver !== 'undefined' && focusListRef) {
-      const ro = new ResizeObserver(() => {
-        measureFocusClip()
-      })
-      ro.observe(focusListRef)
-      onCleanup(() => {
-        ro.disconnect()
-      })
-    }
     const onSlashKey = (e: KeyboardEvent) => {
       if (globalUtilityHostMounted()) return
       if (state.page !== 'dashboard') return
@@ -286,77 +204,41 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       </div>
 
       <div class={styles.focusWrap}>
-        <div
-          ref={focusListRef}
-          class={styles.focusList}
-          role="tablist"
-          aria-label="Dashboard focus"
-          data-test-id="dashboard-focus-list"
-          data-clip-ready={clipInset() !== null ? 'true' : undefined}
-        >
-          <For each={FOCUS_ITEMS}>
-            {(item, index) => {
-              const active = () => props.focus === item.id
-              return (
-                <button
-                  ref={(el) => {
-                    pillRefs[item.id] = el
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={active()}
-                  tabIndex={active() ? 0 : -1}
-                  class={styles.focusPill}
-                  classList={{ [styles.focusPillActive]: active() }}
-                  data-test-id={`dashboard-focus-${item.id}`}
-                  onClick={() => {
-                    props.onSelectFocus(item.id)
-                  }}
-                  on:keydown={(e) => {
-                    handleFocusKeyDown(e, index())
-                  }}
-                >
-                  {item.label}
-                </button>
-              )
-            }}
-          </For>
-          <Show when={clipInset()}>
-            {(clip) => (
-              <div
-                class={styles.focusLitLayer}
-                aria-hidden="true"
-                data-test-id="dashboard-focus-lit"
-                style={{
-                  'clip-path': clip(),
-                  width: litTrackWidth() ? `${litTrackWidth()}px` : undefined,
-                }}
-              >
-                <For each={FOCUS_ITEMS}>
-                  {(item) => {
-                    const box = () => pillBoxes()[item.id]
-                    return (
-                      <span
-                        class={styles.focusLitItem}
-                        style={
-                          box()
-                            ? {
-                                left: `${box()!.left.toFixed(2)}px`,
-                                top: `${box()!.top.toFixed(2)}px`,
-                                width: `${box()!.width.toFixed(2)}px`,
-                                height: `${box()!.height.toFixed(2)}px`,
-                              }
-                            : undefined
-                        }
-                      >
-                        {item.label}
-                      </span>
-                    )
-                  }}
-                </For>
-              </div>
-            )}
-          </Show>
+        <div class={styles.focusScroll}>
+          <div
+            class={styles.focusList}
+            role="tablist"
+            aria-label="Dashboard focus"
+            data-test-id="dashboard-focus-list"
+          >
+            <For each={FOCUS_ITEMS}>
+              {(item, index) => {
+                const active = () => props.focus === item.id
+                return (
+                  <button
+                    ref={(el) => {
+                      pillRefs[item.id] = el
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active()}
+                    tabIndex={active() ? 0 : -1}
+                    class={styles.focusPill}
+                    classList={{ [styles.focusPillActive]: active() }}
+                    data-test-id={`dashboard-focus-${item.id}`}
+                    onClick={() => {
+                      props.onSelectFocus(item.id)
+                    }}
+                    on:keydown={(e) => {
+                      handleFocusKeyDown(e, index())
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                )
+              }}
+            </For>
+          </div>
         </div>
       </div>
 

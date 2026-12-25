@@ -3,14 +3,15 @@
  * Preflight reset + Token Circles theme system (see themes/README.md).
  *
  * Themes own every color token; this file holds only theme-independent
- * base styles. Adding a theme = new file in themes/ + import here +
- * registry entry in src/core/theme.ts.
+ * base styles, and materials.css, controls.css, lines.css and ground.css what
+ * the surfaces, controls, section lines and ground are made of. Adding a theme = new
+ * file in themes/ + import here + entry in src/core/themes.ts.
  */
 
 /* Self-hosted brand fonts — replaces the render-blocking, CSP-tripping Google Fonts <link>.
    Latin + Latin-Ext subsets (English + European diacritics like čćžšđ). The browser fetches
    a font file only when text on the page is set in its family: IBM Plex Sans 400/500/600 for
-   text, Jost 600 for display, JetBrains Mono 400/500 for mono.
+   text, Jost 400/500/600 for display, JetBrains Mono 400/500 for mono.
    For every font family, latin-ext is imported before latin. The subset stylesheets carry no
    unicode-range, and the last rule defined for a family and weight is the first one asked for
    a character (CSS Fonts 4), so latin must come last. Otherwise latin-ext is fetched by every
@@ -26,28 +27,26 @@
 @import '@fontsource/ibm-plex-sans/latin-400.css';
 @import '@fontsource/ibm-plex-sans/latin-500.css';
 @import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/jost/latin-ext-400.css';
+@import '@fontsource/jost/latin-ext-500.css';
 @import '@fontsource/jost/latin-ext-600.css';
+@import '@fontsource/jost/latin-400.css';
+@import '@fontsource/jost/latin-500.css';
 @import '@fontsource/jost/latin-600.css';
 
 @import './preflight.css';
-@import './themes/dawn-light.css';
-@import './themes/orbit-dark.css';
-@import './themes/instrument-deck.css';
+/* light.css is also bound to :root, so it comes before the others. */
+@import './themes/shared.css';
+@import './themes/light.css';
+@import './themes/dark.css';
+@import './themes/dusk.css';
+@import './themes/patina.css';
+@import './ground.css';
+@import './materials.css';
+@import './controls.css';
+@import './lines.css';
 
-/* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
-   before this the recipe was pasted into thirteen stylesheets and, in twelve of them,
-   appended a second time so it could override the solid fill the same file still declared.
-   Themes own the primitives (--primary, --primary-bg, --glow-primary) — these only name
-   what those primitives are used for, so a page never restates the recipe. */
 :root {
-  --btn-primary-bg: var(--primary-bg);
-  --btn-primary-fg: var(--primary-text);
-  --btn-primary-border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
-  --btn-primary-shadow: var(--glow-primary, none);
-  /* 16%, not 20%: --primary-text over a 20% tint was 4.4:1 in the dark theme and 4.3:1 on the
-     light theme's --bg-secondary. */
-  --btn-primary-bg-hover: color-mix(in oklab, var(--primary) 16%, transparent);
-  --btn-primary-border-hover: var(--primary);
   /* The top safe-area inset (the status bar on a notched phone that lets the page run under it),
      named once so every layer that must stay out from under it reads the same value. A test can
      set it to stand in for a notch, which env() cannot be made to do. */
@@ -69,7 +68,6 @@ html {
 
 body {
   font-family: var(--font-inter);
-  background: var(--bg);
   color: var(--text);
   display: flex;
   min-height: 100vh;
@@ -119,13 +117,6 @@ body::before {
   }
 }
 
-/* Those pages cut their drawings out of the ground itself: the gap of a ring, a row that stays put
-   while the rest scrolls. So the ground is one colour there, without the dark theme's night sky.
-   App.tsx sets the attribute while one of them is on screen. */
-[data-flat-ground] body {
-  background: var(--bg);
-}
-
 /* Brand voice: page-level headings speak in the display serif. Everything
    from h3 down stays in Inter — tables, modals, and forms are instruments. */
 h1,
@@ -137,8 +128,8 @@ h2 {
 }
 
 ::selection {
-  background: var(--primary-strong, var(--primary));
-  color: #fff;
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 /* #root is the single flex child of the flex `body`. Flex items default to
@@ -194,31 +185,21 @@ h2 {
   background: transparent;
 }
 .brand-scroll::-webkit-scrollbar-thumb {
-  /* The medal gradient, the same azure-into-gold the badges use, so the bar under a row of
-     medallions is visibly part of them. Inset by a transparent border so it reads as a pill
-     floating in the gutter rather than filling it. */
-  background: linear-gradient(
-      90deg,
-      color-mix(in oklab, var(--primary) 75%, transparent),
-      color-mix(in oklab, var(--accent-warm, var(--primary)) 55%, var(--primary))
-    )
-    padding-box;
+  /* Inset by a transparent border, so it reads as a pill floating in the gutter rather than filling
+     it. */
+  background: var(--border-floating) padding-box;
   border: 2px solid transparent;
   border-radius: 999px;
 }
 .brand-scroll::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(
-      90deg,
-      var(--primary),
-      color-mix(in oklab, var(--accent-warm, var(--primary)) 80%, var(--primary))
-    )
-    padding-box;
+  background: var(--text-secondary) padding-box;
   border-width: 1px;
 }
 
 /* Plan card art.
-   One generated background per tier in the badges' own language — hairline rings on the theme's
-   own ground — so the paid surface and the reward surface read as one product.
+   One generated background per tier: hairline rings on the theme's own ground, in the colour of its
+   main action. The pictures are blue; a layer of that colour between the scrim and the picture gives
+   it the theme's hue and keeps the picture's light.
 
    The card is narrow and tall, so the images are cropped to the ring cluster rather than left
    landscape: `cover` on a wide source in a 200px column shows a slice of empty ground and
@@ -246,37 +227,40 @@ h2 {
       color-mix(in oklab, var(--bg, #0b0e14) 72%, transparent) 58%,
       transparent 100%
     ),
-    var(--plan-card-art, none);
+    linear-gradient(var(--primary), var(--primary)), var(--plan-card-art, none);
+  background-blend-mode: normal, color, normal;
   background-size:
+    100% 100%,
     100% 100%,
     cover;
   background-position:
     center,
+    center,
     right center;
   background-repeat: no-repeat;
 }
-:root[data-theme='dark'] [data-plan-card='free'] {
+:root[data-scheme='dark'] [data-plan-card='free'] {
   --plan-card-art: url('/plans/card-free.webp');
 }
-:root[data-theme='dark'] [data-plan-card='basic'] {
+:root[data-scheme='dark'] [data-plan-card='basic'] {
   --plan-card-art: url('/plans/card-basic.webp');
 }
-:root[data-theme='dark'] [data-plan-card='advanced'] {
+:root[data-scheme='dark'] [data-plan-card='advanced'] {
   --plan-card-art: url('/plans/card-advanced.webp');
 }
-:root[data-theme='dark'] [data-plan-card='ultimate'] {
+:root[data-scheme='dark'] [data-plan-card='ultimate'] {
   --plan-card-art: url('/plans/card-ultimate.webp');
 }
-:root[data-theme='light'] [data-plan-card='free'] {
+:root[data-scheme='light'] [data-plan-card='free'] {
   --plan-card-art: url('/plans/card-light-free.webp');
 }
-:root[data-theme='light'] [data-plan-card='basic'] {
+:root[data-scheme='light'] [data-plan-card='basic'] {
   --plan-card-art: url('/plans/card-light-basic.webp');
 }
-:root[data-theme='light'] [data-plan-card='advanced'] {
+:root[data-scheme='light'] [data-plan-card='advanced'] {
   --plan-card-art: url('/plans/card-light-advanced.webp');
 }
-:root[data-theme='light'] [data-plan-card='ultimate'] {
+:root[data-scheme='light'] [data-plan-card='ultimate'] {
   --plan-card-art: url('/plans/card-light-ultimate.webp');
 }
 
@@ -288,7 +272,7 @@ h2 {
 [data-plan-card][data-plan-wanted='true'] {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
-  animation: plan-wanted-pulse 2.4s var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: plan-wanted-pulse 2.4s var(--ease-standard);
 }
 @keyframes plan-wanted-pulse {
   0% {
@@ -308,8 +292,8 @@ h2 {
 }
 
 /* View Transitions page wipe (DESIGN.md section 8).
-   Chrome names (tc-rail, tc-add, tc-strip, tc-toasts) are only attached transiently while a
-   transition runs and removed on finish, so nothing gains a stacking context at rest. */
+   Chrome names (tc-rail, tc-add, tc-strip, tc-toggle, tc-toasts) are only attached transiently while
+   a transition runs and removed on finish, so nothing gains a stacking context at rest. */
 ::view-transition {
   pointer-events: none;
 }
@@ -321,16 +305,24 @@ h2 {
 }
 
 ::view-transition-group(tc-rail),
-::view-transition-old(tc-rail),
 ::view-transition-new(tc-rail),
 ::view-transition-group(tc-add),
-::view-transition-old(tc-add),
 ::view-transition-new(tc-add),
 ::view-transition-group(tc-strip),
-::view-transition-old(tc-strip),
 ::view-transition-new(tc-strip),
+::view-transition-group(tc-toggle),
+::view-transition-new(tc-toggle),
 ::view-transition-group(tc-toasts),
-::view-transition-old(tc-toasts),
 ::view-transition-new(tc-toasts) {
   animation: none;
+}
+
+/* Each of them once: over its old picture every edge was drawn twice, and lines and words stood
+   bolder until the circle had opened. */
+::view-transition-old(tc-rail),
+::view-transition-old(tc-add),
+::view-transition-old(tc-strip),
+::view-transition-old(tc-toggle),
+::view-transition-old(tc-toasts) {
+  display: none;
 }

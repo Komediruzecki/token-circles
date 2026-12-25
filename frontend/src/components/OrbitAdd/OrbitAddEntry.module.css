@@ -15,8 +15,8 @@
   background: none;
   border: 0;
   color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 14px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;

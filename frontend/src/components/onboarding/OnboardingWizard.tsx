@@ -13,7 +13,7 @@
  *
  * Then Done (`done`), with what the profile now holds and the next steps it calls for.
  *
- * On a phone the panel is the whole screen, over the night sky: Back and Close in a header with
+ * On a phone the panel is the whole screen, over the theme's ground: Back and Close in a header with
  * the progress between them, and one footer row, a quiet Skip where a step can be skipped and the
  * primary action under the thumb. On a wider screen it is a card with the same parts.
  *
@@ -67,6 +67,7 @@ import { rememberTypedBalance, typedBalances } from '../../core/setupTypedBalanc
 import { noteBaseCurrency } from '../../core/shownCurrency'
 import { getStorageMode, setStorageMode } from '../../core/storage/storageFactory'
 import { handFileToImport } from '../../features/import/importHandoff'
+import { menuOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { Field, FormNotice } from '../form'
 import { currentNextSteps, NextSteps } from '../GettingStarted'
@@ -75,6 +76,7 @@ import { SpaceQuestions } from '../guidance/SpaceQuestions'
 import choiceStyles from '../guidance/SpaceQuestions.module.css'
 import { LogoMark } from '../Logo'
 import { SubscriptionScanPanel } from '../SubscriptionScan'
+import { SCAN } from '../SubscriptionScan.messages'
 import { doneLine, holdsOf } from './doneLine'
 import { counted, createFirstImport, FirstImportPanel } from './FirstImport'
 import {
@@ -707,6 +709,8 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const handleKeydown = (e: KeyboardEvent) => {
     if (!onboardingOpen()) return
     if (e.key === 'Escape') {
+      // A find's menu, open over the setup, shuts first, whichever of the two hears the key first.
+      if (e.defaultPrevented || menuOpen()) return
       e.preventDefault()
       if (onboardingStep() === 'done') completeOnboarding()
       else void requestLeave()
@@ -1168,7 +1172,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <SubscriptionScanPanel
           active={() => onboardingOpen() && onboardingStep() === 'subscriptions'}
           onAdded={(n) => setSubsAdded((prev) => prev + n)}
-          emptyHint="You can always scan again later: Bills → Subscriptions → Scan transactions."
+          emptyHint={SCAN.laterFromBills}
           expose={setSubScan}
           hideAddButton
           hideRescan

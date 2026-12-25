@@ -52,12 +52,6 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
     old: 'possible transfer — counterpart not resolved',
     now: "Possible transfer: the other account wasn't found.",
   },
-  {
-    where: 'the subscription catalog',
-    file: 'components/SubscriptionCatalogModal.tsx',
-    old: 'Tap the ones you have',
-    now: 'Pick the ones you have · choose a plan or type your price',
-  },
 ]
 
 describe('older UI strings, rewritten', () => {

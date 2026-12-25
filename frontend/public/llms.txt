@@ -45,8 +45,8 @@ Following the llms.txt convention documented at https://llmstxt.org.
   stacks what you kept year by year in a glass column beside everyday goods to
   put the total in reach, with PNG, GIF, and video export and optional fill from
   your Token Circles entries, accounts, and goals.
-- Dark and light themes, mobile-responsive, installable as a PWA, and a
-  no-account demo with seeded data.
+- Four themes (Dark, Dusk, Patina and Patina light), mobile-responsive,
+  installable as a PWA, and a no-account demo with seeded data.
 
 ## Three ways to run it
 

@@ -99,7 +99,7 @@
 }
 
 .orbitInnerArcOver {
-  stroke: var(--expense);
+  stroke: var(--danger);
 }
 
 .orbitValue {
@@ -111,7 +111,7 @@
 }
 
 .orbitValueOver {
-  fill: var(--expense-text);
+  fill: var(--danger-text);
 }
 
 .orbitSub {
@@ -122,7 +122,7 @@
 
 /* Spending vs budget shared-guide stage */
 .paceStage {
-  --pace-cat-w: 112px;
+  --pace-cat-w: 118px;
   --pace-val-w: 178px;
   --pace-gap: 14px;
   position: relative;
@@ -212,7 +212,7 @@
 }
 
 .paceFillOver {
-  background: var(--expense);
+  background: var(--danger);
 }
 
 .paceVals {
@@ -272,6 +272,7 @@
 }
 
 .catSearchInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
@@ -364,15 +365,8 @@
 }
 
 .filterPillActive {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.filterPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .filterEmpty {
@@ -453,9 +447,9 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: var(--cat-accent, var(--text-secondary));
-  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 28%, var(--border));
+  /* A plain tile; the icon wears its category's colour (core/categoryColour.ts). */
+  color: var(--cat-accent, var(--text));
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
 }
 
 .allocCatCopy {
@@ -501,7 +495,7 @@
 }
 
 .slimFillOver {
-  background: var(--expense);
+  background: var(--danger);
 }
 
 .moneyCell {
@@ -543,6 +537,7 @@
 }
 
 .limitInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
@@ -584,9 +579,7 @@
 }
 
 .rolloverPillActive {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--text-primary, var(--text));
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 
@@ -685,9 +678,9 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: var(--cat-accent, var(--text-secondary));
-  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 28%, var(--border));
+  /* A plain tile; the icon wears its category's colour (core/categoryColour.ts). */
+  color: var(--cat-accent, var(--text));
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
 }
 
 .mobileCatName {
@@ -759,7 +752,7 @@
 
 .mobileOverText {
   font-weight: 600;
-  color: var(--expense-text);
+  color: var(--danger-text);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -822,7 +815,7 @@
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -974,7 +967,7 @@
 }
 
 .forecastDeltaOver {
-  color: var(--expense-text);
+  color: var(--danger-text);
 }
 
 .loadingBlock {
@@ -986,7 +979,7 @@
 
 @media (max-width: 1200px) {
   .paceStage {
-    --pace-cat-w: 100px;
+    --pace-cat-w: 118px;
     --pace-val-w: 156px;
     --pace-gap: 10px;
   }
@@ -995,18 +988,6 @@
 @media (max-width: 1024px) {
   .budgetKpiStrip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .budgetKpiStrip .kpiCellCompact {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .budgetKpiStrip .kpiCellCompact:nth-child(3n + 1)::before {
-    display: none;
-  }
-
-  .budgetKpiStrip .kpiCellCompact:nth-last-child(-n + 2) {
-    border-bottom: 0;
   }
 
   .paceGuideOverlay {
@@ -1125,8 +1106,6 @@
   }
 
   .headerInner .headerTabPill {
-    min-height: 36px;
-    line-height: 36px;
     padding: 0 8px;
     font-size: 13px;
     text-align: center;
@@ -1138,20 +1117,16 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding: 9px 6px 9px 10px;
+    --figure-inset: 10px;
+    --figure-top: 6px;
+    padding: 13px 6px 7px var(--figure-inset);
     gap: 2px;
-    border-bottom: 1px solid var(--border);
   }
 
   /* The first cell of each row starts its words where the cards below start theirs. */
   .budgetKpiStrip .kpiCellCompact.kpiAllocated,
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
-    padding-inline-start: 16px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact::before {
-    top: 10px;
-    bottom: 10px;
+    --figure-inset: 16px;
   }
 
   .budgetKpiStrip .kpiCellCompact .kpiMobileHideSub {
@@ -1175,59 +1150,30 @@
   .budgetKpiStrip .kpiCellCompact.kpiRemaining {
     grid-column: 5 / span 2;
     grid-row: 1;
-    /* In the first row here: the tablet rule above takes the line from the strip's last two. */
-    border-bottom: 1px solid var(--border);
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
     grid-column: 1 / span 3;
     grid-row: 2;
-    border-bottom: 0;
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
     grid-column: 4 / span 3;
     grid-row: 2;
-    border-bottom: 0;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiAllocated::before,
-  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell::before {
-    display: none;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiSpent::before,
-  .budgetKpiStrip .kpiCellCompact.kpiRemaining::before,
-  .budgetKpiStrip .kpiCellCompact.kpiUnallocated::before {
-    display: block;
   }
 
   /* The shell's strip flows on a phone (RedesignShell.module.css, .kpiStrip): the same rows here,
-     three then two, with the margins that keep each hairline on its pixel. */
+     three then two. */
   .budgetKpiStrip .kpiCellCompact.kpiAllocated,
   .budgetKpiStrip .kpiCellCompact.kpiSpent,
   .budgetKpiStrip .kpiCellCompact.kpiRemaining {
-    flex-basis: calc(100% / 3 - 1px);
+    flex-basis: calc(100% / 3);
     order: 0;
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell,
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
     order: 1;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiAllocated,
-  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
-    margin-inline: 0 1px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiSpent {
-    margin-inline: -1px 1px;
-  }
-
-  .budgetKpiStrip .kpiCellCompact.kpiRemaining,
-  .budgetKpiStrip .kpiCellCompact.kpiUnallocated {
-    margin-inline: -1px 0;
   }
 
   .filterToolbar {
@@ -1300,7 +1246,7 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding-block: 8px;
+    padding-block: 12px 6px;
   }
 }
 
@@ -1339,12 +1285,7 @@
     --strip-across: 3;
   }
 
-  .budgetKpiStrip > :nth-child(3n + 1) {
-    margin-left: 0;
-  }
-
   .budgetKpiStrip > :nth-child(3n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }
@@ -1354,12 +1295,7 @@
     --strip-across: 5;
   }
 
-  .budgetKpiStrip > :nth-child(5n + 1) {
-    margin-left: 0;
-  }
-
   .budgetKpiStrip > :nth-child(5n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 }

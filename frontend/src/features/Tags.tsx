@@ -14,6 +14,7 @@
  */
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { monthsSpanned } from '../../../shared/dateWindow'
 import { formatNumber } from '../../../shared/i18n/format'
 import {
   describeTagRuleCriteria,
@@ -22,7 +23,8 @@ import {
   normalizeTagRuleCriteria,
 } from '../../../shared/tagRules'
 import { defaultTagColor } from '../../../shared/tagSchema'
-import Chart from '../components/Chart'
+import CategoryDot from '../components/CategoryDot'
+import { BarChart, IncomeExpenseChart } from '../components/charts'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure, readState } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
@@ -36,6 +38,7 @@ import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
+import { tagColour } from '../core/categoryColour'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
@@ -80,9 +83,12 @@ function newDraft(tagId: number): RuleDraft {
   return { id: null, tagId, name: '', autoApply: true, criteria: { ...EMPTY_TAG_RULE_CRITERIA } }
 }
 
-function monthLabel(month: string): string {
-  return formatDate(month, 'month')
-}
+/** What a tag's entries can be, and how each is drawn when it is the only one. */
+const FLOWS = [
+  { key: 'income', name: 'Income', tone: 'income' },
+  { key: 'expense', name: 'Expenses', tone: 'expense' },
+  { key: 'transfer', name: 'Transfers', tone: 'ink' },
+] as const
 
 export default function Tags() {
   const state = useAppState()
@@ -445,34 +451,26 @@ export default function Tags() {
 
   // ── Chart data ─────────────────────────────────────────────────────────────
 
-  const chartData = createMemo(() => {
-    const months = tagDetail()?.monthly ?? []
-    return {
-      labels: months.map((m) => monthLabel(m.month)),
-      datasets: [
-        {
-          label: 'Income',
-          data: months.map((m) => m.income),
-          backgroundColor: 'rgba(89, 210, 162, 0.55)',
-          borderColor: 'rgba(89, 210, 162, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Expenses',
-          data: months.map((m) => m.expense),
-          backgroundColor: 'rgba(224, 112, 138, 0.55)',
-          borderColor: 'rgba(224, 112, 138, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Transfers',
-          data: months.map((m) => m.transfer),
-          backgroundColor: 'rgba(110, 155, 255, 0.45)',
-          borderColor: 'rgba(110, 155, 255, 1)',
-          borderWidth: 1,
-        },
-      ],
-    }
+  /** Every month from the tag's first to its last: the answer leaves out those without an entry. */
+  const flowMonths = createMemo(() => {
+    const read = tagDetail()?.monthly ?? []
+    const first = read[0]?.month
+    const last = read[read.length - 1]?.month
+    if (!first || !last) return []
+    const byMonth = new Map(read.map((m) => [m.month, m]))
+    return monthsSpanned(first, last).map((month) => ({
+      label: formatDate(month, 'month'),
+      name: formatDate(month, 'monthLong'),
+      income: byMonth.get(month)?.income ?? 0,
+      expense: byMonth.get(month)?.expense ?? 0,
+      transfer: byMonth.get(month)?.transfer ?? 0,
+    }))
+  })
+
+  /** Most tags hold money that goes one way: then there is nothing to compare, and it is one bar a month. */
+  const onlyFlow = createMemo(() => {
+    const used = FLOWS.filter(({ key }) => flowMonths().some((m) => m[key] !== 0))
+    return used.length === 1 ? used[0] : undefined
   })
 
   const hasChartData = createMemo(() => (tagDetail()?.monthly.length ?? 0) > 0)
@@ -486,7 +484,7 @@ export default function Tags() {
         onClick={() => setSelectedTagId(selectedTagId() === tag.id ? null : tag.id)}
       >
         <span class={styles.tagHeader}>
-          <span class={styles.tagDot} style={{ background: tag.color }} />
+          <span class={styles.tagDot} style={{ background: tagColour(tag.color) }} />
           <span class={styles.tagName}>{tag.name}</span>
           <Show when={tag.rule_count > 0}>
             <span class={styles.rulePill}>
@@ -809,22 +807,31 @@ export default function Tags() {
                     }
                   >
                     <div class={styles.chartBox}>
-                      <Chart
-                        type="bar"
-                        data={chartData()}
-                        options={{
-                          responsive: true,
-                          maintainAspectRatio: false,
-                          plugins: {
-                            legend: {
-                              position: 'top',
-                              labels: { usePointStyle: true, padding: 14 },
-                            },
-                          },
-                          scales: { y: { beginAtZero: true } },
-                        }}
-                        height={280}
-                      />
+                      <Show
+                        when={onlyFlow()}
+                        fallback={
+                          <IncomeExpenseChart
+                            sentence={`Income and expenses tagged ${tag().name}, by month`}
+                            months={flowMonths()}
+                            netName="Net"
+                            testId="tag-flow-chart"
+                          />
+                        }
+                      >
+                        {(flow) => (
+                          <BarChart
+                            sentence={`${flow().name} tagged ${tag().name}, by month`}
+                            seriesLabel={flow().name}
+                            bars={flowMonths().map((m) => ({
+                              label: m.label,
+                              value: m[flow().key],
+                              tooltipTitle: m.name,
+                            }))}
+                            tone={flow().tone}
+                            testId="tag-flow-chart"
+                          />
+                        )}
+                      </Show>
                     </div>
                   </Show>
                 </div>
@@ -843,7 +850,10 @@ export default function Tags() {
                       <For each={tagDetail()?.categories ?? []}>
                         {(row) => (
                           <li class={styles.breakdownRow}>
-                            <span class={styles.tagDot} style={{ background: row.color }} />
+                            <span
+                              class={styles.tagDot}
+                              style={{ background: tagColour(row.color) }}
+                            />
                             <span class={styles.breakdownName}>{row.name}</span>
                             <span class={styles.breakdownType}>{row.type}</span>
                             <span
@@ -1199,7 +1209,7 @@ export default function Tags() {
                                   })
                                 }}
                               >
-                                <span class={styles.chipDot} style={{ background: cat.color }} />
+                                <CategoryDot color={cat.color} />
                                 {cat.name}
                               </button>
                             )}

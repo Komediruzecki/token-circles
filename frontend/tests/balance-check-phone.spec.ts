@@ -6,7 +6,7 @@
  * with a made-up account, row and checks written straight into this browser's store.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerlessZeroState } from './test-helpers'
+import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
@@ -152,6 +152,7 @@ test.describe('balance checks, at 360 px', () => {
 
     const dialog = page.getByTestId('balance-check')
     await expect(dialog).toBeVisible()
+    await atRest(page)
     const reset = dialog.getByTestId('balance-check-reset')
     await expect(reset).toBeVisible()
     await expect(reset).toContainText('The app counted')

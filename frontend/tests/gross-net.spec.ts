@@ -368,10 +368,9 @@ test('the coins are drawn, and again when the theme changes on another page', as
       const before = green()
       await go('compound')
       for (let frame = 0; frame < wait; frame++) await new Promise(requestAnimationFrame)
-      root.setAttribute(
-        'data-theme',
-        root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'
-      )
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'
+      root.setAttribute('data-theme', next)
+      root.setAttribute('data-scheme', next)
       await go('grossNet')
       const end = performance.now() + 3000
       while (green() === before && performance.now() < end) {

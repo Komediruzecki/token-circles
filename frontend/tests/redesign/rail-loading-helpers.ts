@@ -116,18 +116,22 @@ export function holdBack() {
 export const tokenGround = (page: Page) =>
   page.evaluate(() => {
     const probe = document.createElement('div')
-    probe.style.background = 'var(--sidebar-bg)'
-    probe.style.borderRight = '1px solid var(--sidebar-line)'
+    probe.style.background = 'var(--rail-face) padding-box, var(--rail-edge) border-box'
+    probe.style.borderRight = '1px solid transparent'
     document.body.append(probe)
     const style = window.getComputedStyle(probe)
-    const ground = { background: style.backgroundColor, border: style.borderRightColor }
+    const ground = {
+      face: style.backgroundImage,
+      clip: style.backgroundClip,
+      edge: style.borderRight,
+    }
     probe.remove()
     return ground
   })
 
-/** The rail's or the placeholder's ground: its background and its right border's colour. */
+/** The rail's or the placeholder's ground: its face, and the lit edge at its right. */
 export const groundOf = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => {
     const style = window.getComputedStyle(el)
-    return { background: style.backgroundColor, border: style.borderRightColor }
+    return { face: style.backgroundImage, clip: style.backgroundClip, edge: style.borderRight }
   })

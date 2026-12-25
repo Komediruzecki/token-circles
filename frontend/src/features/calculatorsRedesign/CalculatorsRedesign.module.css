@@ -158,6 +158,7 @@
 }
 
 .inlineNum {
+  composes: tc-bare from global;
   width: 76px;
   height: 100%;
   border: 0;
@@ -275,7 +276,7 @@
   justify-content: center;
   height: 28px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--text-secondary);
@@ -314,16 +315,8 @@
 }
 
 .presetChipActive {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.presetChipActive:hover {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 /* Advanced progressive disclosure */
@@ -386,7 +379,8 @@
 
 .advGridCompactPair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two beside each other where "Home value growth (%/yr)" fits whole. */
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
   gap: 10px;
 }
 
@@ -442,7 +436,7 @@
   gap: 6px;
   height: 30px;
   padding: 0 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--text-secondary);
@@ -467,16 +461,8 @@
 }
 
 .toggleChipActive {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.toggleChipActive:hover {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 /* Native SVG chart styling */
@@ -520,8 +506,8 @@
 
 .linePrimary {
   fill: none;
-  stroke: var(--primary);
-  stroke-width: 2.5;
+  stroke: var(--text-primary);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -537,8 +523,7 @@
 .lineSecondaryContrib {
   fill: none;
   stroke: var(--text-secondary);
-  stroke-width: 1.6;
-  opacity: 0.75;
+  stroke-width: var(--line-orbit);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -558,14 +543,6 @@
   stroke-width: 1.4;
   stroke-dasharray: 4 4;
   opacity: 0.72;
-}
-
-.areaContrib {
-  fill: var(--band);
-}
-
-.areaGrowth {
-  fill: var(--chart-primary-bg);
 }
 
 .guideDashed {
@@ -589,9 +566,9 @@
 }
 
 .endpointDot {
-  fill: var(--primary);
-  stroke: var(--card-bg);
-  stroke-width: 2;
+  fill: var(--card-bg);
+  stroke: var(--text-primary);
+  stroke-width: var(--line-mark);
 }
 
 .endpointDotSecondary {
@@ -679,19 +656,34 @@
 
 .legendSwatchPrimary {
   width: 14px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--primary);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-primary);
   display: inline-block;
 }
 
 .legendSwatchContrib {
   width: 14px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--text-secondary);
-  opacity: 0.7;
+  height: 0;
+  border-top: var(--line-orbit) solid var(--text-secondary);
   display: inline-block;
+}
+
+.legendStrings {
+  width: 14px;
+  height: 10px;
+  fill: none;
+  stroke: var(--kept);
+  stroke-width: 1.5;
+}
+
+.legendStringsDashed {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 3 2.5;
+}
+
+.legendStringsShort {
+  stroke: var(--expense);
 }
 
 .legendSwatchDashed {
@@ -1032,10 +1024,9 @@
     gap: 10px;
   }
 
-  /* On a page without cards the bar is a strip under the header, on the page's ground: whatever
-     scrolls away is covered by one or the other. Fixed, so that it spans the screen whatever the
-     page's margins are. */
-  [data-flat-ground] .mobileMiniVerdictVisible {
+  /* `strip`: a second row of the phone's top bar, so whatever scrolls away is covered by one or the
+     other. Fixed, so that it spans the screen whatever the page's margins are. */
+  .mobileMiniVerdictStrip {
     position: fixed;
     top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px));
     inset-inline: 0;
@@ -1092,10 +1083,6 @@
 
   .advGrid {
     grid-template-columns: 1fr;
-  }
-
-  .advGridCompactPair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tierRow {
@@ -1190,7 +1177,6 @@
     stroke: CanvasText;
   }
 
-  .areaGrowth,
   .gaugeFillPrimary,
   .gaugeFillComplete {
     fill: Highlight;

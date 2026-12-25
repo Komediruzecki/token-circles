@@ -1,7 +1,7 @@
 /**
- * The orbit beside a section heading (OrbitalDivider, shared by every section heading in the app):
- * one continuous arc with its dots on it, or none at all, and never on a row of its own. Runs in
- * serverless mode, where the app seeds its demo data on first load, so every heading renders.
+ * The line beside a section heading (OrbitalDivider, shared by every section heading in the app):
+ * one continuous arc with a dot resting on it, or none at all, and never on a row of its own. Runs
+ * in serverless mode, where the app seeds its demo data on first load, so every heading renders.
  *
  * Ported from circles-layout.spec.ts on the circles part 2 branch to pages that exist on main.
  */
@@ -17,22 +17,22 @@ async function go(page: Page, hash: string): Promise<void> {
 }
 
 /**
- * Where an orbit divider's arc is drawn: per screenshot column, the mean row of the pixels that
- * change when the arc is hidden (null where nothing changes), with the planets hidden in both
- * shots. Scaled to CSS pixels.
+ * Where a section line's arc is drawn: per screenshot column, the mean row of the pixels that
+ * change when the arc is hidden (null where nothing changes), with the dot hidden in both
+ * shots. In CSS pixels, a row counted at its middle.
  */
 async function arcDrawn(page: Page, orbit: Locator): Promise<(number | null)[]> {
-  const planets = orbit.locator('span')
+  const dot = orbit.locator('span')
   const hide = (what: Locator, hidden: boolean) =>
     what.evaluateAll((all, h) => {
       for (const e of all) (e as HTMLElement).style.visibility = h ? 'hidden' : ''
     }, hidden)
-  await hide(planets, true)
+  await hide(dot, true)
   const shown = (await orbit.screenshot()).toString('base64')
   await hide(orbit.locator('path'), true)
   const bare = (await orbit.screenshot()).toString('base64')
   await hide(orbit.locator('path'), false)
-  await hide(planets, false)
+  await hide(dot, false)
   const css = (await orbit.boundingBox())!.width
   return page.evaluate(
     async ({ a, b, css }) => {
@@ -65,28 +65,13 @@ async function arcDrawn(page: Page, orbit: Locator): Promise<(number | null)[]> 
             n++
           }
         }
-        rows.push(n ? sum / n / scale : null)
+        rows.push(n ? (sum / n + 0.5) / scale : null)
       }
       return rows
     },
     { a: shown, b: bare, css }
   )
 }
-
-/**
- * Hold the drift of the smallest dot at one end. It never ends, so a dot measured as it goes is
- * wherever the runner's speed put it, and one that leaves the line passed on a fast runner.
- */
-const holdDriftAt = (orbit: Locator, end: 'left' | 'right') =>
-  orbit.evaluate((o, at) => {
-    for (const animation of o.getAnimations({ subtree: true })) {
-      const timing = animation.effect?.getTiming()
-      if (timing?.iterations !== Infinity) continue
-      animation.pause()
-      animation.currentTime =
-        Number(timing.delay ?? 0) + (at === 'right' ? Number(timing.duration) - 1 : 0)
-    }
-  }, end)
 
 /**
  * Where a divider's label and orbit are once the page has taken its new width, both read in one
@@ -109,25 +94,18 @@ const boxesAfterResize = (divider: Locator) =>
   })
 
 /**
- * A divider's orbit at 1280, 390, 360 and 320: on its label's row and to its right every time, and
- * either one continuous arc with each dot on it ("arc") or nothing at all, dots included ("none").
+ * A section line at 1280, 390, 360 and 320: on its label's row and to its right every time, and
+ * either one continuous arc with the dot on it ("arc") or nothing at all, dot included ("none").
  */
 async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]> {
   const orbit = divider.locator('div[aria-hidden="true"]:has(> svg)')
   await orbit.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  // Drawn in as it would be: the divider reveals once it is on screen (a class it adds to itself),
-  // and the reveal runs to its end (the smallest dot's drift never ends).
-  await expect(divider).toHaveClass(/inView/, { timeout: 10_000 })
-  await expect
-    .poll(() =>
-      orbit.evaluate(
-        (o) =>
-          o
-            .getAnimations({ subtree: true })
-            .filter((a) => a.effect?.getTiming().iterations !== Infinity).length
-      )
-    )
-    .toBe(0)
+  // Drawn in as it would be: the line draws once it is on screen and its page has settled, and a
+  // spark runs along it into the dot. The spark runs again now and then, which reduced motion
+  // stops, so that none crosses the pictures below.
+  await expect(orbit).toHaveAttribute('data-state', 'shown', { timeout: 10_000 })
+  await expect.poll(() => orbit.evaluate((o) => o.getAnimations({ subtree: true }).length)).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const drawn: string[] = []
   for (const width of [1280, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 844 })
@@ -138,8 +116,8 @@ async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]>
     expect(Math.abs(middle(box) - middle(head)), where).toBeLessThanOrEqual(4)
     expect(box.x, where).toBeGreaterThan(head.x + head.width)
     if (!(await orbit.locator('svg').isVisible())) {
-      // Too little room beside the label for an arc: none at all, dots included.
-      for (const planet of await orbit.locator('span').all()) await expect(planet).toBeHidden()
+      // Too little room beside the label for an arc: none at all, dot included.
+      await expect(orbit.locator('span')).toBeHidden()
       drawn.push(`${width} none`)
       continue
     }
@@ -152,31 +130,26 @@ async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]>
       widest = Math.max(widest, gap)
     }
     expect(widest, `${where}: the widest gap in the arc`).toBeLessThanOrEqual(1)
-    // Each dot sits on the line, the drifting one at both ends of its drift.
-    for (const end of ['left', 'right'] as const) {
-      await holdDriftAt(orbit, end)
-      for (const planet of await orbit.locator('span').all()) {
-        const dot = (await planet.boundingBox())!
-        const column = Math.round(dot.x + dot.width / 2 - box.x)
-        const row = rows[column]
-        expect(row, `${where}: the line under the dot at ${column}`).not.toBeNull()
-        expect(
-          Math.abs(row! - (middle(dot) - box.y)),
-          `${where}: the dot at ${column}, drifted ${end}`
-        ).toBeLessThanOrEqual(1.5)
-      }
-    }
+    // The dot is on the line: its middle, within a pixel and a half.
+    const dot = (await orbit.locator('span').boundingBox())!
+    const column = Math.round(dot.x + dot.width / 2 - box.x)
+    const row = rows[column]
+    expect(row, `${where}: the line under the dot at ${column}`).not.toBeNull()
+    expect(
+      Math.abs(row! - (dot.y + dot.height / 2 - box.y)),
+      `${where}: the dot's middle at ${column}`
+    ).toBeLessThanOrEqual(1.5)
     drawn.push(`${width} arc`)
   }
   return drawn
 }
 
-test.describe('The orbit beside a section heading', () => {
+test.describe('The line beside a section heading', () => {
   test.beforeEach(() => {
     test.setTimeout(120_000)
   })
 
-  test('one arc with its dots on it, or none, never a row of its own, at 1280 to 320 @smoke', async ({
+  test('one arc with its dot on it, or none, never a row of its own, at 1280 to 320 @smoke', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 })
@@ -192,14 +165,40 @@ test.describe('The orbit beside a section heading', () => {
     ])
   })
 
-  test("every section heading's orbit on a phone: beside its label or left out, never a row of its own @smoke", async ({
+  test("every section heading's line on a phone: beside its label or left out, never a row of its own @smoke", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 844 })
     await gotoServerless(page, 'tags', 'page-tags')
     const seen: string[] = []
-    // Tags has a short label, and Housing a long one with an amount beside it, which leaves no room
-    // for an arc at 320. Each page waits for its last heading.
+    const look = async (where: string) => {
+      const placed = await page.evaluate(() =>
+        // The section line: the only SVG drawn with this box, stretched to its track.
+        [...document.querySelectorAll('svg[viewBox="0 0 1000 24"][preserveAspectRatio="none"]')]
+          .map((svg) => {
+            const orbit = svg.parentElement as HTMLElement
+            // The Dashboard's month line, which stays in the document, has no heading.
+            const label = orbit.parentElement?.querySelector('h2')
+            if (!label) return undefined
+            const l = label.getBoundingClientRect()
+            const o = orbit.getBoundingClientRect()
+            return {
+              label: label.textContent,
+              shown: l.width > 0,
+              arc: o.width > 0 && getComputedStyle(svg).display !== 'none',
+              beside: Math.abs(o.top + o.height / 2 - (l.top + l.height / 2)) <= 4,
+            }
+          })
+          .filter((one) => one?.shown)
+          .map((one) => one!)
+      )
+      expect(placed.length, where).toBeGreaterThan(0)
+      for (const one of placed) {
+        if (one.arc) expect(one.beside, `${where}: ${one.label}`).toBe(true)
+        seen.push(`${one.arc ? 'arc' : 'none'} ${where}: ${one.label}`)
+      }
+    }
+    // Each page waits for its last heading.
     const pages = [
       { hash: 'tags', last: 'Your tags' },
       { hash: 'housing', last: 'Subscription Tracker' },
@@ -208,32 +207,15 @@ test.describe('The orbit beside a section heading', () => {
       await page.setViewportSize({ width, height: 844 })
       for (const { hash, last } of pages) {
         await go(page, hash)
-        await expect(page.locator('h2', { hasText: last }).locator('visible=true')).toHaveCount(1, {
-          timeout: 30_000,
-        })
-        const placed = await page.evaluate(() =>
-          // The divider's orbit: the only SVG drawn with this box, stretched to its track.
-          [...document.querySelectorAll('svg[viewBox="0 0 100 24"][preserveAspectRatio="none"]')]
-            .map((svg) => {
-              const orbit = svg.parentElement as HTMLElement
-              const label = orbit.parentElement?.querySelector('h2') as HTMLElement
-              const l = label.getBoundingClientRect()
-              const o = orbit.getBoundingClientRect()
-              return {
-                label: label.textContent,
-                shown: l.width > 0,
-                arc: o.width > 0 && getComputedStyle(svg).display !== 'none',
-                beside: Math.abs(o.top + o.height / 2 - (l.top + l.height / 2)) <= 4,
-              }
-            })
-            .filter((one) => one.shown)
-        )
-        expect(placed.length, `${hash} at ${width}`).toBeGreaterThan(0)
-        for (const one of placed) {
-          const where = `${hash} at ${width}: ${one.label}`
-          if (one.arc) expect(one.beside, where).toBe(true)
-          seen.push(`${one.arc ? 'arc' : 'none'} ${where}`)
-        }
+        const heading = page.locator('h2', { hasText: last }).locator('visible=true')
+        await expect(heading).toHaveCount(1, { timeout: 30_000 })
+        await look(`${hash} at ${width}`)
+        // A longer name, as a translation has one, leaves no room for an arc.
+        const drawn = (await heading.elementHandle())!
+        await drawn.evaluate((el) => (el.textContent = 'Praćenje pretplata i računa'))
+        await look(`${hash} at ${width}, a longer name`)
+        // The app may show the same heading again when it comes back to the page.
+        await drawn.evaluate((el, name) => (el.textContent = name), last)
       }
     }
     // Both happen: arcs beside their labels, and headings with no room left for one.

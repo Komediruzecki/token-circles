@@ -32,6 +32,7 @@ import { cellsAfterMonth, weekdayColumn, weekdayNames } from '../../utils/weekSt
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
+import { dayMoney } from './dayMoney'
 import RecurringIconTile from './RecurringIconTile'
 import { wholeMoney } from './RecurringOrbit'
 import type { RecurringRecord } from './clusterRecurringItems'
@@ -104,11 +105,11 @@ function formatDayIso(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-function useNarrowViewport() {
+function useViewportUpTo(px: number) {
   const [narrow, setNarrow] = createSignal(false)
   onMount(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(max-width: 768px)')
+    const mq = window.matchMedia(`(max-width: ${px}px)`)
     const sync = () => setNarrow(mq.matches)
     sync()
     mq.addEventListener('change', sync)
@@ -122,7 +123,10 @@ function useNarrowViewport() {
 export default function RecurringCalendar(props: RecurringCalendarProps) {
   const state = useAppState()
   const { period } = usePeriod()
-  const narrow = useNarrowViewport()
+  const narrow = useViewportUpTo(768)
+  const small = useViewportUpTo(374)
+  /** How many characters of a sum a day holds: a seventh of a phone six ("€1,650"), of a small one five. */
+  const sumRoom = () => (small() ? 5 : narrow() ? 6 : Infinity)
 
   const initialYm = () => {
     const [y, m] = toYYYYMM(period()).split('-').map(Number)
@@ -372,7 +376,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                           when={hasSoonest()}
                           fallback={
                             <Show when={daySum() > 0}>
-                              <span class={styles.calDayTotal}>{wholeMoney(daySum())}</span>
+                              <span class={styles.calDayTotal} data-day-sum="">
+                                {dayMoney(daySum(), sumRoom())}
+                              </span>
                             </Show>
                           }
                         >
@@ -380,6 +386,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                         </Show>
                       </div>
                       <Show when={list().length > 0}>
+                        <span class={styles.calLight} aria-hidden="true" />
                         <div class={styles.calIcons}>
                           <For each={list().slice(0, maxIconsPerCell())}>
                             {(entry) => (
@@ -476,6 +483,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
               dialogFocus(el, { onEscape: () => setSelectedDay(null) })
             }}
             class={styles.sheet}
+            data-side-sheet=""
             role="dialog"
             aria-modal="true"
             aria-labelledby="calendar-day-drawer-title"

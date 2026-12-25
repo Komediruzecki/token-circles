@@ -1,13 +1,14 @@
-/* eslint-disable security/detect-non-literal-fs-filename -- fixed paths: the dark theme and the four glass pictures. */
+/* eslint-disable security/detect-non-literal-fs-filename -- fixed paths: the four glass pictures. */
 /**
- * A badge shared as an image (core/achievements/shareCard.ts): its band's glass with its own mark, on
- * the dark theme's ground, and its words in the app's display font, set on the canvas.
+ * A badge shared as an image (core/achievements/shareCard.ts): its band's glass with its own glyph, on
+ * the brand's own night, and its words in the app's display font, set on the canvas.
  */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FACE_SRC, MARK } from '../badgeMarks'
+import { pdfReportTheme } from '../../brandPalette'
+import { FACE_SRC, MARK_SIZE } from '../badgeMarks'
 import { ACHIEVEMENTS } from '../definitions'
 import {
   badgeGlyphSvg,
@@ -52,15 +53,9 @@ afterEach(() => {
 })
 
 describe('the drawing on a shared badge', () => {
-  it("wears the dark theme's colours", () => {
-    const css = readFileSync(
-      join(import.meta.dirname, '../../../styles/themes/orbit-dark.css'),
-      'utf8'
-    )
-    const names = { ground: '--bg', ink: '--text', soft: '--text-secondary' }
-    for (const [name, colour] of Object.entries(SHARED)) {
-      expect(css, name).toContain(`  ${names[name as keyof typeof names]}: ${colour};`)
-    }
+  it("wears the brand's own night, as a dark PDF report does", () => {
+    const { bg, textPrimary, textSecondary } = pdfReportTheme(true)
+    expect(SHARED).toEqual({ ground: bg, ink: textPrimary, soft: textSecondary })
   })
 
   /*
@@ -68,44 +63,46 @@ describe('the drawing on a shared badge', () => {
    * never loads there, a `<foreignObject>` taints the canvas so `toBlob` throws, a `<text>` comes
    * out in whatever serif the system has, and an `<image>` not at all.
    */
-  it('is a glyph where the badge has no number, well-formed, with no text and no picture', () => {
+  it('is a glyph on every badge, well-formed, with no text and no picture', () => {
     const parser = new DOMParser()
     for (const a of ACHIEVEMENTS) {
       const svg = badgeGlyphSvg(a.id)
-      expect(svg === null, a.id).toBe(MARK[a.id] !== undefined)
-      if (svg === null) continue
       expect(svg).toMatch(/^<svg[^>]*width="440"[^>]*height="440"/)
+      // As large as in the badge's own sheet, with the same line.
+      expect(svg).toContain(`scale(${MARK_SIZE.large.glyph})`)
+      expect(svg).toContain(`stroke-width="${MARK_SIZE.large.line}"`)
       const doc = parser.parseFromString(svg, 'image/svg+xml')
       expect(doc.querySelector('parsererror'), a.id).toBeNull()
       expect(svg, a.id).not.toMatch(/<text|<foreignObject|<image/)
     }
   })
 
-  it('puts the mark on the glass, and on plain navy where the glass cannot be had', () => {
+  it('puts the glyph on the glass, and on plain navy where the glass cannot be had', () => {
     const glass = new Image()
     const glyph = new Image()
-    const numbered = pen()
-    drawBadge(numbered.ctx, 'a-year', glass, null)
-    expect(numbered.drawImage.mock.calls).toEqual([[glass, 702, 95, 440, 440]])
-    expect(numbered.said.map((s) => [s.text, s.x])).toEqual([['12', 922]])
-    expect(numbered.fillRect).not.toHaveBeenCalled()
+    const onGlass = pen()
+    drawBadge(onGlass.ctx, glass, glyph)
+    expect(onGlass.drawImage.mock.calls).toEqual([
+      [glass, 702, 95, 440, 440],
+      [glyph, 702, 95, 440, 440],
+    ])
+    expect(onGlass.fillRect).not.toHaveBeenCalled()
+    expect(onGlass.said).toEqual([])
 
-    const drawn = pen()
-    drawBadge(drawn.ctx, 'first-budget', null, glyph)
-    expect(drawn.drawImage.mock.calls).toEqual([[glyph, 702, 95, 440, 440]])
-    expect(drawn.fillRect).toHaveBeenCalledWith(702, 95, 440, 440)
-    expect(drawn.said).toEqual([])
+    const navy = pen()
+    drawBadge(navy.ctx, null, glyph)
+    expect(navy.drawImage.mock.calls).toEqual([[glyph, 702, 95, 440, 440]])
+    expect(navy.fillRect).toHaveBeenCalledWith(702, 95, 440, 440)
+    expect(navy.said).toEqual([])
   })
 
-  it('has a glass for every band, and marks only for badges', () => {
+  it('has a glass for every band', () => {
     const files = new Set(ACHIEVEMENTS.map((a) => FACE_SRC[a.band]))
     expect(files.size).toBe(4)
     for (const file of files) {
       const bytes = readFileSync(join(import.meta.dirname, '../../../../public', file))
       expect(bytes.subarray(8, 12).toString('latin1'), file).toBe('WEBP')
     }
-    const ids = new Set<string>(ACHIEVEMENTS.map((a) => a.id))
-    for (const id of Object.keys(MARK)) expect(ids.has(id), id).toBe(true)
   })
 })
 

@@ -1,9 +1,10 @@
 /**
  * CommandBar — Orbit Command Bar. A top-anchored command-palette surface in
- * the Token Circles instrument language (glass, azure caret, mono type).
+ * the Token Circles instrument language (the dialog's material, a caret, mono type).
  */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -14,9 +15,6 @@
   box-sizing: border-box;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  background: color-mix(in oklab, #05070f 62%, transparent);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease;
@@ -24,24 +22,21 @@
 .overlay.open {
   opacity: 1;
   pointer-events: auto;
+  transition: none;
 }
 
 .bar {
+  composes: tc-dialog from global;
   box-sizing: border-box;
   width: 100%;
   max-width: min(640px, 100%);
   max-height: calc(var(--vvh, 100dvh) - 32px);
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border-dialog));
-  border-radius: 16px;
-  box-shadow:
-    0 30px 70px -30px rgba(0, 0, 0, 0.7),
-    0 0 0 1px color-mix(in oklab, var(--primary) 8%, transparent);
+  border-radius: var(--radius-dialog);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   transform: translateY(-8px) scale(0.99);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-base) var(--ease-standard);
 }
 .overlay.open .bar {
   transform: translateY(0) scale(1);
@@ -61,6 +56,7 @@
   line-height: 1;
 }
 .input {
+  composes: tc-bare from global;
   flex: 1;
   min-width: 0;
   background: transparent;
@@ -73,7 +69,7 @@
 }
 .input::placeholder {
   color: var(--text-secondary);
-  opacity: 0.7;
+  opacity: 1;
 }
 .spin {
   width: 16px;
@@ -92,36 +88,38 @@
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  row-gap: var(--chip-rows, 8px);
   padding: 0 18px 14px;
   border-top: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border));
   padding-top: 14px;
 }
 .chip {
+  composes: tc-pill from global;
+  --pill-line: transparent;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-family: var(--font-mono, monospace);
+  font-family: inherit;
   font-size: 13px;
   color: var(--text);
-  background: var(--budget-bar-bg, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--raise) 8%, transparent);
+  border: 1px solid transparent;
   border-radius: 999px;
-  padding: 5px 11px;
+  padding: 5px 13px;
   max-width: 100%;
 }
 /* A chip with a menu or a date box in it is a form field. */
 .chip:has(> .select, > .date) {
+  --pill-line: var(--border-field);
   border-color: var(--border-field);
 }
 .chip.ghost {
-  border-style: dashed;
   color: var(--text-secondary);
 }
 .k {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .swatch {
@@ -131,15 +129,20 @@
   flex: none;
 }
 .select {
+  composes: tc-bare from global;
   background: transparent;
   border: 0;
   outline: 0;
   color: var(--text);
-  font-family: var(--font-mono, monospace);
+  font-family: inherit;
   font-size: 13px;
   cursor: pointer;
+  /* As wide as what is chosen; without field-sizing, as the longest it offers. */
+  field-sizing: content;
+  --select-room: 18px;
+  --select-inset: 2px;
   min-width: 0;
-  max-width: 150px;
+  max-width: min(220px, 100%);
 }
 .select option {
   color: var(--text);
@@ -149,46 +152,38 @@
   border: 0;
   background: transparent;
   color: var(--primary-text);
-  font-family: var(--font-mono, monospace);
+  font-family: inherit;
   font-size: 12px;
   text-decoration: underline;
   cursor: pointer;
   padding: 0 2px;
 }
 .date {
+  composes: tc-bare from global;
   background: transparent;
   border: 0;
   outline: 0;
   color: var(--text);
-  font-family: var(--font-mono, monospace);
+  font-family: inherit;
   font-size: 13px;
-  color-scheme: dark light;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
 }
 
 .toggle {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  overflow: hidden;
+  composes: tc-track from global;
 }
-.toggle button {
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
+.typeBtn {
+  composes: tc-segment from global;
+  min-height: 24px;
+  padding: 0 11px;
+  font-family: inherit;
   font-size: 12px;
-  padding: 5px 12px;
-  cursor: pointer;
-  transition:
-    background 0.14s,
-    color 0.14s;
+  line-height: 24px;
 }
-.toggle button.on {
-  background: color-mix(in oklab, var(--primary) 20%, transparent);
-  color: var(--primary-text);
+.on {
+  composes: tc-chosen from global;
 }
 
 .footer {
@@ -205,16 +200,25 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
+  font-family: inherit;
+  font-size: 12px;
   color: var(--text-secondary);
+}
+/* No keys to press on a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+  .footer {
+    justify-content: flex-end;
+  }
 }
 .dot {
   opacity: 0.5;
 }
 .kbd {
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--card-bg);
   border: 1px solid var(--border);
@@ -224,40 +228,26 @@
   color: var(--text);
 }
 .add {
-  border: 0;
-  border-radius: 9px;
+  composes: tc-primary from global;
   padding: 8px 15px;
-  font-family: var(--font-mono, monospace);
+  font-family: inherit;
   font-weight: 700;
-  font-size: 12.5px;
-  letter-spacing: 0.02em;
-  color: var(--on-primary);
-  background: var(--primary);
+  font-size: 14px;
   cursor: pointer;
-  transition:
-    filter 0.14s,
-    transform 0.1s;
   white-space: nowrap;
-}
-.add:hover {
-  filter: brightness(1.08);
 }
 .add:active {
   transform: translateY(1px);
 }
 .add:disabled {
-  background: var(--budget-bar-bg, var(--border));
-  color: var(--text-secondary);
   cursor: not-allowed;
-  filter: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .overlay,
   .bar,
   .spin,
-  .add,
-  .toggle button {
+  .add {
     transition: none;
     animation: none;
   }
@@ -272,12 +262,16 @@
     font-size: 16px;
     min-height: 44px;
   }
-  .toggle button,
   .add {
     min-height: 44px;
   }
   .chip {
     padding-block: 0;
+  }
+  /* The field is a finger tall, the chip around it is not (tc-pill). */
+  .select,
+  .date {
+    margin-block: -6px;
   }
 }
 

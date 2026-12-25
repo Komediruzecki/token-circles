@@ -129,6 +129,7 @@ export default function WhatIf(props: {
     <>
       <Show when={known()}>
         <MobileVerdictBar
+          strip
           target={() => verdict}
           leftLabel={`${name()}, a month`}
           leftValue={change(shown().month, currency())}

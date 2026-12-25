@@ -458,8 +458,7 @@ describe('adding the subscriptions the scan found', () => {
       byTestId('onboarding-step-subscriptions')?.querySelector('h2')?.textContent?.trim()
     ).toBe('Regular payments we spotted')
     // The wizard scans once, after its import: no Rescan, and its own Add is the footer's.
-    const buttons = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
-    expect(buttons).not.toContain('Rescan')
+    expect(byTestId('sub-scan-rescan')).toBeNull()
     expect(byTestId('sub-scan-add-btn')).toBeNull()
 
     addContinue()!.click()
@@ -478,6 +477,42 @@ describe('adding the subscriptions the scan found', () => {
         'Personal has 8 transactions and 2 regular payments tracked on Bills.'
       )
     })
+  })
+
+  // Both listen for Escape on the document, the setup first: it asked "Leave setup?" over a find's
+  // menu that was only being shut.
+  it("shuts a find's menu on Escape, and asks to leave only once none is open", async () => {
+    const db = await getDB()
+    let id = 1
+    for (const days of [95, 65, 35, 5]) {
+      await db.add('transactions', charge(id++, 'NETFLIX.COM AMSTERDAM', 13.99, days) as never)
+    }
+    await openAt('subscriptions')
+    const more = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="sub-scan-more"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    // jsdom lays nothing out, so what is drawn has no box; the menu's is asked for.
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{}] as unknown as DOMRectList)
+    const escape = () =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
+    more.click()
+    expect(document.querySelector('[data-test-id="sub-scan-menu"]')).not.toBeNull()
+    escape()
+    await settle()
+    expect(document.querySelector('[data-test-id="sub-scan-menu"]')).toBeNull()
+    expect(confirmRequests()).toEqual([])
+
+    escape()
+    await settle()
+    expect(confirmRequests()).toHaveLength(1)
+    boxes.mockRestore()
+    resolveConfirm(confirmRequests()[0].id, false)
   })
 
   it('does not say it spotted payments when the scan found none', async () => {

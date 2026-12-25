@@ -61,6 +61,7 @@
 }
 
 .searchInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   border: 0;
@@ -109,9 +110,9 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   flex-shrink: 0;
@@ -128,9 +129,8 @@
 }
 
 .mobileIconBtnActive {
-  border-color: var(--primary);
-  color: var(--primary-text);
-  background: var(--primary-bg);
+  composes: tc-chosen from global;
+  color: var(--text);
 }
 
 /* No z-index, box-shadow, or border so floatingEdges never mistakes this badge for a floating surface. */
@@ -158,6 +158,7 @@
 
 /* Banners (trace deep-link, period widened, uncategorised focus) */
 .statusBanner {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -165,9 +166,7 @@
   flex-wrap: wrap;
   padding: 10px 14px;
   margin-bottom: 12px;
-  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--card-bg);
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -178,7 +177,7 @@
 
 .bannerAction {
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   padding: 5px 10px;
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
@@ -199,10 +198,9 @@
   outline-offset: 2px;
 }
 
-/* Unified 4-cell flat hairline KPI strip + 3px flat proportion bar */
+/* Four figures, each under its own line of light, and a 3 px bar of their shares */
 .kpiWrap {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: 12px;
   overflow: hidden;
   margin-bottom: 14px;
@@ -214,22 +212,14 @@
 }
 
 .kpiCell {
-  position: relative;
+  composes: tc-figure from global;
+  --figure-inset: 18px;
+  --figure-top: 9px;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 14px 18px;
+  padding: 18px 18px 13px;
   min-width: 0;
-}
-
-.kpiCell + .kpiCell::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 1px;
-  background: var(--border);
 }
 
 .kpiLabel {
@@ -318,7 +308,7 @@
   height: 34px;
   padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -361,7 +351,7 @@
   padding: 0 12px;
   margin-left: auto;
   border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--primary-bg);
   color: var(--primary-text);
   font-family: inherit;
@@ -440,7 +430,7 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
 }
 
 .clearAllLink:hover {
@@ -454,8 +444,7 @@
 
 /* Collapsible single-line Recurring strip */
 .recurringCard {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: 12px;
   margin-bottom: 12px;
   overflow: hidden;
@@ -557,13 +546,6 @@
   gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
-}
-
-.recurringDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .recurringName {
@@ -760,7 +742,7 @@
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -802,8 +784,7 @@
 
 /* Desktop aligned 6-column ledger (table-layout: fixed, zero sideways scroll) */
 .ledgerCard {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: 12px;
   overflow: hidden;
   /* The list keeps the rows in view still itself (virtualWindow.ts). */
@@ -1003,6 +984,26 @@
   color: var(--text-secondary);
 }
 
+/* A day's heading is the section line's lighter form: a fine line that ends in a dot. */
+.dayLine {
+  position: relative;
+  flex: 1 1 auto;
+  align-self: center;
+  height: 1px;
+  margin: 0 12px 0 4px;
+  background: var(--line-fine);
+}
+.dayLine::after {
+  content: '';
+  position: absolute;
+  top: -1.5px;
+  right: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--runner-glint);
+}
+
 .txTr {
   cursor: pointer;
   transition: background-color var(--motion-fast, 120ms)
@@ -1029,7 +1030,7 @@
 }
 
 .txTrReconciled td {
-  opacity: 0.78;
+  opacity: var(--settled-opacity);
 }
 
 .txTrReconciled .amtCell {
@@ -1245,7 +1246,7 @@
 }
 
 .toneTransfer {
-  color: var(--primary-text);
+  color: var(--transfer);
 }
 
 .toneNeutral {
@@ -1275,6 +1276,10 @@
 }
 
 .dayHeader {
+  /* The top strip goes on under itself: its ground from edge to edge, and its hairline. Every day
+     scrolled past sticks at the same place, so the one on top has to cover those under it; a shadow
+     would add up. A border image reaches past the row and makes nothing scroll sideways. */
+  border-image: linear-gradient(var(--bg) calc(100% - 1px), var(--border) 0) fill 0 / 0 / 0 100vw;
   position: sticky;
   top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px));
   z-index: 12;
@@ -1283,10 +1288,15 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 4px;
-  background: var(--bg);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+/* In its place in the list it stands on the page itself (redesignShell/flowMarks.ts). The build empties
+   `border-image: none`, and an empty one is no rule at all. */
+.dayHeader[data-in-flow] {
+  border-image-source: none;
 }
 
 .dayHeaderStickyOffset {
@@ -1343,9 +1353,7 @@
 }
 
 .txTileCheckSelected {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  composes: tc-ticked from global;
 }
 
 .txMid {
@@ -1564,8 +1572,7 @@
 
 /* Empty / loading / error states */
 .loadingCard {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: 12px;
   padding: 16px;
   display: flex;
@@ -1586,8 +1593,7 @@
 }
 
 .emptyCard {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: 12px;
   padding: 36px 20px;
   text-align: center;
@@ -1625,26 +1631,24 @@
    Uses .overlay (inset: 0 -> skipped by floatingEdges) and .sheet (checked by dialogEdges for
    --border-dialog; flat --card-bg matching AccountDetailDrawer 1:1). */
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
   justify-content: flex-end;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   box-sizing: border-box;
+  border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
   width: min(420px, 100%);
   max-width: 100%;
   height: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
 }
 
 .sheetHandle {
@@ -1683,35 +1687,7 @@
 }
 
 .drawerClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.drawerClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.drawerClose:active {
-  transform: scale(0.94);
-}
-
-.drawerClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .drawerBody {
@@ -1744,36 +1720,11 @@
 }
 
 .segType {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  composes: tc-track from global;
 }
 
 .segBtn {
-  position: relative;
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-/* A press on the bar's edge above or below a type is a press on the type. */
-.segBtn::after {
-  position: absolute;
-  inset: -5px 0;
-  content: '';
-}
-
-.segBtn:hover:not(:disabled) {
-  color: var(--text-primary, var(--text));
+  composes: tc-segment from global;
 }
 
 .segBtn:disabled {
@@ -1782,14 +1733,8 @@
 }
 
 .segBtnActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.segBtnActive:hover:not(:disabled) {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .drawerForm {
@@ -1901,18 +1846,8 @@
 }
 
 select.fieldControl {
-  appearance: none;
-  -webkit-appearance: none;
   padding-right: 34px;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235a6788' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 15px 15px;
-}
-
-:global([data-theme='dark']) select.fieldControl {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239fb0d6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* Mobile filter sheet multi-select chip pickers */
@@ -1960,18 +1895,20 @@ select.fieldControl {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  row-gap: var(--chip-rows, 6px);
   padding: 2px 1px;
 }
 
 .pickerChip {
+  composes: tc-pill from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 32px;
   max-width: 100%;
-  padding: 6px 12px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -1995,9 +1932,7 @@ select.fieldControl {
 }
 
 .pickerChipActive {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--primary-text);
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 
@@ -2012,12 +1947,12 @@ select.fieldControl {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary);
+  color: var(--own, var(--text-secondary));
   flex-shrink: 0;
 }
 
 .pickerChipActive .pickerIcon {
-  color: var(--primary-text);
+  color: inherit;
 }
 
 .pickerChipLabel {
@@ -2091,9 +2026,7 @@ select.fieldControl {
 }
 
 .tagOptionBtnActive {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--primary-text);
+  composes: tc-chosen from global;
 }
 
 /* Switch row (Reconciled toggle) */
@@ -2124,60 +2057,6 @@ select.fieldControl {
 .toggleHint {
   font-size: 12px;
   color: var(--text-secondary);
-}
-
-.switchBtn {
-  position: relative;
-  width: 44px;
-  height: 26px;
-  border-radius: 999px;
-  border: 1px solid var(--border-dialog);
-  background: var(--card-bg);
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.switchBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.switchBtn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* 44 px tall for a fingertip; the switch itself stays 26. */
-.switchBtn::before {
-  position: absolute;
-  inset: -10px 0;
-  content: '';
-}
-
-/* No z-index, border, or box-shadow so floatingEdges ignores the knob pseudo-element. */
-.switchBtn::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--text-secondary);
-  transition:
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.switchBtn[aria-checked='true'] {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-.switchBtn[aria-checked='true']::after {
-  transform: translateX(18px);
-  background: var(--on-primary);
 }
 
 /* Receipt box inside drawer */
@@ -2226,7 +2105,7 @@ select.fieldControl {
   min-height: 36px;
   padding: 0 12px;
   border: 1px dashed var(--border-dialog);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   color: var(--primary-text);
   font-size: 13px;
   font-weight: 500;
@@ -2306,26 +2185,18 @@ select.fieldControl {
 }
 
 .dangerBtn {
+  composes: tc-danger from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
-  border-radius: 8px;
-  background: var(--danger-bg, transparent);
-  color: var(--danger-text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.dangerBtn:hover:not(:disabled) {
-  border-color: var(--danger-outline, var(--danger));
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
 }
 
 .dangerBtn:focus-visible {
@@ -2357,7 +2228,7 @@ select.fieldControl {
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -2480,7 +2351,6 @@ select.fieldControl {
   .txPeriodCtrl {
     order: 3;
     width: 100%;
-    height: 40px;
     justify-content: space-between;
   }
 
@@ -2520,17 +2390,10 @@ select.fieldControl {
   }
 
   .kpiCell {
-    padding: 10px 12px;
+    --figure-inset: 12px;
+    --figure-top: 7px;
+    padding: 14px 12px 8px;
     gap: 2px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: none;
-  }
-
-  .kpiCell:nth-last-child(-n + 2) {
-    border-bottom: 0;
   }
 
   .kpiValue {
@@ -2580,7 +2443,8 @@ select.fieldControl {
     width: 100%;
     height: auto;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
   }
 
@@ -2604,15 +2468,6 @@ select.fieldControl {
 
   .drawerFooter {
     padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .drawerClose {
-    width: 44px;
-    height: 44px;
-  }
-
-  .segBtn {
-    min-height: 34px;
   }
 
   .fieldControl {
@@ -2678,7 +2533,6 @@ select.fieldControl {
     order: 2;
     width: auto;
     flex: 0 0 auto;
-    height: 38px;
   }
 
   .txHeaderRight {
@@ -2704,16 +2558,9 @@ select.fieldControl {
   }
 
   .kpiCell {
-    border-bottom: 0;
-    padding: 8px 10px;
-  }
-
-  .kpiCell:nth-child(odd)::before {
-    display: block;
-  }
-
-  .kpiCell:first-child::before {
-    display: none;
+    --figure-inset: 10px;
+    --figure-top: 6px;
+    padding: 12px 10px 6px;
   }
 
   .sheet {
@@ -2733,8 +2580,7 @@ select.fieldControl {
     min-height: 44px;
   }
 
-  .searchClearBtn,
-  .drawerClose {
+  .searchClearBtn {
     min-width: 44px;
     min-height: 44px;
   }
@@ -2761,12 +2607,7 @@ select.fieldControl {
     --strip-across: 4;
   }
 
-  .kpiGrid.kpiGrid > :nth-child(4n + 1) {
-    margin-left: 0;
-  }
-
   .kpiGrid.kpiGrid > :nth-child(4n) {
-    margin-right: 0;
     flex: 1 1 min-content;
   }
 
@@ -2830,8 +2671,6 @@ select.fieldControl {
   .recurringHeader,
   .recurringChevron,
   .txTr,
-  .drawerClose,
-  .switchBtn::after,
   .moreChevron {
     transition: none;
   }

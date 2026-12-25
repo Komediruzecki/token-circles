@@ -16,12 +16,13 @@
  */
 import { BADGE_GLYPHS, GLYPH_OFFSET } from '../../components/badgeGlyphs'
 import { saveFile } from '../../utils/saveFile'
-import { FACE_SRC, MARK, MARK_SIZE } from './badgeMarks'
+import { FACE_SRC, MARK_SIZE } from './badgeMarks'
 import { achievementById } from './definitions'
 import type { AchievementId } from './definitions'
 /**
- * The dark theme (styles/themes/orbit-dark.css) in its literal colours: a file has no stylesheet to
- * read them from. shareCard.test.ts holds the two together.
+ * The brand's own night, in literal colours: a picture that leaves the app wears it whatever theme
+ * the app is in, as the PDF reports do (core/brandPalette.ts; shareCard.test.ts holds the two
+ * together).
  */
 export const SHARED = {
   ground: '#0a0e1c',
@@ -35,17 +36,18 @@ const LEFT = 84
 const ROOM = 580
 /** The badge: its middle and its width, the glass picture's own. */
 const BADGE = { x: 922, y: 315, size: 440 }
-/** One of the 300 units a badge is drawn in, in pixels. */
-const UNIT = BADGE.size / 300
 
 const FAMILY = "Jost, 'IBM Plex Sans', system-ui, sans-serif"
 const font = (px: number): string => `600 ${px}px ${FAMILY}`
 
-/** The glyph on the badge's glass, as a document of the badge's size; null for one with a number. */
-export function badgeGlyphSvg(id: AchievementId): string | null {
-  if (MARK[id] !== undefined) return null
+/**
+ * The glyph on the badge's glass, as a document of the badge's size: as large as in the badge's own
+ * sheet, and centred by its ink the same way.
+ */
+export function badgeGlyphSvg(id: AchievementId): string {
   const [dx, dy] = GLYPH_OFFSET[id] ?? [0, 0]
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BADGE.size}" height="${BADGE.size}" viewBox="0 0 300 300"><g transform="translate(150 150) scale(${MARK_SIZE.large.glyph}) translate(${dx - 24} ${dy - 24})" fill="none" stroke="#ffffff" color="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${BADGE_GLYPHS[id]}</g></svg>`
+  const { glyph, line } = MARK_SIZE.large
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BADGE.size}" height="${BADGE.size}" viewBox="0 0 300 300"><g transform="translate(150 150) scale(${glyph}) translate(${dx - 24} ${dy - 24})" fill="none" stroke="#ffffff" color="#ffffff" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round">${BADGE_GLYPHS[id]}</g></svg>`
 }
 
 /** `text` in as few lines as fit `room`, broken between words. */
@@ -93,12 +95,11 @@ export function writeBadgeCard(ctx: CanvasRenderingContext2D, id: AchievementId)
   ctx.fillText('tokencircles.com', LEFT, CARD.height - 60)
 }
 
-/** The badge itself: its glass cut to a circle, or plain navy where there is none, and its mark. */
+/** The badge itself: its glass cut to a circle, or plain navy where there is none, and its glyph. */
 export function drawBadge(
   ctx: CanvasRenderingContext2D,
-  id: AchievementId,
   glass: CanvasImageSource | null,
-  glyph: CanvasImageSource | null
+  glyph: CanvasImageSource
 ): void {
   const { x, y, size } = BADGE
   const [left, top] = [x - size / 2, y - size / 2]
@@ -112,14 +113,7 @@ export function drawBadge(
     ctx.fillRect(left, top, size, size)
   }
   ctx.restore()
-  if (glyph) ctx.drawImage(glyph, left, top, size, size)
-  const mark = MARK[id]
-  if (mark === undefined) return
-  const px = MARK_SIZE.large.number[mark.length] * UNIT
-  ctx.font = font(px)
-  ctx.fillStyle = '#ffffff'
-  ctx.textAlign = 'center'
-  ctx.fillText(mark, x, y + px * 0.355)
+  ctx.drawImage(glyph, left, top, size, size)
 }
 
 /** The font the words are set in, asked for by the canvas: a page may not have used it yet. */
@@ -194,15 +188,14 @@ async function badgeCard(id: AchievementId): Promise<Blob> {
     picture(FACE_SRC[def.band]).catch(() => null),
     fontReady(`${def.name}${def.share}`),
   ])
-  const card = (glyph: HTMLImageElement | null) =>
+  return withSvg(badgeGlyphSvg(id), (glyph) =>
     pngOf(CARD.width, CARD.height, (ctx) => {
       ctx.fillStyle = SHARED.ground
       ctx.fillRect(0, 0, CARD.width, CARD.height)
       writeBadgeCard(ctx, id)
-      drawBadge(ctx, id, glass, glyph)
+      drawBadge(ctx, glass, glyph)
     })
-  const glyph = badgeGlyphSvg(id)
-  return glyph === null ? card(null) : withSvg(glyph, card)
+  )
 }
 
 /** A PNG to the platform's share sheet where it takes files, else saved as a download. */

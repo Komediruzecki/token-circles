@@ -89,11 +89,14 @@
 .strip-name {
   position: absolute;
   top: var(--safe-top);
-  left: calc(env(safe-area-inset-left, 0px) + 60px);
+  left: calc(env(safe-area-inset-left, 0px) + var(--strip-name-left, 60px));
   display: block;
   height: 44px;
   line-height: 44px;
-  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 76px);
+  max-width: calc(
+    100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) -
+      var(--strip-name-left, 60px) - var(--strip-icons, 0px) - 8px
+  );
   overflow: hidden;
   font-family: var(--font-display);
   font-size: 17px;
@@ -111,15 +114,18 @@
   opacity: 1;
 }
 
-/* Keep the scrolled page title clear of the right-hand Search + Activity + Profile icons. On example
-   data it stands after the pill's dot, which keeps its 44 px at the left. */
-.strip:has(.strip-trailing > *) .strip-name {
-  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 196px);
+/* The title takes the room up to the icons at the right: search, activity and profile, 44 px each,
+   and the page's tour until it is taken. On example data it stands after the pill's dot. */
+.strip:has(.strip-trailing > *) {
+  --strip-icons: 132px;
 }
 
-.strip:has([data-test-id='example-data-banner']) .strip-name {
-  left: calc(env(safe-area-inset-left, 0px) + 104px);
-  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 292px);
+.strip:has([data-test-id='page-tour-btn']) {
+  --strip-icons: 176px;
+}
+
+.strip:has([data-test-id='example-data-banner']) {
+  --strip-name-left: 100px;
 }
 
 .strip-trailing {

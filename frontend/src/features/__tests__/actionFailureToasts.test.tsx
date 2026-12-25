@@ -33,8 +33,6 @@ import { removeToast, toasts } from '../../core/toastStore'
 import { defaultPeriod, localToday } from '../../utils/period'
 import type { Component } from 'solid-js'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 const GROCERIES = 1
 const SAVINGS = 1
 const RENT = 1

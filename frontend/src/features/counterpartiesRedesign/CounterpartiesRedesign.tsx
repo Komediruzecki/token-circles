@@ -936,7 +936,7 @@ export default function CounterpartiesRedesign() {
                       >
                         <span
                           class={styles.groupMixDot}
-                          style={{ background: 'var(--primary)' }}
+                          style={{ background: 'var(--transfer)' }}
                           aria-hidden="true"
                         />
                         <span>People &amp; Two-way</span>
@@ -990,7 +990,7 @@ export default function CounterpartiesRedesign() {
                       >
                         <span
                           class={styles.groupMixDot}
-                          style={{ background: 'var(--ring-track)' }}
+                          style={{ background: 'var(--spent)' }}
                           aria-hidden="true"
                         />
                         <span>Shops &amp; Merchants</span>

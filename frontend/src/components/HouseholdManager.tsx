@@ -1469,7 +1469,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               <div class={styles.modalFooter}>
                 <button
                   type="button"
-                  class={styles.btnSecondary}
+                  class={styles.cancel}
                   onClick={() => setShowTransferModal(false)}
                 >
                   {WORDS.cancel}

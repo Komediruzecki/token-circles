@@ -1,21 +1,21 @@
-/* OrbitalDivider — orbit-arc section separator (see OrbitalDivider.tsx) */
-
+/* The line that opens a section. The arc's geometry is shared with dividerMotion.ts:
+   y(t) = 15 - 36·t(1-t) px in a 24 px box. Colours are the theme's --line tokens. */
 .divider {
   display: flex;
-  align-items: center;
-  gap: 16px;
   flex-wrap: wrap;
-  margin: 34px 0 14px;
-  min-height: 32px;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 30px 0 14px;
   /* A jump to the section lands with breathing room above the title. */
   scroll-margin-top: 18px;
 }
+.divider:first-child {
+  margin-top: 6px;
+}
 
-/* The label and the orbit: one row that never wraps (the orbit takes what the label leaves). It
-   grows to fill the line, so actions sit at the end of it, or wrap to a row of their own. */
 .head {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 320px;
   align-items: center;
   gap: 16px;
   min-width: 0;
@@ -23,61 +23,49 @@
 
 .labelWrap {
   display: flex;
-  align-items: center;
+  flex: 0 0 auto;
+  align-items: baseline;
   gap: 10px;
-  flex-shrink: 0;
-}
-
-/* The "sun" the section orbits around. */
-.sun {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent-warm, #f0a860);
-  box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--accent-warm, #f0a860) 18%, transparent),
-    0 0 12px color-mix(in oklab, var(--accent-warm, #f0a860) 55%, transparent);
-  flex-shrink: 0;
-}
-
-/* The "i" after the title starts over the 10 px gap, so its glyph sits 4 px after the title. */
-.info {
-  margin-inline-start: -10px;
+  min-width: 0;
 }
 
 .label {
   margin: 0;
-  font-family: var(--font-display, inherit);
-  word-spacing: var(--font-display-word-spacing);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
   color: var(--text);
+  font: 600 15px/1.25 var(--font-inter);
+  letter-spacing: -0.005em;
   white-space: nowrap;
 }
 
-/* Muted note after the label — a count, a monthly total, etc. */
+/* The "i" after the title starts over the 10 px gap, so its glyph sits 4 px after the title. */
+.info {
+  align-self: center;
+  margin-inline-start: -10px;
+}
+
 .meta {
-  font-size: 12px;
   color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  align-self: flex-end;
-  padding-bottom: 2px;
 }
 
-/* ── The orbit ──────────────────────────────────────────────────────────────── */
-
-.orbit {
+.line {
   position: relative;
-  /* It takes the room left beside the label; with too little room for an arc (the container
-     query below) it draws nothing. */
+  /* It takes the room left beside the label. With too little for an arc (LINE_MIN in
+     dividerMotion.ts) it draws nothing. */
   flex: 1 1 0;
   min-width: 0;
   container-type: inline-size;
   height: 24px;
-  /* Fade the arc out toward both ends so it never hard-stops against label/actions. */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  /* The spark's tail starts with the line, not under the words before it. */
+  clip-path: inset(-24px -24px -24px 0);
+}
+@container (max-width: 63.98px) {
+  .arc,
+  .dot {
+    display: none;
+  }
 }
 
 .arc {
@@ -86,101 +74,59 @@
   width: 100%;
   height: 100%;
   overflow: visible;
-  /* Drawn in from the left by uncovering it. A dash reveal (pathLength 1, dasharray 1) breaks
-     under non-scaling-stroke: Chrome lays the dashes out in screen pixels, so a wide arc came
-     out as separate dashes with the planets floating in the gaps. */
-  clip-path: inset(-4px 100% -4px -4px);
-  transition: clip-path 1s ease 0.05s;
+  clip-path: inset(-4px 0 -4px 0);
+  transition: clip-path 640ms var(--ease-standard);
+}
+.line[data-state='pre'] .arc {
+  clip-path: inset(-4px 100% -4px 0);
 }
 
-.arc path {
+.stroke,
+.groove {
   fill: none;
-  stroke: color-mix(in oklab, var(--primary) 26%, var(--border));
-  stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
 }
-
-@container (max-width: 63.98px) {
-  .arc,
-  .planet {
-    display: none;
-  }
+.stroke {
+  /* From faint to the colour of the theme's light (LinePaint.tsx). */
+  stroke: url(#tc-divider-line) var(--line-via);
+  stroke-width: 1.75px;
+  stroke-linecap: round;
 }
 
-.planet {
+/* A hair of shade under the line, where a theme has one. */
+.groove {
+  stroke: var(--line-groove);
+  stroke-width: 2.5px;
+  transform: translateY(-0.75px);
+}
+
+.dot {
   position: absolute;
-  border-radius: 50%;
-  opacity: 0;
-  transform: translate(calc(-50% - 18px), -50%) scale(0.4);
-  transition:
-    opacity 0.6s ease,
-    transform 0.7s cubic-bezier(0.22, 0.9, 0.3, 1.2);
-}
-
-/* Planet centers sit on the arc: y(t) = 17 − 28·t·(1−t) in the 24px-high track. */
-.p1 {
-  left: 22%;
-  top: 12.2px;
-  width: 7px;
-  height: 7px;
-  background: var(--accent-warm, #f0a860);
-  box-shadow: 0 0 8px color-mix(in oklab, var(--accent-warm, #f0a860) 60%, transparent);
-  transition-delay: 0.15s;
-}
-
-.p2 {
-  left: 58%;
-  top: 10.2px;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)));
   width: 5px;
   height: 5px;
-  background: color-mix(in oklab, var(--primary) 75%, transparent);
-  transition-delay: 0.32s;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--runner-glint);
+  transition:
+    transform 560ms var(--ease-standard),
+    opacity 280ms ease;
+  transition-delay: 160ms;
 }
 
-.p3 {
-  left: 83%;
-  top: 13px;
-  width: 4px;
-  height: 4px;
-  background: var(--text-secondary);
+.line[data-state='pre'] .dot {
   opacity: 0;
-  transition-delay: 0.48s;
+  transform: translateX(-22px);
 }
-
-.inView .arc {
-  clip-path: inset(-4px -4px -4px -4px);
-}
-
-.inView .planet {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
-
-.inView .p3 {
-  opacity: 0.7;
-  /* The smallest moon keeps a barely-there drift along its orbit. */
-  animation: orbital-drift 7s ease-in-out 1.4s infinite alternate;
-}
-
-/* On the line at both ends: right of the middle the arc falls to the right, so the moon goes down as
-   it goes right. 2cqw (2% of the orbit) keeps the step on a narrow arc, where the line is steeper in
-   pixels, to the same 0.3 px up or down. */
-@keyframes orbital-drift {
-  from {
-    transform: translate(calc(-50% - min(5px, 2cqw)), calc(-50% - 0.3px)) scale(1);
-  }
-  to {
-    transform: translate(calc(-50% + min(5px, 2cqw)), calc(-50% + 0.3px)) scale(1);
-  }
-}
-
-/* ── Actions slot ───────────────────────────────────────────────────────────── */
 
 .actions {
   display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .action {
@@ -188,103 +134,63 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--card-bg) 65%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border));
+  border-radius: 999px;
+  background: var(--card-bg);
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
   transition:
-    border-color 0.2s,
-    color 0.2s,
-    box-shadow 0.2s;
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms var(--ease-standard);
 }
-
-.action:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--primary) 48%, var(--border));
-  color: var(--text);
-  box-shadow: 0 0 14px color-mix(in oklab, var(--primary) 18%, transparent);
+.action:active:not(:disabled) {
+  transform: scale(0.97);
 }
-
+@media (hover: hover) and (pointer: fine) {
+  .action:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--primary) 48%, var(--border));
+    color: var(--text);
+  }
+}
 .action:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.actionDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-  flex-shrink: 0;
-}
-
-/* The classic orbit trick: rotate, offset, counter-rotate — the dot circles its axis. */
-.action:hover:not(:disabled) .actionDot {
-  animation: orbital-action-orbit 1.1s linear infinite;
-}
-
-@keyframes orbital-action-orbit {
-  from {
-    transform: rotate(0deg) translateX(3px) rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg) translateX(3px) rotate(-360deg);
-  }
-}
-
 .actionIcon {
   display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
 }
-
 .actionIcon svg {
   width: 14px;
   height: 14px;
 }
 
-/* Primary call to action — the warm brand accent, not plain blue. */
 .actionPrimary {
-  border-color: color-mix(in oklab, var(--accent-warm, #f0a860) 40%, var(--border));
+  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
   color: var(--text);
-  background: color-mix(in oklab, var(--accent-warm, #f0a860) 9%, transparent);
 }
 
-.actionPrimary .actionDot {
-  background: var(--accent-warm, #f0a860);
-  box-shadow: 0 0 8px color-mix(in oklab, var(--accent-warm, #f0a860) 60%, transparent);
+@media (max-width: 600px) {
+  .divider {
+    margin: 24px 0 12px;
+  }
+  .label {
+    font-size: 14px;
+  }
 }
-
-.actionPrimary:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--accent-warm, #f0a860) 65%, var(--border));
-  box-shadow: 0 0 16px color-mix(in oklab, var(--accent-warm, #f0a860) 26%, transparent);
-}
-
-/* ── Motion safety ──────────────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
   .arc,
-  .planet {
+  .dot {
     transition: none;
-  }
-  .inView .p3,
-  .action:hover:not(:disabled) .actionDot {
-    animation: none;
   }
 }
 
-@media (max-width: 640px) {
-  /* Actions wrap under the label cleanly; the orbit stays beside it (see .head). */
-  .divider {
-    gap: 12px;
-    margin: 26px 0 12px;
-  }
-  .head {
-    gap: 12px;
-  }
+/* The undrawn state is set at once; only drawing animates. */
+.line[data-state='pre'] :is(.arc, .dot) {
+  transition: none;
 }

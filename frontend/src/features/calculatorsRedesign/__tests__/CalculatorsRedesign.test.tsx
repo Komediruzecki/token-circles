@@ -118,6 +118,22 @@ describe('Wave-3c Calculators Redesign', () => {
       expect(realBalance).not.toBe(balance30y)
     })
 
+    it('names in the key only the strings that are drawn', () => {
+      dispose = render(() => <CompoundRedesign />, host)
+      const key = () =>
+        [...host.querySelectorAll('[class*="legendItem"]')].map((e) => e.textContent?.trim())
+      expect(key()).toContain('Interest earned')
+      expect(key()).not.toContain('Loss')
+
+      const rate = host.querySelector<HTMLInputElement>('#ci-rate-num')!
+      rate.value = '-5'
+      rate.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      rate.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(host.querySelector('[data-kind="short"]')).not.toBeNull()
+      expect(key()).toContain('Loss')
+      expect(key()).not.toContain('Interest earned')
+    })
+
     it('a negative return shows a loss, not +$0 interest', () => {
       localStorage.setItem('localCurrency', 'USD')
       dispose = render(() => <CompoundRedesign />, host)
@@ -131,6 +147,46 @@ describe('Wave-3c Calculators Redesign', () => {
   })
 
   describe('RentBuyRedesign', () => {
+    it('keeps the labels at the lines ends clear of the strings, and the years apart', () => {
+      // The room a chart has in a 320 and a 390 px phone, and on a desk.
+      for (const width of [254, 324, 680]) {
+        const box = vi
+          .spyOn(Element.prototype, 'getBoundingClientRect')
+          .mockReturnValue({ width, height: 264, x: 0, y: 0, top: 0, left: 0 } as DOMRect)
+        const inner = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width)
+        dispose = render(() => <RentBuyRedesign currency="CHF" />, host)
+        const chart = host.querySelector('[data-test-id="rent-buy-chart"]')!
+        const drawing = chart.matches('svg') ? chart : chart.querySelector('svg[viewBox]')!
+        expect(drawing.getAttribute('viewBox')).toContain(` ${String(width)} `)
+        for (const view of ['Net cost', 'Total cash paid', 'Equity vs. invested']) {
+          const button = [...host.querySelectorAll('button')].find((b) =>
+            b.textContent?.includes(view)
+          )
+          expect(button, view).toBeDefined()
+          button!.click()
+          const at = `${String(width)}: ${view}`
+          const end = Number(
+            chart.querySelector('[class*="endpointDotSecondary"]')!.getAttribute('cx')
+          )
+          const labels = [...chart.querySelectorAll('[data-chart-label="end"]')]
+          expect(labels, at).toHaveLength(2)
+          for (const label of labels)
+            expect(Number(label.getAttribute('x')), at).toBeGreaterThanOrEqual(end + 7.9)
+          const years = [...chart.querySelectorAll('text')]
+            .filter((t) => /^Yr \d+$/.test(t.textContent ?? ''))
+            .map((t) => Number(t.getAttribute('x')))
+          expect(years.length, at).toBeGreaterThanOrEqual(3)
+          for (let k = 1; k < years.length; k++)
+            expect(years[k]! - years[k - 1]!, at).toBeGreaterThanOrEqual(35)
+        }
+        dispose()
+        dispose = undefined
+        host.replaceChildren()
+        box.mockRestore()
+        inner.mockRestore()
+      }
+    })
+
     it('preserves all rent-buy.spec.ts test-ids, props.currency override, and Monthly HOA labeling', () => {
       localStorage.setItem('localCurrency', 'GBP')
       dispose = render(() => <RentBuyRedesign currency="USD" />, host)
@@ -333,6 +389,29 @@ describe('Wave-3c Calculators Redesign', () => {
         host.querySelectorAll('[data-test-id="emergency-trajectory-svg"] text')
       ).map((t) => t.textContent ?? '')
       expect(ticks.some((t) => /^-\$/.test(t))).toBe(true)
+    })
+
+    it('names the month the goal is met beside the line, never on it', async () => {
+      mockApiGet.mockResolvedValue({
+        avgMonthlyExpenses: 2400,
+        totalEmergencyFund: 3500,
+        monthsWithData: 6,
+      })
+      dispose = render(() => <EmergencyFundRedesign />, host)
+      const chart = '[data-test-id="emergency-trajectory-svg"]'
+      await vi.waitFor(() => {
+        expect(host.querySelector(`${chart} [data-chart-label="crossing"]`)).not.toBeNull()
+      })
+      const read = (el: Element, names: string[]) =>
+        names.map((name) => Number(el.getAttribute(name)))
+      const [x, y, width, height] = read(
+        host.querySelector(`${chart} [data-chart-label="crossing"]`)!,
+        ['x', 'y', 'width', 'height']
+      )
+      const [cx, cy] = read(host.querySelector(`${chart} [class*="warmMarkerDot"]`)!, ['cx', 'cy'])
+      // The line climbs to the right through the crossing: above it and to its left there is none.
+      expect(x! + width!).toBeLessThan(cx!)
+      expect(y! + height!).toBeLessThan(cy!)
     })
 
     it('loads profile baseline in active currency, supports live simulation + restore, and stays read-only safe', async () => {

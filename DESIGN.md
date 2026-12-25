@@ -25,37 +25,40 @@ Never describe a Target rule as shipped.
 ## 1. Modes and dials
 
 - The app is **Operate**: people complete tasks. Scanning, consistency and the expected control
-  outrank expression. The brand lives in a few precise places.
+  outrank expression. The brand lives in a few precise places: the light behind the page, the orbit
+  lines on it and the dot that rides them (sections 4 and 5).
 - The landing page, the about site and the films are **Persuade**.
 - Dials on a 1 to 10 scale:
 
 | Surface                | Variance | Motion | Density                         |
 | ---------------------- | -------- | ------ | ------------------------------- |
-| App                    | 4        | 3      | 6 (tables and lists stay dense) |
+| App                    | 5        | 4      | 6 (tables and lists stay dense) |
 | Landing page and films | 6        | 6      | 3                               |
 
 ## 2. Typography
 
-**Today (type v2).** Three families, declared once in `dawn-light.css` `:root` and shared by both
-themes:
+**Today (type v2).** Three families, declared once in `styles/themes/shared.css` `:root` and shared
+by every theme:
 
-| Role    | Family                         | Weights loaded | Why                                                                                                                                 |
-| ------- | ------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Text    | IBM Plex Sans (`--font-inter`) | 400, 500, 600  | `I`, `l` and `1` are three different shapes at 13 px; its figures are tabular by default; the firmest small text on the navy ground |
-| Display | Jost (`--font-display`)        | 600            | its bowls are drawn on a circle, so the wordmark sits beside the ringed mark as a relative and the zeros of a total read as rings   |
-| Mono    | JetBrains Mono (`--font-mono`) | 400, 500       | code and figures that ask for it, and table figures inside `.instrument-deck`                                                       |
+| Role    | Family                         | Weights loaded | Why                                                                                                                               |
+| ------- | ------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Text    | IBM Plex Sans (`--font-inter`) | 400, 500, 600  | `I`, `l` and `1` are three different shapes at 13 px; its figures are tabular by default; the firmest small text on a dark ground |
+| Display | Jost (`--font-display`)        | 400, 500, 600  | its bowls are drawn on a circle, so the wordmark sits beside the ringed mark as a relative and the zeros of a total read as rings |
+| Mono    | JetBrains Mono (`--font-mono`) | 400, 500       | code and figures that ask for it                                                                                                  |
 
 The fonts are self-hosted through `@fontsource` packages (the app's CSP allows no font CDN). A face
 for the app needs, in this order: tabular lining figures; clearly different `1 l I` and `0 O`; full
 Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
 
+- Jost's three weights have one use each. 600 is a title and a figure. 500 is the one filled button and the
+  word that is chosen. 400 is what a person picks or types large: the digits, the categories and the answers in
+  Add transaction. A weight without a file is drawn in the next one, so a test finds it (`typeV2.test.ts`).
 - Token names stay `--font-inter`, `--font-display`, `--font-display-word-spacing` (`0em`, since
   Jost's own space is already wider than Plex's) and `--font-mono`.
 - The Latin subset file is imported after Latin Extended in `styles/index.css`, so a page without
   č ć ž š đ fetches one file per weight and Latin Extended loads only when a character needs it.
 - A font file is fetched only when its family is used, and no font is in the service worker's
   precache.
-- Main-thread Chart.js charts draw in IBM Plex Sans via `chartFontDefaults.ts`.
 - PDF reports (`core/reportFonts.ts` and `workers/chartWorker.ts`) still embed Inter and Fraunces as
   static TTF files so each generated PDF stays internally consistent. **Target:** migrate PDF report
   TTFs to IBM Plex Sans and Jost in a follow-up PR and audit column wrapping.
@@ -76,29 +79,56 @@ Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
 
 ## 3. Colour
 
-Two themes are first-class: **dawn-light** (`light`) and **orbit-dark** (`dark`, the brand
-default). `.instrument-deck` is a scoped variant for Portfolio and Analytics in the dark theme, not
-a theme; whether it stays is decided in phase two. Values live in the theme files; see the
+Four themes are first-class, each a place with one light. The values live in the theme files; see the
 [themes README](frontend/src/styles/themes/README.md).
 
-**The One Action Colour Rule.** `--primary` (azure) is the only colour that means "you can act
-here". Today each theme has one `--primary`; the deck sets its own, colder azure.
+| Theme                           | Place                                       | Actions and links | Warm point |
+| ------------------------------- | ------------------------------------------- | ----------------- | ---------- |
+| **Dark** (`dark`), the standard | deep navy under an eclipse at the top right | azure             | amber      |
+| **Dusk** (`dusk`)               | indigo over the last light on a horizon     | lilac             | peach      |
+| **Patina** (`patina`)           | warm black under a raking light             | warm white        | copper     |
+| **Patina light** (`light`)      | warm paper in daylight                      | dark ink          | copper     |
 
-**The On-Primary Rule.** Text and icons on a `--primary` fill take `--on-primary`: white in
-dawn-light, the night ground in orbit-dark and in the deck. White on the dark theme's azure
-measured 2.69:1. Today for the token (73 uses). Target, phase two: 12 page stylesheets still draw
-`.btn-primary` from the shared tinted recipe (`--btn-primary-*` in `styles/index.css`): a tint of
-the primary with primary-coloured text, where the rule asks for a solid fill with `--on-primary`.
+A device set to light gets Patina light, every other one Dark, until a theme is chosen in Settings,
+Appearance. The choice follows the account. `data-theme` carries the theme and `data-scheme` whether
+it is dark or light; a rule that means every dark theme reads the scheme.
+
+**The Few Colours Rule.** The ground carries the colour and the character; what stands on it is plain.
+A control is one flat fill: never a rim in a second colour, a gradient, a shine or a glow
+(`materials.test.ts`). A screen holds the text's colour in its steps, one filled action, one warm
+point, and its categories' colours where a chart needs them. A change to a theme counts the colours
+of its screens before anyone is asked to look at it. Today.
+
+**The One Action Rule.** A filled button is `--action`, one per group of buttons: the theme's lightest
+tone with dark ink on it, and in Patina light its darkest with cream. Nothing else on a page is filled
+with it but the add button and, in a dialog, what is chosen from a few. On a page what is chosen (a
+segment, a pill, a filter) is raised by a step of the theme's ink (`--raise`). While it cannot be pressed
+yet the action has no light either: the surface a step up, its words still at 4.5:1. `--primary` is the
+colour of links, progress, ticks and focus rings: in both Patinas it is the ink itself, and copper is only
+their light (`onPrimaryContrast.test.ts`). No control is copper, gold or any other metal. Delete
+beside other buttons is words and an outline in red; once it is the question asked, it is one solid red,
+the same in every theme. Today.
+
+**The On-Fill Rule.** Text and icons on the action take `--on-action` (7:1), on a `--primary` fill
+`--on-primary`, on a status fill `--on-fill`, on the solid red `--on-danger`: 4.5:1 on every shade of the
+fill, the one under the pointer included (`onPrimaryContrast.test.ts`, `brandTextContrast.test.ts`).
+Today.
+
+**The logo is blue in every theme.** So are the report, the export and a badge shared as a picture:
+what leaves the app wears the brand's own colours. Today.
 
 **The Money Colour Rule.** Income green and expense red (`--income`, `--expense`,
 `--text-positive`, `--text-negative`) colour figures, signs and their sparklines. They never fill a
 card, a row or a badge. Target, phase two: the census finds 11 backgrounds filled with `--income`
 or `--expense`, and the Over badge is an expense-red fill.
 
-**Kept Is Blue, Spent Is Orange.** On the pages drawn without cards (Progress, Car Costs, Gross to
-Net) a colour says what became of the money: `--kept` is kept or finished, `--spent` is spent or
-still being made, with `--kept-text` and `--spent-text` for the same in words. They stand in for
-income green and expense red there, never beside them. Buttons stay `--primary`.
+**Kept And Spent.** On the pages drawn without cards (Progress, Car Costs, Gross to Net) a colour says
+what became of the money: `--kept` is kept or finished, `--spent` is spent or still being made, with
+`--kept-text` and `--spent-text` for the same in words. Each theme has its own pair, the first cool and
+the second warm: azure and amber in Dark, lilac and peach in Dusk, verdigris and copper in the
+Patinas. Colour-blind eyes tell them apart (`moneyMarks.test.ts`). They stand in for income green and
+expense red there, never beside them. The one exception is a chart drawn with strings (section 9), where
+`--kept` is a solid string and `--expense` a dashed one: the line says it, and the colour only repeats it.
 
 **The One Warm Touch Rule.** `--accent-warm` appears once per view and means time-sensitive: a bill
 due, a budget about to run over. The logo's satellite is its one fixed place. Target, phase two:
@@ -106,13 +136,13 @@ today it has 48 declarations outside the themes, many decorative (orbital divide
 toggles, the branded scrollbar's gradient) and on the circle being worked on (`--circle-now`).
 
 When several things in a view are time-sensitive, the soonest takes the accent and the rest say it
-in words. A panel that opens over a page counts as its own view. A badge's face is artwork and
-keeps its band's metal; nothing beside it takes the warm accent.
+in words. A panel that opens over a page counts as its own view. A switch that is on has its satellite in
+this colour, as the logo has: that is its picture, 3 px of it.
 
 **Status badges are solid fills.** On Track, Over, Warning and the savings badges are a solid,
 darker fill with text in `--on-fill`. Today.
 
-**The sidebar is dark in both themes.** Today (`--sidebar-bg` is navy in both).
+**The sidebar is dark in every theme.** Today.
 
 **Sign-in screens stay dark** whatever the system theme, unless the browser stored `finance-theme`.
 Today (`themeFor` in `src/core/screenTheme.ts` and `public/theme-init.js`).
@@ -136,8 +166,10 @@ All four meanings are shipped today.
 
 Rules:
 
-- No decorative rings: none in backgrounds, none as ornament.
-- No orbit as a loading ornament outside `OrbitSpinner` and the boot screen.
+- No decorative rings: none on a page, none as ornament. The one ring of light in a background is
+  Dark's eclipse, which is that theme's light (section 5).
+- No orbit as a loading ornament outside `LoadingOrbit` (`OrbitSpinner`, the boot screen): a small disc
+  with the warm dot going round it, as in the logo.
 - At most one moving orbit on screen at a time.
 - Every orbit has a text equivalent for screen readers, or is `aria-hidden` beside text that says
   the same.
@@ -145,48 +177,141 @@ Rules:
 
 The orbit components that exist today, and what each one means:
 
-| Component                                                                                               | Meaning                            |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `PeriodOrbit` (the period picker: months on a ring around the year)                                     | A cycle in time                    |
-| `GuidedOrbit` (quick entry; its ring fills as you answer)                                               | Progress                           |
-| `Dashboard/OrbitGauge` (a ring gauge with a goal tick)                                                  | Progress                           |
-| `Dashboard` budget orbit (outer ring: the month, with today and the bills due; inner arc: spent budget) | A cycle in time, and progress      |
-| `guidance/CircleGlyph` (one of the seven circles, filling)                                              | Progress                           |
-| `OrbitSpinner`, `OrbitBootScreen`                                                                       | Loading, the one allowed exception |
-| `OrbitRail` tokens and moon                                                                             | A place                            |
-| `RailHousehold` chip (primary profile disc with a satellite per other profile in view)                  | Membership                         |
-| `Logo` (`LogoMark`: core, dashed ring, warm satellite)                                                  | The mark itself                    |
+| Component                                                                                               | Meaning                       |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `PeriodOrbit` (the period picker: months on a ring around the year)                                     | A cycle in time               |
+| `GuidedOrbit` (quick entry; its ring fills as you answer)                                               | Progress                      |
+| `Dashboard/OrbitGauge` (a ring gauge with a goal tick)                                                  | Progress                      |
+| `Dashboard` budget orbit (outer ring: the month, with today and the bills due; inner arc: spent budget) | A cycle in time, and progress |
+| `guidance/CircleGlyph` (one of the seven circles, filling)                                              | Progress                      |
+| `OrbitRail` tokens and moon                                                                             | A place                       |
+| `RailHousehold` chip (primary profile disc with a satellite per other profile in view)                  | Membership                    |
+| `Logo` (`LogoMark`: core, dashed ring, warm satellite)                                                  | The mark itself               |
+| `LoadingOrbit` (a disc with one satellite)                                                              | Loading, the one exception    |
 
 Remaining legacy decorative orbit components (Target: remove as Housing, Tags, and legacy pages
 finish cleanup):
 
 - `OrbitalAccent`: a decorative arc with three planets. No meaning.
-- `OrbitalDivider`: a section separator drawn as an arc with planets. No meaning.
-- `OrbitalToggle`: a switch whose knob travels from sun to planet. No meaning.
 - `TokenOrbitLink`: a pill with three tokens orbiting its border. No meaning, and it moves.
 
 ## 5. Shape, space, depth
 
-### Today
+### Today: one light, and what stands in it
 
-- **Radius.** One token, `--radius` (14 px), used 173 times. The code uses 44 distinct radius
-  values; after the token the most used are 8 px (124), 50 % (78), 6 px (74) and 999 px (61).
-- **Spacing.** 58 distinct padding, margin and gap values; 64 % of 3,141 uses sit on the 4 px
-  grid. The most used are 8, 16, 12, 10 and 6 px. `--page-padding` is 24 px.
-- **Elevation.** Three tokens: `--shadow`, `--shadow-lg` and `--glow-primary`. The code uses 86
-  distinct box shadows.
-- **Blur.** 103 `backdrop-filter` declarations (prefixed and unprefixed counted), most of them
-  `blur(14px) saturate(130%)`.
+Each theme has **one light**, and what takes it takes it from the same side (`--light-angle`): the
+ground behind the page, the edge of a card, the face of a dialog. A second glow, a shadow that falls the
+other way or an edge lit all round breaks the picture. Buttons, choices and circles take none of it.
+
+- **The ground** is the place itself, drawn behind every page (`components/Ground/`). On the Dashboard
+  it is composed on the month line. The stylesheet paints a still picture of the same place first,
+  and the drawn one takes over once the first screen is there. **The place stands still:** the page
+  scrolls over it, as a line sails over a horizon, and nothing is drawn for that. One that followed the
+  page came a frame or two after it, in steps. It draws while the pointer moves or a dialog takes the
+  light, and then stops. A browser without a graphics chip keeps the still picture.
+- **Materials** are written once in `styles/materials.css` and `controls.css`: card, dialog, scrim, the
+  main action, delete, what is chosen, a switcher's track and segments, a badge's seal, ticks. What runs
+  along a section line is in `lines.css`. A module takes one with `composes: tc-card from global;` and
+  paints no background, edge or shadow of its own over it (`materials.test.ts`).
+- **A choice of a few** stands on one track (`tc-track`, `tc-segment`), and one plate slides under the word
+  that is chosen. The track is 38 px tall on every screen: a finger's 44 px stand around the drawing, not
+  in it. On a page the plate is a quiet step up, in a dialog it is the action's light.
+- **Figures side by side are parted by light, not by rules.** In the strip at the head of a page each figure
+  stands under a short line of its own: a bead of the section line's light with its tail (`tc-figure`). No
+  upright hairline, and none between rows, so a strip reads the same however it wraps
+  (`figureStrip.test.ts`).
+- **No box has a stripe down one side.** A row that is chosen is a step of `--raise`, and a note that wants to be
+  read has a small warm dot at its first line (`oneSet.test.ts`). A colour that is a chart's key keeps its bar.
+- **An answer needs no box.** In Add transaction the digits, the categories, the summary's rows, the date and
+  the note stand free, and every row of the summary is a press from being changed. The amount keeps one
+  size through the three steps. Next and Add are one filled button at the right: at the last step it has
+  grown to hold the amount ("Add €12.50"), its right edge where it was. Expense and Income share one track
+  in two equal halves, centred under the ring. Saved, the ring closes round a tick, and then the sheet goes.
+- **One dialog.** Whatever opens over a page has one corner (`--radius-dialog`), one title
+  (`--dialog-title`), one bare cross at the right (`tc-close`), and one filled button. The other answer, Cancel or
+  Back, is a word beside it (`tc-word`). On a phone it comes up from the foot of the screen and has its corners
+  and its edge along the top only; a drawer at the right edge has its corners on the inner side. `oneSet.test.ts` finds a dialog that has its own.
+- **A message** after a save is in the page's ink, with its action as an underlined word. Only a warning and an
+  error have a colour. While a drawer is open it stands beside it, clear of its name and its cross.
+- **A chip is small** (`tc-pill`): what is picked from many or opens a budget is drawn 32 px tall on a touch
+  screen, inside a box of a finger's 44 px whose rest is clear. A button that does something is 44 px drawn.
+- **An icon needs no box** where it stands in a row of its own kind: search, filter, edit, a page's views. Its
+  face comes with the pointer, or while what it opens is open.
+- **What is done once in a while is in a menu in the corner** (`OverflowMenu`: three dots, a finger's 44 px). A
+  row shows what is read and changed each time, and no text button stands in a line of its own under it. The
+  menu of a row in a dialog opens in that dialog (`mount`).
+- **A name takes one line**, cut off at its end, and opening the row shows all of it. In the line under it the
+  first part gives way; a day and a state stay whole.
+- **Said once.** What every row of a list has in common stands over the list, and a row says what is its own.
+- **Buttons side by side on a phone are an icon and one word each**, so that they share a row: Scan, Catalog.
+- **One switch** for the whole app (`Toggle`, drawn by `SwitchFace`), in one size, made of the logo: it is built from the
+  mark's own numbers (`MARK` in `Logo.tsx`), so a new logo changes it too. Off, an empty ring at the left;
+  on, the ring has crossed, turned and opened, and has the mark's core and satellite in it. On shows without
+  being read: only it is filled, with a bright edge on a dark card and a dark track on a light one
+  (`onPrimaryContrast.test.ts`, `switchFromLogo.test.tsx`).
+- **One box round a field.** A dialog paints its fields as wells. A field that already stands in a box, a
+  pill of the quick entry bar or a search row, takes `tc-bare` and leaves the filling to that box.
+- **Solid ground under whatever stays in place.** A dialog, the phone's top strip, a pinned heading,
+  the rail's foot and a menu are opaque: words that scroll under them never show through. No glass and
+  no blur. A heading held under the phone's strip has the strip's own ground, from edge to edge.
+- **A tall dialog keeps its buttons in sight** at its foot from 769 px up. On a phone they come at the end
+  of the sheet: with the keyboard open there is no room for both.
+- **Enough pixels for a phone.** A picture has at least as many pixels as the screen shows of it, three
+  to a CSS pixel on a phone. The ground comes to rest at the screen's full resolution.
+- **Text is 4.5:1 or more** on every shade of what it stands on, the lit side of a gradient included.
+  A word is not dimmed by opacity: a quieter one takes `--text-secondary` at full strength. A whole row
+  that is dealt with (paused, ticked off, revoked) goes back by `--settled-opacity`, and its words still
+  hold 4.5:1. The one exception is the last light in Dusk, along the lowest 5% of the screen: a line
+  that scrolls through it reads at 2 to 4:1 until it moves up.
+- **A dialog's edge** reads 3:1 on the dimmed page in the dark themes, all the way round. In Patina
+  light the dialog is the brightest thing on the page and stands off it at 2:1 (`dialogEdges.test.ts`).
+
+**Circles** are money, and plain. One is an outline of 1.5 px in the page's ink round an icon, and its area
+is the amount; the one that is open, or under the pointer, is filled with that ink (`circleColours.test.ts`).
+No filled disc with a rim round it: that is a coin. A line between two circles is an orbit, never a spoke.
+
+**A group opens on its orbit.** On the wheel of bills every category is a circle on one orbit, and the one at
+rest brings its own bills out onto a wider one: at the bottom on a phone, with each name under its circle, and
+at the right on a wide card, with the names beside them. The wheel turns from anywhere on it, whichever way a
+finger swipes, and beside it the page scrolls. As many circles as can be named stand there (three, four or
+six), and past that the last one counts the rest. A long name goes on to a second line where nothing hangs under
+it. An orbit leaves room for a name that stands on it (`orbitArcs`): a name has no ground of its own, which would
+show on a lit card. For a reader whose device draws the text larger, from
+115%, the wheel holds fewer bills and names only the open category. While colours are given out, the category that takes one stays filled, the others step back to
+their outlines, and the bills keep still. Where each stands is worked out in px, so nothing is scaled
+and nothing overlaps (`billWheel.ts`, `billWheel.test.ts`, `bill-wheel.spec.ts`).
+
+**A colour is a person's.** Every category is drawn in one ink until somebody gives it a colour of its own.
+Five go together, equally light and equally strong (`shared/categoryColors.ts`): Rose, Amber, Sage, Blue and
+Violet. Then its circle is a disc in that colour, its icon and its dot take it, and the circles of its bills
+have it for an edge. The app writes colours into new categories itself, and those count as none: the list of
+them is in the same file, and a test reads every place that writes one (`categoryColour.test.ts`). A tag keeps
+the colour it was made with. What is stored is drawn by its hue only: `categoryColour.ts` says how much colour
+it carries, the theme how light it is (`--disc-l`), so whatever was picked, none shouts over the next.
+In a row a colour is there once: the icon, on a plain tile, or a dot (`CategoryDot`). Today is a dot of the theme's
+light on the month line, with a hair of the ground round it, so it reads where the line crosses the light. A
+badge is a seal in the surface's own tone, lit on the side that faces the light, with its glyph in the
+text's colour (`BadgeMark`): a drawing of what it stands for, never a number. Months and years grow as a
+tree, entries go from a pencil to a bookcase, and the savers fill a jar with coins. Settings offers Classic
+instead: the band's glass behind the same glyph, which is light on it in every theme (`core/badgeView.ts`).
+One not earned yet is an empty ring in either. No rim and no metal on the seal. The roll on Gross to Net
+is the one drawing of coins: each edge is one euro of a hundred.
+
+### Today: the numbers
+
+- **Radius.** Three tokens: `--radius` (14 px), `--radius-dialog` (22 px), and `--radius-button`, fully
+  round, for every button with words on it. The main action and a delete take it with their material, and the quiet button beside them
+  names it (`materials.test.ts`).
+- **Spacing.** Mostly on the 4 px grid. The most used are 8, 16, 12, 10 and 6 px.
 - **Layering.** No z-index tokens: 23 distinct values, from 1 to 99999.
-- **Breakpoints.** 21 distinct widths. The common ones are 768 px (38 uses) and 480 px (28).
+- **Breakpoints.** 21 distinct widths. The common ones are 768 px and 480 px.
 
 ### Target (phase two, page by page)
 
 - Fully round (999 px) is for things that are tokens: navigation tokens, profile circles, filter
-  chips. Cards 12 px, inputs 8 px.
+  chips, and for buttons with words on them. Cards 12 px, inputs 8 px.
 - Spacing on a 4 px grid; section rhythm 24 and 32 px.
-- Two elevation levels only: surface and raised. Hairline borders do the rest.
-- No glass and no blur panels.
+- Two elevation levels only: surface and raised. The lit edge does the rest.
 - A named z-index scale replaces the literal values.
 
 ## 6. Icons
@@ -199,6 +324,11 @@ finish cleanup):
   between 1.33 and 1.47 px.
 - Category icons come from `components/CategoryIcon.tsx`: a 24 px grid, 2 px stroke, round caps and
   joins.
+- Badge glyphs come from `components/badgeGlyphs.ts`: a 48 unit box, round caps and joins, one per
+  badge and no two the same. The smaller the badge, the larger the glyph in its seal and the heavier
+  its line (`MARK_SIZE` in `core/achievements/badgeMarks.ts`). Each is centred by its measured ink
+  (`GLYPH_OFFSET`, from `scripts/measure-badge-glyphs.mjs`), and `badgeGlyphs.test.ts` keeps every one
+  inside its seal and its empty ring at every size.
 - **Target:** unify stroke width across the rail and the category icons in one shared module.
 
 ## 7. Navigation
@@ -298,42 +428,43 @@ finish cleanup):
 ### Today: the add button
 
 One button at the bottom right of every page, at the quick-add button's size and place (56 px, 22 px
-from the edges; 52 px and 16 px at 620 px and below), drawn as the rail's lit token: the accent
-disc, a dark plus, a 6 px halo, and one satellite on its rim for each choice it holds. It takes
+from the edges; 52 px and 16 px at 620 px and below): a plain disc in the main action's light, with a
+thin plus. No rim, no satellites. It takes
 the place of every add button in the page headers. What sat beside an add moved next to what it
-acts on: Auto-categorize to the Transactions filter row, Scan transactions and Browse catalog to a
+acts on: Auto-categorize to the Transactions filter row, Scan and Catalog to a
 row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 
 - **Two kinds of page.** A page with adds of its own (Bills, Accounts, Categories, Savings Goals,
   Loans, Housing, Portfolio, Retirement, Tags, Budgets) names the button "Add", and a press opens
-  the fan: the page dims, the button turns into the close, and the choices sit as chips on a
-  quarter orbit from straight above the button round to its left. Every other page names it "Add
-  transaction", and a press opens the quick entry at once. The list lives in one place,
+  the menu: the page dims, the button's disc grows into a round menu centred on it, the plus turns into the
+  close, and the choices come out to their places round it. It is one disc from start to finish: shut, it
+  goes back into the button. Every other page names it "Add transaction", and a press opens the quick
+  entry at once. The list lives in one place,
   `frontend/src/core/pageAdds.ts`.
-- **"Add transaction" has one place:** the last chip, straight left of the button, on every page
-  with a fan. The page's own adds come first, the first of them lit.
-- **Three chips at most:** a page offers two adds of its own, and "Add transaction".
-- **On a narrow phone the fan stands in a column.** When a label would not fit left of the button
-  with 12 px to spare (Add transaction does not at 360 px), the chips stand in a column straight
-  above the button instead, in the same order, Add transaction nearest the button, with no orbit
-  line. Every label then has the screen's width and none ends in an ellipsis. A 390 px phone and
-  the desktop keep the quarter orbit. The rule is `fanLayout` in
-  `frontend/src/components/OrbitAdd/orbitAddGeometry.ts`.
+- **"Add transaction" has one place:** the last choice, straight left of the button, on every page with a
+  menu. The page's own adds stand above it. A choice is an icon with one short word under it, centred on each
+  other, so no word can be read as its neighbour's.
+- **Three choices at most:** a page offers two adds of its own, and "Add transaction".
+- **Press, slide, let go:** held, the press opens the menu as it comes down, and letting go on a choice picks
+  it. The one under the finger is filled. A tap and then a tap does the same.
+- **The disc is as large as its choices need** and no larger (`menuRadius` in
+  `frontend/src/components/OrbitAdd/orbitAddGeometry.ts`). On a 390 px phone part of the page stays in
+  sight beside it.
 - **Labels start with a verb** and name the thing: "Add bill", "Add subscription", "Add holding".
   Sentence case, no ellipsis.
-- **Keys:** N does what a press does, T opens the quick entry from any page, and in the fan the
+- **Keys:** N does what a press does, T opens the quick entry from any page, and in the menu the
   arrows move, Enter picks and Escape closes. Settings, Appearance turns N, T and "?" off
-  ("Single-key shortcuts"). The "Add transaction" chip shows its T on mouse layouts.
-- **One thing open at a time.** While the fan is open, Escape shuts it wherever focus is and puts
+  ("Single-key shortcuts"). The "Add transaction" row shows its T on mouse layouts.
+- **One thing open at a time.** While the menu is open, Escape shuts it wherever focus is and puts
   focus back on the button, N shuts it, and T shuts it and opens the quick entry, as the "Add
-  transaction" chip does. A press on a toast's action does what it says and shuts the fan. The fan
+  transaction" row does. A press on a toast's action does what it says and shuts the menu. The menu
   and a quick entry (or the command bar) are never open together.
 - **The full form:** the quick entry's "Transfer or more fields" opens the Transactions form with
   what was entered so far. It is the way to a transfer, tags and exchange rates.
 - **On a phone with a home indicator** the button stands above the indicator, as the quick-add
-  button does, and the fan opens round it there: one value, `--fab-bottom` on the app shell, places
+  button does, and the menu opens round it there: one value, `--fab-bottom` on the app shell, places
   both. Under a status bar the dimming reaches the top of the screen: the status bar's flat ground
-  (`body::before`) fades out with the fan and back in as it shuts, so the page's own ground, the
+  (`body::before`) fades out with the menu and back in as it shuts, so the page's own ground, the
   dark theme's glow included, runs on to the top edge, dimmed like the rest.
 - **While it loads,** the quick-add button holds its place, and the add button arrives in the same
   box, with focus if the quick-add button had it. **If it never arrives,** the page reloads once on
@@ -342,8 +473,8 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   up: the add button takes its place if it comes, with focus if one of the page's own adds had it
   (or a dialog one opened, once it shuts), and if it fails then, the page does not reload by
   itself.
-- **Toasts** go to the top while the fan is open, where they go for a dialog (on a phone, across
-  it): no toast covers a chip.
+- **Toasts** go to the top while the menu is open, where they go for a dialog (on a phone, across
+  it): no toast covers a row.
 - **A fingertip on a phone or a touch screen:** the Recurring list's add row and "Transfer or more
   fields" are 44 px tall there.
 
@@ -386,64 +517,112 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   ordered layout with one hero and answers one question. The pills are filter chips, so they are
   fully round; the lit one is filled with `--primary` and its label takes `--on-primary`. The choice
   is kept on the device and in the link. Arrow keys move between pills and never step the period.
-- **Icon buttons** are 36 px with an 8 px corner, 44 px to a fingertip. They are not discs: a disc
+- **Icon buttons** are 36 px, 44 px to a fingertip, with no box at rest. They are not discs: a disc
   is a place or a person. Search and Activity are lifted into `GlobalHeaderActions` and
-  `GlobalUtilityHost` so they work from every page. Each opens a flat panel on `--surface-floating`
-  with `--border-dialog`, ending above the add button. Escape closes it and returns focus to its
+  `GlobalUtilityHost` so they work from every page. Each opens a panel of the dialogs' material,
+  ending above the add button. Escape closes it and returns focus to its
   button.
 
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
-animation library enters the app bundle. WebGL runs only on `/where-it-went`, in its own lazy chunk;
-Play runs once on the page and only exported GIF/video files repeat.
+animation library enters the app bundle. WebGL runs in two places, each in a lazy chunk of its own:
+the ground behind the app (section 5) and the coins on `/where-it-went`, where Play runs once on the
+page and only exported GIF/video files repeat.
 
 ### Tokens (Today)
 
-| Token             | Value                        | Use                                                  |
-| ----------------- | ---------------------------- | ---------------------------------------------------- |
-| `--motion-fast`   | 120 ms                       | hover feedback, opacity changes                      |
-| `--motion-base`   | 200 ms                       | popovers, flyouts, tab changes                       |
-| `--motion-slow`   | 320 ms                       | the moon moving between tokens; a chart's first draw |
-| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | entering and moving                                  |
-| `--ease-exit`     | `cubic-bezier(0.3, 0, 1, 1)` | leaving                                              |
+One set for the whole app. What a thing does says which one it takes, never where it stands.
 
-Declared once on `:root` in `dawn-light.css` and guarded by `src/__tests__/redesignTokens.test.ts`.
+| Token             | Value                                                     | What takes it                                                                        |
+| ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `--move-slide`    | 420 ms, `cubic-bezier(0.3, 0.9, 0.3, 1)`                  | the choice moves to what was tapped: a switcher's plate, a switch, a dialog step     |
+| `--move-open`     | 590 ms, a spring (stiffness 190, damping 22)              | something comes out of its place: the add menu, a group's bills, a button that grows |
+| `--move-turn`     | 730 ms, a heavier spring (120, 19), which doesn't go past | something goes round: the wheel of bills, the ring that closes on "saved"            |
+| `--move-after`    | 40 ms                                                     | between one circle and the next, where several come out                              |
+| `--motion-fast`   | 120 ms                                                    | hover feedback, opacity changes                                                      |
+| `--motion-base`   | 200 ms                                                    | popovers, flyouts, a figure under a moving ring                                      |
+| `--motion-slow`   | 320 ms                                                    | the moon moving between tokens                                                       |
+| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)`                              | entering and moving, with a `--motion-*` duration                                    |
+| `--ease-exit`     | `cubic-bezier(0.3, 0, 1, 1)`                              | leaving                                                                              |
+| `--ease-travel`   | `cubic-bezier(0.55, 0, 0.25, 1)`                          | crossing the screen, watched on the way                                              |
+
+A `--move-*` holds the duration and the curve together, since a spring's length belongs to its curve:
+`transition: transform var(--move-turn)`. What code animates takes the same three from `MOVE` in
+`src/core/motion.ts`, and `oneSet.test.ts` holds the two together and finds a curve written anywhere else.
+Declared once on `:root` in `shared.css` and guarded by `src/__tests__/redesignTokens.test.ts`.
+
+### Lines and corners (Today)
+
+| Token             | Value   | What is drawn with it                                                         |
+| ----------------- | ------- | ----------------------------------------------------------------------------- |
+| `--line-orbit`    | 1.25 px | an orbit, a ring, the edge of a switch and of a track: what something runs on |
+| `--line-circle`   | 1.5 px  | the edge of a circle that is money, and of a category's mark                  |
+| `--line-mark`     | 1.75 px | a mark or an icon the app draws itself                                        |
+| `--radius-button` | 999 px  | every button with words on it, and every choice of a few                      |
+| `--radius`        | 14 px   | a card, a menu that is not round                                              |
+| `--radius-dialog` | 22 px   | a dialog, and the top of one that comes up on a phone                         |
+
+An orbit that circles stand on is `--orbit`: a step of the theme between a hairline and its quiet words, 2.5:1
+or more on a card, so it is seen and stays behind them (`circleColours.test.ts`).
 
 ### Rules
 
 - Animate `transform`, `opacity` and `clip-path` only, and `stroke-dashoffset` to draw one line or
-  one arc. Never `width`, `height` or layout. A colour or a shadow may ease at `--motion-fast` as
+  one arc. Never `width`, `height` or layout: the two exceptions are a switcher's plate, which takes its
+  place and width from the word it goes to, and the main button of Add transaction, which grows to the left
+  over clear space. Neither moves anything round it. A colour or a shadow may ease at `--motion-fast` as
   hover feedback: that is a state, not a movement.
-- One moving thing at a time.
+- One moving thing at a time. The Dashboard's entrance counts as one: the cards rise 12 px to their
+  places, nearest the top first, as the light comes up and the month line runs to today, all inside
+  a second and a half. Its words can be read from the first frame.
+- **One thing repeats:** about every 20 s, one section line in view sends its spark again. Never two at
+  once, never on a page nobody looks at, never under reduced motion. Nothing else loops at rest.
 - With `prefers-reduced-motion: reduce`, every duration is 0 except opacity fades of up to 120 ms.
-  Today across the rail, add fan, and all 14 redesigned pages; Target on remaining legacy pages.
+  Today across the rail, add menu, and all 14 redesigned pages; Target on remaining legacy pages.
 
 ### What moves, and why (Today)
 
-| Element       | Motion                                                                                                                                                          | Why                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Rail token    | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                                                                                                | shows what the token is before you commit         |
-| Satellites    | fade out with their token's pill, at its pace, and back as it goes                                                                                              | no dot sits on the pill                           |
-| Orbit flyout  | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace                                                                              | the group reads as one set                        |
-| The moon      | travels to the new page's token in one 320 ms move                                                                                                              | tells you where you went                          |
-| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms                                                                                | never fades or blinks, never all dark             |
-| Pin and unpin | labels fade; the column changes width in one step                                                                                                               | no per-frame layout                               |
-| The page      | opens through `clip-path: circle()` from the destination's token, 320 ms, on the moon's clock; a 1.5 px accent line rides the edge and fades in the last 120 ms | tells you where you went, and from where          |
-| Focus pill    | the lit pill travels by `clip-path: inset()` in 200 ms; the layout below swaps with a 120 ms fade                                                               | one control, five layouts                         |
-| Summary mark  | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                   | shows which figure the chart draws                |
-| Hero chart    | draws once when it first has data in a visit, 320 ms                                                                                                            | shows the direction of time; no other chart draws |
-| A figure      | cross-fades in place in 120 ms when its value changes; an unchanged figure does not move                                                                        | shows which numbers changed                       |
-| Header panel  | opens from its button by `clip-path: circle()`, 200 ms; closes by a 120 ms fade                                                                                 | the panel belongs to that button                  |
-| Earned badge  | lit once by the token's circle wipe, 320 ms, the first time it is on screen                                                                                     | shows which badge is new                          |
+| Element            | Motion                                                                                                                                                                    | Why                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Rail token         | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                                                                                                          | shows what the token is before you commit              |
+| Satellites         | fade out with their token's pill, at its pace, and back as it goes                                                                                                        | no dot sits on the pill                                |
+| Orbit flyout       | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace                                                                                        | the group reads as one set                             |
+| The moon           | travels to the new page's token in one 320 ms move                                                                                                                        | tells you where you went                               |
+| Lit token          | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms                                                                                          | never fades or blinks, never all dark                  |
+| Pin and unpin      | labels fade; the column changes width in one step                                                                                                                         | no per-frame layout                                    |
+| The page           | opens through `clip-path: circle()` from the destination's token, 320 ms, on the moon's clock; a 1.5 px accent line rides the edge and fades in the last 120 ms           | tells you where you went, and from where               |
+| Switcher plate     | slides from the word chosen before to the one chosen now, `--move-slide`; on the Dashboard the layout below swaps with a 120 ms fade                                      | one control, whatever it switches                      |
+| Summary mark       | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                             | shows which figure the chart draws                     |
+| A chart            | draws once when it is first seen: the light goes along the line in 900 ms and each string rises as it passes, `--move-open`; the hero's only on its first data in a visit | shows the direction of time                            |
+| A chart's strings  | the point that is taken has its strings plucked once, 730 ms, one after the other; the marks travel to it by `--move-slide`                                               | shows which point the figures are for                  |
+| Month line         | draws once as its dot goes along it to today, 620 ms                                                                                                                      | shows how far into the month you are                   |
+| Section line       | draws once when it first comes into view, and a spark runs along it to its dot, 900 ms                                                                                    | says where a section starts                            |
+| Add menu           | the button's disc grows into the menu and the choices come out to their places, `--move-open`; shut, it goes back into the button                                         | the menu is the button, opened                         |
+| A tapped digit     | its ring leaves the key and settles into the progress ring, 420 ms; none from the keyboard                                                                                | every digit counts toward the amount                   |
+| A switch           | the ring crosses to the other side, turns and opens round its satellite, `--move-slide`                                                                                   | shows which way it stands now                          |
+| The wheel of bills | follows the finger; let go or tapped, the category comes round to where the wheel opens, `--move-turn`, and its bills come out of it one after the other, `--move-open`   | the bills belong to that circle                        |
+| Add transaction    | the next step slides in from the side it comes from, 16 px, `--move-slide`, and the main button grows round "Add" and the amount, `--move-open`                           | shows which way you went, and what the press will do   |
+| Saved              | in Add transaction the progress ring closes round a tick, `--move-turn`, and the sheet goes; elsewhere a ring as wide as the message does                                 | the thing is in, and where it went is said beside it   |
+| The ground         | its light comes up once, 1.4 s; then it follows the scroll and the mouse a little                                                                                         | the page stands in a place                             |
+| A dialog           | grows from the tap that opened it, and the light narrows toward it; from the keyboard it is there at once                                                                 | shows what opened it                                   |
+| Toasts             | sent to the top by a dialog, or back, they fade in at their new place                                                                                                     | they do not jump                                       |
+| Theme change       | opens over the page as a circle from the picture that was tapped, 620 ms                                                                                                  | shows what changed, and from where                     |
+| Loading mark       | the dot goes round its disc until the page is there; it stands still under reduced motion                                                                                 | the app is still working                               |
+| A figure           | cross-fades in place in 120 ms when its value changes; an unchanged figure does not move                                                                                  | shows which numbers changed                            |
+| Header panel       | opens from its button by `clip-path: circle()`, 200 ms; closes by a 120 ms fade                                                                                           | the panel belongs to that button                       |
+| Earned badge       | lit once by the token's circle wipe, 320 ms, the first time it is on screen                                                                                               | shows which badge is new                               |
+| Strip of figures   | the lines draw once from their beads, one after the other, `--move-slide`; a figure that opens something sends its bead along its line                                    | says where each figure starts, and which can be opened |
+| A calendar day     | under a mouse, from the keyboard or as it is opened, a light goes once round its edge, 900 ms, and its icons come forward one after the other, `--move-open`              | the day can be opened, and these are its bills         |
+| Page not found     | the satellite leaves the zero once, `--move-turn`                                                                                                                         | the page went off its orbit                            |
 
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
-changed), and a balance chart's lines draw once on first view.
+changed).
 
 **The page change (Today).** One move: the moon leaves, the token lights and the page
 opens on the same frame, for `--motion-slow`, with `--ease-standard`. Nothing else moves until it
-ends. It uses the View Transitions API, with the rail, the add button, the phone strip and toasts
-lifted out of the snapshot; a browser without the API swaps the page at once. The old page stays up
+ends. It uses the View Transitions API, with the rail, the add button, the phone strip, its menu button
+and toasts lifted out of the snapshot; a browser without the API swaps the page at once. The old page stays up
 to 100 ms for the new page's code and first figures. On a phone, a page chosen in the drawer is
 swapped under the scrim, and the drawer's slide is the move. Two page changes in a row under 45
 frames a second turn the wipe off for the session. Under reduced motion the page swaps at once.
@@ -451,17 +630,18 @@ frames a second turn the wipe off for the session. Under reduced motion the page
 **Loading (Today).** A card is drawn at its size before its figures come: its frame,
 title and sentence are real, and blocks stand where figures and plots will be. Nothing moves when
 they land: the blocks give way in a 120 ms fade, all that arrived together at once. After 400 ms of
-waiting the blocks pulse in opacity on one clock, the one loop besides the spinner; under reduced
+waiting the blocks pulse in opacity on one clock, the one loop besides the loading mark; under reduced
 motion they do not. After 12 s the pulse stops, and the card says so and offers Retry.
 
 **A figure that changes (Today).** When the period or the data changes, a figure whose
 value changed cross-fades in place. It never counts, rolls or slides. If the new value is not there
-after 100 ms, a block takes its place: an old figure never stands under a new period's name.
+after 100 ms, a block takes its place: an old figure never stands under a new period's name. The same period
+read again, after an entry was added, keeps its figures up until the new ones are in.
 
 ### Never
 
-Numbers counting up (they delay reading the figure), parallax, scroll-triggered reveals, bouncing
-easings, looping decoration.
+Numbers counting up (they delay reading the figure), content that moves with the scroll at another
+speed or waits for it to appear, bouncing easings, looping decoration other than the one spark above.
 
 ## 9. Data visualisation
 
@@ -470,22 +650,33 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
 - Direct labels instead of legends wherever there is room.
 - A comparison uses two series only: scenario A in the accent, B in strong neutral ink.
 - Money colours only for money in and out.
+- **Lines and bars are drawn with strings (Today).** A line is the page's ink, 2 px, and thin upright strings
+  stand under it, 5.4 px apart and 4.4 on a phone (`components/charts/stringLayout.ts`, `ChartStrings`):
+  - Income over expenses: a string is as long as the larger of the two. Its lit part, `--kept`, is what was
+    left; a dashed one in `--expense` is what was missing. Growth over what was paid in is the same drawing.
+  - One line: they hang from it and fade before the axis, so nothing looks filled down to an axis that doesn't
+    start at zero. Where the axis crosses zero they stop there, and below it they hang from zero, dashed in ink.
+  - Two lines that compete: they are the lead, lit for the first and dashed for the second.
+  - A bar is a bundle of three or more, fewer where it is thin, under a line at its amount.
+  - One point is in hand. The others stand at 74% and still read at 3:1 or more.
+- **The income and expenses chart says its figures above it (Today).** `IncomeExpenseChart`: the month in hand,
+  its Income, Expenses and Kept, each with the mark that is its part of the drawing. So it has no legend, no end
+  labels and no tooltip over the lines. It is one stop for the keyboard, and the arrow keys take a month.
 - Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
   and labels.
 - Every chart has one sentence above it that says what it shows.
-- Charts are set in the app's text face (Today: IBM Plex Sans via `chartFontDefaults.ts`). The
+- Charts are set in the app's text face (IBM Plex Sans). The
   charts inside PDF reports follow the report's own fonts (section 2).
 - **The Summary drives the hero (Today).** The Summary card lists Net worth, Income,
   Expenses and Kept. The chosen row drives the chart beside it: the chart draws that figure by
   month over the 12 months ending with the period, and its sentence names the figure, the change
   and the period. One row is always chosen; Kept is chosen first.
 - A line chart labels its scale: at least the lowest and the highest gridline, in the app's amount
-  format. Points are joined by straight segments. An area is filled only when the axis starts at
-  zero.
+  format. Points are joined by straight segments.
 - A ranked list of bars uses one hue, the accent. A category is named by its label and icon.
 - Redesigned pages (Dashboard, Accounts, Budgets, Categories, Bills, Portfolio, Goals, Retirement,
   Analytics, Counterparties, and the three Calculators) draw their charts in flat SVG from the
-  theme's tokens, with tooltips in HTML. Chart.js remains only on legacy/report surfaces.
+  theme's tokens, with tooltips in HTML. Chart.js draws only what goes into a PDF report.
 - **No label covers another (Today).** Labels on a chart are placed by
   `frontend/src/components/charts/labelLayout.ts`, most important first: on Retirement the end
   value, then the lifestyle targets, then the crossing tags, then +3% and -3%. Each label tries a
@@ -511,7 +702,7 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
   95% of the width, 220 to 560 px, on wider cards; 85 to 105%, 220 to 420 px, below 460 px. Text on
   a chart is never under 12 px as drawn: a drawing that scales down sets its small text larger in
   units to match.
-- **Lifestyle colours (Today).** `--chart-lifestyle-1` to `--chart-lifestyle-4`, in both themes,
+- **Lifestyle colours (Today).** `--chart-lifestyle-1` to `--chart-lifestyle-4`, in every theme,
   colour the Retirement lifestyles in order and repeat from the first after four. Each reads at
   least 4.5:1 as text on the card and on `--bg-secondary`, and none is `--primary`, which stays the
   projection's line. A test holds the floor.
@@ -530,7 +721,7 @@ against the list:
 
 - **Empty:** says what goes here and how to add the first one.
 - **Loading:** skeletons for content (shimmer blocks painted from `--skeleton-base` and
-  `--skeleton-shine`); the orbit spinner only for whole screens. The
+  `--skeleton-shine`); the loading mark only for whole screens. The
   boot screen takes a label, which is where a message such as "close your other tabs" belongs.
 - **Error:** what happened and what to do next, in plain words.
 - **Offline:** says which actions wait for a connection; local-first mode needs none.
@@ -542,7 +733,7 @@ against the list:
 
 ## 11. Beyond the app
 
-The app's own pages stay flat and keep the rules above. Anything drawn for the about site keeps the
+Anything drawn for the about site keeps the
 orbit rules: a ring means a cycle, progress, membership or a place, never decoration, and at most
 one thing moves.
 
@@ -550,9 +741,11 @@ one thing moves.
 
 None of these appear in the app, on the about site or in a film:
 
-- Gradient hero backgrounds, mesh gradients, glow blobs, glassmorphism.
+- Gradient hero backgrounds, mesh gradients, glow blobs, glassmorphism. A theme's ground is one place
+  under one light, not a blend of colours.
 - Three feature cards with an icon in a circle; bento grids as decoration.
-- Orbits or rings as background decoration; planets, stars, sparkles, rockets.
+- Orbits or rings as background decoration; planets, stars, sparkles, rockets. The eclipse, Dusk's
+  horizon and the spark on a section line are the exceptions, and there are no others.
 - Emoji; "AI sparkle" icons.
 - Invented testimonials, user counts or savings claims; placeholder people ("John Doe") or
   companies ("Acme").
@@ -563,62 +756,77 @@ None of these appear in the app, on the about site or in a film:
 
 ## 13. Decisions
 
-| Date       | Decision                                                                                                     | Reason                                                                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                   | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                                                                            |
-| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                             | The darker fills let the text pass AA                                                                                                                                   |
-| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                          | Chosen over following the system theme before sign-in                                                                                                                   |
-| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                      | The label names what it opens                                                                                                                                           |
-| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                           | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad                                                        |
-| 2026-11-19 | The sidebar becomes the Orbit rail                                                                           | From 769 to 1439 px the page gains 152 to 164 px over the 240 px sidebar, and pages and groups take the brand's tokens and orbits                                       |
-| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                           | One switch to compare old and new; the loan comparison follows in phase two                                                                                             |
-| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer | At 1440 px the 248 px open rail still leaves the page 1192 px; below that a 76 px rail gives the page the width; a phone needs all of its width                         |
-| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                     | Touch has no hover, so the tablet rail carries its labels                                                                                                               |
-| 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                                                                                |
-| 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                                                                           |
-| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                                                                                 |
-| 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                         | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1%                                                 |
-| 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark                                                    |
-| 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token              | Profiles that share a first letter read apart; one profile reads as one more token in the foot                                                                          |
-| 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                                                                               |
-| 2026-12-11 | With several profiles in view, the chip is the primary profile's token with a satellite per other one        | Linked circles hid the middle profile's letters, and their label ran off the label column and named another profile first                                               |
-| 2026-12-11 | Satellites 20 degrees apart                                                                                  | At 30 degrees Planning's last dot sat closer to Calculators' first than to its own neighbour                                                                            |
-| 2026-12-11 | The page coming in starts lighting as the page going out empties                                             | When it waited for the old light to go out, both discs were dark for a moment on every move                                                                             |
-| 2026-12-11 | Only rail code that did not arrive gets the failed column; other errors in the rail reach the crash screen   | A bug in the rail stays visible and can be reported; the column and its reload are for code that did not arrive                                                         |
-| 2026-12-11 | Rail code that has not come in 12 s gets the failed column                                                   | A stalled request left a column with no navigation and no control for as long as the browser waited                                                                     |
-| 2026-12-11 | Rail code that stalled takes the column when it comes, also after the rail is drawn again                    | A stall is not a failure: the same request is still on its way, and the column only stands in for it                                                                    |
-| 2026-12-11 | A rail request that stalls and then fails reloads nothing by itself                                          | The column already offers Reload, and a reload of its own could take what the person is typing in the page                                                              |
-| 2026-12-11 | With profiles but none in view, the chip says "No profile selected"                                          | "Not Logged In" is wrong for someone who keeps their data in the browser and is logged in to nothing                                                                    |
-| 2026-12-13 | The Dashboard's header is one row: title, period, focus, then search, notifications and views                | The rail shows the mark and the household chip the profile; two rows of controls stood above the first figure                                                           |
-| 2026-12-13 | Five focus presets: Overview, Spending, Subscriptions, Wealth, Progress                                      | One page answered every question at once, and its first figure came 45% down the first screen                                                                           |
-| 2026-12-13 | The Summary card takes the place of the four metric cards, and its chosen row drives the hero chart          | The four sparklines had no scale: a 2% move and a 50% drop looked the same                                                                                              |
-| 2026-12-13 | Kept is the row chosen first                                                                                 | Net worth does not follow the period, so the hero would not answer to the period control                                                                                |
-| 2026-12-13 | A page change is one circle wipe from the destination's token, on the moon's clock                           | It tells where you went with the rail's own move; a dissolve into tokens needs an animated mask and adds a stage to every navigation                                    |
-| 2026-12-13 | The old page waits up to 100 ms for the new page's figures                                                   | Figures that come in 50 ms never show a loading state                                                                                                                   |
-| 2026-12-13 | A changed figure cross-fades in place; digits never roll                                                     | Rolling digits delay reading the figure, as counting up does                                                                                                            |
-| 2026-12-13 | `stroke-dashoffset` may draw one line or arc                                                                 | Section 8 promised that a balance chart's line draws once, and the three allowed properties cannot draw a stroke                                                        |
-| 2026-12-13 | The Dashboard's charts are SVG; Chart.js stays elsewhere for now                                             | Chart.js animates with its own engine, plays under reduced motion, and cannot follow forced colours or the keyboard                                                     |
-| 2026-12-13 | A share is drawn as bars; the category orbits leave the Dashboard                                            | A ring means a cycle, progress, membership or a place                                                                                                                   |
-| 2026-12-13 | Ranked bars use one hue                                                                                      | Five category hues read as income, expense and the warm accent                                                                                                          |
-| 2026-12-13 | The Sankey leaves the Dashboard and the budget radar is hidden                                               | With two categories the Sankey spent two thirds of a row on three numbers; the radar's sweep loops                                                                      |
-| 2026-12-13 | Levels and points stay in mockups                                                                            | A level drawn for a real profile is a figure the app did not work out                                                                                                   |
-| 2026-12-15 | Redesign gate removed; Orbit rail, OrbitAdd, type v2, and all 14 redesigned pages ship by default            | Every build (dev, preview, production) runs one navigation, one type stack, and one page set; legacy page files queued for follow-up removal                            |
-| 2026-12-17 | Four lifestyle colour tokens, repeating after four                                                           | The old planner coloured each lifestyle; new tokens keep 4.5:1 as text on both surfaces in both themes                                                                  |
-| 2026-12-17 | Simple mode charts the first two lifestyles                                                                  | Simple mode shows two lifestyles in its pair; Advanced, where more are entered, charts all                                                                              |
-| 2026-12-17 | A chart label with no room goes to a legend under the plot                                                   | Dropping it would hide a target or a value without saying so                                                                                                            |
-| 2026-12-17 | A bills-line callout with no room is cut narrower, then left off                                             | Its node still names the charge in its label and its list; when the pills do not fit either, they drop their totals                                                     |
-| 2026-12-17 | Chart text that scales down is set larger in units                                                           | A drawing shown narrower than its viewBox drew 12 px text at 8.9 to 11.6 px                                                                                             |
-| 2026-12-17 | On a narrow phone the add fan stands its chips in a column                                                   | Wrapping labels to two lines would not help: "transaction" alone needs about 74 px, all the room left of the button at 360 px                                           |
-| 2026-12-18 | Charges pay bills when bills are read, not when a charge is written                                          | Add, edit, delete, CSV import, the sheet sync cron, restore, MCP and bulk edits all bring charges; one idempotent call covers them                                      |
-| 2026-12-18 | The match runs before every read that says whether a bill is paid                                            | Some answers move with the date, not with a write: a charge window closing, and later autopay's due date and a payment turning missed                                   |
-| 2026-12-18 | A repeated or concurrent match writes each payment once                                                      | The unique keys on bill_payments and the guarded batches keep a second run, or a second tab, from writing it twice                                                      |
-| 2026-12-18 | A failed match never fails the read                                                                          | GET /api/bills, /upcoming, /calendar and /payments-to-check answer the bills as they are, in both runtimes                                                              |
-| 2026-12-18 | No guard that skips the match when nothing has changed, for now                                              | It is the follow-up if D1 writes or read latency ever call for it                                                                                                       |
-| 2026-12-18 | Autopay adds the expense only on an account kept by hand; where you import, the bank's line pays the bill    | maff's rule. Imported: an import_id or source row on the bill's account, else the profile. No import by month end: it asks                                              |
-| 2026-12-22 | Toasts from 769 px stand beside the quick add button, not in the top right corner                            | At the top right they lay over header buttons on 19 to 23 of 23 pages; beside the button on 2 to 5 at rest, and on none at a page's end                                 |
-| 2026-12-22 | On a phone every figure strip starts its words where the cards under it do (17 px)                           | The strips started them at 9, 11, 13 or 15 px, page by page; two-row and three-across strips share the shell's rules now                                                |
-| 2026-12-22 | Satellites 18 degrees apart, not 20                                                                          | Calculators grows to five pages beside Planning's four. The gap between the two has to be 1.6 times the step inside them: 20 leaves 1.19, 19 leaves 1.39, 18 gives 1.63 |
-| 2026-12-22 | Progress, Car Costs and Gross to Net keep their new layout and type, in the app's own blue                   | maff's decision, on pictures of both looks. In colours of their own the three read as another app. The copper look comes later, as a theme for the whole app            |
-| 2026-12-22 | On Progress a badge is its band's glass with a white number or glyph; one still to earn is a ring            | The app's own badges in the new layout. The glass is one picture per band, so an album of 34 loads four                                                                 |
-| 2026-12-22 | `/where-it-went` and `/in-the-jar` render with a shared lazy Three.js PBR mint engine                        | Keeps the main entry bundle under budget while delivering studio-lit 3D coins and glass core samples                                                                    |
-| 2026-12-22 | `/where-it-went` uses nine fixed Patina metal alloys, first-coin icons, and a phone-native `MobileView`      | Fixed alloys keep groups recognisable across months and exports without a colour solver; on phones, a coin-only tray and hairline key replace shrunk desktop boxes      |
+| Date       | Decision                                                                                                             | Reason                                                                                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                           | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                                                                                                     |
+| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                                     | The darker fills let the text pass AA                                                                                                                                                            |
+| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                                  | Chosen over following the system theme before sign-in                                                                                                                                            |
+| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                              | The label names what it opens                                                                                                                                                                    |
+| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                                   | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad                                                                                 |
+| 2026-11-19 | The sidebar becomes the Orbit rail                                                                                   | From 769 to 1439 px the page gains 152 to 164 px over the 240 px sidebar, and pages and groups take the brand's tokens and orbits                                                                |
+| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                                   | One switch to compare old and new; the loan comparison follows in phase two                                                                                                                      |
+| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer         | At 1440 px the 248 px open rail still leaves the page 1192 px; below that a 76 px rail gives the page the width; a phone needs all of its width                                                  |
+| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                             | Touch has no hover, so the tablet rail carries its labels                                                                                                                                        |
+| 2026-12-10 | Group names "Reports" and "Tools"                                                                                    | No group is named after one of its pages                                                                                                                                                         |
+| 2026-12-10 | The moon is starlight, not azure                                                                                     | It stays visible beside an azure active token                                                                                                                                                    |
+| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                                     | The floating toggle covered page content as it scrolled                                                                                                                                          |
+| 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                                 | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1%                                                                          |
+| 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                               | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark                                                                             |
+| 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token                      | Profiles that share a first letter read apart; one profile reads as one more token in the foot                                                                                                   |
+| 2026-12-10 | The household panel stays navy on the light theme                                                                    | It opens from the rail as part of it, and the rail is navy in both themes                                                                                                                        |
+| 2026-12-11 | With several profiles in view, the chip is the primary profile's token with a satellite per other one                | Linked circles hid the middle profile's letters, and their label ran off the label column and named another profile first                                                                        |
+| 2026-12-11 | Satellites 20 degrees apart                                                                                          | At 30 degrees Planning's last dot sat closer to Calculators' first than to its own neighbour                                                                                                     |
+| 2026-12-11 | The page coming in starts lighting as the page going out empties                                                     | When it waited for the old light to go out, both discs were dark for a moment on every move                                                                                                      |
+| 2026-12-11 | Only rail code that did not arrive gets the failed column; other errors in the rail reach the crash screen           | A bug in the rail stays visible and can be reported; the column and its reload are for code that did not arrive                                                                                  |
+| 2026-12-11 | Rail code that has not come in 12 s gets the failed column                                                           | A stalled request left a column with no navigation and no control for as long as the browser waited                                                                                              |
+| 2026-12-11 | Rail code that stalled takes the column when it comes, also after the rail is drawn again                            | A stall is not a failure: the same request is still on its way, and the column only stands in for it                                                                                             |
+| 2026-12-11 | A rail request that stalls and then fails reloads nothing by itself                                                  | The column already offers Reload, and a reload of its own could take what the person is typing in the page                                                                                       |
+| 2026-12-11 | With profiles but none in view, the chip says "No profile selected"                                                  | "Not Logged In" is wrong for someone who keeps their data in the browser and is logged in to nothing                                                                                             |
+| 2026-12-13 | The Dashboard's header is one row: title, period, focus, then search, notifications and views                        | The rail shows the mark and the household chip the profile; two rows of controls stood above the first figure                                                                                    |
+| 2026-12-13 | Five focus presets: Overview, Spending, Subscriptions, Wealth, Progress                                              | One page answered every question at once, and its first figure came 45% down the first screen                                                                                                    |
+| 2026-12-13 | The Summary card takes the place of the four metric cards, and its chosen row drives the hero chart                  | The four sparklines had no scale: a 2% move and a 50% drop looked the same                                                                                                                       |
+| 2026-12-13 | Kept is the row chosen first                                                                                         | Net worth does not follow the period, so the hero would not answer to the period control                                                                                                         |
+| 2026-12-13 | A page change is one circle wipe from the destination's token, on the moon's clock                                   | It tells where you went with the rail's own move; a dissolve into tokens needs an animated mask and adds a stage to every navigation                                                             |
+| 2026-12-13 | The old page waits up to 100 ms for the new page's figures                                                           | Figures that come in 50 ms never show a loading state                                                                                                                                            |
+| 2026-12-13 | A changed figure cross-fades in place; digits never roll                                                             | Rolling digits delay reading the figure, as counting up does                                                                                                                                     |
+| 2026-12-13 | `stroke-dashoffset` may draw one line or arc                                                                         | Section 8 promised that a balance chart's line draws once, and the three allowed properties cannot draw a stroke                                                                                 |
+| 2026-12-13 | The Dashboard's charts are SVG; Chart.js stays elsewhere for now                                                     | Chart.js animates with its own engine, plays under reduced motion, and cannot follow forced colours or the keyboard                                                                              |
+| 2026-12-13 | A share is drawn as bars; the category orbits leave the Dashboard                                                    | A ring means a cycle, progress, membership or a place                                                                                                                                            |
+| 2026-12-13 | Ranked bars use one hue                                                                                              | Five category hues read as income, expense and the warm accent                                                                                                                                   |
+| 2026-12-13 | The Sankey leaves the Dashboard and the budget radar is hidden                                                       | With two categories the Sankey spent two thirds of a row on three numbers; the radar's sweep loops                                                                                               |
+| 2026-12-13 | Levels and points stay in mockups                                                                                    | A level drawn for a real profile is a figure the app did not work out                                                                                                                            |
+| 2026-12-15 | Redesign gate removed; Orbit rail, OrbitAdd, type v2, and all 14 redesigned pages ship by default                    | Every build (dev, preview, production) runs one navigation, one type stack, and one page set; legacy page files queued for follow-up removal                                                     |
+| 2026-12-17 | Four lifestyle colour tokens, repeating after four                                                                   | The old planner coloured each lifestyle; new tokens keep 4.5:1 as text on both surfaces in both themes                                                                                           |
+| 2026-12-17 | Simple mode charts the first two lifestyles                                                                          | Simple mode shows two lifestyles in its pair; Advanced, where more are entered, charts all                                                                                                       |
+| 2026-12-17 | A chart label with no room goes to a legend under the plot                                                           | Dropping it would hide a target or a value without saying so                                                                                                                                     |
+| 2026-12-17 | A bills-line callout with no room is cut narrower, then left off                                                     | Its node still names the charge in its label and its list; when the pills do not fit either, they drop their totals                                                                              |
+| 2026-12-17 | Chart text that scales down is set larger in units                                                                   | A drawing shown narrower than its viewBox drew 12 px text at 8.9 to 11.6 px                                                                                                                      |
+| 2026-12-17 | On a narrow phone the add fan stands its chips in a column                                                           | Wrapping labels to two lines would not help: "transaction" alone needs about 74 px, all the room left of the button at 360 px                                                                    |
+| 2026-12-18 | Charges pay bills when bills are read, not when a charge is written                                                  | Add, edit, delete, CSV import, the sheet sync cron, restore, MCP and bulk edits all bring charges; one idempotent call covers them                                                               |
+| 2026-12-18 | The match runs before every read that says whether a bill is paid                                                    | Some answers move with the date, not with a write: a charge window closing, and later autopay's due date and a payment turning missed                                                            |
+| 2026-12-18 | A repeated or concurrent match writes each payment once                                                              | The unique keys on bill_payments and the guarded batches keep a second run, or a second tab, from writing it twice                                                                               |
+| 2026-12-18 | A failed match never fails the read                                                                                  | GET /api/bills, /upcoming, /calendar and /payments-to-check answer the bills as they are, in both runtimes                                                                                       |
+| 2026-12-18 | No guard that skips the match when nothing has changed, for now                                                      | It is the follow-up if D1 writes or read latency ever call for it                                                                                                                                |
+| 2026-12-18 | Autopay adds the expense only on an account kept by hand; where you import, the bank's line pays the bill            | maff's rule. Imported: an import_id or source row on the bill's account, else the profile. No import by month end: it asks                                                                       |
+| 2026-12-22 | Toasts from 769 px stand beside the quick add button, not in the top right corner                                    | At the top right they lay over header buttons on 19 to 23 of 23 pages; beside the button on 2 to 5 at rest, and on none at a page's end                                                          |
+| 2026-12-22 | On a phone every figure strip starts its words where the cards under it do (17 px)                                   | The strips started them at 9, 11, 13 or 15 px, page by page; two-row and three-across strips share the shell's rules now                                                                         |
+| 2026-12-22 | Satellites 18 degrees apart, not 20                                                                                  | Calculators grows to five pages beside Planning's four. The gap between the two has to be 1.6 times the step inside them: 20 leaves 1.19, 19 leaves 1.39, 18 gives 1.63                          |
+| 2026-12-22 | Progress, Car Costs and Gross to Net keep their new layout and type, in the app's own blue                           | maff's decision, on pictures of both looks. In colours of their own the three read as another app. The copper look comes later, as a theme for the whole app                                     |
+| 2026-12-22 | On Progress a badge is its band's glass with a white number or glyph; one still to earn is a ring                    | The app's own badges in the new layout. The glass is one picture per band, so an album of 34 loads four                                                                                          |
+| 2026-12-22 | `/where-it-went` and `/in-the-jar` render with a shared lazy Three.js PBR mint engine                                | Keeps the main entry bundle under budget while delivering studio-lit 3D coins and glass core samples                                                                                             |
+| 2026-12-22 | `/where-it-went` uses nine fixed Patina metal alloys, first-coin icons, and a phone-native `MobileView`              | Fixed alloys keep groups recognisable across months and exports without a colour solver; on phones, a coin-only tray and hairline key replace shrunk desktop boxes                               |
+| 2026-12-24 | Four themes: Dark as the standard, Patina light for a device set to light, Dusk and Patina to choose                 | The owner's decision on a working prototype. They replace the app's two blue themes                                                                                                              |
+| 2026-12-24 | One light per theme, in the ground; what stands on it is plain                                                       | The owner's decision, over two previews. The grounds, the colours and the motion stayed. Rimmed coins, two-tone buttons and a coin for a switch's knob were bulky, with too many colours at once |
+| 2026-12-24 | The action is the theme's light, not its accent; the plus opens as a disc                                            | The owner's picks from a board of 60 examples: white ink, one plate that slides, a disc that grows. Copper and gold were turned down on every element they were shown on                         |
+| 2026-12-24 | Add transaction keeps one filled button, the switch is made of the logo, and the wheel of bills turns under a finger | The owner's picks from a second board of 21 examples. All of them move by one set of curves and are drawn with one set of lines, which was the condition                                         |
+| 2026-12-24 | One ink for every category until a person picks its colour                                                           | Colours nobody chose were the most colourful thing on a page. The five to pick from go together in every theme. No new column: a colour the app gave out itself counts as none                   |
+| 2026-12-24 | Patina light stands on paper, never on white                                                                         | The owner: white "burns my eyes"                                                                                                                                                                 |
+| 2026-12-25 | Every dialog has one corner, title and cross, and one filled button with a word beside it                            | The owner's condition for the second board: all elements in one design language. Twenty dialogs had nine titles, six corners and four kinds of Cancel                                            |
+| 2026-12-24 | The logo stays blue in every theme                                                                                   | The owner's decision. The mark is the brand's, not the theme's                                                                                                                                   |
+| 2026-12-24 | The theme follows the account; Match device is a choice of its own                                                   | A choice made on one device is in use on the next. Only a choice made in Settings is sent, so a device's old one never overrides it                                                              |
+| 2026-12-24 | The spark on a section line repeats about every 20 s                                                                 | As in the prototype the owner saw. One line at a time, and none under reduced motion                                                                                                             |
+| 2026-12-25 | Figures side by side are parted by a line of light over each, not by upright rules                                   | The owner: "those vertical dividers are like non creative [...] as our horizontal dividers"                                                                                                      |
+| 2026-12-25 | The calendar's icons stand on a lighter tile in one ink, and a day answers with a light round its edge               | The owner: "a tad lighter, so they pop out more", or a flash on the day. The tiles were 1.1:1 off the day                                                                                        |
+| 2026-12-25 | A badge wears a drawing of what it stands for, never a number                                                        | The owner: a number such as 120 is "not beautiful and also confusing". The glyph is larger now that it has the seal to itself                                                                    |
+| 2026-12-25 | Badges are Special or Classic, chosen in Settings, Appearance                                                        | The owner kept the old badges as a choice, "at least for now". Special, the seal, is the standard; both wear the same drawings                                                                   |
+| 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |

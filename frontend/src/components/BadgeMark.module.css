@@ -1,0 +1,7 @@
+/* A badge's glyph (BadgeMark.tsx), in the colour of the badge it stands on. Its line is set by size. */
+.glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

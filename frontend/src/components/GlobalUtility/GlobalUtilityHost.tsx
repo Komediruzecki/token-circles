@@ -19,6 +19,7 @@ import {
   setGlobalUnreadActivity,
   setGlobalUtilityHostMounted,
 } from '../../core/globalUtilityStore'
+import { EASE } from '../../core/motion'
 import { createBillEditorLauncher } from '../../features/billsRedesign/billEditorLauncher'
 import ActivityPanel from '../../features/dashboardRedesign/ActivityPanel'
 import {
@@ -62,7 +63,7 @@ function GlobalPanelFrame(props: {
     if (el && typeof el.animate === 'function') {
       const anim = el.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: 120,
-        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+        easing: EASE.exit,
         fill: 'forwards',
       })
       void anim.finished.finally(() => {

@@ -24,8 +24,6 @@ import { removeToast, toasts } from '../../core/toastStore'
 import { defaultPeriod } from '../../utils/period'
 import type { Component } from 'solid-js'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 type Page = 'housing' | 'portfolio' | 'tags'
 
 const MODULES: Record<Page, string> = {

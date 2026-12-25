@@ -140,13 +140,13 @@ test.describe('The circles as drawn', () => {
     await expect(row).toBeFocused()
   })
 
-  test("one flat colour under the page, up to the phone's strip, and the sky back on the next page", async ({
+  test("one colour for the phone's strip and its status bar, and the theme's ground under every page", async ({
     page,
   }) => {
     await aSpaceOnly(page)
     await page.setViewportSize(PHONE)
-    /** The page's ground: the document's, the strip's at the top and the status bar's. */
-    const ground = () =>
+    /** What stands still at the top: the strip, and the status bar over it. */
+    const top = () =>
       page.evaluate(() => {
         const context = document.createElement('canvas').getContext('2d')!
         const rgb = (css: string) => {
@@ -157,7 +157,6 @@ test.describe('The circles as drawn', () => {
         }
         const painted = (el: Element) => rgb(getComputedStyle(el).backgroundColor)
         return {
-          body: painted(document.body),
           strip: painted(document.querySelector('[data-rail-strip]')!),
           bar: rgb(document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content),
         }
@@ -167,23 +166,27 @@ test.describe('The circles as drawn', () => {
       await go(page, 'dashboard')
       await inTheme(page, theme)
       await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 30_000 })
-      const sky = () => page.evaluate(() => getComputedStyle(document.body).backgroundImage)
-      const elsewhere = await sky()
-      // Only the dark theme has a night sky.
-      expect(elsewhere.includes('gradient'), `${theme}: ${elsewhere.slice(0, 60)}`).toBe(
-        theme === 'dark'
-      )
+      // The theme's place is drawn on the root, and no page paints over it.
+      const ground = () =>
+        page.evaluate(() => ({
+          root: getComputedStyle(document.documentElement).backgroundImage,
+          over: [document.body, document.querySelector('main')!].map(
+            (el) =>
+              `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`
+          ),
+        }))
+      const elsewhere = await ground()
+      expect(elsewhere.root, theme).toContain('gradient')
+      expect(elsewhere.over, theme).toEqual(['rgba(0, 0, 0, 0) none', 'rgba(0, 0, 0, 0) none'])
       await go(page, 'progress')
       await expect(page.getByTestId('circle-row')).toHaveCount(7, { timeout: 30_000 })
+      expect(await ground(), `${theme}: the same on Progress`).toEqual(elsewhere)
       await expect
-        .poll(async () => new Set(Object.values(await ground())).size, `${theme}: one ground`)
+        .poll(async () => new Set(Object.values(await top())).size, `${theme}: one colour`)
         .toBe(1)
-      expect(await sky(), `${theme}: none on Progress`).toBe('none')
-      seen.push((await ground()).body)
-      await go(page, 'dashboard')
-      await expect.poll(sky).toBe(elsewhere)
+      seen.push((await top()).strip)
     }
-    expect(new Set(seen).size, 'a ground for each theme').toBe(2)
+    expect(new Set(seen).size, 'a colour for each theme').toBe(2)
   })
 
   test('a link inside running text at phone width: a 48 px Change, and the lines as the paragraph spaces them', async ({

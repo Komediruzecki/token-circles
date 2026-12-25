@@ -1,3 +1,4 @@
+import SwitchFace from './SwitchFace'
 import styles from './Toggle.module.css'
 import type { JSX } from 'solid-js'
 
@@ -22,17 +23,9 @@ export interface ToggleProps {
    * the control for a screen reader without a second element to point at.
    */
   children?: JSX.Element
-  /**
-   * 'compact' is a smaller pill for places where several switches sit together and the
-   * full-size one would dominate the thing it is annotating.
-   */
-  size?: 'default' | 'compact'
 }
 
-/**
- * Controlled branded switch (role="switch"). Replaces native on/off checkboxes so the
- * on-state picks up the brand primary + glow and stays correct in both themes.
- */
+/** The app's switch (role="switch"), controlled. What it looks like: SwitchFace.tsx. */
 export default function Toggle(props: ToggleProps) {
   const isChecked = (): boolean =>
     typeof props.checked === 'function' ? props.checked() : props.checked
@@ -49,17 +42,11 @@ export default function Toggle(props: ToggleProps) {
       data-test-id={props['data-test-id']}
       disabled={props.disabled}
       class={styles.toggle}
-      classList={{
-        [styles.on]: isChecked(),
-        [styles.compact]: props.size === 'compact',
-      }}
       onClick={() => {
         props.onChange(!isChecked())
       }}
     >
-      <span class={styles.pill} aria-hidden="true">
-        <span class={styles.knob} />
-      </span>
+      <SwitchFace on={isChecked()} />
       {props.children === undefined ? null : <span class={styles.text}>{props.children}</span>}
     </button>
   )

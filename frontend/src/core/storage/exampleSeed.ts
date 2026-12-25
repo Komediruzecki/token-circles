@@ -12,6 +12,7 @@
  * Rows name their account by key and their category by name; the writer turns both into ids.
  */
 
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
 import { amortize, roundToCent } from '../../../../shared/loanSchedule'
 import { forgiveDescription } from '../../../../shared/peopleForgive'
 import { isoDate } from '../../utils/period'
@@ -91,6 +92,15 @@ export const LOAN_CATEGORIES = {
   expense: 'Loans',
   income: 'Borrowed',
 } as const
+
+/**
+ * The colours somebody has picked in an example, by category, as a profile in use has some; its other
+ * categories are in the app's one ink (shared/categoryColors.ts).
+ */
+export const EXAMPLE_CATEGORY_COLORS: Readonly<Record<string, string | undefined>> = {
+  Transportation: CATEGORY_COLORS.find(({ name }) => name === 'Blue')!.color,
+  Subscriptions: CATEGORY_COLORS.find(({ name }) => name === 'Violet')!.color,
+}
 
 export interface PlannedBill {
   name: string
@@ -934,7 +944,7 @@ const TIERS: TierSpec[] = [
  * browser seeded by an earlier version, or by one from before the version was recorded, is offered
  * "Refresh example data" in the example data strip.
  */
-export const EXAMPLE_SEED_VERSION = 4
+export const EXAMPLE_SEED_VERSION = 5
 
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 

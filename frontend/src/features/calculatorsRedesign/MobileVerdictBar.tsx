@@ -20,6 +20,8 @@ export interface MobileVerdictBarProps {
    * opens on its questions, with the figures further down.
    */
   away?: boolean
+  /** A row under the phone's top bar, as wide as the screen: for a page that has no cards. */
+  strip?: boolean
   testId?: string
 }
 
@@ -72,7 +74,10 @@ export default function MobileVerdictBar(props: MobileVerdictBarProps) {
     <div class={styles.mobileMiniStickySlot}>
       <div
         class={styles.mobileMiniVerdict}
-        classList={{ [styles.mobileMiniVerdictVisible]: visible() }}
+        classList={{
+          [styles.mobileMiniVerdictVisible]: visible(),
+          [styles.mobileMiniVerdictStrip]: props.strip,
+        }}
         aria-live="polite"
         aria-hidden={!visible()}
         data-test-id={props.testId}

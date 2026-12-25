@@ -1,30 +1,10 @@
 /* Your next step on Dashboard, in Getting started's place.
    Every control is at least 48 px tall and no text is under 12 px (compact-ui TAP-01, TYPE-01). */
 .card {
+  composes: tc-card from global;
   position: relative;
   padding: 16px 18px 18px;
-  border: 1px solid color-mix(in oklab, var(--primary) 28%, var(--border));
   border-radius: var(--radius, 14px);
-  background: var(--card-bg);
-  box-shadow: var(--shadow);
-}
-
-/* A wash of the primary hue from the top left corner, under everything in the card. */
-.card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    560px 200px at 0% 0%,
-    color-mix(in oklab, var(--primary) 11%, transparent),
-    transparent 72%
-  );
-}
-
-.card > * {
-  position: relative;
 }
 
 /* The card's place while its step is worked out (DashboardNextStep.tsx): the same box at the height
@@ -102,10 +82,8 @@
      face with that face's wider word space. It keeps Inter and Inter's own space. */
   font-family: inherit;
   word-spacing: normal;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--text-secondary);
 }
 
@@ -174,7 +152,7 @@
   bottom: 0;
   left: 0;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--ring-a), var(--ring-b));
+  background: var(--kept);
 }
 
 .cells {
@@ -216,12 +194,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 18px;
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--primary-bg);
-  color: var(--primary-hover);
+  background: color-mix(in oklab, var(--raise) 12%, transparent);
+  color: var(--text);
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -230,7 +208,7 @@
 }
 
 .primary:hover {
-  border-color: var(--primary);
+  background: color-mix(in oklab, var(--raise) 18%, transparent);
 }
 
 .primary:focus-visible {
@@ -269,24 +247,80 @@
   color: var(--danger-text, var(--danger));
 }
 
-/* Dashboard's card: the same, with a smaller title, and a way to all seven circles under it. It
-   sits where Getting started does, with its spacing. */
+/* Dashboard's card: slim, with a smaller title. The meter stands beside the step, and the action and
+   the way to all seven circles share a row. It sits where Getting started does, with its spacing. */
 .compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 40%);
+  align-items: center;
+  gap: 4px 32px;
   margin: 12px 0 16px;
+  padding: 14px 20px;
 }
 
-.compact .title {
+.compact > :is(.head, .profile) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* The fold's 48 px reach over the title's line, which stands close under it: it keeps the press. */
+.compact > .head {
+  position: relative;
+  z-index: 1;
+}
+
+.compact > .title {
+  grid-column: 1;
+  margin: 2px 0 0;
   font-size: 19px;
+}
+
+/* The step's body joins the card's grid, so its parts can stand beside each other. */
+.compact > div[id] {
+  display: contents;
+}
+
+.compact .why {
+  grid-column: 1;
+  margin: 0;
+}
+
+.compact .meter {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  align-self: center;
+  margin: 0;
+}
+
+.compact .foot {
+  grid-column: 1;
+  margin: 8px 0 0;
+}
+
+@media (max-width: 640px) {
+  .compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compact .primary {
+    min-height: 48px;
+  }
+
+  .compact :is(.meter, .foot, .out) {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 
 .out {
   display: flex;
   flex-wrap: wrap;
+  grid-column: 2;
   align-items: center;
+  align-self: end;
   justify-content: space-between;
   gap: 4px 12px;
-  margin: 12px 0 -8px;
-  border-top: 1px solid var(--border);
+  margin: 8px 0 0;
 }
 
 .out-link {

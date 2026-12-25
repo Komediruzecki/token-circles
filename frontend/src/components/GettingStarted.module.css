@@ -1,10 +1,9 @@
 /* Getting started: the card on Dashboard, and the list it shares with the wizard's last step. */
 .card {
+  composes: tc-card from global;
   margin: 12px 0 4px;
   padding: 16px 18px;
-  border: 1px solid color-mix(in oklab, var(--primary) 22%, var(--border));
   border-radius: var(--radius, 12px);
-  background: var(--card-bg);
 }
 
 .head {

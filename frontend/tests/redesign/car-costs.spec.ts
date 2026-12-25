@@ -454,7 +454,9 @@ test('the figures stay in sight while the answers change', async ({ page }) => {
       left: box.left,
       right: window.innerWidth - box.right,
       radius: look.borderRadius,
-      ground: look.backgroundColor === window.getComputedStyle(document.body).backgroundColor,
+      ground:
+        look.backgroundColor ===
+        window.getComputedStyle(document.querySelector('[data-rail-strip]')!).backgroundColor,
       underHeader: !el.closest('[data-test-id="car-costs-page"]')!.contains(above),
     }
   })

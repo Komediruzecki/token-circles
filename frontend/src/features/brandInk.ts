@@ -1,10 +1,10 @@
 /**
- * The colour a brand's mark is drawn in, per theme.
+ * The colour a brand's mark is drawn in, on the dark themes and on the light one.
  *
  * The rule:
  * - a near-neutral brand colour (black, white or grey marks: Apple, GitHub, Notion, Vercel) is
- *   drawn in the theme's ink, the colour body text uses. It has no hue to keep, and pure black
- *   on the dark theme or white on the light one would vanish;
+ *   drawn in the scheme's ink, near the colour of body text. It has no hue to keep, and pure black
+ *   on a dark theme or white on a light one would vanish;
  * - any other brand colour is drawn as it is when it reads 4.5:1 against every surface the theme
  *   puts a mark on (the icon tile, the card, a hovered row);
  * - when it does not, it keeps its hue and saturation and moves in lightness, lighter on the dark
@@ -21,18 +21,23 @@ export type BrandTheme = 'dark' | 'light'
 export const MARK_CONTRAST = 4.5
 
 /**
- * Every surface a brand mark sits on, per theme (styles/themes): --bg-secondary (the icon tile),
- * --surface / --card-bg, --surface-hover, and the instrument-deck variant's graphite grounds.
+ * Every surface a brand mark sits on in the themes of a scheme (styles/themes): --bg-secondary (the
+ * icon tile), --card-bg, --surface-hover, and a dialog's --dialog-bg and --dialog-well. One theme a
+ * line: Dark, Dusk, Patina; Patina light. brandMarks.test.tsx reads them against the themes.
  */
 export const MARK_SURFACES: Record<BrandTheme, readonly string[]> = {
-  dark: ['#0e1430', '#131c39', '#172443', '#0f1217', '#11141a', '#161a22'],
-  light: ['#eef2fc', '#ffffff', '#f2f5fd', '#f7f9ff'],
+  dark: [
+    ...['#0b1430', '#0f1c40', '#162853', '#1c3166', '#13244c'],
+    ...['#1a1d40', '#22264b', '#2c2f59', '#363661', '#262a52'],
+    ...['#1b1713', '#211c17', '#2d2721', '#352b23', '#241e19'],
+  ],
+  light: ['#f1e8da', '#faf6ee', '#f3eadc', '#fcf7ee', '#f1e9db'],
 }
 
-/** The theme's ink (--text-primary), for a near-neutral mark that cannot keep a hue. */
+/** For a near-neutral mark that cannot keep a hue: close to the text of every theme of the scheme. */
 export const MARK_INK: Record<BrandTheme, string> = {
-  dark: '#eaf0ff',
-  light: '#101830',
+  dark: '#f2f1f4',
+  light: '#231a13',
 }
 
 /** A colour with less spread between its channels than this (of 255) has no hue worth keeping. */

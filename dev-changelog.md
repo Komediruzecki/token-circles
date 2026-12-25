@@ -26,6 +26,252 @@ All notable changes to Token Circles are documented here. The format is based on
   for a request that threw while a screen was drawn, or whose time was up. Its title is "You're offline" or
   "Can't reach Token Circles" then.
 
+### Four themes, each with one light
+
+- **Why.** The dark and the light theme were two sets of blues on flat surfaces, dialogs were six kinds
+  of glass, and the section lines had lost the brand. The owner chose Dark, Dusk and Patina (dark and light)
+  on a working prototype (#1003); this is the version built into the app. The rules are in
+  [DESIGN.md](DESIGN.md) sections 3, 4, 5 and 8, the tokens in
+  [styles/themes/README.md](frontend/src/styles/themes/README.md).
+- **Themes** (`core/themes.ts`, `styles/themes/{dark,dusk,patina,light}.css`). `orbit-dark.css`,
+  `dawn-light.css` and `instrument-deck.css` are gone. Each theme sets the same 140 or so tokens, and
+  `shared.css` holds what is one for all. `data-scheme` (`dark` or `light`) stands beside `data-theme`
+  for a rule that means every dark theme. `dark` and `light` keep their meaning in storage and in
+  backups, so nothing is migrated.
+- **The choice** (`core/themeChoice.ts`, `features/settings/ThemePicker.tsx`). Settings, Appearance has
+  the four and Match device, as radio buttons. The device keeps it in `finance-theme`, which the first
+  paint reads; the account keeps it in `user_state` under `look`, beside the tours and the setup, with
+  no new column. Only a choice made in Settings is sent. One that could not be sent, or was made while
+  nothing answered who is signed in, waits here under its account (`finance-theme-unsent`) and goes at
+  that account's next start, before the account's own is read. A demo link can name a theme
+  (`?demo=mid&theme=dusk`): it holds in the link's own tab (`finance-theme-link` in sessionStorage) and
+  leaves the device's choice as it is.
+- **Materials** (`styles/materials.css`, `styles/controls.css`). Card, dialog, scrim, the main action,
+  delete, what is chosen, a switcher and a badge's seal are written once, and about 80 modules take
+  them with `composes`. The two weigh the same and the module loads later, so what a module still paints
+  wins: `materials.test.ts` finds it. Every dialog is one solid material now, and nothing is glass. A
+  control is one flat fill, with no rim in a second colour and no gradient (the same test). A chosen
+  chip, segment or pill is a step of the theme's ink (`--raise`) on the surface it lies on, where about 15
+  had a tint of their own, and what is written on it is in the full text colour: a count that kept the page's
+  grey read at 1.1:1 on the first version's satin in Patina light. The main action has no colour while it
+  cannot be pressed, and its words keep 4.5:1. A dialog paints its fields as wells,
+  and a field that stands in a box of its own takes `tc-bare`.
+- **The second round.** The first preview had a metal per theme: struck buttons with a rim, satin choices,
+  photographed coins on the bills' wheel, the accounts, the badges and the month line, and a coin as the
+  knob of every switch. On a tablet it was bulky and had too many colours, and the owner asked for the plain
+  circles and the sun and moon switch the app had. The three materials, twelve pictures and 41 tokens a
+  theme are gone. Circles are the ones on main again.
+- **The third round**, drawn from the owner's picks on a board of 60 examples. The main action is a plate in the
+  theme's light (`--action`), not its accent. In Add transaction the digits have no boxes, each tapped one
+  sends its ring into a thin progress ring, the summary has no rules, and Next and Add share one place at
+  the right. The plus is a plain disc that grows into a round menu (`OrbitAdd`): the quarter orbit, its
+  pills and the blurred page behind them are gone, with about 1,200 lines.
+  Main buttons had ten different corners, from 6 px to round, and all have one now (`--radius-button`),
+  with the quiet button beside them and every other one that has an edge and words, Sign out in Settings
+  too (`oneSet.test.ts`). On Accounts, checking and savings were the same copper in Patina
+  light, and no longer are.
+- **After a reader from outside.** Patina light's `--primary` was copper, so its links, rings and the rail's
+  lit token were; it is dark ink now, as Patina's is white. Chips are drawn
+  32 px tall on a touch screen in a box of 44 (`tc-pill`). Every dot, ring and icon in a category's or a tag's
+  colour goes through `core/categoryColour.ts`. The date and the note in Add transaction have no box, and the
+  amount keeps its size from step to step: the first question was the widest, and made it smaller. The light on
+  a section line had a straight tail of 150 px, which left the line on a phone. Housing had a second
+  margin inside the page's own.
+- **The fourth round**, from the owner's picks on a second board of 21 examples, on one condition: all of
+  it moves alike and is drawn alike. So the set came first. Three movements have a name, a duration and a
+  curve together (`--move-slide`, `--move-open`, `--move-turn`, and `core/motion.ts` for what code
+  animates), the three line widths of what the app draws have one too, and `oneSet.test.ts` finds a curve or
+  a width written by hand. About fifteen curves that nearly matched went into it.
+- **Add transaction** has one filled button at the right (`GuidedOrbit`). At the last step it springs open to
+  hold "Add" and the amount, its right edge where it was. Expense and Income are two equal halves, centred
+  under the ring. Digits, categories and answers are Jost 400 and what is chosen 500, two weights the app did
+  not load: the keypad asked for 400 and was drawn in 600. A press on the category in the summary goes back
+  to the categories, and the date is written as everywhere in the app, over the browser's own field. Saved, the
+  progress ring closes round a tick and the sheet goes, and only then does the page hear of the entry
+  (`guidedOrbitLastStep.test.tsx`). Other messages have the same ring round their tick (`ToastContainer`), and
+  a saved one is in the page's ink, not in green.
+- **One dialog.** Every dialog has one corner, one title, one bare cross and one filled button, with Cancel as a
+  word beside it (`--radius-dialog`, `--dialog-title`, `tc-close`, `tc-word`). There were nine titles, six
+  corners and four kinds of Cancel, one of them filled like the main button. A sheet on a phone has its edge along
+  the top only, and a drawer has the corner on its inner side. A message stands beside an open drawer, where it
+  covered the drawer's name and cross (`message-moves.spec.ts`).
+- **The icon of a category no word fits** was a filled drawing traced as an outline, which closed up into a
+  blot. It is a circle with a tick now.
+- **The month's figures stay** on the Dashboard while they are read again. They went blank for as long as the
+  answer took, after every entry (`figuresStay.test.tsx`).
+- **The add menu** has its choices round the button, each an icon with one word under it, where they were
+  a list of verbs that could be read as each other's. A press can be held and slid to a choice.
+- **The wheel of bills** (`RecurringOrbit.tsx`, `billWheel.ts`) is buttons at the card's own width, where it
+  was one drawing scaled to fit, whose words shrank with it on a phone. It turns from anywhere on it,
+  whichever way a finger goes, and beside it the page scrolls. The category at rest brings its own bills
+  out onto a wider orbit: three or four on a phone, each with its name on up to two lines, and "+3" for
+  the rest. The orbits have a colour of their own (`--orbit`): in Patina light they read 1.25:1, and they leave room for the names that stand on them.
+  With larger text the wheel holds fewer bills (`larger-text-phone.spec.ts`). The chips
+  and the tray that stood in for that on a phone are gone (`billWheel.test.ts`, `recurringOrbit.test.tsx`,
+  `bill-wheel.spec.ts`, in place of the three tests of the old drawing's labels).
+- **A category's colour is a person's** (`shared/categoryColors.ts`, `core/categoryColour.ts`). Until
+  somebody picks one, a category is drawn in one ink on the wheel, in lists and in the command bar. No
+  new column: the row has always had a colour, and the ones the app writes itself (starters, imports, loans,
+  what the form stood on) count as none. `categoryColour.test.ts` reads every place that writes one. The
+  form has "No color" and five that go together, and the wheel has a brush for the same five. A colour
+  picked before that is not among the app's own stays, by its hue. The form used to offer seven of the
+  starters' colours (until July 2026) and one grey blue the app also gave: whoever picked one of those has
+  to pick again. The stored colour is not touched.
+- **Accounts' circles** are one ink too, with the account type's icon in each, which the legend repeats: the
+  five hues said nothing the icons do not.
+- **Patina light stands on paper.** Its cards were white; `#faf6ee` now, on a ground a step darker, and no
+  ground in it is pure white.
+- **Switchers** (`tc-track`, `tc-segment`). The Dashboard's views, every page's tabs, Import, the tour
+  and the type of a transaction each had a copy of the same pill bar, 38 to 52 px tall. There is one now,
+  38 px on every screen: on a phone the 44 px of a fingertip stand around the pill, where they had made
+  the pill itself that tall. One plate slides under the chosen word, tied to it by CSS anchors, so the
+  Dashboard's own copy of that, which measured every tab, is gone. Specs that read the drawn box
+  measure where a finger lands now (`tests/hit-area.ts`). A strip of tabs that goes on past the edge
+  fades out there.
+- **One switch** (`Toggle`, `SwitchFace`) for the whole app, in one size, made of the logo's own numbers
+  (`MARK` in `Logo.tsx`): off, an empty ring; on, it has crossed, turned and opened, with the mark's core and
+  satellite in it. `OrbitalToggle` and three hand-made copies went into it.
+- **Fewer colours on one screen.** Categories shows each category's colour once, in its icon on a plain tile,
+  as in Search and Budgets. The month line's dot and the marks on it are
+  the theme's light with a hair of the ground round them, so the one warm touch on the Dashboard is the
+  bill that is due next. The heat map's third step is 70% of the main colour, with an ink of its own
+  (`--on-heat`).
+- **The ground** (`components/Ground/`, `core/ground.ts`). One WebGL2 pass in a worker, on a canvas
+  behind the page, over the stylesheet's still picture of the same place. It loads after the first
+  screen and draws only while the pointer moves or a dialog takes the light: at one and a half pixels to
+  a CSS pixel while it does, and once more with all of them when it rests. It stands still while the page
+  scrolls. Drawn again for each step of the scroll, it came a frame or two after the page, in jumps of 10
+  to 19 px, and gave way to a second moon in the corner once the month line had left. A renderer that draws in software (a virtual machine, a
+  blocked driver) took 7 to 8 seconds a picture on GitHub's machines and swallowed taps, so it is told
+  by its name and the still picture stays. It comes back too when the graphics chip lets go of the
+  canvas, as after a sleep or a driver's restart. That picture (`styles/ground.css`) keeps the drawn
+  one's rule: nothing bright stands where words can (`ground-behind-text.spec.ts`). A theme change prepares
+  the next ground first, behind the one on screen, so no frame shows old cards on a new ground.
+- **What stays in place** has a solid ground under it. A phone's top strip, its status bar and its
+  inset are the page's own `--bg` (`core/screenTheme.ts`). A date row in Transactions and the answer in
+  Gross to Net take it too, but only while they are held at the top (`redesignShell/flowMarks.ts`), and
+  from edge to edge, so that the strip goes on through them. The build's minifier writes `border-image:
+none` as a declaration without a value, so in the build every date row kept its ground:
+  `styles-build.spec.ts` reads the built stylesheets for such. From 769 px a dialog taller than the window
+  keeps its buttons at its foot (`--dialog-foot`, `dialog-foot.spec.ts`). On a phone they stay at the end
+  of the sheet, since the keyboard leaves too little room for both.
+- **The Dashboard** opens with the month line (`MonthLine.tsx`): the bills' days come from
+  `dueDatesBetween`, its dot goes along it to today, and the ground is composed on it. Section lines are back on Dashboard, Bills, Budgets, Goals, Accounts, Housing, Tags
+  and Progress, with one spark (`dividerMotion.ts`): when a line first comes into view, and again about
+  every 20 seconds, one line at a time.
+- **Kept is cool, spent is warm**, in every theme: Dashboard, Budgets, Gross to Net, Car Costs, the
+  seal, today's circle. The two are at least 12 apart in OKLab and 8 for red-blind and green-blind eyes
+  (`moneyMarks.test.ts`). Dusk's were yellow and peach, 5 apart for a green-blind eye.
+- **Every word reads at 4.5:1**, measured on the painted pixels of all 24 pages and 30 dialogs and open
+  states in the four themes (33,000 lines of text). Words dimmed by opacity did not in Patina light (the counts on Bills' and Portfolio's
+  tabs, the weekdays in the period picker, the legal links), so none is any more, and a row that is
+  dealt with goes back by `--settled-opacity` (`dimmedText.test.ts`). One strip does not hold it: Dusk's
+  last light lies along the lowest 5% of the screen, and a line that scrolls through it reads at 2 to
+  4:1 until it moves up.
+- **Badges** wear one mark in every size (`BadgeMark.tsx`): the number where a badge counts something, its
+  sign where it does not. The Dashboard drew them in the band's tint, without the number. An earned one
+  is a seal in the surface's own tone, lit on the side that faces the light; one that is not earned yet is
+  an empty ring. Under 40 px (Search, Activity) it keeps its sign: a number there would be 8 to 10 px.
+- **Housing's subscriptions** are drawn as Bills draws its own: discs with the service's mark on the
+  renewal ring, one beside the other where several renew within a day or two, and rows with its tile.
+  They are one group, so their edge is one quiet line, where it was the category's own colour, the same
+  in every theme. "Today" stands clear of its dot and of the discs on every day of the month.
+- **A dialog is solid from its second frame.** Eight backdrops faded in, and the dialog lies in its
+  backdrop: the page's words showed between its own for a tenth of a second. A backdrop is there at once
+  now, and the dialog grows (`materials.test.ts`).
+- **A page change** draws what it holds still once. The old picture of the rail, the add button and the
+  strip lay under the new one, so words and lines stood bolder until the circle had opened. On a phone
+  the menu button is held with the strip it lies on: left in the page's picture, it was gone until then.
+- **Quick entry on a phone** shows one example, which fits its line, and no hints for keys a phone does
+  not have.
+- **Room for names and sums.** On a phone a day's sum on the Bill Calendar stands under its number and
+  keeps inside its day ("€1,989" ran 21 px into the next one at 390 px;
+  `bills-calendar-sums.spec.ts`). One that is too long leaves out its currency before it is rounded
+  (`dayMoney.ts`). The top strip gives the page's name everything up to the icons
+  (`rail-strip.spec.ts`). The side rail scrolls until the page on screen has its row clear of the foot
+  (`rail.spec.ts`): in a window 900 px tall the foot lay across Housing.
+- **The first download** stays under its 100 kB: the ground, the picker and the theme's account sync
+  load later. `shellChunks.ts` lists the ground and its worker so that the offline app has them.
+- **An update of the offline app** (`packages/pwa-kit`) copies only hashed files from the version before.
+  It copied the ones that keep their name too, so a changed `theme-init.js`, manifest or icon never
+  reached anyone who had the app already: they would have kept the first paint of the two old themes.
+- **Fixed on the way.** "Fix", at an entry that waits, read a colour no theme had (`--accent`), so it
+  had no fill: white words on the light theme's white card. It is the main action now. Reconciliation and
+  Contact support painted a box and a shade of their own; they take the material.
+- **Browser tests** wait until what moves into its place stands there (`atRest`), since a dialog grows
+  out of the tap that opened it, and read contrast from the pixels painted behind the words
+  (`painted-contrast.ts`), since the page has a lit ground.
+- **Colours nothing read** are gone: 36 tokens, and `--primary-strong`, whose last uses read
+  `--primary`. `themeTokens.test.ts` fails on one that comes back.
+- **The fifth round**, from the owner's marks on the before and after page of 30 rows.
+- **Strings** (`components/charts/`), the owner's pick out of four drawings. `stringLayout.ts` says where they
+  stand, `ChartStrings` draws them, `stringMotion.ts` draws a chart once and plucks a point. The income and
+  expenses card on Analytics is `IncomeExpenseChart`: its figures stand above it in place of a tooltip, end
+  labels and twelve tab stops, and it is one slider for the keyboard. `LineChart` (whose `fillArea` is gone),
+  `BarChart` and the three calculators use the same strings (`strings.test.tsx`).
+- **Tags** draws its months with the same chart, transfers as a dotted line, and every month between the first and
+  the last. A tag whose money goes one way has one bar a month. It was the last page on Chart.js, so
+  `Chart.tsx`, `chartHygiene`, `chartFontDefaults` and `chartFloatingTooltip` are gone, and only PDF reports
+  load the library.
+- **The strip of figures** (`tc-figure` in `materials.css`) has no upright hairlines. Each figure stands under a
+  short line of the section line's light with a bead at its start, in one shared style for the shell's strip and
+  Transactions' own. The rules that hid a hairline where a row began, and the 1 px margins that kept the
+  others on their pixel, are gone from five stylesheets (`figureStrip.test.ts`). A figure that opens something
+  sends its bead along the line.
+- **The bill calendar** (`RecurringIconTile`, `.mini`). The icons stood on a tile 1.05 to 1.13:1 off the day, each in
+  its brand's colour, and the paid ones at 48% opacity. The tile is a step of `--raise` now, 1.4:1 or more, the marks
+  are in the page's ink, and a paid one is an outline. A day under the mouse, under the keyboard's focus or just
+  opened has a light go once round its edge (`calendarDay.test.ts`).
+- **No stripes down one side.** Loans' notice, a payment shown on its loan, the note under a missed payment and the
+  tour's next card had a coloured left edge in three colours. `oneSet.test.ts` finds one, and leaves the bar that is
+  a chart's key.
+- **Page not found** had a violet number and a spinner that never stopped. Its zero is an orbit now, which its
+  satellite leaves once.
+- **Badges wear a drawing, never a number.** The 16 that drew a number (`MARK`, gone with its sizes and the
+  number branch of `BadgeMark`) have glyphs of their own: months and years as a tree, entries from a pencil
+  to a bookcase, the savers as a jar of coins. The shared picture draws the glyph too. The glyph is larger in
+  its seal (`MARK_SIZE`: small 2.15 to 2.7, large 1.5 to 2), its line is set from the same table, and
+  `GLYPH_OFFSET` and the new `GLYPH_INK` are measured again. `badgeGlyphs.test.ts` holds each glyph's ink
+  inside its seal and its empty ring at every size, and every badge to a drawing of its own.
+- **Special or Classic**, in Settings, Appearance under the theme. Classic is the band's glass behind the
+  same glyph, light on it in every theme (`--glass-*` in `shared.css`), fetched only in that view.
+  `BadgeMedallion` and `BadgeCoin` read `badgeView` (`core/badgeView.ts`), so every badge changes at once.
+  It is kept as the theme is: `finance-badges` on the device and `badges` (`{ view }`) in the account's
+  state, a new key of `user_state` with no migration (`core/badgeChoice.ts`). What both share, the choice not
+  sent yet and the read at start, is `core/choiceOnAccount.ts`, which `themeChoice.ts` now uses too.
+- **The scan for subscriptions** (`components/SubscriptionScan.tsx`, `ScanCharges.tsx`, was `ScanEvidence.tsx`).
+  Asked for by the owner on the preview: the loan action stood in a row of its own, names took two rows, and
+  every charge repeated the same account and bank text. A find is a tick, its name on one line, price, period
+  and "9 charges", with a hairline between finds and no box round one. Its rare actions ("This is a loan
+  payment", "Link to a bill", "Not Rent") are items of an `OverflowMenu`; the picker of loans opens from the
+  item through `LoanPaymentPick`. `OverflowMenu` takes `mount`: on the body, at 1500, it was under the dialog,
+  at 2000, and outside what `aria-modal` leaves a screen reader. The open dialog's transform is `none`, since
+  any transform would hold the fixed menu inside the dialog's box. The charges say their price, their rhythm,
+  the account and the text once, with a bead for each on a line by date, and show the newest six of nine or
+  more. "High confidence" is gone: only a find that is less than that says so. A row is laid out by its list's
+  width (a container query), so the setup wizard has the same one. What the scan finds and saves is unchanged.
+  Its words are in `SubscriptionScan.messages.ts`, the refusals and the toasts too, and both files are in
+  `movedTexts.test.ts`.
+- **After its second reader.** Escape over a find's menu in the setup asked "Leave setup?" as well: both listen on
+  the document, the setup first, so it asks `menuOpen()` (`utils/dialogFocus.ts`). The month's sum in the foot
+  is one for each currency, and none while a ticked find has no period: it added dollars to euros, and read "0.00
+  a month" for a find with one charge. A scan whose reads failed said "No subscriptions found"; it says it didn't
+  finish and offers to scan again. "Import a statement" is offered only where there is nothing to scan.
+- **The copy a start screen fades out as** has no test ids, takes no focus, and is gone at once where another
+  start screen follows (`OrbitSpinner.tsx`): the failure screen's buttons were on the page twice for 200 ms.
+
+### Five faults a second reading of the four looks found
+
+- **Enter on a button of Add transaction's last step saved the entry** (`components/GuidedOrbit.tsx`): on
+  Category, Account, Back and Close. The sheet's key listener answered every Enter outside a field. It leaves
+  Enter to a focused button now.
+- **"Transfer or more fields" left a draft of an entry that was already on its way**, which could be saved a
+  second time from the full form. It does nothing while the sheet saves.
+- **A full or blocked storage no longer calls a saved entry unsaved, nor loses a theme** (`GuidedOrbit.tsx`,
+  `core/theme.ts`). What can't be kept on the device holds on the page, and the theme still goes to the account.
+- **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
+  (`RecurringOrbit.tsx`).
+
 ### The English of the app moves to messages files, a part at a time
 
 - **What a person reads stays the same, but for one word.** This is step 3 of

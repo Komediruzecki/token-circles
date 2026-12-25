@@ -4,6 +4,7 @@
  */
 import { For, Show } from 'solid-js'
 import { ARTICLES, articleUrl } from '../../../../shared/articles'
+import { DividerLine } from '../../components/OrbitalDivider'
 import { aboutOrigin } from '../../core/aboutSite'
 import styles from './Articles.module.css'
 import Icon from './icons'
@@ -18,6 +19,7 @@ export default function ArticlesPart(): JSX.Element {
     <section class={page.section} aria-label="Articles" data-test-id="progress-articles">
       <div class={page.head}>
         <h2>Articles</h2>
+        <DividerLine class={page.headLine} />
       </div>
       <ul class={styles.list}>
         <For each={IDS}>

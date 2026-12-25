@@ -1,0 +1,441 @@
+/* The wheel of bills (RecurringOrbit.tsx). Where each thing stands is worked out in billWheel.ts. */
+.stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+.wheel {
+  position: relative;
+  width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.orbits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--orbit);
+  stroke-linecap: round;
+  stroke-width: var(--line-orbit);
+  pointer-events: none;
+}
+.wheel[data-held] .outer {
+  opacity: 0;
+}
+
+/* The round of the wheel is what a finger turns, so a swipe there doesn't scroll the page. Beside it and
+   under it the page scrolls as ever. */
+.face {
+  position: absolute;
+  top: var(--cy);
+  left: var(--cx);
+  width: calc(2 * var(--face));
+  height: calc(2 * var(--face));
+  margin: calc(-1 * var(--face));
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+}
+.wheel[data-held] .face,
+.wheel[data-held] .group {
+  cursor: grabbing;
+}
+
+/* ---- A category ---- */
+.group {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  margin: calc(-1 * var(--r));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card-bg);
+  /* Its edge. A border of 1.5 px is drawn as 1 px on most screens. */
+  box-shadow: inset 0 0 0 var(--line-circle) var(--rim, var(--action));
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transform: rotate(var(--a)) translateX(var(--inner)) rotate(calc(-1 * var(--a)));
+  transition:
+    transform var(--move-turn),
+    background-color var(--motion-base) var(--ease-standard),
+    color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
+}
+/* A finger's size round the smallest one. */
+.group::before {
+  position: absolute;
+  inset: calc(var(--r) - 24px);
+  border-radius: 50%;
+  content: '';
+}
+.group svg {
+  stroke-width: var(--line-mark);
+}
+.group[data-open] {
+  background: var(--action);
+  color: var(--on-action);
+}
+.group[data-own] {
+  --rim: var(--own);
+  background: var(--own);
+  color: var(--on-action);
+}
+.group[data-own][data-open] {
+  box-shadow:
+    0 0 0 3px var(--card-bg),
+    0 0 0 4.5px var(--own);
+}
+/* While colours are given out, the category that takes one stays filled. The others step back to their
+   outlines, and its bills keep only their circles, which take the colour with it. */
+.wheel[data-painting] .group[data-open] {
+  box-shadow: none;
+}
+.wheel[data-painting] .group:not([data-open]) {
+  background: var(--card-bg);
+  color: var(--text-secondary);
+}
+.wheel[data-painting] .group:not([data-open], [data-own]),
+.wheel[data-painting] .coin {
+  --rim: var(--own, var(--orbit));
+}
+.wheel[data-painting] :is(.group .groupName, .coin) {
+  color: var(--text-secondary);
+}
+.wheel[data-painting] .words {
+  opacity: 0;
+}
+.wheel:is([data-still], [data-held]) .group {
+  transition: none;
+}
+@media (hover: hover) {
+  .group:hover:not([data-open], [data-own]) {
+    background: color-mix(in oklab, var(--action) 12%, var(--card-bg));
+  }
+}
+.group:focus-visible,
+.coin:focus-visible,
+.swatch:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 3px;
+}
+.groupName {
+  position: absolute;
+  top: calc(100% + 5.5px);
+  left: 50%;
+  width: max-content;
+  max-width: var(--group-word);
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+.group[data-above] .groupName {
+  top: auto;
+  bottom: calc(100% + 5.5px);
+}
+/* Named in the middle while it is open, and none while they are on their way. */
+.group[data-open] .groupName,
+.wheel[data-turning] .groupName {
+  opacity: 0;
+}
+
+/* ---- The middle ---- */
+.middle,
+.palette {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: 108px;
+  transform: translate(-50%, -50%);
+}
+.middle {
+  pointer-events: none;
+}
+.amount {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* Large as it is: it keeps its size when the reader's device draws the text larger. */
+  line-height: calc(28px / var(--text-scale, 1));
+  white-space: nowrap;
+}
+.amount small {
+  color: var(--text-secondary);
+  font-size: calc(13px / var(--text-scale, 1));
+  font-weight: 500;
+}
+.middleName {
+  max-width: 100px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage[data-large] .middleName {
+  max-width: 88px;
+}
+.palette {
+  animation: paletteComes var(--move-open);
+}
+.palette .middleName {
+  color: var(--text);
+  font-weight: 500;
+}
+.why {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+}
+@keyframes paletteComes {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-50deg) scale(0.6);
+  }
+}
+.swatch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transform: translate(var(--x), var(--y));
+}
+.swatch::before {
+  box-sizing: border-box;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--own, var(--card-bg));
+  box-shadow: inset 0 0 0 var(--line-circle) var(--own, var(--action));
+  content: '';
+}
+.swatch[aria-pressed='true']::after {
+  position: absolute;
+  inset: 9.5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--line-circle) var(--text);
+  content: '';
+}
+
+/* ---- Its bills ---- */
+.bills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.wheel[data-held] .bills {
+  opacity: 0;
+  pointer-events: none;
+}
+.bill {
+  position: absolute;
+  top: calc(var(--cy) + var(--y));
+  left: calc(var(--cx) + var(--x));
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  margin: calc(-1 * var(--r));
+}
+/* They come out of the category's circle, one after the other, as the wheel gets there. */
+.bills[data-come] .bill {
+  animation: billComes var(--move-open) both;
+  animation-delay: calc(var(--motion-base) + var(--i) * var(--move-after));
+}
+@keyframes billComes {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+  35% {
+    opacity: 1;
+  }
+}
+.coin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 var(--line-circle) var(--rim, var(--own, var(--text-secondary)));
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+.coin:active {
+  --rim: var(--own, var(--action));
+  background: var(--own, var(--action));
+  color: var(--on-action);
+}
+@media (hover: hover) {
+  .coin:hover {
+    --rim: var(--own, var(--action));
+    background: var(--own, var(--action));
+    color: var(--on-action);
+  }
+}
+/* One ink: a brand is known by its shape here, and by its colours in the list. */
+.glyph {
+  display: grid;
+}
+.glyph svg {
+  width: 20px;
+  height: 20px;
+}
+.count {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.words {
+  position: absolute;
+  top: calc(100% + 3.5px);
+  left: 50%;
+  display: grid;
+  width: max-content;
+  max-width: var(--word);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+  transform: translateX(-50%);
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+.words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.words b {
+  color: var(--text);
+  font-weight: 500;
+}
+/* Where nothing hangs under it, a long name goes on to a second line. */
+.bill[data-lines='2'] .words b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+  white-space: normal;
+}
+.wheel[data-wide] .words {
+  top: 50%;
+  left: calc(100% + 8.5px);
+  font-size: 13px;
+  text-align: left;
+  transform: translateY(-50%);
+}
+
+/* ---- The bill it tells of: the next one, or the one under the pointer ---- */
+.next {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+/* With larger text its name has a line of its own. */
+.stage[data-large] .next {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.next b {
+  color: var(--text);
+  font-weight: 500;
+}
+.next:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .next:hover .nextName b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.nextName {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nextDue {
+  flex: none;
+}
+.nextAmount {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A forced palette draws no shadow, so there the circles have a border. */
+@media (forced-colors: active) {
+  .group,
+  .coin,
+  .swatch::before {
+    border: 1px solid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group,
+  .groupName,
+  .bills,
+  .words,
+  .coin {
+    transition: none;
+  }
+  .bills[data-come] .bill,
+  .palette {
+    animation: none;
+  }
+}

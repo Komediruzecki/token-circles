@@ -852,6 +852,43 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(chipOf(page)).toBeFocused()
   })
 
+  test('brings the row of the page on screen out from under the foot', async ({ page }) => {
+    // The same list, taller than its box; Import is its last row, under the foot at first.
+    await openRail(page, { store: { sidebarPinned: '1', railGroupsOpen: ALL_GROUPS_OPEN } })
+    const clear = (hash: string) =>
+      page.evaluate((to) => {
+        const list = document.querySelector('nav[aria-label="Main"] > div')!
+        const row = list.querySelector(`[data-test-id="nav-link-${to}"]`)!.getBoundingClientRect()
+        const foot = list.querySelector('[data-test-id="nav-link-settings"]')!.closest('ul')!
+        return {
+          underTheTop: row.top >= list.getBoundingClientRect().top,
+          overTheFoot: row.bottom <= foot.getBoundingClientRect().top,
+        }
+      }, hash)
+    expect((await clear('import')).overTheFoot, 'covered, before it is the page').toBe(false)
+    for (const hash of ['import', 'budgets', 'dashboard']) {
+      await page.evaluate((to) => {
+        window.location.hash = to
+      }, hash)
+      await expect(page.getByTestId(`nav-link-${hash}`)).toHaveAttribute('aria-current', 'page')
+      await expect
+        .poll(() => clear(hash), { message: hash })
+        .toEqual({ underTheTop: true, overTheFoot: true })
+    }
+    // A list scrolled by hand right after a page came on stays where the hand left it.
+    const moved = await page.evaluate(async () => {
+      const list = document.querySelector('nav[aria-label="Main"] > div')!
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+      window.location.hash = 'transactions'
+      await wait(60)
+      list.scrollTop = list.scrollHeight
+      const left = list.scrollTop
+      await wait(500)
+      return left - list.scrollTop
+    })
+    expect(moved, 'scrolled back').toBe(0)
+  })
+
   test('unfolds, on the open rail, the group that holds the page, unless a choice is stored', async ({
     page,
   }) => {

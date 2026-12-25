@@ -56,28 +56,13 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
   }
 })
 
+import { showToast } from '../../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { BRANDS, matchBrand } from '../../subscriptionBrands'
 import BillsRedesign from '../BillsRedesign'
 import { clusterRecurringItems, compactDueWords, findSoonestUnpaid } from '../clusterRecurringItems'
-import {
-  clusterPos,
-  clusterRadius,
-  layoutSatelliteLabels,
-  ORBIT_CORE_R,
-  ORBIT_CX,
-  ORBIT_CY,
-  ORBIT_SAT_DISC_R,
-  ORBIT_SAT_R,
-  ORBIT_VIEW_H,
-  ORBIT_VIEW_W,
-  rectOverlapsCircle,
-  rectsOverlap,
-  satelliteStepDeg,
-} from '../RecurringOrbit'
 import type { RecurringRecord } from '../clusterRecurringItems'
-import type { ObstacleCircle, SatelliteLayoutInput } from '../RecurringOrbit'
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '')
@@ -200,7 +185,6 @@ describe('clusterRecurringItems pure clustering and single-warm-item rules', () 
     expect(model.activeItems).toHaveLength(1)
     expect(model.clusters).toHaveLength(1)
     expect(model.clusters[0]!.name).toBe('AI')
-    expect(model.clusters[0]!.angleDeg).toBe(-90)
     expect(model.clusters[0]!.hasWarm).toBe(true)
     expect(model.totalMonthly).toBeCloseTo(20, 2)
     expect(model.soonestItem?.id).toBe(1)
@@ -287,124 +271,6 @@ describe('clusterRecurringItems pure clustering and single-warm-item rules', () 
     expect(compactDueWords(makeItem({ paid: false, next_due_date: '2027-09-20' }), TODAY)).toBe(
       'Due in 280d'
     )
-  })
-})
-
-describe('RecurringOrbit collision-free satellite label layout', () => {
-  const sampleSubSpecs = [
-    { key: 'icloud', name: 'iCloud+', meta: '€3/mo · 5d overdue' },
-    { key: 'resend', name: 'Resend', meta: '€20/mo · 2d overdue' },
-    { key: 'suno', name: 'Suno', meta: '€11/mo · 7d overdue' },
-    { key: 'soundverse', name: 'SoundVerse', meta: '€11/mo · 3d overdue' },
-    { key: 'elevenlabs', name: 'ElevenLabs', meta: '€22/mo · Due in 4d' },
-    { key: 'more', name: '+3 more', meta: 'View in list' },
-  ] as const
-
-  function buildScenario(clusterAngleDeg: number, slotCount: number) {
-    const stepDeg = satelliteStepDeg(slotCount)
-    const startDeg = clusterAngleDeg - ((slotCount - 1) * stepDeg) / 2
-    const inputs: SatelliteLayoutInput[] = Array.from({ length: slotCount }, (_, idx) => {
-      const sDeg = startDeg + idx * stepDeg
-      const sRad = (sDeg * Math.PI) / 180
-      const spec = sampleSubSpecs[idx]!
-      return {
-        key: spec.key,
-        angleDeg: sDeg,
-        sx: ORBIT_CX + Math.cos(sRad) * ORBIT_SAT_R,
-        sy: ORBIT_CY + Math.sin(sRad) * ORBIT_SAT_R,
-        name: spec.name,
-        meta: spec.meta,
-      }
-    })
-    const pentagonAngles = [-90, -18, 54, 126, 198]
-    const clusterAngles = pentagonAngles.includes(clusterAngleDeg)
-      ? pentagonAngles
-      : [clusterAngleDeg, clusterAngleDeg + 90, clusterAngleDeg + 180, clusterAngleDeg + 270]
-    const obstacles: ObstacleCircle[] = [
-      { cx: ORBIT_CX, cy: ORBIT_CY, r: ORBIT_CORE_R + 4 },
-      ...clusterAngles.map((deg, idx) => {
-        const pos = clusterPos(deg)
-        return { cx: pos.x, cy: pos.y, r: clusterRadius(idx === 0 ? 120 : 40, 120) + 3 }
-      }),
-      ...inputs.map((inp) => ({ cx: inp.sx, cy: inp.sy, r: ORBIT_SAT_DISC_R + 3 })),
-    ]
-    return { inputs, obstacles }
-  }
-
-  it('produces zero pairwise label overlaps, zero disc overlaps, and zero viewBox clips across 1..6 satellites at all cluster angles', () => {
-    const testAngles = [-90, 90, 0, 180, -18, 54, 126, 198]
-    for (const angle of testAngles) {
-      for (let count = 1; count <= 6; count++) {
-        const { inputs, obstacles } = buildScenario(angle, count)
-        const placed = layoutSatelliteLabels(inputs, obstacles)
-        expect(placed, `angle=${angle} count=${count}`).toHaveLength(count)
-
-        const visible = placed.filter((p) => p.showLabel && p.bounds !== null)
-        // Every standard 1..6 configuration keeps all labels visible with zero overlaps.
-        expect(visible.length, `angle=${angle} count=${count} visible`).toBe(count)
-
-        for (const p of visible) {
-          const b = p.bounds!
-          expect(b.left, `${angle}/${count}/${p.key} left`).toBeGreaterThanOrEqual(0)
-          expect(b.right, `${angle}/${count}/${p.key} right`).toBeLessThanOrEqual(ORBIT_VIEW_W)
-          expect(b.top, `${angle}/${count}/${p.key} top`).toBeGreaterThanOrEqual(0)
-          expect(b.bottom, `${angle}/${count}/${p.key} bottom`).toBeLessThanOrEqual(ORBIT_VIEW_H)
-          for (const obs of obstacles) {
-            expect(
-              rectOverlapsCircle(b, obs),
-              `${angle}/${count}/${p.key} overlaps obstacle (${obs.cx.toFixed(1)},${obs.cy.toFixed(1)})`
-            ).toBe(false)
-          }
-        }
-
-        for (let i = 0; i < visible.length; i++) {
-          for (let j = i + 1; j < visible.length; j++) {
-            expect(
-              rectsOverlap(visible[i]!.bounds!, visible[j]!.bounds!),
-              `${angle}/${count}: ${visible[i]!.key} overlaps ${visible[j]!.key}`
-            ).toBe(false)
-          }
-        }
-      }
-    }
-  })
-
-  it('splits the top 6-satellite Subscriptions fan cleanly outward (Suno left, SoundVerse right)', () => {
-    const { inputs, obstacles } = buildScenario(-90, 6)
-    const placed = layoutSatelliteLabels(inputs, obstacles)
-    const suno = placed.find((p) => p.key === 'suno')!
-    const soundverse = placed.find((p) => p.key === 'soundverse')!
-    expect(suno.anchor).toBe('end')
-    expect(soundverse.anchor).toBe('start')
-    expect(suno.bounds!.right).toBeLessThan(soundverse.bounds!.left)
-  })
-
-  it('gracefully hides a label via occlusion guard when an extreme obstacle blocks every placement', () => {
-    const { inputs, obstacles } = buildScenario(-90, 2)
-    // Add a giant synthetic obstacle covering the entire left label zone
-    const blocked: ObstacleCircle[] = [...obstacles, { cx: 180, cy: 100, r: 160 }]
-    const placed = layoutSatelliteLabels(inputs, blocked)
-    expect(placed[0]!.showLabel).toBe(false)
-    expect(placed[0]!.bounds).toBeNull()
-    expect(placed[1]!.showLabel).toBe(true)
-    expect(placed[1]!.bounds).not.toBeNull()
-  })
-
-  it('keeps wide ALL-CAPS names at 0 and 180 degrees inside SVG viewBox bounds', () => {
-    for (const angle of [0, 180]) {
-      const { inputs, obstacles } = buildScenario(angle, 3)
-      const wideInputs = inputs.map((inp, idx) => ({
-        ...inp,
-        name: `MEGAWORKSTATION${idx}`,
-        meta: '€199/mo · 12d overdue',
-      }))
-      const placed = layoutSatelliteLabels(wideInputs, obstacles)
-      for (const p of placed) {
-        if (!p.showLabel || !p.bounds) continue
-        expect(p.bounds.left, `${angle}/${p.key} left`).toBeGreaterThanOrEqual(6)
-        expect(p.bounds.right, `${angle}/${p.key} right`).toBeLessThanOrEqual(ORBIT_VIEW_W - 6)
-      }
-    }
   })
 })
 
@@ -535,47 +401,36 @@ describe('BillsRedesign component integration', () => {
     // subscription-tools only appears on Subscriptions tab (header-adds invariant)
     expect(host.querySelector('[data-test-id="subscription-tools"]')).toBeNull()
 
-    // Clicking a cluster expands satellites and filters the unified list
-    const cloudCluster = host.querySelector<SVGGElement>('[data-test-id="orbit-cluster-cloud"]')
-    expect(cloudCluster).not.toBeNull()
-    cloudCluster!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // It opens on the category with the next bill, and the list still shows every one.
+    const byId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+    const middle = () => byId('orbit-core-label')?.textContent
+    expect(middle()).toBe('Cloud')
+    expect(byId('orbit-satellite-10')).not.toBeNull()
+
+    // A tap on another category brings its bills round and shows them alone in the list.
+    byId('orbit-cluster-developer')!.click()
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="orbit-satellites"]')).not.toBeNull()
-      expect(host.querySelector('[data-test-id="orbit-satellite-10"]')).not.toBeNull()
+      expect(middle()).toBe('Developer')
+      expect(byId('orbit-satellite-11')).not.toBeNull()
       expect(host.querySelectorAll('[data-test-id="recurring-row"]').length).toBe(1)
     })
 
-    // Focusing/hovering a satellite live-updates the center core readout with that item
-    const sat10 = host.querySelector<SVGGElement>('[data-test-id="orbit-satellite-10"]')!
-    sat10.focus()
-    sat10.dispatchEvent(new FocusEvent('focus'))
-    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe(
-      'APPLE ICLOUD+'
+    // Escape shows everything again; the wheel stays where it was turned to.
+    byId('orbit-satellite-11')!.focus()
+    byId('orbit-satellite-11')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
     )
-    // Pressing Escape while focused on an expanded satellite unlocks the cluster and restores focus
-    // back to the parent cluster instead of dropping focus to document.body.
-    sat10.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="orbit-satellites"]')).toBeNull()
       expect(host.querySelectorAll('[data-test-id="recurring-row"]').length).toBe(3)
     })
-    expect(document.activeElement).toBe(cloudCluster)
+    expect(middle()).toBe('Developer')
+    expect(document.activeElement).toBe(byId('orbit-satellite-11'))
 
-    // Re-lock cluster, click satellite directly: active highlight clears before drawer opens
-    cloudCluster!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="orbit-satellite-10"]')).not.toBeNull()
-    })
-    const sat10Again = host.querySelector<SVGGElement>('[data-test-id="orbit-satellite-10"]')!
-    sat10Again.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
-    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe(
-      'APPLE ICLOUD+'
-    )
-    sat10Again.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // A tap on a bill opens it.
+    byId('orbit-satellite-11')!.click()
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="recurring-detail-drawer"]')).not.toBeNull()
     })
-    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe('CLOUD')
     expect(host.querySelector('[data-test-id="drawer-mark-paid-btn"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="drawer-edit-btn"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="drawer-delete-btn"]')).not.toBeNull()
@@ -590,6 +445,64 @@ describe('BillsRedesign component integration', () => {
     })
   })
 
+  describe('the colours of the wheel', () => {
+    const paint = async (name: string) => {
+      dispose = render(() => <BillsRedesign />, host)
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="orbit-paint"]')).not.toBeNull()
+      })
+      host.querySelector<HTMLElement>('[data-test-id="orbit-paint"]')!.click()
+      const swatch = () =>
+        host.querySelector<HTMLElement>(`[data-test-id="orbit-palette"] [aria-label="${name}"]`)!
+      swatch().click()
+      return swatch
+    }
+    const circle = () => host.querySelector('[data-test-id="orbit-cluster-cloud"]')!
+
+    beforeEach(() => {
+      vi.mocked(showToast).mockClear()
+      mockApiHouseholdGet.mockImplementation(async (url: string) => {
+        if (url === '/api/bills')
+          return sampleItems.map((item) =>
+            item.id === 10 ? { ...item, category_id: 1, category_color: '#22c55e' } : item
+          )
+        if (url === '/api/categories')
+          return [{ id: 1, name: 'Cloud', type: 'expense', color: '#22c55e', profile_id: 1 }]
+        return url.startsWith('/api/bills/calendar') ? { days: {}, summary: {} } : []
+      })
+    })
+
+    it('go onto its category, on the wheel at once', async () => {
+      let saved: () => void = () => {}
+      mockApiPut.mockReturnValue(new Promise<void>((done) => (saved = done)))
+      const swatch = await paint('Violet')
+      expect(circle().hasAttribute('data-own')).toBe(true)
+      expect(swatch().getAttribute('aria-pressed')).toBe('true')
+      expect(mockApiPut).toHaveBeenCalledExactlyOnceWith(
+        '/api/categories/1',
+        { color: '#bc98e5' },
+        { profileId: 1 }
+      )
+      saved()
+    })
+
+    it('go back to what is stored when they were not saved, and it says so', async () => {
+      mockApiPut.mockRejectedValue(new Error('offline'))
+      await paint('Violet')
+      await vi.waitFor(() => {
+        expect(circle().hasAttribute('data-own')).toBe(false)
+      })
+      expect(vi.mocked(showToast)).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'error')
+    })
+
+    it('are put away by Escape before the list lets go of a category', async () => {
+      await paint('No color')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(host.querySelector('[data-test-id="orbit-palette"]')).toBeNull()
+      expect(host.querySelector('[data-test-id="orbit-core-value"]')).not.toBeNull()
+    })
+  })
+
   it('hides write controls on View-only profile while keeping tabs, clusters, and drawer inspection working', async () => {
     mockReadOnly = true
     dispose = render(() => <BillsRedesign />, host)
@@ -601,6 +514,7 @@ describe('BillsRedesign component integration', () => {
     expect(host.querySelector('[data-test-id="row-mark-paid-10"]')).toBeNull()
     expect(host.querySelector('[data-test-id="overview-scan-btn"]')).toBeNull()
     expect(host.querySelector('[data-test-id="overview-catalog-btn"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="orbit-paint"]')).toBeNull()
 
     ;(host.querySelector('[data-test-id="recurring-row-name"]') as HTMLButtonElement).click()
     await vi.waitFor(() => {

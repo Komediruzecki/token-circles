@@ -313,7 +313,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     <>
                       <select
                         {...control}
-                        class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                        class={shell.ctrlSelect}
                         data-test-id="bill-form-category"
                         value={props.form.values.category_id}
                         onInput={(e) => props.form.set('category_id', e.currentTarget.value)}
@@ -347,7 +347,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     {(control) => (
                       <select
                         {...control}
-                        class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                        class={shell.ctrlSelect}
                         data-test-id="bill-form-frequency"
                         value={props.form.values.frequency}
                         onInput={(e) => props.form.set('frequency', e.currentTarget.value)}
@@ -369,7 +369,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     {(control) => (
                       <select
                         {...control}
-                        class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                        class={shell.ctrlSelect}
                         data-test-id="bill-form-type"
                         value={props.form.values.type}
                         onInput={(e) => props.form.set('type', e.currentTarget.value as BillKind)}
@@ -545,7 +545,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 {(control) => (
                   <select
                     {...control}
-                    class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                    class={shell.ctrlSelect}
                     value={props.categoryForm.values.type}
                     onInput={(e) =>
                       props.categoryForm.set(

@@ -3,6 +3,7 @@
  * both ways, and every piece of text 12 px or more as drawn, SVG text by the size its drawing
  * scales it to. A native input is measured by the label it sits in.
  */
+import { atRest } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 export interface Floors {
@@ -23,6 +24,7 @@ export async function phoneFloors(
   minTarget = 48,
   exempt: string[] = []
 ): Promise<Floors> {
+  await atRest(page)
   return page.evaluate(
     ([selectors, floor, waived]) => {
       const shown = (el: Element): boolean => {
@@ -71,6 +73,9 @@ export async function phoneFloors(
         }
         return best
       }
+      // A passing message lies over what it covers for a few seconds; the control under it is whole.
+      const messages = document.querySelector<HTMLElement>('[data-toast-container]')
+      if (messages) messages.style.display = 'none'
       const targets: string[] = []
       const text: string[] = []
       for (const selector of selectors) {

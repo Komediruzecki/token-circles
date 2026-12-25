@@ -1,6 +1,6 @@
 import { createEffect, createRoot, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { WHERE_IT_WENT } from '../../core/hashRoute'
-import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
+import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
 import { CardSwitch } from '../publicCards/CardSwitch'
 import { Builder } from './builder/Builder'
 import { formatMoneyWhole } from './copy'
@@ -216,9 +216,8 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
   createEffect(() => {
     if (props.shell) return
     const theme = store.input().theme
-    const root = document.documentElement
-    root.setAttribute('data-wiw-theme', theme)
-    root.setAttribute('data-theme', theme)
+    document.documentElement.setAttribute('data-wiw-theme', theme)
+    stampTheme(theme)
     document.title = 'Where It Went | Token Circles'
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     if (meta) {
@@ -242,24 +241,8 @@ export default function WhereItWentPage(props: { shell?: PublicCardShellContext 
     onCleanup(() => {
       mq?.removeEventListener('change', onChange)
       document.title = prevTitle
-      const root = document.documentElement
-      root.removeAttribute('data-wiw-theme')
-      let stored: string | null = null
-      try {
-        stored = localStorage.getItem(THEME_KEY)
-      } catch {
-        // Storage blocked
-      }
-      const systemLight =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: light)').matches
-      const restoreTheme = themeFor(stored, recordedScreen(), systemLight)
-      root.setAttribute('data-theme', restoreTheme)
-      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      const bg = window.getComputedStyle(root).getPropertyValue('--bg').trim()
-      if (meta && bg) {
-        meta.setAttribute('content', bg)
-      }
+      document.documentElement.removeAttribute('data-wiw-theme')
+      restoreScreenTheme()
     })
   })
 

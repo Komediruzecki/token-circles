@@ -243,7 +243,7 @@ describe('a year on Analytics', () => {
       expect(text('analytics-monthly-kept')).toMatch(/\+\D*500 vs 2024$/)
     })
     expect(text('analytics-monthly-income')).toContain('Income (2025)')
-    expect(inspectMonths()[0]).toBe('January')
+    expect(inspectMonths()[0]).toMatch(/^January \d{4}$/)
     expect(inspectMonths()).toHaveLength(12)
   })
 })

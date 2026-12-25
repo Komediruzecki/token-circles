@@ -229,12 +229,12 @@ for (const vp of [
       }).toPass()
       const row = await Promise.all(
         [
-          page.getByTestId('example-data-toggle'),
+          page.getByTestId('example-data-toggle').locator('[class*="stripPill"]'),
           name,
           page.locator('[data-rail-strip] [data-test-id="page-tour-btn"]'),
         ].map(async (part) => (await part.boundingBox())!)
       )
-      expect(row[1].x, "after the pill's dot").toBeGreaterThanOrEqual(row[0].x + row[0].width - 1)
+      expect(row[1].x, "after the pill's dot").toBeGreaterThanOrEqual(row[0].x + row[0].width + 6)
       expect(row[1].x + row[1].width, 'before the icons').toBeLessThanOrEqual(row[2].x + 1)
 
       // Opening Profile in demo mode shows Example data status and Sign In action.

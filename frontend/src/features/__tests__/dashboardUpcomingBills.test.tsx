@@ -126,7 +126,7 @@ describe("the Dashboard's Upcoming card", () => {
       expect(upcoming()?.textContent).toContain('20 Oct 2026 · Due in 12 days')
     })
     const card = upcoming()!
-    expect(card.textContent).toContain('8 Oct 2026 · Due today')
+    expect(card.textContent).toContain('8 Oct 2026 Due today')
     expect(card.textContent).not.toContain('Due in Due in')
     expect(card.textContent).not.toContain('20 Aug')
     expect(card.textContent!.indexOf('Rent')).toBeLessThan(card.textContent!.indexOf('Power'))

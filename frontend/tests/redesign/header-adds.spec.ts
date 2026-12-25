@@ -105,6 +105,18 @@ test.describe('the tools the headers held, with the gate open, at 1280 px', () =
     const tabs = await page.getByTestId('bills-tab-subscriptions').boundingBox()
     const scan = await tools.getByTestId('scan-subscriptions-btn').boundingBox()
     expect(scan!.y).toBeGreaterThan(tabs!.y + tabs!.height)
+    // Side by side on the narrowest phone too: they took a row each.
+    await page.setViewportSize({ width: 320, height: 720 })
+    await expect(async () => {
+      const [first, second] = await Promise.all(
+        ['scan-subscriptions-btn', 'browse-catalog-btn'].map((id) =>
+          tools.getByTestId(id).boundingBox()
+        )
+      )
+      expect(second!.y).toBe(first!.y)
+      expect(second!.x).toBeGreaterThan(first!.x + first!.width)
+      expect(second!.x + second!.width).toBeLessThanOrEqual(320)
+    }).toPass({ timeout: 5000 })
   })
 
   test('Transactions: the Recurring list adds from its last row', async ({ page }) => {

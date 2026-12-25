@@ -18,8 +18,6 @@ import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 const TRIP = 1
 const OLD = 2 // a name over 50 characters and the colour "red", stored before the rules
 const LONG_NAME = 'Weekend trips to the coast with the family '.repeat(2).trim()

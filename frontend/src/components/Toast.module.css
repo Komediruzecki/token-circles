@@ -58,9 +58,45 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   bottom: auto;
 }
 
+/* A drawer stands at the right edge from 769 px up, 420 px wide: they stand beside it, for they would
+   cover its name and its cross. */
+@media (min-width: 769px) {
+  html:has([data-side-sheet]) .toastContainer {
+    right: calc(420px + 0.6rem);
+    width: min(360px, calc(100vw - 420px - 1.2rem));
+  }
+}
+
+/* Sent to the other end of the screen, they come up there with the dialog and do not jump. Each place
+   has a name of its own, so a change of place starts it again. */
+@media (prefers-reduced-motion: no-preference) {
+  .toastContainer {
+    animation: toastsAtFoot 240ms var(--ease-standard);
+  }
+
+  html:has([aria-modal='true']) .toastContainer,
+  html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
+    animation: toastsAtTop 300ms var(--ease-standard);
+  }
+}
+
+@keyframes toastsAtTop {
+  0%,
+  30% {
+    opacity: 0;
+  }
+}
+
+@keyframes toastsAtFoot {
+  0%,
+  30% {
+    opacity: 0;
+  }
+}
+
 .toast {
   --toast-accent: var(--primary);
-  --toast-ink: var(--primary-hover);
+  --toast-ink: var(--primary-text);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -70,26 +106,25 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   color: var(--text-primary);
   background: var(--surface-floating);
   border: 1px solid color-mix(in srgb, var(--toast-accent) 32%, var(--border-floating));
-  border-radius: 0.6rem;
+  border-radius: 12px;
   box-shadow: var(--shadow-lg);
   line-height: 1.35;
   pointer-events: auto;
-  animation: toastIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: toastIn 0.22s var(--ease-standard);
 }
 
-/* Each kind has an accent, for the edge, the action's outline and its hover tint, and an ink, for
-   the icon, the title, the action's label and the focus rings. The ink is the hue's text token: it
-   reads 4.5:1 on the floating surface and on the hover tint in every theme, past the 3:1 a mark
-   needs. The accents do not: Dawn's --warning is 2.99:1 on the surface, --success 3.70:1 and
-   --danger 4.35:1, and Orbit's --danger 3.71:1. */
+/* Each kind has an accent, for the edge, and an ink, for the icon, the title, the action's label and the
+   focus rings. What was saved is said in the page's own ink: a colour is kept for what needs a look. The ink is the hue's text token: it
+   reads 4.5:1 on the floating surface and on the hover tint in every theme, which an accent need
+   not. */
 .toast.info {
   --toast-accent: var(--primary);
-  --toast-ink: var(--primary-hover);
+  --toast-ink: var(--primary-text);
 }
 
 .toast.success {
-  --toast-accent: var(--success);
-  --toast-ink: var(--success-text);
+  --toast-accent: var(--border-floating);
+  --toast-ink: var(--text);
 }
 
 .toast.warning {
@@ -115,6 +150,19 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
 .icon svg {
   width: 1.1rem;
   height: 1.1rem;
+  overflow: visible;
+}
+
+/* Saved, in one ring: it closes in from outside, and the tick is drawn as it lands. */
+.success .icon circle {
+  transform-origin: center;
+  transform-box: fill-box;
+  vector-effect: non-scaling-stroke;
+  animation: ringCloses var(--move-turn) both;
+}
+.success .icon path {
+  stroke-dasharray: 1 2;
+  animation: tickDraws var(--motion-slow) var(--ease-standard) 300ms both;
 }
 
 /* The message keeps 12 characters beside the action (120 px, within the room the longest action
@@ -153,19 +201,25 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
 }
 
 .actionBtn {
+  position: relative;
   flex-shrink: 0;
-  padding: 0.26rem 0.55rem;
+  padding: 4px 6px;
   color: var(--toast-ink);
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--toast-accent) 40%, transparent);
-  border-radius: 0.4rem;
-  font-size: 0.76rem;
-  font-weight: 650;
+  border: 0;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.actionBtn:hover {
-  background: color-mix(in srgb, var(--toast-accent) 14%, transparent);
+@media (hover: hover) {
+  .actionBtn:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 .closeBtn {
@@ -191,9 +245,11 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   content: '';
 }
 
-.closeBtn:hover {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+@media (hover: hover) {
+  .closeBtn:hover {
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
 }
 
 .closeBtn svg {
@@ -205,6 +261,26 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
 .closeBtn:focus-visible {
   outline: 2px solid var(--toast-ink);
   outline-offset: 2px;
+}
+
+@keyframes ringCloses {
+  from {
+    opacity: 0;
+    transform: scale(3.5);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes tickDraws {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 1.05;
+  }
+  10% {
+    opacity: 1;
+  }
 }
 
 @keyframes toastIn {
@@ -233,8 +309,9 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   }
 
   .toastContainer {
-    right: calc(env(safe-area-inset-right, 0px) + 0.5rem);
-    left: calc(env(safe-area-inset-left, 0px) + 0.5rem);
+    /* As wide as the page's cards. */
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
+    left: calc(env(safe-area-inset-left, 0px) + 10px);
     width: auto;
     gap: 0.35rem;
   }
@@ -248,21 +325,24 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
   /* Across the top while a dialog or the fan is open (above), over an open drawer too. */
   html:has([aria-modal='true']) .toastContainer,
   html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
-    top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
-    right: calc(env(safe-area-inset-right, 0px) + 0.5rem);
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
     z-index: 10000;
   }
 }
 
-/* A toast's action is a fingertip tall on a phone: "See my prints" was 27px. */
+/* A toast's action is a fingertip tall on a phone, in an area that draws nothing. */
 @media (max-width: 768px), (pointer: coarse) {
-  .actionBtn {
-    min-height: 44px;
+  .actionBtn::after {
+    position: absolute;
+    inset: calc(50% - 22px) min(0px, calc(50% - 22px));
+    content: '';
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast {
+  .toast,
+  .success .icon :is(circle, path) {
     animation: none;
   }
 }

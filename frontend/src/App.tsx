@@ -25,6 +25,8 @@ import { CaughtBoundary } from './components/ErrorBoundary'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
 import layoutStyles from './components/Layout.module.css'
+import LinePaint from './components/LinePaint'
+import LoadingOrbit from './components/LoadingOrbit'
 import { OnDemand } from './components/OnDemand'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
@@ -71,6 +73,7 @@ import {
 import { initVersionWatch } from './core/appVersion'
 import { loadBillingPlan } from './core/billingStore'
 import {
+  holdPrefetchReload,
   isChunkLoadError,
   isChunkRecoveryInFlight,
   recoverFromChunkError,
@@ -98,6 +101,7 @@ import {
   waitingEntriesOpen,
 } from './core/entryQueue'
 import { globalUtilityPanel } from './core/globalUtilityStore'
+import { loadGround } from './core/ground'
 import { dropRowsFromAddress, resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
 import { describeFailure, withinTime } from './core/loadFailure'
@@ -185,12 +189,14 @@ const HOLDS_ACCOUNT_START: readonly FailureKind[] = [
 ]
 const HOLDS_LOCAL_START: readonly FailureKind[] = ['timeout', 'storage']
 
-/** A page's own loading line, which says it is still at it once it has waited a while. */
+/** A page still loading: the loading mark, and once it has waited a while, words that say so. */
 function PageLoading() {
   const slow = stillLoading()
   return (
     <div class={layoutStyles.pageLoader} data-page-loader="true" role="status">
-      {slow() ? BOOT.pageStill : BOOT.page}
+      <Show when={!slow()} fallback={BOOT.pageStill}>
+        <LoadingOrbit size={36} label={BOOT.loading} late />
+      </Show>
     </div>
   )
 }
@@ -243,9 +249,6 @@ const VerifyEmailBanner = lazy(() =>
   import('./components/VerifyEmailBanner').then((m) => ({ default: m.VerifyEmailBanner }))
 )
 
-/** The pages drawn straight on the ground, which is one colour there (styles/index.css). */
-const FLAT_GROUND: ReadonlySet<string> = new Set(['progress', 'carCosts', 'grossNet'])
-
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
  * each shows TotalsOnlyPage in its place: the Worker refuses their reads there. Progress counts as
@@ -291,9 +294,6 @@ export function App() {
   // works regardless of storage mode or session.
   const isResetRoute = window.location.hash.slice(1).split('?')[0] === 'reset-password'
   const activePage = () => state.page
-  createEffect(() => {
-    document.documentElement.toggleAttribute('data-flat-ground', FLAT_GROUND.has(activePage()))
-  })
   // The setup wizard covers the whole screen, and the document behind it would still scroll under
   // a wheel or a finger on the wizard. Held for as long as it is open, and let go when the App
   // closes with it open.
@@ -315,10 +315,15 @@ export function App() {
   // first, and stay: mounted shut, a sheet fades in on its first open as on every other.
   const [orbitMounted, mountOrbit] = createSignal(false)
   const [commandBarMounted, mountCommandBar] = createSignal(false)
-  // The dialogs a click opens, fetched before the click (core/prefetchOnIdle.ts), the add button's
-  // sheet first.
+  // Once the first screen is painted: the drawn ground behind it (core/ground.ts), then the dialogs a
+  // click opens, fetched before the click (core/prefetchOnIdle.ts), the add button's sheet first.
+  let removeGround = () => {}
+  onCleanup(() => {
+    removeGround()
+  })
   onCleanup(
     afterFirstPaintWhenIdle(() => {
+      removeGround = loadGround()
       void prefetchParts([
         whenLoaded(GuidedOrbit, () => mountOrbit(true)),
         whenLoaded(CommandBar, () => mountCommandBar(true)),
@@ -932,6 +937,23 @@ export function App() {
     const accountId = account?.id ?? null
     signedInAccountId = loggedIn ? accountId : null
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
+    // The theme and the view of the badges chosen in Settings on another device, or chosen here and
+    // not sent yet. In chunks of their own, and without them this device keeps its own until the
+    // next start.
+    if (loggedIn && !noAnswer) {
+      const themes = import('./core/themeChoice')
+      holdPrefetchReload(themes)
+      void themes.then(
+        ({ followAccountTheme }) => followAccountTheme(),
+        () => undefined
+      )
+      const badges = import('./core/badgeChoice')
+      holdPrefetchReload(badges)
+      void badges.then(
+        ({ followAccountBadges }) => followAccountBadges(),
+        () => undefined
+      )
+    }
     startTabSync(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     lateTeardowns.push(stopTabSync)
     // Whose quick entries wait on this device: the signed-in account, or, for the app opened on
@@ -1794,6 +1816,7 @@ export function App() {
             </Show>
 
             <ConfirmDialog />
+            <LinePaint />
 
             {/* After the confirm dialog, so it is over one that is still open while its work runs. */}
             <Show when={reauthQuestion()}>

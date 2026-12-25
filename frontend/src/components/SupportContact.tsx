@@ -156,10 +156,10 @@ export default function SupportContact(props: {
             onClick={(e) => {
               if (e.target === e.currentTarget) setOpen(false)
             }}
+            class="tc-scrim"
             style={{
               position: 'fixed',
               inset: 0,
-              background: 'rgba(0,0,0,0.5)',
               display: 'flex',
               'align-items': 'center',
               'justify-content': 'center',
@@ -181,6 +181,7 @@ export default function SupportContact(props: {
               role="dialog"
               aria-modal="true"
               aria-labelledby="support-contact-heading"
+              class="tc-dialog"
               style={{
                 'box-sizing': 'border-box',
                 width: '100%',
@@ -191,8 +192,6 @@ export default function SupportContact(props: {
                 'overscroll-behavior': 'contain',
                 padding: '24px',
                 'border-radius': '16px',
-                background: 'var(--surface, #151a23)',
-                border: '1px solid var(--border-dialog)',
                 'text-align': 'left',
               }}
             >
@@ -225,13 +224,11 @@ export default function SupportContact(props: {
                     <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
                       <button
                         type="button"
+                        class="tc-primary"
                         onClick={() => setOpen(false)}
                         style={{
                           padding: '9px 16px',
                           'border-radius': '8px',
-                          border: 'none',
-                          background: 'var(--primary)',
-                          color: 'var(--on-primary)',
                           cursor: 'pointer',
                           'font-size': '14px',
                         }}
@@ -319,12 +316,10 @@ export default function SupportContact(props: {
                       blocked={captcha.asking()}
                       aria-describedby={captcha.asking() ? captcha.hintId : undefined}
                       busyLabel={captcha.busyLabel(SUPPORT.sending)}
+                      class="tc-primary"
                       style={{
                         padding: '9px 16px',
                         'border-radius': '8px',
-                        border: 'none',
-                        background: 'var(--primary)',
-                        color: 'var(--on-primary)',
                         cursor: 'pointer',
                         'font-size': '14px',
                       }}

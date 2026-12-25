@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from '../test-helpers'
+import { hitArea } from '../hit-area'
+import { atRest, E2E_BASE } from '../test-helpers'
 import { sweepUnderAddButton } from './add-button-sweep'
 import type { Page } from '@playwright/test'
 
@@ -312,9 +313,15 @@ test.describe('Wave-3d mobile layout, FAB clearance, and single-row Import pill 
         })
         for (const box of tabBoxes) {
           expect(box).not.toBeNull()
-          expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44)
           // Single row: all tabs share the same top y coordinate (zero vertical wrapping)
           expect(Math.abs(box!.y - tabBoxes[0]!.y)).toBeLessThanOrEqual(2)
+        }
+        // Drawn 30 px tall and 44 px to a finger, in the row that scrolls sideways too.
+        // Asked once the page has come to rest: while it fades in, no tap reaches it.
+        await atRest(page)
+        for (const tab of await page.locator('[data-test-id^="import-tab-"]').all()) {
+          const { w, h } = await hitArea(tab)
+          expect(h, `${await tab.innerText()}: ${w}x${h}`).toBeGreaterThanOrEqual(44)
         }
         const sheetUrlBox = await page.getByTestId('import-sheet-url').boundingBox()
         expect(sheetUrlBox).not.toBeNull()

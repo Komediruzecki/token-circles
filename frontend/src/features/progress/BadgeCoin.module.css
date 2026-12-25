@@ -1,0 +1,71 @@
+.badge {
+  position: relative;
+  flex: none;
+  width: 248px;
+  max-width: 100%;
+  /* Round in a column narrower than it: four to a row leave 70 px each at 320. */
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+.badge[data-on='true'] {
+  color: var(--text);
+}
+
+.badge[data-small] {
+  width: var(--badge, 76px);
+}
+
+.badge > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.face {
+  composes: tc-seal from global;
+  position: absolute;
+  inset: 5%;
+}
+
+/* Classic: the glass is the same picture in every theme, so its mark is light in every theme. Its own
+   navy lies under the picture: the mark can be read before that is in, and offline where it never was. */
+.badge[data-view='classic'][data-on='true'] {
+  background: radial-gradient(closest-side, var(--glass-ground) 88%, var(--glass-ground-edge));
+  color: var(--glass-ink);
+}
+
+.glass {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.2;
+}
+
+.badge[data-small] .ring {
+  stroke-width: 3.6;
+}
+
+/* A badge opened from the page settles into place as it opens; one paged to is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-opening] .badge:not([data-small]) :is(.face, .glass) {
+    animation: settle 0.7s var(--ease-standard) both;
+  }
+}
+
+@keyframes settle {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}

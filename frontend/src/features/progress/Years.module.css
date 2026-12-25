@@ -20,8 +20,9 @@
   height: auto;
   overflow: visible;
   fill: none;
-  stroke: var(--kept);
+  stroke: var(--line-ground);
   stroke-linejoin: round;
+  filter: var(--line-casing);
 }
 
 .years .under {

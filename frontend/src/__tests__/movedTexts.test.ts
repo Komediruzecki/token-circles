@@ -45,8 +45,10 @@ const MOVED = [
   'components/ReauthDialog.tsx',
   'components/ResendVerification.tsx',
   'components/ResetPassword.tsx',
+  'components/ScanCharges.tsx',
   'components/SignedInDevices.tsx',
   'components/signInForm.ts',
+  'components/SubscriptionScan.tsx',
   'components/SupportContact.tsx',
   'components/ToastContainer.tsx',
   'components/TotalsOnlyPage.tsx',
@@ -136,6 +138,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
   // The names of the two kinds of file.
   'features/settings/DataSection.tsx': ['CSV', 'JSON'],
+  // The circle a new theme opens as.
+  'features/settings/openTheme.ts': ['circle(0px at {}px {}px)', 'circle({}px at {}px {}px)'],
   // Thrown, and caught by the same function, which says why itself.
   'features/settings/settingsState.tsx': ['Export failed'],
   'features/settings/signInMethod.ts': ['Google'],

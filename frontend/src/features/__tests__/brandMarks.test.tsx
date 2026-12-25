@@ -8,6 +8,7 @@
  */
 import { render } from 'solid-js/web'
 import { describe, expect, it } from 'vitest'
+import { colour, THEMED } from '../../__tests__/themeCss'
 import BrandGlyph from '../BrandGlyph'
 import {
   brandInk,
@@ -25,6 +26,15 @@ import type { BrandTheme } from '../brandInk'
 import type { SimpleIconSlug } from '../simpleIconPaths'
 
 const THEMES: BrandTheme[] = ['dark', 'light']
+
+/** The tokens a brand's mark is drawn on. */
+const SURFACE_TOKENS = [
+  '--bg-secondary',
+  '--card-bg',
+  '--surface-hover',
+  '--dialog-bg',
+  '--dialog-well',
+]
 
 /** Hue in degrees, for checking a colour kept its hue when it moved. */
 function hue(hex: string): number {
@@ -66,6 +76,20 @@ describe('the brand ink rule', () => {
       expect(worstContrast(ink, theme), `${hex} on ${theme}`).toBeGreaterThanOrEqual(MARK_CONTRAST)
       expect(Math.abs(hue(ink) - hue(hex.toLowerCase())), `${hex} hue`).toBeLessThan(3)
     }
+  })
+
+  it('knows every surface a theme puts a mark on', () => {
+    const hex = (rgba: readonly number[]) =>
+      `#${rgba
+        .slice(0, 3)
+        .map((v) => Math.round(v).toString(16).padStart(2, '0'))
+        .join('')}`
+    for (const { id, scheme, tokens } of THEMED)
+      for (const name of SURFACE_TOKENS)
+        expect(MARK_SURFACES[scheme], `${name} in ${id}`).toContain(hex(colour(tokens, name)))
+    expect(MARK_SURFACES.dark.length + MARK_SURFACES.light.length).toBe(
+      THEMED.length * SURFACE_TOKENS.length
+    )
   })
 
   it("gives every brand the rule's inks, readable on every surface of each theme", () => {

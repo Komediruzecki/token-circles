@@ -1,3 +1,4 @@
+/* A badge: a plain seal or its band's glass, with the badge's mark on it (BadgeMedallion.tsx). */
 .medal {
   --size: 48px;
   position: relative;
@@ -6,128 +7,52 @@
   border-radius: 50%;
   transform-style: preserve-3d;
   transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.45s var(--ease-standard);
   flex: none;
+  color: var(--text-secondary);
 }
-.medal > svg,
-.medal > .shine {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.medal[data-lit='false'] {
-  filter: grayscale(1);
-  opacity: 0.38;
-}
-.base {
-  transform: translateZ(0);
-}
-/* The generated face sits exactly where the drawn one would; every other layer is unchanged. */
-.art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  border-radius: 50%;
-  transform: translateZ(0);
-  transition: filter 0.35s;
-}
-.medal[data-interactive='true']:hover .art,
-.medal[data-interactive='true']:focus-visible .art {
-  filter: drop-shadow(0 0 18px rgba(110, 155, 255, 0.4));
-}
-.medal[data-band='mastery'][data-interactive='true']:hover .art {
-  filter: drop-shadow(0 0 18px rgba(240, 168, 96, 0.45));
-}
-.medal[data-band='legacy'][data-interactive='true']:hover .art {
-  filter: drop-shadow(0 0 22px rgba(245, 199, 119, 0.55));
-}
-/* A glyph over moving light needs its own edge. */
-.medal[data-face='art'] .glyph {
-  color: #eef3ff;
-  filter: drop-shadow(0 1px 3px rgba(4, 8, 20, 0.9));
-}
-.medal[data-face='art'][data-band='mastery'] .glyph {
-  color: #ffe3bd;
-}
-.medal[data-face='art'][data-band='legacy'] .glyph {
-  color: #fff0d4;
-}
-.glyph {
-  transform: translateZ(30px);
+.medal[data-lit='true'] {
   color: var(--text);
 }
-.medal[data-band='mastery'] .glyph {
-  color: var(--accent-warm);
+.face {
+  composes: tc-seal from global;
+  position: absolute;
+  inset: 5%;
 }
-.medal[data-band='legacy'] .glyph {
-  color: #f5c777;
+/* Classic: the glass is the same picture in every theme, so its mark is light in every theme. Its own
+   navy lies under the picture: the mark can be read before that is in, and offline where it never was. */
+.medal[data-view='classic'][data-lit='true'] {
+  background: radial-gradient(closest-side, var(--glass-ground) 88%, var(--glass-ground-edge));
+  color: var(--glass-ink);
 }
-.orbs {
-  transform: translateZ(46px);
-  opacity: 0;
-  transition: opacity 0.45s;
-}
-.orbit {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-  animation: spin 7s linear infinite;
-  animation-play-state: paused;
-}
-.ccw {
-  animation: spin 11s linear infinite reverse;
-  animation-play-state: paused;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.shine {
+.glass {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  transform: translateZ(54px);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.3s;
-  mix-blend-mode: screen;
-  background: radial-gradient(
-    circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.3),
-    rgba(255, 255, 255, 0.07) 26%,
-    transparent 54%
-  );
 }
-.medal[data-interactive='true']:hover .orbs,
-.medal[data-interactive='true']:focus-visible .orbs {
-  opacity: 1;
+/* A mark over the light in the glass needs its own edge. */
+.medal[data-view='classic'][data-lit='true'] .mark {
+  filter: drop-shadow(0 1px 3px var(--glass-shade));
 }
-.medal[data-interactive='true']:hover .orbit,
-.medal[data-interactive='true']:focus-visible .orbit {
-  animation-play-state: running;
+/* The mark stands off the seal, so a tilting badge moves it over the face. */
+.mark {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: translateZ(30px);
 }
-.medal[data-interactive='true']:hover .shine,
-.medal[data-interactive='true']:focus-visible .shine {
-  opacity: 1;
-}
-.medal[data-interactive='true']:hover .base {
-  filter: drop-shadow(0 0 16px rgba(110, 155, 255, 0.38));
-}
-.medal[data-band='mastery'][data-interactive='true']:hover .base {
-  filter: drop-shadow(0 0 18px rgba(240, 168, 96, 0.42));
-}
-.medal[data-band='legacy'][data-interactive='true']:hover .base {
-  filter: drop-shadow(0 0 22px rgba(245, 199, 119, 0.5));
+.ring {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 5;
 }
 @media (prefers-reduced-motion: reduce) {
-  .orbit {
-    animation: none !important;
-  }
-  .medal,
-  .orbs,
-  .shine {
-    transition: none !important;
+  .medal {
+    transition: none;
   }
 }

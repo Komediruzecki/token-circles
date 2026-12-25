@@ -1,7 +1,8 @@
 /**
- * SubscriptionScan — detected-subscriptions review panel + modal shell.
- * Mirrors the SubscriptionCatalogModal glass recipe so both entry points read
- * as one system.
+ * SubscriptionScan: the subscriptions found in a profile's charges, in a dialog of their own (Bills,
+ * Import) and in the setup wizard. The finds stand on the dialog itself, a hairline between them: a
+ * tick, the name on one line, its price, period and charges, and in the corner a menu for what is
+ * done once in a while.
  */
 
 .panel {
@@ -11,21 +12,31 @@
   min-height: 80px;
 }
 
+/* Scanning, or nothing found: what there is to say, and the one thing to do about it. */
 .state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   margin: 0;
-  padding: 22px 8px;
+  padding: 34px 8px 40px;
   text-align: center;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .state p {
-  margin: 0 0 6px;
+  margin: 0;
+}
+
+.state .stateTitle {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .hint {
-  font-size: 12.5px;
-  opacity: 0.85;
+  font-size: 13px;
 }
 
 /* The rows, the tracked ones and the notice: one block, spaced as the panel spaces its parts. In
@@ -33,47 +44,46 @@
 .scroll {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
+/* A row is laid out by the room the list has, not the window: the wizard is narrower than the modal. */
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  container-type: inline-size;
 }
 
+/* Two lines where it is narrow: who, with the menu in the corner, then what it costs and how often. */
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: color-mix(in oklab, var(--card-bg) 92%, transparent);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
-.row-on {
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 25%, transparent);
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row > * {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .row-tracked {
-  opacity: 0.55;
+  opacity: var(--settled-opacity);
 }
 
 /* 44 px to tick with a mouse too (review D4): the label is the tick's target. */
-.row-main {
+.row > .row-main {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: 1 1 220px;
+  gap: 12px;
   cursor: pointer;
-  min-width: 0;
   min-height: 44px;
 }
 
@@ -83,14 +93,21 @@
 
 .check {
   accent-color: var(--primary);
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
   flex: none;
 }
 
+/* Nothing to choose on what is tracked already. Said with the box's own attribute: the app's look
+   for a tick (styles/controls.css) gives it a display of its own. */
+.row-tracked .row-main .check[type='checkbox'] {
+  display: none;
+}
+
 .badge {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -100,8 +117,8 @@
 }
 
 .badge svg {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
 }
 
 /* The letter a payee no brand matched shows. The tint behind it is the brand indigo; the letter is
@@ -112,82 +129,126 @@
 
 .info {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
+/* One line, whatever a bank wrote. With the charges open there is room for all of it. */
 .name {
-  font-size: 14px;
+  overflow: hidden;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The statement's own name beside a catalogue match, under the name's weight. */
-.statement-name {
-  font-weight: 400;
-  color: var(--text-secondary);
+.row-open .name {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.plan {
-  font-size: 11px;
-  font-weight: 600;
-  /* Primary drawn toward the text colour: on its own tint, --primary was 4.0:1 in the light theme.
-     Darker on a light theme and lighter on a dark one, so it gains in each. */
-  color: color-mix(in oklab, var(--primary) 70%, var(--text));
-  background: var(--primary-bg);
-  border-radius: 999px;
-  padding: 1px 8px;
-}
-
-/* Wrapped, never cut short: at 1280 the ellipsis took "High confidence" down to "High con...".
-   Each part stays whole, so a line breaks between them. */
+/* One line too: the first part gives way, the day and what the scan makes of it stay whole. */
 .meta {
-  font-size: 12px;
+  display: flex;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.meta > * + *::before {
+  content: '·';
+  margin-inline: 5px;
+}
+
+/* On two lines the dot ends the first one: a line that begins with a dot reads as a list. */
+.row-open .meta > * + *::before {
+  content: none;
+}
+
+.row-open .meta > *:not(:last-child)::after {
+  content: '·';
+  margin-inline: 5px;
+}
+
+.row-open .meta,
+.row-open .meta-kind {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.meta-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .meta-part {
-  white-space: nowrap;
+  flex: 0 0 auto;
 }
+
+/* The menu's button, in the corner: its dots end where the text below them does. */
+.row > .corner {
+  grid-column: 2;
+  grid-row: 1;
+  margin-right: -13px;
+}
+
+.corner .more {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+/* ---- price, period, charges ---- */
 
 .controls {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  flex: none;
-  max-width: 100%;
 }
 
-/* The price and the period are 44 px tall with a mouse too (review D4): 64 x 20 was the price. */
+/* Both are 44 px tall with a mouse too (review D4), and both are wells: the price was nearly black
+   beside a blue period. */
 .price-wrap {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border-field);
-  border-radius: 8px;
-  padding: 0 8px;
+  width: 122px;
+  min-width: 108px;
   min-height: 44px;
-  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border-field);
+  border-radius: 10px;
   box-sizing: border-box;
-  background: var(--bg);
+  background: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.price-wrap:focus-within {
+  border-color: var(--primary);
 }
 
 .price {
-  width: 64px;
+  composes: tc-bare from global;
+  flex: 1 1 auto;
+  width: 0;
   min-width: 0;
   min-height: 42px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
-  font-family: var(--font-mono, inherit);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -196,31 +257,307 @@
 }
 
 .cur {
-  font-size: 11px;
+  flex: none;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 .freq {
-  min-width: 0;
-  max-width: 100%;
+  flex: 0 0 auto;
+  width: 112px;
   box-sizing: border-box;
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--border-field);
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 10px;
+  background-color: var(--dialog-well);
+  color: var(--text);
+  font-size: 14px;
+}
+
+/* "9 charges" and an arrow: at the right edge, under the corner's dots. */
+.charges-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.charges-toggle[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.charges-toggle:focus-visible,
+.all-charges:focus-visible,
+.answer:focus-visible,
+.rescan:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.chevron-open {
+  transform: rotate(180deg);
+}
+
+/* Under a tracked name there is only the count: it stands under the name, close to it. */
+.row-tracked .controls {
+  margin-top: -14px;
+  padding-left: 48px;
+}
+
+.row-tracked .charges-toggle {
+  margin-left: 0;
+}
+
+/* On the narrowest phones the count of charges goes under the price and the period, which stay whole. */
+@container (max-width: 319px) {
+  .controls {
+    flex-wrap: wrap;
+  }
+}
+
+/* One line where there is room, the same three columns in every row. */
+@container (min-width: 560px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto 31px;
+  }
+
+  .row > .controls {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .row > .corner {
+    grid-column: 3;
+  }
+
+  .charges-toggle {
+    min-width: 92px;
+  }
+
+  .row-tracked .controls {
+    margin-top: 0;
+    padding-left: 0;
+  }
+}
+
+/* ---- what a row says or asks under itself ---- */
+
+/* A row with one charge asks for its period, where an error would be said (.price-error). */
+.ask,
+.price-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.ask {
+  color: var(--text-secondary);
+}
+
+/* A price the bill rules refuse: the field's border, and the words on a line of their own. */
+.price-wrap-error,
+.price-wrap-error:focus-within {
+  border-color: var(--danger);
+}
+
+.price-error {
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+/* "Looks like your Rent bill", and its answer at the right. */
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.asks-text {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.answer {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: transparent;
   color: var(--text);
   font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.answer:hover:not([aria-disabled='true']) {
+  background: var(--surface-hover);
+}
+
+.answer[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: progress;
+}
+
+/* ---- the charges behind a find (ScanCharges) ---- */
+
+.charges {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.charges-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.charges-head p,
+.charges-list p {
+  margin: 0;
+}
+
+.charges .charges-price {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.charges .charges-fact {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A bead for each charge on a thread: even spaces are a steady rhythm, a step up is a dearer one. */
+.charge-line {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  overflow: visible;
+}
+
+.charge-line line {
+  stroke: color-mix(in oklab, var(--text-secondary) 55%, transparent);
+  stroke-width: 1;
+}
+
+.charge-line circle {
+  fill: var(--primary);
+}
+
+.charges-list {
+  min-width: 0;
+}
+
+.charges-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.charges-list li + li {
+  border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+}
+
+/* The day, what is this charge's own, and what it cost: one line each. */
+.charge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.charge-text {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.charge-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+a.charge:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  a.charge:hover .charge-day {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.all-charges {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The words beside the list where both have room. */
+@container (min-width: 560px) {
+  .charges {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 32px;
+    padding: 6px 31px 10px 66px;
+  }
+
+  .row-tracked .charges {
+    padding-left: 48px;
+  }
 }
 
 .tracked-label {
-  margin: 4px 0 0;
-  font-size: 11.5px;
+  margin: 18px 0 2px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-secondary);
 }
+
+/* ---- the foot ---- */
 
 .footer {
   display: flex;
@@ -228,13 +565,11 @@
   padding-top: 4px;
 }
 
-/* The total and the buttons, one line, wrapping on a narrow screen. */
+/* What it comes to at the left, the one filled button at the right. */
 .footer-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* A failed add, its own line above the buttons. */
@@ -243,27 +578,34 @@
 }
 
 .total {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
   font-size: 13px;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
 .total b {
   color: var(--text);
-  font-family: var(--font-mono, inherit);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.footer-actions {
-  display: flex;
-  gap: 8px;
-}
-
+/* An icon alone, as search and filter are. */
 .rescan {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: transparent;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
   color: var(--text-secondary);
-  font-size: 13px;
   cursor: pointer;
 }
 
@@ -273,29 +615,16 @@
 }
 
 .add {
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 13.5px;
-  font-weight: 600;
+  composes: tc-primary from global;
+  flex: none;
+  min-height: 44px;
+  min-width: 92px;
+  padding: 8px 22px;
+  font-size: 15px;
   cursor: pointer;
-  box-shadow: var(--glow-primary);
 }
 
-.add:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.add:disabled,
-.rescan:disabled {
-  opacity: 0.55;
-  cursor: default;
-  box-shadow: none;
-}
-
-/* While the scan adds, a tick and Rescan keep focus, so they are aria-disabled, not disabled, and
+/* While the scan adds, a tick and Scan again keep focus, so they are aria-disabled, not disabled, and
    this is the look :disabled gave them. */
 .check[aria-disabled='true'],
 .rescan[aria-disabled='true'] {
@@ -303,9 +632,28 @@
   cursor: progress;
 }
 
+/* "Import a statement" when there is nothing to show: the one action the empty panel has. */
+.stateAction {
+  composes: tc-primary from global;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 22px;
+  box-sizing: border-box;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.stateAction:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* ---- modal shell (mirrors SubscriptionCatalogModal) ---- */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -318,9 +666,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in oklab, #05070f 62%, transparent);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -333,13 +678,14 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.16s ease;
+  transition: none;
 }
 
 /* At most 720 px tall: on a 1440 px screen it ran from the top to the bottom, its add at the end of
    a long list. The header and the actions stay put and the list scrolls between them (.body). */
 .modal {
-  width: min(640px, 100%);
+  composes: tc-dialog from global;
+  width: min(700px, 100%);
   max-width: 100%;
   max-height: min(720px, calc(100vh - 2rem));
   max-height: min(720px, calc(100dvh - 2rem));
@@ -348,54 +694,36 @@
   margin: auto;
   display: flex;
   flex-direction: column;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border-dialog));
-  border-radius: 18px;
-  box-shadow: 0 34px 80px -34px rgba(0, 0, 0, 0.75);
+  border-radius: var(--radius-dialog);
   overflow: hidden;
   overscroll-behavior: contain;
   transform: translateY(8px) scale(0.99);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-base) var(--ease-standard);
 }
 
+/* None, not an identity: a transform would hold the menu of a row, which is fixed, inside the modal's
+   own box and cut it off there. */
 .overlay.open .modal {
-  transform: translateY(0) scale(1);
+  transform: none;
 }
 
 .head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 22px 14px;
+  padding: 20px 22px 8px;
 }
 
 .title {
+  font: var(--dialog-title);
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  font-family: var(--font-display, inherit);
   word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
 
-.sub {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
-
 .close {
-  background: none;
-  border: 0;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
-}
-
-.close:hover {
-  color: var(--text);
+  composes: tc-close from global;
 }
 
 .body {
@@ -419,7 +747,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 22px 12px;
+  padding: 0 22px 12px;
 }
 
 .modal .footer {
@@ -445,16 +773,17 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - 2rem - var(--safe-top));
     margin: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
   }
 
   .head {
-    padding: 16px 16px 12px;
+    padding: 16px 16px 6px;
   }
 
   .modal .scroll {
-    padding: 4px 16px 12px;
+    padding: 0 16px 12px;
   }
 
   .modal .footer {
@@ -464,326 +793,37 @@
 
 @media (prefers-reduced-motion: reduce) {
   .overlay,
-  .modal,
-  .row {
+  .modal {
     transition: none;
   }
 }
 
-/* A price the bill rules refuse: the field's border, and the words on a line of their own. */
-.price-wrap-error {
-  border-color: var(--danger);
-}
-
-.price-error {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--danger-text);
-  overflow-wrap: anywhere;
-}
-
-/* "Looks like your Rent bill" and its link, on their own line under the row. The button is a
-   44 px target everywhere, and the line wraps so a long bill name never pushes a 360 px row
-   sideways. */
-.lookalike {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-.lookalike-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.link {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 8px 14px;
-  border: 1px solid color-mix(in oklab, var(--primary) 55%, var(--border));
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.link:hover:not([aria-disabled='true']) {
-  background: var(--surface-hover);
-}
-
-.link[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* A row with one charge asks for its period, on its own line under the row, as an error would be
-   said there (.price-error) until it is answered. */
-.ask {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-/* A finger and iOS Safari: a field under 16 px zooms the page when it takes focus, and the price
-   field was a 64 x 20 px target inside its border. On a coarse pointer the price field, the
-   period and the row's tick and name are each at least 44 px tall, their text 16 px, and the
-   small print stays 12 px or more. */
+/* A finger and iOS Safari: a field under 16 px zooms the page when it takes focus, and what is pressed
+   is 44 px. */
 @media (max-width: 768px), (pointer: coarse) {
-  .rescan,
-  .add {
-    min-height: 44px;
-  }
-
-  .close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .row-main {
-    min-height: 44px;
-  }
-
   .check {
     width: 20px;
     height: 20px;
   }
 
-  .plan {
-    font-size: 12px;
-  }
-
-  /* 13 px on a phone; it wraps there as everywhere (.meta above). */
-  .meta {
-    font-size: 13px;
-  }
-
-  .price-wrap {
-    min-height: 46px;
-    padding-block: 0;
-  }
-
-  .price {
-    min-height: 44px;
-    width: 72px;
-    font-size: 16px;
-  }
-
-  .cur {
-    font-size: 13px;
-  }
-
+  .price,
   .freq {
-    min-height: 44px;
     font-size: 16px;
   }
-}
 
-/* "Import a statement" when there is nothing to scan: the one action the empty panel has. */
-.importLink {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 8px 18px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-decoration: none;
-  box-shadow: var(--glow-primary);
-}
-
-.importLink:hover {
-  background: var(--primary-hover);
-}
-
-.importLink:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* ---- the charges behind a find (ScanEvidence) ---- */
-
-/* Its own line under the row's name and controls, as the price error is. */
-.evidence {
-  flex-basis: 100%;
-  min-width: 0;
-  margin-top: -4px;
-}
-
-/* A text button, in the row's small print: 32 px tall with a mouse, 44 px with a finger (below). */
-.ev-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  padding: 0 8px 0 4px;
-  margin-left: -4px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: color-mix(in oklab, var(--primary) 70%, var(--text));
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ev-toggle:hover {
-  background: var(--surface-hover);
-}
-
-.ev-toggle:focus-visible,
-.ev-link:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
-
-.ev-chevron {
-  flex: none;
-  transition: transform 0.15s ease;
-}
-
-.ev-chevron-open {
-  transform: rotate(90deg);
-}
-
-.ev-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 0 2px;
-}
-
-/* Two facts, label and value on one line each. */
-.ev-facts {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.ev-facts > div {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ev-facts dt {
-  flex: none;
-  width: 64px;
-  color: var(--text-secondary);
-}
-
-.ev-facts dd {
-  margin: 0;
-  min-width: 0;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.ev-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-}
-
-.ev-list > li {
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-}
-
-/* Date and amount on one line, the account and the statement's words under them. Nothing is wider
-   than the row: long words break, so a 360 px screen never scrolls sideways. */
-.ev-charge {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 12px;
-  padding: 6px 4px;
-  font-size: 12.5px;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.ev-link {
-  border-radius: 6px;
-}
-
-.ev-link:hover {
-  background: var(--surface-hover);
-}
-
-.ev-date {
-  white-space: nowrap;
-}
-
-.ev-amount {
-  font-family: var(--font-mono, inherit);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.ev-text {
-  grid-column: 1 / -1;
-  min-width: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.ev-account {
-  font-weight: 600;
-}
-
-.ev-account::after {
-  content: ' · ';
-  font-weight: 400;
-}
-
-.ev-desc {
-  overflow-wrap: anywhere;
-}
-
-.ev-note {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-  .ev-toggle {
+  .charge {
     min-height: 44px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
-  .ev-charge {
+  .all-charges {
     min-height: 44px;
-    box-sizing: border-box;
-    align-content: center;
-    font-size: 13px;
-  }
-
-  .ev-facts {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ev-chevron {
+  .chevron {
     transition: none;
   }
 }

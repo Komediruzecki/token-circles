@@ -3,10 +3,9 @@ import { fanSettled, openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * The add button's fan on a 360 px phone, on the pages with adds of their own. The quarter orbit
- * is tuned for 390 px; at 360 it left Add transaction, due left of the button, 74 px for a label
- * that needs 101, and cut it to "Add trans…". Here every label is drawn whole, every chip stays
- * 12 px inside the screen, and no chip touches another or the button.
+ * The add button's menu on a 360 px phone, on the pages with adds of their own: every word is drawn
+ * whole, every choice is a finger's target 12 px inside the screen, and none touches another or the
+ * button. And a finger can slide from the button to a choice and let go there.
  *
  * Signed in as the fixture account.
  */
@@ -20,10 +19,10 @@ const PAGES = [
 const fan = (page: Page) => page.getByRole('menu', { name: 'Add' })
 
 interface Part {
-  label: string
+  name: string
+  word: string
   cut: number
-  pill: { left: number; top: number; right: number; bottom: number }
-  disc: { x: number; y: number; r: number }
+  box: { left: number; top: number; right: number; bottom: number }
 }
 
 async function openFan(page: Page, route: string, ready: string): Promise<Part[]> {
@@ -33,60 +32,52 @@ async function openFan(page: Page, route: string, ready: string): Promise<Part[]
   await expect(fan(page)).toBeVisible()
   await fanSettled(page)
   return fan(page).evaluate((menu) =>
-    [...menu.querySelectorAll('[role="menuitem"]')].map((item) => {
-      const label = item.querySelector<HTMLElement>('[data-pill] > span')!
-      const pill = item.querySelector('[data-pill]')!.getBoundingClientRect()
-      const disc = item.lastElementChild!.getBoundingClientRect()
+    [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => {
+      const word = item.querySelector<HTMLElement>('[data-label]')!
+      const { left, top, right, bottom } = item.getBoundingClientRect()
       return {
-        label: label.textContent!.trim(),
-        // How much of the label its ellipsis hides: 0 when it is drawn whole.
-        cut: label.scrollWidth - label.clientWidth,
-        pill: { left: pill.left, top: pill.top, right: pill.right, bottom: pill.bottom },
-        disc: { x: disc.left + disc.width / 2, y: disc.top + disc.height / 2, r: disc.width / 2 },
+        name: item.getAttribute('aria-label') ?? word.textContent!.trim(),
+        word: word.textContent!.trim(),
+        // How much of it does not fit: 0 when it is drawn whole.
+        cut: Math.max(item.scrollWidth - item.clientWidth, item.scrollHeight - item.clientHeight),
+        box: { left, top, right, bottom },
       }
     })
   )
 }
 
-const rectsMeet = (a: Part['pill'], b: Part['pill']) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-
-const discMeetsRect = (d: Part['disc'], r: Part['pill']) => {
-  const nx = Math.min(Math.max(d.x, r.left), r.right)
-  const ny = Math.min(Math.max(d.y, r.top), r.bottom)
-  return Math.hypot(d.x - nx, d.y - ny) < d.r
-}
+const meet = (a: Part['box'], b: Part['box']) =>
+  a.left < b.right - 0.5 &&
+  b.left < a.right - 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  b.top < a.bottom - 0.5
 
 test.describe('the add fan at 360 px', () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
 
   for (const { route, ready } of PAGES) {
-    test(`on ${route}, every label is whole and every chip on the screen`, async ({ page }) => {
+    test(`on ${route}, every word is whole and every choice on the screen`, async ({ page }) => {
       const parts = await openFan(page, route, ready)
       expect(parts.length).toBeGreaterThanOrEqual(2)
-      expect(parts.map((p) => p.label)).toContain('Add transaction')
-      const button = await orbitAdd(page).boundingBox()
-      for (const [i, part] of parts.entries()) {
-        expect(part.cut, `"${part.label}" is cut short`).toBeLessThanOrEqual(0)
-        expect(
-          part.pill.left,
-          `"${part.label}" stays 12 px inside the screen`
-        ).toBeGreaterThanOrEqual(12)
-        expect(part.pill.right).toBeLessThanOrEqual(360)
-        // Clear of the button: the disc's centre is further from it than both radii.
-        const bx = button!.x + button!.width / 2
-        const by = button!.y + button!.height / 2
-        expect(Math.hypot(part.disc.x - bx, part.disc.y - by)).toBeGreaterThan(
-          part.disc.r + button!.width / 2
-        )
+      expect(parts.map((p) => p.name)).toContain('Transaction')
+      const button = (await orbitAdd(page).boundingBox())!
+      for (const [i, { box, cut, name, word }] of parts.entries()) {
+        // Its name holds the word on it, so asking for it by voice finds it.
+        expect(name.toLowerCase()).toContain(word.toLowerCase())
+        expect(cut, `"${word}" is cut short`).toBeLessThanOrEqual(0)
+        expect(box.left, `"${word}" stays 12 px inside the screen`).toBeGreaterThanOrEqual(12)
+        expect(box.right).toBeLessThanOrEqual(360)
+        expect(box.right - box.left).toBeGreaterThanOrEqual(44)
+        expect(box.bottom - box.top).toBeGreaterThanOrEqual(44)
+        const plus = {
+          left: button.x,
+          top: button.y,
+          right: button.x + button.width,
+          bottom: button.y + button.height,
+        }
+        expect(meet(box, plus), `${word} and the button`).toBe(false)
         for (const other of parts.slice(i + 1)) {
-          expect(rectsMeet(part.pill, other.pill), `${part.label} and ${other.label}`).toBe(false)
-          expect(discMeetsRect(other.disc, part.pill), `${part.label} over ${other.label}`).toBe(
-            false
-          )
-          expect(discMeetsRect(part.disc, other.pill), `${other.label} over ${part.label}`).toBe(
-            false
-          )
+          expect(meet(box, other.box), `${word} and ${other.word}`).toBe(false)
         }
       }
       if (route === 'people') {
@@ -101,9 +92,29 @@ test.describe('the add fan at 360 px', () => {
 test.describe('the add fan at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('keeps the quarter orbit where every label fits', async ({ page }) => {
+  test('stands its choices round the button, all as far from it', async ({ page }) => {
     const parts = await openFan(page, 'bills', 'bills-header')
-    await expect(page.getByTestId('orbit-add-fan')).toHaveAttribute('data-layout', 'orbit')
-    for (const part of parts) expect(part.cut).toBeLessThanOrEqual(0)
+    const button = (await orbitAdd(page).boundingBox())!
+    const far = parts.map(({ box }) =>
+      Math.hypot(
+        (box.left + box.right) / 2 - button.x - button.width / 2,
+        (box.top + box.bottom) / 2 - button.y - button.height / 2
+      )
+    )
+    for (const one of far) expect(one).toBeCloseTo(far[0], 0)
+  })
+
+  test('takes a press that slides to a choice and lets go there', async ({ page }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills', 'bills-header')
+    const button = (await orbitAdd(page).boundingBox())!
+    const [x, y] = [button.x + button.width / 2, button.y + button.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await expect(fan(page)).toBeVisible()
+    await page.mouse.move(x - 40, y - 40, { steps: 4 })
+    await page.mouse.up()
+    await expect(page.getByTestId('bill-modal-title')).toHaveText('Add Subscription')
+    await expect(fan(page)).toHaveCount(0)
   })
 })

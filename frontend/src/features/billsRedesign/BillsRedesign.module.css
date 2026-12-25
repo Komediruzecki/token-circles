@@ -1,22 +1,5 @@
 /* Redesigned Bills & Subscriptions page (Wave-3b).
-   Zero backdrop-filter, zero neon glow, flat 1px hairlines, strictly camelCase classes,
-   Orbit Dark & Dawn Light token parity, 360px/390px zero horizontal overflow + FAB clearance. */
-
-.billsPage {
-  --cluster-0: #169a6b;
-  --cluster-1: #3b6fe0;
-  --cluster-2: #7c62db;
-  --cluster-3: #c9526c;
-  --cluster-4: #1e88a8;
-}
-
-:global([data-theme='dark']) .billsPage {
-  --cluster-0: #2fb886;
-  --cluster-1: #6e9bff;
-  --cluster-2: #9b82f3;
-  --cluster-3: #e26b82;
-  --cluster-4: #38a8c7;
-}
+   Strictly camelCase classes, no sideways overflow at 360 and 390 px, room for the add button. */
 
 .billsHeader {
   align-items: center;
@@ -29,7 +12,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  opacity: 0.85;
   margin-left: 4px;
 }
 
@@ -99,377 +81,44 @@
   margin-top: 6px;
 }
 
-/* =====================================================================
-   2-Tier Clustered Orbital Constellation ("Recurring Orbit")
-   ===================================================================== */
-.orbitStage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-}
-
-.orbitCanvas {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 0;
-}
-
-.orbitSvg {
-  width: 100%;
-  max-width: 600px;
-  max-height: 365px;
-  height: auto;
-  display: block;
-  overflow: hidden;
-  user-select: none;
-}
-
-.orbitTrack {
-  fill: none;
-  stroke: var(--ring-track);
-  stroke-width: 1.25;
-  stroke-dasharray: 2 6;
-}
-
-.orbitCoreGroup {
-  cursor: pointer;
-  outline: none;
-}
-
-.orbitCoreGroup:focus-visible .orbitCoreRing {
-  stroke-width: 2.4;
-}
-
-.orbitCoreRing {
-  fill: var(--card-bg);
-  stroke: var(--primary);
-  stroke-width: 1.6;
-}
-
-.orbitCoreValue {
-  fill: var(--text-primary, var(--text));
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.orbitCoreLabel {
-  fill: var(--text-secondary);
-  font-family: var(--font-inter);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  pointer-events: none;
-}
-
-/* A label of 12 letters or more, "MONTHLY PACE" too, keeps clear of the ring. */
-.orbitCoreLabelLong {
-  letter-spacing: 0.02em;
-}
-
-.orbitCoreSub {
-  fill: var(--text-secondary);
-  font-family: var(--font-inter);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.clusterGroup {
-  cursor: pointer;
-  outline: none;
-  transition: opacity var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.clusterGroupDimmed {
-  opacity: 0.22;
-}
-
-.clusterFocusRing {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 2;
-  transition: stroke var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.clusterGroup:focus-visible .clusterFocusRing {
-  stroke: var(--primary);
-}
-
-.clusterAmount {
-  fill: var(--on-primary);
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.clusterRestLabel {
-  transition: opacity var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-  pointer-events: none;
-}
-
-.clusterRestTitle {
-  fill: var(--text-primary, var(--text));
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.clusterRestMeta {
-  fill: var(--text-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.satLayer {
-  transition: opacity var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.satNode {
-  cursor: pointer;
-  outline: none;
-  transition: opacity var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.satNodeDimmed {
-  opacity: 0.45;
-}
-
-.satNodeActive .satDisc {
-  fill: var(--surface-hover, var(--card-bg));
-  stroke-width: 2.2;
-}
-
-.satLeader {
-  stroke-width: 1;
-  stroke-opacity: 0.4;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-
-.satDisc {
-  fill: var(--bg-secondary);
-  stroke-width: 1.5;
-  transition: fill var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.satNode:hover .satDisc,
-.satNode:focus-visible .satDisc {
-  fill: var(--surface-hover, var(--card-bg));
-  stroke-width: 2.2;
-}
-
-.satMoreCount {
-  fill: var(--text-primary, var(--text));
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.satLabelName {
-  fill: var(--text-primary, var(--text));
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.satLabelMeta {
-  fill: var(--text-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.satLabelWarm {
-  fill: var(--warning-text);
-  font-weight: 600;
-}
-
-.orbitClusterChips {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 0;
-  padding: 10px 0 4px;
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.clusterChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-  transition:
-    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.clusterChip:hover {
-  color: var(--text-primary, var(--text));
-  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
-}
-
-.clusterChip:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.clusterChipActive {
-  background: var(--primary-bg);
-  border-color: var(--primary);
-  color: var(--text-primary, var(--text));
-  font-weight: 600;
-}
-
-.chipDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.chipAmount {
-  opacity: 0.85;
-}
-
-/* Mobile-only expanded cluster tray (hidden on desktop so Orbit and Calendar keep equal height) */
-.expandedTray {
-  display: none;
-  width: 100%;
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  flex-direction: column;
-  gap: 8px;
-}
-
-.expandedTrayHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-}
-
-.expandedTrayTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.trayClearBtn {
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.expandedTrayList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.expandedTrayItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
-  cursor: pointer;
-  min-height: 44px;
-}
-
-.expandedTrayItem:hover {
-  border-color: var(--primary);
-}
-
-.trayItemLeft {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.trayItemCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.trayItemOpenBtn {
-  border: 0;
+/* The brush on the wheel's card, and the tick that puts it away. */
+.brushBtn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -7px -6px;
   padding: 0;
-  margin: 0;
-  background: transparent;
-  color: var(--text-primary, var(--text));
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-align: left;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
   cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  border-radius: 4px;
 }
-
-.trayItemOpenBtn:focus-visible {
-  outline: 2px solid var(--primary);
+@media (max-width: 768px), (pointer: coarse) {
+  .brushBtn {
+    width: 44px;
+    height: 44px;
+    margin: -11px -10px;
+  }
+}
+.brushBtn svg {
+  stroke-width: var(--line-mark);
+}
+@media (hover: hover) {
+  .brushBtn:hover {
+    background: var(--surface-hover, var(--bg-secondary));
+    color: var(--text);
+  }
+}
+.brushBtn:focus-visible {
+  outline: 2px solid var(--action);
   outline-offset: 2px;
 }
-
-.trayItemMeta {
-  font-size: 12px;
-  color: var(--text-secondary);
+.brushBtnOn {
+  color: var(--text);
 }
-
-.trayItemAmount {
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary, var(--text));
-  white-space: nowrap;
-  min-width: 74px;
-  text-align: right;
-  flex-shrink: 0;
-}
-
 /* =====================================================================
    Interactive Monthly Calendar
    ===================================================================== */
@@ -486,7 +135,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 32px;
+  /* Grows with its buttons, so a 44 px one stays inside the outline. */
+  min-height: 32px;
   padding: 0 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -536,6 +186,8 @@
 .calGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(auto, 1fr));
+  /* The names keep their own height where the card is taller than the month; the weeks share it. */
+  grid-template-rows: max-content;
   gap: 1px;
   background: var(--border);
   border: 1px solid var(--border);
@@ -580,7 +232,7 @@
 }
 
 .calCellEmpty {
-  background: color-mix(in oklab, var(--bg-secondary) 65%, var(--card-bg));
+  background: color-mix(in oklab, var(--card-bg) 50%, var(--bg));
 }
 
 .calCellInteractive {
@@ -597,6 +249,96 @@
   outline: 2px solid var(--primary);
   outline-offset: -2px;
   z-index: 1;
+}
+
+/* A day answers: a light goes once round its edge, and its icons come forward one after the other.
+   Under a mouse or from the keyboard they stay so until it is left; on a touch screen the tap that
+   opens the day does it. */
+.calLight {
+  position: absolute;
+  inset: 0;
+  padding: var(--line-mark);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.calLight::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 200%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(
+    transparent 62%,
+    var(--runner-tail) 92%,
+    var(--runner-head) 99%,
+    transparent
+  );
+}
+
+.calIcons > * {
+  transition: transform var(--move-open);
+}
+
+.calIcons > :nth-child(2) {
+  transition-delay: var(--move-after);
+}
+
+.calIcons > :nth-child(n + 3) {
+  transition-delay: calc(2 * var(--move-after));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calCellSelected .calLight,
+  .calCellInteractive:focus-visible .calLight {
+    animation: light-shows 900ms linear;
+  }
+
+  .calCellSelected .calLight::before,
+  .calCellInteractive:focus-visible .calLight::before {
+    animation: light-goes-round 900ms var(--ease-travel);
+  }
+
+  .calCellSelected .calIcons > *,
+  .calCellInteractive:focus-visible .calIcons > * {
+    transform: scale(1.16);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .calCellInteractive:hover .calLight {
+    animation: light-shows 900ms linear;
+  }
+
+  .calCellInteractive:hover .calLight::before {
+    animation: light-goes-round 900ms var(--ease-travel);
+  }
+
+  .calCellInteractive:hover .calIcons > * {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes light-shows {
+  12%,
+  78% {
+    opacity: 1;
+  }
+}
+
+@keyframes light-goes-round {
+  from {
+    transform: translate(-50%, -50%) rotate(-60deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(330deg);
+  }
 }
 
 .calCellToday {
@@ -715,11 +457,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  row-gap: var(--chip-rows, 6px);
   flex-wrap: wrap;
   max-width: 100%;
 }
 
 .filterChip {
+  composes: tc-pill from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -749,14 +493,8 @@
 }
 
 .filterChipActive {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.filterChipActive:hover {
-  color: var(--on-primary);
 }
 
 .listTools {
@@ -779,7 +517,6 @@
   padding: 11px 8px;
   border-bottom: 1px solid var(--border);
   cursor: pointer;
-  border-radius: 6px;
   transition: background-color var(--motion-fast, 120ms)
     var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
@@ -792,12 +529,13 @@
   background: var(--surface-hover, var(--bg-secondary));
 }
 
-.recurringRowHighlighted {
-  background: var(--primary-bg);
+.recurringRowPaused {
+  opacity: var(--settled-opacity);
 }
 
-.recurringRowPaused {
-  opacity: 0.62;
+/* Its mark goes back further than its words, which are still read to resume it. */
+.recurringRowPaused > :first-child {
+  opacity: 0.5;
 }
 
 .rowCopy {
@@ -922,7 +660,7 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -968,16 +706,18 @@
    (--border-dialog checked by dialogEdges, no position: fixed/absolute).
    ===================================================================== */
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
   justify-content: flex-end;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   box-sizing: border-box;
+  border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
   width: min(420px, 100%);
   max-width: 100%;
   height: 100%;
@@ -987,10 +727,6 @@
   display: flex;
   flex-direction: column;
   padding: 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
 }
 
 .sheetHandle {
@@ -1036,34 +772,7 @@
 }
 
 .drawerClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.drawerClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-}
-
-.drawerClose:active {
-  transform: scale(0.94);
-}
-
-.drawerClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .drawerHero {
@@ -1093,6 +802,8 @@
 }
 
 .drawerHeroMeta {
+  /* At the right edge on a line of its own too. */
+  margin-left: auto;
   font-size: 12.5px;
   color: var(--text-secondary);
   text-align: right;
@@ -1132,7 +843,6 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 14px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .drawerActionPrimary {
@@ -1141,6 +851,7 @@
 
 .drawerActionBtn {
   flex: 1 1 90px;
+  min-height: 38px;
   background: var(--bg-secondary);
 }
 
@@ -1168,27 +879,19 @@
 }
 
 .dangerBtn {
+  composes: tc-danger from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
-  border-radius: 8px;
-  background: var(--danger-bg, transparent);
-  color: var(--danger-text);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
-}
-
-.dangerBtn:hover {
-  border-color: var(--danger-outline, var(--danger));
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
 }
 
 .dangerBtn:focus-visible {
@@ -1288,10 +991,6 @@
   color: var(--text-secondary);
 }
 
-.formSelect {
-  width: 100%;
-}
-
 .colorInput {
   width: 100%;
   min-height: 40px;
@@ -1325,10 +1024,8 @@
   }
 
   .billsTabPill {
-    min-height: 40px;
-    line-height: 40px;
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   .billsKpiStrip .kpiSubHide {
@@ -1336,7 +1033,7 @@
   }
 
   .billsKpiCell {
-    padding-block: 10px;
+    padding-block: 14px 7px;
     gap: 2px;
   }
 
@@ -1344,21 +1041,14 @@
     font-size: 17px;
   }
 
-  .expandedTray {
-    display: flex;
-  }
-
   /* Keep wrapped chip/tool strips clear of the bottom-right OrbitAdd FAB lane (76px) */
-  .orbitClusterChips,
   .filterRow,
   .subTools,
   .listTools {
     padding-right: 76px;
   }
 
-  .clusterChip,
   .filterChip {
-    min-height: 44px;
     padding: 0 12px;
   }
 
@@ -1373,12 +1063,28 @@
   }
 
   .calStepper {
-    height: 44px;
+    padding: 0;
   }
 
   .calCell {
     min-height: 46px;
     padding: 4px 3px;
+  }
+
+  /* A seventh of a phone has no room for a sum beside its day, so it stands under it. */
+  .calFullView .calCell {
+    padding: 6px 2px 6px 3px;
+  }
+
+  .calFullView .calDayTop {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .calFullView .calDayTotal {
+    letter-spacing: -0.01em;
+    line-height: 1.2;
   }
 
   .mobileUpcomingStrip {
@@ -1455,7 +1161,8 @@
     width: 100%;
     height: auto;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
     padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
   }
@@ -1470,15 +1177,6 @@
     flex-shrink: 0;
   }
 
-  .drawerClose {
-    width: 44px;
-    height: 44px;
-  }
-
-  .drawerHeroMeta {
-    text-align: left;
-  }
-
   .drawerActions button,
   .dangerBtn,
   .quickPayBtn {
@@ -1487,12 +1185,9 @@
 }
 
 @media (pointer: coarse) {
-  .drawerClose,
   .drawerActions button,
   .dangerBtn,
   .quickPayBtn,
-  .clusterChip,
-  .filterChip,
   .calStepBtn {
     min-height: 44px;
   }
@@ -1503,25 +1198,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clusterGroup,
-  .clusterFocusRing,
-  .clusterRestLabel,
-  .satLayer,
-  .satNode,
-  .satDisc,
-  .clusterChip,
   .filterChip,
   .calCellInteractive,
-  .recurringRow,
-  .drawerClose {
+  .calIcons > *,
+  .recurringRow {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .orbitCoreRing,
-  .satDisc,
-  .clusterChip,
   .filterChip,
   .calGrid,
   .sheet {
@@ -1727,15 +1412,8 @@
    bill's name its whole row, which is the bill. The name clips its words, so its area hangs from
    the row; Pay, and anything else to press in the row, stands above it. */
 @media (min-width: 769px) and (pointer: coarse) {
-  .drawerClose,
   .dayDrawerRow {
     position: relative;
-  }
-
-  .drawerClose::after {
-    position: absolute;
-    inset: min(0px, calc(50% - 22px));
-    content: '';
   }
 
   .dayDrawerRow .rowOpenBtn::after {

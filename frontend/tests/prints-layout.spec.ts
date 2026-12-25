@@ -343,18 +343,26 @@ test.describe('Prints as drawn', () => {
       })
       const colours = await page.getByTestId('progress-sheet').evaluate((sheet) => {
         const stroke = (sel: string) => getComputedStyle(sheet.querySelector(sel)!).stroke
+        const { backgroundImage } = getComputedStyle(sheet)
         return {
-          ground: getComputedStyle(sheet).backgroundColor,
+          // Every colour of the sheet's face, the first of its layers (the other is its edge).
+          grounds:
+            /^\w+-gradient\((?:[^()]|\([^()]*\))*\)/
+              .exec(backgroundImage)?.[0]
+              .match(/rgb\([^)]*\)/g) ?? [],
           ink: stroke('.seal-petal path'),
           band: stroke('.seal-band[style*="seal-band"] path'),
           copper: stroke('.seal-band[style*="seal-copper"] path'),
         }
       })
+      expect(colours.grounds.length, `${theme}: the sheet's face`).toBeGreaterThan(1)
       for (const mark of ['ink', 'band', 'copper'] as const) {
-        expect(
-          contrast(colours[mark], colours.ground),
-          `${theme} ${mark}: ${colours[mark]} on ${colours.ground}`
-        ).toBeGreaterThanOrEqual(3)
+        for (const ground of colours.grounds) {
+          expect(
+            contrast(colours[mark], ground),
+            `${theme} ${mark}: ${colours[mark]} on ${ground}`
+          ).toBeGreaterThanOrEqual(3)
+        }
       }
     }
   })

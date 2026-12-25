@@ -38,6 +38,7 @@
 }
 
 .findInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   border: 0;
@@ -212,11 +213,12 @@
   color: var(--ink-light, currentColor);
 }
 
-:global([data-theme='dark']) .chipIcon {
+:global([data-scheme='dark']) .chipIcon {
   color: var(--ink-dark, currentColor);
 }
 
 .chipSelect {
+  composes: tc-bare from global;
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;

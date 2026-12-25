@@ -119,6 +119,7 @@ for (const width of [390, 1280]) {
       for (const theme of ['dark', 'light']) {
         await page.evaluate((name) => {
           document.documentElement.setAttribute('data-theme', name)
+          document.documentElement.setAttribute('data-scheme', name)
         }, theme)
         await page.screenshot({ path: `${shots}/${width}-${theme}.png`, fullPage: true })
       }

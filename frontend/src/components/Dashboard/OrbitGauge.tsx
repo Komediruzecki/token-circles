@@ -94,7 +94,7 @@ export default function OrbitGauge(props: OrbitGaugeProps) {
         stroke-linecap="round"
         stroke-dasharray={dash()}
         transform="rotate(-90 60 60)"
-        style={{ transition: 'stroke-dasharray 0.6s cubic-bezier(0.22, 1, 0.36, 1)' }}
+        style={{ transition: 'stroke-dasharray var(--move-turn)' }}
       />
       {/* goal tick — dawn satellite */}
       <Show when={props.goal !== undefined}>

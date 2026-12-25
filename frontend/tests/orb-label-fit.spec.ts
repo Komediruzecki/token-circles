@@ -117,14 +117,32 @@ async function typeAmount(page: Page, digits: string): Promise<void> {
 
 /** Walk the three steps with `amount` typed, checking the orb on each. */
 async function walkSteps(page: Page, dialog: Locator, amount: string, where: string) {
+  const amountPx = async () =>
+    (await orbTexts(dialog)).find(({ text }) => /\d{2}/.test(text))!.fontPx
   await typeAmount(page, amount)
   await expectOrbFits(dialog, `${where}, step 1, ${amount}`)
+  const typed = await amountPx()
+  // Next, and at the end Add, stand in one place: a thumb never has to look for them. A window too low
+  // for the dialog scrolls it, and then there is no such place.
+  const holds = page.viewportSize()!.height >= 600
+  const middle = async () => {
+    const at = (await dialog.getByRole('button', { name: /^(Next|Add)/ }).boundingBox())!
+    return at.y + at.height / 2
+  }
+  const place = await middle()
+  const keepsItsPlace = async (what: string) => {
+    if (holds) expect(Math.abs((await middle()) - place), `${where}: ${what}`).toBeLessThan(1.5)
+  }
   await dialog.getByRole('button', { name: 'Next' }).click()
   await expect(dialog.getByTestId('orbit-category').first()).toBeVisible({ timeout: 15_000 })
   await expectOrbFits(dialog, `${where}, step 2, ${amount}`)
+  expect(await amountPx(), `${where}: ${amount} keeps its size on step 2`).toBe(typed)
+  await keepsItsPlace('Next keeps its place on step 2')
   await dialog.getByTestId('orbit-category').first().click()
   await expect(dialog.locator('input[type="date"]')).toBeVisible()
   await expectOrbFits(dialog, `${where}, step 3, ${amount}`)
+  expect(await amountPx(), `${where}: ${amount} keeps its size on step 3`).toBe(typed)
+  await keepsItsPlace('Add stands where Next stood')
 }
 
 for (const theme of ['dark', 'light'] as const) {

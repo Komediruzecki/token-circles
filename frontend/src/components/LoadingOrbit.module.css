@@ -1,0 +1,60 @@
+/* The loading mark (LoadingOrbit.tsx): a disc, its orbit, and what goes round it. */
+.mark {
+  position: relative;
+  display: inline-block;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--primary) calc(var(--s) * 0.14 - 0.5px),
+    transparent calc(var(--s) * 0.14 + 0.5px)
+  );
+}
+.mark::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border: 1px solid color-mix(in oklab, var(--text-secondary) 45%, transparent);
+  border-radius: 50%;
+}
+
+.turn {
+  position: absolute;
+  inset: 8%;
+  transform: rotate(45deg);
+  animation: turn 1.4s linear infinite;
+}
+.turn::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--s) * -0.06 + 0.5px);
+  left: calc(50% - var(--s) * 0.06);
+  width: calc(var(--s) * 0.12);
+  height: calc(var(--s) * 0.12);
+  border-radius: 50%;
+  background: var(--accent-warm);
+}
+@keyframes turn {
+  from {
+    transform: rotate(45deg);
+  }
+  to {
+    transform: rotate(405deg);
+  }
+}
+
+.mark[data-late] {
+  animation: late 160ms ease-out 600ms backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn {
+    animation: none;
+  }
+}

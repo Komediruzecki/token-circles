@@ -1,4 +1,5 @@
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -7,19 +8,16 @@
   justify-content: center;
   padding: 20px;
   padding-top: calc(20px + var(--safe-top));
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .modal {
+  composes: tc-dialog from global;
   width: 100%;
   max-width: 1040px;
   max-height: calc(90vh - var(--safe-top));
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border-dialog);
-  border-radius: 16px;
-  box-shadow: var(--shadow-lg, 0 10px 24px -6px rgba(2, 4, 12, 0.6));
+  border-radius: var(--radius-dialog);
   overflow: hidden;
 }
 
@@ -32,12 +30,12 @@
   border-bottom: 1px solid var(--border);
 }
 .title {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
   color: var(--text);
 }
 .subtitle {
@@ -47,22 +45,7 @@
   color: var(--text-secondary);
 }
 .close {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    color 0.16s ease,
-    background 0.16s ease;
-}
-.close:hover {
-  color: var(--text);
-  background: var(--surface-hover);
+  composes: tc-close from global;
 }
 
 .content {
@@ -88,7 +71,7 @@
   font-size: 13.5px;
   line-height: 1.45;
   font-weight: 500;
-  /* Words on the red tint: --danger is 3.8:1 there in Dawn and 3.4:1 on Orbit's floating surface. */
+  /* Words on the red tint take the text token: --danger is for marks and edges. */
   color: var(--danger-text);
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.3);

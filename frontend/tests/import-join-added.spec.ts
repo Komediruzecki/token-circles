@@ -8,7 +8,7 @@
  * both themes, at 390 and 1280 px, for the before and after pictures.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerlessZeroState } from './test-helpers'
+import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 const HEADER =
@@ -184,6 +184,7 @@ for (const width of [390, 1280]) {
     await expect(held).toHaveText(/Bank line: CINESTAR 0042, 4\sNov/)
     const separate = page.getByTestId('tx-separate-btn')
     // A fingertip on a phone; on a desk it is as tall as Unlink beside a linked transfer.
+    await atRest(page)
     expect((await separate.boundingBox())!.height).toBeGreaterThanOrEqual(width === 390 ? 44 : 36)
     await separate.click()
     await page.getByTestId('confirm-accept').click()

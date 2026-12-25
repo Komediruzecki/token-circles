@@ -5,6 +5,7 @@
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js'
 import { streakLabel } from '../../components/BadgeRail'
 import InfoTip from '../../components/InfoTip'
+import { DividerLine } from '../../components/OrbitalDivider'
 import { yearLabel } from '../../core/prints/money'
 import { sheetHash } from '../../core/progressRoute'
 import Icon from './icons'
@@ -75,6 +76,7 @@ export default function YearsPart(props: {
             testId="progress-years-help"
             text="What came in, less what went out. A month counts once it holds three entries."
           />
+          <DividerLine class={page.headLine} />
           <span class={`${styles.streak} ${page.headEnd}`} data-test-id="progress-streak">
             {streakLabel(props.data.streak(), props.data.readOnly())}
           </span>

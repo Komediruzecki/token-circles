@@ -1,5 +1,5 @@
-/* The seven circles: blue where one is finished, orange for the one being made, a hairline for the
-   ones to come. Every line's weight is the engraving's own (growthShape.ts). */
+/* The seven circles: the rings' own colour where one is finished, --spent for the one being made, a
+   hairline for the ones to come. Every line's weight is the engraving's own (growthShape.ts). */
 .growth {
   position: relative;
   overflow: hidden;
@@ -157,7 +157,7 @@
   .growth[data-grow] [data-ring] {
     transform-box: view-box;
     transform-origin: 50% 100%;
-    animation: grow 0.8s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+    animation: grow 0.8s var(--ease-standard) both;
     animation-delay: calc(var(--n) * 60ms);
   }
 

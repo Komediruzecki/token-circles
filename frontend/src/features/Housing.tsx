@@ -41,7 +41,6 @@ import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
-import { paletteColor } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
@@ -50,6 +49,7 @@ import { activeIsReadOnly } from '../core/profileAccess'
 import { frequencyLabel, monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
+import RecurringIconTile from './billsRedesign/RecurringIconTile'
 import { createHousingForm } from './housingForm'
 import styles from './HousingPage.module.css'
 import { DidNotLoad } from './redesignShell/DidNotLoad'
@@ -101,7 +101,6 @@ export default function HousingForm() {
     frequency: string
     is_active: number
     category_name?: string
-    category_color?: string
     notes?: string
   }
   const [subscriptions, setSubscriptions] = createSignal<SubBill[]>([])
@@ -214,8 +213,7 @@ export default function HousingForm() {
   // shown (keep-alive fan-out guard). The two lists follow separate entities, so a subscription
   // edited on Bills does not reload the housing costs, and a housing write does not reload the
   // subscriptions. This page's own writes bump `housing` through apiFetch, so none of them
-  // reloads by hand. Each subscription's colour is its category's, joined on the server, so a
-  // category write reloads the subscriptions too.
+  // reloads by hand.
   refetchOnActive(
     'housing',
     () => [state.profileVersion, entityVersion('housing')],
@@ -225,7 +223,7 @@ export default function HousingForm() {
   )
   refetchOnActive(
     'housing',
-    () => [state.profileVersion, entityVersion('bills'), entityVersion('categories')],
+    () => [state.profileVersion, entityVersion('bills')],
     () => {
       void loadSubscriptions()
     }
@@ -255,10 +253,7 @@ export default function HousingForm() {
         aria-busy={housingsRead() === 'waiting' ? 'true' : undefined}
         data-test-id="housing-summary"
       >
-        <div
-          class={`${styles.summaryCard} ${styles.highlighted}`}
-          data-test-id="housing-summary-total"
-        >
+        <div class={styles.summaryCard} data-test-id="housing-summary-total">
           <div class={styles.summaryLabel}>Monthly Total</div>
           <div class={styles.summaryValue} data-test-id="housing-summary-total-value">
             <Figure state={housingsRead()} chars={6}>
@@ -299,18 +294,17 @@ export default function HousingForm() {
                   name: s.name,
                   amount: s.amount,
                   due_date: s.due_date,
-                  category_color: s.category_color,
                 }))}
                 total={totalSubsCost()}
               />
               <div class={styles.subscriptionList}>
                 <For each={activeSubs()}>
-                  {(sub, i) => (
+                  {(sub) => (
                     <div class={styles.subItem}>
                       <div class={styles.subItemInfo}>
-                        <span
-                          class={styles.subDot}
-                          style={{ background: sub.category_color || paletteColor(i()) }}
+                        <RecurringIconTile
+                          item={{ name: sub.name, type: 'subscription' }}
+                          size="sm"
                         />
                         <div>
                           <div class={styles.subItemName}>{sub.name}</div>
@@ -600,11 +594,7 @@ export default function HousingForm() {
                 )}
               </Field>
               <div class={styles.modalFooter}>
-                <button
-                  type="button"
-                  class={styles.btnSecondary}
-                  onClick={() => setShowAddModal(false)}
-                >
+                <button type="button" class={styles.cancel} onClick={() => setShowAddModal(false)}>
                   Cancel
                 </button>
                 <SubmitButton

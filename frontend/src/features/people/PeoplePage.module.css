@@ -310,7 +310,7 @@
 }
 
 .rowHandle svg {
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 200ms var(--ease-standard);
 }
 
 .row:hover .rowHandle {
@@ -362,31 +362,13 @@
   flex-shrink: 0;
 }
 
-.panelTools .panelMenu,
-.panelClose {
+.panelTools .panelMenu {
   width: 36px;
   height: 36px;
 }
 
 .panelClose {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.panelClose:hover {
-  background: var(--card-bg);
-  color: var(--text-primary, var(--text));
-}
-
-.panelClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+  composes: tc-close from global;
 }
 
 .panelNote {
@@ -482,7 +464,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .panel {
-    animation: person-open 280ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation: person-open 280ms var(--ease-standard) both;
   }
 }
 
@@ -512,8 +494,7 @@
 
 /* A finger's size, wherever the shell's buttons take it (a phone's width, or a touch screen). */
 @media (pointer: coarse), (max-width: 768px) {
-  .panelTools .panelMenu,
-  .panelClose {
+  .panelTools .panelMenu {
     width: 44px;
     height: 44px;
   }
@@ -786,9 +767,9 @@
 
 .radioBtn {
   min-height: 40px;
-  padding: 8px 12px;
+  padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -798,9 +779,7 @@
 }
 
 .radioBtnActive {
-  border-color: var(--primary);
-  background: color-mix(in oklab, var(--primary) 14%, var(--card-bg));
-  color: var(--primary-text);
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 

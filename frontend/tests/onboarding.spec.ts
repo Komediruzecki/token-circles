@@ -317,9 +317,10 @@ test.describe('onboarding wizard', () => {
     await expect(netflixRow).toBeVisible({ timeout: 15000 })
     await expect(page.locator('[data-test-id="sub-scan-row"][data-name="Spotify"]')).toBeVisible()
     await expect(page.getByTestId('sub-scan-add-btn')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Rescan' })).toHaveCount(0)
+    await expect(page.getByTestId('sub-scan-rescan')).toHaveCount(0)
     // The loan form opened from a find lies over the setup: a press on what is covered fails.
-    await netflixRow.getByRole('button', { name: 'This is a loan payment' }).click()
+    await netflixRow.getByRole('button', { name: 'More for Netflix' }).click()
+    await page.getByRole('menuitem', { name: 'This is a loan payment' }).click()
     const loanForm = page.getByTestId('loans-modal')
     await loanForm.getByRole('button', { name: 'Close' }).click()
     await expect(loanForm).toHaveCount(0)

@@ -11,7 +11,8 @@ import type { Page } from '@playwright/test'
  * local-first, with the data in the browser's own storage.
  */
 
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Add transaction' })
+/** The quick entry: in local-first the full form's drawer has the same name, and can be there first. */
+const sheet = (page: Page) => page.locator('[role="dialog"][aria-label="Add transaction"]')
 const moreFields = (page: Page) =>
   sheet(page).getByRole('button', { name: 'Transfer or more fields' })
 const fullForm = (page: Page) => page.getByTestId('tx-modal')
@@ -45,7 +46,7 @@ for (const viewport of [
       const category = sheet(page).getByTestId('orbit-category').first()
       const categoryName = (await category.textContent())?.trim() ?? ''
       await category.click()
-      await sheet(page).getByPlaceholder(categoryName).fill('Market run')
+      await sheet(page).getByPlaceholder('Add a note').fill('Market run')
       await expect(moreFields(page)).toBeVisible()
       await moreFields(page).click()
 

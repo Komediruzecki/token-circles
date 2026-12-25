@@ -20,6 +20,9 @@
  * - `getting_started`: hidden is for good. `hidden: true` is stored; `hidden: false` over a stored
  *   `true` keeps `true`, so a tab that read the record before another device hid the card (the
  *   wizard it leaves makes the record) cannot bring the card back.
+ * - `look` and `badges`: the last choice wins. A write takes only a theme, or a view of the badges,
+ *   this build has; a stored one it does not know (a newer build's) is read as it is, and the app
+ *   leaves it alone until another is chosen.
  *
  * A stored value is read leniently, because another build may have written it: a newer one that
  * added a step or a tour, or an older one after a rollback. An onboarding step this build does not
@@ -33,10 +36,16 @@
  * The names are in shared/accountStateKeys.ts, which has no imports.
  */
 import {
+  BADGE_VIEWS,
+  isBadgeView,
+  isThemeChoice,
   isUserStateKey,
   ONBOARDING_DECISIONS,
   ONBOARDING_STEPS,
+  THEME_CHOICES,
   USER_STATE_MAX_BYTES,
+  type BadgesRecord,
+  type LookRecord,
   type OnboardingDecision,
   type OnboardingOutcome,
   type OnboardingRecord,
@@ -56,6 +65,8 @@ export const USER_STATE_MESSAGES = {
   seen: 'Send the tours seen as a list of tour ids, like ["dashboard", "import"].',
   reset: 'Send reset as true to replace the list, or leave it out to add to it.',
   hidden: 'Send hidden as true or false.',
+  theme: `Use one of the themes: ${THEME_CHOICES.join(', ')}.`,
+  view: `Use one of the badge views: ${BADGE_VIEWS.join(', ')}.`,
   value: `Keep the value under ${USER_STATE_MAX_BYTES} bytes.`,
   unreadable:
     'What is stored here was written by another version of the app and cannot be read by this one, so it is left as it is.',
@@ -66,6 +77,8 @@ export interface UserStateValues {
   onboarding: OnboardingRecord;
   tours: ToursRecord;
   getting_started: GettingStartedRecord;
+  look: LookRecord;
+  badges: BadgesRecord;
 }
 
 /**
@@ -99,10 +112,10 @@ const isDecision = (raw: unknown): raw is OnboardingDecision =>
 
 const isOutcome = (raw: unknown): raw is OnboardingOutcome => isDecision(raw) || raw === 'existing';
 
-/** A tour id: the `id` of a tour in frontend/src/core/spotlightStore.ts. */
-const TOUR_ID = /^[a-z][a-z0-9-]{0,39}$/;
+/** A short lowercase id: a tour's (frontend/src/core/spotlightStore.ts), a theme's or a view's. */
+const SLUG = /^[a-z][a-z0-9-]{0,39}$/;
 
-const isTourId = (raw: unknown): raw is string => typeof raw === 'string' && TOUR_ID.test(raw);
+const isSlug = (raw: unknown): raw is string => typeof raw === 'string' && SLUG.test(raw);
 
 const isTime = (raw: unknown): raw is string =>
   typeof raw === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw);
@@ -148,13 +161,25 @@ export function readOnboardingRecord(raw: unknown): OnboardingRecord | null {
  */
 export function readToursRecord(raw: unknown): ToursRecord | null {
   if (!isObject(raw) || !Array.isArray(raw.seen)) return null;
-  return { seen: [...new Set(raw.seen.filter(isTourId))] };
+  return { seen: [...new Set(raw.seen.filter(isSlug))] };
 }
 
 /** A stored Getting started record, or null when `raw` is not one. */
 export function readGettingStartedRecord(raw: unknown): GettingStartedRecord | null {
   if (!isObject(raw) || typeof raw.hidden !== 'boolean') return null;
   return { hidden: raw.hidden };
+}
+
+/** A stored look, or null when `raw` is not one. A theme this build does not know is kept. */
+export function readLookRecord(raw: unknown): LookRecord | null {
+  if (!isObject(raw) || !isSlug(raw.theme)) return null;
+  return { theme: raw.theme };
+}
+
+/** A stored view of the badges, or null when `raw` is not one. One this build does not know is kept. */
+export function readBadgesRecord(raw: unknown): BadgesRecord | null {
+  if (!isObject(raw) || !isSlug(raw.view)) return null;
+  return { view: raw.view };
 }
 
 /** The value stored under `key`, or null when there is none or it cannot be read. */
@@ -176,6 +201,10 @@ export function readUserStateValue<K extends UserStateKey>(
       return readToursRecord(parsed) as UserStateValues[K] | null;
     case 'getting_started':
       return readGettingStartedRecord(parsed) as UserStateValues[K] | null;
+    case 'look':
+      return readLookRecord(parsed) as UserStateValues[K] | null;
+    case 'badges':
+      return readBadgesRecord(parsed) as UserStateValues[K] | null;
     default:
       return null;
   }
@@ -192,7 +221,13 @@ export function answerUserStateValue<K extends UserStateKey>(
 
 /** What GET /api/account/state answers for an account's rows; a row under another key is left out. */
 export function answerUserState(rows: ReadonlyArray<{ key: string; value: string }>): UserState {
-  const state: UserState = { onboarding: null, tours: null, getting_started: null };
+  const state: UserState = {
+    onboarding: null,
+    tours: null,
+    getting_started: null,
+    look: null,
+    badges: null,
+  };
   for (const row of rows) {
     if (isUserStateKey(row.key)) {
       (state as Record<UserStateKey, unknown>)[row.key] = answerUserStateValue(row.key, row.value);
@@ -219,6 +254,8 @@ export function readUserState(raw: unknown): UserState | null {
     onboarding: readAnswered(raw.onboarding, readOnboardingRecord),
     tours: readAnswered(raw.tours, readToursRecord),
     getting_started: readAnswered(raw.getting_started, readGettingStartedRecord),
+    look: readAnswered(raw.look, readLookRecord),
+    badges: readAnswered(raw.badges, readBadgesRecord),
   };
 }
 
@@ -271,7 +308,7 @@ export function checkUserStateWrite<K extends UserStateKey>(
     case 'tours': {
       // Strict, unlike reading what is stored: a client sends only ids that are well formed.
       const sent =
-        Array.isArray(body.seen) && body.seen.every(isTourId) ? readToursRecord(body) : null;
+        Array.isArray(body.seen) && body.seen.every(isSlug) ? readToursRecord(body) : null;
       const reset = body.reset === undefined ? false : body.reset;
       if (sent === null || typeof reset !== 'boolean') {
         const fields: Record<string, string> = {};
@@ -293,6 +330,16 @@ export function checkUserStateWrite<K extends UserStateKey>(
         : { ok: false, fields: { hidden: USER_STATE_MESSAGES.hidden } };
       break;
     }
+    case 'look':
+      checked = isThemeChoice(body.theme)
+        ? { ok: true, value: { theme: body.theme } }
+        : { ok: false, fields: { theme: USER_STATE_MESSAGES.theme } };
+      break;
+    case 'badges':
+      checked = isBadgeView(body.view)
+        ? { ok: true, value: { view: body.view } }
+        : { ok: false, fields: { view: USER_STATE_MESSAGES.view } };
+      break;
     default:
       return { ok: false, fields: { body: USER_STATE_MESSAGES.body } };
   }
@@ -336,8 +383,9 @@ export function applyUserStateWrite<K extends UserStateKey>(
  * What a backup's row puts under `key` (worker/src/backup.ts restoreBackup), merged with what the
  * account holds now by the rules every write follows, so a restore takes nothing back: a finished
  * wizard stays finished and an unfinished one keeps the further step, a tour seen on either side
- * stays seen, and a hidden card stays hidden. A backup whose wizard was finished finishes an
- * unfinished one here, so a move to a new account does not show the wizard again.
+ * stays seen, a hidden card stays hidden, and a theme or a view of the badges chosen here stays the
+ * one in use. A backup whose wizard was finished finishes an unfinished one here, so a move to a new
+ * account does not show the wizard again.
  *
  * Null when the row is left as it is: the backup's value cannot be read, the stored row cannot be
  * read (it is never replaced, as applyUserStateWrite never replaces it), the account already holds
@@ -382,6 +430,12 @@ export function restoredUserStateValue<K extends UserStateKey>(
           (current as GettingStartedRecord | null)?.hidden === true ||
           (backup as GettingStartedRecord).hidden,
       };
+      break;
+    case 'look':
+      merged = (current as LookRecord | null) ?? (backup as LookRecord);
+      break;
+    case 'badges':
+      merged = (current as BadgesRecord | null) ?? (backup as BadgesRecord);
       break;
     default:
       return null;

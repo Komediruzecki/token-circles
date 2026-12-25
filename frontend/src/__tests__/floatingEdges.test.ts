@@ -18,11 +18,10 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from src/, not
    supplied by anything outside this file. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { THEME_SCOPES, THEMES } from '../core/theme'
-
-const SRC = resolve(__dirname, '..')
+import { contrast, cssFiles, over, paint, ratio, rules, SRC, THEMED } from './themeCss'
+import type { Rgba, Rule, Tokens } from './themeCss'
 
 /** Every floating surface, by the stylesheet and selector that paint it. */
 const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: string]> = [
@@ -77,10 +76,8 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
 
 /**
  * The Orbit rail's own floating surfaces (the redesign): a token's
- * label pill, a group's flyout and the profile popover, and the add fan's chip labels, drawn as the
- * rail's pills are. They open from the navy rail, or the add button, over the page, so they are
- * painted
- * from the rail's pair, `--sidebar-raise` and `--sidebar-edge`, which each theme sets beside its
+ * label pill, a group's flyout and the profile popover. They open from the navy rail over the page, so
+ * they are painted from the rail's pair, `--sidebar-raise` and `--sidebar-edge`, which each theme sets beside its
  * other rail tokens. The edge, laid over the raise, meets UI-28's numbers on every page ground,
  * and the text on them reads 4.5:1 on the raise. The rail itself is the app's frame.
  */
@@ -92,14 +89,12 @@ const RAIL_FLOATING: ReadonlyArray<readonly [file: string, selector: string, wha
     '.popover',
     "the profile popover beside the rail's chip",
   ],
-  ['components/OrbitAdd/OrbitAdd.module.css', '.pill', "an add chip's label, opened as a pill"],
 ]
 
 /** Where the text on the rail's floating surfaces is styled. */
 const TEXT_ON_RAIL_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
   ['components/OrbitRail/OrbitRail.module.css', /^\.(?:pill|orbit|caption|sub)\b/],
   ['components/OrbitRail/RailHousehold.module.css', /^\.pop/],
-  ['components/OrbitAdd/OrbitAdd.module.css', /^\.(?:chip|pill|label)\b/],
 ]
 
 /**
@@ -109,9 +104,18 @@ const TEXT_ON_RAIL_FLOATING: ReadonlyArray<readonly [file: string, inside: RegEx
 const NOT_FLOATING: Record<string, string> = {
   'components/Layout.module.css .sidebar': 'the app frame the content sits beside',
   'components/Layout.module.css .mobile-toggle': 'a button',
-  'components/Layout.module.css .fab': 'a button filled with --primary',
-  'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --sidebar-accent',
-  'components/OrbitAdd/OrbitAdd.module.css .sat': "a satellite dot on the add button's rim",
+  'components/Layout.module.css .fab': 'a button filled with --action',
+  'features/billsRedesign/RecurringOrbit.module.css .group':
+    'a circle on the wheel of bills, drawn into its card',
+  'features/billsRedesign/RecurringOrbit.module.css .groupName':
+    'a name on the wheel, on its card, which the orbit stops short of',
+  'components/GuidedOrbit.module.css .key::before': 'the print of a finger under a digit',
+  'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --action',
+  'components/OrbitAdd/OrbitAdd.module.css .disc':
+    "the add menu's disc, filled with --action, which stands off every ground at 7:1",
+  'styles/materials.css .tc-track::before': 'the plate under the chosen word of a switcher',
+  'styles/materials.css .tc-dialog .tc-track::before':
+    'the plate under the chosen word of a switcher',
   'features/dashboardRedesign/SubscriptionsView.module.css .stackFace':
     'a circle in a same-day stack on the bills line, not a surface over content',
   'features/dashboardRedesign/HeaderPanel.module.css .dialog':
@@ -121,14 +125,16 @@ const NOT_FLOATING: Record<string, string> = {
   'styles/index.css body::before': 'the strip under the phone status bar, painted in --bg',
   'features/progress/Years.module.css .cursor::before':
     'the ring on the year being read, on the line of years',
-  'components/OrbitalToggle.module.css .knob': "the toggle's knob",
+  'components/OrbitalDivider.module.css .dot': 'the dot on a section line',
+  'features/dashboardRedesign/MonthLine.module.css .dot': 'today, a dot on the month line',
+  'features/dashboardRedesign/MonthLine.module.css .due': "a due day's button on the month line",
+  'styles/lines.css .tc-traveller-head': 'the spark that runs along a section line',
   'components/PeriodOrbit.module.css .monthBtn': "a month's button on the period orbit",
   'components/PeriodOrbit.module.css .core': "the period orbit's centre disc",
   'components/TokenOrbitLink.module.css .token': 'the dot that orbits a link',
   'components/guidance/BenchmarkCards.module.css .mark': "the marker on a benchmark's scale",
   'components/onboarding/Onboarding.module.css .doneSatellite::after': "a finished step's dot",
   'components/TourSelectionModal.module.css .doneCheck': "a completed tour node's checkmark badge",
-  'features/NotFound.module.css .dot': "the dot on the not-found page's orbit",
   'features/loans/Loans.module.css .card-handle': "the pull on a loan card's bottom edge",
   'components/OrbitRail/OrbitRail.module.css .rail':
     'the Orbit rail, the app frame the content sits beside',
@@ -200,14 +206,7 @@ function inlineStyles(file: string): Array<Map<string, string>> {
 }
 
 /** The grounds a floating surface opens over at rest. The hover grounds are under the pointer. */
-const GROUNDS = [
-  '--bg',
-  '--bg-secondary',
-  '--surface',
-  '--card-bg',
-  '--stat-bg',
-  '--table-header-bg',
-]
+const GROUNDS = ['--bg', '--bg-secondary', '--surface', '--card-bg', '--table-header-bg']
 
 /** The edge each colour scheme needs against every ground: UI-28's numbers. */
 const MIN_EDGE = { light: 2, dark: 3 } as const
@@ -245,47 +244,6 @@ const MIN_TEXT = 4.5
 /** A focus ring is a mark, not text: 3:1 on what it is drawn over (WCAG 1.4.11). */
 const MIN_RING = 3
 
-function cssFiles(dir: string, found: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) cssFiles(full, found)
-    else if (entry.endsWith('.css')) found.push(full)
-  }
-  return found
-}
-
-interface Rule {
-  file: string
-  selector: string
-  decls: Map<string, string>
-}
-
-/**
- * Every selector in a stylesheet with its declarations merged across the file, later ones
- * winning: a mobile override that changes only the background keeps the border of its base
- * rule. Comments are stripped first, so one that quotes a rule is not read as the rule.
- */
-function rules(file: string): Rule[] {
-  const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ')
-  const bySelector = new Map<string, Rule>()
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    for (const raw of selectors.split(',')) {
-      const selector = raw.trim().replace(/\s+/g, ' ')
-      if (!selector || selector.startsWith('@')) continue
-      const rule = bySelector.get(selector) ?? {
-        file: relative(SRC, file),
-        selector,
-        decls: new Map(),
-      }
-      for (const [, name, value] of body.matchAll(/(?:^|;)\s*(-{0,2}[\w-]+)\s*:\s*([^;]+)/g)) {
-        rule.decls.set(name.trim(), value.trim())
-      }
-      bySelector.set(selector, rule)
-    }
-  }
-  return [...bySelector.values()]
-}
-
 /** Strips every bracketed group, so `transparent` inside a colour function is not read as one. */
 function outside(value: string): string {
   let rest = value
@@ -316,7 +274,7 @@ function coversScreen(d: Map<string, string>): boolean {
   )
 }
 
-const all = cssFiles(SRC).sort().flatMap(rules)
+const all = cssFiles().sort().flatMap(rules)
 const find = (file: string, selector: string) =>
   all.find((r) => r.file === file && r.selector === selector)
 
@@ -374,117 +332,19 @@ describe('every floating surface draws its own edge', () => {
   )
 })
 
-/** A colour as sRGB channels from 0 to 255 and an alpha from 0 to 1. */
-type Rgba = readonly [r: number, g: number, b: number, a: number]
-
-/**
- * The colour a CSS value paints, its custom properties read from `props`: a hex or rgb() colour,
- * `transparent`, a var() with its fallback, or a color-mix() of one colour with transparent.
- * Anything else, such as a gradient, is not one flat colour and gives undefined.
- */
-function paint(value: string, props: ReadonlyMap<string, string>, depth = 0): Rgba | undefined {
-  const v = value.trim()
-  if (depth > 8) return undefined
-  if (v === 'transparent') return [0, 0, 0, 0]
-  const inside = (fn: string) =>
-    v.startsWith(`${fn}(`) && v.endsWith(')') ? v.slice(fn.length + 1, -1) : undefined
-  const ref = inside('var')
-  if (ref !== undefined) {
-    const comma = ref.indexOf(',')
-    const name = (comma < 0 ? ref : ref.slice(0, comma)).trim()
-    const next = props.get(name) ?? (comma < 0 ? undefined : ref.slice(comma + 1))
-    return next === undefined ? undefined : paint(next, props, depth + 1)
+describe.each(THEMED)(
+  "$id's floating pair meets UI-28's numbers on its own grounds",
+  ({ scheme, tokens }) => {
+    it('is opaque, with an edge it can see', () => {
+      for (const name of ['--surface-floating', '--border-floating'])
+        expect(paint(`var(${name})`, tokens)?.[3], name).toBe(1)
+      const weak = GROUNDS.map(
+        (ground) => [ground, contrast(tokens, '--border-floating', ground)] as const
+      ).filter(([, found]) => found < MIN_EDGE[scheme])
+      expect(weak).toEqual([])
+    })
   }
-  const mix =
-    /^color-mix\(\s*in\s+[\w-]+\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*transparent\s*\)$/.exec(v)
-  if (mix) {
-    const colour = paint(mix[1], props, depth + 1)
-    return colour && [colour[0], colour[1], colour[2], (colour[3] * Number(mix[2])) / 100]
-  }
-  const hex = /^#([0-9a-f]{6})$/i.exec(v)?.[1]
-  if (hex) {
-    const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16)
-    return [channel(0), channel(2), channel(4), 1]
-  }
-  const rgb = (inside('rgb') ?? inside('rgba'))?.split(',').map(Number)
-  if (rgb && (rgb.length === 3 || rgb.length === 4) && rgb.every(Number.isFinite)) {
-    return [rgb[0], rgb[1], rgb[2], rgb[3] ?? 1]
-  }
-  return undefined
-}
-
-/** `top` laid over an opaque `under`, as the browser composites them. */
-function over(top: Rgba, under: Rgba): Rgba {
-  const channel = (i: 0 | 1 | 2) => top[i] * top[3] + under[i] * (1 - top[3])
-  return [channel(0), channel(1), channel(2), 1]
-}
-
-/** WCAG contrast of `ink` laid over the opaque `ground`. */
-function ratio(ink: Rgba, ground: Rgba): number {
-  const luminance = (c: Rgba) => {
-    const [r, g, b] = [c[0], c[1], c[2]]
-      .map((v) => v / 255)
-      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const [hi, lo] = [luminance(over(ink, ground)), luminance(ground)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-/** WCAG contrast between two opaque colours written as #rrggbb. */
-function contrast(a: string, b: string): number {
-  return ratio(paint(a, new Map())!, paint(b, new Map())!)
-}
-
-const themeRules = cssFiles(join(SRC, 'styles/themes')).flatMap(rules)
-const block = (selector: string) => themeRules.find((r) => r.selector === selector)?.decls
-
-// A block that sets --card-bg re-grounds the page: a theme, or a variant such as
-// .instrument-deck. Each must set its own pair, or it inherits one painted for other grounds.
-// `:root` repeats the light theme's block as the no-JS fallback; it is checked as that block.
-const grounded = themeRules.filter((r) => r.decls.has('--card-bg') && r.selector !== ':root')
-const cases = grounded.map((r) => {
-  const id = /\[data-theme='([\w-]+)'\]/.exec(r.selector)?.[1]
-  return [r.selector, id] as const
-})
-
-/** A block's tokens: a variant only overrides some, and the rest are its theme's. */
-const tokensOf = (selector: string, id: string | undefined) =>
-  new Map([...(block(`[data-theme='${id}']`) ?? []), ...(block(selector) ?? [])])
-
-describe("each theme's floating pair meets UI-28's numbers on its own grounds", () => {
-  it('names every variant that re-grounds a theme in THEME_SCOPES, which portals carry along', () => {
-    // An InfoTip's panel renders at the end of the page and wears these classes to keep the
-    // tokens of the part of the page its icon sits in; a variant missing here loses them.
-    const variants = grounded
-      .map((r) => r.selector)
-      .filter((selector) => !/^\[data-theme='[\w-]+'\]$/.test(selector))
-      .flatMap((selector) => [...selector.matchAll(/\.([\w-]+)/g)].map(([, name]) => name))
-    expect(variants.length).toBeGreaterThan(0)
-    for (const name of variants) expect(THEME_SCOPES as readonly string[]).toContain(name)
-  })
-
-  it('finds a block for every theme the app offers', () => {
-    for (const theme of THEMES) expect(block(`[data-theme='${theme.id}']`), theme.id).toBeDefined()
-    expect(cases.length).toBeGreaterThan(THEMES.length)
-  })
-
-  it.each(cases)('%s sets an opaque pair with an edge it can see', (selector, id) => {
-    const theme = THEMES.find((t) => t.id === id)
-    expect(theme, `${selector} names no theme in THEMES`).toBeDefined()
-    const decls = tokensOf(selector, id)
-    const surface = block(selector)?.get('--surface-floating')
-    const edge = block(selector)?.get('--border-floating')
-    expect(surface).toMatch(/^#[0-9a-f]{6}$/i)
-    expect(edge).toMatch(/^#[0-9a-f]{6}$/i)
-    const min = MIN_EDGE[theme!.scheme]
-    const weak = GROUNDS.map((ground) => [ground, decls.get(ground)] as const)
-      .filter(([, value]) => value !== undefined && /^#[0-9a-f]{6}$/i.test(value))
-      .map(([ground, value]) => [ground, Math.round(contrast(edge!, value!) * 100) / 100] as const)
-      .filter(([, ratio]) => ratio < min)
-    expect(weak).toEqual([])
-  })
-})
+)
 
 /** A hover or focus state: it repaints a rule that is already there. */
 const STATE = /:(?:hover|focus-visible|focus|active)\b/
@@ -563,13 +423,12 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
     }
   })
 
-  it.each(cases)('%s: every text colour on a floating surface', (selector, id) => {
-    const theme = tokensOf(selector, id)
+  it.each(THEMED)('$id: every text colour on a floating surface', ({ tokens: theme }) => {
     const grounds = GROUNDS.map((g) => paint(`var(${g})`, theme)).filter(
       (c): c is Rgba => c !== undefined
     )
     const weak: string[] = []
-    const measure = (where: string, pair: TextPair, props: ReadonlyMap<string, string>): void => {
+    const measure = (where: string, pair: TextPair, props: Tokens): void => {
       const surface = paint('var(--surface-floating)', props)!
       const ink = paint(pair.ink, props)
       const ground = pair.ground === undefined ? undefined : paint(pair.ground, props)
@@ -591,17 +450,10 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
         }
       }
     }
-    // One surface is painted from script, not a stylesheet.
-    const chart = /const ink = \([^)]*\) => token\(context, '(--[\w-]+)'/.exec(
-      readFileSync(join(SRC, 'components/chartFloatingTooltip.ts'), 'utf8')
-    )?.[1]
-    expect(chart).toBeDefined()
-    measure("a chart's tooltip", { where: '', ink: `var(${chart!})` }, theme)
     expect(weak).toEqual([])
   })
 
-  it.each(cases)('%s: every focus ring on a floating surface reads 3:1 on it', (selector, id) => {
-    const theme = tokensOf(selector, id)
+  it.each(THEMED)('$id: every focus ring on one reads 3:1 on it', ({ tokens: theme }) => {
     const weak: string[] = []
     let rings = 0
     for (const [file, inside] of TEXT_ON_FLOATING) {
@@ -647,10 +499,7 @@ describe("the Orbit rail's floating surfaces meet the same numbers, painted from
     }
   )
 
-  it.each(cases)("%s: the rail's edge, over its raise, meets UI-28's numbers", (selector, id) => {
-    const theme = THEMES.find((t) => t.id === id)
-    expect(theme, `${selector} names no theme in THEMES`).toBeDefined()
-    const props = tokensOf(selector, id)
+  it.each(THEMED)("$id: the rail's edge meets UI-28's numbers", ({ scheme, tokens: props }) => {
     const raise = paint('var(--sidebar-raise)', props)
     const edge = paint('var(--sidebar-edge)', props)
     expect(raise?.[3]).toBe(1)
@@ -659,12 +508,11 @@ describe("the Orbit rail's floating surfaces meet the same numbers, painted from
     const weak = GROUNDS.map((ground) => [ground, paint(`var(${ground})`, props)] as const)
       .filter((pair): pair is readonly [string, Rgba] => pair[1] !== undefined)
       .map(([ground, under]) => [ground, Math.round(ratio(drawn, under) * 100) / 100] as const)
-      .filter(([, value]) => value < MIN_EDGE[theme!.scheme])
+      .filter(([, value]) => value < MIN_EDGE[scheme])
     expect(weak).toEqual([])
   })
 
-  it.each(cases)('%s: text and focus rings on them read on the raise', (selector, id) => {
-    const props = tokensOf(selector, id)
+  it.each(THEMED)('$id: text and focus rings on them read on the raise', ({ tokens: props }) => {
     const raise = paint('var(--sidebar-raise)', props)!
     const scope = all.filter((r) =>
       TEXT_ON_RAIL_FLOATING.some(([file, inside]) => r.file === file && inside.test(r.selector))

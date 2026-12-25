@@ -220,6 +220,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           dialogFocus(el, { onEscape: props.onClose })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-drawer-title"

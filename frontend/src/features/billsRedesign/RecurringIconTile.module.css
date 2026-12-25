@@ -17,7 +17,7 @@
   color: var(--brand-light, var(--text-primary, var(--text)));
 }
 
-:global([data-theme='dark']) .tileColor {
+:global([data-scheme='dark']) .tileColor {
   color: var(--brand-dark, var(--text-primary, var(--text)));
 }
 
@@ -25,7 +25,7 @@
   color: var(--brand-light, var(--text-primary, var(--text)));
 }
 
-:global([data-theme='dark']) .glyphColor {
+:global([data-scheme='dark']) .glyphColor {
   color: var(--brand-dark, var(--text-primary, var(--text)));
 }
 
@@ -33,15 +33,31 @@
   color: var(--text-primary, var(--text));
 }
 
+/* On a day of the calendar, where many stand close together: a step lighter than the day, and every
+   mark in the page's ink, as on the wheel. One that is paid is an outline. */
 .mini {
   width: 22px;
   height: 22px;
+  border-color: transparent;
   border-radius: 6px;
+  background: color-mix(in oklab, var(--raise) 18%, var(--card-bg));
+}
+
+/* Named twice, to hold over a brand's own colour. */
+.mini.mini {
+  color: var(--text);
+}
+
+.mini.paid {
+  border-color: var(--orbit);
+  background: transparent;
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 .mini svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   display: block;
 }
 
@@ -81,8 +97,8 @@
   }
 
   .mini svg {
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
   }
 
   .sm {

@@ -1,6 +1,6 @@
 import { createEffect, createRoot, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { IN_THE_JAR } from '../../core/hashRoute'
-import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
+import { restoreScreenTheme, stampTheme } from '../../core/screenTheme'
 import { CardSwitch } from '../publicCards/CardSwitch'
 import { ExportActions } from '../publicCards/ExportActions'
 import { DisplaySwitch } from '../whereItWent/controls/DisplaySwitch'
@@ -211,9 +211,8 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
   createEffect(() => {
     if (props.shell) return
     const theme = store.input().theme
-    const root = document.documentElement
-    root.setAttribute('data-wiw-theme', theme)
-    root.setAttribute('data-theme', theme)
+    document.documentElement.setAttribute('data-wiw-theme', theme)
+    stampTheme(theme)
     document.title = 'In the Jar | Token Circles'
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     if (meta) meta.content = CARD_PALETTES[theme].ground
@@ -234,18 +233,8 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
     onCleanup(() => {
       mq?.removeEventListener('change', onChange)
       document.title = prevTitle
-      const root = document.documentElement
-      root.removeAttribute('data-wiw-theme')
-      let stored: string | null = null
-      try {
-        stored = localStorage.getItem(THEME_KEY)
-      } catch {
-        // Storage blocked
-      }
-      const systemLight =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: light)').matches
-      root.setAttribute('data-theme', themeFor(stored, recordedScreen(), systemLight))
+      document.documentElement.removeAttribute('data-wiw-theme')
+      restoreScreenTheme()
     })
   })
 

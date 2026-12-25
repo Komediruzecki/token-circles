@@ -9,6 +9,7 @@ import {
   Show,
 } from 'solid-js'
 import { ALL_WIDGET_IDS, DEFAULT_VISIBLE } from '../../core/dashboardWidgets'
+import { EASE } from '../../core/motion'
 import { widgetTitle } from '../dashboardWidgetTitles'
 import ActivityPanel from './ActivityPanel'
 import styles from './HeaderPanel.module.css'
@@ -65,7 +66,7 @@ export default function HeaderPanel(props: HeaderPanelProps) {
     if (el && typeof el.animate === 'function') {
       const anim = el.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: 120,
-        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+        easing: EASE.exit,
         fill: 'forwards',
       })
       void anim.finished.finally(() => {

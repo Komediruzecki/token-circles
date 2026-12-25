@@ -43,6 +43,7 @@ import {
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -59,6 +60,7 @@ import {
 } from '../../core/api'
 import { isAnswerLost, plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
+import { categoryColour } from '../../core/categoryColour'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashParam } from '../../core/hashRoute'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
@@ -81,6 +83,7 @@ import { copyLastMonthToast } from '../copyLastMonth'
 import { dashboardBills } from '../dashboardRedesign/dashboardBills'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { BUDGETS } from './budgets.messages'
 import {
   adherenceSeries as adherenceSeriesOf,
   adherenceYMax,
@@ -1104,6 +1107,11 @@ export default function BudgetsRedesign() {
                   class={`${shell.pageGrid} ${shell.c12}`}
                 >
                   {/* Left c-5: Monthly pace Budget Orbit */}
+                  <OrbitalDivider
+                    label={BUDGETS.thisMonth}
+                    class={shell.c12}
+                    testId="budgets-divider-month"
+                  />
                   <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-orbit-card">
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Monthly pace</h2>
@@ -1326,6 +1334,11 @@ export default function BudgetsRedesign() {
                   </section>
 
                   {/* Full c-12: Category allocations table + compact mobile rows */}
+                  <OrbitalDivider
+                    label={BUDGETS.byCategory}
+                    class={shell.c12}
+                    testId="budgets-divider-category"
+                  />
                   <section
                     class={`${shell.card} ${shell.c12}`}
                     data-test-id="budget-allocations"
@@ -1530,7 +1543,11 @@ export default function BudgetsRedesign() {
                                             class={styles.catGlyph}
                                             style={
                                               row.category_color
-                                                ? { '--cat-accent': row.category_color }
+                                                ? {
+                                                    '--cat-accent': categoryColour(
+                                                      row.category_color
+                                                    ),
+                                                  }
                                                 : undefined
                                             }
                                             aria-hidden="true"
@@ -1708,7 +1725,7 @@ export default function BudgetsRedesign() {
                                         class={styles.catGlyphSmall}
                                         style={
                                           row.category_color
-                                            ? { '--cat-accent': row.category_color }
+                                            ? { '--cat-accent': categoryColour(row.category_color) }
                                             : undefined
                                         }
                                         aria-hidden="true"
@@ -2190,7 +2207,9 @@ export default function BudgetsRedesign() {
                   <span
                     class={styles.catGlyph}
                     style={
-                      row().category_color ? { '--cat-accent': row().category_color } : undefined
+                      row().category_color
+                        ? { '--cat-accent': categoryColour(row().category_color) }
+                        : undefined
                     }
                     aria-hidden="true"
                   >

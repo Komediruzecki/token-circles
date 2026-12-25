@@ -31,8 +31,8 @@
 .toggleBtn {
   align-self: flex-start;
   margin-top: 2px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-button);
   border: 1px solid color-mix(in oklab, var(--primary) 40%, var(--border));
   background: color-mix(in oklab, var(--primary) 10%, transparent);
   color: var(--primary-text, var(--primary));
