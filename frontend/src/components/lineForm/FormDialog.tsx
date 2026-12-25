@@ -6,11 +6,11 @@
  * Its head and its foot stay where they are; only the questions scroll.
  */
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import FormNotice from '../form/FormNotice'
 import SubmitButton from '../form/SubmitButton'
 import styles from './formDialog.module.css'
-import { LINE } from './lineForm.messages'
 import type { JSX } from 'solid-js'
 import type { Form, FormValues } from '../form'
 
@@ -87,7 +87,7 @@ export default function FormDialog<T extends FormValues>(props: FormDialogProps<
             props.onClose()
           }}
         >
-          {LINE.cancel}
+          {WORDS.cancel}
         </button>
         <SubmitButton
           class={styles.submit}

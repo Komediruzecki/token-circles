@@ -2,7 +2,6 @@
 import { defineCopy } from '../../../../shared/i18n/copy'
 
 const EN = {
-  cancel: 'Cancel',
   /** The first choice of a list that may stay empty. */
   none: 'None',
   /** The last of a list a person can add to. */

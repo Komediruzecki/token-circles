@@ -34,6 +34,7 @@ import { apiGet, apiPost, formatDate, getLocalCurrency } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { entityVersion, invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
+import { WORDS } from '../../core/words.messages'
 import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
 import { createFreeAlternatives } from '../freeAlternatives/createFreeAlternatives'
@@ -219,7 +220,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
         ref={(el) => {
           alternatives.holdSheet(el)
         }}
-        submit={props.editing ? BILL_EDITOR.save : title()}
+        submit={props.editing ? WORDS.save : title()}
         savingLabel={props.editing ? undefined : BILL_EDITOR.adding}
         submitTestId="bill-form-submit"
         beside={

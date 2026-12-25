@@ -62,6 +62,7 @@ const MOVED = [
   'components/IconPicker.tsx',
   'components/InstallAppButton.tsx',
   'components/LegalLinks.tsx',
+  'components/lineForm',
   'components/LoginScreen.tsx',
   'components/LogViewer.tsx',
   'components/MonthMenus.tsx',
@@ -133,6 +134,7 @@ const MOVED = [
   'features/ApiAccess.tsx',
   'features/BalanceCheck.tsx',
   'features/baseCurrencyForm.ts',
+  'features/billsRedesign/BillEditorDialog.tsx',
   'features/billsRedesign/MarkPaidSheet.tsx',
   'features/calculatorsRedesign',
   'features/carCosts',
@@ -175,6 +177,7 @@ const MOVED = [
   'features/Import.tsx',
   'features/loans',
   'features/Loans.tsx',
+  'features/newCategory.ts',
   'features/people',
   'features/portfolioRedesign/HoldingDetailDrawer.tsx',
   'features/profileForm.ts',
@@ -287,6 +290,8 @@ const STAYS: Record<string, readonly string[]> = {
   'components/form/createForm.ts': [
     'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
   ],
+  // Thrown at whoever writes a form with a line outside of it.
+  'components/lineForm/lines.ts': ['A line of a form stands in a <LineForm>'],
   // What an error that is caught says, in the browser's own words, and one never shown.
   'core/apiFetch.ts': ['The operation was aborted.', 'No answer in time.'],
   'core/loadFailure.ts': ['No answer within the time limit'],
