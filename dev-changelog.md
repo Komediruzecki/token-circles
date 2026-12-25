@@ -45,8 +45,8 @@ All notable changes to Token Circles are documented here. The format is based on
   the heat map's second step and the grounds a brand's mark is measured against (`brandInk.ts`).
 - **The row you are on** in a dialog or a menu takes its step from that ground (`--surface-hover` in `.tc-dialog`, and
   `tc-floating` for what floats over the cards). The cards' step is as light as a dialog now: a marked row stood
-  1.02:1 off the next in Dark, and 1.14 before. It is 1.18 to 1.23 in all four themes (`dialogEdges.test.ts`,
-  `floatingEdges.test.ts`).
+  1.02:1 off the next in Dark, and 1.14 before. It is 1.18 to 1.23 in all four themes, and a ticked row, which is
+  tinted already, has a line round it (`dialogEdges.test.ts`, `floatingEdges.test.ts`).
 - **`--bg` is the card's well inside a card.** About 60 rules fill something with the page's ground, near half of them
   a field or a button, which on a lit card was a black hole (Settings' selects, the balance checks' Open).
 - **Flat boxes took the material**: a day's rows on a phone (one light over the day, `270deg`, because the list is
