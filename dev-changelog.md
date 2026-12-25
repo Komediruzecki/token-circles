@@ -462,6 +462,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   ring says of it (`said`). The savings rate in words is in `savings.messages.ts` for every build, and
   `percentText` writes its "%". Dashboard's ring counts one point as one. What `benchmarks.json` says of
   its figures stays in English.
+- **The rest of Progress has moved**: the badges (`badges.messages.ts`, by id), the years and their prints
+  (`prints.messages.ts`), what a reader hears of a seal (`shared/prints/describe.messages.ts`), Worth a
+  look (`advice.messages.ts`), the message when a badge is earned, and the articles' titles, which
+  `shared/articles.ts` no longer holds: it is addresses alone, as the mail script loads it with plain
+  Node. A row of Worth a look hands over its line as a sentence with a place for the bold amount (`says`,
+  `say`) in place of the piece after it (`of`), and `sealSummary` writes its months itself. A badge's name
+  and rule are read when they are shown. The id of a dismissed row stays as it was.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

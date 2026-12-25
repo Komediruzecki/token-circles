@@ -8,6 +8,9 @@ const EN = {
   accounts: 'Accounts',
   loans: 'Loans',
   retirement: 'Retirement',
+  goals: 'Savings Goals',
+  analytics: 'Analytics',
+  progress: 'Progress',
 } as const
 
 export type PagesMessages = typeof EN

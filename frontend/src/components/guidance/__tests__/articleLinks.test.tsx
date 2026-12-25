@@ -6,6 +6,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ARTICLES, articleUrl } from '../../../../../shared/articles'
+import { ARTICLE_TITLES } from '../../../../../shared/articles.messages'
 import Look from '../../../features/progress/Look'
 import NextStepPart from '../../../features/progress/NextStepPart'
 import { NextSteps } from '../../GettingStarted'
@@ -53,14 +54,16 @@ describe('an article link', () => {
     const c = mount(() => <ArticleLink article="token-circles" />)
     const a = c.querySelector<HTMLAnchorElement>('a')!
     expect(links(c)).toEqual([opens('token-circles')])
-    expect(a.textContent).toBe(`${ARTICLES['token-circles'].title} (article, opens in a new tab)`)
+    expect(a.textContent).toBe(
+      `${ARTICLE_TITLES.title('token-circles')} (article, opens in a new tab)`
+    )
     expect(a.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('tells a screen reader when what opens is a lesson', () => {
     const c = mount(() => <ArticleLink article="one-month" />)
     expect(c.querySelector('a')!.textContent).toBe(
-      `${ARTICLES['one-month'].title} (lesson, opens in a new tab)`
+      `${ARTICLE_TITLES.title('one-month')} (lesson, opens in a new tab)`
     )
   })
 
@@ -170,7 +173,7 @@ describe('Worth a look', () => {
     detail: 'At this pace it ends the month over.',
     figure: '€40 over',
     weight: 1,
-    row: { name: 'Groceries', amount: '€440', of: 'of €400', more: 'Past its limit.' },
+    row: { name: 'Groceries', amount: '€440', more: 'Past its limit.' },
     ...over,
   })
 

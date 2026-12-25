@@ -48,7 +48,13 @@ const SCOPE = [
 ]
 
 /** A literal use of a listed word, by file (relative to src/) and the exact text it appears in. */
-const ALLOWED: { file: string; text: string }[] = []
+const ALLOWED: { file: string; text: string }[] = [
+  // A badge is earned, and what was locked opens: the word in its own sense, and in the texts since 5.14.
+  ...['', ' Your first print is on Progress.', ' A new print is on Progress.'].map((rest) => ({
+    file: 'core/badgeNews.messages.ts',
+    text: `Badge unlocked: {badge}.${rest}`,
+  })),
+]
 
 const BANNED: [string, RegExp][] = [
   ['calm', /\bcalm(?:er|est|ing|ly)?\b/i],
@@ -127,7 +133,6 @@ describe('product voice on redesigned pages', () => {
 
   it('finds no banned word and no em dash in the copy', () => {
     const problems = copy
-      // eslint-disable-next-line sonarjs/no-empty-collection -- empty until a literal use needs it
       .filter((c) => !ALLOWED.some((a) => a.file === c.file && a.text === c.text))
       .map((c) => ({ ...c, problems: voiceProblems(c.text) }))
       .filter((c) => c.problems.length > 0)

@@ -52,31 +52,25 @@ export function sayBadges(
   }
   if (firstRun && newly.length > 1) {
     const prints = shelfOf(trackedMonths).prints.length
+    const badges = BADGE_NEWS.badges(newly.length)
     if (prints === 0) {
-      toast(`${newly.length} badges earned from your history so far.`, 'See badges', toBadges)
+      toast(BADGE_NEWS.fromHistory(newly.length), BADGE_NEWS.seeBadges, toBadges)
     } else if (prints === 1) {
-      toast(
-        `${newly.length} badges and your first print from your history so far.`,
-        'See my print',
-        openPrints
-      )
+      toast(BADGE_NEWS.andFirstPrint({ badges }), BADGE_NEWS.seePrint, openPrints)
     } else {
-      toast(
-        `${newly.length} badges and ${prints} prints from your history so far.`,
-        'See my prints',
-        openPrints
-      )
+      const printed = BADGE_NEWS.prints(prints)
+      toast(BADGE_NEWS.andPrints({ badges, prints: printed }), BADGE_NEWS.seePrints, openPrints)
     }
     return
   }
   if (together) {
     const n = newly.length
     if (newly.some((rec) => rec.id === 'a-year')) {
-      toast(BADGE_NEWS.severalFirstPrint(n), 'See my print', openPrints)
+      toast(BADGE_NEWS.severalFirstPrint(n), BADGE_NEWS.seePrint, openPrints)
     } else if (newly.some((rec) => PRINT_BADGES.has(rec.id))) {
-      toast(BADGE_NEWS.severalNewPrint(n), 'See my print', openPrints)
+      toast(BADGE_NEWS.severalNewPrint(n), BADGE_NEWS.seePrint, openPrints)
     } else {
-      toast(BADGE_NEWS.several(n), 'See badges', toBadges)
+      toast(BADGE_NEWS.several(n), BADGE_NEWS.seeBadges, toBadges)
     }
     return
   }
@@ -87,13 +81,13 @@ export function sayBadges(
     ...newly.filter((rec) => PRINT_BADGES.has(rec.id)),
   ]
   for (const rec of printsLast) {
-    const { name } = achievementById(rec.id)
+    const badge = achievementById(rec.id).name
     if (rec.id === 'a-year') {
-      toast(`Badge unlocked: ${name}. Your first print is on Progress.`, 'See my print', openPrints)
+      toast(BADGE_NEWS.unlockedFirstPrint({ badge }), BADGE_NEWS.seePrint, openPrints)
     } else if (PRINT_BADGES.has(rec.id)) {
-      toast(`Badge unlocked: ${name}. A new print is on Progress.`, 'See my print', openPrints)
+      toast(BADGE_NEWS.unlockedPrint({ badge }), BADGE_NEWS.seePrint, openPrints)
     } else {
-      toast(`Badge unlocked: ${name}.`, 'See badges', toBadges)
+      toast(BADGE_NEWS.unlocked({ badge }), BADGE_NEWS.seeBadges, toBadges)
     }
   }
 }

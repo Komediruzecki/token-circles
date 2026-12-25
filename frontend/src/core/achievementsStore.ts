@@ -18,6 +18,7 @@ import {
   serializeRecords,
   SETTINGS_KEY,
 } from './achievements/records'
+import { BADGE_NUMBERS } from './achievementsStore.messages'
 import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
@@ -97,7 +98,7 @@ const state = createRoot(() => {
   const [unlocks, setUnlocks] = createSignal<UnlockRecord[]>([])
   const [streak, setStreak] = createSignal(0)
   const [snapshot, setSnapshot] = createSignal<AchievementsSnapshot | null>(null)
-  const [failure, setFailure] = createSignal<{ profileId: number; said: string } | null>(null)
+  const [failure, setFailure] = createSignal<{ profileId: number; said: () => string } | null>(null)
   const [dismissedAdvice, setDismissedAdvice] = createSignal<string[]>([])
   return {
     unlocks,
@@ -142,7 +143,7 @@ export function evaluationFailure(): string | null {
   void getProfileVersion()
   const failed = state.failure()
   if (failed === null || failed.profileId !== activeProfileId()) return null
-  return state.snapshot()?.profileId === failed.profileId ? null : failed.said
+  return state.snapshot()?.profileId === failed.profileId ? null : failed.said()
 }
 
 /**
@@ -313,7 +314,7 @@ export function refreshAchievements(): Promise<UnlockRecord[]> {
   entry.run = entry.run
     .catch((e: unknown) => {
       if (activeProfileId() === profileId) {
-        state.setFailure({ profileId, said: plainMessage(e, "Couldn't load your numbers.") })
+        state.setFailure({ profileId, said: () => plainMessage(e, BADGE_NUMBERS.notRead) })
       }
       throw e
     })

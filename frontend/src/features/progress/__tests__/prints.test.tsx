@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackedMonthsOf } from '../../../../../shared/trackedMonths'
 import { addMonths } from '../../../core/achievements/months'
 import * as store from '../../../core/achievementsStore'
+import { openLanguage } from '../../../core/language'
 import { sharePrint } from '../../../core/prints/share'
 import { addToast } from '../../../core/toastStore'
 import Progress from '../../Progress'
@@ -408,6 +409,13 @@ describe('a print in its sheet', () => {
     expect(table.querySelector('th')!.textContent).toBe('In HUF')
     expect(table.textContent!.match(/HUF/g)).toHaveLength(1)
     expect(table.querySelectorAll('tbody tr')[2].textContent).toBe('Mar 20251,0201,00020')
+    // Croatian writes it after the amount.
+    await openLanguage('hr')
+    await vi.waitFor(() => {
+      expect(table.querySelectorAll('tbody tr')[2].textContent).toContain('1.0201.00020')
+    })
+    expect(table.textContent!.match(/HUF/g)).toHaveLength(1)
+    await openLanguage('en')
   })
 
   it('says when this month is on it and still running', async () => {

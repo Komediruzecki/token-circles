@@ -8,13 +8,11 @@ import { sheetHash } from '../../core/progressRoute'
 import BadgeCoin from './BadgeCoin'
 import styles from './Badges.module.css'
 import Icon from './icons'
+import { PROGRESS } from './progress.messages'
 import page from './Progress.module.css'
 import type { JSX } from 'solid-js'
 import type { AchievementDef } from '../../core/achievements/definitions'
 import type { ProgressData } from './progressData'
-
-export const BADGES_INFO =
-  "Badges are worked out from this profile's data, on this device. Nothing leaves it unless you tap Share."
 
 /** One badge as a link to its own sheet. */
 export function BadgeLink(props: {
@@ -24,12 +22,18 @@ export function BadgeLink(props: {
   /** The year under its name, where the badges are the newest ones. */
   dated?: boolean
 }): JSX.Element {
+  const said = () => {
+    const badge = props.badge.name
+    if (!props.earnedOn) return PROGRESS.badgeNotEarned({ badge })
+    const month = formatDate(props.earnedOn.slice(0, 7), 'monthLong')
+    return PROGRESS.badgeEarned({ badge, month })
+  }
   return (
     <a
       class={styles.badge}
       href={sheetHash({ kind: 'badge', id: props.badge.id })}
       aria-haspopup="dialog"
-      aria-label={`${props.badge.name}, ${props.earnedOn ? `earned ${formatDate(props.earnedOn.slice(0, 7), 'monthLong')}` : 'not earned yet'}`}
+      aria-label={said()}
       data-badge={props.badge.id}
       data-on={props.earnedOn ? 'true' : 'false'}
       data-test-id="badge"
@@ -45,10 +49,10 @@ export function BadgeLink(props: {
 
 export default function BadgesPart(props: { data: ProgressData; shown: number }): JSX.Element {
   return (
-    <section class={page.section} aria-label="Badges" data-test-id="progress-badges">
+    <section class={page.section} aria-label={PROGRESS.badges} data-test-id="progress-badges">
       <div class={page.head}>
-        <h2>Badges</h2>
-        <InfoTip label="About badges" testId="badges-info" text={BADGES_INFO} />
+        <h2>{PROGRESS.badges}</h2>
+        <InfoTip label={PROGRESS.aboutBadges} testId="badges-info" text={PROGRESS.badgesText} />
         <DividerLine class={page.headLine} />
       </div>
       <Show when={props.data.latest().length > 0}>
@@ -72,9 +76,7 @@ export default function BadgesPart(props: { data: ProgressData; shown: number })
         aria-haspopup="dialog"
         data-test-id="badges-all"
       >
-        <b>
-          {props.data.latest().length} of {ACHIEVEMENTS.length} earned
-        </b>
+        <b>{PROGRESS.earned({ n: props.data.latest().length, total: ACHIEVEMENTS.length })}</b>
         <Icon name="right" size={20} />
       </a>
     </section>

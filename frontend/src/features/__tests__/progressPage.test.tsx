@@ -169,7 +169,7 @@ describe('Progress page', () => {
     const c = await mount(() => <Progress />)
     const food = c.querySelector('[data-advice^="budget-drift"]')!
     // Three entries of 60 against Food's budget of 100.
-    expect(food.querySelector('summary')!.textContent).toBe('Food€180 of €100 €80 over')
+    expect(food.querySelector('summary')!.textContent).toBe('Food€180 of €100€80 over')
   })
 
   it('shows three cards of advice and keeps the rest behind a button', async () => {

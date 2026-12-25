@@ -9,27 +9,23 @@ import { sealSummary } from '../../../../shared/prints/describe'
 import { drawSeal, sealSector, THEME } from '../../../../shared/prints/seal'
 import { addMonths } from '../../core/achievements/months'
 import {
-  EMPTY_LINE,
-  FIRST_HEADING,
   gapLine,
   holdsMonth,
-  MONTHS_HEADING,
-  NEXT_HEADING,
   nextStart,
   plateLine,
   plateTitle,
-  printWords,
   runningLine,
-  SHARE_LABEL,
 } from '../../core/prints/copy'
 import { yearTitle } from '../../core/prints/money'
+import { PRINTS } from '../../core/prints/prints.messages'
 import { NEXT_PRINT } from '../../core/progressRoute'
 import Icon from './icons'
+import { PROGRESS } from './progress.messages'
 import { whole } from './progressData'
 import { Stepper } from './ProgressSheet'
 import { createShare } from './sharing'
 import styles from './Sheet.module.css'
-import { crossesYears, keptWords, Ledger } from './YearPart'
+import { crossesYears, Ledger } from './YearPart'
 import type { JSX } from 'solid-js'
 import type { SealSlot } from '../../../../shared/prints/seal'
 import type { MonthLine } from '../../core/prints/money'
@@ -51,40 +47,47 @@ export function printLine(slots: readonly SealSlot[], from: string): string {
     return crossesYears(from) ? formatDate(month, 'monthLong') : monthName(month, 'long')
   }
   const [kept, spent] = [best('kept'), best('spent')]
-  if (kept >= 0 && spent >= 0) return `Most kept in ${name(kept)}, most spent in ${name(spent)}.`
-  if (spent >= 0) return `Most spent in ${name(spent)}.`
-  return kept >= 0 ? `Most kept in ${name(kept)}.` : ''
+  if (kept >= 0 && spent >= 0) {
+    return PRINTS.mostBoth({ kept: name(kept), spent: name(spent) })
+  }
+  if (spent >= 0) return PRINTS.mostSpent({ month: name(spent) })
+  return kept >= 0 ? PRINTS.mostKept({ month: name(kept) }) : ''
 }
 
-/** The table's amounts leave a currency written in letters to the column's head: "HUF" once. */
-const LETTERS = /^(-?)([A-Z]{3})\s*/
+/**
+ * The table's amounts leave a currency written in letters to the column's head: "HUF" once. English
+ * writes it before the amount, and Croatian after it.
+ */
+const LETTERS = /^(-?)([A-Z]{3})\s*|\s*([A-Z]{3})$/
 const short = (amount: number): string => whole(amount).replace(LETTERS, '$1')
 
 export function MonthTable(props: { months: readonly MonthLine[] }): JSX.Element {
-  const code = () => LETTERS.exec(whole(1))?.[2]
+  const code = () => {
+    const [, , before, after] = LETTERS.exec(whole(1)) ?? []
+    return before ?? after
+  }
   return (
     <details class={styles.months} data-test-id="prints-months">
       <summary>
-        {MONTHS_HEADING}
+        {PROGRESS.monthByMonth}
         <Icon name="down" size={20} />
       </summary>
       <table>
         <thead>
           <tr>
-            <th scope="col">{code() ? `In ${code()}` : 'Month'}</th>
-            <th scope="col">In</th>
-            <th scope="col">Spent</th>
-            <th scope="col">Kept</th>
+            <th scope="col">
+              {code() ? PROGRESS.inCurrency({ currency: code() }) : PROGRESS.month}
+            </th>
+            <th scope="col">{PROGRESS.in}</th>
+            <th scope="col">{PROGRESS.spent}</th>
+            <th scope="col">{PROGRESS.kept}</th>
           </tr>
         </thead>
         <tbody>
           <For each={props.months}>
             {(line) => (
               <tr data-month={line.month} data-tracked={line.tracked ? 'true' : 'false'}>
-                <th
-                  scope="row"
-                  title={`${line.entries} ${line.entries === 1 ? 'entry' : 'entries'}`}
-                >
+                <th scope="row" title={PROGRESS.entries(line.entries)}>
                   {formatDate(line.month, 'month')}
                 </th>
                 <td>{short(line.cameIn)}</td>
@@ -151,11 +154,18 @@ export default function PrintSheet(props: {
     const m = shown()
     const month = m === null ? undefined : span()?.months[m]
     if (month) {
-      return `${formatDate(month.month, 'monthLong')}: ${whole(month.cameIn)} in, ${whole(month.spent)} spent, ${keptWords(month.kept)}`
+      const read = {
+        month: formatDate(month.month, 'monthLong'),
+        income: whole(month.cameIn),
+        spent: whole(month.spent),
+      }
+      return month.kept < 0
+        ? PRINTS.monthOver({ ...read, over: whole(-month.kept) })
+        : PRINTS.monthKept({ ...read, kept: whole(month.kept) })
     }
     if (print()) return printLine(seal().slots, seal().from)
     const view = shelf()
-    if (!view?.plate) return EMPTY_LINE
+    if (!view?.plate) return PRINTS.empty
     if (view.plate.months > 0) {
       return [plateTitle(view.plate, view), plateLine(view.plate, view)].filter(Boolean).join('. ')
     }
@@ -196,7 +206,7 @@ export default function PrintSheet(props: {
       <div data-test-id="print-view" data-from={print()?.from ?? NEXT_PRINT}>
         <Show when={count() > 0} fallback={<div class={styles.stepper} />}>
           <Stepper
-            label={print() ? `Print ${found() + 1} of ${count()}` : NEXT_HEADING}
+            label={print() ? PRINTS.place({ n: found() + 1, total: count() }) : PRINTS.next}
             onStep={{ back: step(-1), on: step(1) }}
           />
         </Show>
@@ -204,7 +214,7 @@ export default function PrintSheet(props: {
           <div
             ref={figure}
             role="img"
-            aria-label={sealSummary(seal().slots, seal().from || '2000-01', printWords)}
+            aria-label={sealSummary(seal().slots, seal().from || '2000-01')}
             data-test-id="prints-figure"
             data-kind={print() ? 'print' : seal().months > 0 ? 'plate' : 'empty'}
             data-months={seal().months}
@@ -236,7 +246,7 @@ export default function PrintSheet(props: {
           </Show>
         </div>
         <h2 data-test-id="print-title">
-          {print() ? yearTitle(seal().from) : count() > 0 ? NEXT_HEADING : FIRST_HEADING}
+          {print() ? yearTitle(seal().from) : count() > 0 ? PRINTS.next : PRINTS.first}
         </h2>
         <p class={styles.means} aria-live="polite" data-test-id="prints-readout">
           {line()}
@@ -250,11 +260,11 @@ export default function PrintSheet(props: {
               <div class={styles.two}>
                 <p data-under={read().kept < 0 ? '' : undefined}>
                   <strong>{whole(Math.abs(read().kept))}</strong>
-                  <span>{read().kept < 0 ? 'more out than in' : 'kept'}</span>
+                  <span>{read().kept < 0 ? PROGRESS.over : PROGRESS.keptCaption}</span>
                 </p>
                 <p>
                   <strong>{whole(read().spent)}</strong>
-                  <span>spent</span>
+                  <span>{PROGRESS.spentCaption}</span>
                 </p>
               </div>
               <MonthTable months={read().months} />
@@ -273,7 +283,7 @@ export default function PrintSheet(props: {
                 void sharePrint(p(), found() === 0)
               }}
             >
-              {SHARE_LABEL}
+              {PRINTS.share}
             </button>
           )}
         </Show>
@@ -297,28 +307,36 @@ export function YearSheet(props: { year: string; data: ProgressData }): JSX.Elem
     <Show when={review()} fallback={<div class={styles.printPending} aria-busy="true" />}>
       {(r) => (
         <div class={styles.review} data-test-id="review-view">
-          <p class={styles.state}>Year in review</p>
+          <p class={styles.state}>{PROGRESS.review}</p>
           <h2>{r().year}</h2>
           <p class={styles.sum} data-under={r().saved < 0 ? '' : undefined}>
             <strong data-test-id="review-saved">{whole(Math.abs(r().saved))}</strong>{' '}
-            <span>{r().saved < 0 ? 'more out than in' : `kept of ${whole(r().income)}`}</span>
+            <span>
+              {r().saved < 0 ? PROGRESS.over : PROGRESS.keptOf({ income: whole(r().income) })}
+            </span>
           </p>
           <Ledger
             rows={[
-              ['Tracked months', String(r().trackedMonths)],
-              ['Entries', formatNumber(r().entries)],
-              ...(r().saved < 0 ? [['Came in', whole(r().income)] as [string, string]] : []),
-              ['Spent', whole(r().expenses)],
+              [PROGRESS.trackedMonths, String(r().trackedMonths)],
+              [PROGRESS.entriesHeading, formatNumber(r().entries)],
+              ...(r().saved < 0 ? [[PROGRESS.cameIn, whole(r().income)] as [string, string]] : []),
+              [PROGRESS.spent, whole(r().expenses)],
               [
-                'Best month',
+                PROGRESS.bestMonth,
                 r().bestMonth
-                  ? `${monthName(r().bestMonth!.month, 'long')}, ${whole(r().bestMonth!.saved)} kept`
+                  ? PROGRESS.bestMonthKept({
+                      month: monthName(r().bestMonth!.month, 'long'),
+                      amount: whole(r().bestMonth!.saved),
+                    })
                   : null,
               ],
               [
-                'Top category',
+                PROGRESS.topCategory,
                 r().topCategory
-                  ? `${props.data.categoryName(r().topCategory!.id)}, ${whole(r().topCategory!.total)}`
+                  ? PROGRESS.categorySpent({
+                      category: props.data.categoryName(r().topCategory!.id),
+                      amount: whole(r().topCategory!.total),
+                    })
                   : null,
               ],
             ]}

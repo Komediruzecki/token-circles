@@ -6,6 +6,7 @@ import { monthsTo } from '../../core/achievements/evaluate'
 import BadgeCoin from './BadgeCoin'
 import badges from './Badges.module.css'
 import { BadgeLink } from './BadgesPart'
+import { PROGRESS } from './progress.messages'
 import { Stepper } from './ProgressSheet'
 import { createShare } from './sharing'
 import styles from './Sheet.module.css'
@@ -43,7 +44,7 @@ export default function BadgeSheet(props: {
     const target = STREAK_TARGET[badge().id]
     if (earnedOn() || target === undefined) return null
     const months = monthsTo(props.data.streak(), target)
-    return months > 0 ? `${months} more tracked ${months === 1 ? 'month' : 'months'}` : null
+    return months > 0 ? PROGRESS.monthsLeft(months) : null
   }
   const step = (by: number) => {
     const next = IN_ORDER[at() + by] as (typeof IN_ORDER)[number] | undefined
@@ -64,8 +65,8 @@ export default function BadgeSheet(props: {
       <p class={styles.means}>{badge().rule}</p>
       <p class={styles.has} data-test-id="badge-earned">
         {earnedOn()
-          ? `Earned in ${formatDate(earnedOn()!.slice(0, 7), 'monthLong')}`
-          : (left() ?? 'Not earned yet')}
+          ? PROGRESS.earnedIn({ month: formatDate(earnedOn()!.slice(0, 7), 'monthLong') })
+          : (left() ?? PROGRESS.notEarned)}
       </p>
       <Show when={earnedOn()}>
         <button
@@ -78,7 +79,7 @@ export default function BadgeSheet(props: {
             void shareBadge(badge().id)
           }}
         >
-          Share
+          {PROGRESS.share}
         </button>
       </Show>
     </div>
@@ -94,9 +95,7 @@ export function AlbumSheet(props: { data: ProgressData; wide: boolean }): JSX.El
   }
   return (
     <div data-test-id="badge-album">
-      <h2>
-        {props.data.latest().length} of {ACHIEVEMENTS.length} badges
-      </h2>
+      <h2>{PROGRESS.album({ n: props.data.latest().length, total: ACHIEVEMENTS.length })}</h2>
       <For each={BAND_IDS}>
         {(band) => {
           const badgesOf = createMemo(() => inBand(band))
@@ -104,7 +103,7 @@ export function AlbumSheet(props: { data: ProgressData; wide: boolean }): JSX.El
             <section class={badges.band} aria-label={BANDS[band].label}>
               <h3>{BANDS[band].label}</h3>
               <span class={badges.count}>
-                {badgesOf().earned} of {badgesOf().all.length}
+                {PROGRESS.inBand({ n: badgesOf().earned, total: badgesOf().all.length })}
               </span>
               <ul class={badges.tray} classList={{ [badges.wide]: props.wide }}>
                 <For each={badgesOf().all}>

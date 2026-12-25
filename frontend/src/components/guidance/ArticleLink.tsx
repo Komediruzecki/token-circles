@@ -4,6 +4,7 @@
  * the legal links do, so the page the person is reading stays where it was.
  */
 import { ARTICLES, articleUrl } from '../../../../shared/articles'
+import { ARTICLE_TITLES } from '../../../../shared/articles.messages'
 import { aboutOrigin } from '../../core/aboutSite'
 import { GUIDANCE } from '../../core/guidance.messages'
 import styles from './ArticleLink.module.css'
@@ -35,7 +36,7 @@ export default function ArticleLink(props: { article: ArticleId; class?: string 
       data-article={props.article}
     >
       <PageIcon />
-      <span>{ARTICLES[props.article].title}</span>
+      <span>{ARTICLE_TITLES.title(props.article)}</span>
       <span class={styles.hidden}>
         {` ${GUIDANCE.opens(ARTICLES[props.article].lesson ? 'lesson' : 'article')}`}
       </span>

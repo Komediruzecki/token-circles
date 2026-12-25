@@ -26,8 +26,9 @@ import {
 import { setPage } from '../core/appStore'
 import { GUIDANCE } from '../core/guidance.messages'
 import { applyExploreAnswers, applyExploreEssentials } from '../core/guidanceExplore'
-import { FIRST_HEADING, NEXT_HEADING } from '../core/prints/copy'
+import { PAGES } from '../core/pages.messages'
 import { yearTitle } from '../core/prints/money'
+import { PRINTS } from '../core/prints/prints.messages'
 import {
   isProgressHash,
   NEXT_PRINT,
@@ -46,6 +47,7 @@ import Growth from './progress/Growth'
 import Look from './progress/Look'
 import NextStepPart from './progress/NextStepPart'
 import PrintSheet, { YearSheet } from './progress/PrintSheet'
+import { PROGRESS } from './progress/progress.messages'
 import styles from './progress/Progress.module.css'
 import { createProgressData } from './progress/progressData'
 import ProgressSheet from './progress/ProgressSheet'
@@ -273,13 +275,13 @@ export default function Progress(): JSX.Element {
         return CIRCLE_NAMES[view.circle]
       case 'print':
         if (view.from !== NEXT_PRINT) return yearTitle(view.from)
-        return data.shelf()?.prints.length ? NEXT_HEADING : FIRST_HEADING
+        return data.shelf()?.prints.length ? PRINTS.next : PRINTS.first
       case 'year':
-        return `${view.year} in review`
+        return PROGRESS.inReview({ year: view.year })
       case 'badge':
-        return ACHIEVEMENTS.find((a) => a.id === view.id)?.name ?? 'Badge'
+        return ACHIEVEMENTS.find((a) => a.id === view.id)?.name ?? PROGRESS.badge
       case 'badges':
-        return 'Badges'
+        return PROGRESS.badges
     }
   }
 
@@ -338,7 +340,7 @@ export default function Progress(): JSX.Element {
       <div class={styles.column} data-waiting={width() > 0 ? undefined : ''}>
         <header class={styles.top}>
           <h1 data-test-id="progress-header" data-tour="progress-header">
-            Progress
+            {PAGES.progress}
           </h1>
           <GlobalHeaderActions page="progress" />
         </header>

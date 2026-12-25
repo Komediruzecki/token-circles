@@ -91,7 +91,7 @@ In the way:
    (`shared/profileSchema.ts`). And setup itself, but for the review of the categories
    (`features/categoryReview/`) and why an account is refused (`shared/accountSchema.ts`), which it shows
    of other parts. Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
-   mail reads in English (`inMailLanguage`); the articles' names have not. And the smaller parts
+   mail reads in English (`inMailLanguage`). And the smaller parts
    of the app's frame: the profiles menu, the buttons at
    the top right with the panels they open, the entries that wait on the device, and the note over the
    example data. And parts that several pages draw: the menu of accounts, the gallery of icons (an
@@ -120,8 +120,10 @@ In the way:
    And the seven circles with their checks, their numbers and Your next step, on Progress and in
    Dashboard's Your next step, and the cards that compare, with Dashboard's savings rate; Dashboard's own
    card of the circles moves with Dashboard. What `benchmarks.json` says of its figures stays in English:
-   the rule behind each band, and what a source and its publisher are called. The badges, the years and the
-   articles' titles still have to move.
+   the rule behind each band, and what a source and its publisher are called. And the rest of
+   Progress: the badges with their rules, the years with their prints and what a reader hears of a seal,
+   Worth a look, and the articles' titles (`shared/articles.messages.ts`; the articles themselves are in
+   English). Dashboard's strip of badges moves with Dashboard.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.

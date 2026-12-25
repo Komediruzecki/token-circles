@@ -5,6 +5,7 @@
  */
 import { createMemo, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { BADGES } from '../core/achievements/badges.messages'
 import { achievementById } from '../core/achievements/definitions'
 import { streak, unlocks } from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
@@ -20,13 +21,7 @@ import type { JSX } from 'solid-js'
  * tracked months that need not be.
  */
 export const streakLabel = (n: number, readOnly = false): string =>
-  n === 0
-    ? readOnly
-      ? 'No streak yet'
-      : 'Start a streak'
-    : n === 1
-      ? '1 month in a row'
-      : `${n} months in a row`
+  n === 0 ? (readOnly ? BADGES.noStreak : BADGES.startStreak) : BADGES.streak(n)
 
 const monthLabel = (ymd: string): string => formatDate(ymd.slice(0, 7), 'month')
 
@@ -39,20 +34,18 @@ export default function BadgeRail(): JSX.Element {
     setPage('progress')
   }
   return (
-    <section class={styles.rail} data-test-id="badge-rail" aria-label="Badges">
+    <section class={styles.rail} data-test-id="badge-rail" aria-label={BADGES.badges}>
       <div class={styles.head}>
         <span class={styles.streak}>{streakLabel(streak(), activeIsReadOnly())}</span>
         <button type="button" class={styles.seeAll} onClick={open} data-test-id="badges-see-all">
-          See all
+          {BADGES.seeAll}
         </button>
       </div>
       <Show
         when={earned().length > 0}
         fallback={
           <p class={styles.empty} data-test-id="badge-rail-empty">
-            {activeIsReadOnly()
-              ? 'No badges earned yet.'
-              : 'Your first badge lands after three entries in a month.'}
+            {activeIsReadOnly() ? BADGES.noneYet : BADGES.firstLands}
           </p>
         }
       >
@@ -62,7 +55,7 @@ export default function BadgeRail(): JSX.Element {
             onCleanup(scrollHorizontallyOnWheel(el))
           }}
           tabindex="0"
-          aria-label="Badges earned. Scroll sideways to browse."
+          aria-label={BADGES.row}
         >
           <For each={earned()}>
             {(rec) => {

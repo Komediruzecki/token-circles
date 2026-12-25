@@ -13,6 +13,7 @@ import { excludedCategoryIds } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
 import { baseAmount } from '../achievements/evaluate'
 import { addMonths, monthOf } from '../achievements/months'
+import { PRINTS } from './prints.messages'
 import type { TotalsCategory } from '../../../../shared/dataScope'
 import type { Tx } from '../achievements/evaluate'
 
@@ -132,17 +133,16 @@ export function bestOf(span: Span, last?: string): { month: string; kept: number
 
 const startsInJanuary = (from: string): boolean => from.endsWith('-01')
 
-/** "2026", or "June 2025 to May 2026" for twelve months that start in another month. */
-export const yearTitle = (from: string): string =>
+const twelveMonths = (from: string, shape: 'month' | 'monthLong'): string =>
   startsInJanuary(from)
     ? from.slice(0, 4)
-    : `${formatDate(from, 'monthLong')} to ${formatDate(addMonths(from, 11), 'monthLong')}`
+    : PRINTS.span({ from: formatDate(from, shape), to: formatDate(addMonths(from, 11), shape) })
+
+/** "2026", or "June 2025 to May 2026" for twelve months that start in another month. */
+export const yearTitle = (from: string): string => twelveMonths(from, 'monthLong')
 
 /** The same where a phone has no room for the months' whole names: "Dec 2025 to Nov 2026". */
-export const yearTitleShort = (from: string): string =>
-  startsInJanuary(from)
-    ? from.slice(0, 4)
-    : `${formatDate(from, 'month')} to ${formatDate(addMonths(from, 11), 'month')}`
+export const yearTitleShort = (from: string): string => twelveMonths(from, 'month')
 
 /** The same in a few characters, for an axis or a row: "2026", "2025/26". */
 export const yearLabel = (from: string): string =>

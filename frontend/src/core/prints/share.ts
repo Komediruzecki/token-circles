@@ -7,7 +7,7 @@
 import { drawSeal, PAPER } from '../../../../shared/prints/seal'
 import { addMonths } from '../achievements/months'
 import { shareOrSave, toPng } from '../achievements/shareCard'
-import { SHARE_TEXT, shareTitle } from './copy'
+import { PRINTS } from './prints.messages'
 import type { SealSlot } from '../../../../shared/prints/seal'
 
 /** The shared image's width and height, in pixels. */
@@ -30,7 +30,7 @@ export async function sharePrint(
 ): Promise<'shared' | 'downloaded'> {
   const png = await toPng(printImageSvg(print.slots), PRINT_PX, PRINT_PX)
   return shareOrSave(png, printFileName(print.from), {
-    title: shareTitle(first),
-    text: SHARE_TEXT,
+    title: PRINTS.shareTitle(first ? 'first' : 'other'),
+    text: PRINTS.shareText,
   })
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { slots } from '../../richText'
 import { buildAdvice } from '../advice'
 import { parseDismissed, serializeRecords } from '../records'
 import { adviceInput, month, tx } from './fixtures'
@@ -599,8 +600,10 @@ describe('buildAdvice: a budget with bills', () => {
 })
 
 describe("the same advice as Progress's row", () => {
-  const row = (over: Record<string, unknown>, streak = 0) =>
-    buildAdvice(make({ whole: (n: number) => `€${Math.round(n)}`, ...over }), streak)[0]?.row
+  /** The places the row leaves for its figure and for what is over (core/richText.ts). */
+  const { amount, over } = slots('amount', 'over')
+  const row = (given: Record<string, unknown>, streak = 0) =>
+    buildAdvice(make({ whole: (n: number) => `€${Math.round(n)}`, ...given }), streak)[0]?.row
 
   it('says a budget heading over its limit, and what is left of it', () => {
     // 60 by the 7th of a 30-day month, at a pace of about 257.
@@ -611,8 +614,8 @@ describe("the same advice as Progress's row", () => {
     expect(hot).toMatchObject({
       name: 'Food',
       amount: '€60',
-      of: 'of €200',
-      say: 'On course for €257,',
+      says: `${amount} of €200`,
+      say: `On course for €257, ${over}`,
       over: '€57 over',
       more: '€140 left for 23 days.',
       gauge: { spent: 60, limit: 200 },
@@ -625,7 +628,7 @@ describe("the same advice as Progress's row", () => {
     expect(row({ budgets: [MONTHLY], transactions })).toEqual({
       name: 'Food',
       amount: '€100',
-      of: 'of €100',
+      says: `${amount} of €100`,
       over: '€1 over',
       more: '23 days of September to go.',
       gauge: { spent: 100.2, limit: 100, ahead: null },
@@ -645,14 +648,15 @@ describe("the same advice as Progress's row", () => {
     expect(row({ goals })).toMatchObject({
       name: 'New bike',
       amount: '€25',
-      of: 'of €334 a month',
+      says: `${amount} of €334 a month`,
       over: 'Set to miss December 2026',
       more: '€1000 to go in 3 months.',
     })
     expect(row({ transactions: month('2026-08', 3, { amount: 60 }) })).toMatchObject({
       name: 'August 2026',
       amount: '€180',
-      of: 'more out than in',
+      says: `${amount} more out than in`,
+      say: '€0 came in, €180 was spent',
     })
     expect(
       row({ transactions: month('2026-09', 3, { amount: 60, category_id: null }) })
@@ -666,8 +670,73 @@ describe("the same advice as Progress's row", () => {
     expect(row({ today: '2026-09-30', transactions: [] }, 14)).toMatchObject({
       name: '14 months in a row',
       amount: '3 entries',
-      of: 'to go',
+      says: `${amount} to go`,
       say: 'Last day of the month',
     })
+  })
+})
+
+/** What Progress' rows leave out: the sentence under a title and the figure beside it. */
+describe('advice in words', () => {
+  const said = (kind: string, over: Record<string, unknown>) => {
+    const card = buildAdvice(make(over)).find((c) => c.kind === kind)!
+    return [card.title, card.detail, card.figure, card.row.more]
+  }
+
+  it('a budget spent past, on the last day of its month', () => {
+    const over = { budgets: [MONTHLY], transactions: month('2026-09', 3, { amount: 60 }) }
+    expect(said('budget-drift', { ...over, today: '2026-09-30' })).toEqual([
+      'Food is over budget',
+      'You have spent more on Food this month than the budget allows.',
+      '180 of 100',
+      'The last day of September.',
+    ])
+  })
+
+  it('a goal that will miss its date', () => {
+    const bike = {
+      ...{ name: 'New bike', target_amount: 1200, current_amount: 240 },
+      ...{ deadline: '2026-12-31', created_at: '2026-01-01T00:00:00Z' },
+    }
+    expect(said('goal-pace', { goals: [bike] })).toEqual([
+      'New bike will miss its date',
+      'Reaching it by December 2026 needs more each month than you have been putting aside.',
+      '320 a month, 30 so far',
+      '960 to go in 3 months.',
+    ])
+  })
+
+  it('a month in the red', () => {
+    const transactions = [
+      ...month('2026-08', 3, { amount: 900 }),
+      tx('2026-08-25', { type: 'income', amount: 100 }),
+    ]
+    expect(said('in-the-red', { transactions })).toEqual([
+      'August 2026 spent more than it earned',
+      'A month in the red breaks a saving streak. Worth a look at where it went.',
+      '2600 over',
+      'A month in the red breaks a saving streak.',
+    ])
+  })
+
+  it('the biggest category without a budget, and the catch-all left out of the count', () => {
+    const categories = [
+      { id: 1, name: 'Food', type: 'expense' },
+      { id: 2, name: 'Other', type: 'expense' },
+    ]
+    const food = month('2026-09', 3, { amount: 60 })
+    expect(said('unbudgeted-category', { categories, transactions: food })).toEqual([
+      'Food has no budget',
+      'It is the biggest thing you spend on with nothing set aside for it.',
+      '180',
+      'Your biggest spending without a budget.',
+    ])
+    const more = month('2026-09', 3, { amount: 90, category_id: 2 })
+    expect(said('unbudgeted-category', { categories, transactions: [...food, ...more] })).toEqual([
+      'Food has no budget',
+      'Not counting Other, it is the biggest thing you spend on with nothing set aside for it.',
+      '180',
+      'Not counting Other, your biggest spending without a budget.',
+    ])
   })
 })
