@@ -143,9 +143,9 @@ describe('In the Jar Core Sample math, physics, refraction, loop, and privacy', 
     expect(src).not.toMatch(/\b(?:fillText|strokeText)\b/)
   })
 
-  it('runs a deterministic 109-frame 8,000 ms seamless loop whose figures sum to the total in every frame', () => {
+  it('runs a deterministic 93-frame 8,000 ms seamless loop whose figures sum to the total in every frame', () => {
     const schedule = jarGifSchedule()
-    expect(schedule).toHaveLength(109)
+    expect(schedule).toHaveLength(93)
     expect(schedule.reduce((s, f) => s + f.delayMs, 0)).toBe(JAR_LOOP_DURATION_MS)
 
     const inp = jarInputFromPreset('six-years')
