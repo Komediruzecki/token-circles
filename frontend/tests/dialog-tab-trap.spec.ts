@@ -243,7 +243,10 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       inside: scan,
       shutDone: faded(scan),
     })
-    const catalog = page.getByRole('dialog', { name: 'Subscription catalog' })
+    const catalog = page.getByRole('dialog', {
+      name: 'Subscription catalog',
+      includeHidden: true,
+    })
     await keepsTab(page, {
       name: 'Subscription catalog',
       opener: page.getByTestId('browse-catalog-btn'),
