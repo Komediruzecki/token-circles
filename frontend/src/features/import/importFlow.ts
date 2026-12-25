@@ -58,7 +58,7 @@ import {
 } from '../../core/bankImport'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
-import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
+import { autoDetectMapping, FIELD_NAMES, resolveHeaderMapping } from '../../core/importMapping'
 import { moneyAccounts } from '../../core/moneyAccounts'
 import { dayText } from '../../utils/dayText'
 import { sameJson } from '../../utils/sameJson'
@@ -807,6 +807,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // sheet: Map columns, Sync and Fetch & preview start from them. Null for a sheet no import has
   // remembered yet.
   const [rememberedChoices, setRememberedChoices] = createSignal<ImportChoicesRecord | null>(null)
+
+  /**
+   * Whether the choices kept for the sheet leave out every column. An import or a Sync keeps them so
+   * when the sheet's columns had no names to remember, or when it found none of them.
+   */
+  const remembersNoColumn = () => {
+    const kept = rememberedChoices()?.mapping
+    return kept !== undefined && FIELD_NAMES.every(({ key }) => kept[key] === '')
+  }
 
   // Paste CSV state
   const [pastedText, setPastedText] = createSignal('')
@@ -3508,6 +3517,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setAccountBalanceDates,
     universalStartDate,
     rememberedChoices,
+    remembersNoColumn,
     importStartDate,
     setImportStartDate,
     importEndDate,

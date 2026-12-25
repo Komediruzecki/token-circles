@@ -90,7 +90,13 @@ export function ImportMappingStep(props: {
           )}
         </Show>
         {/* A sheet an import brought in before starts from that import's choices (F4). */}
-        <Show when={flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()}>
+        <Show
+          when={
+            flow.activeImportTab() === 'google-sheets' &&
+            flow.rememberedChoices() &&
+            !flow.remembersNoColumn()
+          }
+        >
           <p class={styles.mappingSource} data-test-id="import-map-remembered">
             Filled in from your last import of this sheet.
           </p>

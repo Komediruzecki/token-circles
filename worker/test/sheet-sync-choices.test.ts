@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mappingByHeader } from '../../shared/importChoices';
 import { runScheduledSheetSyncs } from '../src/import-sync';
 import { sessionCookie } from './helpers/session';
 
@@ -142,6 +143,26 @@ async function booked(profileId: number) {
   );
 }
 
+/** Each row in full: what the sheet says of it, its type, category, account and destination. */
+async function inFull(profileId: number) {
+  const { results } = await env.DB.prepare(
+    `SELECT t.date, t.description, t.amount, t.amount_local, t.currency, t.type,
+            c.name AS category, a.name AS account, ta.name AS destination, t.means_of_payment
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       LEFT JOIN accounts a ON a.id = t.account_id
+       LEFT JOIN accounts ta ON ta.id = t.transfer_account_id
+      WHERE t.profile_id = ? ORDER BY t.date, t.id`
+  )
+    .bind(profileId)
+    .all();
+  return results.map((row) =>
+    Object.values(row)
+      .map((value) => value ?? '-')
+      .join(' | ')
+  );
+}
+
 async function savings(profileId: number) {
   return env.DB.prepare(
     "SELECT type, starting_balance, starting_date FROM accounts WHERE profile_id = ? AND name = 'Savings'"
@@ -172,6 +193,36 @@ describe('the daily sync of a saved sheet', () => {
     const notRemembered = await booked(NOT_REMEMBERED);
     expect(notRemembered).toHaveLength(3);
     expect(notRemembered).toContain('Put aside: expense Checking -');
+  });
+
+  const EVERY_ROW = [
+    '2026-03-01 | Top-up from Checking | 40 | 40 | EUR | transfer | - | Checking | Jar | Checking',
+    '2026-03-02 | Card payment | 40 | 40 | EUR | transfer | - | Checking | Jar | Checking',
+    '2026-03-05 | Put aside | 60 | 60 | EUR | transfer | - | Checking | Savings | Checking',
+    '2026-03-06 | Bakery | 4.5 | 4.5 | EUR | expense | Cafes | Checking | - | Checking',
+  ];
+  it.each([
+    ['every column', MAPPING, EVERY_ROW],
+    [
+      'the date and the amount',
+      { date: 'Date', amount: 'Amount' },
+      [
+        '2026-03-01 |  | 40 | 40 | EUR | income | - | - | - | ',
+        '2026-03-02 |  | 40 | 40 | EUR | expense | - | - | - | ',
+        '2026-03-05 |  | 60 | 60 | EUR | expense | - | - | - | ',
+        '2026-03-06 |  | 4.5 | 4.5 | EUR | expense | - | - | - | ',
+      ],
+    ],
+    ['only the date, too little to import', { date: 'Date' }, []],
+    // What an import of the sheet remembers while its columns have no names. They are not found by
+    // name overnight: one that isn't the column picked would change the rows already in.
+    ['none, so the sheet is left alone', {}, []],
+  ])('takes the columns the choices name and no other: %s', async (_which, named, rows) => {
+    await env.DB.prepare('UPDATE import_choices SET mapping = ? WHERE profile_id = ?')
+      .bind(JSON.stringify({ ...mappingByHeader({}, []), ...named }), REMEMBERED)
+      .run();
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(await inFull(REMEMBERED)).toEqual(rows);
   });
 
   it('only reads the choices: the sync writes none', async () => {

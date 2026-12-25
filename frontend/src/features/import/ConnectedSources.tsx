@@ -6,7 +6,8 @@
  *   • Fetch & preview — fetch → Map columns, filled in, then the existing ImportPreviewStep, in a
  *                    modal, to confirm or skip rows.
  * A sheet whose choices a delete marked to check (shared/importChoices.ts check_reason) takes its
- * Sync through Map columns too, and says so at its row until an import clears the mark.
+ * Sync through Map columns too, and says so at its row until an import clears the mark. So does the
+ * Sync of a sheet remembered without a column, with none filled in, until an import remembers one.
  *
  * It owns one hidden import flow (createImportFlow) and drives it; nothing is rebuilt — mapping,
  * preview, dedup and the execute path are the same code the Import page uses.
@@ -150,7 +151,7 @@ export function ConnectedSources(props: {
     }
   )
 
-  /** Map columns, filled in, in the dialog: the person checks the choices, then the rows. */
+  /** Map columns in the dialog, with the choices kept for the sheet: the person checks them, then the rows. */
   function openMapping() {
     flow.setActiveStep('mapping')
     setBusy(null)
@@ -192,6 +193,14 @@ export function ConnectedSources(props: {
     if (reason) {
       // The profile it is another's by now cannot check them: that one's row says it too.
       if (flow.leftBehind() !== null) addToast(flow.headed(CHECK_REASON_ROWS[reason]), 'warning')
+      openMapping()
+      return
+    }
+    // With no column remembered, Sync would bring in nothing and say "Nothing new to import", every
+    // time. The person picks the columns instead, until an import has remembered their names. They
+    // are not found by name here: a row that came in before takes the amount a Sync reads, so a
+    // wrong guess would change it without asking.
+    if (flow.remembersNoColumn() && flow.leftBehind() === null) {
       openMapping()
       return
     }
