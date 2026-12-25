@@ -1212,10 +1212,36 @@
   border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
+/* Drawn as the app's checkboxes are (styles/controls.css): the browser's own is grey in every theme. */
 .payCharge input {
-  width: 18px;
-  height: 18px;
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
   margin: 0;
+  border: 1.5px solid var(--border-field);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--card-bg) 70%, transparent);
+  cursor: pointer;
+}
+.payCharge input:checked {
+  border-color: var(--primary);
+}
+.payCharge input:checked::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+@media (forced-colors: active) {
+  .payCharge input {
+    appearance: auto;
+  }
+  .payCharge input:checked::before {
+    content: none;
+  }
 }
 
 .payChargeDay {

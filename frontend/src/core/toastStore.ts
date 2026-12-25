@@ -13,7 +13,7 @@
  * is news with `waits`; where the others stand is ToastContainer's.
  */
 import { createEffect, createMemo, createRoot, createSignal, onCleanup } from 'solid-js'
-import { openSheets, watchSheets } from '../utils/openSheet'
+import { newsWaits, watchSheets } from '../utils/openSheet'
 
 export interface ToastAction {
   label: string
@@ -91,7 +91,7 @@ const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
 /** Takes the news off the screen when a sheet has opened, and shows it when the last is shut. */
 function keepNewsOffSheets(): void {
-  if (openSheets().length > 0) {
+  if (newsWaits()) {
     const covering = toasts().flatMap(({ id }) => news.get(id) ?? [])
     if (covering.length === 0) return
     setHeld((before) => [...before, ...covering])
@@ -134,7 +134,7 @@ export function addToast(
   const waits = opts?.waits
   if (waits !== undefined) {
     const one: News = { item, duration, still: waits === true ? () => true : waits }
-    if (openSheets().length > 0) {
+    if (newsWaits()) {
       setHeld((before) => [...before, one])
       return
     }

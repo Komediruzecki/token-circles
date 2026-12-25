@@ -9,14 +9,17 @@ import {
   useAppState,
 } from '../../../core/appStore'
 import {
+  closeGlobalUtilityPanel,
   globalUnreadActivity,
   globalUtilityPanel,
+  openGlobalUtilityPanel,
   registerDashboardFocusHandler,
   resetGlobalUtilityStoreForTests,
   selectDashboardFocusGlobal,
   setGlobalUnreadActivity,
   setGlobalUtilityHostMounted,
 } from '../../../core/globalUtilityStore'
+import { addToast, removeToast, toasts } from '../../../core/toastStore'
 import { resetRailStateForTests } from '../../OrbitRail/railState'
 import { GlobalHeaderActions } from '../GlobalHeaderActions'
 import { GlobalUtilityHost } from '../GlobalUtilityHost'
@@ -263,6 +266,25 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(globalUtilityPanel()).toBe('search')
     setSidebarCollapsed(false)
     expect(globalUtilityPanel()).toBeNull()
+  })
+
+  it('holds back a badge while Activity is open, and not what answers a press', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <GlobalUtilityHost />, host))
+    openGlobalUtilityPanel('activity', null)
+    expect(host.querySelector('[data-test-id="dashboard-panel-activity"]')).not.toBeNull()
+
+    addToast('Badge unlocked: One month.', 'success', { waits: true })
+    addToast('You joined River View.', 'success')
+    const said = () => toasts().map((toast) => toast.message)
+    expect(said()).toEqual(['You joined River View.'])
+
+    closeGlobalUtilityPanel(false)
+    await vi.waitFor(() => {
+      expect(said()).toEqual(['You joined River View.', 'Badge unlocked: One month.'])
+    })
+    for (const toast of toasts()) removeToast(toast.id)
   })
 
   it('renders strip-profile-btn only in the phone strip with active initial or user icon fallback', () => {

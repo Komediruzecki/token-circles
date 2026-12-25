@@ -199,6 +199,18 @@ describe('a message that can wait', () => {
     expect(said(store)).toEqual(['A badge'])
   })
 
+  it('waits for a panel under the header too, whose foot it would cover on a phone', async () => {
+    const store = await freshStore()
+    const panel = document.createElement('div')
+    panel.dataset.holdsNews = ''
+    document.body.append(panel)
+    store.addToast('A badge', 'success', { waits: true })
+    expect(said(store)).toEqual([])
+    panel.remove()
+    await settled()
+    expect(said(store)).toEqual(['A badge'])
+  })
+
   it('leaves a message that answers what was just done alone', async () => {
     const store = await freshStore()
     openSheet()

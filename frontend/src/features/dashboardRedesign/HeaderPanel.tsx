@@ -117,6 +117,7 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       class={styles.dialog}
       role="dialog"
       aria-label={PANEL_TITLE[props.kind]}
+      data-holds-news=""
       data-test-id={`dashboard-panel-${props.kind}`}
     >
       <div class={styles.panelHeader}>

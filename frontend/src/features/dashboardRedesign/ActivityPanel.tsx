@@ -2,7 +2,7 @@
  * Activity, the panel under the bell: what asks for an answer and what is due first, the badges last.
  * A row is one press to where it leads; its title is the button, and its area is the whole row. The
  * cross that takes a row away shows under the mouse and with the keyboard's focus, and on a touch
- * screen after Edit list: it is on the page, and in a screen reader's way, all the time.
+ * screen after Edit list; a screen reader finds it at any time.
  */
 import {
   createMemo,
