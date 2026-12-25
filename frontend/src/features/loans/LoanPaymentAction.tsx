@@ -5,16 +5,11 @@
  * loads, while there is no payment to offer. The chunk comes with the install (SHELL_CHUNKS);
  * one that does not load draws nothing (LoanLazyPart).
  */
-import { lazy, Show } from 'solid-js'
+import { lazy } from 'solid-js'
 import { LoanLazyPart } from './LoanLazyPart'
-import styles from './LoanPayment.module.css'
 import type { ChargeLoanRowProps } from './ChargeLoanRow'
 import type { ChargesPick } from './loanPaymentCharges'
-import type { LoanPaymentButtonProps, LoanPaymentPickerProps } from './LoanPaymentPicker'
-
-const Button = lazy(() =>
-  import('./LoanPaymentPicker').then((m) => ({ default: m.LoanPaymentChargesButton }))
-)
+import type { LoanPaymentPickerProps } from './LoanPaymentPicker'
 
 const Picker = lazy(() =>
   import('./LoanPaymentPicker').then((m) => ({ default: m.LoanPaymentChargesPicker }))
@@ -39,21 +34,5 @@ export function LoanPaymentPick(
     <LoanLazyPart>
       <Picker {...props} />
     </LoanLazyPart>
-  )
-}
-
-export function LoanPaymentAction(
-  props: Omit<LoanPaymentButtonProps, 'source'> & {
-    pick: () => ChargesPick | null
-    /** Hold the button's place (44 px) while it loads, so what is below it does not move. */
-    holdPlace?: boolean
-  }
-) {
-  return (
-    <Show when={props.pick()}>
-      <LoanLazyPart placeholder={props.holdPlace ? styles.placeholder : undefined}>
-        <Button {...props} />
-      </LoanLazyPart>
-    </Show>
   )
 }

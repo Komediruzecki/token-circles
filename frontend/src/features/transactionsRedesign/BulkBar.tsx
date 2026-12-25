@@ -1,18 +1,23 @@
 /**
- * BulkBar: flat hairline inline bulk-action bar (zero neon glow) with flat hairline modals
- * for Change Category, Change Type, and Tag transactions.
+ * The bar under the list while entries are selected: how many, a cross that lets them go, Category and
+ * Tag, and the rest in a menu, so it stays one line on a phone. Its dialogs are here too: change
+ * category, change type, tag, and lent or borrowed.
  */
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { MENU_ICONS, menuIcon } from '../../components/menuIcon'
+import OverflowMenu from '../../components/OverflowMenu'
 import { tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { LoanPaymentAction } from '../loans/LoanPaymentAction'
+import { LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { BULK } from './bulkBar.messages'
 import styles from './TransactionsRedesign.module.css'
 import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { ReadState } from '../../components/Figure'
+import type { OverflowMenuItem } from '../../components/OverflowMenu'
 import type { ChargesPick } from '../loans/loanPaymentCharges'
 
 interface SimpleCategory {
@@ -69,6 +74,15 @@ export interface BulkBarProps {
   }) => void | Promise<void>
 }
 
+const ICONS = {
+  type: menuIcon(<path d="M4 8h14l-4-4M20 16H6l4 4" />),
+  reconcile: menuIcon(<path d="M20 6L9 17l-5-5" />),
+  loanPayment: menuIcon(<path d="M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18" />),
+  lent: menuIcon(
+    <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM17 8h5M19.5 5.5L22 8l-2.5 2.5" />
+  ),
+}
+
 /** The pick that takes the category off. A category's own value is its id. */
 const NO_CATEGORY = 'none'
 
@@ -87,6 +101,7 @@ export default function BulkBar(props: BulkBarProps) {
   const [loanNewPersonName, setLoanNewPersonName] = createSignal('')
   const [loanRoleChoice, setLoanRoleChoice] = createSignal('')
   const [markingLoan, setMarkingLoan] = createSignal(false)
+  const [loanPick, setLoanPick] = createSignal<ChargesPick | null>(null)
   let tagsGroup: HTMLDivElement | undefined
   let categoryGroup: HTMLDivElement | undefined
 
@@ -100,6 +115,7 @@ export default function BulkBar(props: BulkBarProps) {
       setShowTypeModal(false)
       setShowTagModal(false)
       setShowLoanModal(false)
+      setLoanPick(null)
     }
   })
 
@@ -198,6 +214,51 @@ export default function BulkBar(props: BulkBarProps) {
     }
   }
 
+  /** What is done to a selection once in a while. The two about loans only where they can be done. */
+  const rare = (): OverflowMenuItem[] => {
+    const charges = props.loanPayment?.() ?? null
+    return [
+      { label: BULK.type, icon: ICONS.type, testId: 'bulk-type-btn', onSelect: openTypeModal },
+      {
+        label: BULK.reconcile,
+        icon: ICONS.reconcile,
+        testId: 'bulk-reconcile-btn',
+        onSelect: () => {
+          props.onReconcileSelected()
+        },
+      },
+      ...(charges
+        ? [
+            {
+              label: BULK.loanPayment,
+              icon: ICONS.loanPayment,
+              testId: 'bulk-loan-payment-btn',
+              onSelect: () => setLoanPick(charges),
+            },
+          ]
+        : []),
+      ...(props.onMarkAsLoan
+        ? [
+            {
+              label: BULK.lent,
+              icon: ICONS.lent,
+              testId: 'bulk-mark-loan-btn',
+              onSelect: openLoanModal,
+            },
+          ]
+        : []),
+      {
+        label: BULK.delete,
+        icon: MENU_ICONS.delete,
+        danger: true,
+        testId: 'bulk-delete-btn',
+        onSelect: () => {
+          props.onDeleteSelected()
+        },
+      },
+    ]
+  }
+
   return (
     <Show when={props.selectedCount > 0 || props.mobileSelectMode}>
       <div
@@ -206,89 +267,67 @@ export default function BulkBar(props: BulkBarProps) {
         style={props.style}
         data-test-id="bulk-action-bar"
         role="region"
-        aria-label="Selected transactions"
+        aria-label={BULK.region}
       >
-        <span class={styles.bulkCount}>
-          <span class={styles.bulkDot} aria-hidden="true" />
-          {props.selectedCount} selected
-        </span>
-
-        <div class={styles.bulkActions}>
-          <Show when={props.selectedCount > 0}>
-            <button
-              type="button"
-              class={styles.bulkBtn}
-              data-test-id="bulk-category-btn"
-              onClick={openCategoryModal}
-            >
-              Category
-            </button>
-            <button
-              type="button"
-              class={styles.bulkBtn}
-              data-test-id="bulk-type-btn"
-              onClick={openTypeModal}
-            >
-              Type
-            </button>
-            <button
-              type="button"
-              class={styles.bulkBtn}
-              data-test-id="bulk-tag-btn"
-              onClick={openTagModal}
-            >
-              Tag
-            </button>
-            <Show when={props.onMarkAsLoan}>
-              <button
-                type="button"
-                class={styles.bulkBtn}
-                data-test-id="bulk-mark-loan-btn"
-                onClick={openLoanModal}
-              >
-                Mark as a loan
-              </button>
-            </Show>
-            {/* On a bar too narrow for its words the icon stays alone (a container query on the
-                bar), so the bar keeps to its line and leaves the list its room (--bulk-bar-room). */}
-            <LoanPaymentAction
-              class={styles.bulkBtn}
-              labelClass={styles.bulkLoanPaymentLabel}
-              testId="bulk-loan-payment-btn"
-              pick={() => props.loanPayment?.() ?? null}
-              onBound={() => props.onLoanPaymentBound?.()}
+        <button
+          type="button"
+          class={styles.bulkClear}
+          aria-label={BULK.clear}
+          title={BULK.clear}
+          data-test-id="bulk-clear"
+          onClick={() => {
+            props.onClearSelection()
+            if (props.mobileSelectMode) props.onExitMobileSelectMode()
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
             />
-            <button
-              type="button"
-              class={styles.bulkBtn}
-              onClick={() => {
-                props.onReconcileSelected()
-              }}
-            >
-              Reconcile
-            </button>
-            <button
-              type="button"
-              class={`${styles.bulkBtn} ${styles.bulkBtnDanger}`}
-              onClick={() => {
-                props.onDeleteSelected()
-              }}
-            >
-              Delete
-            </button>
-          </Show>
+          </svg>
+        </button>
+        <span class={styles.bulkCount}>{BULK.selected(props.selectedCount)}</span>
+
+        <Show when={props.selectedCount > 0}>
           <button
             type="button"
-            class={`${styles.bulkBtn} ${styles.bulkBtnGhost}`}
-            onClick={() => {
-              props.onClearSelection()
-              if (props.mobileSelectMode) props.onExitMobileSelectMode()
-            }}
+            class={styles.bulkBtn}
+            data-test-id="bulk-category-btn"
+            onClick={openCategoryModal}
           >
-            {props.mobileSelectMode && props.selectedCount === 0 ? 'Done' : 'Clear'}
+            {BULK.category}
           </button>
-        </div>
+          <button
+            type="button"
+            class={styles.bulkBtn}
+            data-test-id="bulk-tag-btn"
+            onClick={openTagModal}
+          >
+            {BULK.tag}
+          </button>
+          <OverflowMenu
+            label={BULK.more}
+            testId="bulk-more"
+            menuTestId="bulk-more-list"
+            class={styles.bulkMore}
+            items={rare()}
+          />
+        </Show>
       </div>
+
+      <Show when={loanPick()} keyed>
+        {(pick) => (
+          <LoanPaymentPick
+            pick={pick}
+            onClose={() => setLoanPick(null)}
+            onBound={() => props.onLoanPaymentBound?.()}
+          />
+        )}
+      </Show>
 
       {/* Change Category Modal */}
       <Show when={showCategoryModal()}>
@@ -683,7 +722,7 @@ export default function BulkBar(props: BulkBarProps) {
           >
             <div class={shell.modalHeader}>
               <h3 id="bulk-loan-heading" class={shell.modalTitle}>
-                Mark as a loan
+                {BULK.lent}
               </h3>
               <button
                 type="button"

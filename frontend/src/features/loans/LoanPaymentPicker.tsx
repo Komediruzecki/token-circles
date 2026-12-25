@@ -469,21 +469,3 @@ export function LoanPaymentChargesPicker(
     </Portal>
   )
 }
-
-/**
- * The button for charges (the drawer, the bulk bar): the source is built here, from
- * `pick`, so the pages offering it load the binding only with this module (LoanPaymentAction).
- */
-export function LoanPaymentChargesButton(
-  props: Omit<LoanPaymentButtonProps, 'source'> & { pick: () => ChargesPick | null }
-) {
-  return (
-    <LoanPaymentButton
-      {...props}
-      source={() => {
-        const pick = props.pick()
-        return pick ? chargesSource(pick.charge, pick.others, pick.payee) : null
-      }}
-    />
-  )
-}

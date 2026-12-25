@@ -348,7 +348,11 @@ function tick(description: string) {
   box.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-const bulkBar = () => byTestId('bulk-action-bar')
+/** Presses an item of the menu of the bar for selected entries, which is drawn on the body. */
+const fromBulkMenu = (item: string) => {
+  for (const id of ['bulk-more', item])
+    document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!.click()
+}
 
 const selectionCount = () =>
   host
@@ -528,7 +532,7 @@ describe("the page's own writes refetch the list once, through the counter they 
     tick('Books')
     await flush()
 
-    button('Delete', bulkBar()).click()
+    fromBulkMenu('bulk-delete-btn')
     await settle()
 
     expect(writes.bulkDeleteTransactions).toHaveBeenCalledWith([1, 2])
@@ -576,7 +580,7 @@ describe("the page's own writes refetch the list once, through the counter they 
     tick('Card payment 0417')
     await flush()
 
-    button('Category', bulkBar()).click()
+    byTestId('bulk-category-btn')!.click()
     await flush()
     const modal = byTestId('bulk-category-modal')
     choose(modal.querySelector('select')!, '1')
@@ -597,7 +601,7 @@ describe("the page's own writes refetch the list once, through the counter they 
     tick('Books')
     await flush()
 
-    button('Type', bulkBar()).click()
+    fromBulkMenu('bulk-type-btn')
     await flush()
     const modal = byTestId('bulk-type-modal')
     choose(modal.querySelector('select')!, 'income')
@@ -636,7 +640,7 @@ describe("the page's own writes refetch the list once, through the counter they 
     tick('Books')
     await flush()
 
-    button('Reconcile', bulkBar()).click()
+    fromBulkMenu('bulk-reconcile-btn')
     await settle()
     button(control).click()
     await settle()
@@ -720,7 +724,7 @@ describe('a failed write resyncs the list itself, because it bumps nothing', () 
     tick('Books')
     await flush()
 
-    button('Delete', bulkBar()).click()
+    fromBulkMenu('bulk-delete-btn')
     await settle()
 
     expect(listReads).toBe(2)
@@ -1261,7 +1265,7 @@ describe('a change inside a checked period asks first', () => {
     tick('Books')
     await flush()
 
-    button('Delete', bulkBar()).click()
+    fromBulkMenu('bulk-delete-btn')
     await settle()
 
     expect(writes.bulkDeleteTransactions.mock.calls).toEqual([

@@ -155,10 +155,7 @@ function submit(): void {
 }
 
 function addPeriod(): void {
-  const button = Array.from(dialog()!.querySelectorAll('button')).find(
-    (b) => b.textContent === 'Add a rate period'
-  )
-  button!.click()
+  dialog()!.querySelector<HTMLElement>('[data-test-id="loans-form-period-add"]')!.click()
 }
 
 const describedBy = (el: HTMLElement): string =>

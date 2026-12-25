@@ -117,6 +117,17 @@
   color: var(--text-secondary);
 }
 
+.periods-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.periods-add {
+  composes: tc-word from global;
+}
+
 .periods {
   display: grid;
   gap: 8px;

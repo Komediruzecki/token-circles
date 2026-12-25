@@ -118,13 +118,15 @@ describe('Change category', () => {
 describe('Change type', () => {
   it('opens with nothing picked each time, and Apply waits for a pick', () => {
     const { onChangeType } = mount()
-    byTestId('bulk-type-btn')!.click()
+    byTestId('bulk-more')!.click()
+    document.querySelector<HTMLElement>('[data-test-id="bulk-type-btn"]')!.click()
     expect(byTestId('bulk-type-apply')!.disabled).toBe(true)
     pick('income')
     byTestId('bulk-type-apply')!.click()
     expect(onChangeType).toHaveBeenCalledWith('income')
 
-    byTestId('bulk-type-btn')!.click()
+    byTestId('bulk-more')!.click()
+    document.querySelector<HTMLElement>('[data-test-id="bulk-type-btn"]')!.click()
     expect(select()!.value).toBe('')
     expect(byTestId('bulk-type-apply')!.disabled).toBe(true)
   })

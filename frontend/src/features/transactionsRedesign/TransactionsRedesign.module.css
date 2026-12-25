@@ -667,40 +667,13 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 6px;
+  border-radius: 28px;
   /* Over the list's cards: painted from the floating pair, so its edge shows on them (UI-28). */
   background: var(--surface-floating);
   border: 1px solid var(--border-floating);
   box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
-  /* Its own width decides how compact its buttons are (the container queries below). */
-  container: bulk-bar / inline-size;
-}
-
-/* A bar too narrow for every button's words on one line beside the count: "This is a loan
-   payment" shows its icon alone, named by its aria-label and title. */
-@container bulk-bar (max-width: 840px) {
-  .bulkLoanPaymentLabel {
-    display: none;
-  }
-
-  .bulkActions .bulkBtn:has(.bulkLoanPaymentLabel) {
-    min-width: 38px;
-  }
-}
-
-/* Narrower still, as on a 667 px landscape phone: the buttons sit closer, so they keep to the
-   count's line where they did before that button was added. */
-@container bulk-bar (max-width: 720px) {
-  .bulkBar .bulkActions {
-    gap: 4px;
-  }
-
-  .bulkActions .bulkBtn {
-    padding: 0 8px;
-  }
 }
 
 @media (max-width: 768px) {
@@ -709,78 +682,69 @@
   }
 }
 
-.bulkCount {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-  margin-right: auto;
-  font-variant-numeric: tabular-nums;
-}
-
-.bulkDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--primary);
-  flex-shrink: 0;
-}
-
-.bulkActions {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.bulkBtn {
+.bulkClear,
+.bulkMore {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.bulkMore svg {
+  width: 20px;
+  height: 20px;
+}
+
+.bulkCount {
+  min-width: 0;
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bulkBtn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
   border-radius: var(--radius-button);
-  background: var(--bg-secondary);
+  background: color-mix(in oklab, var(--raise) 12%, transparent);
   color: var(--text-primary, var(--text));
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.bulkBtn:hover {
-  background: var(--surface-hover, var(--card-bg));
+@media (hover: hover) {
+  .bulkBtn:hover {
+    background: color-mix(in oklab, var(--raise) 20%, transparent);
+  }
+
+  .bulkClear:hover,
+  .bulkMore:hover {
+    background: color-mix(in oklab, var(--raise) 12%, transparent);
+    color: var(--text-primary, var(--text));
+  }
 }
 
-.bulkBtn:focus-visible {
+.bulkBtn:focus-visible,
+.bulkClear:focus-visible,
+.bulkMore:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-.bulkBtnDanger {
-  border-color: color-mix(in oklab, var(--danger-outline, var(--danger)) 50%, var(--border));
-  background: var(--danger-bg);
-  color: var(--danger-text);
-}
-
-.bulkBtnDanger:hover {
-  border-color: var(--danger-outline, var(--danger));
-}
-
-.bulkBtnGhost {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-secondary);
-}
-
-.bulkBtnGhost:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  color: var(--text-primary, var(--text));
 }
 
 /* Desktop aligned 6-column ledger (table-layout: fixed, zero sideways scroll) */
@@ -2454,10 +2418,6 @@ select.fieldControl {
   .recurringIconBtn {
     width: 34px;
     height: 34px;
-  }
-
-  .bulkBtn {
-    min-height: 38px;
   }
 
   /* Mobile keyboard-aware bottom sheet */

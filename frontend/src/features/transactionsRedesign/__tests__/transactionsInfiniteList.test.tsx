@@ -317,10 +317,8 @@ describe('select all', () => {
     // 400 match; 50 are loaded, and those are what is selected.
     expect(selectionCount()).toBe('50 selected')
 
-    const del = Array.from(
-      byTestId('bulk-action-bar')!.querySelectorAll<HTMLButtonElement>('button')
-    ).find((b) => b.textContent?.trim() === 'Delete')!
-    del.click()
+    byTestId('bulk-more')!.click()
+    document.querySelector<HTMLElement>('[data-test-id="bulk-delete-btn"]')!.click()
     await vi.waitFor(() => {
       expect(remove).toHaveBeenCalled()
     })
