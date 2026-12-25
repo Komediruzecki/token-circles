@@ -239,4 +239,38 @@ describe('the Activity panel', () => {
       )
     })
   })
+
+  it('opens the bill it asks about, or the Bills page where that bill may not be changed', async () => {
+    window.location.hash = ''
+    await feed([bill()])
+    const opensBill = vi.fn(() => true)
+    const openBill = vi.fn()
+    const billEditor = { opensBill, openBill, Dialog: () => null }
+    const host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(
+      () => (
+        <ActivityPanel
+          onClose={() => {}}
+          onSelectFocus={() => {}}
+          billEditor={billEditor as never}
+          today={TODAY}
+        />
+      ),
+      host
+    )
+    const press = () =>
+      host.querySelector<HTMLElement>('[data-test-id="activity-open-missed:7:2027-01-10"]')
+    await vi.waitFor(() => {
+      expect(press()).not.toBeNull()
+    })
+    press()!.click()
+    expect(openBill).toHaveBeenCalledWith(expect.objectContaining({ id: 7, profile_id: 3 }))
+    expect(window.location.hash).toBe('')
+
+    opensBill.mockReturnValue(false)
+    press()!.click()
+    expect(openBill).toHaveBeenCalledTimes(1)
+    expect(window.location.hash).toBe('#bills')
+  })
 })
