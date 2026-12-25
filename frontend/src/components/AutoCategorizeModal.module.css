@@ -74,6 +74,30 @@
   opacity: 0.5;
 }
 
+/* Parts with a dot between two. Each has one before it, and the first one's, of every line, is left of
+   the edge, where it is clipped away. */
+.dotted {
+  --dot: 14px;
+  display: flex;
+  min-width: 0;
+  margin: 0 0 0 calc(-1 * var(--dot));
+  clip-path: inset(0 0 0 var(--dot));
+  line-height: 1.35;
+}
+
+.dotted > * {
+  padding-left: var(--dot);
+}
+
+.dotted > *::before {
+  content: '·';
+  display: inline-block;
+  width: var(--dot);
+  margin-left: calc(-1 * var(--dot));
+  color: var(--text-secondary);
+  text-align: center;
+}
+
 /* What every row has in common, said once over them, and all the suggestions in one press. */
 .over {
   display: flex;
@@ -85,6 +109,16 @@
   padding: 0 22px;
   color: var(--text-secondary);
   font-size: 13.5px;
+}
+
+.common {
+  composes: dotted;
+  flex-wrap: wrap;
+}
+
+.common > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .useAll {
@@ -163,33 +197,17 @@
   white-space: nowrap;
 }
 
-/* One line: the account gives way, the day and the amount stay whole. Each has a dot before it, and a
-   line's first one is left of the row's edge, where it is clipped away. */
+/* One line: the account gives way, the day and the amount stay whole. */
 .meta {
-  --dot: 14px;
-  display: flex;
-  min-width: 0;
-  margin: 0 0 0 calc(-1 * var(--dot));
-  clip-path: inset(0 0 0 var(--dot));
+  composes: dotted;
   color: var(--text-secondary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.35;
   white-space: nowrap;
 }
 
 .meta > * {
   flex: none;
-  padding-left: var(--dot);
-}
-
-.meta > *::before {
-  content: '·';
-  display: inline-block;
-  width: var(--dot);
-  margin-left: calc(-1 * var(--dot));
-  color: var(--text-secondary);
-  text-align: center;
 }
 
 .meta > .account {
@@ -216,15 +234,6 @@
 :is(.whole, .row:has(:focus-visible)) .meta > .account {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-/* The account they are all of tells none from another: a row names it once it is shown whole, and a
-   screen reader reads it in each. */
-.oneAccount .row:not(:has(:focus-visible)) .info:not(.whole) .account {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
 }
 
 /* The category: a field to pick one, or the one the app suggests. */
