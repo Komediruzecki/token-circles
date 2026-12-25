@@ -9,15 +9,22 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### A late answer to a transfer
+### A late answer to a transfer, and the crash screen without a connection
 
 - **A transfer's answer belongs to the form that sent it** (`components/HouseholdManager.tsx`). The form can
   be closed, and opened anew, while it sends. A late refusal showed in the new form, and a late success
-  closed it with what was typed. Both are a notice now, and the new form stays as it is. With no form open
-  a refusal was not said at all.
-- **A 5xx without words of the Worker's own is no "Could not record".** It comes from the gateway, which can
-  answer so after the transfer was saved. The form says that the transfer isn't confirmed and that the same
-  press again counts once (`core/onceKeys.ts`), and the balances are read again.
+  closed it with what was typed. Both are a notice now that names the amount and the two profiles, and the
+  new form stays as it is. With no form open, or another section of Settings opened, a refusal was not said
+  at all.
+- **A 5xx or a 409 is no "Could not record".** Neither says that nothing was saved: a 5xx can come after the
+  save, and a 409 is about an earlier send of the same transfer (`worker/src/once.ts`). The form says the
+  Worker's own words, or that the transfer isn't confirmed and that the same press again counts once
+  (`core/onceKeys.ts`), and what a transfer changes is read again. Once the form is gone the notice says to
+  check first: one typed anew may count again.
+- **The crash screen offers nothing that clears or erases when a request had no connection**
+  (`crashWords`, `components/ErrorBoundary.tsx`). It did so for a part of the app that did not load, and not
+  for a request that threw while a screen was drawn, or whose time was up. Its title is "You're offline" or
+  "Can't reach Token Circles" then.
 
 ### The English of the app moves to messages files, a part at a time
 
