@@ -65,125 +65,109 @@
   composes: tc-close from global;
 }
 
-.section {
+/* ---- Views: the cards of the page, a switch each ---- */
+
+/* Its title and its last word stay, and the cards scroll between them. */
+.views {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--border);
+  overflow: hidden;
+  padding-bottom: 0;
 }
 
-.sectionFirst {
-  padding-top: 0;
-  margin-top: 0;
-  border-top: 0;
+.views .panelHeader {
+  flex: none;
+  margin-bottom: 11px;
 }
 
-.fieldLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
+/* The count is smaller than the title and stands on the same line. */
+.views .panelTitle,
+.count {
+  align-self: baseline;
 }
 
-.select {
-  width: 100%;
-  min-height: 38px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-field);
-  border-radius: 8px;
-  background: var(--bg-secondary);
-  color: var(--text-primary, var(--text));
-  font-size: 14px;
-}
-
-.actionRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.secondaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+.count {
   flex: 1 1 auto;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  background: var(--bg-secondary);
-  color: var(--text-primary, var(--text));
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-/* The hover used to go from --bg-secondary to --surface-hover: rgb(14 20 48) to rgb(23 36 67) in
-   the dark theme, and rgb(238 242 252) to rgb(242 245 253) in the light one, a step lighter than
-   its rest and too small to see. It takes the accent's tint and border instead. */
-.secondaryBtn:hover:not([aria-disabled='true']) {
-  background: color-mix(in oklab, var(--primary) 12%, var(--bg-secondary));
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
-}
-
-.secondaryBtn:active:not([aria-disabled='true']) {
-  background: color-mix(in oklab, var(--primary) 18%, var(--bg-secondary));
-  transition-duration: 0ms;
-}
-
-.secondaryBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.secondaryBtn[aria-disabled='true'] {
   color: var(--text-secondary);
-  cursor: default;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Why Reset cannot be pressed, or that it just put the view back. */
-.resetNote {
-  margin: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-secondary);
+/* The scrollbar at the panel's edge, the rows 16 px in from it. */
+.cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-inline: -16px;
+  padding: 0 16px 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.widgetList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.widgetRow {
+/* All of a row turns its switch. */
+.card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 36px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  font-size: 13px;
+  gap: 16px;
+  min-height: 40px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
   color: var(--text-primary, var(--text));
+  font-size: 14px;
   cursor: pointer;
 }
 
-.widgetRow:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+.card:last-child {
+  border-bottom: 0;
 }
 
-.widgetLabel {
-  display: inline-flex;
+.cardName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The word at the end, there only while something was changed, and its answer in the same place. */
+.foot {
+  display: flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  margin-inline: -16px;
+  padding: 0 16px;
 }
 
-.checkbox {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--primary);
+.footShown {
+  min-height: 52px;
+  border-top: 1px solid var(--border);
+}
+
+.reset {
+  composes: tc-word from global;
+  min-height: 44px;
+  margin-left: -12px;
+  padding: 0 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.reset:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.resetNote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.resetNote:focus {
+  outline: none;
 }
 
 @media (max-width: 768px) {
@@ -198,13 +182,8 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .select {
-    font-size: 16px;
-    min-height: 44px;
-  }
-
-  .secondaryBtn,
-  .widgetRow {
-    min-height: 44px;
+  .card {
+    min-height: 48px;
+    font-size: 15px;
   }
 }

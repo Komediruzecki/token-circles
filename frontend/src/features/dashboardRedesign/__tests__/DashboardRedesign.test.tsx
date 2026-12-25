@@ -193,10 +193,13 @@ describe('DashboardRedesign shell (PR 1)', () => {
       host.querySelector('[data-test-id="dashboard-focus-spending"]')?.getAttribute('aria-selected')
     ).toBe('true')
 
+    // The filter by a tag is on the header itself, beside Views.
+    const filter = host.querySelector<HTMLSelectElement>('[data-test-id="dashboard-tag-filter"]')
+    expect(filter?.selectedOptions[0]?.textContent).toBe('Home')
+
     const viewsBtn = host.querySelector('[data-test-id="dashboard-views"]') as HTMLButtonElement
     viewsBtn.click()
-    expect(host.querySelector('[data-test-id="dashboard-tag-filter"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="dashboard-refresh"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="dashboard-views-more"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="dashboard-views-row-metrics"]')).not.toBeNull()
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

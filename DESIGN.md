@@ -522,9 +522,10 @@ beside the Holdings heading.
 ### Today: the Dashboard's header, focus, and global utilities
 
 - **One row:** the page's `h1`, the period, the focus pills, then the header action buttons
-  (search, notifications, views; plus a compact profile shortcut in the phone top strip so the
-  profile switcher is one tap away when the rail drawer is closed). No app name (the rail carries
-  the mark) and no duplicate desktop profile button (the household chip sits in the rail's foot).
+  (search, notifications, the filter by a tag for a profile that has tags, views; plus a compact
+  profile shortcut in the phone top strip so the profile switcher is one tap away when the rail
+  drawer is closed). No app name (the rail carries the mark) and no duplicate desktop profile button
+  (the household chip sits in the rail's foot).
   From 769 to 1199 px the pills take a second row. On a phone there are three rows: title and
   buttons, period, pills.
 - **The period** is a stepper and a label. The label opens the period picker, which holds the quick
@@ -538,6 +539,10 @@ beside the Holdings heading.
   `GlobalUtilityHost` so they work from every page. Each opens a panel of the dialogs' material,
   ending above the add button. Escape closes it and returns focus to its
   button.
+- **Views** is the list of the page's cards, a switch each. "Reset to defaults" stands at its end only
+  while something is changed, and "Refresh data" is in its three dots: the page reads again by itself
+  after every change. What the page counts is not a view, so the filter by a tag has a button of its own
+  beside it, lit while a tag is chosen.
 
 ## 8. Motion
 

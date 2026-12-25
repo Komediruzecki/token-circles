@@ -4,10 +4,9 @@ import type { Page } from '@playwright/test'
 
 /**
  * The Overview's view settings (Views): Your next step folds in place and can be switched off
- * there, both survive a reload, and Reset to defaults brings them back. Reset itself looked dead
- * before: its hover moved its fill by a step too small to see (rgb(14 20 48) to rgb(23 36 67) in the
- * dark theme, rgb(238 242 252) to rgb(242 245 253) in the light one), and at the defaults a press
- * did nothing and said nothing.
+ * there, both survive a reload, and Reset to defaults brings them back. Reset stands at the end of the
+ * cards only while something is changed: before, a press at the defaults did nothing and said nothing.
+ * What the page counts is not a view, so the filter by a tag stands beside Views, not in it.
  */
 
 async function openViews(page: Page) {
@@ -24,24 +23,22 @@ async function openOverview(page: Page, card = true) {
 }
 
 test.describe('Overview view settings', () => {
-  test('Reset to defaults says why it cannot be pressed, and has a hover and a focus ring', async ({
+  test('Reset to defaults is there only while something is changed, with a hover and a focus ring', async ({
     page,
   }) => {
     await openOverview(page, false)
     await openViews(page)
     const reset = page.getByTestId('dashboard-views-reset')
+    await expect(page.getByTestId('dashboard-views-row-metrics')).toBeVisible()
+    await expect(reset).toHaveCount(0)
+
+    await page.getByTestId('dashboard-views-row-recurring-insights').getByRole('switch').click()
     await expect(reset).toHaveText('Reset to defaults')
-    await expect(reset).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByTestId('dashboard-views-reset-note')).toHaveText('Already at defaults.')
 
-    await page.getByTestId('dashboard-views-row-recurring-insights').locator('input').click()
-    await expect(reset).not.toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByTestId('dashboard-views-reset-note')).toHaveCount(0)
-
-    const fill = () => reset.evaluate((el) => getComputedStyle(el).backgroundColor)
-    const rest = await fill()
+    const ink = () => reset.evaluate((el) => getComputedStyle(el).color)
+    const rest = await ink()
     await reset.hover()
-    await expect.poll(fill).not.toBe(rest)
+    await expect.poll(ink).not.toBe(rest)
     await page.mouse.move(0, 0)
 
     await reset.focus()
@@ -54,9 +51,29 @@ test.describe('Overview view settings', () => {
     expect(ring).toBe('solid 2px')
 
     await page.keyboard.press('Enter')
-    await expect(page.getByTestId('dashboard-views-reset-note')).toHaveText('Back to defaults.')
-    await expect(reset).toHaveAttribute('aria-disabled', 'true')
-    await expect(reset).toBeFocused()
+    const note = page.getByTestId('dashboard-views-reset-note')
+    await expect(note).toHaveText('Back to defaults.')
+    await expect(note).toBeFocused()
+    await expect(reset).toHaveCount(0)
+  })
+
+  test('the filter by a tag stands beside Views, and is lit while a tag is chosen', async ({
+    page,
+  }) => {
+    await page.route('**/api/tags', (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ json: [{ id: 3, name: 'Household', color: '#3b82f6' }] })
+        : route.fallback()
+    )
+    await openOverview(page, false)
+    const filter = page.getByTestId('dashboard-tag-filter')
+    await expect(filter).toHaveAccessibleName('Filter dashboard by tag')
+    await filter.selectOption({ label: 'Household' })
+    await expect(page.getByTestId('dashboard-tag-banner')).toContainText('Household')
+    await expect(page).toHaveURL(/[?&]tag=3\b/)
+    await page.getByTestId('dashboard-tag-clear').click()
+    await expect(page.getByTestId('dashboard-tag-banner')).toHaveCount(0)
+    await expect(filter).toHaveValue('')
   })
 
   test('Your next step folds in place and stays folded after a reload', async ({ page }) => {
@@ -89,18 +106,16 @@ test.describe('Overview view settings', () => {
     await openViews(page)
     const row = page.getByTestId('dashboard-views-row-next-step')
     await expect(row).toContainText('Your next step')
-    await row.locator('input').click()
+    await row.getByRole('switch').click()
     await expect(page.getByTestId('next-step-card')).toHaveCount(0)
 
     await page.reload()
     await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 30000 })
     await expect(page.getByTestId('next-step-card')).toHaveCount(0)
     await openViews(page)
-    await expect(
-      page.getByTestId('dashboard-views-row-next-step').locator('input')
-    ).not.toBeChecked()
+    await expect(row.getByRole('switch')).not.toBeChecked()
     await page.getByTestId('dashboard-views-reset').click()
-    await expect(page.getByTestId('dashboard-views-row-next-step').locator('input')).toBeChecked()
+    await expect(row.getByRole('switch')).toBeChecked()
     // The circles are worked out when the card is first asked for, which this page has not done.
     await expect(page.getByTestId('next-step-card')).toBeVisible({ timeout: 30000 })
   })

@@ -108,15 +108,15 @@ afterEach(() => {
 })
 
 describe("the Dashboard's Subscriptions view reads again", () => {
-  it('on Refresh data in the Views panel', async () => {
+  it('on Refresh data in the three dots of Views', async () => {
     mountAt('#dashboard?focus=subscriptions')
     await vi.waitFor(() => {
       expect(tableNames()).toEqual(['Sample Water Bill'])
     })
 
     bills = [bill(1, 'Sample Water Bill'), bill(2, 'Sample Gym Pass')]
-    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-views"]')!.click()
-    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-refresh"]')!.click()
+    for (const id of ['dashboard-views', 'dashboard-views-more', 'dashboard-refresh'])
+      host.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)!.click()
 
     await vi.waitFor(() => {
       expect(tableNames()).toEqual(['Sample Water Bill', 'Sample Gym Pass'])

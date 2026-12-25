@@ -1,5 +1,5 @@
 /* Redesigned Dashboard header (DESIGN.md section 7):
-   - 1200 px and up: one compact 48 px row (title, period, focus pills, 3 icon buttons).
+   - 1200 px and up: one compact 48 px row (title, period, focus pills, icon buttons).
    - 769 to 1199 px: two rows (focus pills take the second row).
    - 768 px and below: three rows (title + icon buttons, period, horizontally scrollable pills). */
 
@@ -171,7 +171,8 @@
   transition-duration: 0ms;
 }
 
-.iconBtn:focus-visible {
+.iconBtn:focus-visible,
+.iconBtn:has(:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -179,6 +180,21 @@
 .iconBtnActive {
   composes: tc-chosen from global;
   color: var(--text);
+}
+
+/* The list of tags, unseen over its icon: a press anywhere on it opens the device's own. At 16 px iOS
+   does not zoom the page. */
+.tagSelect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
 }
 
 @media (max-width: 1199px) and (min-width: 769px) {

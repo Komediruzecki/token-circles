@@ -8,14 +8,17 @@ import {
   onMount,
   Show,
 } from 'solid-js'
-import { ALL_WIDGET_IDS, DEFAULT_VISIBLE } from '../../core/dashboardWidgets'
+import { UTILITY } from '../../components/GlobalUtility/globalUtility.messages'
+import { menuIcon } from '../../components/menuIcon'
+import SheetMenu from '../../components/SheetMenu'
+import Toggle from '../../components/Toggle'
+import { ALL_WIDGET_IDS } from '../../core/dashboardWidgets'
 import { EASE } from '../../core/motion'
 import { openOver } from '../../utils/openSheet'
-import { widgetTitle } from '../dashboardWidgetTitles'
 import ActivityPanel from './ActivityPanel'
 import styles from './HeaderPanel.module.css'
 import SearchPanel from './SearchPanel'
-import type * as Models from '../../types/models'
+import { VIEWS } from './views.messages'
 import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
 
@@ -26,9 +29,7 @@ export interface HeaderPanelProps {
   focus: DashboardFocus
   onSelectFocus: (focus: DashboardFocus) => void
   onClose: () => void
-  tags: Models.Tag[]
-  selectedTagId: number | null
-  onSelectTag: (tagId: number | null) => void
+  /** Reads the page's figures again. In Views' three dots: what is changed here is read again by itself. */
   onRefresh: () => void
   visibleWidgets: string[]
   onToggleWidget: (id: string) => void
@@ -39,16 +40,15 @@ export interface HeaderPanelProps {
   billEditor?: BillEditorLauncher
 }
 
-const PANEL_TITLE: Record<HeaderPanelKind, string> = {
-  search: 'Search',
-  activity: 'Activity',
-  views: 'Views',
-}
+type CardId = Parameters<typeof VIEWS.card>[0]
+
+const REFRESH_ICON = menuIcon(<path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5V8h-4.5" />)
 
 export default function HeaderPanel(props: HeaderPanelProps) {
   let panelRef: HTMLDivElement | undefined
+  let resetNote: HTMLParagraphElement | undefined
   let closing = false
-  const resetNoteId = `views-reset-${createUniqueId()}`
+  const title = () => (props.kind === 'views' ? VIEWS.title : UTILITY.panel(props.kind))
   // Set by a press that put the view back; any later change to the view clears it.
   const [justReset, setJustReset] = createSignal(false)
   createEffect(
@@ -59,6 +59,19 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       }
     )
   )
+
+  const tools = [
+    {
+      get label() {
+        return VIEWS.refresh
+      },
+      icon: REFRESH_ICON,
+      testId: 'dashboard-refresh',
+      onSelect: () => {
+        props.onRefresh()
+      },
+    },
+  ]
 
   const closeWithFade = () => {
     if (closing) return
@@ -117,17 +130,24 @@ export default function HeaderPanel(props: HeaderPanelProps) {
     <div
       ref={panelRef}
       class={styles.dialog}
+      classList={{ [styles.views]: props.kind === 'views' }}
       role="dialog"
-      aria-label={PANEL_TITLE[props.kind]}
+      aria-label={title()}
       data-holds-news=""
       data-test-id={`dashboard-panel-${props.kind}`}
     >
       <div class={styles.panelHeader}>
-        <h2 class={styles.panelTitle}>{PANEL_TITLE[props.kind]}</h2>
+        <h2 class={styles.panelTitle}>{title()}</h2>
+        <Show when={props.kind === 'views'}>
+          <span class={styles.count}>
+            {VIEWS.on({ n: props.visibleWidgets.length, all: ALL_WIDGET_IDS.length })}
+          </span>
+          <SheetMenu label={VIEWS.more} testId="dashboard-views-more" items={tools} />
+        </Show>
         <button
           type="button"
           class={styles.closeBtn}
-          aria-label={`Close ${PANEL_TITLE[props.kind]}`}
+          aria-label={props.kind === 'views' ? VIEWS.close : UTILITY.closePanel(props.kind)}
           onClick={() => {
             props.onClose()
           }}
@@ -162,99 +182,60 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       </Show>
 
       <Show when={props.kind === 'views'}>
-        <div class={`${styles.section} ${styles.sectionFirst}`}>
-          <label class={styles.fieldLabel} for="dashboard-redesign-tag-filter">
-            Tag filter
-          </label>
-          <select
-            id="dashboard-redesign-tag-filter"
-            class={styles.select}
-            data-test-id="dashboard-tag-filter"
-            aria-label="Filter dashboard by tag"
-            value={props.selectedTagId === null ? '' : String(props.selectedTagId)}
-            onChange={(e) => {
-              const raw = e.currentTarget.value
-              props.onSelectTag(raw ? Number(raw) : null)
+        <div class={styles.cards}>
+          <For each={ALL_WIDGET_IDS}>
+            {(id) => {
+              const switchId = `views-${createUniqueId()}`
+              return (
+                <label
+                  class={styles.card}
+                  for={switchId}
+                  data-test-id={`dashboard-views-row-${id}`}
+                >
+                  <span id={`${switchId}-name`} class={styles.cardName}>
+                    {VIEWS.card(id as CardId)}
+                  </span>
+                  <Toggle
+                    id={switchId}
+                    checked={() => props.visibleWidgets.includes(id)}
+                    onChange={() => {
+                      props.onToggleWidget(id)
+                    }}
+                    aria-labelledby={`${switchId}-name`}
+                  />
+                </label>
+              )
             }}
-          >
-            <option value="">All tags</option>
-            <For each={props.tags}>
-              {(tag) => (
-                <option value={String(tag.id)} selected={props.selectedTagId === tag.id}>
-                  {tag.name}
-                </option>
-              )}
-            </For>
-          </select>
-
-          <div class={styles.actionRow}>
-            <button
-              type="button"
-              class={styles.secondaryBtn}
-              data-test-id="dashboard-refresh"
-              onClick={() => {
-                props.onRefresh()
-              }}
-            >
-              Refresh data
-            </button>
-            <button
-              type="button"
-              class={styles.secondaryBtn}
-              data-test-id="dashboard-views-reset"
-              aria-disabled={props.atDefaults ? 'true' : undefined}
-              aria-describedby={props.atDefaults ? resetNoteId : undefined}
-              onClick={() => {
-                if (props.atDefaults) return
-                props.onResetWidgets()
-                setJustReset(true)
-              }}
-            >
-              Reset to defaults
-            </button>
-          </div>
-          <Show when={props.atDefaults}>
-            <p
-              id={resetNoteId}
-              class={styles.resetNote}
-              role="status"
-              data-test-id="dashboard-views-reset-note"
-            >
-              {justReset() ? 'Back to defaults.' : 'Already at defaults.'}
-            </p>
-          </Show>
+          </For>
         </div>
-
-        <div class={styles.section}>
-          <span class={styles.fieldLabel}>
-            Widgets ({props.visibleWidgets.length} of {ALL_WIDGET_IDS.length} on)
-          </span>
-          <div class={styles.widgetList}>
-            <For each={ALL_WIDGET_IDS}>
-              {(id) => {
-                const checked = () => props.visibleWidgets.includes(id)
-                const isDefault = DEFAULT_VISIBLE.includes(id)
-                return (
-                  <label class={styles.widgetRow} data-test-id={`dashboard-views-row-${id}`}>
-                    <span class={styles.widgetLabel}>
-                      <input
-                        type="checkbox"
-                        class={styles.checkbox}
-                        checked={checked()}
-                        onChange={() => {
-                          props.onToggleWidget(id)
-                        }}
-                      />
-                      <span>{widgetTitle(id)}</span>
-                    </span>
-                    <Show when={!isDefault}>
-                      <span class={styles.fieldLabel}>Off by default</span>
-                    </Show>
-                  </label>
-                )
+        <div
+          class={styles.foot}
+          classList={{ [styles.footShown]: !props.atDefaults || justReset() }}
+        >
+          <Show when={!props.atDefaults}>
+            <button
+              type="button"
+              class={styles.reset}
+              data-test-id="dashboard-views-reset"
+              onClick={() => {
+                setJustReset(true)
+                props.onResetWidgets()
+                // The word goes with the press, so whoever stood on it stands on its answer.
+                resetNote?.focus({ preventScroll: true })
               }}
-            </For>
-          </div>
+            >
+              {VIEWS.reset}
+            </button>
+          </Show>
+          <p
+            ref={resetNote}
+            class={styles.resetNote}
+            role="status"
+            tabIndex={-1}
+            data-test-id="dashboard-views-reset-note"
+          >
+            {props.atDefaults && justReset() ? VIEWS.wasReset : ''}
+          </p>
         </div>
       </Show>
     </div>

@@ -130,6 +130,8 @@ const MOVED = [
   'features/billsRedesign/MarkPaidSheet.tsx',
   'features/dashboardRedesign/ActivityPanel.tsx',
   'features/dashboardRedesign/activityStore.ts',
+  'features/dashboardRedesign/DashboardTagFilter.tsx',
+  'features/dashboardRedesign/HeaderPanel.tsx',
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
   'features/import/BankImportSummary.tsx',
