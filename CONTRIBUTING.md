@@ -1,4 +1,4 @@
-# Contributing to Finance Manager
+# Contributing to Token Circles
 
 Thank you for your interest in contributing!
 
@@ -16,8 +16,8 @@ but still in the tree, and the few rules that will bite you (migrations are appe
 ### Setup
 
 ```bash
-git clone https://github.com/Komediruzecki/finance-manager.git
-cd finance-manager
+git clone https://github.com/Komediruzecki/token-circles.git
+cd token-circles
 pnpm install
 ```
 
@@ -42,7 +42,7 @@ signs for a database under `worker/.wrangler` that you can delete at any time.
 
 ## Workflow
 
-1. **Find an issue** — Pick an open issue from [GitHub Issues](https://github.com/Komediruzecki/finance-manager/issues), or open one to discuss your idea first
+1. **Find an issue** — Pick an open issue from [GitHub Issues](https://github.com/Komediruzecki/token-circles/issues), or open one to discuss your idea first
 2. **Create a feature branch** — Branch off `main`:
 
    ```bash
@@ -133,4 +133,4 @@ Open an issue with:
 
 ## Questions?
 
-Open a [discussion](https://github.com/Komediruzecki/finance-manager/issues) or ask in an issue.
+Open a [discussion](https://github.com/Komediruzecki/token-circles/issues) or ask in an issue.

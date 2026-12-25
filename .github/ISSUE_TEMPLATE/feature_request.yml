@@ -1,11 +1,11 @@
 name: Feature Request
-description: Suggest an idea for Finance Manager
+description: Suggest an idea for Token Circles
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the suggestion! Please check the [ROADMAP.md](https://github.com/Komediruzecki/finance-manager/blob/main/ROADMAP.md) first to see if it's already planned.
+        Thanks for the suggestion! Please check the [ROADMAP.md](https://github.com/Komediruzecki/token-circles/blob/main/ROADMAP.md) first to see if it's already planned.
   - type: textarea
     id: problem
     attributes:

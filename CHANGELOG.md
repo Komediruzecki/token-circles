@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
+
 ## [6.1.0] — 2026-12-25
 
 ### Added

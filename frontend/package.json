@@ -2,17 +2,17 @@
   "name": "finance-manager-frontend",
   "version": "6.1.0",
   "type": "module",
-  "description": "Finance Manager Frontend - SolidJS + TypeScript",
+  "description": "Token Circles frontend: SolidJS and TypeScript",
   "author": "Komediruzecki",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Komediruzecki/finance-manager"
+    "url": "https://github.com/Komediruzecki/token-circles"
   },
   "bugs": {
-    "url": "https://github.com/Komediruzecki/finance-manager/issues"
+    "url": "https://github.com/Komediruzecki/token-circles/issues"
   },
-  "homepage": "https://github.com/Komediruzecki/finance-manager#readme",
+  "homepage": "https://github.com/Komediruzecki/token-circles#readme",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

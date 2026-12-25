@@ -40,6 +40,15 @@ All notable changes to Token Circles are documented here. The format is based on
   kinds of text it went past: what a handler without braces says, one word beside a value, and a word in
   lower case in an element.
 
+### The old name is gone from what people save and read
+
+- The full backup is `token-circles-backup-all-profiles-<date>.json` and the import's template
+  `token-circles-import-template.csv`. They began with `finance`. Nothing recognises these two by their
+  name, so the old ones restore and import as before.
+- The issue forms, `CONTRIBUTING.md`, `ROADMAP.md`, `SECURITY.md`, the specs' index and the comment with a
+  pull request's preview say Token Circles, and their links go to this repository's address. The names of
+  the Workers, the databases, the buckets and the packages stay as they are.
+
 ## [6.1.0] — 2026-12-25
 
 ### Sign out stands in Account's first card (6.1.0)

@@ -1,5 +1,5 @@
 /**
- * Finance Manager TypeScript Type Definitions
+ * Token Circles TypeScript Type Definitions
  * Based on database schema and API responses
  */
 import type { AccountType as SharedAccountType } from '../../../shared/accountSchema'

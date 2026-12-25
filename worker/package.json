@@ -2,7 +2,7 @@
   "name": "finance-manager-worker",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker + D1 API scaffold for Finance Manager (preparation; not yet live).",
+  "description": "The API of Token Circles: a Cloudflare Worker with D1 and R2.",
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev",
