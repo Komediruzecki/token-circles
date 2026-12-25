@@ -337,12 +337,15 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **A figure's drawer** (`TraceDrawer.tsx`). `CalcTrace` is a title, days, total, how it is made, facts, breakdown and
   groups (`traceFacts.ts`). Every category is listed with its share of the total, two profiles' categories of one name as
   one, and the entries without a category open as those. Opened while the next month was being read, it put the last
-  month's parts under the new month's name.
+  month's parts under the new month's name. A category known by its name is read by the ids it has in the profiles
+  shown (`categoryIds` in `shared/transactionFilterUrl.ts`): the drawer read the period's largest 200 entries and
+  picked the category's out of them, so All time listed too few. Transactions takes every category of the name too.
 - **One month of a longer period** is this month, or the period's last (`toYYYYMM` in `utils/period.ts` asks `monthIn`,
   as Budgets does). It was the month the period starts in, in Bills' calendar, Categories, Search and the PDF report.
 - **Mark paid** (`MarkPaidSheet.tsx`, `likelyCharge` in `billCharges.ts`) chooses beforehand the nearest charge that
-  names the bill at its amount, else the nearest that names it, else the only one at its amount, else none. What it
-  sends is the same. Its button and the one answer it stands for say the same words.
+  names the bill at its amount, else the nearest that names it and may well be its payment at another
+  (`mayBeTheBills` in `shared/billMatcher.ts`), else the only one at its amount, else none. What it sends is the
+  same. Its button and the one answer it stands for say the same words.
 - **Activity** (`GlobalUtility/`, `features/dashboardRedesign/`) goes invites, Needs you, Due soon, Budgets and imports, Badges. A row
   is one press. A menu or a sheet opened from a row takes Escape before the panel does (`openOver`). Mark paid was cut
   off there by the circle the panel opens in.

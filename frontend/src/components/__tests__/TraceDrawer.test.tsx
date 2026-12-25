@@ -292,6 +292,72 @@ describe('TraceDrawer', () => {
     })
   })
 
+  it("counts all of a category's entries, in every profile shown, however large the others are", async () => {
+    const db = await getDB()
+    await db.add('profiles', { id: 2, name: 'Joint', created_at: '2026-01-01T00:00:00.000Z' })
+    await db.add('categories', {
+      id: 20,
+      profile_id: 2,
+      name: 'groceries',
+      type: 'expense',
+      color: '#59d2a2',
+      icon: 'cart',
+      parent_id: null,
+      tax_deductible: false,
+      created_at: '2026-01-01T00:00:00.000Z',
+    })
+    await addEntry(4, {
+      profile_id: 2,
+      account_id: null,
+      category_id: 20,
+      amount: 60,
+      description: 'Market hall',
+    })
+    // More of another category than one read holds, every one of them larger.
+    for (let id = 100; id < 305; id++) await addEntry(id, { category_id: 11, amount: 1000 + id })
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+    open({
+      title: 'Groceries',
+      days: 'March 2026',
+      total: '€225.00',
+      filter: { ...MARCH, type: 'expense', category: 'Groceries' },
+    })
+    await vi.waitFor(() => {
+      expect(entries()).toEqual([
+        'Weekly supermarket15 Mar€120.00',
+        'Market hall20 Mar€60.00',
+        'Corner market10 Mar€45.00',
+      ])
+    })
+    expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (3 entries)')
+    // The address names the category: Transactions finds it in each profile by itself.
+    host.querySelector<HTMLElement>('[data-test-id="trace-drawer-open-transactions"]')!.click()
+    const opened = new URLSearchParams(window.location.hash.split('?')[1])
+    expect(opened.get('category')).toBe('Groceries')
+    expect(opened.get('category_ids')).toBeNull()
+  })
+
+  it('promises no number of entries without a category while more profiles are shown', async () => {
+    // Transactions lists the open profile's alone (shared/transactionPage.ts, activeProfileId).
+    await addEntry(4, { description: 'Market stall' })
+    const none: CalcTrace = {
+      title: 'Uncategorized',
+      total: '€10.00',
+      filter: { ...MARCH, type: 'expense', uncategorised: true },
+    }
+    open(none)
+    await vi.waitFor(() => {
+      expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions (1 entry)')
+    })
+    dispose?.()
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+    open(none)
+    await vi.waitFor(() => {
+      expect(entries()).toEqual(['Market stall20 Mar€10.00'])
+    })
+    expect(text('trace-drawer-open-transactions')).toBe('Open in Transactions')
+  })
+
   it('gives the year with the date where the figure is of more than one', async () => {
     open({
       title: 'Groceries',

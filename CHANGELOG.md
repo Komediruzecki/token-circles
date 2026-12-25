@@ -45,6 +45,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **One day of interest "goes" with the next installment.** A loan's Extra payments said "1 day of interest on it go".
 - **A longer period opens on this month.** With Year to date, the calendar in Bills, Categories, Search and the PDF report took January, so bills and limits looked gone.
 - **Entries without a category open with the figure's type and days.** From a figure's parts they opened as every type, All time.
+- **A category's figure opens all of its entries.** With two profiles shown it opened those of one, and over a long period it missed the small ones.
 - **A figure opened while another month loads doesn't show the last month's amounts.**
 - **A message no longer covers the title and the cross of an open window.** A new badge, print or version is said once the window is closed.
 - **Mark paid opened from Activity is no longer cut off at its side.**

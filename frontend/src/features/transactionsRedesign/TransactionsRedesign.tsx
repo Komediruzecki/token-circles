@@ -1092,9 +1092,9 @@ export default function TransactionsRedesign() {
       return hit ? [hit.id] : []
     }
     if (parsed.category) {
+      // Each profile shown may have one of the name, and a figure adds them up.
       const wanted = parsed.category.toLowerCase()
-      const hit = known.find((c) => c.name.toLowerCase() === wanted)
-      return hit ? [hit.id] : []
+      return known.filter((c) => c.name.toLowerCase() === wanted).map((c) => c.id)
     }
     return null
   }
