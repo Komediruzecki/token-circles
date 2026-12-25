@@ -17,11 +17,17 @@ import {
   readLoanRole,
   validateTransactionLoanFields,
 } from '../../../../../shared/peopleLedger'
-import { TRANSACTION_MESSAGES } from '../../../../../shared/transactionSchema'
+import { checkTransactionCreate } from '../../../../../shared/transactionSchema'
 import type { LoanRole } from '../../../../../shared/peopleLedger'
 
 const refused = (body: object) => {
   const checked = checkPersonCreate({ name: 'Pia', ...body })
+  return checked.ok ? [] : Object.values(checked.fields)
+}
+/** What a transaction with `body` in it is refused with. */
+const rowRead = (body: object) => {
+  const defaults = { today: '2026-12-15', currency: 'EUR' }
+  const checked = checkTransactionCreate({ type: 'expense', amount: 5, ...body }, defaults)
   return checked.ok ? [] : Object.values(checked.fields)
 }
 const rowRefused = (type: string, loanRole: LoanRole, holds = true) =>
@@ -80,7 +86,7 @@ const SAYS: readonly (readonly [string, () => unknown[], string[]])[] = [
       PERSON_MESSAGES.inUse,
       PERSON_MESSAGES.mergeTarget,
       PERSON_MESSAGES.mergeSame,
-      TRANSACTION_MESSAGES.person,
+      ...rowRead({ person_id: 'x' }),
     ],
     [
       'Another person is already linked to that profile.',
@@ -92,7 +98,7 @@ const SAYS: readonly (readonly [string, () => unknown[], string[]])[] = [
   ],
   [
     'no such role',
-    () => [Object.values(readLoanRole('gave'))[0], TRANSACTION_MESSAGES.loanRole],
+    () => [Object.values(readLoanRole('gave'))[0], ...rowRead({ loan_role: 'gave' })],
     [
       'Choose Lent, Borrowed, or Repaid, or leave it blank.',
       'Choose Lent, Borrowed, or Repaid, or leave it blank.',

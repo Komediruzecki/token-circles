@@ -9,21 +9,13 @@
  * and store the same row.
  */
 import { toCents } from './money';
+import { FORGIVE_MESSAGES } from './peopleForgive.messages';
 import { normalizeLoanCurrency } from './peopleLedger';
 import { isCalendarDate, TRANSACTION_MESSAGES } from './transactionSchema';
 import type { CurrencyOpenBalance } from './peopleLedger';
 import type { Checked, FieldErrors } from './refusal';
 
-export const FORGIVE_MESSAGES = {
-  currency: 'Choose the currency to forgive.',
-  nothingOwed: (currency: string) => `Nothing is owed to you in ${currency}.`,
-  category: 'Pick a spending category, not a loan category.',
-  date: TRANSACTION_MESSAGES.date,
-  /** An edit that would turn a forgive row back into a loan row, or into money in. */
-  rowForgives: 'This row forgives a loan. Delete it to open the loan again.',
-  /** An edit that would put a forgive row on an account, which would spend the money twice. */
-  rowOffAccounts: 'A forgive row stays off your accounts: the money left one when you lent it.',
-} as const;
+export { FORGIVE_MESSAGES };
 
 /** The category facts the check needs: one of the profile's own categories, or none. */
 export interface ForgiveCategory {
@@ -74,7 +66,7 @@ export function checkForgive(body: unknown, ctx: ForgiveContext): Checked<Forgiv
   } else {
     currency = normalizeLoanCurrency(record.currency);
     open = ctx.balances.find((b) => normalizeLoanCurrency(b.currency) === currency);
-    if (!open || open.open < 0.005) fields.currency = FORGIVE_MESSAGES.nothingOwed(currency);
+    if (!open || open.open < 0.005) fields.currency = FORGIVE_MESSAGES.nothingOwed({ currency });
   }
 
   const categoryId = readCategoryId(record.category_id);
@@ -88,7 +80,7 @@ export function checkForgive(body: unknown, ctx: ForgiveContext): Checked<Forgiv
   if (rawDate !== undefined && rawDate !== null && rawDate !== '') {
     const text = typeof rawDate === 'string' ? rawDate.trim() : '';
     if (isCalendarDate(text)) date = text;
-    else fields.date = FORGIVE_MESSAGES.date;
+    else fields.date = TRANSACTION_MESSAGES.date;
   }
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };

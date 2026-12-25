@@ -47,6 +47,7 @@ import {
   type Read,
 } from './fieldReaders';
 import { payeeKey } from './payeeText';
+import { BILL_MESSAGES } from './billSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const BILL_FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'yearly'] as const;
@@ -56,34 +57,7 @@ export type BillType = (typeof BILL_TYPES)[number];
 export const BILL_NAME_MAX = 100;
 export const PAYEE_PATTERN_MAX = 60;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const BILL_MESSAGES = {
-  name: 'Give the bill a name.',
-  nameLength: `Keep the name to ${BILL_NAME_MAX} characters or fewer.`,
-  amount: 'Enter the amount.',
-  amountNumber: 'Enter the amount as a number, like 12.50.',
-  amountPositive: 'Enter an amount more than zero.',
-  amountCents: 'Use at most two decimal places, like 12.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  dueDate: 'Choose the date it is due.',
-  dueDateReal: 'Enter a real date, written like 2026-03-31.',
-  frequency: 'Choose Monthly, Weekly, Biweekly or Yearly.',
-  dayOfMonth: 'Enter a day of the month from 1 to 31, or leave it blank.',
-  category: 'Choose a category from the list, or leave it blank.',
-  account: 'Choose one of your accounts from the list, or leave it blank.',
-  type: 'Choose Regular Bill or Subscription.',
-  autopay: 'Turn autopay on or off.',
-  active: 'Set the bill to active or paused.',
-  notes: 'Write the notes as text.',
-  payeePattern: 'Write the payee as text, like the name on your bank statement.',
-  payeePatternLength: `Keep the payee to ${PAYEE_PATTERN_MAX} characters or fewer.`,
-  rangeMin: 'Enter the lowest amount as a number, like 40.00.',
-  rangeMax: 'Enter the highest amount as a number, like 60.00.',
-  rangeBoth: 'Enter both the lowest and the highest amount, or neither.',
-  rangeOrder: 'Make the highest amount at least the lowest.',
-  loan: 'Choose one of your loans from the list, or leave it blank.',
-  loanTaken: 'That loan has its payment bill already. Link the charges to that bill instead.',
-} as const;
+export { BILL_MESSAGES };
 
 const M = BILL_MESSAGES;
 
@@ -115,25 +89,26 @@ export interface BillEdit extends Partial<BillInput> {
 
 type Field = keyof Required<BillEdit>;
 
-const AMOUNT: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const AMOUNT = (): MoneyWords => ({
   missing: M.amount,
   number: M.amountNumber,
   range: M.amountPositive,
   cents: M.amountCents,
   max: M.amountMax,
-};
+});
 
 /** One end of an amount range: zero or more, two decimals at most, or blank for none. */
 const rangeEnd =
-  (message: string) =>
+  (message: () => string) =>
   (raw: unknown): Read<number | null> => {
     if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
       return { value: null };
     }
     const words: MoneyWords = {
-      missing: message,
-      number: message,
-      range: message,
+      missing: message(),
+      number: message(),
+      range: message(),
       cents: M.amountCents,
       max: M.amountMax,
     };
@@ -142,13 +117,13 @@ const rangeEnd =
 
 /** One of `allowed`, case aside; blank is `blank`. */
 const oneOf =
-  <T extends string>(allowed: readonly T[], blank: T, message: string) =>
+  <T extends string>(allowed: readonly T[], blank: T, message: () => string) =>
   (raw: unknown): Read<T> => {
     if (raw === undefined || raw === null || raw === '') return { value: blank };
     const text = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     return (allowed as readonly string[]).includes(text)
       ? { value: text as T }
-      : { error: message };
+      : { error: message() };
   };
 
 const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | null> } = {
@@ -157,12 +132,12 @@ const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | nu
     const name = raw.trim();
     return name.length > BILL_NAME_MAX ? { error: M.nameLength } : { value: name };
   },
-  amount: (raw) => readMoney(raw, AMOUNT),
+  amount: (raw) => readMoney(raw, AMOUNT()),
   due_date: (raw) => {
     const read = readDate(raw, M.dueDateReal);
     return 'value' in read && read.value === null ? { error: M.dueDate } : read;
   },
-  frequency: oneOf(BILL_FREQUENCIES, 'monthly', M.frequency),
+  frequency: oneOf(BILL_FREQUENCIES, 'monthly', () => M.frequency),
   day_of_month: (raw) => {
     const read = readId(raw, M.dayOfMonth, true);
     return 'value' in read && read.value !== null && read.value > 31
@@ -172,7 +147,7 @@ const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | nu
   category_id: (raw) => readId(raw, M.category, true),
   account_id: (raw) => readId(raw, M.account, true),
   notes: (raw) => readText(raw, M.notes),
-  type: oneOf(BILL_TYPES, 'bill', M.type),
+  type: oneOf(BILL_TYPES, 'bill', () => M.type),
   autopay: (raw) => readFlag(raw, M.autopay, false),
   is_active: (raw) => readFlag(raw, M.active, true),
   payee_pattern: (raw) => {
@@ -182,8 +157,8 @@ const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | nu
     if (key.length > PAYEE_PATTERN_MAX) return { error: M.payeePatternLength };
     return { value: key === '' ? null : key };
   },
-  amount_min: rangeEnd(M.rangeMin),
-  amount_max: rangeEnd(M.rangeMax),
+  amount_min: rangeEnd(() => M.rangeMin),
+  amount_max: rangeEnd(() => M.rangeMax),
   loan_id: (raw) => readId(raw, M.loan, true),
 };
 

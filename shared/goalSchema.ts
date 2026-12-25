@@ -38,29 +38,12 @@ import {
   type MoneyWords,
   type Read,
 } from './fieldReaders';
+import { GOAL_MESSAGES } from './goalSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const GOAL_NAME_MAX = 100;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const GOAL_MESSAGES = {
-  name: 'Give the goal a name.',
-  nameLength: `Keep the name to ${GOAL_NAME_MAX} characters or fewer.`,
-  target: 'Enter the amount you want to save.',
-  targetNumber: 'Enter the target as a number, like 5000.',
-  targetPositive: 'Enter a target more than zero.',
-  cents: 'Use at most two decimal places, like 250.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  current: 'Enter what you have saved as a number of zero or more, like 250.00.',
-  monthly: 'Enter the monthly amount as a number of zero or more, like 200, or leave it blank.',
-  deadline: 'Enter a real date, written like 2026-12-31, or leave it blank.',
-  category: 'Choose a category from the list, or leave it blank.',
-  trackingStart: 'Enter a real date, written like 2026-03-01, or leave it blank.',
-  notes: 'Write the notes as text.',
-  contribution: 'Enter the amount to add.',
-  contributionNumber: 'Enter the amount as a number, like 50.00.',
-  contributionPositive: 'Enter an amount more than zero.',
-} as const;
+export { GOAL_MESSAGES };
 
 const M = GOAL_MESSAGES;
 
@@ -84,23 +67,24 @@ export interface GoalInput {
 
 type Field = keyof GoalInput;
 
-const money = (missing: string, number: string, range: string): MoneyWords => ({
+const money = (missing: string, number = missing, range = missing): MoneyWords => ({
   missing,
   number,
   range,
   cents: M.cents,
   max: M.amountMax,
 });
-const TARGET = money(M.target, M.targetNumber, M.targetPositive);
-const CURRENT = money(M.current, M.current, M.current);
-const MONTHLY = money(M.monthly, M.monthly, M.monthly);
-const CONTRIBUTION = money(M.contribution, M.contributionNumber, M.contributionPositive);
+/** Read when an amount is refused, so they are in the language of that moment. */
+const TARGET = () => money(M.target, M.targetNumber, M.targetPositive);
+const CURRENT = () => money(M.current);
+const MONTHLY = () => money(M.monthly);
+const CONTRIBUTION = () => money(M.contribution, M.contributionNumber, M.contributionPositive);
 
 /** An amount that may be zero, and is zero when blank. */
 const zeroOrMore =
-  (words: MoneyWords) =>
+  (words: () => MoneyWords) =>
   (raw: unknown): Read<number> =>
-    raw === undefined || raw === null || raw === '' ? { value: 0 } : readMoney(raw, words, true);
+    raw === undefined || raw === null || raw === '' ? { value: 0 } : readMoney(raw, words(), true);
 
 const READERS: { [K in Field]: (raw: unknown) => Read<GoalInput[K] | null> } = {
   name: (raw) => {
@@ -108,7 +92,7 @@ const READERS: { [K in Field]: (raw: unknown) => Read<GoalInput[K] | null> } = {
     const name = raw.trim();
     return name.length > GOAL_NAME_MAX ? { error: M.nameLength } : { value: name };
   },
-  target_amount: (raw) => readMoney(raw, TARGET),
+  target_amount: (raw) => readMoney(raw, TARGET()),
   current_amount: zeroOrMore(CURRENT),
   deadline: (raw) => readDate(raw, M.deadline),
   notes: (raw) => readText(raw, M.notes),
@@ -186,7 +170,7 @@ export function checkGoalEdit(body: unknown, stored: object): Checked<Partial<Go
 
 /** A contribution: the amount to add, more than zero. */
 export function checkContribution(body: unknown): Checked<{ amount: number }> {
-  const read = readMoney(asRecord(body).amount, CONTRIBUTION);
+  const read = readMoney(asRecord(body).amount, CONTRIBUTION());
   return 'error' in read
     ? { ok: false, fields: { amount: read.error } }
     : { ok: true, value: { amount: read.value } };

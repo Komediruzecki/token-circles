@@ -219,13 +219,19 @@ const MOVED = [
   'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
   // What both runtimes say.
-  '../../shared/carCosts',
+  '../../shared/accountSchema.ts',
   '../../shared/articles.ts',
   '../../shared/balanceAnchors.ts',
   '../../shared/bankImport/parse.ts',
   '../../shared/bankImport/process.ts',
   '../../shared/bankImport/rulesSpec.ts',
+  '../../shared/billSchema.ts',
+  '../../shared/budgetSchema.ts',
+  '../../shared/carCosts',
+  '../../shared/categoryMappingSchema.ts',
+  '../../shared/categorySchema.ts',
   '../../shared/checkedPeriod.ts',
+  '../../shared/goalSchema.ts',
   '../../shared/guidance/cards.ts',
   '../../shared/guidance/circles.ts',
   '../../shared/guidance/circleView.ts',
@@ -234,6 +240,8 @@ const MOVED = [
   '../../shared/guidance/path.ts',
   '../../shared/guidance/questions.ts',
   '../../shared/guidance/savingsWords.ts',
+  '../../shared/holdingSchema.ts',
+  '../../shared/housingSchema.ts',
   '../../shared/importChoices.ts',
   '../../shared/importDate.ts',
   '../../shared/importNumber.ts',
@@ -245,17 +253,22 @@ const MOVED = [
   '../../shared/loanHistory/schema.ts',
   '../../shared/loanSchema.ts',
   '../../shared/orientation.ts',
+  '../../shared/peopleForgive.ts',
   '../../shared/peopleLedger.ts',
   '../../shared/prints/describe.ts',
   '../../shared/profileSchema.ts',
   '../../shared/reauth.ts',
+  '../../shared/recurringSchema.ts',
+  '../../shared/rememberedSchema.ts',
   '../../shared/retirementGoalSchema.ts',
   '../../shared/retirementPlanSchema.ts',
   '../../shared/retirementSettings.ts',
   '../../shared/rowGuard.ts',
   '../../shared/settingsSchema.ts',
   '../../shared/signInSchema.ts',
+  '../../shared/tagSchema.ts',
   '../../shared/transactionInvariant.ts',
+  '../../shared/transactionSchema.ts',
   '../../shared/waitingQuestion.ts',
 ]
 
@@ -391,7 +404,15 @@ const STAYS: Record<string, readonly string[]> = {
     'section, [role="dialog"], [data-waiting-host]',
     'button, a, input, [tabindex]',
   ],
-  // The name of a category, which it is found by.
+  // What MCP tells an API client of each type: English, as everything it answers.
+  '../../shared/accountSchema.ts': [
+    'a current account',
+    'a savings account',
+    'an investment account',
+    'a credit card',
+    'a home, a car or another thing you own, its balance what it is worth today',
+  ],
+  // The names of two categories, which they are found by.
   '../../shared/bankImport/rulesSpec.ts': ['Other'],
   // What benchmarks.json gives a figure in, by which it is found.
   '../../shared/guidance/cards.ts': [
@@ -402,6 +423,8 @@ const STAYS: Record<string, readonly string[]> = {
     'percent of renter households',
   ],
   '../../shared/importPlan.ts': ['Other'],
+  // The description the row is stored with.
+  '../../shared/peopleForgive.ts': ["Forgave the rest of {}'s loan", 'this person'],
   '../../shared/peopleLedger.ts': ['Borrowed', 'Loans', 'Loans (household)', 'Loans ({})'],
   // What the API says a plan was filled in from, and the names of parts no page shows.
   '../../shared/retirementSettings.ts': [

@@ -20,6 +20,7 @@
  *   that makes a category another type clears both.
  */
 import { readKind } from './guidance/kinds';
+import { CATEGORY_MESSAGES } from './categorySchema.messages';
 import type { Kind } from './guidance/kinds';
 import type { Checked, FieldErrors } from './refusal';
 
@@ -31,33 +32,14 @@ export const DEFAULT_CATEGORY_TYPE: CategoryType = 'expense';
 export const DEFAULT_CATEGORY_COLOR = '#6b7280';
 export const DEFAULT_CATEGORY_ICON = 'tag';
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const CATEGORY_MESSAGES = {
-  name: 'Give the category a name.',
-  nameLength: `Keep the name to ${CATEGORY_NAME_MAX} characters or fewer.`,
-  type: 'Choose Expense or Income.',
-  color: "That color can't be used. Pick another one.",
-  icon: 'Type an icon name, like utensils, or leave it blank.',
-  parent: 'Choose a parent category from the list, or leave it empty.',
-  taxDeductible: 'Set tax deductible to true or false.',
-  excludeFromTotals: 'Set exclude from totals to true or false.',
-  holdsLoans: 'Set holds loans to true or false.',
-  holdsLoansExclude: 'A loan category must stay excluded from totals and charts.',
-  holdsLoansType: 'Only an expense or income category can hold loans.',
-  kind: 'Choose a kind from the list, or leave it empty.',
-  essential: 'Set needed every month to true or false, or leave it empty for the kind to decide.',
-  kindOnExpense: 'Only an expense category takes a kind.',
-  essentialOnExpense: 'Only an expense category can be needed every month.',
-} as const;
+export { CATEGORY_MESSAGES };
 
 /**
  * The refusal for a name the profile already has, quoting the category that holds it. Without
  * the stray spaces an older version may have stored it with: `"Gym "` reads as a typo.
  */
 export function categoryNameTaken(existingName: string): FieldErrors {
-  return {
-    name: `You already have a category called "${existingName.trim()}". Choose another name.`,
-  };
+  return { name: CATEGORY_MESSAGES.taken({ name: existingName.trim() }) };
 }
 
 /** The fields a category body may carry, in the order the forms show them. */

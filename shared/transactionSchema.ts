@@ -25,6 +25,7 @@
 import { PERSON_MESSAGES, readLoanRole, type LoanRole } from './peopleLedger';
 import { TRANSACTION_TYPES } from './transactionInvariant';
 import { daysInMonth } from './calendarMonths';
+import { TRANSACTION_MESSAGES } from './transactionSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -32,36 +33,7 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 /** Far above any real household's amount, and below where a double stops holding cents. */
 export const TRANSACTION_AMOUNT_MAX = 1_000_000_000_000;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const TRANSACTION_MESSAGES = {
-  type: 'Choose Expense, Income or Transfer.',
-  amount: 'Enter the amount.',
-  amountNumber: 'Enter the amount as a number, like 12.50.',
-  amountPositive: 'Enter an amount more than zero.',
-  amountCents: 'Use at most two decimal places, like 12.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  amountLocal: 'Enter the local amount as a number more than zero, or leave it blank.',
-  exchangeRate: 'Enter the exchange rate as a number more than zero, or leave it blank.',
-  date: 'Enter a real date, written like 2026-03-31.',
-  currency: 'Choose a currency from the list.',
-  category: 'Choose a category from the list, or leave it uncategorized.',
-  account: 'Choose one of your accounts from the list.',
-  transferFrom: 'Choose the account the money comes from.',
-  transferTo: 'Choose the account the money goes to.',
-  transferSame: 'Choose a different account from the one the money comes from.',
-  description: 'Write the description as text.',
-  beneficiary: 'Write the beneficiary as text.',
-  payor: 'Write the payor as text.',
-  notes: 'Write the notes as text.',
-  meansOfPayment: 'Write the means of payment as text.',
-  reconciled: 'Set reconciled to true or false.',
-  get person() {
-    return PERSON_MESSAGES.person;
-  },
-  get loanRole() {
-    return PERSON_MESSAGES.loanRole;
-  },
-} as const;
+export { TRANSACTION_MESSAGES };
 
 /** What a blank field means where it depends on who asks. */
 export interface TransactionDefaults {
@@ -142,18 +114,18 @@ export function isCalendarDate(text: string): boolean {
 }
 
 const idReader =
-  (message: string): Reader<number | null> =>
+  (message: () => string): Reader<number | null> =>
   (raw) => {
     if (isBlank(raw)) return { value: null };
     const id = asId(raw);
-    return id !== null ? { value: id } : { error: message };
+    return id !== null ? { value: id } : { error: message() };
   };
 
 const textReader =
-  (message: string): Reader<string> =>
+  (message: () => string): Reader<string> =>
   (raw) => {
     if (raw === undefined || raw === null) return { value: '' };
-    return typeof raw === 'string' ? { value: raw.trim() } : { error: message };
+    return typeof raw === 'string' ? { value: raw.trim() } : { error: message() };
   };
 
 const READERS: { [K in keyof Required<TransactionEdit>]: Reader<Required<TransactionEdit>[K]> } = {
@@ -163,7 +135,7 @@ const READERS: { [K in keyof Required<TransactionEdit>]: Reader<Required<Transac
       ? { value: type as TransactionType }
       : { error: M.type };
   },
-  description: textReader(M.description),
+  description: textReader(() => M.description),
   amount: (raw) => {
     if (isBlank(raw)) return { error: M.amount };
     const amount = asNumber(raw);
@@ -183,11 +155,11 @@ const READERS: { [K in keyof Required<TransactionEdit>]: Reader<Required<Transac
     const text = typeof raw === 'string' ? raw.trim() : '';
     return isCalendarDate(text) ? { value: text } : { error: M.date };
   },
-  category_id: idReader(M.category),
-  transfer_account_id: idReader(M.account),
-  account_id: idReader(M.account),
-  beneficiary: textReader(M.beneficiary),
-  payor: textReader(M.payor),
+  category_id: idReader(() => M.category),
+  transfer_account_id: idReader(() => M.account),
+  account_id: idReader(() => M.account),
+  beneficiary: textReader(() => M.beneficiary),
+  payor: textReader(() => M.payor),
   amount_local: (raw) => {
     if (isBlank(raw)) return { value: null };
     const amount = asNumber(raw);
@@ -200,9 +172,9 @@ const READERS: { [K in keyof Required<TransactionEdit>]: Reader<Required<Transac
     const rate = asNumber(raw);
     return rate !== null && rate > 0 ? { value: rate } : { error: M.exchangeRate };
   },
-  notes: textReader(M.notes),
-  means_of_payment: textReader(M.meansOfPayment),
-  person_id: idReader(M.person),
+  notes: textReader(() => M.notes),
+  means_of_payment: textReader(() => M.meansOfPayment),
+  person_id: idReader(() => PERSON_MESSAGES.person),
   loan_role: (raw) => readLoanRole(raw),
   reconciled: (raw) => {
     if (isBlank(raw)) return { value: 0 };
