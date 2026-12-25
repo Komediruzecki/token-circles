@@ -97,6 +97,9 @@ it('a bar is a bundle of three strings or more, from zero to its amount', () => 
   const bar = stringsOfBar(0, 12, 10, 11, 30, 100, 'kept')
   expect(bar.length).toBeGreaterThanOrEqual(3)
   expect(bar.map((s) => s.x).at(-1)).toBe(21)
+  // Twelve months on a 320 px phone; thinner ones have fewer.
+  expect(stringsOfBar(0, 12, 10, 8.96, 30, 100, 'kept')).toHaveLength(3)
+  expect(stringsOfBar(0, 60, 10, 2.6, 30, 100, 'kept')).toHaveLength(1)
   for (const s of bar) expect([s.top, s.bottom, s.from]).toEqual([30, 100, 100])
   expect(stringsOfBar(0, 12, 10, 11, 100, 100, 'kept')).toEqual([])
 })

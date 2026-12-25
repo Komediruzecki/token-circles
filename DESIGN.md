@@ -649,7 +649,7 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
   - One line: they hang from it and fade before the axis, so nothing looks filled down to an axis that doesn't
     start at zero. Where the axis crosses zero they stop there, and below it they hang from zero, dashed in ink.
   - Two lines that compete: they are the lead, lit for the first and dashed for the second.
-  - A bar is a bundle of three or more under a line at its amount.
+  - A bar is a bundle of three or more, fewer where it is thin, under a line at its amount.
   - One point is in hand. The others stand at 74% and still read at 3:1 or more.
 - **The income and expenses chart says its figures above it (Today).** `IncomeExpenseChart`: the month in hand,
   its Income, Expenses and Kept, each with the mark that is its part of the drawing. So it has no legend, no end

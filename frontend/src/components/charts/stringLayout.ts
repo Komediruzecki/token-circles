@@ -143,7 +143,7 @@ export function stringsOfBar(
   kind: StringKind
 ): ChartString[] {
   if (Math.abs(y - base) <= LEAST) return []
-  const strings = width >= 10 ? Math.round(width / 5) + 1 : width >= 5 ? 2 : 1
+  const strings = width >= 8 ? Math.max(3, Math.round(width / 5) + 1) : width >= 5 ? 2 : 1
   return Array.from({ length: strings }, (_, k) => ({
     x: strings === 1 ? left + width / 2 : left + (width * k) / (strings - 1),
     top: Math.min(y, base),
