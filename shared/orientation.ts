@@ -12,8 +12,10 @@ import { SUBSCRIPTION_SCAN_HASH } from './billsRoute';
 import { addCalendarMonths } from './calendarMonths';
 import { monthName as nameOfMonth } from './dateFormat';
 import { FIRST_CUSHION_MONTHS } from './guidance/circles';
+import { formatPercent } from './i18n/format';
 import { BANK_IMPORT_HASH } from './importRoute';
-import { A_MONTH_COUNTS, monthsTrackedOfAYear, YEAR_ON_FILE_MONTHS } from './trackedMonths';
+import { ORIENTATION } from './orientation.messages';
+import { TRACKED_MONTH_MIN_TRANSACTIONS, YEAR_ON_FILE_MONTHS } from './trackedMonths';
 import type { ArticleId } from './articles';
 
 export type OrientationStepId =
@@ -64,6 +66,7 @@ export interface OrientationFacts {
   cushionAgainst: 'needs' | 'spending';
 }
 
+/** One step. Its texts are read when they are asked for, in the language of that moment. */
 export interface OrientationStep {
   id: OrientationStepId;
   title: string;
@@ -81,7 +84,7 @@ export const NEXT_STEPS_SHOWN = 3;
 /** A month of cushion in days, as the cushion step counts them. */
 export const DAYS_IN_A_MONTH = 30;
 
-/** 'September' for '2026-09', the same in every runtime and time zone. */
+/** 'September' for '2026-09', the same in every time zone. */
 export const monthName = (month: string): string => nameOfMonth(month, 'long');
 
 /** The last full month before `today` (YYYY-MM-DD), as 'YYYY-MM'. */
@@ -97,10 +100,19 @@ export function lastFullMonth(today: string): string {
 const unsortedPercent = (uncategorised: number, entries: number): number =>
   entries > 0 ? Math.round((uncategorised * 100) / entries) : 0;
 
+/** The step of a rule that applies: its texts as what reads them, so they follow the language. */
+interface StepWords {
+  title: () => string;
+  reason: () => string;
+  hash: string;
+  page: Parameters<typeof ORIENTATION.page>[0];
+  article?: ArticleId;
+}
+
 interface Rule {
   id: OrientationStepId;
   /** The step when the rule applies to these facts, or null. */
-  step: (facts: OrientationFacts) => Omit<OrientationStep, 'id'> | null;
+  step: (facts: OrientationFacts) => StepWords | null;
 }
 
 /**
@@ -108,7 +120,12 @@ interface Rule {
  * months tracked. A month counts once it holds 3 entries."
  */
 export function importYearReason(trackedMonthsInYear: number): string {
-  return `${monthsTrackedOfAYear(trackedMonthsInYear)}. ${A_MONTH_COUNTS}`;
+  return ORIENTATION.importReason({
+    // It stops at the twelve a year needs, as monthsTrackedOfAYear does (trackedMonths.ts).
+    n: Math.min(trackedMonthsInYear, YEAR_ON_FILE_MONTHS),
+    of: YEAR_ON_FILE_MONTHS,
+    entries: TRACKED_MONTH_MIN_TRANSACTIONS,
+  });
 }
 
 const RULES: Rule[] = [
@@ -121,9 +138,10 @@ const RULES: Rule[] = [
     step: ({ trackedMonthsInYear: n }) => {
       if (n >= YEAR_ON_FILE_MONTHS) return null;
       return {
-        title: n === 0 ? 'Import a year of statements' : 'Import the rest of your year',
-        reason: importYearReason(n),
-        link: { hash: BANK_IMPORT_HASH, label: 'Import' },
+        title: () => (n === 0 ? ORIENTATION.importYear : ORIENTATION.importRest),
+        reason: () => importYearReason(n),
+        hash: BANK_IMPORT_HASH,
+        page: 'import',
         article: 'bank-year',
       };
     },
@@ -132,18 +150,13 @@ const RULES: Rule[] = [
     id: 'review-subscriptions',
     step: ({ subscriptionsSpotted: n, billsSpotted }) => {
       if (n <= 0) return null;
-      // "Subscriptions" only when every find is one; a rent or a co-pay is a regular payment.
-      const [one, many] =
-        billsSpotted > 0
-          ? ['regular payment', 'regular payments']
-          : ['subscription', 'subscriptions'];
       return {
-        title: n === 1 ? `Review the ${one} we spotted` : `Review the ${n} ${many} we spotted`,
-        reason:
-          n === 1
-            ? "It's in your statements but not on Bills yet."
-            : "They're in your statements but not on Bills yet.",
-        link: { hash: SUBSCRIPTION_SCAN_HASH, label: 'Bills' },
+        // "Subscriptions" only when every find is one; a rent or a co-pay is a regular payment.
+        title: () =>
+          billsSpotted > 0 ? ORIENTATION.reviewRegular(n) : ORIENTATION.reviewSubscriptions(n),
+        reason: () => ORIENTATION.reviewReason(n),
+        hash: SUBSCRIPTION_SCAN_HASH,
+        page: 'bills',
       };
     },
   },
@@ -153,12 +166,10 @@ const RULES: Rule[] = [
       const share = unsortedPercent(n, entries);
       if (share <= 10) return null;
       return {
-        title:
-          n === 1
-            ? 'Sort the entry without a category'
-            : `Sort the ${n} entries without a category`,
-        reason: `That's ${share}% of your entries. Budgets and Analytics group spending by category.`,
-        link: { hash: '#transactions?uncategorised=1', label: 'Transactions' },
+        title: () => ORIENTATION.sort(n),
+        reason: () => ORIENTATION.sortReason({ share: formatPercent(share) }),
+        hash: '#transactions?uncategorised=1',
+        page: 'transactions',
       };
     },
   },
@@ -166,15 +177,16 @@ const RULES: Rule[] = [
     id: 'budget-top-category',
     step: ({ topUnbudgeted, today }) => {
       if (topUnbudgeted === null) return null;
-      const month = monthName(lastFullMonth(today));
+      const { name, notCounting: leftOut } = topUnbudgeted;
+      const month = () => monthName(lastFullMonth(today));
       return {
-        title: `Set a budget for ${topUnbudgeted.name}`,
-        reason: `${
-          topUnbudgeted.notCounting === undefined
-            ? 'You'
-            : `Not counting ${topUnbudgeted.notCounting}, you`
-        } spent more on it in ${month} than on any other category with no budget or bill.`,
-        link: { hash: '#budgets', label: 'Budgets' },
+        title: () => ORIENTATION.budget({ category: name }),
+        reason: () =>
+          leftOut === undefined
+            ? ORIENTATION.budgetReason({ month: month() })
+            : ORIENTATION.budgetReasonBut({ leftOut, month: month() }),
+        hash: '#budgets',
+        page: 'budgets',
       };
     },
   },
@@ -182,12 +194,12 @@ const RULES: Rule[] = [
     id: 'heavy-month',
     step: ({ heavyMonth }) => {
       if (heavyMonth === null) return null;
-      const month = monthName(heavyMonth);
       return {
-        title: `See what put ${month} in the red`,
-        reason: `${month} spent more than it earned.`,
+        title: () => ORIENTATION.heavyMonth({ month: monthName(heavyMonth) }),
+        reason: () => ORIENTATION.heavyMonthReason({ month: monthName(heavyMonth) }),
         // Analytics shows a year at a time; Transactions shows the month.
-        link: { hash: `#transactions?period=${heavyMonth}`, label: 'Transactions' },
+        hash: `#transactions?period=${heavyMonth}`,
+        page: 'transactions',
         article: 'one-month',
       };
     },
@@ -200,14 +212,16 @@ const RULES: Rule[] = [
     step: ({ cushionMonths, cushionAgainst }) => {
       if (cushionMonths === null || cushionMonths >= FIRST_CUSHION_MONTHS) return null;
       const days = Math.floor(cushionMonths * DAYS_IN_A_MONTH);
-      const what = cushionAgainst === 'spending' ? 'what you spend' : 'what you need';
       return {
-        title: 'Build a one-month cushion',
-        reason:
-          days === 0
-            ? `The money you can reach doesn't cover a day of ${what}.`
-            : `The money you can reach covers ${days} ${days === 1 ? 'day' : 'days'} of ${what}.`,
-        link: { hash: '#goals', label: 'Goals' },
+        title: () => ORIENTATION.cushion,
+        reason: () => {
+          if (days === 0) return ORIENTATION.cushionNone(cushionAgainst);
+          return cushionAgainst === 'spending'
+            ? ORIENTATION.cushionOfSpending(days)
+            : ORIENTATION.cushionOfNeeds(days);
+        },
+        hash: '#goals',
+        page: 'goals',
         article: 'first-cushion',
       };
     },
@@ -217,15 +231,10 @@ const RULES: Rule[] = [
     step: ({ loans }) => {
       if (loans <= 0) return null;
       return {
-        title:
-          loans === 1
-            ? 'Compare paying your loan off faster'
-            : 'Compare paying your loans off faster',
-        reason:
-          loans === 1
-            ? 'You have a loan on file. Loans sets its plan beside a what-if with extra payments.'
-            : `You have ${loans} loans on file. Loans sets each plan beside a what-if with extra payments.`,
-        link: { hash: '#loans', label: 'Loans' },
+        title: () => ORIENTATION.loans(loans),
+        reason: () => ORIENTATION.loansReason(loans),
+        hash: '#loans',
+        page: 'loans',
       };
     },
   },
@@ -239,7 +248,23 @@ export function orientationSteps(facts: OrientationFacts): OrientationStep[] {
   const steps: OrientationStep[] = [];
   for (const rule of RULES) {
     const step = rule.step(facts);
-    if (step !== null) steps.push({ id: rule.id, ...step });
+    if (step === null) continue;
+    steps.push({
+      id: rule.id,
+      get title() {
+        return step.title();
+      },
+      get reason() {
+        return step.reason();
+      },
+      link: {
+        hash: step.hash,
+        get label() {
+          return ORIENTATION.page(step.page);
+        },
+      },
+      article: step.article,
+    });
   }
   return steps;
 }

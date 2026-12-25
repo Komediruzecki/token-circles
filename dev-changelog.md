@@ -298,6 +298,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   a count is a `plural` and a list is `formatList`. Two sentences were wrong for a single row, and say
   now "1 transaction in it is here already and stays as it is" and "1 transaction in it is in Shared
   already, with the same date and amount".
+- **A step of Getting started reads its texts when they are asked for** (`shared/orientation.ts`), so the
+  card follows the language, and the day-7 mail reads them in its own (`worker/src/weekOne.ts`).
 - **Words held back from production stay out of its build** now that they are in messages files
   (`shared/guidance/heldBackQuestions.messages.ts`, `components/guidance/regionWords.messages.ts`). For
   that, `plural`, `ordinal` and `select` are marked free of side effects, as `defineCopy` is: without the

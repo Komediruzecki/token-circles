@@ -26,6 +26,7 @@ import {
   loadGettingStarted,
 } from '../core/gettingStarted'
 import { orientationFactsOnce } from '../core/orientationOnce'
+import { GETTING_STARTED } from './gettingStarted.messages'
 import styles from './GettingStarted.module.css'
 import ArticleLink from './guidance/ArticleLink'
 import type { JSX } from 'solid-js'
@@ -151,7 +152,7 @@ export function GettingStartedCard(): JSX.Element {
         <header class={styles.head}>
           <div>
             <h3 id="getting-started-title" class={styles.heading}>
-              Getting started
+              {GETTING_STARTED.title}
             </h3>
           </div>
           <button
@@ -163,7 +164,7 @@ export function GettingStartedCard(): JSX.Element {
             }}
           >
             <CloseIcon />
-            Hide
+            {GETTING_STARTED.hide}
           </button>
         </header>
         <NextSteps steps={steps()} />
