@@ -26,7 +26,7 @@ const EN = {
   /** Under the day: before one is typed, for a day after a due date, and for a due date. */
   dayWanted: 'The day the bank booked it, when that is not a due date.',
   dayInterest: plural({
-    one: 'After payment {payment} ({due}): {n} day of interest on it go with the next installment.',
+    one: 'After payment {payment} ({due}): {n} day of interest on it goes with the next installment.',
     other:
       'After payment {payment} ({due}): {n} days of interest on it go with the next installment.',
   }),

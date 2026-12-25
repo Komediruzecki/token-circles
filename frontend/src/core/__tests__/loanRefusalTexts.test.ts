@@ -5,7 +5,12 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkFeeCreate, checkInsuranceCreate } from '../../../../shared/loanCostSchema'
-import { checkLinkRun } from '../../../../shared/loanHistory/schema'
+import {
+  checkLinkRun,
+  checkNotThisLoan,
+  checkTakeBack,
+  LOAN_HISTORY_MESSAGES,
+} from '../../../../shared/loanHistory/schema'
 import {
   checkExtraPaymentCreate,
   checkLoanCreate,
@@ -34,6 +39,9 @@ const POLICY = {
 }
 const FEE = { date: '2026-01-15', amount: 50, note: '' }
 
+const LINK = { transaction_id: 7, due_date: '2026-01-15', amount: 100 }
+const OUTSIDE = { ...LINK, transaction_id: null }
+
 const loan = (body: object) => () => checkLoanCreate({ ...LOAN, ...body })
 const period = (body: object) => () => checkRatePeriodCreate({ ...PERIOD, ...body }, 60)
 const extra =
@@ -42,6 +50,8 @@ const extra =
     checkExtraPaymentCreate({ ...EXTRA, ...body }, 60, start)
 const policy = (body: object) => () => checkInsuranceCreate({ ...POLICY, ...body })
 const fee = (body: object) => () => checkFeeCreate({ ...FEE, ...body })
+
+const link = (body: object) => () => checkLinkRun({ links: [{ ...LINK, ...body }] })
 
 type Refused = readonly [check: () => Checked<unknown>, field: string, sentence: string]
 const REFUSALS: readonly Refused[] = [
@@ -173,6 +183,39 @@ const REFUSALS: readonly Refused[] = [
     'links',
     'Link at most 1000 payments at a time.',
   ],
+  [
+    link({ transaction_id: 'x' }),
+    'links[0].transaction_id',
+    'Name the transaction that paid it, or none when it was paid another way.',
+  ],
+  [link({ due_date: 'soon' }), 'links[0].due_date', 'Give each payment the date it was due.'],
+  [
+    link({ role: 'gift' }),
+    'links[0].role',
+    'Say what each payment was: an installment, an extra payment, a fee, interim interest, insurance or the payout.',
+  ],
+  [link({ amount: -1 }), 'links[0].amount', 'Give each payment the amount that counts, 0 or more.'],
+  [
+    link({ found_by: 'nobody' }),
+    'links[0].found_by',
+    "Say who found each payment: the app's proposal or you.",
+  ],
+  [
+    () => checkLinkRun({ links: [LINK, LINK] }),
+    'links[1].transaction_id',
+    'That transaction is in the list twice for the same date.',
+  ],
+  [
+    () => checkLinkRun({ links: [OUTSIDE, OUTSIDE] }),
+    'links[1].due_date',
+    'That date is in the list twice as paid another way.',
+  ],
+  [
+    () => checkNotThisLoan({}),
+    'transaction_ids',
+    'Choose the transactions that are not this loan.',
+  ],
+  [() => checkTakeBack({}), 'payment_ids', 'Choose the linked payments to take back.'],
 ]
 
 const why = ([check, field]: Refused): string => {
@@ -185,6 +228,23 @@ afterEach(() => openLanguage('en'))
 describe('why a loan or what is on it is refused', () => {
   it.each(REFUSALS)('%#: %s', (...refusal) => {
     expect(why(refusal)).toBe(refusal[2])
+  })
+
+  // What the two runtimes find once the body itself is right.
+  it('says what is wrong with a payment that is stored', () => {
+    const { chargeMissing, chargeTakenByBill, chargeTakenByLoan } = LOAN_HISTORY_MESSAGES
+    const { notThisLoan, outsideAlready, runMissing } = LOAN_HISTORY_MESSAGES
+    expect({
+      ...{ chargeMissing, chargeTakenByBill, chargeTakenByLoan },
+      ...{ notThisLoan, outsideAlready, runMissing },
+    }).toEqual({
+      chargeMissing: "That transaction isn't in this loan's profile.",
+      chargeTakenByBill: 'That transaction already pays a bill.',
+      chargeTakenByLoan: 'That transaction is already linked to a loan.',
+      notThisLoan: 'You said that transaction is not this loan. Pick another one.',
+      outsideAlready: 'That date is already marked as paid another way.',
+      runMissing: 'Those payments were already taken back.',
+    })
   })
 
   it('is said in the language of the moment', async () => {

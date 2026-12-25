@@ -5,6 +5,7 @@
  * loanBankCopy.test.ts and loanCostCopy.test.ts.
  */
 import { describe, expect, it } from 'vitest'
+import { LOAN_COMPARE } from '../loanCompare.messages'
 import {
   bothModesSentence,
   choiceTitle,
@@ -22,6 +23,10 @@ import {
 } from '../loanCopy'
 import { rateCopy, savingCopy, todayRateCopy, totalCopy, withoutExtrasCopy } from '../loanCostCopy'
 import { eventCopy, interimCopy } from '../loanEventCopy'
+import { LOAN_EXTRAS } from '../loanExtras.messages'
+import { LOAN_PAYMENT } from '../loanPayment.messages'
+import { LOAN_REVIEW } from '../loanReview.messages'
+import { LOANS } from '../loans.messages'
 import type { ExtraPaymentSaving, LoanCosts } from '../../../../../shared/loanCosts'
 import type { ScenarioFacts, WhatIfChoice } from '../../../../../shared/loanScenarios'
 import type { LoanEvent, ScheduleRow } from '../../../../../shared/loanSchedule'
@@ -549,5 +554,48 @@ describe("the Costs tab's sentences", () => {
       title: 'Extra payment of €500.00 on 1 Mar 2030',
       lines: ['The loan is never repaid, with or without it, so nothing can be said to be saved.'],
     })
+  })
+})
+
+/** Read from the texts themselves: a date or a server of its own would bring each of them. */
+describe('the forms of a sentence that few loans need', () => {
+  it('one day of interest after a payment', () => {
+    expect(LOAN_EXTRAS.dayInterest(1, { payment: 37, due: '10 Jan 2027' })).toBe(
+      'After payment 37 (10 Jan 2027): 1 day of interest on it goes with the next installment.'
+    )
+  })
+
+  it('an installment that moves', () => {
+    const to = { amount: '€210.00', when: 'May 2031' }
+    expect(LOAN_COMPARE.installmentMoves('rises', to)).toBe('rises to €210.00 by May 2031')
+    expect(LOAN_COMPARE.installmentMoves('falls', to)).toBe('falls to €210.00 by May 2031')
+  })
+
+  it('a loan that its installment never repays', () => {
+    expect(LOANS.neverAtThisRate).toBe('Never at this rate')
+  })
+
+  it('the day the payments moved to', () => {
+    expect([1, 2, 3, 4, 11, 22].map((day) => LOAN_PAYMENT.dayMoved(day))).toEqual([
+      "The schedule's payments are on the 1st now.",
+      "The schedule's payments are on the 2nd now.",
+      "The schedule's payments are on the 3rd now.",
+      "The schedule's payments are on the 4th now.",
+      "The schedule's payments are on the 11th now.",
+      "The schedule's payments are on the 22nd now.",
+    ])
+  })
+
+  it('what was taken back, by what it was', () => {
+    const roles = ['installment', 'extra', 'fee', 'interim', 'insurance', 'payout'] as const
+    expect(roles.map((role) => LOAN_REVIEW.roleTakenBack(role))).toEqual([
+      'Installment taken back.',
+      'Extra payment taken back.',
+      'Fee taken back.',
+      'Interim interest taken back.',
+      'Insurance taken back.',
+      'Money paid out taken back.',
+    ])
+    expect(LOAN_REVIEW.undone).toBe('Undone.')
   })
 })

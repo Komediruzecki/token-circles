@@ -358,6 +358,7 @@ none` as a declaration without a value, so in the build every date row kept its 
   (`shared/loanPayments.ts`) is gone.
 - **A loan's Costs know which policy or fee is being changed** (`loans/costForms.ts`). It was a plain
   variable that the page had read as it was drawn, so the button kept saying "Add" and Cancel stayed away.
+  Cancel gives the focus back to the button that opened the change.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
