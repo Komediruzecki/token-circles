@@ -39,9 +39,9 @@ afterEach(() => {
 
 describe('saveFile', () => {
   it('starts the download under the name given', () => {
-    saveFile(new Blob(['{}']), 'finance-backup-all-profiles-2026-12-22.json')
+    saveFile(new Blob(['{}']), 'token-circles-backup-all-profiles-2026-12-22.json')
     expect(clicks).toEqual([
-      { href: 'blob:test-1', download: 'finance-backup-all-profiles-2026-12-22.json' },
+      { href: 'blob:test-1', download: 'token-circles-backup-all-profiles-2026-12-22.json' },
     ])
   })
 

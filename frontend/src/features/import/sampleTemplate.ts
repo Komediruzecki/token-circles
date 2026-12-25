@@ -334,5 +334,5 @@ const TEMPLATE_ROWS: string[][] = [
 export function downloadSampleTemplate() {
   const csv = [TEMPLATE_HEADER, ...TEMPLATE_ROWS].map((r) => r.join(',')).join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  saveFile(blob, 'finance_import_template.csv')
+  saveFile(blob, 'token-circles-import-template.csv')
 }

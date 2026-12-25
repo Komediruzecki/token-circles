@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Finance Manager API worker (Hono + D1 + R2). Two deploy environments — `dev`
+  // Token Circles API worker (Hono + D1 + R2). Two deploy environments — `dev`
   // (dev.<domain>) and `prod` (app.<domain>) — plus local dev off the top-level bindings.
   // Everything marked PLACEHOLDER must be filled before the matching deploy; local dev
   // works with the placeholders as-is.
