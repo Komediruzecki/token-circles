@@ -189,6 +189,11 @@
   white-space: nowrap;
 }
 
+.bannerActions {
+  display: inline-flex;
+  gap: 8px;
+}
+
 .bannerAction:hover {
   background: var(--surface-hover, var(--card-bg));
 }
@@ -341,37 +346,17 @@
   color: var(--primary-text);
 }
 
-/* Auto-categorize: accent outline (45% primary) on primary tint, matching header-adds.spec.ts. */
-.autoCatBtn {
+/* The page's three dots: at the end of the filters, and on a phone beside their button. */
+.tools {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
+  flex-shrink: 0;
   margin-left: auto;
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
-  border-radius: var(--radius-button);
-  background: var(--primary-bg);
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
 
-.autoCatBtn:hover {
-  border-color: var(--primary);
-  background: color-mix(in oklab, var(--primary) 18%, transparent);
-}
-
-.autoCatBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.tools .toolsDots {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
 }
 
 /* Removable active filter chips */
@@ -2197,43 +2182,30 @@ select.fieldControl {
   outline-offset: 2px;
 }
 
-/* Filter sheet tools section */
-.sheetSectionLabel {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin-top: 4px;
-}
-
-.sheetToolGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.sheetToolBtn {
-  display: inline-flex;
+/* The filter sheet's one switch, a line like the rest of the sheet, and the word beside its button. */
+.filterToggle {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  background: var(--bg-secondary);
-  color: var(--text-primary, var(--text));
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.sheetWord {
+  composes: tc-word from global;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
   cursor: pointer;
 }
 
-.sheetToolBtnActive {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--primary-text);
+.sheetWord:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Receipt full viewer modal */
@@ -2339,6 +2311,15 @@ select.fieldControl {
 
   .mobileIconBtn {
     display: inline-flex;
+  }
+
+  .tools {
+    margin-left: 0;
+  }
+
+  .tools .toolsDots {
+    width: 44px;
+    height: 44px;
   }
 
   .txPeriodCtrl {
@@ -2622,7 +2603,7 @@ select.fieldControl {
    cell holds nothing else, so it need not clip. */
 @media (min-width: 769px) and (pointer: coarse) {
   .filterBtn,
-  .autoCatBtn,
+  .tools .toolsDots,
   .ledgerTable th:has(> .sortThBtn) {
     position: relative;
   }
@@ -2634,7 +2615,7 @@ select.fieldControl {
   }
 
   .filterBtn::after,
-  .autoCatBtn::after {
+  .toolsDots::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px));
     content: '';
@@ -2656,7 +2637,6 @@ select.fieldControl {
 @media (prefers-reduced-motion: reduce) {
   .searchField,
   .filterBtn,
-  .autoCatBtn,
   .recurringHeader,
   .recurringChevron,
   .txTr,

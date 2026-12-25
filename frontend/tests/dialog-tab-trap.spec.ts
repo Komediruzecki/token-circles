@@ -4,6 +4,7 @@ import {
   navigateToRoute,
   openFullTransactionForm,
   openPageAdd,
+  pickTool,
   pressInMenu,
 } from './test-helpers'
 
@@ -166,7 +167,8 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
     await keepsTab(page, {
       name: 'Auto Categorize',
-      opener: page.getByTestId('auto-categorize-btn'),
+      opener: page.getByTestId('tx-tools'),
+      open: () => pickTool(page, 'auto-categorize-btn'),
       inside: page.getByTestId('auto-cat-modal'),
     })
     const recurringStrip = page.getByTestId('recurring-strip')
@@ -189,7 +191,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       name: 'Reconcile',
       opener: more,
       open: () => pressInMenu(more, 'bulk-reconcile-btn'),
-      inside: page.getByTestId('reconcile-modal'),
+      inside: page.getByRole('alertdialog', { name: 'Mark 1 entry as reconciled?' }),
     })
     await keepsTab(page, {
       name: 'Change Category',

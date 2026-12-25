@@ -177,6 +177,12 @@ export async function openFullTransactionForm(page: Page): Promise<Locator> {
   return modal
 }
 
+/** One of the tools of Transactions, by its test id: the page's three dots, then the item. */
+export async function pickTool(page: Page, testId: string): Promise<void> {
+  await page.getByTestId('tx-tools').click()
+  await page.getByTestId(testId).click()
+}
+
 /**
  * Opens a three-dots menu (a sheet's, a row's, the selection's) and presses one of its items. The menu is
  * drawn on the body, so the item is not found inside what holds the button.

@@ -8,7 +8,8 @@
  * - Unified 4-cell flat hairline KPI strip (Income, Expenses, Net flow, Entries) with a flat 3px
  *   income/expense proportion bar (2x2 on mobile portrait, 4-across on desktop & mobile landscape).
  * - Desktop inline filter bar (data-test-id="filter-bar") with Category/Account/Tag selects,
- *   Reconciled toggle, Clear filters, and accent-outlined Auto-categorize button.
+ *   Reconciled toggle, Clear filters, and the page's three-dot menu (TransactionTools.tsx), which on
+ *   a phone stands beside the filters' button.
  * - Collapsible single-line RecurringStrip (remembers recurringListOpen) and flat hairline BulkBar.
  * - Mobile (<= 768px): zero-overflow date-grouped compact ~60px rows with sticky day headers.
  * - Desktop (> 768px): fixed-layout 6-column aligned ledger with date-group divider rows.
@@ -50,7 +51,6 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import MultiSelectDropdown from '../../components/MultiSelectDropdown'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
-import ReconciliationModal from '../../components/ReconciliationModal'
 import { showReadOnlyNotice, Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
 import { createdRow } from '../../core/afterLostAnswer'
@@ -85,6 +85,7 @@ import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
+import { handFocusOn } from '../../utils/returnFocus'
 import { bulkCharges } from '../loans/loanPaymentCharges'
 import { createFlowMarks } from '../redesignShell/flowMarks'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -102,6 +103,7 @@ import {
 import BulkBar from './BulkBar'
 import { stepTarget } from './listKeys'
 import QueuedRows from './QueuedRows'
+import { askToReconcile } from './reconcile'
 import RecurringStrip from './RecurringStrip'
 import TransactionDetailDrawer from './TransactionDetailDrawer'
 import TransactionFilterSheet from './TransactionFilterSheet'
@@ -116,6 +118,8 @@ import {
 import { TransactionPager } from './transactionPager'
 import { createPageSource } from './transactionPageSource'
 import styles from './TransactionsRedesign.module.css'
+import TransactionTools from './TransactionTools'
+import { TOOLS } from './transactionTools.messages'
 import { indexAt } from './virtualList'
 import { createVirtualWindow } from './virtualWindow'
 import type { JSX } from 'solid-js'
@@ -307,6 +311,7 @@ export default function TransactionsRedesign() {
   const isMobile = useIsMobile()
 
   let headerRef: HTMLElement | undefined
+  let showEveryRef: HTMLButtonElement | undefined
   let mobileSearchInputRef: HTMLInputElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const pillRefs: Partial<Record<PillId, HTMLButtonElement>> = {}
@@ -354,7 +359,6 @@ export default function TransactionsRedesign() {
   const [selectedReceipt, setSelectedReceipt] = createSignal<Receipt | null>(null)
   const [isReceiptModalOpen, setIsReceiptModalOpen] = createSignal(false)
   const [isAutoCategorizeModalOpen, setAutoCategorizeModalOpen] = createSignal(false)
-  const [isReconciliationModalOpen, setReconciliationModalOpen] = createSignal(false)
 
   // Drawer state
   const [drawerMode, setDrawerMode] = createSignal<'add' | 'edit' | 'copy' | 'readonly' | null>(
@@ -2598,6 +2602,31 @@ export default function TransactionsRedesign() {
     return chips
   })
 
+  /** The page's three dots: beside the filters' button on a phone, at the end of the filters else. */
+  const pageTools = () => (
+    <Writable>
+      <span class={styles.tools}>
+        <TransactionTools
+          class={styles.toolsDots}
+          uncategorized={summary()?.uncategorised_all ?? 0}
+          onAutoCategorize={() => setAutoCategorizeModalOpen(true)}
+          selection={
+            isMobile()
+              ? {
+                  on: mobileSelectMode,
+                  onToggle: () => {
+                    const next = !mobileSelectMode()
+                    setMobileSelectMode(next)
+                    if (!next) setSelectedTransactions([])
+                  },
+                }
+              : undefined
+          }
+        />
+      </span>
+    </Writable>
+  )
+
   const renderSortChevron = (field: SortField) => (
     <Show when={sortField() === field}>
       <svg
@@ -3241,9 +3270,9 @@ export default function TransactionsRedesign() {
             type="button"
             class={styles.mobileIconBtn}
             classList={{
-              [styles.mobileIconBtnActive]: secondaryFilterCount() > 0 || mobileSelectMode(),
+              [styles.mobileIconBtnActive]: secondaryFilterCount() > 0,
             }}
-            aria-label="Open filters and tools"
+            aria-label={TOOLS.openFilters}
             aria-haspopup="dialog"
             aria-expanded={filterSheetOpen()}
             data-test-id="transactions-filter-toggle"
@@ -3271,6 +3300,8 @@ export default function TransactionsRedesign() {
               </span>
             </Show>
           </button>
+
+          <Show when={isMobile()}>{pageTools()}</Show>
 
           <Writable>
             <Show when={headerAddsShown()}>
@@ -3406,16 +3437,40 @@ export default function TransactionsRedesign() {
       <Show when={uncategorisedOnly()}>
         <div class={styles.statusBanner} data-test-id="uncategorised-note" role="status">
           <span>{uncategorisedNote(summary()?.count ?? 0)}</span>
-          <button
-            type="button"
-            class={styles.bannerAction}
-            data-test-id="uncategorised-show-all"
-            onClick={() => {
-              setUncategorisedOnly(false)
-            }}
-          >
-            Show every entry
-          </button>
+          <span class={styles.bannerActions}>
+            <Show when={(summary()?.count ?? 0) > 0}>
+              <Writable>
+                <button
+                  ref={(el) => {
+                    // It leaves with the last entry filed: focus goes on to the button beside it.
+                    handFocusOn(el, () => showEveryRef ?? null)
+                    onCleanup(() => {
+                      if (document.activeElement === el) showEveryRef?.focus()
+                    })
+                  }}
+                  type="button"
+                  class={styles.bannerAction}
+                  data-test-id="uncategorised-auto-categorize"
+                  onClick={() => {
+                    setAutoCategorizeModalOpen(true)
+                  }}
+                >
+                  {TOOLS.autoCategorize}
+                </button>
+              </Writable>
+            </Show>
+            <button
+              ref={showEveryRef}
+              type="button"
+              class={styles.bannerAction}
+              data-test-id="uncategorised-show-all"
+              onClick={() => {
+                setUncategorisedOnly(false)
+              }}
+            >
+              Show every entry
+            </button>
+          </span>
         </div>
       </Show>
 
@@ -3585,29 +3640,7 @@ export default function TransactionsRedesign() {
           Clear filters
         </button>
 
-        <Writable>
-          <button
-            type="button"
-            class={styles.autoCatBtn}
-            data-test-id="auto-categorize-btn"
-            onClick={() => {
-              setAutoCategorizeModalOpen(true)
-            }}
-          >
-            <svg
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            Auto-categorize
-          </button>
-        </Writable>
+        <Show when={!isMobile()}>{pageTools()}</Show>
       </div>
 
       {/* Removable active filter chips (desktop + mobile) */}
@@ -3667,7 +3700,7 @@ export default function TransactionsRedesign() {
         onDeleteSelected={() => {
           void handleBulkDelete()
         }}
-        onReconcileSelected={() => setReconciliationModalOpen(true)}
+        onReconcileSelected={() => void askToReconcile(selectedTransactions())}
         onChangeCategory={(catId) => {
           void handleBulkChangeCategory(catId)
         }}
@@ -4133,7 +4166,7 @@ export default function TransactionsRedesign() {
         )}
       </Show>
 
-      {/* Mobile Filters & Tools Bottom Sheet */}
+      {/* The filters on a phone, a sheet from the bottom */}
       <Show when={filterSheetOpen()}>
         <TransactionFilterSheet
           categories={categories()}
@@ -4149,8 +4182,6 @@ export default function TransactionsRedesign() {
           selectedAccountIds={selectedAccountIds()}
           selectedTags={selectedTags()}
           showReconciled={showReconciled()}
-          uncategorizedCount={summary()?.uncategorised_all ?? 0}
-          mobileSelectMode={mobileSelectMode()}
           matchCount={summary()?.count ?? 0}
           onCategoriesChange={(ids) => {
             setSelectedCategories(ids)
@@ -4163,12 +4194,6 @@ export default function TransactionsRedesign() {
           }}
           onToggleReconciled={() => {
             setShowReconciled((v) => !v)
-          }}
-          onOpenAutoCategorize={() => setAutoCategorizeModalOpen(true)}
-          onToggleMobileSelectMode={() => {
-            const next = !mobileSelectMode()
-            setMobileSelectMode(next)
-            if (!next) setSelectedTransactions([])
           }}
           onResetFilters={clearAllFilters}
           onClose={() => setFilterSheetOpen(false)}
@@ -4312,15 +4337,6 @@ export default function TransactionsRedesign() {
           categories={activeCategories}
           accountName={(id) => accountsById().get(id)}
           onApply={handleAutoApplyCategory}
-        />
-      </Writable>
-
-      {/* Reconciliation Modal */}
-      <Writable>
-        <ReconciliationModal
-          isOpen={isReconciliationModalOpen}
-          onClose={() => setReconciliationModalOpen(false)}
-          selectedTransactionIds={selectedTransactions()}
         />
       </Writable>
     </div>

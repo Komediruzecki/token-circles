@@ -222,3 +222,40 @@ describe('a row hidden by a filter', () => {
     expect(selectionCount(root), 'but still selected').toBe('1 selected')
   })
 })
+
+describe('on a phone', () => {
+  const byTestId = (id: string) =>
+    document.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)
+
+  it('ticks rows in a mode from the three dots beside the filters, and drops them on the way out', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('768px'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }))
+    const root = await mountTransactions()
+    expect(root.querySelectorAll('[data-test-id="tx-tools"]')).toHaveLength(1)
+    const filters = byTestId('transactions-filter-toggle')!
+    expect(filters.getAttribute('aria-label')).toBe('Open filters')
+    expect(filters.nextElementSibling?.contains(byTestId('tx-tools'))).toBe(true)
+
+    byTestId('tx-tools')!.click()
+    expect(byTestId('tx-select-mode')!.textContent?.trim()).toBe('Select multiple')
+    byTestId('tx-select-mode')!.click()
+    await flush()
+    rows(root)[0]!.click()
+    await flush()
+    expect(selectionCount(root)).toBe('1 selected')
+
+    byTestId('tx-tools')!.click()
+    expect(byTestId('tx-select-mode')!.textContent?.trim()).toBe('Exit selection')
+    byTestId('tx-select-mode')!.click()
+    await flush()
+    expect(selectionCount(root)).toBeNull()
+  })
+})

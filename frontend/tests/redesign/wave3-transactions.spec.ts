@@ -84,7 +84,7 @@ test.describe('Wave-3a Transactions mobile layout, touch drawer, and filter shee
         await assertZeroOverflowAnd16pxInputs(page, `${vp.name} mobile search`, true)
         await page.getByTestId('transactions-mobile-search-toggle').click()
 
-        // Open Filters & Tools sheet, verify >= 16px selects and no auto-focus on touch open
+        // Open the filter sheet, verify >= 16px selects and no auto-focus on touch open
         await page.getByTestId('transactions-filter-toggle').click()
         await expect(page.getByTestId('tx-filter-sheet')).toBeVisible()
         const filterFocusedTag = await page.evaluate(

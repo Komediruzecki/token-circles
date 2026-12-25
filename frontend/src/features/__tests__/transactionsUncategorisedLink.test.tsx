@@ -11,6 +11,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
+import { invalidateForRequest } from '../../core/dataVersions'
 import { period, setPeriod } from '../../core/periodStore'
 import { fromPill } from '../../utils/period'
 import type { Transaction } from '../../types/models'
@@ -191,6 +192,39 @@ describe('arriving from Getting started', () => {
         ?.getAttribute('aria-selected')
     expect(selected('expense')).toBe('false')
     expect(selected('uncategorised')).toBe('true')
+  })
+})
+
+describe('filing them from the note', () => {
+  const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)
+
+  it('opens Auto-categorize, and hands its focus on when the last one is filed', async () => {
+    history.replaceState(null, '', '#transactions?uncategorised=1')
+    await mountTransactions()
+    const modal = host.querySelector('[data-test-id="auto-cat-modal"]')!
+    expect(modal.getAttribute('aria-modal')).toBeNull()
+    button('uncategorised-auto-categorize')!.click()
+    expect(modal.getAttribute('aria-modal')).toBe('true')
+    await flush()
+    expect(modal.querySelectorAll('[data-test-id="auto-cat-row"]')).toHaveLength(2)
+    modal.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click()
+
+    // Both are filed, and the page reads again while the button has the focus.
+    button('uncategorised-auto-categorize')!.focus()
+    const before = serverTransactions.splice(0)
+    serverTransactions.push(
+      ...before.map((row) => ({ ...row, category_id: 7, category_name: 'Food' }) as Transaction)
+    )
+    try {
+      invalidateForRequest('/api/transactions/1', 'PUT', true)
+      await vi.waitFor(() => {
+        expect(note()?.textContent).toContain('Every entry has a category.')
+      })
+      expect(button('uncategorised-auto-categorize')).toBeNull()
+      expect(document.activeElement).toBe(button('uncategorised-show-all'))
+    } finally {
+      serverTransactions.splice(0, serverTransactions.length, ...before)
+    }
   })
 })
 
