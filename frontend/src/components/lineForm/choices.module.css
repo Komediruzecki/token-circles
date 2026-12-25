@@ -83,7 +83,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.rows .word:has(+ .figure) {
+.rows .word:has(~ .figure) {
   flex: 1 0 max-content;
 }
 .figure {
@@ -277,6 +277,12 @@
   color: var(--text-secondary);
   font: 400 13.5px/20px var(--font-inter);
 }
+.rows .group {
+  padding-inline: 2px;
+}
+.rows .group:first-child {
+  padding-top: 2px;
+}
 .marks .choice {
   display: grid;
   justify-items: center;
@@ -297,7 +303,9 @@
   height: 28px;
   border-radius: 50%;
 }
-.marks .word {
+/* Only heard: a mark's name, and the heading a row stands under. */
+.marks .word,
+.heard {
   position: absolute;
   width: 1px;
   height: 1px;

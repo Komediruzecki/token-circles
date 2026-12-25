@@ -25,6 +25,8 @@ export interface AskedLine {
   optional?: boolean
   /** A form cannot be sent without it. It is so for every one that is not `optional`, unless told. */
   required?: boolean
+  /** What is asked stays beside the answer, however long that is: two accounts, From and To. */
+  keeps?: boolean
   /** Said under it while it matters: a warning about the date, where a value came from. */
   hint?: JSX.Element
   /** An explanation, behind an "i" at the end of its row. */
@@ -35,7 +37,7 @@ export interface AskedLine {
 
 export interface LineProps extends Pick<
   AskedLine,
-  'icon' | 'optional' | 'hint' | 'info' | 'infoTestId'
+  'icon' | 'optional' | 'keeps' | 'hint' | 'info' | 'infoTestId'
 > {
   name: string
   answered: boolean
@@ -105,6 +107,7 @@ export default function Line(props: LineProps) {
       class={styles.line}
       data-line={name}
       data-look={props.look}
+      data-keeps={props.keeps ? '' : undefined}
       data-answered={untrack(() => props.answered) ? '' : undefined}
       data-at={lines.at() === name ? '' : undefined}
       data-wrong={props.parts?.message() === undefined ? undefined : ''}

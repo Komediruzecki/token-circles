@@ -47,7 +47,10 @@ export interface Choice {
   icon?: () => JSX.Element
   /** The colour it goes by: a tag's, in `pills`. In `marks` it is the colour itself. */
   dot?: string
-  /** The heading it stands under, in `marks`. One without, among others with, stands first, with its name. */
+  /**
+   * The heading it stands under, in `marks` and `rows`: the profile an account is in. Those of one heading
+   * follow each other. In `marks` one without, among others with, stands first, with its name.
+   */
   group?: string
   /** Under another one: a category inside a category. */
   within?: boolean
@@ -133,7 +136,9 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
       [choice.label, choice.group ?? ''].some((name) => fold(name).includes(words))
     )
   })
-  const grouped = createMemo(() => props.choices.some((choice) => choice.group !== undefined))
+  const grouped = createMemo(
+    () => props.look === 'marks' && props.choices.some((choice) => choice.group !== undefined)
+  )
   /** The heading over a choice: only over the first that has it. */
   const headingOver = (value: string) => {
     const at = shown().findIndex((choice) => choice.value === value)
@@ -302,7 +307,9 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
               const named = () => grouped() && choice().group === undefined
               return (
                 <>
-                  <Show when={props.look === 'marks' && headingOver(value)}>
+                  <Show
+                    when={(props.look === 'marks' || props.look === 'rows') && headingOver(value)}
+                  >
                     {(heading) => (
                       <span class={styles.group} aria-hidden="true">
                         {heading()}
@@ -345,6 +352,10 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
                     </Show>
                     <span class={styles.word}>{choice().label}</span>
                     <Show when={props.look === 'rows'}>
+                      <Show when={choice().group}>
+                        {/* Two of one name are told apart by the heading, which a listener doesn't pass. */}{' '}
+                        <span class={styles.heard}>{choice().group}</span>
+                      </Show>
                       <Show when={choice().figure}>
                         {/* A word apart from the label, for who hears the two. */}{' '}
                         <span class={styles.figure}>{choice().figure}</span>

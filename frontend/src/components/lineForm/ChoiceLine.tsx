@@ -75,6 +75,7 @@ export default function ChoiceLine<T extends FormValues>(props: ChoiceLineProps<
       icon={<Mark />}
       answered={answered()}
       optional={props.optional}
+      keeps={props.keeps}
       parts={parts}
       hint={props.hint}
       info={props.info}
@@ -147,7 +148,17 @@ export default function ChoiceLine<T extends FormValues>(props: ChoiceLineProps<
         <Asked id={parts.labelId} silent>
           {props.label}
         </Asked>
-        <span class={line.value}>{said()}</span>
+        <span class={line.value}>
+          {said()}
+          <Show when={props.look === 'rows' && chosen()?.group}>
+            {(group) => (
+              <>
+                {' '}
+                <span class={line.within}>{group()}</span>
+              </>
+            )}
+          </Show>
+        </span>
       </button>
     </Line>
   )

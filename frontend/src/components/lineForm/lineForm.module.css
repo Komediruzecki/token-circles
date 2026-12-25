@@ -187,7 +187,8 @@
 }
 
 /* What is asked. It takes no room while it stands where the answer goes. Beside a long answer it goes
-   altogether: its words wrap to a line that is out of sight, behind the one of the ::before. */
+   altogether: its words wrap to a line that is out of sight, behind the one of the ::before. It shrinks
+   so much sooner than the answer that this loses no width at all: a hundredth of a pixel would wrap it. */
 .label {
   flex: 0 0 0px;
   width: 0;
@@ -198,7 +199,7 @@
 }
 .line[data-answered] .label {
   display: flex;
-  flex: 0 1000 auto;
+  flex: 0 1000000 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   order: 3;
@@ -211,6 +212,9 @@
   width: 12px;
   height: 24px;
   content: '';
+}
+.line[data-keeps][data-answered] .label {
+  flex-shrink: 0;
 }
 /* What a fact is stays in sight: with no room beside it, it stands under it. */
 .line[data-answered] .fact > .label {
@@ -225,6 +229,12 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* What the answer belongs to: the profile an account is in. */
+.within {
+  display: block;
+  color: var(--text-secondary);
+  font: 400 13.5px/18px var(--font-inter);
 }
 
 .field {
