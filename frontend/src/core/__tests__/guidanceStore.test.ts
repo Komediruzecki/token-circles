@@ -16,6 +16,7 @@ import {
   useGuidance,
   withdrawalRateIn,
 } from '../guidance'
+import { openLanguage } from '../language'
 import type { guidanceFacts as GuidanceFacts } from '../../../../shared/guidance/facts'
 import type { AchievementsSnapshot } from '../achievementsStore'
 import type { GuidanceView } from '../guidance'
@@ -283,6 +284,52 @@ describe('what it follows', () => {
     await settled()
     expect(counted.facts).toBe(1)
     expect(view()).toBe(first)
+  })
+
+  // The step is kept as it was written: its question stayed in the language it was first opened in.
+  it('writes the step again when the language changes', async () => {
+    net.settings = { guidance: JSON.stringify({ region: 'UK' }) }
+    setPage('dashboard')
+    mount('dashboard')
+    // Under two months in reach, so the circle that asks for the free money is the one at hand.
+    store.set!(snap(1, [{ id: 1, name: 'Everyday', type: 'giro', balance: 3000 } as never]))
+    await vi.waitFor(() => {
+      expect(view()?.next.action).toEqual({ kind: 'question', question: 'free-money' })
+    })
+    const { title, why } = view()!.next
+    expect([title, why].join()).not.toContain('⟦')
+    await openLanguage('en-XA')
+    try {
+      await vi.waitFor(() => {
+        expect(view()!.next.title).toMatch(/^⟦.*⟧$/)
+      })
+      expect(view()!.next.why).toMatch(/^⟦.*⟧$/)
+    } finally {
+      await openLanguage('en')
+    }
+  })
+
+  it('writes it again after an evaluation that landed while one waited', async () => {
+    setPage('dashboard')
+    mount('dashboard')
+    store.set!(snap(1))
+    await vi.waitFor(() => {
+      expect(view()).not.toBeNull()
+    })
+    // Two at once: the second lands while the first waits for the page to paint.
+    store.set!(snap(1))
+    store.set!(snap(1))
+    await settled()
+    const worked = counted.facts
+    await openLanguage('en-XA')
+    try {
+      await vi.waitFor(() => {
+        expect(view()!.language).toBe('en-XA')
+      })
+      expect(counted.facts).toBe(worked + 1)
+    } finally {
+      await openLanguage('en')
+    }
   })
 
   // An evaluation that earns a badge saves the badge record in the settings. The circles never

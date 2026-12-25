@@ -35,6 +35,7 @@ import { guidanceFacts } from '../../../shared/guidance/facts'
 import { ledgerRows, ledgerStatus } from '../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../shared/guidance/nextStep'
 import { chooseRegion } from '../../../shared/guidance/region'
+import { language } from '../../../shared/i18n/languages'
 import { orientationSteps } from '../../../shared/orientation'
 import { normalizeSettings } from '../../../shared/retirementSettings'
 import { rememberWeekRegion } from '../utils/weekStart'
@@ -57,6 +58,7 @@ import type { GuidanceFacts, GuidanceInput } from '../../../shared/guidance/fact
 import type { LedgerRow, LedgerStatus, LedgerWords } from '../../../shared/guidance/ledger'
 import type { NextStep } from '../../../shared/guidance/nextStep'
 import type { RegionChoice } from '../../../shared/guidance/region'
+import type { AnyLanguage } from '../../../shared/i18n/languages'
 import type { AchievementsSnapshot } from './achievementsStore'
 
 /** The pages that show the circles. */
@@ -81,6 +83,8 @@ export interface GuidanceView {
   inputs: GuidanceInputs
   /** Whether the benchmarks gate was open (core/guidanceGate.ts). */
   gate: boolean
+  /** The language its rows and its step were written in. */
+  language: AnyLanguage
   region: RegionChoice
   facts: GuidanceFacts
   placement: Placement
@@ -244,6 +248,7 @@ export function workOut(
     snapshot: snap,
     inputs,
     gate,
+    language: language(),
     region,
     facts,
     placement,
@@ -274,14 +279,18 @@ export function guidanceView(): GuidanceView | null {
 
 const guidanceOnScreen = (): boolean => getPage() === 'progress' || getPage() === 'dashboard'
 
-/** Whether the view on hand was worked out from these inputs. */
+/** Whether the view on hand was worked out from these inputs, in the language of the moment. */
 const current = (
   view: GuidanceView | null,
   snap: AchievementsSnapshot,
   inputs: GuidanceInputs,
   gate: boolean
 ): boolean =>
-  view !== null && view.snapshot === snap && view.inputs === inputs && view.gate === gate
+  view !== null &&
+  view.snapshot === snap &&
+  view.inputs === inputs &&
+  view.gate === gate &&
+  view.language === language()
 
 /**
  * Keep the circles worked out while `page` is the page on screen, and answer them. Called once by
@@ -321,6 +330,8 @@ export function useGuidance(page: GuidancePage): () => GuidanceView | null {
     const snap = snapshot()
     const inputs = state.inputs()
     void getProfileVersion()
+    // Read before the ways out below, so a run that ends while one waits still follows the language.
+    void language()
     if (getPage() !== page || snap === null || inputs === null || waiting) return
     if (snap.profileId !== inputs.profileId) return
     if (current(state.view(), snap, inputs, benchmarksShown())) return

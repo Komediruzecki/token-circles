@@ -61,6 +61,7 @@ describe('the household answers as a status line', () => {
     [2, undefined, '2 adults. Children not answered yet.'],
     [1, undefined, '1 adult. Children not answered yet.'],
     [undefined, 1, 'Adults not answered yet. 1 child.'],
+    [undefined, 2, 'Adults not answered yet. 2 children.'],
     [undefined, 0, 'Adults not answered yet. No children.'],
     [undefined, 3, 'Adults not answered yet. 3 or more children.'],
   ])('adults %s, children %s', (adults, children, words) => {

@@ -670,6 +670,12 @@ describe("a circle's own view", () => {
   })
 })
 
+/** The words of a question in a circle's sheet, element by element. */
+const asked = (view: Element, question: string): string[] =>
+  [...q(view, `[data-test-id="circle-question-${question}"]`).querySelectorAll('*')]
+    .filter((element) => element.childElementCount === 0 && element.textContent.trim() !== '')
+    .map((element) => element.textContent.trim())
+
 describe('what a circle checks, and the questions it asks', () => {
   /** A card below zero, carried. */
   const visa = {
@@ -884,6 +890,18 @@ describe('what a circle checks, and the questions it asks', () => {
     expect(yes.input.checked).toBe(false)
     expect(notYet.input.checked).toBe(true)
     expect(takeAnswers).not.toHaveBeenCalled()
+    expect(asked(view, 'yearly-bills')).toEqual([
+      'Do you set this aside each month?',
+      'Yes',
+      'Not yet',
+    ])
+
+    // Saved the next time: nothing is wrong any more.
+    saves.fail = false
+    yes.input.click()
+    await tick()
+    await tick()
+    expect(view.querySelector('[data-test-id="circle-view-problem"]')).toBeNull()
   })
 
   it('asks which income is support, and keeps support the months on screen do not show', async () => {
@@ -896,6 +914,15 @@ describe('what a circle checks, and the questions it asks', () => {
     expect(rows.map((row) => row.textContent)).toEqual([
       'Salary€2,500 a month',
       'Family help€500 a month',
+    ])
+    expect(asked(view, 'support')).toEqual([
+      'Is any of your income support you expect to stop, from family for example?',
+      'Tick each one that is. Own income is counted without them.',
+      'Salary',
+      '€2,500 a month',
+      'Family help',
+      '€500 a month',
+      'Save',
     ])
     const save = q(view, '[data-test-id="circle-support-save"]') as HTMLButtonElement
     expect(save.disabled).toBe(true)
@@ -941,6 +968,10 @@ describe('what a circle checks, and the questions it asks', () => {
     expect(view.textContent).toContain(
       '1 category counts as needed because nothing says otherwise. Choose what you need every month.'
     )
+    expect(asked(view, 'essentials').slice(0, 2)).toEqual([
+      'Which of these do you need every month, whatever happens?',
+      'Your cushion is counted in months of these. Each choice is kept with its category on Categories.',
+    ])
     const rows = [...view.querySelectorAll('[data-test-id="circle-essentials-row"]')]
     const boxes = rows.map((row) => q(row, 'input') as HTMLInputElement)
     expect(boxes.map((box) => box.checked)).toEqual([true, true, false])
@@ -1183,6 +1214,9 @@ describe('How you compare', () => {
     const housing = q(view, '[data-card="housing"]')
     const question = q(housing, '[data-test-id="circle-question-tenure"]')
     expect(q(question, 'legend').textContent).toBe('How do you live?')
+    expect(question.textContent).toContain(
+      'Renting and owning are compared with different figures.'
+    )
     const chips = [...question.querySelectorAll('[data-test-id="circle-tenure-choice"]')]
     expect(chips.map((chip) => chip.textContent)).toEqual([
       'Rent',
@@ -1711,7 +1745,11 @@ describe('Explore all levels (dev preview)', () => {
 
     // Circle 7 shows the enough question even though placement.current is 4 (not 7).
     const c7 = openIn(c, 7)
-    expect(c7.querySelector('[data-test-id="circle-question-enough"]')).not.toBeNull()
+    expect(asked(c7, 'enough')).toEqual([
+      'What would a year of more than enough cost?',
+      'EUR',
+      'Save',
+    ])
     expect(q(c7, '[data-check="enough"] [data-test-id="circle-check-waiting"]').textContent).toBe(
       'Waiting on your answer'
     )

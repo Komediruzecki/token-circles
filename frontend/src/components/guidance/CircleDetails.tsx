@@ -24,18 +24,13 @@ import {
 } from '../../../../shared/guidance/circleView'
 import { categoryLookup, takesEssential } from '../../../../shared/guidance/kinds'
 import {
-  ENOUGH_QUESTION,
-  ESSENTIALS_HINT,
-  ESSENTIALS_QUESTION,
   freeMoneyQuestion,
-  SUPPORT_HINT,
-  SUPPORT_QUESTION,
-  TENURE_HINT,
-  TENURE_QUESTION,
+  tenureHint,
   tenureOptions,
-  YEARLY_BILLS_ASIDE,
+  tenureQuestion,
   YEARLY_BILLS_OPTIONS,
 } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { apiPut } from '../../core/api'
 import { asOneWrite } from '../../core/dataVersions'
 import { saveAnswers } from '../../core/guidanceAnswers'
@@ -47,7 +42,7 @@ import BenchmarkCards from './BenchmarkCards'
 import styles from './CircleDetails.module.css'
 import { AnswerChips, EnoughAmount, SavedElsewhereQuestion } from './CircleQuestions'
 import { createAnswerSave, Question, SaveProblem, TickList } from './questionParts'
-import { COMPARE_TITLE, regionReasonText } from './regionWords'
+import { compareTitle, regionReasonText } from './regionWords'
 import { HouseholdQuestion } from './SpaceQuestions'
 import type { JSX } from 'solid-js'
 import type {
@@ -407,7 +402,7 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
       </Show>
       <SaveProblem problem={answerSave.problem()} testId="circle-view-problem" />
       <Show when={cards().length > 0}>
-        <Fold title={COMPARE_TITLE} open={false} testId="circle-compare">
+        <Fold title={compareTitle()} open={false} testId="circle-compare">
           <p class={styles.partLead} data-test-id="circle-compare-region">
             {regionReasonText(props.view.region)}
             <Show when={!readOnly()}>
@@ -442,13 +437,13 @@ export default function CircleDetails(props: CircleDetailsProps): JSX.Element {
                 />
               ) : (
                 <Question
-                  question={TENURE_QUESTION}
-                  hint={TENURE_HINT}
+                  question={tenureQuestion()}
+                  hint={tenureHint()}
                   testId="circle-question-tenure"
                 >
                   <AnswerChips<TenureAnswer>
                     name="circle-tenure"
-                    question={TENURE_QUESTION}
+                    question={tenureQuestion()}
                     options={tenureOptions(props.view.region.region)}
                     answered={props.view.inputs.answers.tenure}
                     disabled={cardSave.saving()}
@@ -478,10 +473,10 @@ function CheckQuestion(props: {
   return (
     <>
       <Show when={props.question === 'yearly-bills'}>
-        <Question question={YEARLY_BILLS_ASIDE} testId="circle-question-yearly-bills">
+        <Question question={QUESTIONS.yearlyBillsAside} testId="circle-question-yearly-bills">
           <AnswerChips
             name="circle-yearly-bills"
-            question={YEARLY_BILLS_ASIDE}
+            question={QUESTIONS.yearlyBillsAside}
             options={YEARLY_BILLS_OPTIONS}
             answered={answers().setsAsideYearly}
             disabled={props.disabled}
@@ -508,7 +503,7 @@ function CheckQuestion(props: {
         )}
       </Show>
       <Show when={props.question === 'enough'}>
-        <Question question={ENOUGH_QUESTION} testId="circle-question-enough">
+        <Question question={QUESTIONS.enough} testId="circle-question-enough">
           <EnoughAmount
             given={answers().enoughPerYear}
             currency={props.view.inputs.currency}
@@ -539,7 +534,11 @@ function SupportQuestion(props: {
         checked: listed().includes(category.id),
       }))
   return (
-    <Question question={SUPPORT_QUESTION} hint={SUPPORT_HINT} testId="circle-question-support">
+    <Question
+      question={QUESTIONS.support}
+      hint={QUESTIONS.supportHint}
+      testId="circle-question-support"
+    >
       <TickList
         rows={rows()}
         disabled={props.disabled}
@@ -587,8 +586,8 @@ function EssentialsQuestion(props: {
     }))
   return (
     <Question
-      question={ESSENTIALS_QUESTION}
-      hint={ESSENTIALS_HINT}
+      question={QUESTIONS.essentials}
+      hint={QUESTIONS.essentialsHint}
       testId="circle-question-essentials"
     >
       <TickList

@@ -4,7 +4,8 @@
  * How far along it is, is the drawing beside it.
  */
 import { Show } from 'solid-js'
-import { ENOUGH_ABOVE_ZERO, YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
+import { YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { A_MONTH_COUNTS } from '../../../../shared/trackedMonths'
 import ArticleLink from '../../components/guidance/ArticleLink'
 import { AmountForm, Choices } from '../../components/guidance/questionParts'
@@ -86,7 +87,7 @@ export default function NextStepPart(props: {
         <AmountForm
           currency={props.view.inputs.currency}
           label={`A year of more than enough, in ${props.view.inputs.currency}`}
-          emptyProblem={ENOUGH_ABOVE_ZERO}
+          emptyProblem={QUESTIONS.enoughAboveZero}
           disabled={saving()}
           testId="next-step-amount"
           onSave={(amount) =>

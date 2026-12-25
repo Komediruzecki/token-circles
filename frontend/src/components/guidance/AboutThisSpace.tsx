@@ -16,7 +16,7 @@
  */
 import { createEffect, createSignal, on, Show } from 'solid-js'
 import { mergeAnswers, readAnswers, revertAnswerChanges } from '../../../../shared/guidance/answers'
-import { SAVE_FAILED } from '../../../../shared/guidance/questions'
+import { QUESTIONS } from '../../../../shared/guidance/questions.messages'
 import { chooseRegion } from '../../../../shared/guidance/region'
 import { api, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
@@ -28,6 +28,7 @@ import { benchmarksShown } from '../../core/guidanceGate'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { DidNotLoad } from '../../features/redesignShell/DidNotLoad'
 import { WriteFieldset } from '../WriteGate'
+import { SPACE } from './aboutSpace.messages'
 import { CircleAnswers } from './CircleAnswers'
 import { ExploreLevelsToggle } from './ExploreLevelsToggle'
 import { householdText, regionReasonText } from './regionWords'
@@ -45,8 +46,8 @@ export function AboutThisSpace() {
     new Map()
   )
   const [saving, setSaving] = createSignal(false)
-  // A save that failed; a load that failed is `loadFailed`, and hides the answers.
-  const [problem, setProblem] = createSignal<string | null>(null)
+  // The last save failed; a load that failed is `loadFailed`, and hides the answers.
+  const [failed, setFailed] = createSignal(false)
   const [loadFailed, setLoadFailed] = createSignal(false)
   let saveSeq = 0
   let seenProfileId = activeProfileId()
@@ -58,7 +59,7 @@ export function AboutThisSpace() {
         const currentProfileId = activeProfileId()
         if (currentProfileId !== seenProfileId) {
           seenProfileId = currentProfileId
-          setProblem(null)
+          setFailed(false)
           setSaving(false)
         }
       },
@@ -117,7 +118,7 @@ export function AboutThisSpace() {
     const profileId = activeProfileId()
     const seq = ++saveSeq
     const before = answers()
-    setProblem(null)
+    setFailed(false)
     setSaving(true)
     const optimistic = readAnswers(mergeAnswers(before, changes))
     setAnswers(optimistic)
@@ -132,7 +133,7 @@ export function AboutThisSpace() {
       takeAnswers(profileId, before, { rollback: { optimistic, changes } })
       if (activeProfileId() !== profileId) return false
       setAnswers((current) => revertAnswerChanges(current, before, optimistic, changes))
-      setProblem(SAVE_FAILED)
+      setFailed(true)
       return false
     } finally {
       if (seq === saveSeq && activeProfileId() === profileId) setSaving(false)
@@ -140,13 +141,9 @@ export function AboutThisSpace() {
   }
 
   const regionNote = () => {
-    const status =
-      answers().region === 'skipped'
-        ? 'You skipped this in setup. '
-        : answers().region === undefined
-          ? 'Not answered yet. '
-          : ''
-    return `${status}${regionReasonText(region())}`
+    const how = regionReasonText(region())
+    if (answers().region === 'skipped') return SPACE.skipped({ how })
+    return answers().region === undefined ? SPACE.notAnswered({ how }) : how
   }
   const householdNote = () => householdText(answers().adults, answers().children)
 
@@ -156,7 +153,7 @@ export function AboutThisSpace() {
         when={!loadFailed()}
         fallback={
           <DidNotLoad testId="about-this-space" onRetry={read}>
-            Your answers didn't load.
+            {SPACE.didNotLoad}
           </DidNotLoad>
         }
       >
@@ -187,9 +184,9 @@ export function AboutThisSpace() {
             onSave={save}
           />
           {import.meta.env.MODE !== 'production' ? <ExploreLevelsToggle /> : null}
-          <Show when={problem()}>
+          <Show when={failed()}>
             <p class={styles.problem} role="alert" data-test-id="about-this-space-problem">
-              {problem()}
+              {QUESTIONS.notSaved}
             </p>
           </Show>
         </WriteFieldset>

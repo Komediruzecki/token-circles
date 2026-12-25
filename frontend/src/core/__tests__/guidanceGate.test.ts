@@ -56,23 +56,21 @@ describe('the copy it holds back', () => {
 
   it('is left out where the build closes the gate', async () => {
     const { questions, words } = await load(false)
-    expect(questions.FREE_MONEY_QUESTIONS).toEqual({})
-    expect(questions.freeMoneyQuestion('DE')).toBeNull()
-    expect(questions.TENURE_QUESTION).toBe('')
-    expect(questions.TENURE_HINT).toBe('')
+    for (const region of ['DE', 'HR', 'UK', 'US'])
+      expect(questions.freeMoneyQuestion(region)).toBeNull()
+    expect(questions.tenureQuestion()).toBe('')
+    expect(questions.tenureHint()).toBe('')
     expect(questions.tenureOptions('UK')).toEqual([])
-    expect(words.REGION_QUESTION).toBe('')
-    expect(words.REGION_WHY).toBe('')
-    expect(words.HOUSEHOLD_QUESTION).toBe('')
+    expect(words.regionQuestion()).toBe('')
+    expect(words.regionWhy()).toBe('')
+    expect(words.householdQuestion()).toBe('')
     expect(words.REGION_CHOICES).toEqual([])
     expect(words.regionReasonText(germany)).toBe('')
     expect(words.householdText(1, 0)).toBe('')
-    expect(words.SPACE_QUESTIONS_LEAD).toBe('')
-    expect(words.COMPARE_TITLE).toBe('')
+    expect(words.spaceQuestionsLead()).toBe('')
+    expect(words.compareTitle()).toBe('')
     // What every build asks stays.
-    expect(questions.YEARLY_BILLS_QUESTION).toBe(
-      'Do you set aside money for yearly bills each month?'
-    )
+    expect(questions.YEARLY_BILLS_OPTIONS.map(({ label }) => label)).toEqual(['Yes', 'Not yet'])
   })
 
   it('is there where the build opens the gate, and where nothing defines it (tests, the Worker)', async () => {
@@ -81,16 +79,16 @@ describe('the copy it holds back', () => {
       expect(questions.freeMoneyQuestion('DE')?.question, String(shown)).toContain(
         'salary conversion'
       )
-      expect(questions.TENURE_QUESTION).toBe('How do you live?')
+      expect(questions.tenureQuestion()).toBe('How do you live?')
       expect(questions.tenureOptions('UK')).toHaveLength(5)
-      expect(words.REGION_QUESTION).toBe('Where do you live?')
+      expect(words.regionQuestion()).toBe('Where do you live?')
       expect(words.REGION_CHOICES).toHaveLength(6)
       expect(words.regionReasonText(germany)).toBe('Compared with Germany, from your answer.')
       expect(words.householdText(1, 0)).toBe('1 adult, no children.')
-      expect(words.SPACE_QUESTIONS_LEAD).toBe(
+      expect(words.spaceQuestionsLead()).toBe(
         'Both are optional. They pick the official figures we compare your numbers with.'
       )
-      expect(words.COMPARE_TITLE).toBe('How you compare')
+      expect(words.compareTitle()).toBe('How you compare')
     }
   })
 })
