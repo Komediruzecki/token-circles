@@ -12,7 +12,7 @@
  *   not delete another profile, and it deleted a person's last profile, leaving none.
  */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { PROFILE_MESSAGES as M } from '../../../../../shared/profileSchema'
+import { PROFILE_MESSAGES as M } from '../../../../../shared/profileSchema.messages'
 import { getDB } from '../idb'
 
 let routeApiRequest: (url: string, init?: RequestInit) => Promise<Response>

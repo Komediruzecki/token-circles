@@ -9,10 +9,10 @@ import {
   checkProfileCreate,
   checkProfileRename,
   clashingProfileName,
-  PROFILE_MESSAGES,
   profileNameTaken,
   renamesProfile,
 } from '../../../../../shared/profileSchema'
+import { PROFILE_MESSAGES } from '../../../../../shared/profileSchema.messages'
 import { dropProfiles } from '../../apiProfileScope'
 import { configuredBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'

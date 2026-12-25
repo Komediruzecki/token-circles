@@ -20,7 +20,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sessionCookie } from './helpers/session';
-import { PROFILE_MESSAGES as M } from '../../shared/profileSchema';
+import { PROFILE_MESSAGES as M } from '../../shared/profileSchema.messages';
 
 const USER = 6402;
 const OTHER_USER = 6403;
