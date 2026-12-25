@@ -1,155 +1,102 @@
-/* Activity panel: persistent earned badges (Kept), due bills, budget alerts, and recent imports.
-   Matches approved header dropdown spec: compact filter pills, clear section kickers, single
-   --accent-warm touch on the soonest due bill, explicit remove action on Kept badges. */
+/* Activity (ActivityPanel.tsx): what asks for an answer and what is due, then the badges. Rows with a
+   hairline between them, each one press to where it leads. One warm dot, on the soonest bill. */
 
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 
+/* The tabs, and Mark all read as an icon at the edge: one row on the narrowest phone. */
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.filterPills {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
 }
 
-.filterPill {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+.trackRow {
+  composes: tc-track-row from global;
+  min-width: 0;
 }
 
-.filterPill:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  color: var(--text-primary, var(--text));
+.track {
+  composes: tc-track from global;
 }
 
-.filterPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.segment {
+  composes: tc-segment tc-choice from global;
 }
 
-.filterPillActive {
-  composes: tc-chosen from global;
-  font-weight: 600;
-}
-
-.markReadBtn {
+.markRead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -12px -6px 0;
+  padding: 0;
   border: 0;
-  padding: 4px 6px;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
   cursor: pointer;
-}
-
-.markReadBtn:hover {
-  text-decoration: underline;
-}
-
-.markReadBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
-.section {
+.sectionHead {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
 }
 
 .sectionLabel {
-  font-size: 12px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--text-secondary);
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .row {
+  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: flex-start;
-  gap: 10px;
-  flex-shrink: 0;
-  padding: 8px 6px;
-  border-radius: 8px;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 11px 0;
 }
 
-.row:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+.row + .row {
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
-.rowUnread {
-  background: color-mix(in oklab, var(--primary) 7%, transparent);
-}
-
-.lead {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.dotSlot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-}
-
-.unreadDot {
+/* Not read yet: beside the icon, in the panel's own edge, so that every icon stands on one line. */
+.dot {
+  position: absolute;
+  top: 24px;
+  left: -11px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--primary);
-  flex-shrink: 0;
 }
 
 .warmDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
   background: var(--accent-warm);
-  flex-shrink: 0;
 }
 
 .iconBubble {
@@ -158,184 +105,199 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  box-sizing: border-box;
   border: 1px solid var(--border);
-  background: var(--card-bg);
+  border-radius: 50%;
   color: var(--text-secondary);
-  flex-shrink: 0;
 }
 
-.brandGlyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-}
-
+.brandGlyph,
 .brandGlyph svg {
+  display: block;
   width: 16px;
   height: 16px;
-  display: block;
 }
 
 .copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
-.title {
-  font-size: 13px;
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* The title is the button, and what can be pressed is the whole row, to the panel's edges. */
+.press {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--text-primary, var(--text));
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.press::after {
+  position: absolute;
+  inset: 0 -16px;
+  content: '';
+}
+
+.press:focus-visible {
+  outline: none;
+}
+
+.press:focus-visible::after {
+  border-radius: 8px;
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+
+.oneLine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aside {
+  flex: none;
+  min-width: 20px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  text-align: right;
 }
 
 .detail {
-  font-size: 12px;
+  margin: 1px 0 0;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--text-secondary);
 }
 
-.metaRow {
+.detail > * + *::before {
+  content: '·';
+  margin-inline: 5px;
+}
+
+/* Its own buttons stand above the row's press. */
+.actions {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 2px;
-  font-size: 12px;
-}
-
-.date {
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.actionLink {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.actionLink:hover {
-  text-decoration: underline;
-}
-
-.actionLink:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.inviteActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
-.inviteAcceptBtn {
-  composes: tc-primary from global;
-  height: 28px;
-  padding: 0 11px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
+.actions :where(button, a) {
+  position: relative;
+  z-index: 1;
+}
+
+.accept,
+.decline {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
-.inviteAcceptBtn:disabled,
-.inviteDeclineBtn:disabled {
+.accept {
+  composes: tc-primary from global;
+}
+
+.decline {
+  composes: tc-word from global;
+  border: 1px solid transparent;
+  font-family: inherit;
+}
+
+.accept:disabled,
+.decline:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.inviteAcceptBtn:focus-visible,
-.inviteDeclineBtn:focus-visible {
+/* The cross that takes a row away stands where its price or its day is. It is on the page all the time,
+   for the keyboard and a screen reader, and is seen under the mouse, in focus, and while the list is
+   edited. Unseen, it takes no press: the row under it does. */
+.cross {
+  position: absolute;
+  top: -1px;
+  right: -14px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+}
+
+.cross:focus-visible,
+.wrap[data-editing] .cross {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.row:has(.cross:focus-visible) .aside,
+.wrap[data-editing] .row:has(.cross) .aside {
+  visibility: hidden;
+}
+
+/* A word that is pressed: Clear, the earlier badges, and the foot's. */
+.word {
+  position: relative;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.word:focus-visible,
+.markRead:focus-visible,
+.cross:focus-visible,
+.accept:focus-visible,
+.decline:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.inviteDeclineBtn {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.inviteDeclineBtn:hover:not(:disabled) {
-  background: var(--card-bg);
-  color: var(--text);
-}
-
-.dismissBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.dismissBtn:hover {
-  background: var(--card-bg);
-  color: var(--text-primary, var(--text));
-}
-
-.dismissBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.expandBtn {
-  align-self: flex-start;
-  margin-top: 2px;
-  border: 0;
-  padding: 4px 6px;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.expandBtn:hover {
-  text-decoration: underline;
+.markRead:focus-visible,
+.cross:focus-visible {
+  outline-offset: -4px;
 }
 
 .emptyState {
-  padding: 12px 4px;
+  padding: 8px 0;
 }
 
 .emptyTitle {
   margin: 0 0 4px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
-  color: var(--text-primary, var(--text));
+  color: var(--text);
 }
 
 .emptyText {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);
 }
@@ -343,63 +305,45 @@
 .footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  gap: 20px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
-.footerLink,
-.restoreBtn {
-  border: 0;
-  padding: 4px 0;
-  background: transparent;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
+.footer > :first-child {
+  margin-right: auto;
 }
 
-.footerLink {
-  color: var(--primary-text);
-}
+@media (hover: hover) {
+  .press:hover::after {
+    background: color-mix(in oklab, var(--raise) 5%, transparent);
+  }
 
-.footerLink:hover,
-.restoreBtn:hover {
-  text-decoration: underline;
-}
+  .row:hover .cross {
+    opacity: 1;
+    pointer-events: auto;
+  }
 
-.restoreBtn {
-  color: var(--text-secondary);
+  .row:has(.cross):hover .aside {
+    visibility: hidden;
+  }
+
+  .word:hover,
+  .markRead:hover,
+  .cross:hover {
+    color: var(--text);
+  }
+
+  /* The mouse finds each cross by itself. */
+  .edit {
+    display: none;
+  }
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .filterPill {
-    height: 36px;
-    padding: 0 12px;
-  }
-
-  .inviteAcceptBtn,
-  .inviteDeclineBtn {
+  .word,
+  .accept,
+  .decline {
     min-height: 44px;
-    padding: 0 14px;
-    font-size: 13px;
   }
-
-  .dismissBtn {
-    width: 40px;
-    height: 40px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .filterPill,
-  .row {
-    transition: none;
-  }
-}
-
-/* A missed payment's actions under its question (billsRedesign/MissedPayment.tsx). */
-.missedActions {
-  margin-top: 8px;
 }

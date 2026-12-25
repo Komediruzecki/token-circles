@@ -119,7 +119,9 @@ test.describe('secretless household email invites @smoke', () => {
       await expect(inviteePage.getByTestId('activity-section-household-invites')).toBeVisible({
         timeout: 10_000,
       })
-      await expect(inviteePage.getByText('Household invite: Linden Street 12')).toBeVisible()
+      await expect(inviteePage.getByTestId('activity-section-household-invites')).toContainText(
+        'Linden Street 12'
+      )
 
       await inviteePage.locator('[data-test-id^="activity-invite-accept-"]').first().click()
       await expect(inviteePage.getByTestId('activity-section-household-invites')).toHaveCount(0, {

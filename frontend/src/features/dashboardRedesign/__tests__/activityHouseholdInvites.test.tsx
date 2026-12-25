@@ -124,7 +124,9 @@ describe('ActivityPanel incoming household invites', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="activity-section-household-invites"]')).toBeTruthy()
-      expect(host.textContent).toContain('Household invite: River View')
+      const invites = host.querySelector('[data-test-id="activity-section-household-invites"]')
+      expect(invites?.querySelector('h3')?.textContent).toBe('Household invites')
+      expect(invites?.textContent).toContain('River View')
       expect(getUnreadActivityCount()).toBe(1)
     })
 
