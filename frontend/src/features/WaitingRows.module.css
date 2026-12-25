@@ -1,7 +1,7 @@
 /* Rows waiting at a balance check (WaitingRows.tsx): after an import, in an account's Balance
-   check and drawer, and on Transfers to check. Each row wraps instead of scrolling: on a phone the
-   text takes the full width and the two buttons share the line below it. Every button is a 44px
-   target. */
+   check and drawer, and on Transfers to check. The rows stand on the card or the sheet itself, a
+   hairline between two. Each wraps instead of scrolling: on a phone the text takes the full width and
+   the two buttons share the line below it. Every button is a 44px target. */
 .block {
   display: flex;
   flex-direction: column;
@@ -18,11 +18,13 @@
   gap: 2px;
 }
 
+/* The rows' title where the page gives them none. Under a title it is a sentence like the others: that
+   place sets --waiting-line-*. */
 .line {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--waiting-line-weight, 600);
   line-height: 1.45;
-  color: var(--text);
+  color: var(--waiting-line-color, var(--text));
   overflow-wrap: anywhere;
 }
 
@@ -40,7 +42,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .row {
@@ -48,10 +49,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 10px 0;
   min-width: 0;
+}
+
+.row + .row {
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
 .text {
@@ -79,7 +82,9 @@
   white-space: nowrap;
 }
 
+/* At the right edge, also where a long one takes a line of its own. */
 .amount {
+  margin-left: auto;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -108,13 +113,9 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  background: var(--bg);
+  background: var(--bg-secondary);
   color: var(--text);
   border: 1px solid var(--border);
-}
-
-.button:hover:not(:disabled) {
-  background: var(--border);
 }
 
 .button:disabled {
@@ -130,8 +131,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
   min-width: 0;
 }
 
@@ -178,7 +177,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--bg-secondary);
   color: var(--text);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -186,19 +185,21 @@
   cursor: pointer;
 }
 
-.figure:hover:not(:disabled) {
-  background: var(--border);
-}
-
 .figure[aria-checked='true'] {
   border-color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
-  font-weight: 600;
 }
 
 .figure:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled),
+  .figure:hover:not(:disabled) {
+    background: var(--border);
+  }
 }
 
 @media (forced-colors: active) {
@@ -246,6 +247,13 @@
   font-weight: 600;
 }
 
+/* Skip all beside Import 2 rows: the other answer, a word. */
+.primary ~ .button {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+}
+
 /* A narrow card: each row's buttons take the row's width, side by side. A row with Skip alone
    keeps it beside its amount, and the figures share their line. */
 @media (max-width: 480px) {
@@ -255,20 +263,18 @@
 
   .row .actions:has(> .button:only-child) {
     flex: 0 0 auto;
+    margin-left: auto;
   }
 
   .row .actions:has(> .button:only-child) .button {
     flex: 0 0 auto;
   }
 
+  /* Each as wide as what it says, and an equal share of the rest. */
   .figure {
-    flex: 1 1 5.5rem;
+    flex: 1 1 auto;
     min-width: 0;
-  }
-
-  /* Another amount, the longest of the three, takes a little more of the line. */
-  .figure:last-child {
-    flex: 1.4 1 7rem;
+    padding-inline: 6px;
   }
 
   .row .actions,
