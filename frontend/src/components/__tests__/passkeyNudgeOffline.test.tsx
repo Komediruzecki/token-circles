@@ -14,10 +14,6 @@ vi.mock('../../core/apiFetch', () => ({
   apiFetch: vi.fn(() => Promise.resolve(new Response(JSON.stringify({ passkeys: [] })))),
 }))
 vi.mock('../../core/orbitAdd', () => ({ orbitAddOpen: () => false }))
-vi.mock('../../core/passkeyNudge', () => ({
-  consumePasskeyNudge: () => true,
-  passkeysSupported: () => true,
-}))
 vi.mock('../../core/webauthn', () => {
   throw new TypeError('Failed to fetch dynamically imported module: /src/core/webauthn.ts')
 })

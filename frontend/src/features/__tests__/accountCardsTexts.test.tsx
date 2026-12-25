@@ -35,7 +35,6 @@ vi.mock(
   async () => (await import('../../__tests__/fakeServer')).apiFetchModule
 )
 vi.mock('../../core/passkeyNudge', () => ({
-  consumePasskeyNudge: () => true,
   passkeysSupported: () => true,
 }))
 
