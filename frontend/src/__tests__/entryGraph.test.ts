@@ -37,6 +37,8 @@ const ON_DEMAND = [
   'src/core/webauthn.ts',
   // The badges' names and words: the store's records need only their ids (achievements/ids.ts).
   'src/core/achievements/definitions.ts',
+  // What says a badge was earned comes with the rules that find it.
+  'src/core/achievements/badgeNews.ts',
   // Dialogs and screens App draws inside <OnDemand>.
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',
@@ -53,6 +55,7 @@ const ON_DEMAND = [
   // Notices App draws inside <OnDemand> once it knows they apply.
   'src/components/ExampleDataBanner.tsx',
   'src/components/VerifyEmailBanner.tsx',
+  'src/components/PasskeyNudge.tsx',
   // Public card makers and their WebGL/GIF stack: loaded only on /where-it-went and /in-the-jar.
   'three',
   'gifenc',

@@ -10,6 +10,7 @@
  */
 import { batch, createEffect, createRoot, createSignal, on, untrack } from 'solid-js'
 import { localToday } from '../utils/period'
+import { BADGE_CHANNEL } from './achievements/ids'
 import {
   diffUnlocks,
   parseDismissed,
@@ -20,19 +21,16 @@ import {
 import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { followOpenProfile, getProfileVersion, setPage } from './appStore'
-import { BADGE_NEWS } from './badgeNews.messages'
+import { followOpenProfile, getProfileVersion } from './appStore'
 import { entityVersion } from './dataVersions'
 import { onboardingOpen } from './onboardingStore'
-import { shelfOf } from './prints/windows'
 import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
-import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
-import { addToast, hasToastOnChannel, removeToastsByChannel, waitsForSheet } from './toastStore'
+import { hasToastOnChannel, removeToastsByChannel, waitsForSheet } from './toastStore'
 import type { PaidBy } from '../features/billLinks'
 import type { Account, Bill, TransactionEssential } from '../types/models'
+import type { EarnedBadges } from './achievements/badgeNews'
 import type * as BadgeRules from './achievements/badgeRules'
-import type { AchievementId } from './achievements/definitions'
 import type { EvaluateInput, Evaluation } from './achievements/evaluate'
 import type { UnlockRecord } from './achievements/records'
 
@@ -377,11 +375,11 @@ function loadBillLinks(): Promise<Map<number, PaidBy>> {
     .catch(() => new Map<number, PaidBy>())
 }
 
-/** The badges' names, once the first evaluation has loaded them (badgeRules). */
-let badgeName: ((id: AchievementId) => string) | null = null
+/** What says the badges earned, once the first evaluation has loaded it (badgeRules). */
+let sayBadges: typeof BadgeRules.sayBadges | undefined
 
 /**
- * The badge rules, the evaluator and the badges' names, in a chunk of their own, asked for beside
+ * The badge rules, the evaluator and what says a badge, in a chunk of their own, asked for beside
  * the evaluation's reads. They run a moment after the first screen (AchievementsHost's debounce),
  * never for it, and with the loan schedule maths the evaluator brings they were the biggest part of
  * the entry chunk the first screen does not use. The chunk is in the offline shell (shellChunks.ts),
@@ -389,7 +387,7 @@ let badgeName: ((id: AchievementId) => string) | null = null
  */
 async function badgeRules(): Promise<typeof BadgeRules> {
   const rules = await import('./achievements/badgeRules')
-  badgeName = (id) => rules.achievementById(id).name
+  sayBadges = rules.sayBadges
   return rules
 }
 
@@ -500,23 +498,25 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
  * them (a first account, a first import), and their toasts stacked over the wizard's header, Back
  * and Close; their "See badges" changed the page behind it.
  */
-let held: { profileId: number; newly: UnlockRecord[]; firstRun: boolean }[] = []
+let held: EarnedBadges[] = []
 
 /**
  * The announcement last made, while its toast may still be on screen. Setup opening over it takes
  * it back and holds it with the rest: the demo's "26 badges and 2 prints from your history so far."
  * sat beside the wizard at 1280 (3 Nov test run).
  */
-let shown: { profileId: number; newly: UnlockRecord[]; firstRun: boolean } | null = null
+let shown: EarnedBadges | null = null
 
-const CHANNEL = 'achievements'
+function announceNow(earned: EarnedBadges, together: boolean): void {
+  sayBadges?.(earned, together, state.snapshot()?.evaluation.trackedMonths ?? [])
+}
 
 createRoot(() => {
   createEffect(
     on(onboardingOpen, (open) => {
       if (open) {
-        if (shown && hasToastOnChannel(CHANNEL)) {
-          removeToastsByChannel(CHANNEL)
+        if (shown && hasToastOnChannel(BADGE_CHANNEL)) {
+          removeToastsByChannel(BADGE_CHANNEL)
           held.push(shown)
         }
         shown = null
@@ -542,7 +542,7 @@ function announce(profileId: number, newly: UnlockRecord[], firstRun: boolean): 
   }
   // The one before still waits for a sheet to be shut: said together, as one channel shows one.
   const before =
-    shown?.profileId === profileId && waitsForSheet(CHANNEL)
+    shown?.profileId === profileId && waitsForSheet(BADGE_CHANNEL)
       ? shown
       : { newly: [], firstRun: false }
   shown = {
@@ -551,81 +551,4 @@ function announce(profileId: number, newly: UnlockRecord[], firstRun: boolean): 
     firstRun: before.firstRun || firstRun,
   }
   announceNow(shown, before.newly.length > 0)
-}
-
-/**
- * The badges a print comes with: a run of tracked months reaching 12, 24, 36, 60 or 120 completes
- * its first, second, third, fifth or tenth print that month (core/prints/windows.ts).
- */
-const PRINT_BADGES = new Set<string>([
-  'a-year',
-  'two-years',
-  'three-years',
-  'five-years',
-  'ten-years',
-])
-
-/** `together`: earned at several moments behind a sheet or setup, and said in one message. */
-function announceNow(
-  { profileId, newly, firstRun }: { profileId: number; newly: UnlockRecord[]; firstRun: boolean },
-  together: boolean
-): void {
-  const toast = (text: string, label: string, onClick: () => void) => {
-    addToast(text, 'success', {
-      channel: CHANNEL,
-      durationMs: 9000,
-      action: { label, onClick },
-      // News: it waits for an open sheet, and is not said on another profile.
-      waits: () => activeProfileId() === profileId,
-    })
-  }
-  const toBadges = () => {
-    setPage('progress')
-  }
-  if (firstRun && newly.length > 1) {
-    const prints = shelfOf(state.snapshot()?.evaluation.trackedMonths ?? []).prints.length
-    if (prints === 0) {
-      toast(`${newly.length} badges earned from your history so far.`, 'See badges', toBadges)
-    } else if (prints === 1) {
-      toast(
-        `${newly.length} badges and your first print from your history so far.`,
-        'See my print',
-        openPrints
-      )
-    } else {
-      toast(
-        `${newly.length} badges and ${prints} prints from your history so far.`,
-        'See my prints',
-        openPrints
-      )
-    }
-    return
-  }
-  if (together) {
-    const n = newly.length
-    if (newly.some((rec) => rec.id === 'a-year')) {
-      toast(BADGE_NEWS.severalFirstPrint(n), 'See my print', openPrints)
-    } else if (newly.some((rec) => PRINT_BADGES.has(rec.id))) {
-      toast(BADGE_NEWS.severalNewPrint(n), 'See my print', openPrints)
-    } else {
-      toast(BADGE_NEWS.several(n), 'See badges', toBadges)
-    }
-    return
-  }
-  // Each toast replaces the one before it on the channel, so a print's badge goes last: its toast
-  // is the one with somewhere to go. A year and A perfect year are often earned the same month.
-  const printsLast = [
-    ...newly.filter((rec) => !PRINT_BADGES.has(rec.id)),
-    ...newly.filter((rec) => PRINT_BADGES.has(rec.id)),
-  ]
-  for (const rec of printsLast) {
-    const name = badgeName?.(rec.id) ?? 'a new badge'
-    if (rec.id === 'a-year') {
-      toast(`Badge unlocked: ${name}. Your first print is on Progress.`, 'See my print', openPrints)
-    } else if (PRINT_BADGES.has(rec.id)) {
-      toast(`Badge unlocked: ${name}. A new print is on Progress.`, 'See my print', openPrints)
-    } else {
-      toast(`Badge unlocked: ${name}.`, 'See badges', toBadges)
-    }
-  }
 }

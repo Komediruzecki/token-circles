@@ -15,7 +15,7 @@ import { beforeSignIn, rememberSession, sessionNamedBy } from './pendingSignOut'
 
 // The checks the first screen makes, in a module of their own (passkeyNudge.ts) so the ceremonies
 // below stay out of the entry chunk. Re-exported for the screens that import them from here.
-export { consumePasskeyNudge, markPasskeyNudgeAfterLogin, passkeysSupported } from './passkeyNudge'
+export { markPasskeyNudgeAfterLogin, passkeysSupported } from './passkeyNudge'
 
 export function bufToB64url(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)

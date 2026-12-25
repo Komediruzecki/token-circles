@@ -35,7 +35,6 @@ import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { BootFailure, OrbitBootScreen, stillLoading } from './components/OrbitSpinner'
 import PageFailure from './components/PageFailure'
-import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
@@ -124,6 +123,7 @@ import {
 } from './core/orbitAdd'
 import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
+import { offersPasskey } from './core/passkeyNudge'
 import { SESSION_ITEM, signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
@@ -243,6 +243,8 @@ const CommandBar = lazy(() => import('./components/CommandBar'))
 const ExampleDataBanner = lazy(() =>
   import('./components/ExampleDataBanner').then((m) => ({ default: m.ExampleDataBanner }))
 )
+// The offer of a passkey, on the start after a sign-in only (core/passkeyNudge.ts).
+const PasskeyNudge = lazy(() => import('./components/PasskeyNudge'))
 // The Home Screen notice, in a Safari tab on an iPhone or iPad only (core/ownEntries.ts).
 const HomeScreenNotice = lazy(() => import('./components/HomeScreenNotice'))
 const VerifyEmailBanner = lazy(() =>
@@ -279,6 +281,18 @@ const RECORD_PAGES: ReadonlySet<string> = new Set([
   'emergency',
   'transferReviews',
 ])
+
+/** The offer of a passkey: asked once, as the shell is drawn, and only then does its code load. */
+function PasskeyOffer() {
+  const offered = offersPasskey()
+  return (
+    <Show when={offered}>
+      <OnDemand optional>
+        <PasskeyNudge />
+      </OnDemand>
+    </Show>
+  )
+}
 
 export function App() {
   // Shared app store — replaces 12 inline signals
@@ -1802,7 +1816,7 @@ export function App() {
                 </OnDemand>
               </Show>
 
-              <PasskeyNudge />
+              <PasskeyOffer />
 
               <Show when={homeScreenNoticeWanted()}>
                 <OnDemand optional>

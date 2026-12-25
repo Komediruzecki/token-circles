@@ -27,8 +27,8 @@ import type { Plugin } from 'vite'
  *   first screen's critical path. ConnectionNotice is one: it shows nothing until the connection
  *   goes, and an offline start is when it has to. So are the quick-entry sheets (GuidedOrbit,
  *   CommandBar), which an offline add opens, and the notices only some sessions see: the example
- *   data strip, the address notices (ExampleDataBanner, VerifyEmailBanner) and the Home Screen
- *   notice of an iPhone's Safari tab (HomeScreenNotice).
+ *   data strip, the address notices (ExampleDataBanner, VerifyEmailBanner), the Home Screen
+ *   notice of an iPhone's Safari tab (HomeScreenNotice) and the offer of a passkey (PasskeyNudge).
  * - Code App.tsx imports only when it needs it. core/startAgain.ts runs after a start that got
  *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
  *   quick entries that wait on the device, core/entrySender.ts sends them, and
@@ -68,6 +68,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/ExampleDataBanner.tsx',
   'src/components/VerifyEmailBanner.tsx',
   'src/components/HomeScreenNotice.tsx',
+  'src/components/PasskeyNudge.tsx',
   'src/core/startAgain.ts',
   'src/components/WaitingEntriesDialog.tsx',
   'src/core/entrySender.ts',

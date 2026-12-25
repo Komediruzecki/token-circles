@@ -2,7 +2,6 @@ import { createSignal, onMount, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { orbitAddOpen } from '../core/orbitAdd'
-import { consumePasskeyNudge, passkeysSupported } from '../core/passkeyNudge'
 import layoutStyles from './Layout.module.css'
 import { PASSKEY_NUDGE } from './passkeyNudge.messages'
 import styles from './PasskeyNudge.module.css'
@@ -13,15 +12,14 @@ const webauthn = () => import('../core/webauthn')
 /**
  * One-time offer after a fresh sign-in on a WebAuthn-capable device with no passkey yet:
  * "add one and skip the password next time". The flag is set just before the login reload
- * (markPasskeyNudgeAfterLogin) and consumed here exactly once, so the banner never nags —
- * dismissing it means not seeing it again until another sign-in.
+ * (markPasskeyNudgeAfterLogin) and taken once by App, which draws this then (offersPasskey), so the
+ * banner never nags: dismissing it means not seeing it again until another sign-in.
  */
 export default function PasskeyNudge() {
   const [visible, setVisible] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
 
   onMount(() => {
-    if (!consumePasskeyNudge() || !passkeysSupported()) return
     void (async () => {
       try {
         const res = await apiFetch('/api/auth/passkeys')

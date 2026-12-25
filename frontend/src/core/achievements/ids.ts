@@ -6,6 +6,9 @@
  */
 import type { AchievementId } from './definitions'
 
+/** The toast channel badges are said on: a new message there takes the last one's place. */
+export const BADGE_CHANNEL = 'achievements'
+
 export const ACHIEVEMENT_IDS: readonly AchievementId[] = [
   'first-entry',
   'first-import',

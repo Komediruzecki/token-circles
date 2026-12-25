@@ -1,6 +1,7 @@
 /**
  * The passkey checks the first screen makes, kept out of webauthn.ts so the ceremonies there load
- * only when one runs (components/PasskeyNudge.tsx imports them on demand).
+ * only when one runs (components/PasskeyNudge.tsx imports them on demand), and the nudge itself only
+ * on the start that offers it (App.tsx).
  */
 export function passkeysSupported(): boolean {
   return (
@@ -24,7 +25,7 @@ export function markPasskeyNudgeAfterLogin(): void {
   }
 }
 
-export function consumePasskeyNudge(): boolean {
+function consumePasskeyNudge(): boolean {
   try {
     const set = sessionStorage.getItem(NUDGE_KEY) === '1'
     if (set) sessionStorage.removeItem(NUDGE_KEY)
@@ -32,4 +33,9 @@ export function consumePasskeyNudge(): boolean {
   } catch {
     return false
   }
+}
+
+/** Whether this start follows a sign-in and the device can make a passkey. True once: it takes the flag. */
+export function offersPasskey(): boolean {
+  return consumePasskeyNudge() && passkeysSupported()
 }
