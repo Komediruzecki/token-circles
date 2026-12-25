@@ -200,9 +200,10 @@ test.describe('Wave-3a Transactions desktop ledger, filtering, round-trip CRUD, 
     await page.getByTestId('transactions-search-input').fill(editedMarker)
     await expect(page.getByTestId('transactions-row').first()).toContainText(editedMarker)
 
-    // Delete the edited row via ConfirmButton in drawer footer
+    // Delete the edited row from the drawer's menu
     await page.getByTestId('transactions-row').first().click()
     await expect(page.getByTestId('tx-detail-drawer')).toBeVisible()
+    await page.getByTestId('tx-drawer-more').click()
     await page.getByTestId('tx-delete-btn').click()
     const confirmDialog = page.getByRole('alertdialog').filter({ hasText: editedMarker }).last()
     await expect(confirmDialog).toBeVisible()

@@ -8,6 +8,7 @@
 import { lazy, Show } from 'solid-js'
 import { LoanLazyPart } from './LoanLazyPart'
 import styles from './LoanPayment.module.css'
+import type { ChargeLoanRowProps } from './ChargeLoanRow'
 import type { ChargesPick } from './loanPaymentCharges'
 import type { LoanPaymentButtonProps, LoanPaymentPickerProps } from './LoanPaymentPicker'
 
@@ -19,7 +20,18 @@ const Picker = lazy(() =>
   import('./LoanPaymentPicker').then((m) => ({ default: m.LoanPaymentChargesPicker }))
 )
 
-/** The picker for `pick`, opened by an item of a menu (the scan). */
+const LoanRow = lazy(() => import('./ChargeLoanRow'))
+
+/** The loan a saved charge pays, as a row of its sheet. Nothing for one that pays none. */
+export function LoanOfCharge(props: ChargeLoanRowProps) {
+  return (
+    <LoanLazyPart>
+      <LoanRow {...props} />
+    </LoanLazyPart>
+  )
+}
+
+/** The picker for `pick`, opened by an item of a menu (a transaction's sheet, the scan). */
 export function LoanPaymentPick(
   props: Omit<LoanPaymentPickerProps, 'source'> & { pick: ChargesPick }
 ) {

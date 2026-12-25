@@ -158,11 +158,13 @@ describe("a saved expense's drawer", () => {
   it('offers "This is a loan payment", and binds the charge in its own profile', async () => {
     await mountPage()
     await openRow('NORTHWIND BANK LOAN 0091')
-    // The button is loaded on demand (LoanPaymentAction).
-    await vi.waitFor(() => {
-      expect(q('tx-loan-payment')?.textContent).toBe('This is a loan payment')
-    })
+    q('tx-drawer-more')!.click()
+    expect(q('tx-loan-payment')?.textContent).toBe('This is a loan payment')
     q('tx-loan-payment')!.click()
+    // The picker is loaded on demand (LoanPaymentAction).
+    await vi.waitFor(() => {
+      expect(q('loan-payment-picker')).not.toBeNull()
+    })
     await settle()
     expect(q('loan-payment-picker')?.textContent).toContain('Which loan does it pay?')
     document.querySelector<HTMLElement>('[data-test-id="loan-payment-choice"]')!.click()
@@ -181,10 +183,48 @@ describe("a saved expense's drawer", () => {
     expect(profilesNamed().every((id) => id === 1)).toBe(true)
   })
 
+  it('names the loan it pays in a row of its own, and then the menu has nothing more to offer', async () => {
+    const read = vi.mocked(apiGet).getMockImplementation()!
+    vi.mocked(apiGet).mockImplementation(async (path, ...rest) =>
+      path === '/api/bills/linked-transactions'
+        ? { links: [], loans: [{ loan_id: 3, name: 'Car loan', transaction_id: 1 }] }
+        : read(path, ...rest)
+    )
+    await mountPage()
+    await openRow('NORTHWIND BANK LOAN 0091')
+    await vi.waitFor(() => {
+      expect(q('tx-loan-row')?.textContent).toBe('LoanCar loan')
+    })
+    // Its name opens the payment on the loan's own page.
+    expect(q('tx-loan-row')!.querySelector('a')!.getAttribute('href')).toBe(
+      '#loans/3/schedule?show=1'
+    )
+    q('tx-drawer-more')!.click()
+    expect(q('tx-duplicate-btn')).not.toBeNull()
+    expect(q('tx-loan-payment')).toBeNull()
+  })
+
+  it('names the loan of the bill it pays', async () => {
+    const read = vi.mocked(apiGet).getMockImplementation()!
+    vi.mocked(apiGet).mockImplementation(async (path, ...rest) => {
+      if (path === '/api/bills') return [{ id: 90, name: 'Car loan', profile_id: 1, loan_id: 3 }]
+      if (path === '/api/bills/linked-transactions')
+        return { links: [{ bill_id: 90, transaction_id: 1 }], loans: [] }
+      return read(path, ...rest)
+    })
+    await mountPage()
+    await openRow('NORTHWIND BANK LOAN 0091')
+    await vi.waitFor(() => {
+      expect(q('tx-loan-row')?.textContent).toBe('LoanCar loan')
+    })
+  })
+
   it('is not offered on an income', async () => {
     await mountPage()
     await openRow('Salary')
     expect(q('tx-modal')).not.toBeNull()
+    q('tx-drawer-more')!.click()
+    expect(q('tx-duplicate-btn')).not.toBeNull()
     expect(q('tx-loan-payment')).toBeNull()
   })
 })

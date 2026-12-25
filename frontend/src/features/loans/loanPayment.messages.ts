@@ -12,6 +12,8 @@ const EN = {
   anotherLoan: 'Another loan',
   notSeenYet: 'Not seen yet',
   badge: 'Loan',
+  // The row of an entry's sheet that names the loan it pays.
+  ofCharge: 'Loan',
   heading: 'Loan payments',
   notBound: "Couldn't link the payment to the loan. Try again.",
   loansFailed: "Your loans didn't load. Try again.",

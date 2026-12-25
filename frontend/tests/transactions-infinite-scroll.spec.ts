@@ -746,6 +746,7 @@ for (const screen of WIDTHS) {
       // A delete takes the row away: focus goes to the row after it, not to the add button.
       await page.keyboard.press('Enter')
       await expect(drawer).toBeVisible()
+      await page.getByTestId('tx-drawer-more').click()
       await page.getByTestId('tx-delete-btn').click()
       const confirm = page.getByTestId('confirm-accept')
       await confirm.waitFor({ state: 'visible', timeout: 2000 }).catch(() => undefined)

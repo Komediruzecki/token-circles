@@ -370,7 +370,7 @@ describe('the rest of the page, with two profiles ticked', () => {
     expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).not.toBeNull()
     expect(select('tx-category').disabled).toBe(true)
     expect(host.querySelector('[data-test-id="tx-save-btn"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="tx-delete-btn"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="tx-drawer-more"]')).toBeNull()
     host.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-close"]')!.click()
     await settle()
 

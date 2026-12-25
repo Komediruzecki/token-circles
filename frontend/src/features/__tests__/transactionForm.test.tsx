@@ -400,6 +400,7 @@ describe('an edit whose categories did not load', () => {
     vi.spyOn(api, 'getCategories').mockRejectedValue(refusal())
     await mountPage()
     await editRow('Concert ticket')
+    byTestId('tx-drawer-more').click()
     byTestId('tx-duplicate-btn').click()
     await vi.waitFor(() => {
       expect(byTestId('tx-modal').textContent).toContain('Duplicate transaction')

@@ -41,8 +41,9 @@ import type { Plugin } from 'vite'
  *   every first screen: the charges that pay a bill, for Getting started's count. Kept out of the
  *   entry chunk for its size, it is still a chunk the first screen fetches. So are the badge
  *   rules, core/achievements/badgeRules.ts, which the store loads beside its reads.
- * - Parts a page loads on demand inside it. The bill editor's loan payment row (BillEditorLoanRow)
- *   and "This is a loan payment" (LoanPaymentPicker, which LoanPaymentAction loads) open from the
+ * - Parts a page loads on demand inside it. The bill editor's loan payment row (BillEditorLoanRow),
+ *   the loan a transaction pays (ChargeLoanRow) and "This is a loan payment" (LoanPaymentPicker), both
+ *   of which LoanPaymentAction loads, open from the
  *   Dashboard, a transaction's drawer and the bulk bar; without them, offline after an update,
  *   opening a bill from Upcoming took the app down. Each is drawn in features/loans/LoanLazyPart.
  */
@@ -77,6 +78,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/features/billLinksLoad.ts',
   'src/core/achievements/badgeRules.ts',
   'src/features/loans/BillEditorLoanRow.tsx',
+  'src/features/loans/ChargeLoanRow.tsx',
   'src/features/loans/LoanPaymentPicker.tsx',
 ]
 

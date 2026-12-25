@@ -173,6 +173,7 @@ for (const [pass, test] of both) {
       mark = m.kind === 'cloud' ? await fetchMark(page) : 0
       await txRows(page, 'Zzrow delete').first().click()
       await expect(page.getByTestId('tx-modal')).toBeVisible()
+      await page.getByTestId('tx-drawer-more').click()
       await page.getByTestId('tx-delete-btn').click()
       await page.getByTestId('confirm-accept').click()
       await expect(page.getByTestId('tx-modal')).toBeHidden()

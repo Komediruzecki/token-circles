@@ -146,6 +146,7 @@ function tick(row: HTMLElement) {
 async function deleteFromDrawer(root: HTMLElement, description: string) {
   rowByDescription(root, description)!.click()
   await flush()
+  root.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-more"]')!.click()
   root.querySelector<HTMLButtonElement>('[data-test-id="tx-delete-btn"]')!.click()
   await flush()
   await flush()

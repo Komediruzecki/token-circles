@@ -118,6 +118,7 @@ async function deleteRow(page: Page, description: string): Promise<void> {
   await rowsOf(page, description).first().click()
   const modal = page.getByTestId('tx-modal')
   await expect(modal).toBeVisible()
+  await page.getByTestId('tx-drawer-more').click()
   await page.getByTestId('tx-delete-btn').click()
   await page.getByTestId('confirm-accept').click()
   await expect(modal).toBeHidden()
