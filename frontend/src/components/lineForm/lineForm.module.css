@@ -388,10 +388,13 @@
 .error,
 .hint {
   grid-column: 2 / 4;
+  min-width: 0;
   margin: 0;
   padding: 0 0 10px;
   font-size: 14px;
   line-height: 1.4;
+  /* A name repeated in it can be one long word. */
+  overflow-wrap: anywhere;
 }
 .error {
   display: flex;
