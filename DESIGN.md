@@ -192,7 +192,6 @@ The orbit components that exist today, and what each one means:
 Remaining legacy decorative orbit components (Target: remove as Housing, Tags, and legacy pages
 finish cleanup):
 
-- `OrbitalAccent`: a decorative arc with three planets. No meaning.
 - `TokenOrbitLink`: a pill with three tokens orbiting its border. No meaning, and it moves.
 
 ## 5. Shape, space, depth

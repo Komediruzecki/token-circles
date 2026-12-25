@@ -32,7 +32,6 @@ import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
-import OrbitalAccent from '../components/OrbitalAccent'
 import OrbitalDivider from '../components/OrbitalDivider'
 import RenewalCycle from '../components/RenewalCycle'
 import ToggleField from '../components/ToggleField'
@@ -436,7 +435,6 @@ export default function HousingForm() {
           >
             <div class={styles.modalHeader}>
               <h3 class={styles.modalTitle}>Add Housing Expense</h3>
-              <OrbitalAccent />
               <button
                 type="button"
                 class={styles.modalClose}

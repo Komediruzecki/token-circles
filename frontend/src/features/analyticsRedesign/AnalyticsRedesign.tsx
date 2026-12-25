@@ -1580,28 +1580,20 @@ export default function AnalyticsRedesign() {
                 </div>
               </Show>
 
-              <div class={shell.modalFooter}>
-                <Show when={!activeIsTotalsOnly()}>
+              {/* The cross closes it: the one button is what a day is opened for. */}
+              <Show when={!activeIsTotalsOnly()}>
+                <div class={shell.modalFooter}>
                   <button
                     type="button"
-                    class={shell.btnSecondary}
+                    class={shell.btnPrimary}
                     onClick={() => {
                       openDayInTransactions(dateIso())
                     }}
                   >
                     Open in Transactions
                   </button>
-                </Show>
-                <button
-                  type="button"
-                  class={shell.btnPrimary}
-                  onClick={() => {
-                    setDayModalDate(null)
-                  }}
-                >
-                  Close
-                </button>
-              </div>
+                </div>
+              </Show>
             </div>
           </div>
         )}

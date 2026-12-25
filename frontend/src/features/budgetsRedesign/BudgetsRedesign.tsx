@@ -47,6 +47,7 @@ import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
+import Toggle from '../../components/Toggle'
 import { Writable } from '../../components/WriteGate'
 import { answered } from '../../core/answered'
 import {
@@ -2299,26 +2300,24 @@ export default function BudgetsRedesign() {
 
                 <div class={styles.sheetRolloverRow}>
                   <div class={styles.sheetRolloverCopy}>
-                    <span class={styles.sheetLabel}>Rollover unused budget</span>
+                    <span id="budgets-sheet-rollover-label" class={styles.sheetLabel}>
+                      Rollover unused budget
+                    </span>
                     <Show when={!row().budget_id}>
                       <span class={styles.statusText}>Save a limit first to turn on rollover</span>
                     </Show>
                   </div>
-                  <button
-                    type="button"
-                    class={styles.rolloverPill}
-                    classList={{ [styles.rolloverPillActive]: row().rollover_enabled }}
-                    aria-pressed={row().rollover_enabled}
+                  <Toggle
+                    checked={row().rollover_enabled}
+                    aria-labelledby="budgets-sheet-rollover-label"
                     data-test-id="budgets-sheet-rollover"
                     disabled={
                       rowReadOnly(row()) || !row().budget_id || savingRowId() === row().category_id
                     }
-                    onClick={() => {
+                    onChange={() => {
                       void toggleRollover(row())
                     }}
-                  >
-                    {row().rollover_enabled ? 'On' : 'Off'}
-                  </button>
+                  />
                 </div>
 
                 <div class={shell.modalFooter}>

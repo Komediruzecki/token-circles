@@ -294,7 +294,13 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
               <For each={props.accounts}>
                 {(acc) => {
                   const active = () => selectedAccSet().has(acc.id)
-                  const meta = () => shortAccountMeta(acc.type)
+                  // "Checking Account" says its kind itself: "Checking" after it said it twice.
+                  const meta = () => {
+                    const kind = shortAccountMeta(acc.type)
+                    return kind && acc.name.toLowerCase().includes(kind.toLowerCase())
+                      ? undefined
+                      : kind
+                  }
                   return (
                     <button
                       type="button"

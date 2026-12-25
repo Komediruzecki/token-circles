@@ -131,14 +131,6 @@
   transition: stroke-dashoffset 280ms var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.progressRingNum {
-  position: absolute;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
 .guidesCountPill {
   display: inline-flex;
   align-items: center;

@@ -372,9 +372,6 @@ export default function TourSelectionModal() {
                     stroke-dashoffset={String(progressOffset())}
                   />
                 </svg>
-                <span class={styles.progressRingNum}>
-                  {completedCount()}/{totalCount()}
-                </span>
               </div>
             </Show>
 
