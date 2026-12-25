@@ -414,7 +414,7 @@ describe('the card an import leaves', () => {
     // The other sheet's Sync, once it can be pressed: its row is drawn again after each one.
     const sync = async () => {
       const button = await vi.waitFor(() => {
-        const found = host.querySelector<HTMLButtonElement>('[aria-label="Auto sync Other ledger"]')
+        const found = host.querySelector<HTMLButtonElement>('[aria-label="Sync Other ledger"]')
         expect(found?.disabled).toBe(false)
         return found!
       })
@@ -619,7 +619,7 @@ describe('the sheet an import read', () => {
     // Connected sources lists it once the flow starts over, with its Sync.
     await afterTheReset()
     await vi.waitFor(() => {
-      expect(host.querySelector('[aria-label="Auto sync Example ledger"]')).not.toBeNull()
+      expect(host.querySelector('[aria-label="Sync Example ledger"]')).not.toBeNull()
     })
   }, 30_000)
 

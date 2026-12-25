@@ -1,7 +1,7 @@
 /**
  * Connected Sources — saved, re-runnable import origins on the Import page. v1 covers a saved
  * Google-Sheet link with two actions per row:
- *   • Auto sync    — headless fetch → apply the saved (by-header) mapping → import only new rows
+ *   • Sync         — headless fetch → apply the saved (by-header) mapping → import only new rows
  *                    (execute-side dedup skips anything already imported, so it's safe to re-run).
  *   • Fetch & preview — fetch → Map columns, filled in, then the existing ImportPreviewStep, in a
  *                    modal, to confirm or skip rows.
@@ -198,7 +198,7 @@ export function ConnectedSources(props: {
     // 'all' → send every row; the execute-side dedup skips anything already imported, so a
     // re-sync of a growing ledger only lands genuinely new rows and never duplicates.
     await flow.handleImport('all')
-    // handleImport swallows failures into flow.error() and never calls onImported. Auto sync has
+    // handleImport swallows failures into flow.error() and never calls onImported. A Sync has
     // no preview or result screen, so without this a rejected import ends in silence — the
     // spinner stops and the button just looks like it did nothing.
     const importError = flow.error()
@@ -450,73 +450,50 @@ export function ConnectedSources(props: {
                   </button>
                 </Show>
 
-                <div class={styles.capsule} role="group" aria-label={`Actions for ${src.label}`}>
+                <div class={styles.actions} role="group" aria-label={`Actions for ${src.label}`}>
                   <button
                     class={`${styles.btn} ${styles.sync}`}
                     classList={{ [styles.spin]: isSyncing(src.id) }}
                     type="button"
                     disabled={busy() !== null}
-                    aria-label={`Auto sync ${src.label}`}
+                    aria-label={`Sync ${src.label}`}
                     onClick={() => void autoSync(src)}
                   >
                     <svg
-                      class={styles.ring}
-                      width="17"
-                      height="17"
+                      width="16"
+                      height="16"
                       viewBox="0 0 24 24"
                       fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
                       aria-hidden="true"
                     >
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="8.5"
-                        stroke="rgba(238,244,255,.35)"
-                        stroke-width="1.6"
-                      />
-                      <path
-                        d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"
-                        stroke="#eef4ff"
-                        stroke-width="1.9"
-                        stroke-linecap="round"
-                      />
-                      <path
-                        d="M20.5 12l2.2-2.6M20.5 12l-2.7-2"
-                        stroke="#eef4ff"
-                        stroke-width="1.9"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                      <circle cx="12" cy="12" r="1.7" fill="#eef4ff" />
+                      <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                     </svg>
-                    {isSyncing(src.id) ? 'Syncing…' : 'Auto sync'}
+                    {isSyncing(src.id) ? 'Syncing…' : 'Sync'}
                   </button>
-                  <span class={styles.divide} />
                   <button
-                    class={`${styles.btn} ${styles.prev}`}
+                    class={`${styles.btn} ${styles.preview}`}
                     type="button"
                     disabled={busy() !== null}
                     aria-label={`Fetch and preview ${src.label}`}
                     onClick={() => void preview(src)}
                   >
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <rect
-                        x="3.5"
-                        y="4"
-                        width="17"
-                        height="16"
-                        rx="2.5"
-                        stroke="currentColor"
-                        stroke-width="1.5"
-                      />
-                      <path d="M3.5 9.2h17" stroke="currentColor" stroke-width="1.3" />
-                      <path
-                        class={styles.scan}
-                        d="M6 13h9M6 16h6"
-                        stroke="currentColor"
-                        stroke-width="1.6"
-                        stroke-linecap="round"
-                      />
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12z" />
+                      <circle cx="12" cy="12" r="3" />
                     </svg>
                     Preview
                   </button>

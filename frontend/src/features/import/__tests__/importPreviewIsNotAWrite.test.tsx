@@ -7,7 +7,7 @@
  * transactions and everything derived from them, and every page following those reloaded, or was
  * marked stale, for a write that never happened.
  *
- * Driven through Connected sources, whose "Fetch and preview" and "Auto sync" run the real flow.
+ * Driven through Connected sources, whose "Fetch and preview" and "Sync" run the real flow.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,10 +143,10 @@ describe('an import preview', () => {
     await mountSources()
     const before = versions()
 
-    button('Auto sync Main')!.click()
+    button('Sync Main')!.click()
     await waitFor(() => addToast.mock.calls.length > 0, 'the sync to report an outcome')
 
-    // Auto sync imports without a preview: one execute, and it moves every counter.
+    // Sync imports without a preview: one execute, and it moves every counter.
     expect(posted('/api/import/execute')).toHaveLength(1)
     versions().forEach((version, i) => {
       expect(version, COUNTERS[i]).toBeGreaterThan(before[i])

@@ -249,7 +249,7 @@ describe('a saved sheet', () => {
     await openImport()
     const sync = await vi.waitFor(
       () => {
-        const found = host.querySelector<HTMLElement>('[aria-label="Auto sync Example ledger"]')
+        const found = host.querySelector<HTMLElement>('[aria-label="Sync Example ledger"]')
         expect(found).not.toBeNull()
         return found!
       },

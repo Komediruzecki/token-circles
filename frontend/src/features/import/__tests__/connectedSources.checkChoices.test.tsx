@@ -176,8 +176,7 @@ afterEach(() => {
   host?.remove()
 })
 
-const syncButton = () =>
-  host.querySelector<HTMLButtonElement>('button[aria-label="Auto sync Ledger"]')
+const syncButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Sync Ledger"]')
 const previewButton = () =>
   host.querySelector<HTMLButtonElement>('button[aria-label="Fetch and preview Ledger"]')
 const rowCheck = () => host.querySelector<HTMLElement>('[data-test-id="source-check"]')

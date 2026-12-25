@@ -172,7 +172,7 @@ async function saveTheSheet(name: string): Promise<void> {
 async function syncButton(name: string): Promise<HTMLElement> {
   return vi.waitFor(
     () => {
-      const found = host.querySelector<HTMLElement>(`[aria-label="Auto sync ${name}"]`)
+      const found = host.querySelector<HTMLElement>(`[aria-label="Sync ${name}"]`)
       expect(found).not.toBeNull()
       return found!
     },

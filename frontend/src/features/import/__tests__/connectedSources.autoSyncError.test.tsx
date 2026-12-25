@@ -1,6 +1,6 @@
 /**
- * Auto sync is headless — no preview, no confirmation, just a toast at the end. That makes the
- * error path the whole UI: handleImport swallows failures into flow.error(), and if Auto sync
+ * Sync is headless — no preview, no confirmation, just a toast at the end. That makes the
+ * error path the whole UI: handleImport swallows failures into flow.error(), and if Sync
  * doesn't surface that, a rejected import ends with the spinner stopping and nothing else. The
  * user reads that silence as "the button does nothing".
  *
@@ -130,8 +130,7 @@ afterEach(() => {
   host?.remove()
 })
 
-const syncButton = () =>
-  host.querySelector<HTMLButtonElement>('button[aria-label="Auto sync Main"]')
+const syncButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Sync Main"]')
 
 const rowError = () => host.querySelector<HTMLElement>('[data-test-id="source-error"]')
 
@@ -141,7 +140,7 @@ async function mount() {
   setPage('import')
   const { ConnectedSources } = await import('../ConnectedSources')
   dispose = render(() => <ConnectedSources />, host)
-  await waitFor(() => syncButton() !== null, 'the saved source to render its Auto sync button')
+  await waitFor(() => syncButton() !== null, 'the saved source to render its Sync button')
 }
 
 /** Sync, and wait for its end: a toast when it worked, the row's alert when it did not. */
@@ -156,7 +155,7 @@ async function sync(): Promise<HTMLButtonElement> {
   return btn
 }
 
-describe('Auto sync error surfacing', () => {
+describe('Sync error surfacing', () => {
   it("says the import's error at the source's row, not in a toast", async () => {
     executeShouldFail = true
     await mount()
@@ -238,7 +237,7 @@ describe('Fetch and preview error surfacing', () => {
   })
 })
 
-describe('Auto sync names its source', () => {
+describe('Sync names its source', () => {
   // The saved source is the connection its rows came from, so the next sync recognises a row that
   // was edited or deleted since by its source record (shared/transactionSources.ts).
   it('sends the saved source with the rows it imports', async () => {
