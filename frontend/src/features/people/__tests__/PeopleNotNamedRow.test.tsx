@@ -5,7 +5,7 @@
  * GIVEN such rows
  * THEN "Not named yet" is the first row of the Open list, and only while there are any
  * WHEN they open it
- * THEN it opens in place to those rows, each with Assign a person and New person
+ * THEN it opens in place to those rows, each with which way the money went, how much, and Assign
  * WHEN they assign rows to someone on the list, or to a new person, one row or several selected
  * THEN one request does it, and the toast says how many went to whom
  * WHEN the last of them is assigned
@@ -192,6 +192,8 @@ async function openNotNamed(host: HTMLElement) {
 }
 
 beforeEach(() => {
+  // A row's day is without its year only in that year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 20) })
   mockReadOnly.value = false
   scrolled = []
   window.location.hash = '#people'
@@ -221,6 +223,7 @@ beforeEach(() => {
 afterEach(() => {
   while (disposers.length) disposers.pop()?.()
   document.body.innerHTML = ''
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -257,7 +260,7 @@ describe('"Not named yet" is a row of the list', () => {
     expect(q(host, 'unnamed-row-meta')?.textContent).toBe('1 loan row · Last 4 May')
   })
 
-  it('opens in place to its rows, each with Assign a person and New person, and closes again', async () => {
+  it('opens in place to its rows, each with what happened and Assign, and closes again', async () => {
     const host = mount()
     await flush()
     expect(unnamedSpy).not.toHaveBeenCalled()
@@ -277,13 +280,16 @@ describe('"Not named yet" is a row of the list', () => {
     ])
     const cash = loanRowOf(host, 901)
     expect(cash.textContent).toContain('Cash loan')
-    expect(cash.textContent).toContain('-€35.00')
-    expect(q(cash, 'unnamed-assign-btn')?.textContent?.trim()).toBe('Assign a person')
+    // Which way the money went is in words, and the amount is plain.
+    const said = (row: HTMLElement) =>
+      ['ledger-what-happened', 'ledger-amount'].map((id) => q(row, id)?.textContent)
+    expect(said(cash)).toEqual(['You lent', '€35.00'])
+    expect(said(loanRowOf(host, 902))).toEqual(['You borrowed', '€15.00'])
+    expect(Array.from(cash.querySelectorAll('button'))).toEqual([q(cash, 'unnamed-assign-btn')])
+    expect(q(cash, 'unnamed-assign-btn')?.textContent?.trim()).toBe('Assign')
     expect(q(cash, 'unnamed-assign-btn')?.getAttribute('aria-label')).toBe(
       'Assign Cash loan to a person'
     )
-    expect(q(cash, 'unnamed-new-person-btn')?.textContent?.trim()).toBe('New person')
-    expect(loanRowOf(host, 902).textContent).toContain('+€15.00')
 
     // One row open at a time: a person's row closes it.
     click(personToggle(host, 1))
@@ -293,7 +299,7 @@ describe('"Not named yet" is a row of the list', () => {
 
     await openNotNamed(host)
     expect(q(host, 'person-panel')).toBeNull()
-    click(q(host, 'unnamed-panel-close'))
+    click(toggle)
     await flush()
     expect(q(host, 'unnamed-panel')).toBeNull()
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -364,13 +370,14 @@ describe('assigning loan rows', () => {
     await flush()
     await openNotNamed(host)
 
-    click(q(loanRowOf(host, 902), 'unnamed-new-person-btn'))
+    click(q(loanRowOf(host, 902), 'unnamed-assign-btn'))
     await flush()
     const modal = q(host, 'name-person-modal')!
-    expect(modal.querySelector('h2')?.textContent).toBe('New person')
-    expect(modal.textContent).toContain('Add a person and assign this loan row to them.')
-    // Straight to the name: no list to pick from first.
-    expect(q(modal, 'name-person-select')).toBeNull()
+    expect(q(modal, 'name-person-new-input')).toBeNull()
+    const select = modal.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
+    select.value = '__new__'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
     const name = modal.querySelector<HTMLInputElement>('[data-test-id="name-person-new-input"]')!
     expect(q(modal, 'name-person-submit')?.textContent?.trim()).toBe('Add and assign')
 
@@ -423,17 +430,20 @@ describe('assigning loan rows', () => {
     expect(showToast).toHaveBeenCalledWith('Assigned 2 loan rows to Ana.', 'success')
   })
 
-  it('offers only New person while nobody is on the list yet', async () => {
+  it("opens on a new person's name while nobody is on the list yet", async () => {
     serve([], [CASH])
     const host = mount()
     await flush()
     await openNotNamed(host)
 
-    const cash = loanRowOf(host, 901)
-    expect(q(cash, 'unnamed-assign-btn')).toBeNull()
-    click(q(cash, 'unnamed-new-person-btn'))
+    click(q(loanRowOf(host, 901), 'unnamed-assign-btn'))
     await flush()
-    expect(q(host, 'name-person-modal')?.querySelector('h2')?.textContent).toBe('New person')
+    const modal = q(host, 'name-person-modal')!
+    expect(modal.querySelector('h2')?.textContent).toBe('New person')
+    expect(modal.textContent).toContain('Add a person and assign this loan row to them.')
+    // Straight to the name: there is no list to pick from.
+    expect(q(modal, 'name-person-select')).toBeNull()
+    expect(q(modal, 'name-person-new-input')).not.toBeNull()
   })
 
   it('keeps the dialog open with what went wrong when the assign is refused', async () => {
@@ -463,7 +473,6 @@ describe('assigning loan rows', () => {
 
     expect(qa(host, 'unnamed-row')).toHaveLength(2)
     expect(q(host, 'unnamed-assign-btn')).toBeNull()
-    expect(q(host, 'unnamed-new-person-btn')).toBeNull()
     expect(q(host, 'unnamed-row-check')).toBeNull()
     expect(q(host, 'unnamed-bulk-assign-btn')).toBeNull()
   })

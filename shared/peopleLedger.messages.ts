@@ -2,7 +2,7 @@
  * Why a person or a loan row was not saved, and what a row says of the loan it belongs to
  * (peopleLedger.ts). The Worker and the storage in the browser refuse in these words.
  */
-import { defineCopy, select } from './i18n/copy';
+import { defineCopy } from './i18n/copy';
 
 const EN = {
   name: 'Give the person a name.',
@@ -17,8 +17,7 @@ const EN = {
   mergeTarget: 'Choose another person to merge into.',
   mergeSame: 'Choose a different person to merge into.',
 
-  // The three roles a loan row can have. The refusals after them name them the same way.
-  role: select({ lent: 'Lent', borrowed: 'Borrowed', repaid: 'Repaid' }),
+  // Lent, Borrowed and Repaid: the three roles a loan row can have.
   loanRole: 'Choose Lent, Borrowed, or Repaid, or leave it blank.',
   personNeedsLoanCategory: 'Only rows in a loan category can name a person.',
   loanRoleNeedsLoanCategory: 'Only rows in a loan category can carry a loan role.',
@@ -34,11 +33,6 @@ const EN = {
   lentYouOwed: 'Lent, but you owed {name} on {day}.',
   borrowedMoneyOut: 'Borrowed is for money in, not money out.',
   borrowedTheyOwed: 'Borrowed, but {name} owed you on {day}.',
-
-  // What is open with a person.
-  owesYou: '{name} owes you {amount}',
-  youOwe: 'You owe {name} {amount}',
-  settledWith: 'Settled with {name}',
 
   // In the place of a name: a person, a profile, and the loan rows that name nobody.
   thisPerson: 'this person',

@@ -1,25 +1,27 @@
-/** A person's open row on Who owes whom (PersonPanel.tsx): what is open, the balance over time, every row. */
+/**
+ * A person's open row on Who owes whom (PersonPanel.tsx): the balance over time, every row, and forgiving
+ * what they owe (ForgiveSheet.tsx).
+ */
 import { defineCopy, plural } from '../../../../shared/i18n/copy'
 
 const EN = {
   panel: '{name}: balance and history',
-  recordRepayment: 'Record a repayment',
+  recordMoney: 'Record money',
   accountFirst: 'Add an account first',
   more: 'More actions for {name}',
   merge: 'Merge into another person',
   delete: 'Delete',
 
-  // Forgiving what a person owes.
+  // Forgiving what a person owes: the rest of it, or in one currency of several.
   forgiveRest: 'Forgive the rest',
-  forgiveRestOf: 'Forgive the rest of {amount}',
-  forgiveLead:
-    '{name} owes you {amount}. Forgiving it turns it into spending in the category you pick, dated today. Remove it later to open the loan again.',
-  categoryFirst: 'Add a spending category first, then come back to forgive this.',
-  openCategories: 'Open Categories',
-  category: 'Spending category',
+  forgive: 'Forgive {amount}',
+  category: 'Count it as spending in',
+  categoryInfo:
+    'Dated today. Remove the forgiven row from the history later, and the loan is open again.',
   chooseCategory: 'Choose a category',
   categoryNeeded: 'Pick a spending category.',
-  forgive: 'Forgive {amount}',
+  categoryFirst: 'Add a spending category first, then come back to forgive this.',
+  openCategories: 'Open Categories',
   forgiving: 'Forgiving...',
   forgiven: '{name} no longer owes you {amount}.',
   notForgiven: "Couldn't forgive this loan. Try again.",
@@ -55,15 +57,23 @@ const EN = {
   history: 'History',
   rows: plural({ one: '{n} row', other: '{n} rows' }),
   noRows: 'No rows with {name} yet.',
-  noRowsLead:
-    "No rows yet. Lend or borrow with the buttons on {name}'s row, or mark rows as loans on Transactions.",
+  noRowsLead: 'No rows yet. Record money here, or mark rows as loans on Transactions.',
   // In the place of a row's description.
   loanRow: 'Loan row',
-  householdTransfer: 'Household transfer',
+  // What a row was, by the side the money moved. The row stands under the person's name.
+  youLent: 'You lent',
+  youBorrowed: 'You borrowed',
+  youRepaid: 'You repaid',
+  repaidToYou: 'Repaid to you',
+  transferOut: 'Household transfer to them',
+  transferIn: 'Household transfer to you',
+  moneyOut: 'Money out',
+  moneyIn: 'Money in',
   forgivenRow: 'Forgiven',
-  // What was open once the row was in. {balance} is said as in the list: Ana owes you €5.00.
-  after: 'After: {balance}',
-  afterSettled: 'After: Settled',
+  // What was open once the row was in, said as the list says it: Owes you €5.00.
+  afterOwesYou: 'After: owes you {amount}',
+  afterYouOwe: 'After: you owe {amount}',
+  afterSettled: 'After: settled',
 } as const
 
 export type PersonPanelMessages = typeof EN

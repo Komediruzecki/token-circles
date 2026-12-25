@@ -99,6 +99,8 @@ async function flush() {
 }
 
 beforeEach(() => {
+  // A row's day is without its year only in that year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 20) })
   mockReadOnly.value = false
   window.location.hash = '#people'
   localStorage.setItem('currentProfileId', '1')
@@ -200,6 +202,7 @@ beforeEach(() => {
 afterEach(() => {
   while (disposers.length) disposers.pop()?.()
   document.body.innerHTML = ''
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -277,7 +280,7 @@ describe('PeoplePage', () => {
     const panel = host.querySelector('[data-test-id="person-panel"]')!
     const rows = panel.querySelectorAll('[data-test-id="person-ledger-row"]')
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.textContent).toContain('After: Ana owes you €50.00')
+    expect(rows[0]!.textContent).toContain('After: owes you €50.00')
     const flag = panel.querySelector('[data-test-id="ledger-row-flag"]')
     expect(flag?.textContent).toBe('Repaid, but nothing was open with Ana on 3 May.')
   })
@@ -371,8 +374,10 @@ describe('PeoplePage', () => {
     disposers.push(render(() => <PeoplePage />, host))
     await flush()
 
-    host.querySelector<HTMLButtonElement>('[aria-label="Edit Ana"]')!.click()
-    await flush()
+    for (const id of ['person-row-toggle', 'person-panel-menu', 'person-edit-btn']) {
+      document.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)!.click()
+      await flush()
+    }
     const name = document.querySelector<HTMLInputElement>('[data-test-id="person-name-input"]')!
     name.value = 'Ana Horvat'
     name.dispatchEvent(new Event('input', { bubbles: true }))

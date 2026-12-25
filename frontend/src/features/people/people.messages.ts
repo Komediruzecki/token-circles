@@ -1,5 +1,8 @@
-/** Who owes whom (PeoplePage.tsx): the list, "Not named yet", and the dialogs. An open person's row is in personPanel.messages.ts. */
-import { defineCopy, plural } from '../../../../shared/i18n/copy'
+/**
+ * Who owes whom: the list, "Not named yet" and the dialogs (PeoplePage.tsx), and Record money
+ * (RecordMoneySheet.tsx). An open person's row is in personPanel.messages.ts.
+ */
+import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
   title: 'Who owes whom',
@@ -33,12 +36,6 @@ const EN = {
   settled: 'Settled',
   owesYou: 'Owes you {amount}',
   youOwe: 'You owe {amount}',
-  editNamed: 'Edit {name}',
-  lend: 'Lend',
-  lendTo: 'Lend to {name}',
-  borrow: 'Borrow',
-  borrowFrom: 'Borrow from {name}',
-  accountFirst: 'Add an account first',
 
   // Other profiles of the household.
   householdProfiles: 'Household profiles',
@@ -47,14 +44,12 @@ const EN = {
   householdInfo:
     'Cross-profile transfers with other profiles in your household. Link one to a person to combine them with one-sided loan rows.',
   manageInSettings: 'Manage in Settings',
-  householdProfile: 'Household profile',
   transfers: plural({ one: '{n} transfer', other: '{n} transfers' }),
   linkToPerson: 'Link to a person',
 
   // "Not named yet": the loan rows that name nobody.
   unnamedHint: 'Shows the loan rows that name nobody, to assign each to a person',
   unnamedRows: 'Loan rows that name nobody',
-  unnamedLead: 'Loan rows with no person named.',
   loanRows: plural({ one: '{n} loan row', other: '{n} loan rows' }),
   // In the place of a row's description. In its button's name too: "Select {row}".
   loanRow: 'Loan row',
@@ -68,7 +63,6 @@ const EN = {
   assignPerson: 'Assign a person',
   assignRow: 'Assign {row} to a person',
   newPerson: 'New person',
-  newPersonFor: 'Add a new person for {row}',
 
   // The dialog that assigns rows.
   assignTo: plural({
@@ -129,23 +123,26 @@ const EN = {
   notMerged: "Couldn't merge these people. Try again.",
 
   // Recording money lent, borrowed or repaid.
-  recordLoan: 'Record money with {name}',
-  recordRepayment: 'Record a repayment with {name}',
-  direction: 'Direction',
-  youLent: 'You lent money',
-  youBorrowed: 'You borrowed money',
-  youRepaid: 'You repaid them',
-  theyRepaid: 'They repaid you',
+  recordMoney: 'Record money',
+  whatHappened: 'What happened',
+  kind: select({
+    lent: 'You lent',
+    borrowed: 'You borrowed',
+    'they-repaid': 'They repaid you',
+    'you-repaid': 'You repaid them',
+  }),
   amount: 'Amount',
   currency: 'Currency',
   date: 'Date',
   account: 'Account',
   description: 'Description',
   // What the description says until it is typed over. It is saved with the entry.
-  loanTo: 'Loan to {name}',
-  borrowedFrom: 'Borrowed from {name}',
-  repaymentTo: 'Repayment to {name}',
-  repaymentFrom: 'Repayment from {name}',
+  recordedAs: select({
+    lent: 'Loan to {name}',
+    borrowed: 'Borrowed from {name}',
+    'they-repaid': 'Repayment from {name}',
+    'you-repaid': 'Repayment to {name}',
+  }),
   amountNeeded: 'Enter an amount greater than 0.',
   accountNeeded: 'Choose an account.',
   dateNeeded: 'Enter a date.',

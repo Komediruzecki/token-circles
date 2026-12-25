@@ -1,8 +1,8 @@
 /**
- * "Forgive the rest" in a person's open row (opened here by the old address #people/:id): the
- * action shows only for a currency in which the person owes you, saving turns it into spending and
- * settles them, and Remove on the forgiven row opens the loan again. Invented people, categories
- * and amounts.
+ * "Forgive the rest" in the menu of a person's open row (opened here by the old address #people/:id): it
+ * is there only for a currency in which the person owes you, its sheet turns that into spending and
+ * settles them, and Remove on the forgiven row opens the loan again. Invented people, categories and
+ * amounts.
  *
  * The page's data is a small in-memory ledger behind the mocked API. Each write tells the page what
  * changed the way apiFetch does (invalidateForRequest), so the page reloads as it does in the app.
@@ -135,15 +135,30 @@ const FORGIVEN: PersonLedgerRow = {
   flag: null,
 }
 
-/** The ledger behind the mocked API: whether the 40 is forgiven, and whether Ana borrowed USD. */
-const ledger = { forgiven: false, usd: false }
+const LENT_GBP: PersonLedgerRow = {
+  ...LENT,
+  id: 105,
+  date: '2026-05-04',
+  description: 'Train to Leeds',
+  amount: 15,
+  currency: 'GBP',
+  open_after: 15,
+}
+
+/** The ledger behind the mocked API: whether the 40 is forgiven, and what else is open with Ana. */
+const ledger = { forgiven: false, usd: false, gbp: false }
 
 function rowsNow() {
-  const rows = [LENT, REPAID, ...(ledger.usd ? [BORROWED_USD] : [])]
+  const rows = [
+    ...[LENT, REPAID],
+    ...(ledger.usd ? [BORROWED_USD] : []),
+    ...(ledger.gbp ? [LENT_GBP] : []),
+  ]
   if (ledger.forgiven) rows.push(FORGIVEN)
   const balances = [
     ...(ledger.forgiven ? [] : [{ currency: 'EUR', open: 40, open_local: 40 }]),
     ...(ledger.usd ? [{ currency: 'USD', open: -20, open_local: -18.5 }] : []),
+    ...(ledger.gbp ? [{ currency: 'GBP', open: 15, open_local: 17.55 }] : []),
   ]
   return { person: ANA, rows, balances, last_date: rows[rows.length - 1]!.date, flag_count: 0 }
 }
@@ -161,8 +176,25 @@ function mount(): HTMLDivElement {
   return host
 }
 
-function forgiveButtons(host: HTMLElement): HTMLButtonElement[] {
-  return Array.from(host.querySelectorAll<HTMLButtonElement>('[data-test-id="forgive-open-btn"]'))
+const q = (testId: string) => document.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)
+
+const press = async (testId: string) => {
+  q(testId)!.click()
+  await flush()
+}
+
+/** What the open row's menu offers to forgive. It is shut again after. */
+async function toForgive(): Promise<(string | undefined)[]> {
+  await press('person-panel-menu')
+  const items = Array.from(document.querySelectorAll('[data-test-id="forgive-open-btn"]'))
+  await press('person-panel-menu')
+  return items.map((item) => item.textContent?.trim())
+}
+
+/** The sheet of the first of them. */
+async function openForgive() {
+  await press('person-panel-menu')
+  await press('forgive-open-btn')
 }
 
 beforeEach(() => {
@@ -170,6 +202,7 @@ beforeEach(() => {
   confirmSpy.fn = null
   ledger.forgiven = false
   ledger.usd = false
+  ledger.gbp = false
   window.location.hash = '#people/1'
   localStorage.setItem('currentProfileId', '1')
   vi.spyOn(api, 'getPeople').mockImplementation(async () => ({
@@ -205,31 +238,38 @@ afterEach(() => {
 })
 
 describe('PeoplePage: Forgive the rest', () => {
-  it('offers Forgive the rest only for a currency in which the person owes you', async () => {
+  it('is in the menu for a currency in which the person owes you, and no other', async () => {
     ledger.usd = true
-    const host = mount()
+    mount()
     await flush()
 
-    const balance = host.querySelector('[data-test-id="person-row-balance"]')!.textContent
+    const balance = q('person-row-balance')!.textContent
     expect(balance).toContain('Owes you €40.00')
     expect(balance).toContain('You owe $20.00')
-    const buttons = forgiveButtons(host)
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.dataset.currency).toBe('EUR')
-    expect(buttons[0]!.textContent?.trim()).toBe('Forgive the rest')
-    expect(buttons[0]!.getAttribute('aria-label')).toBe('Forgive the rest of €40.00')
+    expect(await toForgive()).toEqual(['Forgive the rest'])
+  })
+
+  it('names the amounts when they owe you in two currencies, and forgives the one that is picked', async () => {
+    ledger.gbp = true
+    mount()
+    await flush()
+
+    expect(await toForgive()).toEqual(['Forgive €40.00', 'Forgive £15.00'])
+    await press('person-panel-menu')
+    document.querySelectorAll<HTMLElement>('[data-test-id="forgive-open-btn"]')[1]!.click()
+    await flush()
+    expect(q('forgive-modal')!.textContent).toContain('Owes you £15.00')
+    expect(q('forgive-confirm-btn')!.textContent?.trim()).toBe('Forgive £15.00')
   })
 
   it('hides the action on a profile you can only view', async () => {
     mockReadOnly.value = true
-    const host = mount()
+    mount()
     await flush()
 
-    expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toContain(
-      'Owes you €40.00'
-    )
-    expect(host.querySelector('[data-test-id="person-panel"]')).not.toBeNull()
-    expect(forgiveButtons(host)).toHaveLength(0)
+    expect(q('person-row-balance')!.textContent).toContain('Owes you €40.00')
+    expect(q('person-panel')).not.toBeNull()
+    expect(q('person-panel-menu')).toBeNull()
   })
 
   it('forgives into a picked spending category, and the person reads as settled', async () => {
@@ -241,52 +281,65 @@ describe('PeoplePage: Forgive the rest', () => {
     const host = mount()
     await flush()
 
-    forgiveButtons(host)[0]!.click()
-    await flush()
-    const form = host.querySelector<HTMLFormElement>('[data-test-id="forgive-form"]')!
-    expect(form.textContent).toContain(
-      'Ana owes you €40.00. Forgiving it turns it into spending in the category you pick, dated today. Remove it later to open the loan again.'
-    )
+    await openForgive()
+    const sheet = q('forgive-modal')!
+    expect(sheet.getAttribute('role')).toBe('dialog')
+    // It is named by what it does and whom it is about, and says how much.
+    const heard = sheet
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+    expect(heard).toEqual(['Forgive the rest', 'Ana'])
+    expect(sheet.textContent).toContain('Owes you €40.00')
     const options = Array.from(
       host.querySelectorAll<HTMLOptionElement>('[data-test-id="forgive-category-select"] option')
     ).map((o) => o.textContent)
     // Only spending categories that do not hold loans.
     expect(options).toEqual(['Choose a category', 'Gifts'])
-    const confirm = host.querySelector<HTMLButtonElement>('[data-test-id="forgive-confirm-btn"]')!
-    expect(confirm.textContent?.trim()).toBe('Forgive €40.00')
+    expect(q('forgive-confirm-btn')!.textContent?.trim()).toBe('Forgive €40.00')
 
-    // Without a category it says so and sends nothing.
-    confirm.click()
-    await flush()
-    expect(host.querySelector('[data-test-id="forgive-form-error"]')?.textContent).toBe(
-      'Pick a spending category.'
-    )
+    // Without a category it says so at the field and sends nothing.
+    await press('forgive-confirm-btn')
+    const select = q('forgive-category-select') as HTMLSelectElement
+    expect(select.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(select)
+    expect(q('forgive-form')!.textContent).toContain('Pick a spending category.')
     expect(forgiveSpy).not.toHaveBeenCalled()
 
-    const select = host.querySelector<HTMLSelectElement>(
-      '[data-test-id="forgive-category-select"]'
-    )!
     select.value = '30'
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    confirm.click()
-    await flush()
+    await press('forgive-confirm-btn')
 
     expect(forgiveSpy).toHaveBeenCalledWith(1, {
       currency: 'EUR',
       category_id: 30,
       date: localToday(),
     })
-    expect(host.querySelector('[data-test-id="forgive-form"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toBe('Settled')
-    expect(forgiveButtons(host)).toHaveLength(0)
+    expect(q('forgive-form')).toBeNull()
+    expect(q('person-row-balance')!.textContent).toBe('Settled')
+    expect(await toForgive()).toEqual([])
     const rows = host.querySelectorAll('[data-test-id="person-ledger-row"]')
     const last = rows[rows.length - 1]!
     expect(last.querySelector('[data-test-id="ledger-forgiven-badge"]')?.textContent?.trim()).toBe(
       'Forgiven'
     )
     expect(last.textContent).toContain('Gifts')
-    expect(last.textContent).toContain('After: Settled')
+    expect(last.textContent).toContain('After: settled')
     expect(last.textContent).not.toContain('Repaid')
+  })
+
+  it('takes its sheet away when there is nothing left to forgive', async () => {
+    mount()
+    await flush()
+    await openForgive()
+    expect(q('forgive-modal')).not.toBeNull()
+
+    // Ana's loan was forgiven in another tab.
+    ledger.forgiven = true
+    invalidateForRequest('/api/people/1/forgive', 'POST', true)
+    await flush()
+    expect(q('forgive-modal')).toBeNull()
+    expect(q('person-row-balance')!.textContent).toBe('Settled')
   })
 
   it('Remove on the forgiven row asks first, deletes it, and the loan is open again', async () => {
@@ -303,7 +356,7 @@ describe('PeoplePage: Forgive the rest', () => {
     const host = mount()
     await flush()
 
-    expect(forgiveButtons(host)).toHaveLength(0)
+    expect(await toForgive()).toEqual([])
     const remove = host.querySelector<HTMLButtonElement>(
       '[data-test-id="ledger-remove-forgiven-btn"]'
     )!
@@ -319,7 +372,7 @@ describe('PeoplePage: Forgive the rest', () => {
     expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toContain(
       'Owes you €40.00'
     )
-    expect(forgiveButtons(host)).toHaveLength(1)
+    expect(await toForgive()).toEqual(['Forgive the rest'])
     expect(host.querySelector('[data-test-id="ledger-forgiven-badge"]')).toBeNull()
   })
 
