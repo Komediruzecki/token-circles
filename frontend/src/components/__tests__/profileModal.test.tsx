@@ -16,6 +16,7 @@ import { accountOnboardingOwner, onboardingFlagKey } from '../../core/onboarding
 import * as onboarding from '../../core/onboardingStore'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import { asked } from '../lineForm/testing'
 import type { apiFetch as ApiFetch } from '../../core/apiFetch'
 import type { Profile } from '../../types/models'
 
@@ -120,8 +121,7 @@ const successToasts = () =>
 describe('creating a profile', () => {
   it('labels the name field', async () => {
     await mount()
-    const label = host.querySelector<HTMLLabelElement>(`label[for="${input().id}"]`)
-    expect(label?.textContent).toBe('Profile name')
+    expect(asked(host, 'Profile name')).toBe(input())
     expect(input().required).toBe(true)
   })
 
