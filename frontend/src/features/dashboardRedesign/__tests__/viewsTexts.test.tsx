@@ -114,7 +114,7 @@ describe('Views, word for word', () => {
 
   it('the filter by a tag', async () => {
     await play(SCENES, 'the filter by a tag')
-    expect(words()).toEqual(['Filter dashboard by tag', 'All tags', 'Household'])
+    expect(words()).toEqual(['Filter Dashboard by tag', 'All tags', 'Household'])
   })
 })
 

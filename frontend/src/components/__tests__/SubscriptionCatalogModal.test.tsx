@@ -233,7 +233,7 @@ describe('SubscriptionCatalogModal custom prices', () => {
     await vi.waitFor(() => {
       expect(apiMocks.apiPost).toHaveBeenCalledWith(
         '/api/bills',
-        expect.objectContaining({ name: 'Netflix', amount: 17.49 })
+        expect.objectContaining({ name: 'Netflix', amount: 17.49, frequency: 'monthly' })
       )
     })
   })

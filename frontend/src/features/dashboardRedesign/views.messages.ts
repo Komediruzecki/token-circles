@@ -35,7 +35,7 @@ const EN = {
     'income-vs-expenses': 'Income vs expenses',
   }),
 
-  filterByTag: 'Filter dashboard by tag',
+  filterByTag: 'Filter Dashboard by tag',
   allTags: 'All tags',
 } as const
 

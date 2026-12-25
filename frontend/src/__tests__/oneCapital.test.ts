@@ -5,7 +5,8 @@
  * It reads the source as the English diff does (scripts/i18n-english-diff.mjs) and looks at what is
  * short and has no full stop: two words with a capital side by side are a title in the old style, or a
  * name, and a name is in NAMES. What stands after one of QUOTES is another label by its own name, with
- * the capital it has there: "Close Mark paid", "Open Transactions".
+ * the capital it has there: "Close Mark paid", "Open Transactions". A small word between the two makes no
+ * difference ("Rent vs Buy"), unless the second is in PLACES: "Back to Dashboard".
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from the two folders
    below, not supplied by anything outside this file. */
@@ -37,7 +38,20 @@ const NAMES = [
   'Personal Profile',
 ]
 
-const QUOTES = new Set(['Open', 'Close', 'About', 'Undo', 'From', 'Put'])
+const QUOTES = new Set(['Open', 'Close', 'About', 'Undo', 'From', 'Put', 'Start', 'Filter'])
+/** What a small word leads to, by its first word: a page, a tour, a plan, a country, a month. */
+const PLACES = new Set([
+  'Croatia',
+  'Dashboard',
+  'December',
+  'Home',
+  'Import',
+  'Money',
+  'Premium',
+  'Settings',
+  'Transactions',
+  'Who',
+])
 
 /** Files and folders that are not read, from the repository's root. */
 const NOT_READ = [
@@ -59,8 +73,6 @@ const NOT_READ = [
   // Thrown for the console.
   'frontend/src/core/api.ts',
   // Rewritten on branches of their own. Take one out once its branch is merged.
-  'frontend/src/components/TourSelectionModal.tsx',
-  'frontend/src/components/tours/',
   'frontend/src/features/billsRedesign/BillEditorDialog.tsx',
   'frontend/src/features/categoriesRedesign/CategoriesRedesign.tsx',
   'frontend/src/features/Import.tsx',
@@ -103,13 +115,28 @@ const FORMS: Record<string, readonly string[]> = {
   ],
 }
 
+const CAPITAL = /^\p{Lu}[\p{Ll}'’]+$/u
+const SMALL = /^\p{Ll}{1,3}$/u
+
 /** The first two words of `text` that each have a capital and are no name, or null. */
 function titleCase(text: string): string | null {
   // A sentence, and an example of what to type ("e.g. Main checking").
   if (/[.?!]$/u.test(text) || text.split(' ').length > 8 || /\be\.g\./u.test(text)) return null
   const read = NAMES.reduce((left, name) => left.replaceAll(name, 'name'), text)
-  const pair = /(?<![\p{L}\p{N}'’])(\p{Lu}[\p{Ll}'’]+)[ /&-]+(\p{Lu}[\p{Ll}'’]+)(?!\p{L})/gu
-  for (const [both, first] of read.matchAll(pair)) if (!QUOTES.has(first!)) return both
+  const words = [...read.matchAll(/[\p{L}\p{N}'’]+/gu)]
+  const wordAt = (at: number) => words[at]?.[0] ?? ''
+  const endOf = (at: number) => words[at]!.index + wordAt(at).length
+  /** Only a space, a stroke, a hyphen or an "&" stands between two words: no comma, no value. */
+  const together = (at: number) =>
+    at + 1 < words.length && /^[ /&-]+$/u.test(read.slice(endOf(at), words[at + 1]!.index))
+  for (let at = 0; at < words.length; at++) {
+    if (!CAPITAL.test(wordAt(at)) || !together(at)) continue
+    const small = SMALL.test(wordAt(at + 1)) && together(at + 1)
+    const last = small ? at + 2 : at + 1
+    if (!CAPITAL.test(wordAt(last))) continue
+    if (small ? PLACES.has(wordAt(last)) : QUOTES.has(wordAt(at))) continue
+    return read.slice(words[at]!.index, endOf(last))
+  }
   return null
 }
 
@@ -146,9 +173,12 @@ describe('titles, labels, buttons and menus', () => {
     ['Due Date', 'Due Date'],
     ['Flow & Heatmap', 'Flow & Heatmap'],
     ['Giro / Checking', 'Giro / Checking'],
-    ['Year-end Tax Summary', 'Tax Summary'],
+    ['Year-end Tax Summary', 'Year-end Tax'],
     ['Yes, Delete Profile', 'Delete Profile'],
-    ['Switch to Local Mode', 'Local Mode'],
+    ['Switch to Local Mode', 'Switch to Local'],
+    ['Rent vs Buy', 'Rent vs Buy'],
+    ['Gross to Net (Croatia)', 'Gross to Net'],
+    ['Open Spending Categories', 'Spending Categories'],
     ['Token Circles setup, Next Step', 'Next Step'],
   ])('are in the old style in "%s"', (text, both) => {
     expect(titleCase(text)).toBe(both)
@@ -161,6 +191,8 @@ describe('titles, labels, buttons and menus', () => {
     'Close Mark paid',
     'Settings, Data',
     'Back to Dashboard',
+    'Filter Dashboard by tag',
+    'Registration in Croatia, a year',
     'Welcome to Token Circles',
     'Clear IndexedDB & reload',
     'Generate PDF report',

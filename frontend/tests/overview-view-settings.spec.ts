@@ -67,7 +67,7 @@ test.describe('Overview view settings', () => {
     )
     await openOverview(page, false)
     const filter = page.getByTestId('dashboard-tag-filter')
-    await expect(filter).toHaveAccessibleName('Filter dashboard by tag')
+    await expect(filter).toHaveAccessibleName('Filter Dashboard by tag')
     await filter.selectOption({ label: 'Household' })
     await expect(page.getByTestId('dashboard-tag-banner')).toContainText('Household')
     await expect(page).toHaveURL(/[?&]tag=3\b/)

@@ -105,8 +105,8 @@ afterEach(() => {
 const REFUSAL_REASON =
   'This account has transactions. Move them to another account or delete them first.'
 
-/** Open the account's drawer and delete it; the confirmation answers yes. */
-async function deleteFromDrawer(): Promise<void> {
+/** Open the account's drawer and press Delete in its menu. */
+async function pressDelete(): Promise<void> {
   const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
   dispose = render(() => <AccountsRedesign />, host)
 
@@ -126,11 +126,29 @@ async function deleteFromDrawer(): Promise<void> {
     })
     btn.click()
   }
+}
 
+/** The same, with the confirmation answered yes. */
+async function deleteFromDrawer(): Promise<void> {
+  await pressDelete()
   await vi.waitFor(() => {
     expect(mockShowToast).toHaveBeenCalled()
   })
 }
+
+describe('the question before an account is deleted', () => {
+  it('deletes nothing when the answer is Cancel, and the sheet stays', async () => {
+    mockShowConfirm.mockClear()
+    mockShowConfirm.mockResolvedValue(false)
+    await pressDelete()
+    await vi.waitFor(() => {
+      expect(mockShowConfirm).toHaveBeenCalledTimes(1)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(mockApiDelete).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-test-id="account-detail-drawer"]')).not.toBeNull()
+  })
+})
 
 describe('account deletion 409 refusal message', () => {
   it('AccountsRedesign.tsx shows the 409 server reason in the error toast', async () => {
