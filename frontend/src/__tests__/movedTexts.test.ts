@@ -170,6 +170,7 @@ const MOVED = [
   'features/loans',
   'features/Loans.tsx',
   'features/people',
+  'features/portfolioRedesign/HoldingDetailDrawer.tsx',
   'features/profileForm.ts',
   'features/progress',
   'features/Progress.tsx',

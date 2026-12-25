@@ -166,12 +166,6 @@
   flex-shrink: 0;
 }
 
-.tickerTileLg {
-  height: 40px;
-  min-width: 58px;
-  font-size: 13px;
-}
-
 .holdingNameWrap {
   min-width: 0;
   display: flex;
@@ -377,13 +371,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.drawerHeadLeft {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
 .drawerIdentity {
   min-width: 0;
 }
@@ -403,6 +390,7 @@
   margin-top: 2px;
   font-size: 12.5px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .drawerClose {
@@ -437,46 +425,32 @@
   font-variant-numeric: tabular-nums;
 }
 
-.drawerMetaGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
+.drawerFacts {
+  composes: tc-facts from global;
+  padding: 4px 0;
 }
 
-.drawerStat {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+/* A short note stands at the right as the figures do. A longer one takes the line under its name, read from
+   the left. */
+.drawerFacts .drawerNote {
+  flex-wrap: wrap;
 }
 
-.drawerStatLabel {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: 2px;
+.drawerNote dd {
+  margin-inline-start: auto;
+  text-align: start;
 }
 
-.drawerStatValue {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary, var(--text));
-}
-
-.drawerForm {
+.drawerActions {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   padding: 14px 0;
-  border-bottom: 1px solid var(--border);
 }
 
-.drawerFormTwoCol {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+.drawerActionBtn {
+  flex: 1 1 90px;
+  min-height: 38px;
+  background: var(--bg-secondary);
 }
 
 .formGroup {
@@ -490,50 +464,6 @@
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-secondary);
-}
-
-.drawerDangerFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.drawerDangerCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.drawerDangerTitle {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-}
-
-.dangerBtn {
-  composes: tc-danger from global;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.dangerBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 /* =====================================================================
@@ -642,17 +572,13 @@
     flex-shrink: 0;
   }
 
-  .drawerFormTwoCol {
-    grid-template-columns: 1fr;
-  }
-
-  .dangerBtn {
+  .drawerActions button {
     min-height: 44px;
   }
 }
 
 @media (pointer: coarse) {
-  .dangerBtn,
+  .drawerActions button,
   .miniSegBtn {
     min-height: 44px;
   }
@@ -671,5 +597,3 @@
     forced-color-adjust: auto;
   }
 }
-
-/* On a tablet with a finger the drawer's close button takes 44 px across too. */
