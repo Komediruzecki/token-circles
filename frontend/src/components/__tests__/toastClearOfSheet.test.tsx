@@ -69,6 +69,14 @@ describe('a message while a sheet is open', () => {
     expect(top()).toBe('74px')
   })
 
+  /** A badge's and a year's: on a phone held sideways that title is under the foot of the screen. */
+  it('stands under the cross alone where the title is further down, under a picture', () => {
+    const sheet = openSheet(16)
+    places.set(sheet.children[0], [16, 471, 300, 34])
+    addToast('Share card saved', 'success')
+    expect(top()).toBe('74px')
+  })
+
   it('stays at the top of the screen with room over the sheet', () => {
     openSheet(300)
     addToast('Category saved', 'success')

@@ -75,8 +75,8 @@ export function restingEdges(el: HTMLElement): Edges {
 /** With no title and no cross (the command bar), the first line of the sheet: its field. */
 const FIRST_LINE_PX = 64
 
-/** The part of `sheet` that says what it is and shuts it: its title and its cross. */
-export function headOf(sheet: HTMLElement): Edges {
+/** The parts of `sheet` that say what it is and shut it, from the top: its title and its cross. */
+export function headOf(sheet: HTMLElement): Edges[] {
   const titleId = sheet.getAttribute('aria-labelledby')?.split(' ')[0]
   const title = titleId ? document.getElementById(titleId) : sheet.querySelector('h1, h2, h3')
   const parts = [title, sheet.querySelector('.tc-close')]
@@ -84,12 +84,7 @@ export function headOf(sheet: HTMLElement): Edges {
     .map(restingEdges)
   if (parts.length === 0) {
     const all = restingEdges(sheet)
-    return { ...all, bottom: Math.min(all.bottom, all.top + FIRST_LINE_PX) }
+    return [{ ...all, bottom: Math.min(all.bottom, all.top + FIRST_LINE_PX) }]
   }
-  return {
-    top: Math.min(...parts.map((part) => part.top)),
-    right: Math.max(...parts.map((part) => part.right)),
-    bottom: Math.max(...parts.map((part) => part.bottom)),
-    left: Math.min(...parts.map((part) => part.left)),
-  }
+  return parts.sort((a, b) => a.top - b.top)
 }
