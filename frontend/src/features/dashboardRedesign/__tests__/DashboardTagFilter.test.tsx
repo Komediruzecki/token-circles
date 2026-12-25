@@ -44,7 +44,7 @@ function mount(tags: Models.Tag[], start: number | null = null) {
 describe("the Dashboard's filter by a tag", () => {
   it('chooses a tag by its id, is lit while one is chosen, and lets go of it', () => {
     const { onSelectTag, list, choose, lit } = mount(TAGS)
-    expect(list()!.getAttribute('aria-label')).toBe('Filter dashboard by tag')
+    expect(list()!.getAttribute('aria-label')).toBe('Filter Dashboard by tag')
     expect([...list()!.options].map((option) => option.textContent)).toEqual([
       'All tags',
       'Household',
