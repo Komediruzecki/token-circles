@@ -2,8 +2,11 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-j
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
+import ChartStrings from './ChartStrings'
 import ChartTooltip from './ChartTooltip'
 import { formatAxisAmount, niceScale, scaleY } from './scales'
+import { stringsOfBar } from './stringLayout'
+import { drawStrings, onFirstSeen, pluckStrings } from './stringMotion'
 
 export interface BarDatum {
   label: string
@@ -21,7 +24,7 @@ export interface BarChartProps {
   tone?: BarTone
   /** Index of the bar highlighted with a direct value label (defaults to last bar). */
   highlightIndex?: number
-  /** Animate bar unmask from baseline once on mount (honours prefers-reduced-motion). */
+  /** `false` for a chart that takes the place of another: it stands drawn. Else it draws once. */
   animateDraw?: boolean
   height?: number
   testId?: string
@@ -30,8 +33,10 @@ export interface BarChartProps {
 
 const DEFAULT_VIEW_W = 640
 
+/** Bars as bundles of strings under a line at their amount (stringLayout.ts), dashed below zero. */
 export default function BarChart(props: BarChartProps) {
   let frameRef: HTMLDivElement | undefined
+  let svgRef: SVGSVGElement | undefined
   const [viewW, setViewW] = createSignal(DEFAULT_VIEW_W)
   const viewH = () => props.height ?? 220
   const pad = { top: 26, right: 20, bottom: 28, left: 66 }
@@ -75,13 +80,8 @@ export default function BarChart(props: BarChartProps) {
   const highlightIdx = () =>
     props.highlightIndex !== undefined ? props.highlightIndex : Math.max(0, props.bars.length - 1)
 
-  const toneClass = () => {
-    const tone = props.tone ?? 'ink'
-    if (tone === 'income') return styles.barIncome
-    if (tone === 'expense') return styles.barExpense
-    if (tone === 'primary') return styles.barPrimary
-    return styles.barInk
-  }
+  const toneClass = () =>
+    props.tone === 'income' ? styles.toneIncome : props.tone === 'expense' ? styles.toneExpense : ''
 
   const tooltipTone = (): 'default' | 'positive' | 'negative' => {
     if (props.tone === 'income') return 'positive'
@@ -89,15 +89,15 @@ export default function BarChart(props: BarChartProps) {
     return 'default'
   }
 
+  const slot = () => plotW() / Math.max(1, props.bars.length)
+
   const barRects = createMemo(() => {
     const list = props.bars
-    const count = Math.max(1, list.length)
-    const slot = plotW() / count
-    const barW = Math.max(10, Math.min(34, slot * 0.56))
+    const barW = Math.max(10, Math.min(40, slot() * 0.6))
     const s = scale()
     const baseY = zeroY()
     return list.map((bar, i) => {
-      const cx = pad.left + slot * i + slot / 2
+      const cx = pad.left + slot() * (i + 0.5)
       const valY = scaleY(bar.value, s.min, s.max, pad.top, plotBottom())
       const top = Math.min(baseY, valY)
       const h = Math.max(2, Math.abs(valY - baseY))
@@ -107,11 +107,39 @@ export default function BarChart(props: BarChartProps) {
         cx,
         x: cx - barW / 2,
         y: top,
+        valY,
         width: barW,
         height: h,
       }
     })
   })
+
+  const strings = createMemo(() =>
+    barRects().flatMap((r) =>
+      stringsOfBar(
+        r.index,
+        props.bars.length,
+        r.x,
+        r.width,
+        r.valY,
+        zeroY(),
+        r.bar.value < 0 ? 'short' : 'kept'
+      )
+    )
+  )
+
+  /** Takes a bar in hand, and its strings answer. */
+  const hold = (index: number) => {
+    if (activeIndex() !== index) pluckStrings(svgRef, strings(), index)
+    setActiveIndex(index)
+  }
+
+  onFirstSeen(
+    () => svgRef,
+    () => {
+      if (props.animateDraw !== false) drawStrings(svgRef)
+    }
+  )
 
   const activeBar = () => {
     const idx = activeIndex()
@@ -131,7 +159,7 @@ export default function BarChart(props: BarChartProps) {
       else if (e.key === 'Home') next = 0
       else if (e.key === 'End') next = count - 1
       setFocusIndex(next)
-      setActiveIndex(next)
+      hold(next)
       barRefs[next]?.focus()
       return
     }
@@ -145,9 +173,8 @@ export default function BarChart(props: BarChartProps) {
   const xLabelStride = () => {
     const n = props.bars.length
     if (n <= 1) return 1
-    const slot = plotW() / n
-    if (slot >= 36 && n <= 12) return 1
-    return Math.max(1, Math.ceil(36 / Math.max(1, slot)))
+    if (slot() >= 36 && n <= 12) return 1
+    return Math.max(1, Math.ceil(36 / Math.max(1, slot())))
   }
 
   return (
@@ -159,7 +186,8 @@ export default function BarChart(props: BarChartProps) {
       testId={props.testId}
     >
       <svg
-        class={styles.svg}
+        ref={svgRef}
+        class={`${styles.svg} ${toneClass()}`}
         viewBox={`0 0 ${viewW()} ${viewH()}`}
         role="img"
         aria-label={props.sentence}
@@ -193,6 +221,8 @@ export default function BarChart(props: BarChartProps) {
           }}
         </For>
 
+        <ChartStrings strings={strings()} active={activeIndex() ?? highlightIdx()} />
+
         <For each={barRects()}>
           {(r) => {
             const isHighlighted = () => r.index === highlightIdx()
@@ -211,11 +241,11 @@ export default function BarChart(props: BarChartProps) {
                 aria-label={`${r.bar.tooltipTitle ?? r.bar.label}: ${formatAxisAmount(r.bar.value)}`}
                 data-test-id={`svg-bar-${r.index}`}
                 onMouseEnter={() => {
-                  setActiveIndex(r.index)
+                  hold(r.index)
                 }}
                 onFocus={() => {
                   setFocusIndex(r.index)
-                  setActiveIndex(r.index)
+                  hold(r.index)
                 }}
                 onBlur={() => {
                   setActiveIndex((cur) => (cur === r.index ? null : cur))
@@ -247,24 +277,30 @@ export default function BarChart(props: BarChartProps) {
                 }}
               >
                 <rect
-                  x={r.x}
-                  y={r.y}
-                  width={r.width}
-                  height={r.height}
-                  rx={4}
-                  class={`${styles.barRect} ${toneClass()}`}
-                  classList={{
-                    [styles.barActive]: isHighlighted() || isActive(),
-                    [styles.barMuted]: !isHighlighted() && !isActive(),
-                    [styles.barDraw]: Boolean(props.animateDraw),
-                  }}
+                  x={r.cx - slot() / 2}
+                  y={pad.top}
+                  width={slot()}
+                  height={plotBottom() - pad.top}
+                  class={styles.barHit}
                 />
+                <Show when={r.bar.value !== 0}>
+                  <line
+                    x1={r.x - 1}
+                    x2={r.x + r.width + 1}
+                    y1={r.valY}
+                    y2={r.valY}
+                    class={styles.barCap}
+                    classList={{ [styles.barCapOn]: isHighlighted() || isActive() }}
+                    data-string-after=""
+                  />
+                </Show>
                 <Show when={isHighlighted()}>
                   <text
                     x={r.cx}
                     y={r.bar.value >= 0 ? Math.max(14, r.y - 6) : r.y + r.height + 14}
                     text-anchor="middle"
                     class={styles.endLabel}
+                    data-string-after=""
                     data-test-id="svg-bar-end-label"
                   >
                     {formatAxisAmount(r.bar.value)}

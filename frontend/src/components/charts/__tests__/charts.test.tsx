@@ -130,7 +130,7 @@ describe('module hygiene guards', () => {
 })
 
 describe('LineChart, BarChart, RankedBars and HeatGrid', () => {
-  it('LineChart uses straight segments, sentence as accessible name, omits area fill on non-zero axis, and supports keyboard + trace', () => {
+  it('LineChart uses straight segments, sentence as accessible name, strings that fade before a non-zero axis, and supports keyboard + trace', () => {
     const onTrace = vi.fn()
     const sentence = 'Net worth grew €5,189 in December.'
     const host = mount(() => (
@@ -142,7 +142,6 @@ describe('LineChart, BarChart, RankedBars and HeatGrid', () => {
           { label: 'Nov', value: 166448.9 },
           { label: 'Dec', value: 171638.17 },
         ]}
-        fillArea
         onPointTrace={onTrace}
       />
     ))
@@ -151,8 +150,12 @@ describe('LineChart, BarChart, RankedBars and HeatGrid', () => {
     const pathD = host.querySelector('[data-test-id="svg-line-path"]')?.getAttribute('d') ?? ''
     expect(pathD).toMatch(/^M\s+[\d.]+\s+[\d.]+\s+L\s+/)
     expect(pathD).not.toMatch(/[CQST]/i)
-    // Non-zero axis: area fill must be omitted.
-    expect(host.querySelector('[data-test-id="svg-line-area"]')).toBeNull()
+    // Non-zero axis: nothing may look filled down to it. The strings hang from the line and fade.
+    const kinds = [...host.querySelectorAll('[data-string]')].map((s) =>
+      s.getAttribute('data-kind')
+    )
+    expect(kinds.length).toBeGreaterThan(20)
+    expect(new Set(kinds)).toEqual(new Set(['hung']))
     // Direct end label drops cents.
     expect(host.querySelector('[data-test-id="svg-line-end-label"]')?.textContent).toBe('€171,638')
 

@@ -1,11 +1,15 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { createLongPressController } from '../../utils/useTraceTrigger'
+import { NARROW_BELOW } from './chartBox'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
+import ChartStrings from './ChartStrings'
 import ChartTooltip from './ChartTooltip'
 import { layoutLabels, textWidth } from './labelLayout'
 import { formatAxisAmount, niceScale, scaleX, scaleY } from './scales'
+import { linePath, stringsOfOne } from './stringLayout'
+import { drawStrings, onFirstSeen, pluckStrings } from './stringMotion'
 import type { TooltipEntry } from './ChartTooltip'
 import type { LabelRequest } from './labelLayout'
 
@@ -27,11 +31,9 @@ export interface LineChartProps {
   seriesLabel: string
   points: readonly LinePoint[]
   secondary?: SecondaryLineSeries
-  /** Include zero in the y-axis domain (required to enable area fill). */
+  /** Include zero in the y-axis domain. */
   includeZero?: boolean
-  /** Fill under the primary line; ignored unless the computed axis starts at zero. */
-  fillArea?: boolean
-  /** Animate line stroke once on mount (honours prefers-reduced-motion). */
+  /** `false` for a chart that takes the place of another: it stands drawn. Else it draws once. */
   animateDraw?: boolean
   height?: number
   testId?: string
@@ -45,8 +47,10 @@ export interface LineChartProps {
 
 const DEFAULT_VIEW_W = 640
 
+/** One line in the page's ink, with strings of the theme's light hanging from it (stringLayout.ts). */
 export default function LineChart(props: LineChartProps) {
   let frameRef: HTMLDivElement | undefined
+  let svgRef: SVGSVGElement | undefined
   const [viewW, setViewW] = createSignal(DEFAULT_VIEW_W)
   const viewH = () => props.height ?? 220
   const pad = { top: 24, right: 80, bottom: 28, left: 66 }
@@ -109,21 +113,42 @@ export default function LineChart(props: LineChartProps) {
 
   const primaryPath = createMemo(() => {
     const coords = primaryCoords()
-    if (coords.length === 0) return ''
-    return coords
-      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-      .join(' ')
+    return coords.length > 1
+      ? linePath(
+          coords.map((c) => c.x),
+          coords.map((c) => c.y)
+        )
+      : ''
   })
 
-  const areaPath = createMemo(() => {
-    if (!props.fillArea || !scale().zeroBased) return ''
+  const strings = createMemo(() => {
+    const s = scale()
     const coords = primaryCoords()
-    if (coords.length < 2) return ''
-    const baseY = scaleY(0, scale().min, scale().max, pad.top, plotBottom())
-    const first = coords[0]!
-    const last = coords[coords.length - 1]!
-    return `${primaryPath()} L ${last.x.toFixed(1)} ${baseY.toFixed(1)} L ${first.x.toFixed(1)} ${baseY.toFixed(1)} Z`
+    const narrow = viewW() < NARROW_BELOW
+    return stringsOfOne(
+      coords.map((c) => c.x),
+      coords.map((c) => c.y),
+      narrow ? 4.4 : 5.4,
+      {
+        reach: Math.round((plotBottom() - pad.top) * 0.45),
+        floor: plotBottom(),
+        zero: s.min < 0 && s.max >= 0 ? scaleY(0, s.min, s.max, pad.top, plotBottom()) : undefined,
+      }
+    )
   })
+
+  /** Takes a point in hand, and its strings answer. */
+  const hold = (index: number) => {
+    if (activeIndex() !== index) pluckStrings(svgRef, strings(), index)
+    setActiveIndex(index)
+  }
+
+  onFirstSeen(
+    () => svgRef,
+    () => {
+      if (props.animateDraw !== false) drawStrings(svgRef)
+    }
+  )
 
   const secondaryCoords = createMemo(() => {
     const sec = props.secondary
@@ -139,10 +164,12 @@ export default function LineChart(props: LineChartProps) {
 
   const secondaryPath = createMemo(() => {
     const coords = secondaryCoords()
-    if (coords.length === 0) return ''
-    return coords
-      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-      .join(' ')
+    return coords.length > 1
+      ? linePath(
+          coords.map((c) => c.x),
+          coords.map((c) => c.y)
+        )
+      : ''
   })
 
   const activeCoord = () => {
@@ -174,7 +201,7 @@ export default function LineChart(props: LineChartProps) {
       else if (e.key === 'Home') next = 0
       else if (e.key === 'End') next = count - 1
       setFocusIndex(next)
-      setActiveIndex(next)
+      hold(next)
       pointRefs[next]?.focus()
       return
     }
@@ -250,6 +277,7 @@ export default function LineChart(props: LineChartProps) {
       testId={props.testId}
     >
       <svg
+        ref={svgRef}
         class={styles.svg}
         viewBox={`0 0 ${viewW()} ${viewH()}`}
         role="img"
@@ -284,9 +312,7 @@ export default function LineChart(props: LineChartProps) {
           }}
         </For>
 
-        <Show when={areaPath()}>
-          <path d={areaPath()} class={styles.lineArea} data-test-id="svg-line-area" />
-        </Show>
+        <ChartStrings strings={strings()} active={activeIndex()} />
 
         <Show when={secondaryPath()}>
           <path d={secondaryPath()} class={styles.lineSecondary} />
@@ -295,9 +321,8 @@ export default function LineChart(props: LineChartProps) {
         <Show when={primaryPath()}>
           <path
             d={primaryPath()}
-            pathLength={1}
             class={styles.linePrimary}
-            classList={{ [styles.lineDraw]: Boolean(props.animateDraw) }}
+            data-string-line=""
             data-test-id="svg-line-path"
           />
         </Show>
@@ -332,11 +357,11 @@ export default function LineChart(props: LineChartProps) {
                   aria-label={`${c.point.tooltipTitle ?? c.point.label}: ${axisAmount(c.point.value)}`}
                   data-test-id={`svg-line-point-${c.index}`}
                   onMouseEnter={() => {
-                    setActiveIndex(c.index)
+                    hold(c.index)
                   }}
                   onFocus={() => {
                     setFocusIndex(c.index)
-                    setActiveIndex(c.index)
+                    hold(c.index)
                   }}
                   onBlur={() => {
                     setActiveIndex((cur) => (cur === c.index ? null : cur))
@@ -368,12 +393,11 @@ export default function LineChart(props: LineChartProps) {
                   }}
                 >
                   <circle cx={c.x} cy={c.y} r={14} class={styles.pointHit} />
-                  <circle
-                    cx={c.x}
-                    cy={c.y}
-                    r={isActive() || c.index === props.points.length - 1 ? 4 : 2.5}
-                    class={isActive() ? styles.pointDotActive : styles.pointDot}
-                  />
+                  <Show
+                    when={activeIndex() === null ? c.index === props.points.length - 1 : isActive()}
+                  >
+                    <circle cx={c.x} cy={c.y} r={5} class={styles.incomeDot} />
+                  </Show>
                 </g>
               </>
             )
@@ -386,9 +410,8 @@ export default function LineChart(props: LineChartProps) {
               x={box().x}
               y={box().y + 11}
               text-anchor="start"
-              class={
-                props.animateDraw ? `${styles.endLabel} ${styles.endLabelFade}` : styles.endLabel
-              }
+              class={styles.endLabel}
+              data-string-after=""
               data-test-id="svg-line-end-label"
               data-chart-label="end"
             >

@@ -506,8 +506,8 @@
 
 .linePrimary {
   fill: none;
-  stroke: var(--primary);
-  stroke-width: 2.5;
+  stroke: var(--text-primary);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -523,8 +523,7 @@
 .lineSecondaryContrib {
   fill: none;
   stroke: var(--text-secondary);
-  stroke-width: 1.6;
-  opacity: 0.75;
+  stroke-width: var(--line-orbit);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -544,14 +543,6 @@
   stroke-width: 1.4;
   stroke-dasharray: 4 4;
   opacity: 0.72;
-}
-
-.areaContrib {
-  fill: var(--band);
-}
-
-.areaGrowth {
-  fill: var(--chart-primary-bg);
 }
 
 .guideDashed {
@@ -575,9 +566,9 @@
 }
 
 .endpointDot {
-  fill: var(--primary);
-  stroke: var(--card-bg);
-  stroke-width: 2;
+  fill: var(--card-bg);
+  stroke: var(--text-primary);
+  stroke-width: var(--line-mark);
 }
 
 .endpointDotSecondary {
@@ -665,19 +656,30 @@
 
 .legendSwatchPrimary {
   width: 14px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--primary);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-primary);
   display: inline-block;
 }
 
 .legendSwatchContrib {
   width: 14px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--text-secondary);
-  opacity: 0.7;
+  height: 0;
+  border-top: var(--line-orbit) solid var(--text-secondary);
   display: inline-block;
+}
+
+.legendStrings {
+  width: 14px;
+  height: 10px;
+  fill: none;
+  stroke: var(--kept);
+  stroke-width: 1.5;
+}
+
+.legendStringsDashed {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 3 2.5;
 }
 
 .legendSwatchDashed {
@@ -1171,7 +1173,6 @@
     stroke: CanvasText;
   }
 
-  .areaGrowth,
   .gaugeFillPrimary,
   .gaugeFillComplete {
     fill: Highlight;

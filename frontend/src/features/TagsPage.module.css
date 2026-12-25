@@ -328,7 +328,9 @@
 }
 
 .chartBox {
-  height: 280px;
+  display: flex;
+  flex-direction: column;
+  min-height: 280px;
 }
 
 .breakdownList {

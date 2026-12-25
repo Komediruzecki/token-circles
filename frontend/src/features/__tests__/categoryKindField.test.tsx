@@ -26,8 +26,6 @@ import type { Component } from 'solid-js'
 /** A colour to pick in the form. */
 const [, , PICKED] = CATEGORY_COLORS
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 

@@ -128,7 +128,6 @@
   --ring-b: #226b56;
   --ring-track: #eadccf;
   --orbit: #9d948a;
-  --band: rgba(95, 86, 73, 0.16);
   --band-mid: rgba(95, 86, 73, 0.34);
   --circle-now: #b96f3f;
   --circle-now-bg: color-mix(in oklab, var(--circle-now) 18%, var(--card-bg));

@@ -39,8 +39,6 @@ import { defaultPeriod } from '../../utils/period'
 import { changeControls, nameOf } from './writeControls'
 import type { PageComponent, PageName, Profile } from '../../types/models'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 const OWN = { id: 1, name: 'Robin Sample', created_at: '2026-01-01T00:00:00.000Z' }
 /** The same profile as a member sees it when its owner shares it as View only. */
 const VIEW_ONLY = { ...OWN, visibility: 'household_view', is_owner: 0, household_id: 9 }

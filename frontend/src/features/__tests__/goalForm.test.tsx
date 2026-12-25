@@ -22,8 +22,6 @@ import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 const HOLIDAY = 1
 const SAVINGS = 7
 const LONG_NAME = 'Round the world '.repeat(8).trim()

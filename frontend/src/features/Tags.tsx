@@ -23,7 +23,7 @@ import {
 } from '../../../shared/tagRules'
 import { defaultTagColor } from '../../../shared/tagSchema'
 import CategoryDot from '../components/CategoryDot'
-import Chart from '../components/Chart'
+import { IncomeExpenseChart } from '../components/charts'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure, readState } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
@@ -80,10 +80,6 @@ interface RuleDraft {
 
 function newDraft(tagId: number): RuleDraft {
   return { id: null, tagId, name: '', autoApply: true, criteria: { ...EMPTY_TAG_RULE_CRITERIA } }
-}
-
-function monthLabel(month: string): string {
-  return formatDate(month, 'month')
 }
 
 export default function Tags() {
@@ -447,35 +443,15 @@ export default function Tags() {
 
   // ── Chart data ─────────────────────────────────────────────────────────────
 
-  const chartData = createMemo(() => {
-    const months = tagDetail()?.monthly ?? []
-    return {
-      labels: months.map((m) => monthLabel(m.month)),
-      datasets: [
-        {
-          label: 'Income',
-          data: months.map((m) => m.income),
-          backgroundColor: 'rgba(89, 210, 162, 0.55)',
-          borderColor: 'rgba(89, 210, 162, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Expenses',
-          data: months.map((m) => m.expense),
-          backgroundColor: 'rgba(224, 112, 138, 0.55)',
-          borderColor: 'rgba(224, 112, 138, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Transfers',
-          data: months.map((m) => m.transfer),
-          backgroundColor: 'rgba(110, 155, 255, 0.45)',
-          borderColor: 'rgba(110, 155, 255, 1)',
-          borderWidth: 1,
-        },
-      ],
-    }
-  })
+  const flowMonths = createMemo(() =>
+    (tagDetail()?.monthly ?? []).map((m) => ({
+      label: formatDate(m.month, 'month'),
+      name: formatDate(m.month, 'monthLong'),
+      income: m.income,
+      expense: m.expense,
+      transfer: m.transfer,
+    }))
+  )
 
   const hasChartData = createMemo(() => (tagDetail()?.monthly.length ?? 0) > 0)
 
@@ -811,21 +787,10 @@ export default function Tags() {
                     }
                   >
                     <div class={styles.chartBox}>
-                      <Chart
-                        type="bar"
-                        data={chartData()}
-                        options={{
-                          responsive: true,
-                          maintainAspectRatio: false,
-                          plugins: {
-                            legend: {
-                              position: 'top',
-                              labels: { usePointStyle: true, padding: 14 },
-                            },
-                          },
-                          scales: { y: { beginAtZero: true } },
-                        }}
-                        height={280}
+                      <IncomeExpenseChart
+                        sentence={`Income and expenses tagged ${tag().name}, by month`}
+                        months={flowMonths()}
+                        testId="tag-flow-chart"
                       />
                     </div>
                   </Show>

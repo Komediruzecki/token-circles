@@ -29,8 +29,6 @@ import type { Component } from 'solid-js'
 /** A colour to pick in the form. */
 const [, , PICKED] = CATEGORY_COLORS
 
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 interface Surface {
   page: Parameters<typeof setPage>[0]
   module: string

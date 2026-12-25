@@ -43,18 +43,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.endLabelFade {
-  opacity: 0;
-  animation: chartEndLabelFade var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) var(--motion-slow, 320ms) forwards;
-}
-
-@keyframes chartEndLabelFade {
-  to {
-    opacity: 1;
-  }
-}
-
 .secondaryLabel {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
@@ -63,37 +51,244 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- Strings ----------------------------------------------------------------------------------
+   What the app's charts are drawn with (stringLayout.ts): lines in the page's ink, and under them thin
+   upright strings whose lit part is money kept, or the amount itself. */
+.incomeLine,
 .linePrimary {
   fill: none;
-  stroke: var(--primary);
+  stroke: var(--text-primary);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
+.expenseLine,
 .lineSecondary {
   fill: none;
   stroke: var(--text-secondary);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 4;
+  stroke-width: var(--line-orbit);
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.lineArea {
-  fill: var(--primary);
-  opacity: 0.14;
+.transferLine {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 5;
 }
 
-.lineDraw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: chartDrawStroke var(--motion-slow) var(--ease-standard) forwards;
+.incomeDot {
+  fill: var(--card-bg);
+  stroke: var(--text-primary);
+  stroke-width: var(--line-mark);
+  transition: transform var(--move-slide);
 }
 
-@keyframes chartDrawStroke {
-  to {
-    stroke-dashoffset: 0;
+.expenseDot {
+  fill: var(--text-secondary);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+  transition: transform var(--move-slide);
+}
+
+.lineLight {
+  fill: var(--runner-head);
+}
+
+.stopLit {
+  stop-color: var(--string, var(--kept));
+}
+
+.stopInk {
+  stop-color: var(--text-primary);
+}
+
+.toneIncome {
+  --string: var(--income);
+}
+
+.toneExpense {
+  --string: var(--expense);
+}
+
+.stringGroup {
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+/* The other points step back and can still be read. */
+.stringGroupBack {
+  opacity: 0.74;
+}
+
+.stringDashed {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+}
+
+.stringShort {
+  stroke: var(--expense);
+}
+
+.markLit {
+  fill: none;
+  stroke: var(--kept);
+  stroke-width: 1.5;
+}
+
+.swing {
+  fill: none;
+  stroke: var(--string, var(--kept));
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.swingShort {
+  stroke: var(--expense);
+}
+
+.swingBelow {
+  stroke: var(--text-secondary);
+}
+
+/* The month in hand and its figures, above the drawing. */
+.read {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.readMonth {
+  composes: tc-bare from global;
+  justify-self: start;
+  height: 28px;
+  margin-inline-start: -8px;
+  padding-inline-start: 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.readMonth:hover {
+  color: var(--text-primary);
+}
+
+.readMonth:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+
+.readMonth option {
+  background: var(--card-bg);
+  color: var(--text-primary);
+}
+
+.readFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+  margin: 0;
+}
+
+/* As wide for a small amount as for a large one, so the figures stand still from month to month. */
+.readFigure {
+  flex: 0 0 auto;
+  min-width: 92px;
+}
+
+.readFigure dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.readFigure dt svg {
+  flex: none;
+  overflow: visible;
+}
+
+.readAmount {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.readAmount.readKept {
+  color: var(--kept-text);
+}
+
+.readAmount.readShort {
+  color: var(--expense-text);
+}
+
+.plot {
+  height: 100%;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.plot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.axisTextOn {
+  fill: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .readMonth {
+    min-height: 44px;
+    font-size: 16px;
+    margin-block: -8px -6px;
+  }
+
+  .readFigures {
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+
+  .readFigure {
+    min-width: 0;
+  }
+
+  .readAmount {
+    font-size: 19px;
+  }
+}
+
+/* On a tablet with a finger the month takes 44 px as drawn 28. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .readMonth {
+    height: 44px;
+    margin-block: -8px;
   }
 }
 
@@ -106,23 +301,9 @@
   fill: transparent;
 }
 
-.pointDot {
-  fill: var(--card-bg);
+.pointGroup:focus-visible .pointHit {
   stroke: var(--primary);
   stroke-width: 2;
-  transition: transform var(--motion-fast) var(--ease-standard);
-}
-
-.pointDotActive {
-  fill: var(--primary);
-  stroke: var(--card-bg);
-  stroke-width: 2;
-}
-
-.pointGroup:focus-visible .pointDot {
-  fill: var(--primary);
-  stroke: var(--text-primary);
-  stroke-width: 2.5;
 }
 
 .barGroup {
@@ -130,48 +311,24 @@
   outline: none;
 }
 
-.barRect {
-  transition: opacity var(--motion-fast) var(--ease-standard);
+.barHit {
+  fill: transparent;
 }
 
-.barInk {
-  fill: var(--text-primary);
+.barCap {
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke var(--motion-fast) var(--ease-standard);
 }
 
-.barPrimary {
-  fill: var(--primary);
+.barCapOn {
+  stroke: var(--text-primary);
 }
 
-.barIncome {
-  fill: var(--income);
-}
-
-.barExpense {
-  fill: var(--expense);
-}
-
-.barMuted {
-  opacity: 0.45;
-}
-
-.barActive {
-  opacity: 1;
-}
-
-.barGroup:focus-visible .barRect {
+.barGroup:focus-visible .barHit {
   stroke: var(--primary);
   stroke-width: 2;
-}
-
-.barDraw {
-  clip-path: inset(100% 0 0 0);
-  animation: chartUnmaskBar var(--motion-slow) var(--ease-standard) forwards;
-}
-
-@keyframes chartUnmaskBar {
-  to {
-    clip-path: inset(0 0 0 0);
-  }
 }
 
 /* HTML floating tooltip painted from the floating surface and border pair (UI-28). */
@@ -494,24 +651,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lineDraw {
-    animation: none;
-    stroke-dasharray: none;
-    stroke-dashoffset: 0;
-  }
-
-  .barDraw {
-    animation: none;
-    clip-path: none;
-  }
-
-  .endLabelFade {
-    animation: none;
-    opacity: 1;
-  }
-
-  .pointDot,
-  .barRect {
+  .incomeDot,
+  .expenseDot,
+  .stringGroup,
+  .barCap {
     transition: none;
   }
 }
@@ -522,20 +665,24 @@
     stroke: CanvasText;
   }
 
-  .linePrimary {
+  .linePrimary,
+  .incomeLine {
     stroke: Highlight;
   }
 
-  .lineSecondary {
+  .lineSecondary,
+  .expenseLine,
+  .transferLine,
+  .stringDashed,
+  .barCap {
     stroke: CanvasText;
   }
 
-  .lineArea {
-    fill: Highlight;
-    opacity: 0.2;
+  .string {
+    fill: CanvasText;
+    opacity: 0.6;
   }
 
-  .barRect,
   .rankedFill {
     fill: Highlight;
     background: Highlight;

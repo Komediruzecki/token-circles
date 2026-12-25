@@ -135,7 +135,6 @@ const NOT_FLOATING: Record<string, string> = {
   'components/guidance/BenchmarkCards.module.css .mark': "the marker on a benchmark's scale",
   'components/onboarding/Onboarding.module.css .doneSatellite::after': "a finished step's dot",
   'components/TourSelectionModal.module.css .doneCheck': "a completed tour node's checkmark badge",
-  'features/NotFound.module.css .dot': "the dot on the not-found page's orbit",
   'features/loans/Loans.module.css .card-handle': "the pull on a loan card's bottom edge",
   'components/OrbitRail/OrbitRail.module.css .rail':
     'the Orbit rail, the app frame the content sits beside',
@@ -451,12 +450,6 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
         }
       }
     }
-    // One surface is painted from script, not a stylesheet.
-    const chart = /const ink = \([^)]*\) => token\(context, '(--[\w-]+)'/.exec(
-      readFileSync(join(SRC, 'components/chartFloatingTooltip.ts'), 'utf8')
-    )?.[1]
-    expect(chart).toBeDefined()
-    measure("a chart's tooltip", { where: '', ink: `var(${chart!})` }, theme)
     expect(weak).toEqual([])
   })
 

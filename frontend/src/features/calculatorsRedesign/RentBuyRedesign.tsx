@@ -15,9 +15,13 @@ import {
   chartBoxClass,
   chartBoxFrameClass,
   ChartFrame,
+  ChartStrings,
   ChartTooltip,
   createChartBox,
+  drawStrings,
   layoutLabels,
+  onFirstSeen,
+  stringsBetween,
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -148,6 +152,12 @@ function CheckMark() {
   )
 }
 
+/** Whose lead the strings between the two lines are; the key names those that are drawn. */
+const LEADS = [
+  { kind: 'kept', name: 'Buying ahead' },
+  { kind: 'below', name: 'Renting ahead' },
+] as const
+
 export default function RentBuyRedesign(props: Props) {
   const currency = useBaseCurrency('rentBuy', () => props.currency)
   const currPrefix = () => currencySymbol(currency())
@@ -158,6 +168,13 @@ export default function RentBuyRedesign(props: Props) {
   const tabRefs: Partial<Record<CalcMode, HTMLButtonElement>> = {}
   // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
   const chartBox = createChartBox()
+  let chartSvg: SVGSVGElement | undefined
+  onFirstSeen(
+    () => chartSvg,
+    () => {
+      drawStrings(chartSvg)
+    }
+  )
   const isNarrowChart = chartBox.narrow
 
   const [form, setForm] = createSignal<FormStrings>({ ...DEFAULT_STRINGS })
@@ -375,7 +392,15 @@ export default function RentBuyRedesign(props: Props) {
           `${i === 0 ? 'M' : 'L'}${g.xPos(p.year).toFixed(1)} ${g.yPos(p[meta.rentKey]).toFixed(1)}`
       )
       .join(' ')
-    return { buyPath, rentPath }
+    // The strings are the lead: lit while buying is ahead, dashed while renting is.
+    const strings = stringsBetween(
+      rows.map((p) => g.xPos(p.year)),
+      rows.map((p) => g.yPos(p[meta.buyKey])),
+      rows.map((p) => g.yPos(p[meta.rentKey])),
+      g.phone ? 4.4 : 5.4,
+      chartView() === 'wealth' ? 'higher' : 'lower'
+    )
+    return { buyPath, rentPath, strings }
   })
 
   /**
@@ -964,6 +989,7 @@ export default function RentBuyRedesign(props: Props) {
                 style={chartBox.frameStyle()}
               >
                 <svg
+                  ref={chartSvg}
                   class={styles.chartSvg}
                   viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
                   role="img"
@@ -1024,9 +1050,10 @@ export default function RentBuyRedesign(props: Props) {
                     )}
                   </Show>
 
-                  {/* Rent dashed secondary curve & Buy primary azure curve */}
+                  {/* What parts the two, and the two themselves */}
+                  <ChartStrings strings={paths().strings} />
                   <path d={paths().rentPath} class={styles.lineRentDashed} />
-                  <path d={paths().buyPath} class={styles.linePrimary} />
+                  <path d={paths().buyPath} class={styles.linePrimary} data-string-line="" />
 
                   {/* Collision-checked right-edge endpoint dots & direct labels */}
                   <circle
@@ -1190,6 +1217,21 @@ export default function RentBuyRedesign(props: Props) {
                 <span class={styles.legendSwatchDashed} />
                 {seriesMeta().rentLegend}
               </span>
+              <For each={LEADS.filter(({ kind }) => paths().strings.some((s) => s.kind === kind))}>
+                {(lead) => (
+                  <span class={styles.legendItem}>
+                    <svg
+                      class={styles.legendStrings}
+                      classList={{ [styles.legendStringsDashed]: lead.kind === 'below' }}
+                      viewBox="0 0 14 10"
+                      aria-hidden="true"
+                    >
+                      <path d="M1.5 0V10M5.2 0V10M8.8 0V10M12.5 0V10" />
+                    </svg>
+                    {lead.name}
+                  </span>
+                )}
+              </For>
               <Show when={chartView() === 'net'}>
                 <span class={styles.legendItem}>
                   <span class={styles.warmDot} />

@@ -440,7 +440,6 @@ export default function SpendingView(props: SpendingViewProps) {
             values: paceSeries().prevCumulative,
           }}
           includeZero={true}
-          fillArea={true}
           height={196}
           testId="spending-pace-chart"
         />

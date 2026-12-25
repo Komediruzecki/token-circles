@@ -52,9 +52,6 @@ vi.mock('../../core/confirmStore', async (importOriginal) => ({
   showConfirm: vi.fn(async () => true),
 }))
 
-// The chart needs a canvas; the page under test only cares that it mounts.
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 

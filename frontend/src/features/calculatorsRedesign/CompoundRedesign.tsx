@@ -14,9 +14,13 @@ import {
   chartBoxClass,
   chartBoxFrameClass,
   ChartFrame,
+  ChartStrings,
   ChartTooltip,
   createChartBox,
+  drawStrings,
   layoutLabels,
+  onFirstSeen,
+  stringsOfTwo,
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -81,6 +85,13 @@ export default function CompoundRedesign() {
   const tabRefs: Partial<Record<CalcMode, HTMLButtonElement>> = {}
   // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
   const chartBox = createChartBox()
+  let chartSvg: SVGSVGElement | undefined
+  onFirstSeen(
+    () => chartSvg,
+    () => {
+      drawStrings(chartSvg)
+    }
+  )
   const isNarrowChart = chartBox.narrow
 
   const [mode, setMode] = createSignal<CalcMode>('simple')
@@ -208,17 +219,18 @@ export default function CompoundRedesign() {
   const chartPaths = createMemo(() => {
     const pts = projection().points
     const g = svgGeom()
-    const yrs = Math.max(1, years())
-    const balPath = pathOf(pts, 'balance')
-    const contribPath = pathOf(pts, 'contributions')
-    const baseY = g.yPos(0).toFixed(1)
-    const contribArea = `${contribPath} L${g.xPos(yrs).toFixed(1)} ${baseY} L${g.xPos(0).toFixed(1)} ${baseY} Z`
-    const revContrib = [...pts]
-      .reverse()
-      .map((p) => `L${g.xPos(p.year).toFixed(1)} ${g.yPos(p.contributions).toFixed(1)}`)
-      .join(' ')
-    const growthArea = `${balPath} ${revContrib} Z`
-    return { balPath, contribPath, contribArea, growthArea }
+    return {
+      balPath: pathOf(pts, 'balance'),
+      contribPath: pathOf(pts, 'contributions'),
+      // As long as the balance: faint up to what was paid in, lit for what it grew by.
+      strings: stringsOfTwo(
+        pts.map((p) => g.xPos(p.year)),
+        pts.map((p) => g.yPos(p.balance)),
+        pts.map((p) => g.yPos(p.contributions)),
+        g.yPos(0),
+        g.phone ? 4.4 : 5.4
+      ),
+    }
   })
 
   const bandPaths = createMemo(() => {
@@ -731,6 +743,7 @@ export default function CompoundRedesign() {
                 style={chartBox.frameStyle()}
               >
                 <svg
+                  ref={chartSvg}
                   class={styles.chartSvg}
                   viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
                   role="img"
@@ -780,9 +793,7 @@ export default function CompoundRedesign() {
                     )}
                   </For>
 
-                  {/* Stacked areas */}
-                  <path d={chartPaths().contribArea} class={styles.areaContrib} />
-                  <path d={chartPaths().growthArea} class={styles.areaGrowth} />
+                  <ChartStrings strings={chartPaths().strings} />
 
                   {/* Optional 4% / 8% reference lines */}
                   <Show when={bandPaths()}>
@@ -825,7 +836,7 @@ export default function CompoundRedesign() {
 
                   {/* Contributions line & Primary balance curve */}
                   <path d={chartPaths().contribPath} class={styles.lineSecondaryContrib} />
-                  <path d={chartPaths().balPath} class={styles.linePrimary} />
+                  <path d={chartPaths().balPath} class={styles.linePrimary} data-string-line="" />
 
                   {/* Endpoint dot & direct label */}
                   <circle
@@ -976,6 +987,12 @@ export default function CompoundRedesign() {
               <span class={styles.legendItem}>
                 <span class={styles.legendSwatchContrib} />
                 Contributions
+              </span>
+              <span class={styles.legendItem}>
+                <svg class={styles.legendStrings} viewBox="0 0 14 10" aria-hidden="true">
+                  <path d="M1.5 0V10M5.2 0V10M8.8 0V10M12.5 0V10" />
+                </svg>
+                Interest earned
               </span>
               <Show when={showBands()}>
                 <span class={styles.legendItem}>
