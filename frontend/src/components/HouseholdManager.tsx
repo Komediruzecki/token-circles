@@ -6,36 +6,32 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
-import { plainMessage, WriteUnconfirmedError } from '../core/apiError'
+import { plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion, useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
-import { entityVersion, invalidateForRequest } from '../core/dataVersions'
+import { entityVersion } from '../core/dataVersions'
 import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
-import { FAILURE } from '../core/failures.messages'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
 import { slots, withSlots } from '../core/richText'
 import { getStorageMode } from '../core/storage/storageFactory'
-import { readAmount } from '../core/typedNumber'
-import { useSheetViewport } from '../core/visualViewport'
-import { WORDS } from '../core/words.messages'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
+import ProfileTransferDialog from '../features/ProfileTransferDialog'
+import { createProfileTransferForm } from '../features/profileTransferForm'
 import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
 import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
-import { dialogFocus } from '../utils/dialogFocus'
-import { localToday } from '../utils/period'
 import { FigureBar } from './Figure'
 import { SHARING } from './householdManager.messages'
 import styles from './HouseholdManager.module.css'
 import InfoTip from './InfoTip'
 import type {
   CrossProfileTransferGroupSummary,
-  CrossProfileTransferRole,
   InterProfileDebt,
 } from '../../../shared/crossProfileTransfer'
 import type { ProfileVisibility } from '../../../shared/householdSchema'
 import type { IncomingHouseholdInvite } from '../features/dashboardRedesign/activityStore'
+import type { TransferAccount } from '../features/profileTransferForm'
 import type { ReadState } from './Figure'
 
 interface HouseholdMember {
@@ -75,24 +71,10 @@ interface ProfileRow {
   household_name?: string | null
 }
 
-/** How long a notice stays that has a transfer to tell apart, as for any late answer (core/apiFetch.ts). */
-const LONG = { durationMs: 12_000 }
-
-interface AccountRow {
-  id: number
-  name: string
-  profile_id: number
-  balance: number
-  currency: string
-}
-
 export interface HouseholdManagerProps {
   profiles: ProfileRow[]
   onProfilesChanged?: () => void
 }
-
-/** What a cross-profile transfer can be, in the order the picker lists it. */
-const PICKER_KINDS: readonly CrossProfileTransferRole[] = ['borrowed', 'reimbursement', 'standard']
 
 /** A member's role in words, or as the API sent it when it is one this build doesn't know. */
 const roleName = (role: string): string =>
@@ -171,27 +153,12 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     () => groups().slice(0, 8),
     (g) => g.transferGroupId
   )
-  const [showTransferModal, setShowTransferModal] = createSignal(false)
-  useSheetViewport(showTransferModal)
-  const [allAccounts, setAllAccounts] = createSignal<AccountRow[]>([])
-
-  const [fromProfileId, setFromProfileId] = createSignal<number>(0)
-  const [fromAccountId, setFromAccountId] = createSignal<number>(0)
-  const [toProfileId, setToProfileId] = createSignal<number>(0)
-  const [toAccountId, setToAccountId] = createSignal<number>(0)
-  const [amount, setAmount] = createSignal('')
-  const [date, setDate] = createSignal(localToday())
-  const [role, setRole] = createSignal<CrossProfileTransferRole>('borrowed')
-  const [description, setDescription] = createSignal('')
-  const [noAmount, setNoAmount] = createSignal(false)
-  /** Why the transfer was not recorded, read where it is drawn. */
-  const [transferError, setTransferError] = createSignal<(() => string) | null>(null)
-  /** Counts the times the form was opened: it can be closed, and opened anew, while one is sent. */
-  let transferForm = 0
-  /** The page left with the form open. */
-  let pageGone = false
-  onCleanup(() => {
-    pageGone = true
+  const [allAccounts, setAllAccounts] = createSignal<TransferAccount[]>([])
+  const transfer = createProfileTransferForm({
+    accounts: () => allAccounts().filter((account) => canChange(account.profile_id)),
+    nameOf,
+    onRecorded: () => void loadBalances().then(bumpProfileVersion),
+    onUnsure: () => void loadBalances(),
   })
 
   const householdReads = inTurn()
@@ -257,14 +224,14 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       return
     }
     const perProfile = await Promise.all(
-      pids.map(async (pid): Promise<AccountRow[]> => {
+      pids.map(async (pid): Promise<TransferAccount[]> => {
         try {
           const res = await apiFetch('/api/accounts', {
             credentials: 'include',
             headers: { 'X-Profile-Id': String(pid) },
           })
           if (!res.ok) return []
-          const rows = (await res.json()) as AccountRow[]
+          const rows = (await res.json()) as TransferAccount[]
           return Array.isArray(rows) ? rows.filter((row) => row.profile_id === pid) : []
         } catch {
           return []
@@ -348,32 +315,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   )
   const canChange = (profileId: number) => transferProfiles().some((p) => p.id === profileId)
 
-  const fromAccounts = createMemo(() =>
-    allAccounts().filter((a) => a.profile_id === fromProfileId())
-  )
-  const toAccounts = createMemo(() => allAccounts().filter((a) => a.profile_id === toProfileId()))
-
   const openTransferModal = async () => {
     await loadAllProfileAccounts()
-    const profs = transferProfiles()
-    if (profs.length >= 2) {
-      const firstId = profs[0]!.id
-      const secondId = profs[1]!.id
-      setFromProfileId(firstId)
-      setToProfileId(secondId)
-      const firstAcc = allAccounts().find((a) => a.profile_id === firstId)
-      const secondAcc = allAccounts().find((a) => a.profile_id === secondId)
-      setFromAccountId(firstAcc?.id ?? 0)
-      setToAccountId(secondAcc?.id ?? 0)
-    }
-    setAmount('')
-    setDate(localToday())
-    setRole('borrowed')
-    setDescription('')
-    setNoAmount(false)
-    setTransferError(null)
-    transferForm += 1
-    setShowTransferModal(true)
+    transfer.open()
   }
 
   const duplicateHouseholdName = createMemo(() => {
@@ -577,84 +521,6 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       await loadHouseholds()
       props.onProfilesChanged?.()
       bumpProfileVersion()
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleSubmitTransfer = async (e: Event) => {
-    e.preventDefault()
-    setNoAmount(false)
-    setTransferError(null)
-    const numericAmount = readAmount(amount()) ?? Number.NaN
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setNoAmount(true)
-      return
-    }
-    const sentFrom = transferForm
-    const stillOpen = () => !pageGone && showTransferModal() && transferForm === sentFrom
-    /** Which one it was, for a notice: the form by then may hold another, or the same one again. */
-    const that = {
-      amount: money(
-        numericAmount,
-        allAccounts().find((account) => account.id === fromAccountId())?.currency
-      ),
-      from: nameOf(fromProfileId()),
-      to: nameOf(toProfileId()),
-    }
-    /** In the form that sent it; in a notice once that one is gone. `why` is '' when none was given. */
-    const notRecorded = (why: () => string) => {
-      if (stillOpen()) setTransferError(() => () => why() || SHARING.transferNotRecorded)
-      else toast(`${SHARING.thatNotRecorded(that)} ${why()}`.trim(), 'error', LONG)
-    }
-    /**
-     * It may have gone through. The same press again counts once (core/onceKeys.ts), so the form
-     * says `why`; a form that is gone can't be pressed again, and one typed anew counts anew.
-     */
-    const unconfirmed = (why: () => string) => {
-      if (stillOpen()) setTransferError(() => why)
-      else toast(SHARING.thatUnconfirmed(that), 'warning', LONG)
-    }
-    setBusy(true)
-    try {
-      const res = await apiFetch('/api/transfers/cross-profile', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from_profile_id: fromProfileId(),
-          from_account_id: fromAccountId(),
-          to_profile_id: toProfileId(),
-          to_account_id: toAccountId(),
-          amount: numericAmount,
-          date: date(),
-          role: role(),
-          description: description().trim(),
-        }),
-      })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) {
-        // Neither says that nothing was saved. A 5xx can come after the save, from the gateway or from
-        // the database; a 409 is about an earlier send of the same transfer, still on its way or lost
-        // (worker/src/once.ts). What shows it is read again, as after no answer.
-        if (isCloud() && (res.status >= 500 || res.status === 409)) {
-          invalidateForRequest('/api/transfers/cross-profile', 'POST', true)
-          unconfirmed(() => data.error || FAILURE.unconfirmedOnce)
-        } else notRecorded(() => data.error ?? '')
-        return
-      }
-      if (stillOpen()) {
-        setShowTransferModal(false)
-        toast(SHARING.transferRecorded, 'success')
-      } else toast(SHARING.thatRecorded(that), 'success', LONG)
-      await loadBalances()
-      bumpProfileVersion()
-    } catch (error) {
-      const why = () => plainMessage(error, '')
-      // No answer: it may have gone through (core/apiFetch.ts).
-      if (error instanceof WriteUnconfirmedError) unconfirmed(why)
-      else notRecorded(why)
-      void loadBalances()
     } finally {
       setBusy(false)
     }
@@ -1260,243 +1126,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         </div>
       </Show>
 
-      {/* ── Cross-Profile Transfer Modal ── */}
-      <Show when={showTransferModal()}>
-        <div
-          class={styles.modalOverlay}
-          onClick={() => {
-            setShowTransferModal(false)
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: () => setShowTransferModal(false) })
-            }}
-            class={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cross-transfer-heading"
-            data-test-id="cross-transfer-modal"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={styles.modalHeader}>
-              <h3 id="cross-transfer-heading" class={styles.modalTitle}>
-                {SHARING.recordTransfer}
-              </h3>
-              <button
-                type="button"
-                class="tc-close"
-                onClick={() => setShowTransferModal(false)}
-                aria-label={WORDS.close}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
-            </div>
-
-            <form class={styles.formGrid} novalidate onSubmit={(e) => void handleSubmitTransfer(e)}>
-              <Show when={transferError()}>
-                <div class={styles.inlineError} role="alert" data-test-id="cross-transfer-error">
-                  {transferError()?.()}
-                </div>
-              </Show>
-              <div class={styles.fieldRow}>
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.fromProfile}</span>
-                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
-                    <select
-                      class={styles.select}
-                      value={String(fromProfileId())}
-                      onChange={(e) => {
-                        const nextPid = Number(e.currentTarget.value)
-                        setFromProfileId(nextPid)
-                        const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
-                        setFromAccountId(firstAcc?.id ?? 0)
-                      }}
-                    >
-                      <For each={transferProfiles()}>
-                        {(p) => (
-                          <option value={String(p.id)} selected={p.id === fromProfileId()}>
-                            {p.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <SelectChevron />
-                  </span>
-                </label>
-
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.fromAccount}</span>
-                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
-                    <select
-                      class={styles.select}
-                      value={String(fromAccountId())}
-                      onChange={(e) => setFromAccountId(Number(e.currentTarget.value))}
-                    >
-                      <For each={fromAccounts()}>
-                        {(a) => (
-                          <option value={String(a.id)} selected={a.id === fromAccountId()}>
-                            {a.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <SelectChevron />
-                  </span>
-                </label>
-              </div>
-
-              <div class={styles.fieldRow}>
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.toProfile}</span>
-                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
-                    <select
-                      class={styles.select}
-                      value={String(toProfileId())}
-                      onChange={(e) => {
-                        const nextPid = Number(e.currentTarget.value)
-                        setToProfileId(nextPid)
-                        const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
-                        setToAccountId(firstAcc?.id ?? 0)
-                      }}
-                    >
-                      <For each={transferProfiles()}>
-                        {(p) => (
-                          <option value={String(p.id)} selected={p.id === toProfileId()}>
-                            {p.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <SelectChevron />
-                  </span>
-                </label>
-
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.toAccount}</span>
-                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
-                    <select
-                      class={styles.select}
-                      value={String(toAccountId())}
-                      onChange={(e) => setToAccountId(Number(e.currentTarget.value))}
-                    >
-                      <For each={toAccounts()}>
-                        {(a) => (
-                          <option value={String(a.id)} selected={a.id === toAccountId()}>
-                            {a.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <SelectChevron />
-                  </span>
-                </label>
-              </div>
-
-              <div class={styles.fieldRow}>
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.amount}</span>
-                  <input
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    class={styles.input}
-                    value={amount()}
-                    aria-invalid={noAmount() ? 'true' : undefined}
-                    onInput={(e) => {
-                      setAmount(e.currentTarget.value)
-                      setNoAmount(false)
-                    }}
-                    required
-                    data-test-id="cross-transfer-amount"
-                  />
-                  <Show when={noAmount()}>
-                    <span
-                      class={styles.fieldError}
-                      role="alert"
-                      data-test-id="cross-transfer-amount-error"
-                    >
-                      {SHARING.amountNeeded}
-                    </span>
-                  </Show>
-                </label>
-
-                <label class={styles.field}>
-                  <span class={styles.fieldLabel}>{SHARING.date}</span>
-                  <input
-                    type="date"
-                    class={styles.input}
-                    value={date()}
-                    onInput={(e) => setDate(e.currentTarget.value)}
-                    required
-                  />
-                </label>
-              </div>
-
-              <label class={styles.field}>
-                <span class={styles.fieldLabel}>{SHARING.transferType}</span>
-                <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
-                  <select
-                    class={styles.select}
-                    value={role()}
-                    onChange={(e) => setRole(e.currentTarget.value as CrossProfileTransferRole)}
-                    data-test-id="cross-transfer-role"
-                  >
-                    {PICKER_KINDS.map((r) => (
-                      <option value={r} selected={r === role()}>
-                        {SHARING.kindToPick(r)}
-                      </option>
-                    ))}
-                  </select>
-                  <SelectChevron />
-                </span>
-              </label>
-
-              <label class={styles.field}>
-                <span class={styles.fieldLabel}>{SHARING.description}</span>
-                <input
-                  type="text"
-                  class={styles.input}
-                  placeholder={SHARING.descriptionExample}
-                  value={description()}
-                  onInput={(e) => setDescription(e.currentTarget.value)}
-                  data-test-id="cross-transfer-description"
-                />
-              </label>
-
-              <div class={styles.modalFooter}>
-                <button
-                  type="button"
-                  class={styles.cancel}
-                  onClick={() => setShowTransferModal(false)}
-                >
-                  {WORDS.cancel}
-                </button>
-                <button
-                  type="submit"
-                  class={styles.btnPrimary}
-                  disabled={busy() || !fromAccountId() || !toAccountId()}
-                  data-test-id="cross-transfer-submit"
-                >
-                  {SHARING.saveTransfer}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      <Show when={transfer.isOpen()}>
+        <ProfileTransferDialog form={transfer} nameOf={nameOf} />
       </Show>
     </div>
   )

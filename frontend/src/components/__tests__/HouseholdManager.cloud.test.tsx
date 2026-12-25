@@ -2,6 +2,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeToast, toasts } from '../../core/toastStore'
 import HouseholdManager from '../HouseholdManager'
+import { choicesOf, shownOf } from '../lineForm/testing'
 
 // The transfer dialog in a signed-in (cloud) session. The stub below answers GET /api/accounts the
 // way worker/src/routes/accounts.ts does: for the profile named in X-Profile-Id only. That route
@@ -9,8 +10,8 @@ import HouseholdManager from '../HouseholdManager'
 // HouseholdManager.test.tsx cannot see this.
 
 const ACCOUNTS = [
-  { id: 10, profile_id: 1, name: 'Everyday', balance: 1000, currency: 'EUR' },
-  { id: 20, profile_id: 2, name: 'Shared bills', balance: 200, currency: 'EUR' },
+  { id: 10, profile_id: 1, name: 'Everyday', type: 'giro', balance: 1000, currency: 'EUR' },
+  { id: 20, profile_id: 2, name: 'Shared bills', type: 'giro', balance: 200, currency: 'EUR' },
 ]
 
 let host: HTMLDivElement
@@ -28,12 +29,7 @@ function respond(body: unknown, status = 200): Response {
   })
 }
 
-function fieldSelect(label: string): HTMLSelectElement {
-  const field = Array.from(host.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim().startsWith(label) && l.querySelector('select')
-  )
-  return field!.querySelector('select')!
-}
+const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!
 
 beforeEach(() => {
   localStorage.clear()
@@ -93,14 +89,11 @@ describe('HouseholdManager transfer dialog in a cloud session', () => {
       expect(host.querySelector('[data-test-id="cross-transfer-modal"]')).toBeTruthy()
     })
 
-    await vi.waitFor(() => {
-      expect(Array.from(fieldSelect('From account').options).map((o) => o.text)).toEqual([
-        'Everyday',
-      ])
-      expect(Array.from(fieldSelect('To account').options).map((o) => o.text)).toEqual([
-        'Shared bills',
-      ])
-    })
+    const offered = (id: string) => choicesOf(byTestId(id)).map((choice) => choice.value)
+    expect(offered('cross-transfer-from')).toEqual(['10', '20'])
+    expect(offered('cross-transfer-to')).toEqual(['20'])
+    expect(shownOf(byTestId('cross-transfer-from'))).toBe('Everyday Mine')
+    expect(shownOf(byTestId('cross-transfer-to'))).toBe('Shared bills Ours')
 
     const amount = host.querySelector<HTMLInputElement>('[data-test-id="cross-transfer-amount"]')!
     amount.value = '40'

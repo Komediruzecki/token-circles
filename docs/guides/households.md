@@ -106,27 +106,29 @@ The **Profiles** card under **Settings** > **Household** does the same, and has 
 
 ## Move money between profiles
 
-1. In **Settings** > **Household**, under **Who owes whom**, choose **Record cross-profile
-   transfer**. The button shows once you have two or more profiles.
-2. Fill in **From profile**, **From account**, **To profile**, **To account**, **Amount** and
-   **Date**.
-3. Pick the **Transfer type**:
-   - **Standard transfer (no IOU)**: money moves and nobody owes anything, like topping up the
-     joint account.
-   - **Borrowed (creates IOU)**: the receiving profile now owes the sending one.
-   - **Reimbursement (settles IOU)**: paying back what you owe.
-4. Choose **Save transfer**.
+1. In **Settings** > **Household**, under **Who owes whom**, choose **Record transfer**. The button
+   shows once you have two or more profiles.
+2. Type the **Amount**, then choose the account it left under **From** and the one it went to under
+   **To**. Each account stands behind the name of its profile.
+3. Under **What happened**, say what the money was. With Ana's account under From and Ben's under
+   To:
+   - **Ben borrowed it**: Ben now owes Ana.
+   - **Ana paid Ben back**: what Ana owed Ben goes down.
+   - **Moved, nobody owes**: money moves and nobody owes anything, like topping up the joint
+     account.
+4. Choose **Save**.
 
-Both accounts need the same currency. You need to be able to change both profiles: your own, or
-one shared with you as View and edit. The form lists only those.
+Money moves between accounts of two profiles, in one currency: To lists only the accounts it can go
+to from the one under From. You need to be able to change both profiles: your own, or one shared
+with you as View and edit. The form lists only those.
 
 ## Settle up
 
-**Who owes whom** adds up the Borrowed and Reimbursement transfers between each pair of profiles.
+**Who owes whom** adds up what was borrowed and paid back between each pair of profiles.
 
-Say Ana's profile lends Ben's 300 as Borrowed, and Ben pays back 120 as Reimbursement. Who owes
-whom shows: Ben owes Ana 180. To settle, Ben records a Reimbursement of 180 from his profile to
-Ana's. The card then says "All settled between profiles."
+Say Ana moves 300 to Ben as "Ben borrowed it", and Ben pays back 120 as "Ben paid Ana back". Who
+owes whom shows: Ben owes Ana 180. To settle, Ben records 180 more, from Ben's account to Ana's, as
+"Ben paid Ana back". The card then says "All settled between profiles."
 
 ## Undo a transfer
 

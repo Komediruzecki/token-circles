@@ -11,6 +11,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeToast, toasts } from '../../core/toastStore'
 import HouseholdManager from '../HouseholdManager'
+import { choicesOf } from '../lineForm/testing'
 
 const HOUSEHOLD = {
   id: 9,
@@ -37,9 +38,9 @@ const VIEW_AND_EDIT = {
   household_id: 9,
 }
 const ACCOUNTS = [
-  { id: 10, profile_id: 1, name: 'Sample Wallet', balance: 100, currency: 'EUR' },
-  { id: 20, profile_id: 2, name: 'Sample Savings', balance: 200, currency: 'EUR' },
-  { id: 30, profile_id: 3, name: 'Sample Kitty', balance: 300, currency: 'EUR' },
+  { id: 10, profile_id: 1, name: 'Sample Wallet', type: 'giro', balance: 100, currency: 'EUR' },
+  { id: 20, profile_id: 2, name: 'Sample Savings', type: 'savings', balance: 200, currency: 'EUR' },
+  { id: 30, profile_id: 3, name: 'Sample Kitty', type: 'giro', balance: 300, currency: 'EUR' },
 ]
 const group = (
   id: string,
@@ -73,13 +74,6 @@ function respond(body: unknown, status = 200): Response {
 }
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
-
-function fieldSelect(label: string): HTMLSelectElement {
-  const field = Array.from(host.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim().startsWith(label) && l.querySelector('select')
-  )
-  return field!.querySelector('select')!
-}
 
 beforeEach(() => {
   localStorage.clear()
@@ -269,12 +263,12 @@ describe('what a cross-profile transfer may touch', () => {
       expect(byTestId('cross-transfer-modal')).not.toBeNull()
     })
 
-    for (const label of ['From profile', 'To profile']) {
-      expect(Array.from(fieldSelect(label).options).map((o) => o.text)).toEqual([
-        'Sam Everyday',
-        'Kim Sample',
-      ])
-    }
+    const offered = (id: string) => choicesOf(byTestId(id)!).map((choice) => choice.label)
+    expect(offered('cross-transfer-from')).toEqual([
+      'Sample Wallet Sam Everyday €100.00',
+      'Sample Kitty Kim Sample €300.00',
+    ])
+    expect(offered('cross-transfer-to')).toEqual(['Sample Kitty Kim Sample €300.00'])
   })
 
   it('offers no transfer while only one profile can change', async () => {

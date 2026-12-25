@@ -154,15 +154,16 @@ three at every level.
   on both accounts (`transfers.ts:137-142`). It works between two of your own profiles too, with
   no household, in both the cloud and the local-only version.
 - So a profile shared with the person as View only or Totals only is never a side. The form
-  offers only their own profiles and those shared with them as View and edit, and Record
-  cross-profile transfer shows once there are two of those (Today, #762).
-- Roles, with their labels in the app:
+  offers only the accounts of their own profiles and of those shared with them as View and edit, and
+  Record transfer shows once there are two such profiles (Today, #762). Under To it offers only
+  accounts of another profile in the same currency (`frontend/src/features/profileTransferForm.ts`).
+- Roles, with their labels in the app, for a transfer from Ana to Ben:
 
-  | Role            | Label                       | Effect                                                                |
-  | --------------- | --------------------------- | --------------------------------------------------------------------- |
-  | `standard`      | Standard transfer (no IOU)  | Moves money. Who owes whom ignores it.                                |
-  | `borrowed`      | Borrowed (creates IOU)      | The receiver now owes the sender the amount.                          |
-  | `reimbursement` | Reimbursement (settles IOU) | Pays back: what the sender owed the receiver goes down by the amount. |
+  | Role            | Label              | Effect                                                                |
+  | --------------- | ------------------ | --------------------------------------------------------------------- |
+  | `standard`      | Moved, nobody owes | Moves money. Who owes whom ignores it.                                |
+  | `borrowed`      | Ben borrowed it    | The receiver now owes the sender the amount.                          |
+  | `reimbursement` | Ana paid Ben back  | Pays back: what the sender owed the receiver goes down by the amount. |
 
   Borrowed and Reimbursement transfers get a category of that kind in each profile, created on
   first use. Standard transfers get none.
@@ -240,8 +241,8 @@ that profile the only one in view and the primary. New entries go to the primary
 Settings, Household (`features/settings/HouseholdSection.tsx`, the manager is
 `components/HouseholdManager.tsx`) holds:
 
-- **Who owes whom**: the balances, Record cross-profile transfer (with two or more profiles the
-  person can change), and Recent cross-profile transfers, each with Reverse where the person can
+- **Who owes whom**: the balances, Record transfer (with two or more profiles the person can
+  change), and Recent cross-profile transfers, each with Reverse where the person can
   change both sides, and "Reversing it needs View and edit on both profiles." where they cannot.
 - **Multi-user households & sharing** (cloud only): Create household; Pending invitations, with
   Accept and Decline, for invites sent to your confirmed address; Your households, with members,

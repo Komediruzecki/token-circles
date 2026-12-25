@@ -46,15 +46,6 @@ const EN = {
   membersUpdated: 'Household membership updated',
   visibilityNotUpdated: 'Could not update profile visibility',
   visibilityUpdated: 'Profile visibility updated',
-  amountNeeded: 'Enter an amount greater than 0.',
-  transferNotRecorded: 'Could not record cross-profile transfer.',
-  transferRecorded: 'Cross-profile transfer recorded',
-  // The same, once the form that sent it is closed: which transfer it was. Why it wasn't recorded
-  // follows as a sentence of its own.
-  thatRecorded: 'The transfer of {amount} from {from} to {to} was recorded.',
-  thatNotRecorded: "The transfer of {amount} from {from} to {to} wasn't recorded.",
-  thatUnconfirmed:
-    "The transfer of {amount} from {from} to {to} isn't confirmed. It may still go through, so check before you make it again.",
   reverseSure:
     'Reverse "{description}" ({amount} from {from} to {to})? Both transfer legs and account balance changes will be undone.',
   reverseTransfer: 'Reverse transfer',
@@ -64,7 +55,7 @@ const EN = {
   whoOwesWhomInfo:
     'Track Borrowed and Reimbursements transfers between profiles. Combined household views net internal pairs to zero.',
   openWhoOwesWhom: 'Open Who owes whom',
-  recordTransfer: 'Record cross-profile transfer',
+  recordTransfer: 'Record transfer',
   balancesNotLoaded: "Who owes whom didn't load.",
   needsTwoProfiles: 'Add or join a second profile to track cross-profile transfers and balances.',
   allSettled: 'All settled between profiles.',
@@ -73,11 +64,6 @@ const EN = {
     borrowed: 'Borrowed',
     reimbursement: 'Reimbursement',
     standard: 'Standard transfer',
-  }),
-  kindToPick: select({
-    borrowed: 'Borrowed (creates IOU)',
-    reimbursement: 'Reimbursement (settles IOU)',
-    standard: 'Standard transfer (no IOU)',
   }),
   recentTransfers: 'Recent cross-profile transfers',
   // "View and edit" is the level above.
@@ -117,16 +103,6 @@ const EN = {
   aboutVisibility: 'About Profile visibility',
   visibilityFor: 'Visibility for {name}',
   householdFor: 'Household for {name}',
-  fromProfile: 'From profile',
-  fromAccount: 'From account',
-  toProfile: 'To profile',
-  toAccount: 'To account',
-  amount: 'Amount',
-  date: 'Date',
-  transferType: 'Transfer type',
-  description: 'Description',
-  descriptionExample: 'e.g. Shared rent advance',
-  saveTransfer: 'Save transfer',
 } as const
 
 export type SharingMessages = typeof EN

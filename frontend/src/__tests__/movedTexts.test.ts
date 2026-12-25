@@ -196,6 +196,8 @@ const MOVED = [
   'features/portfolioRedesign/HoldingDetailDrawer.tsx',
   'features/portfolioRedesign/HoldingDialog.tsx',
   'features/profileForm.ts',
+  'features/ProfileTransferDialog.tsx',
+  'features/profileTransferForm.ts',
   'features/progress',
   'features/Progress.tsx',
   'features/PropertyValue.tsx',
