@@ -1036,13 +1036,11 @@ export default function DashboardRedesign() {
     ({ round }) => dashboardBills(round).catch(() => [] as Models.Bill[])
   )
   // The cards rise once, as they first appear, and never when the figures come in. The section
-  // lines draw once the figures are in and nothing on the page moves any more.
+  // lines draw once the figures are in, or could not be read, and nothing on the page moves any more.
   onMount(() => {
     requestAnimationFrame(playEntrance)
   })
-  const pageReady = createMemo(
-    () => !loadingMetrics() && !loadingCharts() && metrics() !== null && monthlyData() !== null
-  )
+  const pageReady = createMemo(() => !loadingMetrics() && !loadingCharts())
   createEffect(() => {
     if (pageReady()) requestAnimationFrame(() => requestAnimationFrame(settleLines))
   })

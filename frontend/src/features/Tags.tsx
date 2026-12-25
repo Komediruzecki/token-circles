@@ -451,14 +451,19 @@ export default function Tags() {
 
   // ── Chart data ─────────────────────────────────────────────────────────────
 
-  /** Every month from the tag's first to its last: the answer leaves out those without an entry. */
+  /**
+   * Every month from the tag's first to its last: the answer leaves out those without an entry. Past
+   * 20 years only those with one, as one mistyped year would fill the chart with thousands.
+   */
   const flowMonths = createMemo(() => {
     const read = tagDetail()?.monthly ?? []
     const first = read[0]?.month
     const last = read[read.length - 1]?.month
     if (!first || !last) return []
     const byMonth = new Map(read.map((m) => [m.month, m]))
-    return monthsSpanned(first, last).map((month) => ({
+    const every = monthsSpanned(first, last)
+    const shown = every.length > 240 ? read.map((m) => m.month) : every
+    return shown.map((month) => ({
       label: formatDate(month, 'month'),
       name: formatDate(month, 'monthLong'),
       income: byMonth.get(month)?.income ?? 0,
