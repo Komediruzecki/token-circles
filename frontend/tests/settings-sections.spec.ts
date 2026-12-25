@@ -196,7 +196,13 @@ test('Manage Account opens Account from the phone panel, never a sign-in', async
 })
 
 test.describe('Sign out on the smallest phone', () => {
-  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+  test.use({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    // The cards slide in as the page opens, and between two pixels 44 px reads as 43.99998.
+    contextOptions: { reducedMotion: 'reduce' },
+  })
 
   test('stands beside the title of the first Account card', async ({ page }) => {
     await openSettings(page, '#settings?tab=account')
