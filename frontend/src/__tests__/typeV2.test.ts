@@ -47,6 +47,23 @@ const declarations = (body: string) =>
 
 const FONT_TOKEN = /^--font-/
 
+/** The one letter in a profile's 16 px disc, whose name stands beside it or in its title. */
+const LETTER = 'components/ProfileOwnerBadge.module.css .disc'
+
+describe('the size of text', () => {
+  it('is 12 px at the least', () => {
+    const small = cssFiles(SRC)
+      .flatMap((file) => rules(file))
+      .filter(({ body }) =>
+        [...body.matchAll(/font-size\s*:\s*([\d.]+)(px|rem)/g)].some(
+          ([, size, unit]) => Number(size) * (unit === 'rem' ? 16 : 1) < 12
+        )
+      )
+      .map((rule) => `${rule.file} ${rule.selectors}`)
+    expect(small).toEqual([LETTER])
+  })
+})
+
 describe('type v2 tokens', () => {
   it('declares Plex, Jost, zero display word-spacing, and JetBrains Mono on :root', () => {
     const rootRules = rules(resolve(STYLES, 'themes/shared.css')).filter(

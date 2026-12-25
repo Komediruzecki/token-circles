@@ -751,7 +751,7 @@
 .categoryTable th {
   text-align: left;
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -930,7 +930,7 @@
 }
 
 .statLabel {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.3px;
@@ -1014,7 +1014,7 @@
 
 .dupBadge {
   display: inline-block;
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--warning-fill);
@@ -1036,7 +1036,7 @@
   border-radius: 4px;
   background: var(--danger-fill);
   color: var(--on-fill);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 

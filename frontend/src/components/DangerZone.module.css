@@ -149,7 +149,7 @@
 .danger-zone-note {
   display: block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--danger-text);
 }

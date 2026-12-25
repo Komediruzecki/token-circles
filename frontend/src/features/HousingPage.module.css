@@ -92,7 +92,7 @@
   gap: 2px;
 }
 .housing-page .detail-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 .housing-page .detail-value {
@@ -324,7 +324,7 @@
 }
 
 .detail-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
