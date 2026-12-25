@@ -1,6 +1,6 @@
-# Finance Manager - EARS Requirement Specifications
+# Token Circles - EARS Requirement Specifications
 
-This directory contains all EARS (Exactly As Required Specification) requirement specifications for the Finance Manager application.
+This directory contains all EARS (Exactly As Required Specification) requirement specifications for the Token Circles application.
 
 ## Structure
 

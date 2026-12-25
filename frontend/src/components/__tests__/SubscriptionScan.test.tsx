@@ -1842,7 +1842,7 @@ describe('a find that pays a loan', () => {
         })),
       }
     })
-    const panel = await linkToTheLoan()
+    await linkToTheLoan()
     expect(apiMocks.showToast.mock.calls.at(-1)![0]).toContain(
       'are on another bill or loan already'
     )

@@ -42,7 +42,6 @@ import {
   MIN_CHART_ROWS,
   rowsIn,
 } from './personChart'
-import type { JSX } from 'solid-js'
 import type {
   CurrencyOpenBalance,
   LoanRole,

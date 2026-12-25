@@ -146,7 +146,13 @@ describe('Kept in this browser', () => {
 })
 
 describe('Last backup', () => {
-  it('none yet, then the full backup writes its own date', async () => {
+  it("none yet, then the full backup writes its own date, in a file with the app's name", async () => {
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      saved.push(this.download)
+    })
     await openData()
     expect(text('settings-last-backup')).toBe('None yet')
     button('Export full backup (JSON)')!.click()
@@ -156,6 +162,10 @@ describe('Last backup', () => {
     const at = localStorage.getItem(LAST_BACKUP_KEY)!
     expect(Number.isNaN(Date.parse(at))).toBe(false)
     expect(text('settings-last-backup')).not.toBe('None yet')
+    expect(saved).toEqual([
+      expect.stringMatching(/^token-circles-backup-all-profiles-\d{4}-\d{2}-\d{2}\.json$/),
+    ])
+    click.mockRestore()
   })
 
   it('a CSV of one kind is not a backup', async () => {

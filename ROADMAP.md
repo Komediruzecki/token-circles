@@ -1,6 +1,6 @@
 # Roadmap
 
-This document outlines planned improvements and future directions for Finance Manager. Items are roughly ordered by priority within each section.
+This document outlines planned improvements and future directions for Token Circles. Items are roughly ordered by priority within each section.
 
 Contributions toward any of these are welcome — please open an issue to discuss before starting work.
 

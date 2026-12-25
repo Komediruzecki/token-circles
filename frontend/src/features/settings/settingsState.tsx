@@ -847,7 +847,7 @@ export function createSettingsState() {
       if (!response.ok) throw new Error('Export failed')
 
       const blob = await response.blob()
-      saveFile(blob, `finance-backup-all-profiles-${localToday()}.json`)
+      saveFile(blob, `token-circles-backup-all-profiles-${localToday()}.json`)
       // Settings, Data says when the data here was last backed up: the file's own date, which a
       // restore of it sets again (core/lastBackup.ts). An account's data is on the server.
       if (getStorageMode() === 'serverless') {

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in Finance Manager
+description: Report a bug in Token Circles
 labels: [bug]
 body:
   - type: markdown
