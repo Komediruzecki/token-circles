@@ -535,14 +535,15 @@ export default function AnalyticsRedesign() {
 
   /**
    * Expenses by category, the entries without one included: the cash flow chart's list, once it is
-   * in for these days. The ranking's list leaves those entries out, so it may add up to less.
+   * in for this total. `ranked` leaves those entries out, so it may add up to less.
    */
-  const expenseParts = (): TraceBreakdownItem[] => {
-    const total = totalExpenses()
+  const expenseParts = (
+    total: number,
+    ranked: { name: string; amount: number; uncategorised?: true }[]
+  ): TraceBreakdownItem[] => {
     const flow = cashFlowData()
-    const parts: { name: string; amount: number; uncategorised?: true }[] =
-      flow && Math.abs(flow.expense - total) < 0.01 ? flow.expenseCategories : topCategories()
-    return parts.map((part) => ({
+    const whole = flow !== undefined && Math.abs(flow.expense - total) < 0.01
+    return (whole ? flow.expenseCategories : ranked).map((part) => ({
       label: part.name,
       value: exact(part.amount),
       ...(total > 0 ? { share: shareText(part.amount, total) } : {}),
@@ -599,14 +600,20 @@ export default function AnalyticsRedesign() {
         breakdown: incomeParts(),
         filter: countedEntries({ type: 'income' }),
       }),
-      expense: () => ({
-        title: TRACE.expenses,
-        days,
-        total: exact(exp),
-        facts: averaged(exp),
-        breakdown: expenseParts(),
-        filter: countedEntries({ type: 'expense' }),
-      }),
+      expense: () => {
+        const ranked = topCategories()
+        return {
+          title: TRACE.expenses,
+          days,
+          total: exact(exp),
+          facts: averaged(exp),
+          // Read as the drawer is drawn: the cash flow chart's list may come in after the figure.
+          get breakdown() {
+            return expenseParts(exp, ranked)
+          },
+          filter: countedEntries({ type: 'expense' }),
+        }
+      },
       kept: () => ({
         title: TRACE.kept,
         days,

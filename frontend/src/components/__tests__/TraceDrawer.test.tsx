@@ -380,6 +380,34 @@ describe('TraceDrawer', () => {
     })
   })
 
+  it('does not read its entries again as a part comes in late', async () => {
+    localStorage.setItem('finance_storage_mode', 'self-hosted')
+    const reads = vi.fn(async () => Response.json({ rows: [], total: 0 }))
+    vi.stubGlobal('fetch', reads)
+    const spent = (...parts: string[]): CalcTrace => ({
+      title: 'Expenses',
+      total: '€165.00',
+      breakdown: parts.map((label) => ({ label, value: '€1.00' })),
+      filter: { ...MARCH, type: 'expense' },
+    })
+    const [trace, setTrace] = createSignal<CalcTrace | null>(spent('Groceries'))
+    dispose = render(() => <TraceDrawer trace={trace()} onClose={() => {}} />, host)
+    await vi.waitFor(() => {
+      expect(text('trace-drawer-contributors')).toBe('No entries')
+    })
+    const once = reads.mock.calls.length
+    setTrace(spent('Groceries', 'Uncategorized'))
+    expect(texts('[data-test-id="trace-drawer-breakdown"] li')).toHaveLength(2)
+    expect(text('trace-drawer-contributors')).toBe('No entries')
+    expect(reads).toHaveBeenCalledTimes(once)
+    // Shut and opened again, it reads them anew.
+    setTrace(null)
+    setTrace(spent('Groceries'))
+    await vi.waitFor(() => {
+      expect(reads.mock.calls.length).toBeGreaterThan(once)
+    })
+  })
+
   it('says so when the entries cannot be read, and keeps the way to Transactions', async () => {
     localStorage.setItem('finance_storage_mode', 'self-hosted')
     vi.stubGlobal('fetch', async () => Response.json({ error: 'broken' }, { status: 500 }))

@@ -339,12 +339,16 @@ export default function TraceDrawer(props: TraceDrawerProps) {
 
   let fetchSeq = 0
 
+  /** The same while it asks for the same: a part that comes in late does not read the entries again. */
+  const wanted = createMemo(() => props.trace?.filter, undefined, {
+    equals: (was, now) => JSON.stringify(was) === JSON.stringify(now),
+  })
+
   createEffect(() => {
-    const current = props.trace
-    const filter = current?.filter
+    const filter = wanted()
     const seq = ++fetchSeq
 
-    if (!current || !filter || !hasTraceFilterCriteria(filter)) {
+    if (!filter || !hasTraceFilterCriteria(filter)) {
       setContributors([])
       setTotalEntries(null)
       setLoadingTx(false)

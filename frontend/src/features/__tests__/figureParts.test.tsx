@@ -16,8 +16,22 @@ import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { monthPeriod, yearPeriod } from '../../utils/period'
+import type * as Api from '../../core/api'
 
 vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+
+/** Holds back the cash flow chart's read until it resolves. */
+const cashFlow = vi.hoisted(() => ({ wait: undefined as Promise<void> | undefined }))
+vi.mock('../../core/api', async (importOriginal) => {
+  const original = await importOriginal<typeof Api>()
+  return {
+    ...original,
+    apiHouseholdGet: async (...args: Parameters<typeof original.apiHouseholdGet>) => {
+      if (args[0].startsWith('/api/analytics/cash-flow')) await cashFlow.wait
+      return original.apiHouseholdGet(...args)
+    },
+  }
+})
 
 /** Nine categories, the smallest last. */
 const SPENT = [
@@ -86,6 +100,7 @@ beforeEach(async () => {
   localStorage.setItem('dashboard_focus', 'overview')
   history.replaceState(null, '', '#')
   __resetDataVersionsForTest()
+  cashFlow.wait = undefined
   const db = await getDB()
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
   await db.add('profiles', { id: 1, name: 'Sample Self', created_at: '2026-01-01T00:00:00.000Z' })
@@ -289,6 +304,21 @@ describe('the figures on Analytics', () => {
       from: '2026-11-01',
       to: '2026-11-30',
       trace: 'Expenses: Uncategorized',
+    })
+  }, 60_000)
+
+  it('adds the entries without a category once their read is in, with the drawer open', async () => {
+    let answer: () => void = () => {}
+    cashFlow.wait = new Promise((go) => (answer = go))
+    await analytics()
+    await openFigure('analytics-monthly-expense', '€1,400')
+    // Until then the ranking's own list, which leaves them out.
+    expect(parts().map(textOf)).toEqual(
+      EVERY_CATEGORY.filter((row) => !row.startsWith('Uncategorized'))
+    )
+    answer()
+    await vi.waitFor(() => {
+      expect(parts().map(textOf)).toEqual(EVERY_CATEGORY)
     })
   }, 60_000)
 
