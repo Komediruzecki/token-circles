@@ -8,7 +8,6 @@ import {
   BufferGeometry,
   Color,
   CustomBlending,
-  CylinderGeometry,
   Euler,
   Float32BufferAttribute,
   FrontSide,
@@ -221,6 +220,35 @@ function buildTokenDisc(R: number, half: number, f: number, seg = 160, steps = 6
   return g
 }
 
+/** Seamless closed open-ended cylinder (y in [0..1]) so no duplicated UV seam runs down x = 0. */
+function buildSmoothTube(radius: number, seg = 160): BufferGeometry {
+  const pos: number[] = []
+  const nor: number[] = []
+  const idx: number[] = []
+  for (let row = 0; row < 2; row++) {
+    for (let s = 0; s < seg; s++) {
+      const a = (s / seg) * Math.PI * 2
+      const nx = Math.sin(a)
+      const nz = Math.cos(a)
+      pos.push(radius * nx, row, radius * nz)
+      nor.push(nx, 0, nz)
+    }
+  }
+  for (let s = 0; s < seg; s++) {
+    const s1 = (s + 1) % seg
+    const b0 = s
+    const b1 = s1
+    const t0 = seg + s
+    const t1 = seg + s1
+    idx.push(b0, b1, t0, b1, t1, t0)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  g.setIndex(idx)
+  return g
+}
+
 interface GlassMeshAttrs {
   core: InstancedBufferAttribute
   deep: InstancedBufferAttribute
@@ -353,8 +381,7 @@ export function createWebglColumnRenderer(
       depthTest,
     })
 
-  const tube = new CylinderGeometry(JAR.r, JAR.r, 1, 160, 1, true)
-  tube.translate(0, 0.5, 0)
+  const tube = buildSmoothTube(JAR.r, 160)
   const backMat = makeWallMat(true, true)
   const frontMat = makeWallMat(false, false)
   const back = new Mesh(tube, backMat)
