@@ -177,7 +177,7 @@ describe('Accounts', () => {
     await open('accounts', 'Sample Current')
     const drawer = await openDrawer()
     expect(byTestId('account-edit-btn', drawer)).toBeNull()
-    expect(byTestId('account-delete-btn', drawer)).toBeNull()
+    expect(byTestId('account-drawer-more', drawer)).toBeNull()
     expect(changeControls(drawer)).toEqual([])
   })
 
@@ -185,9 +185,11 @@ describe('Accounts', () => {
     await open('accounts', 'Sample Current')
     const drawer = await openDrawer()
     expect(byTestId('account-edit-btn', drawer)).not.toBeNull()
-    expect(byTestId('account-delete-btn', drawer)?.getAttribute('aria-label')).toBe(
-      'Delete Sample Current'
-    )
+    const dots = byTestId('account-drawer-more', drawer)!
+    expect(dots.getAttribute('aria-label')).toBe('More actions for Sample Current')
+    expect(byTestId('account-delete-btn', drawer)).toBeNull()
+    dots.click()
+    expect(byTestId('account-delete-btn', drawer)?.textContent).toBe('Delete')
   })
 })
 

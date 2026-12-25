@@ -335,7 +335,7 @@ for (const [pass, test] of both) {
       await goPage(page, 'accounts', 'accounts-header')
       const deleteGets = await getsDuring(m, ACCOUNTS, async () => {
         const drawer = await openAccountDrawer(page, card)
-        await drawer.getByTestId('account-delete-btn').click()
+        await pressInMenu(drawer.getByTestId('account-drawer-more'), 'account-delete-btn')
         await acceptConfirm(page)
         await expect(card).toHaveCount(0)
       })

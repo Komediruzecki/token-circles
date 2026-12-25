@@ -590,6 +590,7 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/accounts',
     act: async (root) => {
       await openAccount(root)
+      click(document.body, '[data-test-id="account-drawer-more"]')
       click(document.body, '[data-test-id="account-delete-btn"]')
     },
     helper: 'apiDelete',

@@ -117,12 +117,15 @@ async function deleteFromDrawer(): Promise<void> {
   })
   openBtn.click()
 
-  const deleteBtn = await vi.waitFor(() => {
-    const btn = host.querySelector<HTMLButtonElement>('[data-test-id="account-delete-btn"]')
-    expect(btn).not.toBeNull()
-    return btn!
-  })
-  deleteBtn.click()
+  // Delete is in the menu beside the cross.
+  for (const id of ['account-drawer-more', 'account-delete-btn']) {
+    const btn = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)
+      expect(el).not.toBeNull()
+      return el!
+    })
+    btn.click()
+  }
 
   await vi.waitFor(() => {
     expect(mockShowToast).toHaveBeenCalled()

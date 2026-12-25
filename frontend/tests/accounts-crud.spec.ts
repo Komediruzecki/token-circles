@@ -96,6 +96,7 @@ test.describe('Accounts CRUD Operations', () => {
     await expect(drawer.getByTestId('drawer-exact-balance')).toBeVisible()
     await expect(drawer.getByTestId('activity-view-all')).toBeVisible()
     await expect(drawer.getByTestId('account-edit-btn')).toBeVisible()
+    await drawer.getByTestId('account-drawer-more').click()
     await expect(drawer.getByTestId('account-delete-btn')).toBeVisible()
     const itemCount = await drawer.getByTestId('activity-item').count()
     expect(await drawer.getByTestId('activity-desc').count()).toBe(itemCount)
