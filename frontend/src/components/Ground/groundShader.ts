@@ -104,8 +104,8 @@ float fbm(vec2 p) {
 // ---- the stage: the month line, where the place meets the page --------------------------------
 float cssH() { return uRes.y / uDpr; }
 // Where a bright line may stand: the open band above the month line, never left of its start.
-// Off the stage (and on pages without one) bright lines are not drawn at all: nothing bright ever
-// passes behind text.
+// Off the stage (and on pages without one) no bright line is drawn at all. With the page at its top
+// nothing bright stands behind text; scrolled, the Dashboard's words pass over the stage.
 bool ST = false;       // set by main(): this evaluation composes on the stage
 float cssW() { return uRes.x / uDpr; }
 // Off the stage a bright line may stand only where no text stands: the right gutter on a wide

@@ -4,9 +4,9 @@
  * starting state, so nothing jumps when the canvas fades in; and it is the fallback: without WebGL2,
  * or if the ground's script does not load, data-lit fades this ground's own light in.
  * --light-scale is the shader's: the eclipse and the coin grow with the width up to the height.
- * As in the shader, nothing bright stands behind text: Dark's thin rim (--ground-rim) keeps to the
- * corner beside the page's column, and between a phone and a wide screen, where the column fills the
- * width, there is none (tests/ground-behind-text.spec.ts).
+ * As in the shader, nothing bright stands behind text with the page at its top: Dark's thin rim
+ * (--ground-rim) keeps to the corner beside the page's column, and between a phone and a wide screen,
+ * where the column fills the width, there is none (tests/ground-behind-text.spec.ts).
  */
 :root {
   --light-scale: clamp(55lvh, 100vw, 100lvh);

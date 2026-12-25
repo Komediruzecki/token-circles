@@ -86,14 +86,26 @@ export function drawGround(): () => void {
       dpr,
     }
   }
+  // Where the place stands on the page, as last read.
+  let place: number | null = null
   const readStage = (): GroundStage => {
     const on = stageLine()
     const line = on?.line.getBoundingClientRect()
     // The Dashboard stays on the page behind another one: a line with no width is not on screen.
-    if (!on || !line?.width) return OFF_STAGE
+    if (!on || !line?.width) {
+      place = null
+      return OFF_STAGE
+    }
     // Where the line stands with the page at its top: the place stands still while the page moves over
-    // it. A place that followed the page came a frame or two after it, in steps.
-    const y0 = line.top + window.scrollY + LINE_Y0
+    // it. A place that followed the page came a frame or two after it, in steps. Both ends are read as
+    // boxes: Safari says scrollY in whole pixels, and counts it from elsewhere while it is zoomed in.
+    // Once the line has left at the top, what pushes it down moves nothing in sight, so the place
+    // waits until the line is back.
+    const y0 =
+      place !== null && line.bottom < 0
+        ? place
+        : line.top - root.getBoundingClientRect().top + LINE_Y0
+    place = y0
     return {
       on: true,
       x0: line.left,
@@ -198,18 +210,25 @@ export function drawGround(): () => void {
           if (entries.some((entry) => entry.target === canvases[0])) send?.({ size: readSize() })
           look()
         })
+  // The line is back in the window: the page may have moved it meanwhile.
+  const sight = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(look)
   let watched: HTMLElement | null = null
   const watchLine = () => {
     const line = stageLine()?.line ?? null
     if (line === watched) return
-    if (watched) sizes?.unobserve(watched)
-    if (line) sizes?.observe(line)
+    for (const watch of [sizes, sight]) {
+      if (watched) watch?.unobserve(watched)
+      if (line) watch?.observe(line)
+    }
     watched = line
   }
   sizes?.observe(canvases[0]!)
   sizes?.observe(document.body)
   watchLine()
-  undo.push(() => sizes?.disconnect())
+  undo.push(() => {
+    sizes?.disconnect()
+    sight?.disconnect()
+  })
 
   // A theme change made ready behind (features/settings/openTheme.ts) is swapped in by its own call,
   // and holds the page until then; any other is drawn on the canvas in front.

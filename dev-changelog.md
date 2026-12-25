@@ -177,12 +177,14 @@ All notable changes to Token Circles are documented here. The format is based on
   screen and draws only while the pointer moves or a dialog takes the light: at one and a half pixels to
   a CSS pixel while it does, and once more with all of them when it rests. It stands still while the page
   scrolls. Drawn again for each step of the scroll, it came a frame or two after the page, in jumps of 10
-  to 19 px, and gave way to a second moon in the corner once the month line had left. A renderer that draws in software (a virtual machine, a
-  blocked driver) took 7 to 8 seconds a picture on GitHub's machines and swallowed taps, so it is told
-  by its name and the still picture stays. It comes back too when the graphics chip lets go of the
-  canvas, as after a sleep or a driver's restart. That picture (`styles/ground.css`) keeps the drawn
-  one's rule: nothing bright stands where words can (`ground-behind-text.spec.ts`). A theme change prepares
-  the next ground first, behind the one on screen, so no frame shows old cards on a new ground.
+  to 19 px, and gave way to a second moon in the corner once the month line had left. A notice that
+  pushes the line down while it is out of sight moves the place only once the line is back. A renderer
+  that draws in software (a virtual machine, a blocked driver) took 7 to 8 seconds a picture on GitHub's
+  machines and swallowed taps, so it is told by its name and the still picture stays. It comes back too
+  when the graphics chip lets go of the canvas, as after a sleep or a driver's restart. That picture
+  (`styles/ground.css`) keeps the drawn one's rule: with the page at its top, nothing bright stands where
+  words can (`ground-behind-text.spec.ts`). A theme change prepares the next ground first, behind the one
+  on screen, so no frame shows old cards on a new ground.
 - **What stays in place** has a solid ground under it. A phone's top strip, its status bar and its
   inset are the page's own `--bg` (`core/screenTheme.ts`). A date row in Transactions and the answer in
   Gross to Net take it too, but only while they are held at the top (`redesignShell/flowMarks.ts`), and
