@@ -61,6 +61,7 @@ const TXS: AutoCategorizeTransaction[] = [
 ]
 
 function mount(opts: {
+  open?: () => boolean
   txs?: AutoCategorizeTransaction[]
   read?: () => ReadState
   onRetry?: () => void
@@ -72,7 +73,7 @@ function mount(opts: {
   dispose = render(
     () => (
       <AutoCategorizeModal
-        isOpen={() => true}
+        isOpen={opts.open ?? (() => true)}
         onClose={opts.onClose ?? (() => {})}
         uncategorizedTransactions={() => opts.txs ?? TXS}
         read={opts.read}
@@ -396,6 +397,20 @@ describe('a row', () => {
     Object.defineProperty(list, 'scrollHeight', { value: 7680, configurable: true })
     list.dispatchEvent(new Event('scroll'))
     expect(rows()).toBe(120)
+  })
+})
+
+describe('the list while it is read', () => {
+  it('is busy in the open dialog, and not in the shut one that stays in the page', async () => {
+    const [open, setOpen] = createSignal(false)
+    mount({ open, txs: [], read: () => 'waiting' })
+    await flush()
+    const dialog = host.querySelector('[data-test-id="auto-cat-modal"]')!
+    expect(dialog.getAttribute('aria-busy')).toBeNull()
+
+    setOpen(true)
+    await flush()
+    expect(dialog.getAttribute('aria-busy')).toBe('true')
   })
 })
 
