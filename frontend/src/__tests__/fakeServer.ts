@@ -38,12 +38,27 @@ export function serverNowSays(next: Readonly<Record<string, Answer>>): void {
   answers = { ...answers, ...next }
 }
 
+/** What still waits for its answer. */
+let waiting: (() => void)[] = []
+
+/** Ends what still waits, as a page that is closed does: a save may hold up the next one until then. */
+export function endWhatWaits(): void {
+  for (const end of waiting) end()
+  waiting = []
+}
+
 /** What the browser's own fetch gives, for a request that goes past core/apiFetch. */
 export async function answer(method: string, url: string): Promise<Response> {
   const said = answers[`${method} ${url}`]
   if (said === 'offline' || said === 'lost') throw new TypeError('Failed to fetch')
   if (said === 'breaks') throw new TypeError('Unforeseen')
-  if (said === 'waits') return new Promise<Response>(() => {})
+  if (said === 'waits') {
+    return new Promise<Response>((_, reject) => {
+      waiting.push(() => {
+        reject(new TypeError('Failed to fetch'))
+      })
+    })
+  }
   const [body, status] =
     typeof said === 'number'
       ? [{}, said]

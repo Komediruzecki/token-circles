@@ -4,6 +4,7 @@
  * word in English, and no plain word left in the test language.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { serverNowSays } from '../../__tests__/fakeServer'
 import {
   choose,
   controls,
@@ -242,6 +243,17 @@ describe('the menu of accounts, word for word', () => {
     await play(SCENES, 'a new account made')
     expect(notices()).toEqual([['success', 'Account "Savings jar" created']])
     expect(words()).toEqual(MENU)
+  })
+
+  it('a new account made, its answer lost and the account not found again', async () => {
+    serverNowSays({ 'POST /api/accounts': 'unread', 'GET /api/accounts': [] })
+    await makes('Savings jar')()
+    expect(notices()).toEqual([
+      [
+        'warning',
+        'The account "Savings jar" was saved, but Token Circles didn\'t send it back, so this screen can\'t show it yet. Reload to see it.',
+      ],
+    ])
   })
 
   it('saves the kind that was chosen, by its value and not by its name', async () => {

@@ -253,8 +253,18 @@ const SCENES: readonly Scene[] = [
     },
   ],
   [
+    'about the space, not saved',
+    profile(),
+    async () => {
+      await open('space')
+      await press('onboarding-next')
+      serverNowSays({ 'PUT /api/settings': 500 })
+      await press('onboarding-next')
+    },
+  ],
+  [
     'a space saved, its answer lost',
-    { 'POST /api/profiles': 'unread', 'GET /api/profiles': [] },
+    { 'POST /api/profiles': 'unread', 'GET /api/profiles?counts=0': [] },
     async () => {
       await openOver([low], [1])
       await type('[data-test-id="onboarding-profile-name"]', 'Our flat')
@@ -653,6 +663,16 @@ describe('the choice over the example profiles', () => {
     expect(said('examples-note')).toBe(note)
   })
 
+  it('asks what to do with them, and says when it cannot tell which they are', async () => {
+    await play('over examples that cannot be told')
+    const [question, note] = words(byId('onboarding-examples-choice'))
+    expect(question).toBe('The example profiles')
+    expect(note).toBe(said('examples-failed'))
+    expect(note).toBe(
+      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
+    )
+  })
+
   it('says which profile stays as one of their own', async () => {
     await play('over an example and one of their own')
     expect(said('examples-kept')).toBe(
@@ -661,7 +681,17 @@ describe('the choice over the example profiles', () => {
   })
 })
 
+it('names the screen about the space, and its way on', async () => {
+  await play('about the space')
+  expect(one('[data-test-id="onboarding-step-about"] h2').textContent).toBe('About this space')
+  expect(said('next')).toBe('Continue')
+})
+
 it.each([
+  [
+    'about the space, not saved',
+    "Your space is saved, but your answers didn't save. You can give them in Settings, under About this space.",
+  ],
   [
     'an example that will not go',
     'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger Zone.',

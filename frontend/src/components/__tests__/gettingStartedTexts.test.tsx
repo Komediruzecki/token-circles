@@ -3,8 +3,8 @@
  * plain word is left, also when the language changes while the steps are on the screen. What each step
  * says in English is held by core/__tests__/orientation.test.ts.
  */
-import { beforeAll, beforeEach, vi } from 'vitest'
-import { draw, noPlainWordIsLeft, setTheStage } from '../../__tests__/scenes'
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { byId, draw, noPlainWordIsLeft, one, play, setTheStage } from '../../__tests__/scenes'
 import { setPage } from '../../core/appStore'
 import type { OrientationFacts } from '../../../../shared/orientation'
 import type { Scene } from '../../__tests__/scenes'
@@ -83,6 +83,12 @@ beforeAll(() => import('../GettingStarted'), 120_000)
 setTheStage({ now: new Date('2026-11-19T12:00:00Z') })
 beforeEach(() => {
   setPage('dashboard')
+})
+
+it('has its name and a way to put it away', async () => {
+  await play(SCENES, 'a month in the red')
+  expect(one('#getting-started-title').textContent).toBe('Getting started')
+  expect(byId('getting-started-hide').textContent).toBe('Hide')
 })
 
 noPlainWordIsLeft(SCENES, ['Groceries', 'Rent'])
