@@ -669,7 +669,7 @@ describe('the choice over the example profiles', () => {
     expect(question).toBe('The example profiles')
     expect(note).toBe(said('examples-failed'))
     expect(note).toBe(
-      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
+      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger zone."
     )
   })
 
