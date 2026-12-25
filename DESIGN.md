@@ -444,8 +444,9 @@ One button at the bottom right of every page, at the quick-add button's size and
 from the edges; 52 px and 16 px at 620 px and below): a plain disc in the main action's light, with a
 thin plus. No rim, no satellites. It takes
 the place of every add button in the page headers. What sat beside an add moved next to what it
-acts on: Auto-categorize to the Transactions filter row, Scan and Catalog to a
-row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
+acts on: Auto-categorize to the three-dot menu at the end of the Transactions filters (on a phone,
+beside the filters' button), Scan and Catalog to a row on the Subscriptions tab, Refresh Prices
+beside the Holdings heading.
 
 - **Two kinds of page.** A page with adds of its own (Bills, Accounts, Categories, Savings Goals,
   Loans, Housing, Portfolio, Retirement, Tags, Budgets) names the button "Add", and a press opens
