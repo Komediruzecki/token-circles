@@ -39,13 +39,19 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
-- **Most titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
+- **Titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
+- **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost or a holding starts with its name and its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath.
+- **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press.
+- **"New" is the last choice in a list of categories.** Name it and it's there, without leaving the form.
+- **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
+- **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
 
 ### Fixed
 
+- **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
 - **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so Balance check has a button for it, and so have rows that wait at one: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
