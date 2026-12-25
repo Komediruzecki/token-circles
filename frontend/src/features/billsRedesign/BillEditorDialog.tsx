@@ -1,8 +1,9 @@
 /**
- * The bill and subscription editor: the Add or Edit dialog and the Add Category dialog its
- * "+ Add category" link opens. The Bills page opens it to add or edit, and the Dashboard's Upcoming
- * card opens it on a row to edit that bill. Each owner keeps the form (createBillForm), the
- * category form and whether each dialog is open; this component draws them.
+ * Adding a bill or a subscription, and changing one: a form on a line (components/lineForm). The Bills
+ * page opens it to add or edit, and the Dashboard's Upcoming card opens it on a row to edit that bill.
+ * Each owner keeps the form (createBillForm) and whether it is open; this component draws it.
+ *
+ * Its categories have "New" as the last of them: a name, and the bill has it.
  *
  * Editing a bill whose latest payment this app recorded, the dialog says when it was paid and
  * offers Mark unpaid, which undoes that payment (billPayment.ts): the later way back from Mark
@@ -12,36 +13,46 @@
  * every selected profile's bills. The dialog then says whose it is, reads it there, and its save
  * and Mark unpaid go there (`profileId`), never to the active profile.
  */
-import { createResource, createSignal, For, lazy, Show } from 'solid-js'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { createResource, createSignal, lazy, Show } from 'solid-js'
+import { shortSymbol } from '../../../../shared/i18n/format'
+import {
+  AmountMark,
+  CategoryMark,
+  ChoiceLine,
+  DateLine,
+  FactLine,
+  FormDialog,
+  KindTrack,
+  LineForm,
+  LineIcon,
+  SwitchLine,
+  TextLine,
+} from '../../components/lineForm'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
-import ToggleField from '../../components/ToggleField'
 import { answered } from '../../core/answered'
-import { apiGet, apiPost, formatDate } from '../../core/api'
+import { apiGet, apiPost, formatDate, getLocalCurrency } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { entityVersion, invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
 import { createFreeAlternatives } from '../freeAlternatives/createFreeAlternatives'
 import FreeAlternativesInSheet from '../freeAlternatives/FreeAlternativesInSheet'
 import FreeAlternativesRow from '../freeAlternatives/FreeAlternativesRow'
 import { LoanLazyPart } from '../loans/LoanLazyPart'
-import loanStyles from '../loans/LoanPayment.module.css'
-import shell from '../redesignShell/RedesignShell.module.css'
+import { makeCategory } from '../newCategory'
+import { BILL_EDITOR } from './billEditor.messages'
 import styles from './BillsRedesign.module.css'
 import { payeeWordsOff, payeeWordsOffLine } from './PayeeWordsOff'
 import type { BillForm, BillKind } from '../billForm'
 import type { BillPaymentFields } from '../billPayment'
-import type { CategoryForm, CategoryFormValues } from '../categoryForm'
 import type { SubscriptionInSheet } from '../freeAlternatives/createFreeAlternatives'
 
-/** A category the dialog's select offers. */
+/** A category the dialog offers. */
 export interface BillEditorCategory {
   id: number
   name: string
+  icon?: string | null
 }
 
 export interface BillEditorDialogProps {
@@ -50,15 +61,9 @@ export interface BillEditorDialogProps {
   form: BillForm
   /** True when the dialog edits a saved bill, false when it adds one. */
   editing: boolean
-  /** The categories the Category select offers. */
+  /** The categories the bill can take: its own profile's. */
   categories: readonly BillEditorCategory[]
   onClose: () => void
-  categoryForm: CategoryForm
-  /** Whether the Add Category dialog is open. */
-  categoryOpen: boolean
-  /** The "+ Add category" link: open the Add Category dialog. */
-  onAddCategory: () => void
-  onCloseCategory: () => void
   /** The saved bill an edit opened, read for its latest payment. Omit when adding. */
   billId?: number | null
   /** The profile that owns the bill an edit opened: where it is read and its changes go. */
@@ -89,13 +94,27 @@ type SavedBill = BillPayment & {
   loan_id?: number | null
 }
 
-// The loan payment row, on demand: the editor's chunk names none of the loan payment code. Its
-// chunk comes with the install (SHELL_CHUNKS); one that does not load draws nothing (LoanLazyPart).
+// The menu with the loan payment, on demand: the editor's chunk names none of that code. Its chunk comes
+// with the install (SHELL_CHUNKS); one that does not load draws nothing (LoanLazyPart).
 const BillEditorLoanRow = lazy(() => import('../loans/BillEditorLoanRow'))
 
-export default function BillEditorDialog(props: BillEditorDialogProps) {
-  useSheetViewport(() => props.open || props.categoryOpen)
+const REPEATS = ['weekly', 'biweekly', 'monthly', 'yearly'] as const
 
+/** How often it falls due, in one word each. One saved as something else keeps its own. */
+function repeats(stored: string) {
+  const words: Readonly<Record<string, string>> = {
+    daily: BILL_EDITOR.daily,
+    weekly: BILL_EDITOR.weekly,
+    biweekly: BILL_EDITOR.biweekly,
+    monthly: BILL_EDITOR.monthly,
+    yearly: BILL_EDITOR.yearly,
+  }
+  const offered: readonly string[] = REPEATS
+  const all = stored === '' || offered.includes(stored) ? offered : [stored, ...offered]
+  return all.map((value) => ({ value, label: words[value] ?? value }))
+}
+
+export default function BillEditorDialog(props: BillEditorDialogProps) {
   // The bill as saved, for its latest payment: read when an edit opens, and again after any bills
   // write (an undo here, a payment elsewhere), in the profile that owns it, where a save goes.
   const [saved] = createResource(
@@ -162,7 +181,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
       invalidateEntity('bills')
     } catch (err) {
       const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
-      setForgetError(words || "Couldn't forget the payee. Try again.")
+      setForgetError(words || BILL_EDITOR.forgetFailed)
     } finally {
       setForgetting(false)
     }
@@ -171,427 +190,209 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
   const dateWarning = () =>
     farDateWarning(props.form.values.due_date, props.form.values.frequency, props.form.values.type)
 
-  return (
-    <>
-      {/* Add / Edit Bill or Subscription Modal (exact field & validation parity via createBillForm) */}
-      <Show when={props.open}>
-        <div
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) props.onClose()
-          }}
-        >
-          <div
-            ref={(el) => {
-              alternatives.holdSheet(el)
-              dialogFocus(el, {
-                onEscape: () => {
-                  if (alternatives.shown()) alternatives.back()
-                  else props.onClose()
-                },
-              })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={alternatives.labelledBy('bill-modal-heading')}
-            data-test-id="bill-modal"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <FreeAlternativesInSheet
-              alternatives={alternatives}
-              name={props.subscription?.name ?? ''}
-              onClose={props.onClose}
-            >
-              <div class={shell.modalHeader}>
-                <div class={styles.modalTitleGroup}>
-                  <h2
-                    id="bill-modal-heading"
-                    class={shell.modalTitle}
-                    data-test-id="bill-modal-title"
-                  >
-                    {props.editing ? 'Edit' : 'Add'}{' '}
-                    {props.form.values.type === 'subscription' ? 'Subscription' : 'Bill'}
-                  </h2>
-                  <Show when={props.editing && props.showOwner}>
-                    <ProfileOwnerBadge profileId={props.profileId} testId="bill-modal-owner" />
-                  </Show>
-                </div>
-                <button
-                  type="button"
-                  class={shell.modalClose}
-                  aria-label="Close bill dialog"
-                  onClick={props.onClose}
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                    <path
-                      d="M6 6l12 12M18 6L6 18"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-              <form class={shell.formGrid} {...props.form.attrs}>
-                <FormNotice form={props.form} testId="bill-form-notice" />
-                <Field
-                  form={props.form}
-                  name="name"
-                  label="Name"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      class={shell.textInput}
-                      data-test-id="bill-form-name"
-                      placeholder="e.g., Rent, Electricity, Spotify"
-                      value={props.form.values.name}
-                      onInput={(e) => props.form.set('name', e.currentTarget.value)}
-                      required
-                    />
-                  )}
-                </Field>
-                <div class={shell.formTwoCol}>
-                  <Field
-                    form={props.form}
-                    name="amount"
-                    label="Amount"
-                    class={styles.formGroup}
-                    labelClass={styles.formLabel}
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="text"
-                        inputMode="decimal"
-                        class={shell.textInput}
-                        data-test-id="bill-form-amount"
-                        placeholder="50.00"
-                        value={props.form.values.amount}
-                        onInput={(e) => props.form.set('amount', e.currentTarget.value)}
-                        required
-                      />
-                    )}
-                  </Field>
-                  <Field
-                    form={props.form}
-                    name="due_date"
-                    label="Due Date"
-                    class={styles.formGroup}
-                    labelClass={styles.formLabel}
-                    hint={dateWarning() ?? undefined}
-                    hintClass={styles.dateWarning}
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="date"
-                        class={shell.textInput}
-                        data-test-id="bill-form-date"
-                        value={props.form.values.due_date}
-                        onInput={(e) => props.form.set('due_date', e.currentTarget.value)}
-                        required
-                      />
-                    )}
-                  </Field>
-                </div>
-                <Field
-                  form={props.form}
-                  name="category_id"
-                  label="Category"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <>
-                      <select
-                        {...control}
-                        class={shell.ctrlSelect}
-                        data-test-id="bill-form-category"
-                        value={props.form.values.category_id}
-                        onInput={(e) => props.form.set('category_id', e.currentTarget.value)}
-                      >
-                        <option value="">No category</option>
-                        <For each={props.categories}>
-                          {(cat) => (
-                            <option
-                              value={String(cat.id)}
-                              selected={String(cat.id) === props.form.values.category_id}
-                            >
-                              {cat.name}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                      <button type="button" class={shell.inlineLink} onClick={props.onAddCategory}>
-                        + Add category
-                      </button>
-                    </>
-                  )}
-                </Field>
-                <div class={shell.formTwoCol}>
-                  <Field
-                    form={props.form}
-                    name="frequency"
-                    label="Frequency"
-                    class={styles.formGroup}
-                    labelClass={styles.formLabel}
-                  >
-                    {(control) => (
-                      <select
-                        {...control}
-                        class={shell.ctrlSelect}
-                        data-test-id="bill-form-frequency"
-                        value={props.form.values.frequency}
-                        onInput={(e) => props.form.set('frequency', e.currentTarget.value)}
-                      >
-                        <option value="monthly">Monthly</option>
-                        <option value="weekly">Weekly</option>
-                        <option value="biweekly">Biweekly</option>
-                        <option value="yearly">Yearly</option>
-                      </select>
-                    )}
-                  </Field>
-                  <Field
-                    form={props.form}
-                    name="type"
-                    label="Type"
-                    class={styles.formGroup}
-                    labelClass={styles.formLabel}
-                  >
-                    {(control) => (
-                      <select
-                        {...control}
-                        class={shell.ctrlSelect}
-                        data-test-id="bill-form-type"
-                        value={props.form.values.type}
-                        onInput={(e) => props.form.set('type', e.currentTarget.value as BillKind)}
-                      >
-                        <option value="bill">Regular Bill</option>
-                        <option value="subscription">Subscription</option>
-                      </select>
-                    )}
-                  </Field>
-                </div>
-                <FreeAlternativesRow alternatives={alternatives} />
-                <div class={styles.formGroup}>
-                  <ToggleField
-                    title="Autopay"
-                    info="The app records the payment on its due date. On an account you import, your bank's line is the payment instead."
-                    checked={() => props.form.values.autopay}
-                    onChange={(v) => props.form.set('autopay', v)}
-                  />
-                </div>
-                <Show when={payment()}>
-                  {(bill) => (
-                    <div class={styles.editorPayment} data-test-id="bill-editor-payment">
-                      <span>Paid {formatDate(bill().last_paid_date!)}</span>
-                      <button
-                        type="button"
-                        class={`${shell.btnSecondary} ${styles.editorPaymentBtn}`}
-                        data-test-id="bill-editor-mark-unpaid"
-                        disabled={undoing()}
-                        onClick={() => void markUnpaid(bill())}
-                      >
-                        {undoing() ? 'Undoing...' : 'Mark unpaid'}
-                      </button>
-                    </div>
-                  )}
-                </Show>
-                <Show when={learned()}>
-                  {(words) => (
-                    <div class={styles.editorPayment} data-test-id="bill-editor-payee">
-                      <span>
-                        {readBill() && payeeWordsOff(readBill()!)
-                          ? payeeWordsOffLine(words())
-                          : `Charges that say "${words()}" pay this bill`}
-                      </span>
-                      <button
-                        type="button"
-                        class={`${shell.btnSecondary} ${styles.editorPaymentBtn}`}
-                        data-test-id="bill-editor-forget-payee"
-                        disabled={forgetting() || rowIsReadOnly(props.profileId)}
-                        onClick={() => void forgetPayee()}
-                      >
-                        {forgetting() ? 'Forgetting...' : 'Forget payee'}
-                      </button>
-                    </div>
-                  )}
-                </Show>
-                <Show when={forgetError()}>
-                  <p
-                    class={styles.editorPayeeError}
-                    role="alert"
-                    data-test-id="bill-editor-forget-error"
-                  >
-                    {forgetError()}
-                  </p>
-                </Show>
-                {/* A saved bill the bank takes for a loan: convert it into the loan's payment, in the
-                  bill's own profile. One that pays a loan already says so. */}
-                <Show when={savedBill()}>
-                  {(bill) => (
-                    <div class={styles.editorPayment} data-test-id="bill-editor-loan">
-                      <LoanLazyPart placeholder={loanStyles.placeholder}>
-                        <BillEditorLoanRow
-                          bill={bill()}
-                          profileId={props.profileId ?? 0}
-                          badgeClass={styles.loanBadge}
-                          onBound={() => {
-                            // Saved as a bill, which the form says too, so Update keeps it one.
-                            props.form.set('type', 'bill')
-                          }}
-                        />
-                      </LoanLazyPart>
-                    </div>
-                  )}
-                </Show>
-                <div class={shell.modalFooter}>
-                  <button type="button" class={shell.btnSecondary} onClick={props.onClose}>
-                    Cancel
-                  </button>
-                  <SubmitButton
-                    class={shell.btnPrimary}
-                    data-test-id="bill-form-submit"
-                    busy={props.form.submitting()}
-                    savingLabel={props.editing ? 'Saving...' : 'Adding...'}
-                  >
-                    {props.editing ? 'Update' : 'Add'}{' '}
-                    {props.form.values.type === 'subscription' ? 'Subscription' : 'Bill'}
-                  </SubmitButton>
-                </div>
-              </form>
-            </FreeAlternativesInSheet>
-          </div>
-        </div>
-      </Show>
+  const values = () => props.form.values
+  const title = () => {
+    if (values().type === 'subscription')
+      return props.editing ? BILL_EDITOR.editSubscription : BILL_EDITOR.addSubscription
+    return props.editing ? BILL_EDITOR.editBill : BILL_EDITOR.addBill
+  }
+  /** Where a category made here goes: to the profile of the bill it is for. */
+  const newCategory = (name: string) => makeCategory(name, 'expense', props.profileId)
 
-      {/* Add Category Modal */}
-      <Show when={props.categoryOpen}>
-        <div
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) props.onCloseCategory()
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: props.onCloseCategory })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bill-category-modal-heading"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
+  return (
+    <Show when={props.open}>
+      <FormDialog
+        form={props.form}
+        title={title()}
+        titleId="bill-modal-heading"
+        titleTestId="bill-modal-title"
+        testId="bill-modal"
+        noticeTestId="bill-form-notice"
+        labelledBy={alternatives.labelledBy('bill-modal-heading')}
+        closeLabel={BILL_EDITOR.close}
+        steady
+        onClose={props.onClose}
+        onEscape={() => {
+          if (alternatives.shown()) alternatives.back()
+          else props.onClose()
+        }}
+        ref={(el) => {
+          alternatives.holdSheet(el)
+        }}
+        submit={props.editing ? BILL_EDITOR.save : title()}
+        savingLabel={props.editing ? undefined : BILL_EDITOR.adding}
+        submitTestId="bill-form-submit"
+        beside={
+          <Show when={props.editing && props.showOwner}>
+            <ProfileOwnerBadge profileId={props.profileId} testId="bill-modal-owner" />
+          </Show>
+        }
+        menu={
+          // A saved bill the bank takes for a loan: made into the loan's payment, or back, in the
+          // bill's own profile.
+          <Show when={savedBill()}>
+            {(bill) => (
+              <LoanLazyPart>
+                <BillEditorLoanRow
+                  bill={bill()}
+                  profileId={props.profileId ?? 0}
+                  label={BILL_EDITOR.more({ name: bill().name })}
+                  onBound={() => {
+                    // Saved as a bill, which the form says too, so Save keeps it one.
+                    props.form.set('type', 'bill')
+                  }}
+                />
+              </LoanLazyPart>
+            )}
+          </Show>
+        }
+        within={(content) => (
+          <FreeAlternativesInSheet
+            alternatives={alternatives}
+            name={props.subscription?.name ?? ''}
+            listClass={styles.editorAlternatives}
+            onClose={props.onClose}
           >
-            <div class={shell.modalHeader}>
-              <h2 id="bill-category-modal-heading" class={shell.modalTitle}>
-                Add Category
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close category dialog"
-                onClick={props.onCloseCategory}
+            {content()}
+          </FreeAlternativesInSheet>
+        )}
+      >
+        <KindTrack
+          form={props.form}
+          name="type"
+          label={BILL_EDITOR.kind}
+          testId="bill-form-type"
+          kinds={[
+            { value: 'bill', label: BILL_EDITOR.bill },
+            { value: 'subscription', label: BILL_EDITOR.subscription },
+          ]}
+          value={values().type}
+          onChoose={(kind: BillKind) => props.form.set('type', kind)}
+        />
+        <LineForm>
+          <TextLine
+            form={props.form}
+            name="name"
+            label={BILL_EDITOR.name}
+            icon={<LineIcon name="name" />}
+            look="title"
+            testId="bill-form-name"
+            value={values().name}
+            onInput={(value) => props.form.set('name', value)}
+          />
+          <TextLine
+            form={props.form}
+            name="amount"
+            label={BILL_EDITOR.amount}
+            icon={<AmountMark currency={getLocalCurrency()} />}
+            look="amount"
+            sign={shortSymbol(getLocalCurrency())}
+            testId="bill-form-amount"
+            value={values().amount}
+            onInput={(value) => props.form.set('amount', value)}
+          />
+          <ChoiceLine
+            form={props.form}
+            name="frequency"
+            label={BILL_EDITOR.repeats}
+            icon={<LineIcon name="repeat" />}
+            look="track"
+            testId="bill-form-frequency"
+            choices={repeats(values().frequency)}
+            value={values().frequency}
+            onInput={(value) => props.form.set('frequency', value)}
+          />
+          <DateLine
+            form={props.form}
+            name="due_date"
+            label={BILL_EDITOR.due}
+            icon={<LineIcon name="date" />}
+            looks="ahead"
+            hint={dateWarning() ?? undefined}
+            testId="bill-form-date"
+            value={values().due_date}
+            onInput={(value) => props.form.set('due_date', value)}
+          />
+          <ChoiceLine
+            form={props.form}
+            name="category_id"
+            label={BILL_EDITOR.category}
+            icon={<LineIcon name="category" />}
+            look="rounds"
+            // Asked of a new one. A saved one without it is not asked again.
+            optional={props.editing}
+            required={false}
+            none
+            testId="bill-form-category"
+            choices={props.categories.map((category) => ({
+              value: String(category.id),
+              label: category.name,
+              icon: () => <CategoryMark name={category.name} icon={category.icon} />,
+            }))}
+            add={{
+              ask: BILL_EDITOR.newCategory,
+              make: newCategory,
+              testId: 'bill-form-category-new',
+            }}
+            value={values().category_id}
+            onInput={(value) => props.form.set('category_id', value)}
+          />
+          <SwitchLine
+            name="autopay"
+            label={BILL_EDITOR.autopay}
+            icon={<LineIcon name="automatic" />}
+            info={BILL_EDITOR.autopayInfo}
+            testId="bill-form-autopay"
+            on={values().autopay}
+            onChange={(on) => props.form.set('autopay', on)}
+          />
+          <Show when={payment()}>
+            {(bill) => (
+              <FactLine
+                name="paid"
+                icon={<LineIcon name="check" />}
+                testId="bill-editor-payment"
+                action={{
+                  label: undoing() ? BILL_EDITOR.undoing : BILL_EDITOR.markUnpaid,
+                  testId: 'bill-editor-mark-unpaid',
+                  busy: undoing(),
+                  run: () => void markUnpaid(bill()),
+                }}
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-            <form class={shell.formGrid} {...props.categoryForm.attrs}>
-              <FormNotice form={props.categoryForm} />
-              <Field
-                form={props.categoryForm}
-                name="name"
-                label="Category Name"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
+                {BILL_EDITOR.paid({ date: formatDate(bill().last_paid_date!) })}
+              </FactLine>
+            )}
+          </Show>
+          <Show when={learned()}>
+            {(words) => (
+              <FactLine
+                name="payee"
+                icon={<LineIcon name="payee" />}
+                testId="bill-editor-payee"
+                action={{
+                  label: forgetting() ? BILL_EDITOR.forgetting : BILL_EDITOR.forgetPayee,
+                  testId: 'bill-editor-forget-payee',
+                  busy: forgetting(),
+                  disabled: rowIsReadOnly(props.profileId),
+                  run: () => void forgetPayee(),
+                }}
+                failed={forgetError()}
+                failedTestId="bill-editor-forget-error"
               >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="e.g., Utilities, Entertainment"
-                    value={props.categoryForm.values.name}
-                    onInput={(e) => props.categoryForm.set('name', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                form={props.categoryForm}
-                name="type"
-                label="Type"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    class={shell.ctrlSelect}
-                    value={props.categoryForm.values.type}
-                    onInput={(e) =>
-                      props.categoryForm.set(
-                        'type',
-                        e.currentTarget.value as CategoryFormValues['type']
-                      )
-                    }
-                  >
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
-                  </select>
-                )}
-              </Field>
-              <Field
-                form={props.categoryForm}
-                name="color"
-                label="Color"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="color"
-                    class={styles.colorInput}
-                    value={props.categoryForm.values.color}
-                    onInput={(e) => props.categoryForm.set('color', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <div class={shell.modalFooter}>
-                <button type="button" class={shell.btnSecondary} onClick={props.onCloseCategory}>
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={shell.btnPrimary}
-                  busy={props.categoryForm.submitting()}
-                  savingLabel="Adding..."
-                >
-                  Add Category
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Show>
-    </>
+                {readBill() && payeeWordsOff(readBill()!)
+                  ? payeeWordsOffLine(words())
+                  : BILL_EDITOR.payee({ words: words() })}
+              </FactLine>
+            )}
+          </Show>
+          <Show when={(savedBill()?.loan_id ?? null) !== null}>
+            <FactLine name="loan" icon={<LineIcon name="loan" />} testId="bill-editor-loan-badge">
+              {BILL_EDITOR.loanPayment}
+            </FactLine>
+          </Show>
+        </LineForm>
+        <FreeAlternativesRow alternatives={alternatives} />
+      </FormDialog>
+    </Show>
   )
 }

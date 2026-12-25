@@ -31,15 +31,6 @@
   font-weight: 500;
 }
 
-/* The editor's question under a date more than one period ahead: a warning, not a refusal. */
-.dateWarning {
-  display: block;
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--warning-text);
-}
-
 .tonePaid {
   color: var(--success-text);
   font-weight: 500;
@@ -597,14 +588,6 @@
   text-overflow: ellipsis;
 }
 
-/* The bill editor's title, with whose bill it is beside it when several profiles are in view. */
-.modalTitleGroup {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 /* Whose bill it is, first on the meta line when the list holds several profiles' bills. */
 .rowOwner {
   margin-right: 2px;
@@ -882,56 +865,12 @@
   white-space: nowrap;
 }
 
-/* Form helpers inside Add/Edit Bill & Category modals */
-.formGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-/* The editor's latest payment: when it was paid, and Mark unpaid to undo it. */
-.editorPayment {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-@media (max-width: 768px) {
-  .editorPaymentBtn {
-    min-height: 44px;
-  }
-}
-
-/* Why Forget payee failed, under the line it was pressed on. */
-.editorPayeeError {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--danger-text);
-}
-
-.formLabel {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.colorInput {
-  width: 100%;
-  min-height: 40px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-secondary);
-  cursor: pointer;
+/* The free alternatives in the editor's place (FreeAlternativesInSheet): its form scrolls between its head
+   and its foot, and what stands in for it scrolls whole. */
+.editorAlternatives {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 24px;
 }
 
 /* =====================================================================

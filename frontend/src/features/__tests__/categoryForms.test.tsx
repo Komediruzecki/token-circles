@@ -1,12 +1,9 @@
 /**
- * The category dialogs on the pages that ship, run against the real local-first router on
- * fake-indexeddb: the Categories page's (categoriesRedesign/CategoriesRedesign.tsx) and the
- * "+ Add category" one inside the Bills form (billsRedesign/BillsRedesign.tsx). The legacy Budgets
- * and Goals pages had one too; the Budgets and Goals pages that ship have none.
+ * The Categories page's dialog (categoriesRedesign/CategoriesRedesign.tsx), run against the real
+ * local-first router on fake-indexeddb. A category made from the bill form is in billDialog.test.tsx.
  *
- * Categories, Budgets, and the "+ Add Category" dialogs inside the Bills and Goals forms all create
- * categories, and each answered a refused save the same way: a toast saying the save failed, with
- * the dialog still open and nothing in it marked. On local-first a blank icon was refused outright,
+ * A refused save was answered by a toast saying the save failed, with the dialog still open and
+ * nothing in it marked. On local-first a blank icon was refused outright,
  * so "Failed to save category" was all anyone saw (fixed on #599). An empty name was worse in a
  * different way: the browser's own bubble, in the browser's words.
  *
@@ -43,11 +40,6 @@ interface Surface {
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
-const byText = (text: string): HTMLButtonElement | undefined =>
-  Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-    (b) => b.textContent?.trim() === text
-  )
-
 async function clickWhenThere(find: () => HTMLElement | null | undefined): Promise<void> {
   let el: HTMLElement | null | undefined
   await vi.waitFor(() => {
@@ -57,7 +49,7 @@ async function clickWhenThere(find: () => HTMLElement | null | undefined): Promi
   el!.click()
 }
 
-const runPageAdd = async (page: 'categories' | 'bills', testId: string) => {
+const runPageAdd = async (page: 'categories', testId: string) => {
   await vi.waitFor(() => {
     expect(pageAdds(page).some((a) => a.testId === testId)).toBe(true)
   })
@@ -67,7 +59,6 @@ const runPageAdd = async (page: 'categories' | 'bills', testId: string) => {
 }
 
 const openCategories = () => runPageAdd('categories', 'add-category-btn')
-const openInline = () => clickWhenThere(() => byText('+ Add category'))
 
 const SURFACES: Surface[] = [
   {
@@ -77,16 +68,6 @@ const SURFACES: Surface[] = [
     reopen: openCategories,
     edit: () =>
       clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="edit-category-btn"]')),
-  },
-  {
-    page: 'bills',
-    module: '../billsRedesign/BillsRedesign',
-    open: async () => {
-      await runPageAdd('bills', 'add-bill-btn')
-      await openInline()
-    },
-    // Cancelling the category dialog leaves the bill form open under it.
-    reopen: openInline,
   },
 ]
 

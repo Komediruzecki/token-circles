@@ -11,6 +11,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -259,9 +260,12 @@ describe('two profiles selected: the Upcoming card', () => {
       'Sam Sample'
     )
     // Sam's categories, the only ones Sam's bill can take.
-    const category = field('bill-form-category') as unknown as HTMLSelectElement
-    expect(category.value).toBe(String(SAMS.category))
-    const offered = [...category.options].map((o) => o.value).filter((v) => v !== '')
+    const category = field('bill-form-category')!
+    expect(category.dataset.value).toBe(String(SAMS.category))
+    category.click()
+    const offered = [...editor()!.querySelectorAll<HTMLElement>('[role="option"]')]
+      .map((o) => o.dataset.value)
+      .filter((v) => v !== '')
     expect(offered).toEqual([String(SAMS.category)])
 
     typeAmount('72.25')
@@ -428,18 +432,10 @@ describe('two profiles selected: the Bills page', () => {
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
     })
-    ;[...editor()!.querySelectorAll<HTMLButtonElement>('button')]
-      .find((b) => b.textContent?.trim() === '+ Add category')!
-      .click()
-    const dialog = () =>
-      document.querySelector<HTMLElement>('[aria-labelledby="bill-category-modal-heading"]')
-    await vi.waitFor(() => {
-      expect(dialog()).not.toBeNull()
-    })
-    const name = dialog()!.querySelector<HTMLInputElement>('input[type="text"]')!
-    name.value = 'Sample Garden'
-    name.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    dialog()!.querySelector('form')!.requestSubmit()
+    field('bill-form-category')!.click()
+    field('bill-form-category-new')!.click()
+    type(field('bill-form-category-new-name')!, 'Sample Garden')
+    field('bill-form-category-new-save')!.click()
 
     let added: { id: number; profile_id: number } | undefined
     await vi.waitFor(async () => {
@@ -455,17 +451,11 @@ describe('two profiles selected: the Bills page', () => {
     expect(
       ((await db.getAllFromIndex('categories', 'by_profile', ROBIN.id)) as unknown[]).length
     ).toBe(2)
-    await vi.waitFor(() => {
-      expect(dialog()).toBeNull()
-    })
 
-    // Sam's bill offers it, and saves it in Sam's profile.
-    const select = () => field('bill-form-category') as unknown as HTMLSelectElement | null
+    // Sam's bill has it at once, and saves it in Sam's profile.
     await vi.waitFor(() => {
-      expect([...select()!.options].map((o) => o.value)).toContain(String(added!.id))
+      expect(field('bill-form-category')!.dataset.value).toBe(String(added!.id))
     })
-    select()!.value = String(added!.id)
-    select()!.dispatchEvent(new InputEvent('input', { bubbles: true }))
     field('bill-form-submit')!.click()
     await vi.waitFor(async () => {
       expect(await db.get('bills', SAMS.bill)).toMatchObject({

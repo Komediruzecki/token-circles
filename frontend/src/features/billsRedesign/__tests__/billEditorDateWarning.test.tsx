@@ -6,7 +6,6 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBillForm } from '../../billForm'
-import { createCategoryForm } from '../../categoryForm'
 import BillEditorDialog from '../BillEditorDialog'
 
 let host: HTMLDivElement
@@ -38,19 +37,7 @@ function mountEditor(due_date: string, frequency: string) {
     autopay: false,
   })
   dispose = render(
-    () => (
-      <BillEditorDialog
-        open
-        form={form}
-        editing
-        categories={[]}
-        onClose={() => {}}
-        categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
-        categoryOpen={false}
-        onAddCategory={() => {}}
-        onCloseCategory={() => {}}
-      />
-    ),
+    () => <BillEditorDialog open form={form} editing categories={[]} onClose={() => {}} />,
     host
   )
   return form

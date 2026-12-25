@@ -8,7 +8,6 @@ import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBillForm } from '../../billForm'
-import { createCategoryForm } from '../../categoryForm'
 import BillEditorDialog from '../BillEditorDialog'
 
 const apiMocks = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn() }))
@@ -58,10 +57,6 @@ function mountEditor() {
           profileId={1}
           categories={[]}
           onClose={() => {}}
-          categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
-          categoryOpen={false}
-          onAddCategory={() => {}}
-          onCloseCategory={() => {}}
         />
       </Suspense>
     ),
@@ -86,7 +81,7 @@ describe('the payee words a bill goes by', () => {
     })
     mountEditor()
     await vi.waitFor(() => {
-      expect(payee()?.textContent).toContain('Charges that say "bramble lettings" pay this bill')
+      expect(payee()?.textContent).toContain('Paid by charges that say "bramble lettings"')
     })
 
     payee()!.querySelector<HTMLButtonElement>('button')!.click()

@@ -7,7 +7,6 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBillForm } from '../../billForm'
 import { paymentLine } from '../../billPayment'
-import { createCategoryForm } from '../../categoryForm'
 import BillEditorDialog from '../BillEditorDialog'
 
 let host: HTMLDivElement
@@ -37,19 +36,7 @@ describe('the bill editor', () => {
       autopay: true,
     })
     dispose = render(
-      () => (
-        <BillEditorDialog
-          open
-          form={form}
-          editing
-          categories={[]}
-          onClose={() => {}}
-          categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
-          categoryOpen={false}
-          onAddCategory={() => {}}
-          onCloseCategory={() => {}}
-        />
-      ),
+      () => <BillEditorDialog open form={form} editing categories={[]} onClose={() => {}} />,
       host
     )
     const text = document.body.textContent!.replace(/\s+/g, ' ')
