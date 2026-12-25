@@ -14,8 +14,10 @@
   overflow-y: auto;
   border-radius: var(--radius-dialog);
   padding: 16px;
+  /* `backwards`: the circle goes once it has opened, and cuts off nothing that opens from a row. */
   animation:
-    panelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both,
+    panelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
+      backwards,
     panelFadeIn var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
