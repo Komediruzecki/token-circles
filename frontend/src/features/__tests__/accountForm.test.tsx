@@ -275,6 +275,20 @@ describe('editing an account', () => {
     expect(successToasts()).toEqual(['Saved your changes to "Main".'])
   })
 
+  it('gives the focus back to the account it was opened from, under its new name', async () => {
+    await mountPage()
+    const name = host.querySelector<HTMLElement>('[data-test-id="account-name"]')!
+    name.focus()
+    await openEdit('Everyday')
+    type(field('Account name'), 'Main')
+    submit()
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull()
+      expect(name.textContent).toBe('Main')
+    })
+    expect(document.activeElement).toBe(name)
+  })
+
   it('marks a name the edit blanks, and a current balance it cannot read', async () => {
     await mountPage()
     await openEdit('Everyday')

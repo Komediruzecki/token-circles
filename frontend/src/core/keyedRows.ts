@@ -4,7 +4,7 @@
  * open was closed. Here `<For>` goes over the rows' keys, strings that stay equal from one read to
  * the next, and each row reads its item by its key.
  */
-import { createMemo } from 'solid-js'
+import { createComputed, createMemo, on } from 'solid-js'
 import type { Accessor } from 'solid-js'
 
 export interface KeyedRows<T> {
@@ -23,6 +23,22 @@ export function keyedRows<T>(
 ): KeyedRows<T> {
   const byKey = createMemo(() => new Map(list().map((item) => [keyOf(item), item] as const)))
   const keys = createMemo(() => [...byKey().keys()])
+  // A row that moves is taken off the page and put back, and what is taken off loses the focus. Read before
+  // the rows move (a computed runs ahead of what draws), and given back once they have.
+  createComputed(
+    on(
+      keys,
+      () => {
+        const held = document.activeElement
+        if (!(held instanceof HTMLElement) || held === document.body) return
+        queueMicrotask(() => {
+          if (held.isConnected && document.activeElement === document.body)
+            held.focus({ preventScroll: true })
+        })
+      },
+      { defer: true }
+    )
+  )
   return {
     keys,
     row: (key) => {

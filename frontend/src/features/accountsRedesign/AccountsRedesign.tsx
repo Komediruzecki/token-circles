@@ -38,6 +38,7 @@ import { activeProfileId } from '../../core/apiProfileScope'
 import { openScope, useAppState } from '../../core/appStore'
 import { listWaiting } from '../../core/checkedPeriod'
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
+import { keyedRows } from '../../core/keyedRows'
 import { moneyAccounts } from '../../core/moneyAccounts'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
@@ -574,6 +575,9 @@ export default function AccountsRedesign() {
           : []
       )
   })
+
+  // The rows stay while the list is read again, so the name a sheet was opened from has the focus still.
+  const groups = keyedRows(directoryGroups, (group) => group.key)
 
   const selectedAccount = createMemo(() => {
     const id = drawerAccountId()
@@ -1126,225 +1130,246 @@ export default function AccountsRedesign() {
                     </div>
                   }
                 >
-                  <For each={directoryGroups()}>
-                    {(group) => (
-                      <div class={styles.groupSection} data-test-id="accounts-group">
-                        <div class={styles.groupHead}>
-                          <span class={styles.groupHeadTitle}>
-                            <span>{group.title}</span>
-                            <Show when={group.countLabel}>
-                              {(count) => <span class={styles.groupHeadCount}>{count()}</span>}
-                            </Show>
-                          </span>
-                          <span class={styles.groupHeadTotal}>
-                            {group.key === 'loans'
-                              ? owedWhole(-group.total)
-                              : wholeMoney(group.total)}
-                          </span>
-                        </div>
+                  <For each={groups.keys()}>
+                    {(key) => {
+                      const group = groups.row(key)
+                      const rows = keyedRows(
+                        () => group().accounts,
+                        (account) => String(account.id)
+                      )
+                      const loans = keyedRows(
+                        () => group().loans,
+                        (loan) => String(loan.id)
+                      )
+                      return (
+                        <div class={styles.groupSection} data-test-id="accounts-group">
+                          <div class={styles.groupHead}>
+                            <span class={styles.groupHeadTitle}>
+                              <span>{group().title}</span>
+                              <Show when={group().countLabel}>
+                                {(count) => <span class={styles.groupHeadCount}>{count()}</span>}
+                              </Show>
+                            </span>
+                            <span class={styles.groupHeadTotal}>
+                              {group().key === 'loans'
+                                ? owedWhole(-group().total)
+                                : wholeMoney(group().total)}
+                            </span>
+                          </div>
 
-                        <For each={group.accounts}>
-                          {(account) => {
-                            const isActiveProfile = () => account.profile_id === activeProfileId()
-                            const flagged = () =>
-                              isActiveProfile() ? (account.flagged_anchors ?? 0) : 0
-                            const waitCount = () => (isActiveProfile() ? waitingAt(account.id) : 0)
-                            const hasCheckAlert = () => flagged() > 0 || waitCount() > 0
-                            const isWarm = () => warmAccountId() === account.id && hasCheckAlert()
+                          <For each={rows.keys()}>
+                            {(key) => {
+                              const account = rows.row(key)
+                              const isActiveProfile = () =>
+                                account().profile_id === activeProfileId()
+                              const flagged = () =>
+                                isActiveProfile() ? (account().flagged_anchors ?? 0) : 0
+                              const waitCount = () =>
+                                isActiveProfile() ? waitingAt(account().id) : 0
+                              const hasCheckAlert = () => flagged() > 0 || waitCount() > 0
+                              const isWarm = () =>
+                                warmAccountId() === account().id && hasCheckAlert()
 
-                            return (
-                              <div
-                                class={styles.accountRow}
-                                classList={{
-                                  [styles.accountRowActive]: hoveredAccountId() === account.id,
-                                }}
-                                data-test-id="account-card"
-                                onMouseEnter={() => setHoveredAccountId(account.id)}
-                                onMouseLeave={() => setHoveredAccountId(null)}
-                                onClick={() => setDrawerAccountId(account.id)}
-                              >
-                                <span class={styles.acctIconTile} data-test-id="account-icon">
-                                  {renderTypeIcon(account.type)}
-                                </span>
+                              return (
+                                <div
+                                  class={styles.accountRow}
+                                  classList={{
+                                    [styles.accountRowActive]: hoveredAccountId() === account().id,
+                                  }}
+                                  data-test-id="account-card"
+                                  onMouseEnter={() => setHoveredAccountId(account().id)}
+                                  onMouseLeave={() => setHoveredAccountId(null)}
+                                  onClick={() => setDrawerAccountId(account().id)}
+                                >
+                                  <span class={styles.acctIconTile} data-test-id="account-icon">
+                                    {renderTypeIcon(account().type)}
+                                  </span>
 
-                                <div class={styles.acctCopy}>
-                                  <div class={styles.acctTop}>
-                                    <button
-                                      type="button"
-                                      class={styles.acctOpenBtn}
-                                      data-test-id="account-name"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        setDrawerAccountId(account.id)
-                                      }}
-                                    >
-                                      {account.name}
-                                    </button>
-                                    <Show when={account.bank_name}>
-                                      <span class={styles.acctBank} data-test-id="account-bank">
-                                        {account.bank_name}
-                                      </span>
-                                    </Show>
-                                    <Show when={hasCheckAlert()}>
-                                      <span
-                                        class={styles.acctCheckWrap}
-                                        data-test-id="account-balance-check"
+                                  <div class={styles.acctCopy}>
+                                    <div class={styles.acctTop}>
+                                      <button
+                                        type="button"
+                                        class={styles.acctOpenBtn}
+                                        data-test-id="account-name"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          setDrawerAccountId(account().id)
+                                        }}
                                       >
-                                        <button
-                                          type="button"
-                                          class={styles.acctCheckBtn}
-                                          classList={{
-                                            [styles.acctCheckWarm]: isWarm(),
-                                            [styles.acctCheckMuted]: !isWarm(),
-                                          }}
-                                          aria-label={`Balance check for ${account.name}`}
-                                          data-test-id="account-balance-check-open"
-                                          onClick={(e) => {
-                                            e.stopPropagation()
-                                            setChecking({ id: account.id, name: account.name })
-                                          }}
+                                        {account().name}
+                                      </button>
+                                      <Show when={account().bank_name}>
+                                        <span class={styles.acctBank} data-test-id="account-bank">
+                                          {account().bank_name}
+                                        </span>
+                                      </Show>
+                                      <Show when={hasCheckAlert()}>
+                                        <span
+                                          class={styles.acctCheckWrap}
+                                          data-test-id="account-balance-check"
                                         >
-                                          <Show when={isWarm()}>
-                                            <span
-                                              class={shell.warmDot}
-                                              data-warm-touch="true"
-                                              aria-hidden="true"
-                                            />
-                                          </Show>
-                                          <Show when={flagged() > 0}>
-                                            <span data-test-id="account-balance-check-flag">
-                                              {flagged() === 1
-                                                ? '1 check to look at'
-                                                : `${flagged()} checks to look at`}
-                                            </span>
-                                          </Show>
-                                          <Show when={flagged() > 0 && waitCount() > 0}>
-                                            <span aria-hidden="true">·</span>
-                                          </Show>
-                                          <Show when={waitCount() > 0}>
-                                            <span data-test-id="account-balance-check-waiting">
-                                              {waitCount() === 1
-                                                ? '1 row waiting at a check'
-                                                : `${waitCount()} rows waiting at a check`}
-                                            </span>
-                                          </Show>
-                                        </button>
+                                          <button
+                                            type="button"
+                                            class={styles.acctCheckBtn}
+                                            classList={{
+                                              [styles.acctCheckWarm]: isWarm(),
+                                              [styles.acctCheckMuted]: !isWarm(),
+                                            }}
+                                            aria-label={`Balance check for ${account().name}`}
+                                            data-test-id="account-balance-check-open"
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              setChecking({
+                                                id: account().id,
+                                                name: account().name,
+                                              })
+                                            }}
+                                          >
+                                            <Show when={isWarm()}>
+                                              <span
+                                                class={shell.warmDot}
+                                                data-warm-touch="true"
+                                                aria-hidden="true"
+                                              />
+                                            </Show>
+                                            <Show when={flagged() > 0}>
+                                              <span data-test-id="account-balance-check-flag">
+                                                {flagged() === 1
+                                                  ? '1 check to look at'
+                                                  : `${flagged()} checks to look at`}
+                                              </span>
+                                            </Show>
+                                            <Show when={flagged() > 0 && waitCount() > 0}>
+                                              <span aria-hidden="true">·</span>
+                                            </Show>
+                                            <Show when={waitCount() > 0}>
+                                              <span data-test-id="account-balance-check-waiting">
+                                                {waitCount() === 1
+                                                  ? '1 row waiting at a check'
+                                                  : `${waitCount()} rows waiting at a check`}
+                                              </span>
+                                            </Show>
+                                          </button>
+                                        </span>
+                                      </Show>
+                                    </div>
+                                    <span
+                                      class={styles.acctLast}
+                                      classList={{
+                                        [styles.acctLastWrap]: isPropertyAccount(account().type),
+                                      }}
+                                      data-test-id="account-last-entry"
+                                    >
+                                      {isPropertyAccount(account().type)
+                                        ? valueFrom(account())
+                                        : latestActivityCue(account())}
+                                    </span>
+                                  </div>
+
+                                  <div class={styles.acctRight}>
+                                    <span
+                                      class={styles.acctBal}
+                                      classList={{ [styles.toneExpense]: account().balance < 0 }}
+                                      data-test-id="account-balance"
+                                    >
+                                      {wholeMoney(account().balance)}
+                                    </span>
+                                    <Show
+                                      when={
+                                        account().anchor_date &&
+                                        account().anchor_source !== 'migrated' &&
+                                        !isPropertyAccount(account().type)
+                                      }
+                                    >
+                                      <span class={styles.acctMeta}>
+                                        Checked {formatDate(account().anchor_date, 'dayMonth')}
                                       </span>
                                     </Show>
                                   </div>
-                                  <span
-                                    class={styles.acctLast}
-                                    classList={{
-                                      [styles.acctLastWrap]: isPropertyAccount(account.type),
-                                    }}
-                                    data-test-id="account-last-entry"
-                                  >
-                                    {isPropertyAccount(account.type)
-                                      ? valueFrom(account)
-                                      : latestActivityCue(account)}
+
+                                  <span class={styles.chev} aria-hidden="true">
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      width="15"
+                                      height="15"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                    >
+                                      <path d="M9 6l6 6-6 6" />
+                                    </svg>
                                   </span>
                                 </div>
+                              )
+                            }}
+                          </For>
 
-                                <div class={styles.acctRight}>
-                                  <span
-                                    class={styles.acctBal}
-                                    classList={{ [styles.toneExpense]: account.balance < 0 }}
-                                    data-test-id="account-balance"
-                                  >
-                                    {wholeMoney(account.balance)}
+                          <For each={loans.keys()}>
+                            {(key) => {
+                              const loan = loans.row(key)
+                              return (
+                                <div
+                                  class={styles.accountRow}
+                                  data-test-id="accounts-loan-row"
+                                  // The row opens the loan as an account's row opens it; its name is
+                                  // the one control, as an account's is.
+                                  onClick={() => {
+                                    window.location.hash = loanHref(loan().id)
+                                  }}
+                                >
+                                  <span class={styles.acctIconTile} aria-hidden="true">
+                                    <LoanIcon size={17} />
                                   </span>
-                                  <Show
-                                    when={
-                                      account.anchor_date &&
-                                      account.anchor_source !== 'migrated' &&
-                                      !isPropertyAccount(account.type)
-                                    }
-                                  >
-                                    <span class={styles.acctMeta}>
-                                      Checked {formatDate(account.anchor_date, 'dayMonth')}
+                                  <div class={styles.acctCopy}>
+                                    <div class={styles.acctTop}>
+                                      <a
+                                        class={`${styles.acctOpenBtn} ${styles.acctLoanName}`}
+                                        href={loanHref(loan().id)}
+                                        data-test-id="accounts-loan-name"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                        }}
+                                      >
+                                        {loan().name}
+                                      </a>
+                                    </div>
+                                    <Show when={loan().nextPayment !== null && loan().nextDate}>
+                                      <span class={`${styles.acctLast} ${styles.acctLastWrap}`}>
+                                        {`${formatCurrency(loan().nextPayment ?? 0, getLocalCurrency())} on ${nextDay(loan().nextDate ?? '')}`}
+                                      </span>
+                                    </Show>
+                                  </div>
+                                  <div class={styles.acctRight}>
+                                    <span
+                                      class={`${styles.acctBal} ${styles.toneExpense}`}
+                                      data-test-id="accounts-loan-owed"
+                                    >
+                                      {owedWhole(loan().owed)}
                                     </span>
-                                  </Show>
-                                </div>
-
-                                <span class={styles.chev} aria-hidden="true">
-                                  <svg
-                                    viewBox="0 0 24 24"
-                                    width="15"
-                                    height="15"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <path d="M9 6l6 6-6 6" />
-                                  </svg>
-                                </span>
-                              </div>
-                            )
-                          }}
-                        </For>
-
-                        <For each={group.loans}>
-                          {(loan) => (
-                            <div
-                              class={styles.accountRow}
-                              data-test-id="accounts-loan-row"
-                              // The row opens the loan as an account's row opens it; its name is
-                              // the one control, as an account's is.
-                              onClick={() => {
-                                window.location.hash = loanHref(loan.id)
-                              }}
-                            >
-                              <span class={styles.acctIconTile} aria-hidden="true">
-                                <LoanIcon size={17} />
-                              </span>
-                              <div class={styles.acctCopy}>
-                                <div class={styles.acctTop}>
-                                  <a
-                                    class={`${styles.acctOpenBtn} ${styles.acctLoanName}`}
-                                    href={loanHref(loan.id)}
-                                    data-test-id="accounts-loan-name"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                    }}
-                                  >
-                                    {loan.name}
-                                  </a>
-                                </div>
-                                <Show when={loan.nextPayment !== null && loan.nextDate}>
-                                  <span class={`${styles.acctLast} ${styles.acctLastWrap}`}>
-                                    {`${formatCurrency(loan.nextPayment ?? 0, getLocalCurrency())} on ${nextDay(loan.nextDate ?? '')}`}
+                                  </div>
+                                  <span class={styles.chev} aria-hidden="true">
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      width="15"
+                                      height="15"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      stroke-width="2"
+                                      stroke-linecap="round"
+                                      stroke-linejoin="round"
+                                    >
+                                      <path d="M9 6l6 6-6 6" />
+                                    </svg>
                                   </span>
-                                </Show>
-                              </div>
-                              <div class={styles.acctRight}>
-                                <span
-                                  class={`${styles.acctBal} ${styles.toneExpense}`}
-                                  data-test-id="accounts-loan-owed"
-                                >
-                                  {owedWhole(loan.owed)}
-                                </span>
-                              </div>
-                              <span class={styles.chev} aria-hidden="true">
-                                <svg
-                                  viewBox="0 0 24 24"
-                                  width="15"
-                                  height="15"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-width="2"
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                >
-                                  <path d="M9 6l6 6-6 6" />
-                                </svg>
-                              </span>
-                            </div>
-                          )}
-                        </For>
-                      </div>
-                    )}
+                                </div>
+                              )
+                            }}
+                          </For>
+                        </div>
+                      )
+                    }}
                   </For>
                 </Show>
               </section>

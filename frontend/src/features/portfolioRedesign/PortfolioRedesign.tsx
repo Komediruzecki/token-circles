@@ -28,6 +28,7 @@ import {
 import { plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { keyedRows } from '../../core/keyedRows'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -135,6 +136,8 @@ export default function PortfolioRedesign() {
     const list = active === 'all' ? enriched() : enriched().filter((h) => h.assetClass === active)
     return [...list].sort((a, b) => b.marketValue - a.marketValue)
   })
+  // The rows stay while the list is read again, so the name a sheet was opened from has the focus still.
+  const rows = keyedRows(visibleHoldings, (h) => String(h.id))
 
   const totals = createMemo(() => {
     const list = enriched()
@@ -560,18 +563,19 @@ export default function PortfolioRedesign() {
                     </tr>
                   </thead>
                   <tbody>
-                    <For each={visibleHoldings()}>
-                      {(h) => {
-                        const positive = () => h.gain >= 0
+                    <For each={rows.keys()}>
+                      {(key) => {
+                        const h = rows.row(key)
+                        const positive = () => h().gain >= 0
                         return (
                           <tr
                             data-test-id="portfolio-holding-row"
-                            onClick={() => setDrawerHoldingId(h.id)}
+                            onClick={() => setDrawerHoldingId(h().id)}
                           >
                             <td>
                               <div class={styles.holdingCell}>
                                 <span class={styles.tickerTile} data-test-id="portfolio-ticker">
-                                  {h.ticker}
+                                  {h().ticker}
                                 </span>
                                 <div class={styles.holdingNameWrap}>
                                   <button
@@ -581,22 +585,22 @@ export default function PortfolioRedesign() {
                                     data-read-only-ok="true"
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      setDrawerHoldingId(h.id)
+                                      setDrawerHoldingId(h().id)
                                     }}
                                   >
-                                    {h.displayName}
+                                    {h().displayName}
                                   </button>
                                   <span class={styles.holdingMeta}>
-                                    {h.assetClass} · {h.weightPct.toFixed(1)}%
+                                    {h().assetClass} · {h().weightPct.toFixed(1)}%
                                   </span>
                                 </div>
                               </div>
                             </td>
-                            <td class={styles.numCol}>{formatShares(h.shares)}</td>
-                            <td class={styles.numCol}>{money(h.purchase_price)}</td>
-                            <td class={styles.numCol}>{money(h.unitPrice)}</td>
+                            <td class={styles.numCol}>{formatShares(h().shares)}</td>
+                            <td class={styles.numCol}>{money(h().purchase_price)}</td>
+                            <td class={styles.numCol}>{money(h().unitPrice)}</td>
                             <td class={`${styles.numCol} ${styles.valueCell}`}>
-                              {wholePortfolioMoney(h.marketValue)}
+                              {wholePortfolioMoney(h().marketValue)}
                             </td>
                             <td
                               class={`${styles.numCol} ${styles.valueCell}`}
@@ -605,9 +609,9 @@ export default function PortfolioRedesign() {
                                 [styles.toneExpense]: !positive(),
                               }}
                             >
-                              {signedWholeMoney(h.gain)}
+                              {signedWholeMoney(h().gain)}
                               <span class={styles.gainSub}>
-                                {formatSignedPct(h.gainPercent, 1)}
+                                {formatSignedPct(h().gainPercent, 1)}
                               </span>
                             </td>
                           </tr>
@@ -620,17 +624,18 @@ export default function PortfolioRedesign() {
 
               {/* Mobile compact holding cards (<= 768px, zero horizontal scroll) */}
               <div class={styles.mobileHoldingsList} data-test-id="portfolio-mobile-list">
-                <For each={visibleHoldings()}>
-                  {(h) => {
-                    const positive = () => h.gain >= 0
+                <For each={rows.keys()}>
+                  {(key) => {
+                    const h = rows.row(key)
+                    const positive = () => h().gain >= 0
                     return (
                       <div
                         class={styles.mobileHoldingRow}
                         data-test-id="portfolio-mobile-row"
-                        onClick={() => setDrawerHoldingId(h.id)}
+                        onClick={() => setDrawerHoldingId(h().id)}
                       >
                         <div class={styles.holdingCell}>
-                          <span class={styles.tickerTile}>{h.ticker}</span>
+                          <span class={styles.tickerTile}>{h().ticker}</span>
                           <div class={styles.holdingNameWrap}>
                             <button
                               type="button"
@@ -639,20 +644,20 @@ export default function PortfolioRedesign() {
                               data-read-only-ok="true"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                setDrawerHoldingId(h.id)
+                                setDrawerHoldingId(h().id)
                               }}
                             >
-                              {h.displayName}
+                              {h().displayName}
                             </button>
                             <span class={styles.holdingMeta}>
-                              {formatShares(h.shares)} sh · {money(h.unitPrice)}
+                              {formatShares(h().shares)} sh · {money(h().unitPrice)}
                             </span>
                           </div>
                         </div>
                         <div class={styles.mobileEnd}>
                           <div class={styles.mobileAmountCol}>
                             <span class={styles.mobileValue}>
-                              {wholePortfolioMoney(h.marketValue)}
+                              {wholePortfolioMoney(h().marketValue)}
                             </span>
                             <span
                               class={styles.gainSub}
@@ -661,7 +666,7 @@ export default function PortfolioRedesign() {
                                 [styles.toneExpense]: !positive(),
                               }}
                             >
-                              {signedWholeMoney(h.gain)} ({formatSignedPct(h.gainPercent, 1)})
+                              {signedWholeMoney(h().gain)} ({formatSignedPct(h().gainPercent, 1)})
                             </span>
                           </div>
                           <span class={styles.chev} aria-hidden="true">

@@ -393,6 +393,33 @@ describe('editing a holding', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  it('gives the focus back to the holding it was opened from', async () => {
+    await seed({ shares: 4 })
+    await showPage()
+    const row = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="portfolio-holding-row"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    const name = row.querySelector<HTMLElement>('[data-test-id="portfolio-row-name"]')!
+    name.focus()
+    name.click()
+    await vi.waitFor(() => {
+      expect(drawer()).not.toBeNull()
+    })
+    drawer()!.querySelector<HTMLElement>('[data-test-id="holding-edit-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(dialog()).not.toBeNull()
+    })
+    type(field('Shares'), '5')
+    submit()
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull()
+      expect(row.children[1]!.textContent).toBe('5')
+    })
+    expect(document.activeElement).toBe(name)
+  })
+
   it('sends back shares and a price stored past eight decimals as they were, when only the notes change', async () => {
     await seed({ shares: 1.123456789123, purchase_price: 0.000012345678 })
     await openEdit()
