@@ -1,44 +1,41 @@
-/* An account's balance checks (BalanceCheck.tsx). Everything wraps instead of scrolling: on a
-   360px phone the figures stack, every line takes the full width, and every button is a 44px
-   fingertip target both ways. */
+/* The sheet over one account (AccountSheet.tsx): its balance checks (BalanceCheck.tsx) or what a home or a
+   car is worth (PropertyValue.tsx). Its lines stand on the sheet itself, a hairline between two, and
+   everything wraps instead of scrolling sideways. Under it, Balance checks on the Accounts page. */
 .overlay {
   composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 9999;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: calc(12px + var(--vvt, 0px) + var(--safe-top)) 12px calc(12px + var(--vvb, 0px));
+  padding: calc(16px + var(--vvt, 0px) + var(--safe-top)) 16px calc(16px + var(--vvb, 0px));
   box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
 .dialog {
   composes: tc-dialog from global;
+  --hairline: color-mix(in oklab, var(--border) 70%, transparent);
+  --edge: 22px;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: min(520px, 100%);
   max-width: 100%;
-  max-height: calc(var(--vvh, 100dvh) - 24px - var(--safe-top));
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  max-height: calc(var(--vvh, 100dvh) - 32px - var(--safe-top));
+  overflow: hidden;
   border-radius: var(--radius-dialog);
-  overflow-wrap: anywhere;
 }
 
 .head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 16px;
+  padding: 20px var(--edge) 12px;
 }
 
 .titles {
@@ -54,19 +51,71 @@
 
 .account-name {
   margin: 2px 0 0;
+  overflow: hidden;
   font-size: 14px;
+  line-height: 1.4;
   color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .close {
   composes: tc-close from global;
 }
 
-.label {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
+/* The title and the foot stay, and the rest scrolls between them. */
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--edge) 20px;
+}
+
+/* What scrolls is as high as it is: none of it gives way to the rest. */
+.body > * {
+  flex: none;
+}
+
+/* One filled button, and a word beside it while a form is open. */
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px var(--edge) 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.main,
+.word {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.main {
+  composes: tc-primary from global;
+  min-width: 92px;
+}
+
+.word {
+  composes: tc-word from global;
+  border: 0;
+  border-radius: var(--radius-button);
+  font-family: inherit;
+}
+
+.main:focus-visible,
+.word:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .sub {
@@ -76,6 +125,7 @@
   color: var(--text-secondary);
 }
 
+/* What the account comes to now: alone on its line, so in the display face's own numerals. */
 .now {
   display: flex;
   flex-direction: column;
@@ -83,12 +133,272 @@
 }
 
 .now-amount {
-  font-size: 26px;
+  font-family: var(--font-display);
+  font-size: 30px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text);
+  overflow-wrap: anywhere;
+  word-spacing: var(--font-display-word-spacing);
+}
+
+/* A form of the sheet, open among its lines. Its notice is on the page while it says nothing, and takes
+   no room then. */
+.form {
+  min-width: 0;
+}
+
+.field + .field {
+  margin-top: 14px;
+}
+
+.label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-field);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 
+/* With an "i" beside it the label's line is 32 px tall already. */
+.label:has(button) + .input {
+  margin-top: 0;
+}
+
+.input[type='date'] {
+  appearance: none;
+}
+
+/* A part under a title of its own: the rows that wait, the days before the first check, the lines. */
+.part {
+  --waiting-line-weight: 400;
+  --waiting-line-color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.part[hidden] {
+  display: none;
+}
+
+/* A title's "i" is a finger's 44 px and gives the title no more room than it had. */
+.part-head {
+  margin-block: -12px;
+}
+
+.part-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+/* What can be done with one line or part, a word among the words. */
+.step {
+  align-self: flex-start;
+  min-height: 44px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--primary-text);
+  cursor: pointer;
+}
+
+.step[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: progress;
+}
+
+.step:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.line:last-child {
+  padding-bottom: 0;
+}
+
+.line:focus {
+  outline: none;
+}
+
+.line:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+.line-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.line-when {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.line-day {
+  margin-right: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.line-who {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.line-amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* What a value moved by, under it. */
+.line-moved {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* A value's three dots, a finger's 44 px with the 4 px they reach past the edge, or as much room beside
+   one that has none. */
+.line-more {
+  flex: none;
+  align-self: flex-start;
+  width: 40px;
+  height: 20px;
+  margin-left: -8px;
+}
+
+.lines:not(:has(button)) .line-more {
+  display: none;
+}
+
+/* A check that is off: by how much and which way, and under it what that is worked out from. */
+.off-by {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--warning-text);
+}
+
+.figures {
+  margin: 0;
+}
+
+.figures > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  padding: 3px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.figures dt {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.figures dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Accept and its "i". */
+.accept-line {
+  display: flex;
+  align-items: center;
+  margin-bottom: -8px;
+}
+
+.accept-line > .step {
+  margin-right: 0;
+}
+
+@media (hover: hover) {
+  .step:hover:not([aria-disabled='true']) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+  }
+
+  .dialog {
+    --edge: 16px;
+    width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+    border-bottom: 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
+  }
+
+  .head {
+    padding-top: 16px;
+  }
+
+  .foot {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* A button of the card on the Accounts page. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -102,172 +412,16 @@
   cursor: pointer;
 }
 
-.button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.primary {
-  composes: tc-primary from global;
-}
-
 .secondary {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
 }
 
-.secondary:hover:not(:disabled) {
-  background: var(--border);
-}
-
-.wide {
-  width: 100%;
-}
-
-.today {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: 16px;
-  border: 1px solid var(--border-field);
-  border-radius: 8px;
-  background: var(--input-bg, var(--card-bg));
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.error {
-  margin: 0;
-  font-size: 13px;
-  color: var(--danger-text);
-}
-
-/* Accept and its "i". */
-.accept-line {
-  display: flex;
-  align-items: center;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.list-title {
-  margin: 4px 0 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* An account that works back from its first check: how it counts until then, and its opening. */
-.opening {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* The rows waiting at the account's checks (WaitingRows.tsx): a block per check. */
-.waiting {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.lines {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.line {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  min-width: 0;
-}
-
-.flagged {
-  border-color: color-mix(in oklab, var(--warning, #b54708) 55%, var(--border));
-  background: color-mix(in oklab, var(--warning, #b54708) 6%, var(--card-bg));
-}
-
-.line-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-.line-day {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.line-who {
-  flex: 1 1 auto;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.line-amount {
-  margin-left: auto;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.reset {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px 12px;
-  margin: 0;
-}
-
-.figures div {
-  min-width: 0;
-}
-
-.figures dt {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.figures dd {
-  margin: 0;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+@media (hover: hover) {
+  .secondary:hover:not(:disabled) {
+    background: var(--border);
+  }
 }
 
 /* Balance checks, on the Accounts page. */

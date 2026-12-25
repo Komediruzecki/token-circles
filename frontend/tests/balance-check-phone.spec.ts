@@ -1,9 +1,10 @@
 /**
  * Balance checks on a phone (L3): the Accounts page lists a check that is off, an account's
- * Balance check opens with the reset view (what the app counted, your balance, the difference and
- * the period), and it all fits a 360 px wide screen with no sideways scroll and every button a
- * fingertip target (44 px or more both ways). Accept keeps the difference on record. Local-first,
- * with a made-up account, row and checks written straight into this browser's store.
+ * Balance check comes up from the bottom and says by how much and which way (with what the app
+ * counted, what the account allows and the period), and it all fits a 360 px wide screen with no
+ * sideways scroll and every button a fingertip target (44 px or more both ways). Accept keeps the
+ * difference on record. Local-first, with a made-up account, row and checks written straight into
+ * this browser's store.
  */
 import { expect, test } from '@playwright/test'
 import { atRest, gotoServerlessZeroState } from './test-helpers'
@@ -153,24 +154,30 @@ test.describe('balance checks, at 360 px', () => {
     const dialog = page.getByTestId('balance-check')
     await expect(dialog).toBeVisible()
     await atRest(page)
+    // It stands on the bottom edge, with its one button in sight.
+    const sheet = await dialog.boundingBox()
+    expect(Math.round((sheet?.y ?? 0) + (sheet?.height ?? 0))).toBe(740)
+    await expect(dialog.getByTestId('balance-check-enter-today')).toBeInViewport()
+    await expect(dialog.getByTestId('balance-check-line').first()).toContainText('950.00')
     const reset = dialog.getByTestId('balance-check-reset')
     await expect(reset).toBeVisible()
+    await expect(reset.getByTestId('balance-check-difference')).toHaveText(
+      '€20.00 less than the app counted.'
+    )
     await expect(reset).toContainText('The app counted')
     await expect(reset).toContainText('970.00')
-    await expect(reset).toContainText('Your balance')
-    await expect(reset).toContainText('950.00')
-    await expect(reset).toContainText('Difference')
-    await expect(reset).toContainText('20.00')
     await expect(reset).toContainText('1 Oct to 14 Oct 2026, 1 row')
     await expect(dialog.getByTestId('balance-check-holds')).toContainText('70.00 held')
     await expectFits(dialog)
     await expectFingertips(dialog, 3)
 
-    // Today's balance opens its form, which fits too.
+    // Today's balance opens its form, which fits too, and its Save is the one button at the foot.
     await dialog.getByTestId('balance-check-enter-today').click()
     await expect(dialog.getByTestId('balance-check-today-input')).toBeVisible()
+    await expect(dialog.getByTestId('balance-check-today-save')).toBeInViewport()
+    await expect(dialog.getByTestId('balance-check-enter-today')).toHaveCount(0)
     await expectFits(dialog)
-    await expectFingertips(dialog, 4)
+    await expectFingertips(dialog, 5)
 
     await reset.getByTestId('balance-check-accept').click()
     await expect(dialog.getByTestId('balance-check-reset')).toHaveCount(0)

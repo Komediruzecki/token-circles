@@ -89,6 +89,10 @@ const EN = {
   offOne: '{day}: off by {amount}',
   open: 'Open',
   openFor: 'Open the balance check for {account}',
+
+  // By how much a check is off, and which way: the person's balance beside what the app counted.
+  lessThanCounted: '{amount} less than the app counted.',
+  moreThanCounted: '{amount} more than the app counted.',
 } as const
 
 export type BalanceCheckMessages = typeof EN

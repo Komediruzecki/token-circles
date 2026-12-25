@@ -1,9 +1,10 @@
 /**
  * An account's Balance check (L3, BalanceCheck.tsx), through the real local-first router: a check
- * off by more than the account allows shows the reset view (what the app counted, your balance,
- * the difference and the period) with Accept; Accept keeps the difference on record; Enter today's
+ * off by more than the account allows says by how much and which way, with what the app counted, what
+ * the account allows, the period and Accept; Accept keeps the difference on record; Enter today's
  * balance saves a check for today; Balance checks lists what is flagged. The rows an import left
  * waiting at one of the account's checks are listed by check, with Import anyway and Skip (L4a).
+ * The dialog has one filled button, and while a form of it is open that is the form's Save.
  * Invented names, dates and amounts only.
  */
 import { Suspense } from 'solid-js'
@@ -13,6 +14,7 @@ import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB, SOURCES_STORE } from '../../core/storage/idb'
 import { BalanceCheckDialog, BalanceChecksList, periodLabel } from '../BalanceCheck'
+import styles from '../BalanceCheck.module.css'
 import type { showConfirm as ShowConfirm } from '../../core/confirmStore'
 import type { BalanceCheckItem } from '../BalanceCheck'
 
@@ -85,6 +87,41 @@ function show(onClose = () => {}) {
 }
 
 const text = (testId: string) => host.querySelector(`[data-test-id="${testId}"]`)?.textContent ?? ''
+const find = (testId: string) => host.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)
+const field = (testId: string) => find(testId) as HTMLInputElement
+const press = (testId: string) => {
+  const button = find(testId)!
+  button.focus()
+  button.click()
+}
+/** Cancel, beside the open form's Save. */
+const cancel = (saveTestId: string) => {
+  const button = find(saveTestId)!.parentElement!.querySelector('button')!
+  expect(button.textContent).toBe('Cancel')
+  button.focus()
+  button.click()
+}
+const fill = (testId: string, value: string) => {
+  const input = field(testId)
+  input.value = value
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+}
+/** What a marked field says under itself, or '' while it isn't marked. */
+const saidUnder = (testId: string) => {
+  const input = find(testId)!
+  if (input.getAttribute('aria-invalid') !== 'true') return ''
+  const said = (input.getAttribute('aria-describedby') ?? '').split(' ')
+  return said.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+}
+const shown = (testId: string) =>
+  vi.waitFor(() => {
+    expect(find(testId)).not.toBeNull()
+  })
+/** What the filled buttons on screen say: the dialog's own, and the waiting rows'. */
+const filled = () =>
+  [...host.querySelectorAll('.tc-primary')]
+    .filter((button) => button.closest('[hidden]') === null)
+    .map((button) => button.textContent)
 
 describe('Balance check', () => {
   it('shows the reset view of a flagged check, and Accept keeps the difference on record', async () => {
@@ -94,9 +131,14 @@ describe('Balance check', () => {
     })
     expect(text('balance-check-now')).toMatch(/950\.00/)
     expect(text('balance-check-computed')).toMatch(/970\.00/)
-    expect(text('balance-check-difference')).toMatch(/^-.*20\.00/)
+    expect(text('balance-check-difference')).toMatch(/^.?20\.00.? less than the app counted\.$/)
     const reset = host.querySelector('[data-test-id="balance-check-reset"]')!
     expect(reset.textContent).toContain('2 Oct to 14 Oct 2026, 1 row')
+    // Its own balance stands on the check's line, and once is enough.
+    expect(host.querySelector('[data-test-id="balance-check-line"]')!.textContent).toMatch(
+      /^14 Oct 2026 From a statement.?950\.00/
+    )
+    expect(reset.textContent).not.toMatch(/950\.00/)
     const lines = [...host.querySelectorAll('[data-test-id="balance-check-line"]')]
     expect(lines.map((line) => line.getAttribute('data-source'))).toEqual(['statement', 'migrated'])
     expect(lines[1].textContent).toContain('Where the app starts counting.')
@@ -113,6 +155,67 @@ describe('Balance check', () => {
       accepted_at: string | null
     }>
     expect(stored.find((a) => a.source === 'statement')?.accepted_at).not.toBeNull()
+  })
+
+  it('says which way a check is off when the balance is above the count', async () => {
+    await apiPost(`/api/accounts/${everyday}/anchors`, {
+      as_of_date: '2026-11-30',
+      balance: 1000.5,
+    })
+    show()
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="balance-check-difference"]')).toHaveLength(2)
+    })
+    const ways = [...host.querySelectorAll('[data-test-id="balance-check-difference"]')]
+    expect(ways.map((way) => way.textContent)).toEqual([
+      expect.stringMatching(/^.?50\.50.? more than the app counted\.$/),
+      expect.stringMatching(/^.?20\.00.? less than the app counted\.$/),
+    ])
+  })
+
+  it('keeps focus on the check once its difference is accepted', async () => {
+    show()
+    await shown('balance-check-accept')
+    press('balance-check-accept')
+    await vi.waitFor(() => {
+      expect(find('balance-check-accept')).toBeNull()
+    })
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(find('balance-check-line'))
+    })
+  })
+
+  it('has one filled button, and a check that is off is accepted with a word', async () => {
+    show()
+    await shown('balance-check-accept')
+    expect(filled()).toEqual(["Enter today's balance"])
+    expect(find('balance-check-accept')!.className).toBe(styles.step)
+    press('balance-check-enter-today')
+    expect(filled()).toEqual(['Save'])
+    const foot = find('balance-check-today-save')!.parentElement!
+    expect([...foot.children].map((button) => button.textContent)).toEqual(['Cancel', 'Save'])
+  })
+
+  it('says there are no checks yet with no title over nothing', async () => {
+    const db = await getDB()
+    const jar = (await db.add('accounts', {
+      name: 'Jar',
+      type: 'cash',
+      balance: 0,
+      starting_balance: 0,
+      starting_date: null,
+      currency: 'EUR',
+      drift_tolerance: null,
+      drift_check: 1,
+      profile_id: 1,
+    })) as number
+    dispose = render(
+      () => <BalanceCheckDialog account={{ id: jar, name: 'Jar' }} onClose={() => {}} />,
+      host
+    )
+    await shown('balance-check-now')
+    expect(text('balance-check')).toContain('No checks yet.')
+    expect(host.querySelectorAll('h3')).toHaveLength(0)
   })
 
   it('says the day a check was accepted on the person’s calendar, not UTC’s', async () => {
@@ -145,25 +248,56 @@ describe('Balance check', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="balance-check-enter-today"]')).not.toBeNull()
     })
-    ;(host.querySelector('[data-test-id="balance-check-enter-today"]') as HTMLButtonElement).click()
-    const input = host.querySelector(
-      '[data-test-id="balance-check-today-input"]'
-    ) as HTMLInputElement
-    input.value = 'about 900'
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    ;(host.querySelector('[data-test-id="balance-check-today-save"]') as HTMLButtonElement).click()
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    press('balance-check-enter-today')
+    fill('balance-check-today-input', 'about 900')
+    press('balance-check-today-save')
+    expect(saidUnder('balance-check-today-input')).toBe(
       'Enter the balance as a number, like 1250.00.'
     )
-    input.value = '1.234,50'.replace('.', '')
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    ;(host.querySelector('[data-test-id="balance-check-today-save"]') as HTMLButtonElement).click()
+    expect(document.activeElement).toBe(find('balance-check-today-input'))
+    fill('balance-check-today-input', '1234,50')
+    expect(saidUnder('balance-check-today-input')).toBe('')
+    press('balance-check-today-save')
     await vi.waitFor(() => {
       expect(host.querySelectorAll('[data-test-id="balance-check-line"]')).toHaveLength(3)
     })
     const newest = host.querySelector('[data-test-id="balance-check-line"]')!
     expect(newest.getAttribute('data-source')).toBe('you')
     expect(newest.textContent).toMatch(/1,?234\.50/)
+    // The form is gone, and focus is back on what opened it.
+    expect(find('balance-check-today-form')).toBeNull()
+    expect(document.activeElement).toBe(find('balance-check-enter-today'))
+  })
+
+  it("opens today's balance with focus in it, and Cancel or Escape shuts it alone", async () => {
+    const onClose = vi.fn()
+    show(onClose)
+    await shown('balance-check-enter-today')
+    for (const leave of [
+      () => {
+        cancel('balance-check-today-save')
+      },
+      () => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        )
+      },
+    ]) {
+      press('balance-check-enter-today')
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(find('balance-check-today-input'))
+      })
+      fill('balance-check-today-input', '900')
+      leave()
+      expect(find('balance-check-today-form')).toBeNull()
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(find('balance-check-enter-today'))
+      })
+      expect(onClose).not.toHaveBeenCalled()
+    }
+    // What was cancelled is not there the next time.
+    press('balance-check-enter-today')
+    expect(field('balance-check-today-input').value).toBe('')
   })
 
   it('lists the flagged checks, and opens one', () => {
@@ -253,6 +387,13 @@ describe('Balance check', () => {
 })
 
 describe('rows waiting at a check of the account', () => {
+  /** A 14 Oct check the person typed that matched the count: rows inside it are asked about. */
+  async function typedCheck(): Promise<void> {
+    const db = await getDB()
+    await db.clear('account_anchors')
+    await apiPost(`/api/accounts/${everyday}/anchors`, { as_of_date: '2026-10-14', balance: 970 })
+  }
+
   /** Accepts the 14 Oct check, so it counts, and imports rows dated inside it: they wait. */
   async function waitingRows(rows: string[][]): Promise<void> {
     const report = await apiGet<{ anchors: Array<{ id: number; source: string }> }>(
@@ -291,6 +432,41 @@ describe('rows waiting at a check of the account', () => {
     const db = await getDB()
     const sources = (await db.getAll(SOURCES_STORE)) as Array<{ status: string }>
     expect(sources.map((source) => source.status)).toEqual(['deleted'])
+  })
+
+  it("asks what the bank shows first: today's balance is a word beside it, and keeps its answer", async () => {
+    await typedCheck()
+    await apiPost('/api/import/execute', {
+      rows: [
+        ['2026-10-12', 'Market', '-12.25', 'Food', 'Everyday', 'expense'],
+        ['2026-10-13', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+      ],
+      mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+      categoryTypes: { Food: 'expense', Everyday: 'account' },
+      defaultCurrency: 'EUR',
+    })
+    show()
+    await shown('waiting-import-answer')
+    expect(filled()).toEqual(['Import 2 rows'])
+    expect(find('balance-check-enter-today')!.className).toBe(styles.word)
+
+    press('waiting-figure-other')
+    fill('waiting-other-amount', '955')
+    press('balance-check-enter-today')
+    expect(filled()).toEqual(['Save'])
+    expect(find('balance-check-waiting')!.hidden).toBe(true)
+
+    cancel('balance-check-today-save')
+    expect(find('balance-check-waiting')!.hidden).toBe(false)
+    expect(field('waiting-other-amount').value).toBe('955')
+    expect(filled()).toEqual(['Import 2 rows'])
+  })
+
+  it("leaves today's balance filled where the rows only wait for Import anyway or Skip", async () => {
+    await waitingRows([['2026-10-12', 'Market', '-12.25', 'Food', 'Everyday', 'expense']])
+    show()
+    await shown('waiting-row-skip')
+    expect(filled()).toEqual(["Enter today's balance"])
   })
 
   it('shows the account’s rows in one block, a line for each check they wait at', async () => {
@@ -389,17 +565,16 @@ describe('an account that works back from its first check', () => {
     return card
   }
 
+  const stored = async (card: number) =>
+    ((await (await getDB()).getAll('account_anchors')) as Array<{ account_id: number }>).filter(
+      (anchor) => anchor.account_id === card
+    )
+
   function showCard(card: number) {
     dispose = render(
       () => <BalanceCheckDialog account={{ id: card, name: 'Card' }} onClose={() => {}} />,
       host
     )
-  }
-
-  const fill = (testId: string, value: string) => {
-    const input = host.querySelector(`[data-test-id="${testId}"]`) as HTMLInputElement
-    input.value = value
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
   }
 
   it('says how it counts until the check, and an opening makes it add up from that day', async () => {
@@ -417,32 +592,46 @@ describe('an account that works back from its first check', () => {
     ).toContain('its balance on that day or a later one, up to 10 Mar 2026')
     expect(note).not.toMatch(/—/)
 
-    ;(host.querySelector('[data-test-id="balance-check-add-opening"]') as HTMLButtonElement).click()
-    const opened = host.querySelector(
-      '[data-test-id="balance-check-opening-day"]'
-    ) as HTMLInputElement
-    expect(opened.max).toBe('2026-03-09')
-    // Nothing typed yet: the form asks for the day first.
-    ;(
-      host.querySelector('[data-test-id="balance-check-opening-save"]') as HTMLButtonElement
-    ).click()
-    expect(text('balance-check-opening-error')).toBe('Enter the day the account opened.')
-    // A day on or after the check is out of the date field's range, so the browser keeps it.
-    const form = host.querySelector(
-      '[data-test-id="balance-check-opening-form"]'
-    ) as HTMLFormElement
+    press('balance-check-add-opening')
+    expect(field('balance-check-opening-day').max).toBe('2026-03-09')
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(find('balance-check-opening-day'))
+    })
+    // Its Save stands at the foot, in the place of Enter today's balance.
+    expect(filled()).toEqual(['Save'])
+    // Nothing typed yet: the form asks for the day and the balance.
+    press('balance-check-opening-save')
+    expect(saidUnder('balance-check-opening-day')).toBe('Enter the day the account opened.')
+    expect(saidUnder('balance-check-opening-balance')).toBe(
+      'Enter the balance as a number, like 1250.00.'
+    )
+    expect(saidUnder('balance-check-opening-balance-day')).toBe('')
+    // A day on or after the check is out of the date field's range, and is said under it.
     fill('balance-check-opening-day', '2026-03-10')
-    expect(form.checkValidity()).toBe(false)
+    expect((find('balance-check-opening-form') as HTMLFormElement).checkValidity()).toBe(false)
+    expect(saidUnder('balance-check-opening-day')).toBe(
+      'The account has to open before its first balance check.'
+    )
     fill('balance-check-opening-balance', '1000')
+    fill('balance-check-opening-balance-day', '2026-03-11')
+    fill('balance-check-opening-day', '2026-02-01')
+    press('balance-check-opening-save')
+    const range =
+      'Give the balance for the opening day or a later one, up to its first balance check.'
+    expect(saidUnder('balance-check-opening-balance-day')).toBe(range)
+    fill('balance-check-opening-balance-day', '2026-01-31')
+    expect(saidUnder('balance-check-opening-balance-day')).toBe(range)
+    expect(await stored(card)).toHaveLength(1)
 
     // Opened on 1 Feb; the balance it knows is the check's, on 10 Mar.
-    fill('balance-check-opening-day', '2026-02-01')
     fill('balance-check-opening-balance-day', '2026-03-10')
-    ;(
-      host.querySelector('[data-test-id="balance-check-opening-save"]') as HTMLButtonElement
-    ).click()
+    press('balance-check-opening-save')
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="balance-check-works-back"]')).toBeNull()
+    })
+    // The part went, with the button focus would go back to: it is on the foot's one.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(find('balance-check-enter-today'))
     })
     const lines = [...host.querySelectorAll('[data-test-id="balance-check-line"]')]
     expect(lines.map((line) => line.getAttribute('data-source'))).toEqual(['you', 'migrated'])
@@ -463,6 +652,60 @@ describe('an account that works back from its first check', () => {
       starting_balance: 1300,
       starting_date: '2026-02-01',
     })
+  })
+
+  it('sends nothing while the day of the balance is half typed', async () => {
+    const card = await addCard()
+    showCard(card)
+    await shown('balance-check-add-opening')
+    press('balance-check-add-opening')
+    fill('balance-check-opening-day', '2026-02-01')
+    fill('balance-check-opening-balance', '1000')
+    // "10.03." with no year: the browser's field has no value then, as if nobody had touched it.
+    const on = field('balance-check-opening-balance-day')
+    Object.defineProperty(on, 'validity', { value: { badInput: true }, configurable: true })
+    press('balance-check-opening-save')
+    expect(saidUnder('balance-check-opening-balance-day')).toBe(
+      'Enter the day as a real date, written like 2026-10-14.'
+    )
+    expect(await stored(card)).toHaveLength(1)
+  })
+
+  it('opens on the opening form when it is asked to, and Cancel leaves the offer', async () => {
+    const card = await addCard()
+    dispose = render(
+      () => <BalanceCheckDialog account={{ id: card, name: 'Card' }} opening onClose={() => {}} />,
+      host
+    )
+    await shown('balance-check-opening-form')
+    expect(find('balance-check-add-opening')).toBeNull()
+    cancel('balance-check-opening-save')
+    expect(find('balance-check-opening-form')).toBeNull()
+    expect(find('balance-check-add-opening')).not.toBeNull()
+    expect(filled()).toEqual(["Enter today's balance"])
+  })
+
+  it('asks for one thing at a time', async () => {
+    showCard(await addCard())
+    await shown('balance-check-enter-today')
+    press('balance-check-enter-today')
+    expect(find('balance-check-works-back')).not.toBeNull()
+    expect(find('balance-check-add-opening')).toBeNull()
+  })
+
+  it('opens as any other for an account that has its opening already', async () => {
+    dispose = render(
+      () => (
+        <BalanceCheckDialog
+          account={{ id: everyday, name: 'Everyday' }}
+          opening
+          onClose={() => {}}
+        />
+      ),
+      host
+    )
+    await shown('balance-check-enter-today')
+    expect(filled()).toEqual(["Enter today's balance"])
   })
 
   it('says nothing of it for an account with a starting balance and date', async () => {

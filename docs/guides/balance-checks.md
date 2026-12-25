@@ -19,11 +19,12 @@ it falls under.
 ## When the two differ
 
 A check the app's count misses by more than the account allows waits under **Balance checks** at
-the top of Accounts, and its account says "1 check to look at". Open it and you see:
+the top of Accounts, and its account says "1 check to look at". Open it, and the check says by
+how much and which way, for example "€20.00 less than the app counted." The figure you entered, or
+the statement's, is on the check's own line, and under it:
 
 - **The app counted**: the balance the rows add up to for that day.
-- **Your balance**: the figure you entered, or the statement's.
-- **Difference**: your balance minus the app's count.
+- **Allowed**: how far apart the two may be on this account before the app says so.
 - **Period**: the days since the check before, and how many rows they hold.
 
 Then either:
