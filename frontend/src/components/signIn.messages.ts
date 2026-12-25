@@ -47,7 +47,8 @@ const EN = {
   refused:
     "That email and password don't match, or the email isn't confirmed yet. Just signed up? {where}",
 
-  // Check your inbox. {where} as above.
+  // Check your inbox. {where} as above. The full stop is part of {email} (CheckInbox.tsx), so that no
+  // line begins with it: the address ends its sentence in every language.
   linkSent: 'We sent a link to {email} {where}',
   linkSentAgain:
     'If {email} still needs confirming, a fresh link is on its way. Only the newest link works.',
@@ -55,6 +56,7 @@ const EN = {
 
   // A code by email.
   emailCodeLead: "No password needed. We'll email you a 6-digit code that signs you in.",
+  // LOGIN_CODE_TTL_MINUTES (worker/src/login-codes.ts).
   emailCodeSent:
     'If {email} has an account, a 6-digit code is on its way. Enter it below. It expires in 10 minutes.',
   codeFromEmail: 'Code from the email',

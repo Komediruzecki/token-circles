@@ -11,6 +11,7 @@ import { language } from '../../shared/i18n/languages';
 import { testText } from '../../shared/i18n/testLanguage';
 import { mailSamples } from '../scripts/mail-samples';
 import { inLanguage } from '../src/request-language';
+import { issueTwofaChallengeCookie } from '../src/twofa';
 import { sessionCookie } from './helpers/session';
 
 const USER = 7901;
@@ -266,5 +267,28 @@ describe('a refusal', () => {
       'The base currency stays {currency} once you have accounts or transactions.'
     ).replace('{currency}', 'EUR');
     expect(await refused({ currency: 'USD' }, 'en-XA')).toEqual({ currency: inTest });
+  });
+
+  it.each([
+    [
+      'a code by email',
+      '/api/auth/email-code/verify',
+      "That code didn't work. Check the newest email, or send a new code.",
+    ],
+    ['a second factor', '/api/auth/2fa/verify', "That code didn't match. Check it and try again."],
+  ])('of %s is made anew for each request', async (_what, path, english) => {
+    const signIn = { userId: USER, provider: 'password', tokenVersion: 1 };
+    cookie = (await issueTwofaChallengeCookie(env, signIn)).split(';')[0]!;
+    const says = async (asked?: string) => {
+      const body = JSON.stringify({ email: 'language@example.com', code: '000000' });
+      const res = await send(path, asked, { method: 'POST', body });
+      expect(res.status).toBe(401);
+      return res.json();
+    };
+    const inWords = (words: string) => ({ error: words, fields: { code: words } });
+    // The first answer is not the one the next request gets.
+    expect(await says('en-XA')).toEqual(inWords(testText(english)));
+    expect(await says()).toEqual(inWords(english));
+    expect(await says('en-XA')).toEqual(inWords(testText(english)));
   });
 });
