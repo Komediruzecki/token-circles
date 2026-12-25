@@ -71,11 +71,10 @@ describe('an account type choice', () => {
 
   it('in the setup wizard offers every type the app has', () => {
     const source = readFileSync(WIZARD, 'utf8')
-    const start = source.indexOf('const ACCOUNT_TYPE_LABELS')
+    const start = source.indexOf('onboarding-account-type')
     expect(start).toBeGreaterThan(-1)
-    const list = source.slice(start, source.indexOf(']\n', start))
-    expect([...list.matchAll(/value: '([^']+)'/g)].map((match) => match[1])).toEqual([
-      ...MONEY_ACCOUNT_TYPES,
-    ])
+    expect(source.slice(start, source.indexOf('</select>', start))).toContain(
+      '<For each={MONEY_ACCOUNT_TYPES}>'
+    )
   })
 })

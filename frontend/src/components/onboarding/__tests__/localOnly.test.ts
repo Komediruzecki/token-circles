@@ -16,6 +16,7 @@ import {
   accountHoldsData,
   classifyLocalProfiles,
   examplesChoiceNote,
+  examplesKeptNote,
   LOCAL_DATABASE,
   localOnlyQuestion,
   readLocalWorkspace,
@@ -235,6 +236,12 @@ describe('the choice over the examples', () => {
       'They stay in the profile switcher, beside your new space.'
     )
     expect(examplesChoiceNote('remove', ['Example Mid Income'])).toContain('everything in it:')
+    expect(examplesChoiceNote('keep', ['Example Mid Income'])).toBe(
+      'It stays in the profile switcher, beside your new space.'
+    )
+    expect(examplesKeptNote(['Example Low Income', 'Example Mid Income'])).toBe(
+      "Example Low Income and Example Mid Income stay. Setup can't tell them from a profile you made, so they are kept as yours."
+    )
   })
 })
 

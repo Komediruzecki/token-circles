@@ -14,8 +14,9 @@ import { networkError, OfflineError, WriteUnconfirmedError } from '../core/apiEr
  *   lost     it was sent, and no answer came: a change may have been made
  *   breaks   an error nobody foresaw, for the words a card has for that
  *   waits    nothing yet
+ *   unread   a change was made, and its answer broke on the way
  */
-export type Answer = object | number | 'offline' | 'lost' | 'breaks' | 'waits'
+export type Answer = object | number | 'offline' | 'lost' | 'breaks' | 'waits' | 'unread'
 
 let answers: Readonly<Record<string, Answer | undefined>> = {}
 
@@ -36,7 +37,7 @@ export async function answer(method: string, url: string): Promise<Response> {
   if (said === 'breaks') throw new TypeError('Unforeseen')
   if (said === 'waits') return new Promise<Response>(() => {})
   const [body, status] = typeof said === 'number' ? [{}, said] : [said ?? {}, 200]
-  return new Response(JSON.stringify(body), {
+  return new Response(said === 'unread' ? '{' : JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   })

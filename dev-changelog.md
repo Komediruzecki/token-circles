@@ -294,6 +294,10 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **A captcha that was refused without a connection keeps saying so** once the connection is back
   (`components/captchaGate.ts`), and an empty answer from the billing page says that it did not open
   (`components/ConfirmEmailScreen.tsx`).
+- **Setup counts and lists through the layer.** `counted` and `listed` of `FirstImport.tsx` are gone:
+  a count is a `plural` and a list is `formatList`. Two sentences were wrong for a single row, and say
+  now "1 transaction in it is here already and stays as it is" and "1 transaction in it is in Shared
+  already, with the same date and amount".
 - **Words held back from production stay out of its build** now that they are in messages files
   (`shared/guidance/heldBackQuestions.messages.ts`, `components/guidance/regionWords.messages.ts`). For
   that, `plural`, `ordinal` and `select` are marked free of side effects, as `defineCopy` is: without the

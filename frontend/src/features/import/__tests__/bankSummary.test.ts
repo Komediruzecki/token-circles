@@ -96,6 +96,24 @@ describe('the summary', () => {
     expect(s.notes).toContain("1 row can't be imported as it is. Check the columns to see why.")
   })
 
+  it('counts many rows that cannot be imported', () => {
+    const s = bankSummary(
+      {
+        files: [file('n26')],
+        rows: rows(['2026-09-01']),
+        dateColumn: 0,
+        selected: new Set([0]),
+        alreadyHere: [],
+        invalid: 1234,
+        newCategories: [],
+      },
+      THIS_YEAR
+    )
+    expect(s.notes).toContain(
+      "1,234 rows can't be imported as they are. Check the columns to see why."
+    )
+  })
+
   it('names the new categories, three and how many more', () => {
     const s = bankSummary(
       {
