@@ -890,6 +890,8 @@ export default function DashboardRedesign() {
         })
       return
     }
+    // Another period is being read: the row is a bar still, and these figures are the last one's.
+    if (periodRefetching()) return
     const days = periodText()
     if (metric === 'income') {
       setTrace({
@@ -985,6 +987,8 @@ export default function DashboardRedesign() {
   const netWorthPointMonth = (index: number) => monthlyData()?.netWorthMonths?.slice(-12)[index]
 
   const openCategoryTrace = (item: { label: string; amount: number }) => {
+    // As above: the amount would stand under the name of a period it is not of.
+    if (periodRefetching()) return
     const total = metrics()?.totalExpenses ?? 0
     setTrace({
       title: item.label,
