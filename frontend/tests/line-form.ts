@@ -188,6 +188,9 @@ export async function setDay(field: Locator, day: string): Promise<void> {
 
 /** Types an amount, over what was there, and waits until the form holds it. */
 export async function setAmount(field: Locator, amount: string | number): Promise<void> {
+  // Focus first: at rest the field shows "23.40", and on focus it puts back what was typed ("23.4")
+  // with the caret at its end. fill() selects all before that happens, and would add to the end.
+  await field.focus()
   await field.fill(String(amount))
   await expectValue(field, String(amount))
 }

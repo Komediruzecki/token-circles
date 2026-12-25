@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from '../e2e-constants'
+import { setAmount } from '../line-form'
 import { sideways } from '../phone-floors'
 import { firstProfileId, login, navigateToRoute } from '../test-helpers'
 import type { APIRequestContext } from '@playwright/test'
@@ -94,10 +95,10 @@ test.describe('subscriptions line and Mark paid undo at 360 px', () => {
         'data-value',
         /^23\.40?$/
       )
-      await editor.getByTestId('bill-form-amount').fill('31.85')
+      await setAmount(editor.getByTestId('bill-form-amount'), '31.85')
       await editor.getByTestId('bill-form-submit').click()
       await expect(editor).toHaveCount(0)
-      await expect(row).toContainText('31.85')
+      await expect(row).toContainText('31.85', { timeout: 15_000 })
     } finally {
       await page.request.delete(`${E2E_BASE}/api/bills/${id}`, {
         headers: { 'X-Profile-Id': String(profileId) },
