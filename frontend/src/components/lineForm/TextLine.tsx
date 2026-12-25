@@ -2,11 +2,12 @@
  * A question answered by typing: a name, an amount, a note. Enter goes on to the next question without an
  * answer, and saves the form when there is none.
  *
- * The name of the thing and a note take as many lines as their words need. An amount shows its cents once
- * one is done with it, 126.5 is 126.50, and a long one is set smaller, so it is never cut off.
+ * The name of the thing and a note take as many lines as their words need. An amount of money is as it was
+ * typed while one types, and as it was read once one is done (core/typedNumber.ts amountAtRest): 10000 is
+ * 10,000 and 126,5 is 126.50. A long one is set smaller, so it is never cut off.
  */
-import { createEffect, Show } from 'solid-js'
-import { readAmount, writeAmount } from '../../core/typedNumber'
+import { createEffect, For, Show } from 'solid-js'
+import { amountAtRest, readAmount, writeAmount } from '../../core/typedNumber'
 import { fieldParts } from '../form/fieldParts'
 import Line, { Asked } from './Line'
 import styles from './lineForm.module.css'
@@ -23,12 +24,14 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   onInput: (value: string) => void
   /** `title` for the name of the thing itself, `amount` for what it costs: larger than the rest. */
   look?: 'title' | 'amount'
-  /** Stands before the answer: the currency of an amount. */
+  /** Stands before the answer, which is an amount of this currency. */
   sign?: string
   /** Stands after it: "%", "months". */
   unit?: string
   /** Two buttons under an amount that change it by this much, without the keyboard. */
   nudge?: { by: number; less: string; more: string }
+  /** Amounts people mostly mean, a button each that fills it in. */
+  offers?: readonly { amount: number; label: string }[]
   /** A text of several paragraphs, where Enter starts the next line. */
   several?: boolean
   type?: 'text' | 'url' | 'email'
@@ -40,10 +43,6 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   disabled?: boolean
   id?: string
 }
-
-/** An amount as it is read, with both its cents. */
-const withCents = (text: string) =>
-  /[.,]\d$/.test(text) && readAmount(text) !== null ? `${text}0` : text
 
 export default function TextLine<T extends FormValues>(props: TextLineProps<T>): JSX.Element {
   const lines = useLines()
@@ -123,16 +122,36 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       </button>
     </div>
   )
+  const Offers = () => (
+    <div class={`${styles.foot} ${styles.nudge}`}>
+      <For each={props.offers}>
+        {(offer) => (
+          <button
+            type="button"
+            class={styles.act}
+            data-test-id={props.testId && `${props.testId}-offer`}
+            onClick={() => {
+              props.onInput(writeAmount(offer.amount))
+            }}
+          >
+            {offer.label}
+          </button>
+        )}
+      </For>
+    </div>
+  )
   const Amount = () => {
     // Written while nobody types in it, and left alone while they do.
     createEffect(() => {
       const text = props.value
-      if (control.value !== text) control.value = withCents(text)
+      if (control.value === text) return
+      control.value = document.activeElement === control ? text : amountAtRest(text)
     })
     return (
-      <span class={styles.sum} data-words={withCents(props.value)}>
+      <span class={styles.sum} data-words={amountAtRest(props.value)}>
         <input
           {...common}
+          data-value={props.value}
           ref={(el) => {
             control = el
           }}
@@ -144,8 +163,11 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
           onInput={(event) => {
             props.onInput(event.currentTarget.value)
           }}
+          onFocus={(event) => {
+            if (event.currentTarget.value !== props.value) event.currentTarget.value = props.value
+          }}
           onBlur={(event) => {
-            event.currentTarget.value = withCents(props.value)
+            event.currentTarget.value = amountAtRest(props.value)
           }}
           onKeyDown={onEnter}
         />
@@ -203,7 +225,14 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       hint={props.hint}
       info={props.info}
       infoTestId={props.infoTestId}
-      foot={<Show when={!props.disabled && props.nudge}>{(nudge) => <Nudge {...nudge()} />}</Show>}
+      foot={
+        <Show when={!props.disabled}>
+          <Show when={props.nudge}>{(nudge) => <Nudge {...nudge()} />}</Show>
+          <Show when={props.offers?.length}>
+            <Offers />
+          </Show>
+        </Show>
+      }
       look={props.look}
       focus={() => {
         control.focus({ preventScroll: true })
@@ -215,7 +244,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         style={{
           '--signs':
             props.look === 'amount'
-              ? withCents(props.value).length + (props.sign ?? '').length || 1
+              ? amountAtRest(props.value).length + (props.sign ?? '').length || 1
               : undefined,
         }}
       >
@@ -228,7 +257,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         <Show
           when={props.several || props.look === 'title'}
           fallback={
-            <Show when={props.look === 'amount'} fallback={<Plain />}>
+            <Show when={props.look === 'amount' || props.sign !== undefined} fallback={<Plain />}>
               <Amount />
             </Show>
           }

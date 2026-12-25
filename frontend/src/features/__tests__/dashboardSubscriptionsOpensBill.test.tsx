@@ -154,7 +154,7 @@ describe("the Dashboard's subscriptions line opens the bill", () => {
     })
     expect(editor()?.textContent).toContain('Edit bill')
     expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
-    expect(field('bill-form-amount')?.value).toBe('61.5')
+    expect(field('bill-form-amount')?.value).toBe('61.50')
     expect(field('bill-form-date')?.dataset.value).toBe(dayAhead(5))
     // One tap opens the editor: no day list in between.
     expect(host.querySelector('[data-test-id="subs-cluster-detail"]')).toBeNull()

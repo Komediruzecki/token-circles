@@ -20,7 +20,16 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUDGET_MESSAGES as M } from '../../../../shared/budgetSchema'
-import { answerTo, asked, choicesOf, give, saidOf, type } from '../../components/lineForm/testing'
+import {
+  answerTo,
+  asked,
+  choicesOf,
+  give,
+  saidOf,
+  shownOf,
+  type,
+  valueOf,
+} from '../../components/lineForm/testing'
 import { getPage, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -466,10 +475,10 @@ describe("the form a category's row opens on a phone", () => {
     await mountBudgets()
     const dialog = await openRow()
     byText(dialog, '€50 more').click()
-    expect(answerTo(dialog, 'Monthly limit')).toBe('130.50')
+    expect(answerTo(dialog, 'Monthly limit')).toBe('130.5')
     byText(dialog, '€50 less').click()
     byText(dialog, '€50 less').click()
-    expect(answerTo(dialog, 'Monthly limit')).toBe('30.50')
+    expect(answerTo(dialog, 'Monthly limit')).toBe('30.5')
     byText(dialog, '€50 less').click()
     expect(answerTo(dialog, 'Monthly limit')).toBe('0')
   })
@@ -548,7 +557,7 @@ describe('a budget stored with a float error', () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
     const dialog = await openAllocate()
-    expect(answerTo(dialog, 'Monthly limit')).toBe('0.60')
+    expect(answerTo(dialog, 'Monthly limit')).toBe('0.6')
 
     byText(dialog, 'Save').click()
 
@@ -564,7 +573,10 @@ describe('a budget stored with a float error', () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
     expect(limitInput()!.value).toBe('0.6')
-    expect(answerTo(await openRow(), 'Monthly limit')).toBe('0.60')
+    const amount = asked(await openRow(), 'Monthly limit')
+    expect(valueOf(amount)).toBe('0.6')
+    amount.blur()
+    expect(shownOf(amount)).toBe('0.60')
   })
 
   it("saves the row's form left as it opened, and writes nothing", async () => {

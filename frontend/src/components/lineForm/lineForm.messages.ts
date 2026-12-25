@@ -19,6 +19,9 @@ const EN = {
   yesterday: 'Yesterday',
   tomorrow: 'Tomorrow',
   lastDay: 'Last day',
+  halfYear: 'In 6 months',
+  oneYear: 'In a year',
+  twoYears: 'In 2 years',
 } as const
 
 export type LineFormMessages = typeof EN

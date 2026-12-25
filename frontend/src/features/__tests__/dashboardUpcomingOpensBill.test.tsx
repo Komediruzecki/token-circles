@@ -172,7 +172,7 @@ async function mountDashboard(): Promise<void> {
 function expectWaterBillInEditor(): void {
   expect(editor()?.textContent).toContain('Edit bill')
   expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
-  expect(field('bill-form-amount')?.value).toBe('61.5')
+  expect(field('bill-form-amount')?.value).toBe('61.50')
   expect(field('bill-form-date')?.dataset.value).toBe(dayAhead(5))
   expect(field('bill-form-category')?.dataset.value).toBe(String(categoryId))
   expect(field('bill-form-frequency')?.dataset.value).toBe('monthly')

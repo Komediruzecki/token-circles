@@ -126,6 +126,13 @@
   box-shadow: var(--dialog-shadow);
   color: var(--text);
 }
+/* A sheet that grows with what is in it is painted on a layer of its own, a `tc-dialog` that stretches while
+   the sheet's words stay as they are (components/lineForm/glide.ts). */
+.tc-dialog.tc-grows {
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
 /* Fields inside a dialog are wells pressed into it: the shade falls on the side toward the light. One
    that stands in a box of its own (a pill, a search row) is `tc-bare`: that box is the field. */
 .tc-dialog
