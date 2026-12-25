@@ -356,9 +356,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 
 - **`components/lineForm/` draws a form, `components/form/` still is one.** `FormDialog` is the dialog, `LineForm`
   the line, and a question is a `TextLine`, `ChoiceLine`, `SeveralLine`, `DateLine`, `SwitchLine` or `FactLine`.
-  Rule 6 in `.claude/skills/solid-forms/SKILL.md` says which is for what. Ten forms are built of them: entry, bill,
-  recurring transaction, category, tag, budget, goal, account, housing cost, holding. Their words are in
-  messages files, and `oneCapital.test.ts` has no exemption for a form any more.
+  Rule 6 in `.claude/skills/solid-forms/SKILL.md` says which is for what. Twelve forms are built of them: entry, bill,
+  recurring transaction, category, tag, budget, goal, account, housing cost, holding, profile, transfer between
+  profiles. Their words are in messages files, and `oneCapital.test.ts` has no exemption for a form any more.
 - **A test asks as a person does:** `asked(root, 'Due date')` and `answer(…)` (`lineForm/testing.ts`). In a browser
   spec a question's test id is as before where it had one, and `data-value` holds what the form does.
 - **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
@@ -370,6 +370,11 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **Housing's due month and day are one question** and two fields of the body still. A refusal of either is said there.
 - **Merging a buy into a holding is an answer of the form** (`with_held`), asked once its ticker names one. It was
   `showChoice` after the submit, which the entry queue alone uses now.
+- **A transfer between profiles is `features/profileTransferForm.ts`.** An account says which profile it is in, and To
+  offers what both runtimes take: another profile, the same currency. `createForm` drops an answer that comes after its
+  form was reset, so `send` says a late one itself, in a notice that names the transfer.
+- **Choices can stand under headings** (`Choice.group`): the accounts under their profiles. `keeps` holds what is asked
+  beside an answer of any length, for From and To.
 
 ### An entry without a category
 
@@ -384,6 +389,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 
 ### What a reading of the sheets found
 
+- **A list read again keeps the focus** (`core/keyedRows.ts`). Accounts and Portfolio drew their rows by object, so each
+  read made them anew and the button that had the focus left the page. They go by id, and a row that changes places
+  gets the focus back. A deleted bill hands it to the tab over its list.
 - **The arrows leave the period alone behind an open sheet** (`App.tsx` asks `dialogOpen`). They changed the month
   under a figure's drawer, which is of the period it was opened from.
 - **A menu in a sheet** (`OverflowMenu.tsx`, `SheetMenu.tsx`). A press beside the sheet shuts the menu alone: the click

@@ -23,7 +23,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
 - **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
 - **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together, and the charges say what they have in common once. "This is a loan payment" and the like are in a menu in its corner, and Scan and Catalog stand side by side on Bills. A scan that couldn't reach your data says so and tries again, where it said it had found nothing.
-- **More windows look like the rest.** Contact support, Record transfer, Free alternatives and Add Housing Expense have the same title and cross. A day in Analytics leads to its transactions with its one button, a budget's rollover is a switch, and the small print in five windows is larger.
+- **More windows look like the rest.** Contact support and Free alternatives have the same title and cross. A day in Analytics leads to its transactions with its one button, a budget's rollover is a switch, and the small print in five windows is larger.
 - **A bill's and an entry's details are plain rows with one main button.** Pause, Duplicate and Delete are behind the three dots beside the cross, and an entry that pays a loan opens that loan.
 - **A figure opens to the parts that add up to it.** The total stands at the top with every category under it, where the Dashboard listed the six largest. On Analytics each part opens its entries too.
 - **Selected entries have a bar of one line.** Category and Tag stand on it, and its three dots hold the rest by name. "Mark as a loan" is "Lent or borrowed", so it no longer sounds like "This is a loan payment".
@@ -40,11 +40,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
 - **Titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
-- **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost or a holding starts with its name and its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath.
+- **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost, a holding, a profile or a transfer between profiles starts with its name or its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath.
 - **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press.
 - **"New" is the last choice in a list of categories.** Name it and it's there, without leaving the form.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
 - **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
+- **A transfer between profiles asks two questions fewer.** Accounts are listed under their profile, only those the money can go to, and what happened is said with the names in it: "Ben borrowed it".
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
@@ -56,6 +57,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
 - **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so Balance check has a button for it, and so have rows that wait at one: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
 - **The arrow keys no longer change the month behind an open window.**
+- **After a save, the keyboard is back at the account or holding you opened.** It was at the top of the page, and after deleting a bill as well.
 - **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
 - **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.
 - **A Google Sheet whose dates and amounts are text keeps its column names.** Without an account, it came in without them, and its header row counted as an entry. If you had saved such a sheet, Sync may first ask for its columns.
