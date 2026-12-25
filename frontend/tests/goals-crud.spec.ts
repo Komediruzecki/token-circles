@@ -132,7 +132,7 @@ test.describe('Goals CRUD Operations', () => {
     await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal-title')).toHaveText(
-      /New savings goal|Edit savings goal/i
+      /Add savings goal|Edit savings goal/i
     )
   })
 
@@ -175,7 +175,6 @@ test.describe('Goals CRUD Operations', () => {
   test('should have modal footer with cancel and submit buttons', async ({ page }) => {
     await openPageAdd(page, 'add-goal-btn')
 
-    await expect(page.getByTestId('goals-modal-footer')).toBeVisible()
     await expect(page.getByTestId('goals-modal-cancel')).toBeVisible()
     await expect(page.getByTestId('goals-modal-submit')).toBeVisible()
   })
@@ -189,7 +188,7 @@ test.describe('Goals CRUD Operations', () => {
   test('should have create/update button in modal footer', async ({ page }) => {
     await openPageAdd(page, 'add-goal-btn')
 
-    await expect(page.getByTestId('goals-modal-submit')).toHaveText(/Create|Update/)
+    await expect(page.getByTestId('goals-modal-submit')).toHaveText(/^(Add|Save)$/)
   })
 
   test('should close modal when clicking overlay', async ({ page }) => {
@@ -198,7 +197,7 @@ test.describe('Goals CRUD Operations', () => {
     const modal = page.getByTestId('goals-modal')
     await expect(modal).toBeVisible()
     // Clicking the overlay backdrop (not the inner dialog) dismisses the modal.
-    await modal.click({ position: { x: 0, y: 0 } })
+    await modal.locator('xpath=..').click({ position: { x: 5, y: 5 } })
     await expect(modal).not.toBeVisible()
   })
 

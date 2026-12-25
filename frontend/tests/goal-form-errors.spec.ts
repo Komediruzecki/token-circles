@@ -13,6 +13,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
+import { setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -173,7 +174,7 @@ for (const mode of MODES) {
       await expect(nameField(page)).toBeFocused()
 
       await nameField(page).fill('Bike')
-      await targetField(page).fill('0')
+      await setAmount(targetField(page), '0')
       await submit(page)
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
@@ -194,7 +195,7 @@ for (const mode of MODES) {
 
       await openPageAdd(page, 'add-goal-btn')
       await nameField(page).fill(name)
-      await targetField(page).fill('1200,50')
+      await setAmount(targetField(page), '1200,50')
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -206,7 +207,7 @@ for (const mode of MODES) {
       // Add Funds: a blank or zero amount is marked under the amount, and nothing is sent.
       const writes = watchGoalWrites(page)
       await card(page, name).getByTestId('goal-contribute-btn').click()
-      const funds = card(page, name).getByTestId('goal-contribute-form')
+      const funds = page.getByTestId('goal-contribute-form')
       const amount = funds.getByTestId('goal-contribute-amount')
       for (const [typed, said] of [
         ['', 'Enter the amount to add.'],
@@ -214,17 +215,17 @@ for (const mode of MODES) {
         ['fifty', 'Enter the amount as a number, like 50.00.'],
       ] as const) {
         await amount.fill(typed)
-        await funds.locator('button[type="submit"]').click()
+        await funds.getByTestId('goal-contribute-submit').click()
 
         await expect(amount).toHaveAttribute('aria-invalid', 'true')
         await expect(amount).toHaveAccessibleDescription(said)
         await expect(amount).toBeFocused()
       }
       expect(writes).toEqual([])
-      await expect(funds.getByLabel(`Amount to add to ${name}`, { exact: true })).toBeFocused()
+      await expect(funds.getByLabel('Amount to add', { exact: true })).toBeFocused()
 
-      await amount.fill('50,25')
-      await funds.locator('button[type="submit"]').click()
+      await setAmount(amount, '50,25')
+      await funds.getByTestId('goal-contribute-submit').click()
 
       await expect(funds).toHaveCount(0)
       await expect(

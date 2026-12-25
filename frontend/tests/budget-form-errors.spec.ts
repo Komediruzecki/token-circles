@@ -24,6 +24,7 @@ import {
   navigateToRoute,
   openPageAdd,
 } from './test-helpers'
+import { choicesOf, choose, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -61,9 +62,10 @@ const MODES: Mode[] = [
 
 const allocateDialog = (page: Page): Locator => page.getByTestId('budgets-allocate-modal')
 const allocateCategory = (page: Page): Locator =>
-  allocateDialog(page).getByLabel('Category', { exact: true })
-const allocateAmount = (page: Page): Locator => allocateDialog(page).getByLabel(/^Monthly limit/)
-const submit = (dialog: Locator) => dialog.locator('button[type="submit"]').click()
+  allocateDialog(page).getByTestId('budget-form-category')
+const allocateAmount = (page: Page): Locator =>
+  allocateDialog(page).getByTestId('budget-form-amount')
+const submit = (dialog: Locator) => dialog.getByTestId('budget-form-submit').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
 
@@ -194,7 +196,7 @@ async function addCategory(page: Page, name: string): Promise<number> {
 async function openAllocateFor(page: Page, name: string): Promise<void> {
   await openPageAdd(page, 'add-allocation-btn')
   await expect(allocateDialog(page)).toBeVisible()
-  await allocateCategory(page).selectOption({ label: name })
+  await choose(allocateDialog(page), 'budget-form-category', name)
 }
 
 for (const mode of MODES) {
@@ -226,6 +228,9 @@ for (const mode of MODES) {
       const writes = watchBudgetWrites(page)
       await openPageAdd(page, 'add-allocation-btn')
       await expect(allocateDialog(page)).toBeVisible()
+      // The category first: the form asks for it before the amount, and marks it first.
+      const [first] = await choicesOf(allocateDialog(page), 'budget-form-category')
+      await choose(allocateDialog(page), 'budget-form-category', { value: first!.value })
 
       for (const [typed, said] of [
         ['', 'Enter the budget amount.'],
@@ -255,7 +260,7 @@ for (const mode of MODES) {
       const name = `zz-budget-gone-${stamp}`
       const id = await addCategory(page, name)
       await openAllocateFor(page, name)
-      await allocateAmount(page).fill('80')
+      await setAmount(allocateAmount(page), '80')
 
       await deleteElsewhere(page, mode, `/api/categories/${id}`)
       await submit(allocateDialog(page))
@@ -277,7 +282,7 @@ for (const mode of MODES) {
 
       // Allocate, with a comma for the cents.
       await openAllocateFor(page, name)
-      await allocateAmount(page).fill('250,5')
+      await setAmount(allocateAmount(page), '250,5')
       await submit(allocateDialog(page))
 
       await expect(allocateDialog(page)).toHaveCount(0)

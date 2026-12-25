@@ -10,7 +10,10 @@
  * drive the actual forms, because the attribute is a means and staying open is the end.
  */
 import { expect, test } from '@playwright/test'
+import { choicesOf, choose, openChoices, optionOf } from './line-form'
 import { getByTestId, login, navigateToRoute, openPageAdd } from './test-helpers'
+
+const QUESTION = 'category-form-color'
 
 test.describe('the category form on the Categories page', () => {
   test.beforeEach(async ({ page }) => {
@@ -28,19 +31,18 @@ test.describe('the category form on the Categories page', () => {
     await expect(modal).toBeVisible()
     await expect(getByTestId(page, 'category-modal-title')).toContainText('Edit')
 
-    // Every swatch, not just one: the bug is per-button, and the active one is a no-op click
+    // Every colour, not just one: the bug is per-button, and the chosen one is a no-op press
     // that would pass on its own.
-    const swatches = modal.getByTestId('category-color-swatch')
-    const count = await swatches.count()
-    expect(count).toBeGreaterThan(2)
-    for (let i = 0; i < count; i++) {
-      await swatches.nth(i).click()
-      await expect(modal, `the modal closed after clicking swatch ${i}`).toBeVisible()
+    const colours = await choicesOf(modal, QUESTION)
+    expect(colours.length).toBeGreaterThan(2)
+    for (const [i, colour] of colours.entries()) {
+      await choose(modal, QUESTION, { value: colour.value })
+      await expect(modal, `the modal closed after picking colour ${String(i)}`).toBeVisible()
     }
 
     // Still editing the same category, with everything still in the form.
     await expect(getByTestId(page, 'category-modal-title')).toContainText('Edit')
-    await expect(modal.locator('input[type="text"]').first()).toHaveValue(name?.trim() ?? '')
+    await expect(modal.getByTestId('category-form-name')).toHaveValue(name?.trim() ?? '')
   })
 
   test('stays open when a colour is picked while adding', async ({ page }) => {
@@ -48,7 +50,7 @@ test.describe('the category form on the Categories page', () => {
     const modal = getByTestId(page, 'category-modal-overlay')
     await expect(modal).toBeVisible()
 
-    const nameField = modal.locator('input[type="text"]').first()
+    const nameField = modal.getByTestId('category-form-name')
     await nameField.fill('Colour test')
 
     /*
@@ -61,10 +63,9 @@ test.describe('the category form on the Categories page', () => {
       if (r.method() === 'POST' && r.url().includes('/api/categories')) saves.push(r.url())
     })
 
-    const swatches = modal.getByTestId('category-color-swatch')
-    const count = await swatches.count()
-    expect(count).toBeGreaterThan(2)
-    for (let i = 0; i < count; i++) await swatches.nth(i).click()
+    const colours = await choicesOf(modal, QUESTION)
+    expect(colours.length).toBeGreaterThan(2)
+    for (const colour of colours) await choose(modal, QUESTION, { value: colour.value })
 
     await expect(modal).toBeVisible()
     await expect(nameField).toHaveValue('Colour test')
@@ -74,11 +75,14 @@ test.describe('the category form on the Categories page', () => {
   test('the colour is applied, not merely not-saved', async ({ page }) => {
     await openPageAdd(page, 'add-category-btn')
     const modal = getByTestId(page, 'category-modal-overlay')
-    const swatch = modal.getByTestId('category-color-swatch').nth(2)
-    await swatch.click()
+    const colours = await choicesOf(modal, QUESTION)
+    const picked = colours[2]!.value
+    await choose(modal, QUESTION, { value: picked })
 
-    // The pick still registers: the swatch marks itself chosen. type="button" must stop the
-    // submit without stopping the handler.
-    await expect(swatch.locator('svg')).toBeVisible()
+    // The pick still registers: the line holds it, and the list marks it chosen. type="button"
+    // must stop the submit without stopping the handler.
+    await expect(modal.getByTestId(QUESTION)).toHaveAttribute('data-value', picked)
+    const list = await openChoices(modal, QUESTION)
+    await expect(optionOf(list, picked)).toHaveAttribute('aria-selected', 'true')
   })
 })

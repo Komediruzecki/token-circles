@@ -86,17 +86,17 @@ const LISTS: FailedList[] = [
     },
   })),
   {
-    name: 'the recurring rules on Transactions',
+    name: 'the recurring transactions on Transactions',
     route: 'transactions',
     fails: '/api/recurring',
     open: press('recurring-strip-toggle'),
     said: 'recurring-failed',
     retry: press('recurring-retry'),
-    words: /Your recurring rules didn't load\./,
-    never: /No recurring rules/,
+    words: /Your recurring transactions didn't load\./,
+    never: /No recurring transactions/,
     landed: async (page) => {
       await landing(page.getByTestId('recurring-strip')).toContainText(
-        /No recurring rules set up yet|Monthly|Weekly|Yearly/i
+        /No recurring transactions yet|Monthly|Weekly|Yearly/i
       )
     },
   },

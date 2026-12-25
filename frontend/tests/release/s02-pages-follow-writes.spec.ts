@@ -698,7 +698,7 @@ for (const [pass, test] of both) {
       await section.getByRole('heading', { name: 'Recurring transactions' }).click()
       // Neither the case's own profile nor the demo has a recurring item yet.
       await expect(
-        section.getByText('No recurring rules set up yet.', { exact: true })
+        section.getByText('No recurring transactions yet.', { exact: true })
       ).toBeVisible()
 
       await section.getByTestId('recurring-add-row').click()

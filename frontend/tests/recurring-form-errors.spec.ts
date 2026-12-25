@@ -4,7 +4,7 @@
  * deleted in another tab is marked at the category, in the runtime's words.
  *
  * The dialog said what the transaction rules or zod said, in a toast ("Transaction amount must be
- * a positive number", "Validation failed"), with nothing marked, and the Worker saved a rule with
+ * a positive number", "Validation failed"), with nothing marked, and the Worker saved one with
  * no description. Now it checks with the rules both runtimes run (shared/recurringSchema.ts)
  * before it sends anything, and marks the field.
  *
@@ -23,9 +23,10 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { choicesOf, choose, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
-interface Rule {
+interface Recurring {
   id: number
   description: string
 }
@@ -61,7 +62,7 @@ for (const mode of MODES) {
       await sweepProfiles(page, mode, stamp)
     })
 
-    test('a rule without a description or an amount is marked at each and nothing is sent, and a category deleted in another tab is marked at the category @smoke', async ({
+    test('a recurring transaction without a description or an amount is marked at each and nothing is sent, and a category deleted in another tab is marked at the category @smoke', async ({
       page,
     }) => {
       const errors = watchErrors(page, REFUSAL_LOGGED)
@@ -91,12 +92,16 @@ for (const mode of MODES) {
         color: '#0ea5e9',
         icon: 'tag',
       })
-      await expect(categoryField(page).locator('option', { hasText: category })).toHaveCount(1, {
-        timeout: 15_000,
-      })
+      await expect
+        .poll(
+          async () =>
+            (await choicesOf(dialog(page), 'recurring-form-category')).map((c) => c.label),
+          { timeout: 15_000 }
+        )
+        .toContain(category)
       await descriptionField(page).fill(name)
-      await amountField(page).fill('25,50')
-      await categoryField(page).selectOption({ label: category })
+      await setAmount(amountField(page), '25,50')
+      await choose(dialog(page), 'recurring-form-category', category)
       await elsewhere(page, mode, 'DELETE', `/api/categories/${String(id)}`, profileId)
       await submit(page)
 
@@ -108,8 +113,8 @@ for (const mode of MODES) {
       await expect(descriptionField(page)).not.toHaveAttribute('aria-invalid', 'true')
       await expect(dialog(page)).toBeVisible()
       await expect(errorToasts(page)).toHaveCount(0)
-      const rules = await viaApp<Rule[]>(page, 'GET', '/api/recurring')
-      expect(rules.filter((rule) => rule.description === name)).toEqual([])
+      const rules = await viaApp<Recurring[]>(page, 'GET', '/api/recurring')
+      expect(rules.filter((one) => one.description === name)).toEqual([])
       expect(errors).toEqual([])
     })
   })
