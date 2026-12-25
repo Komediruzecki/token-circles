@@ -242,7 +242,8 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
   let start = { x: 0, y: 0 }
   let letGo = -Infinity
   const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || ids().length < 2 || finger) return
+    // While one turns it, another changes nothing. One that has not turned it yet may be gone already.
+    if (e.button !== 0 || ids().length < 2 || held()) return
     finger = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, speed: 0 }
     start = { x: e.clientX, y: e.clientY }
   }

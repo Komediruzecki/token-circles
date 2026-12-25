@@ -281,6 +281,24 @@ describe('turned with a finger', () => {
     expect(get('orbit-wheel')!.hasAttribute('data-held')).toBe(true)
   })
 
+  it('turns for a finger after a mouse was let go outside it', () => {
+    mount()
+    group('housing').parentElement!.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 7,
+        pointerType: 'mouse',
+        button: 0,
+        buttons: 1,
+        clientX: 323,
+        clientY: 163,
+        bubbles: true,
+      })
+    )
+    const quarter = 84 * Math.PI * 0.5
+    swipe([0, 30], [0, 0], [0, -30], [0, 30 - quarter])
+    expect(said).toEqual([['lock', 'housing']])
+  })
+
   it('takes a finger that hardly moves for a tap', () => {
     mount()
     swipe([90, 0], [90, 5])

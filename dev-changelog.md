@@ -315,12 +315,14 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
-### Two states nobody looks at often
+### States nobody looks at often
 
 - **A tag's chart with a mistyped year** (`features/Tags.tsx`). It draws every month between the first entry and
   the last; an entry dated 0202 made that 21,887. Past 20 years it draws the months with an entry.
 - **The Dashboard's month line and section lines are drawn when the figures can't be read, too**
   (`DashboardRedesign.tsx`). They waited for figures that never came.
+- **Two rarer ones** (`RecurringOrbit.tsx`, `core/theme.ts`). A mouse let go outside the wheel no longer keeps a
+  finger from turning it, and "Match device" works where the browser blocks storage altogether.
 
 ### The English of the app moves to messages files, a part at a time
 
