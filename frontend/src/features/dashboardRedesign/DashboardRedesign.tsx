@@ -19,6 +19,7 @@ import {
   untrack,
 } from 'solid-js'
 import { daysBetween } from '../../../../shared/calendarMonths'
+import { UNCATEGORISED_NAME } from '../../../../shared/cashFlow'
 import { monthName } from '../../../../shared/dateFormat'
 import { compareText } from '../../../../shared/i18n/format'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
@@ -31,6 +32,8 @@ import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
+import { TRACE } from '../../components/TraceDrawer.messages'
+import { scopeFacts, shareText } from '../../components/traceFacts'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { evaluationFailure } from '../../core/achievementsStore'
 import { answered } from '../../core/answered'
@@ -72,14 +75,15 @@ import {
 } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import { getStorageMode } from '../../core/storage/storageFactory'
 import { createViewChoice } from '../../core/viewChoice'
 import { useLocalDay } from '../../utils/localDay'
 import {
   chartWindow,
+  label as periodName,
   localToday,
   monthIn,
   monthPeriod,
-  monthSpanLabel,
   periodsEqual,
   toRange,
   toYYYYMM,
@@ -159,7 +163,26 @@ function monthWithin(monthIso: string, window: { from: string; to: string }) {
   }
 }
 
-/** "January 2025 to December 2025", or the one month. */
+/** Days as a figure's drawer names them: "March 2025" when they are a whole month, one day, or from and to. */
+function daysText(days: { from: string; to: string }): string {
+  const year = Number(days.from.slice(0, 4))
+  const month = monthBounds(year, Number(days.from.slice(5, 7)))
+  if (days.from === month.from && days.to === month.to) {
+    return formatDate(days.from.slice(0, 7), 'monthLong')
+  }
+  if (days.from === days.to) return formatDate(days.from)
+  return periodName({ mode: 'range', year, from: days.from, to: days.to, preset: 'custom' })
+}
+
+/** A category's part of the spending, as the Dashboard's answer gives it. */
+interface SpentCategory {
+  id: string | number
+  categoryId?: number
+  name: string
+  amount: number
+  /** The entries without a category. */
+  none: boolean
+}
 
 /** The profile sets whose loan question was closed, on this device. */
 const NET_WORTH_ASK_KEY = 'dashboard_net_worth_ask_closed'
@@ -638,19 +661,56 @@ export default function DashboardRedesign() {
     return { from: range.from, to: range.to }
   }
 
-  const expenseCategories = createMemo(() => {
-    const raw = metrics()?.expenseByCategory ?? []
-    return raw
-      .map((item) => ({
-        id: item.category_id ?? item.category_name,
-        categoryId: typeof item.category_id === 'number' ? item.category_id : undefined,
-        name: item.category_name || 'Uncategorised',
-        amount: item.total ?? item.amount ?? 0,
-      }))
-      .filter((c) => c.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 6)
+  /** The Worker gives the entries without a category no name, and this device "Uncategorized". */
+  const isNoCategory = (name: string | null | undefined) =>
+    !name || (getStorageMode() === 'serverless' && name === UNCATEGORISED_NAME)
+
+  /**
+   * What was spent by category, largest first. All of it, so that the parts of Expenses add up to
+   * it, and one to a name, since a category's entries are found by its name: two profiles'
+   * Groceries are one.
+   */
+  const spentByCategory = createMemo(() => {
+    const byName = new Map<string, SpentCategory>()
+    for (const item of metrics()?.expenseByCategory ?? []) {
+      const none = isNoCategory(item.category_name)
+      const name = none ? TRACE.noCategory : item.category_name
+      const amount = item.total ?? item.amount ?? 0
+      const same = byName.get(name)
+      if (same) {
+        same.amount += amount
+        same.categoryId = undefined
+      } else {
+        byName.set(name, {
+          id: item.category_id ?? name,
+          categoryId: typeof item.category_id === 'number' ? item.category_id : undefined,
+          name,
+          amount,
+          none,
+        })
+      }
+    }
+    return [...byName.values()].sort((a, b) => b.amount - a.amount)
   })
+  const expenseCategories = createMemo(() =>
+    spentByCategory()
+      .filter((c) => c.amount > 0)
+      .slice(0, 6)
+  )
+
+  /** The spending of a period under one category's name, or under none. */
+  const spendingOn = (name: string): TransactionFilterParams => {
+    const known = spentByCategory().find((c) => c.name === name)
+    return {
+      ...periodFilter(),
+      type: 'expense',
+      ...(known?.none
+        ? { uncategorised: true }
+        : known?.categoryId
+          ? { categoryId: known.categoryId }
+          : { category: name }),
+    }
+  }
 
   const rankedCategoryItems = createMemo(() =>
     expenseCategories().map((cat) => ({
@@ -661,23 +721,17 @@ export default function DashboardRedesign() {
     }))
   )
 
-  const expenseBreakdown = (): TraceBreakdownItem[] => {
-    const rows = expenseCategories()
-    const total = rows.reduce((s, r) => s + r.amount, 0)
-    const pf = periodFilter()
-    return rows.map((cat) => ({
-      label: cat.name,
-      value: money(cat.amount),
-      share: total > 0 ? `${((cat.amount / total) * 100).toFixed(1)}%` : undefined,
-      filter: {
-        ...pf,
-        type: 'expense',
-        ...(cat.categoryId ? { categoryId: cat.categoryId } : { category: cat.name }),
-      },
-    }))
-  }
+  /** Expenses by category: every one there is, each with its share of the total. */
+  const expenseBreakdown = (total: number): TraceBreakdownItem[] =>
+    spentByCategory()
+      .filter((cat) => Math.abs(cat.amount) >= 0.005)
+      .map((cat) => ({
+        label: cat.name,
+        value: money(cat.amount),
+        ...(total > 0 ? { share: shareText(cat.amount, total) } : {}),
+        filter: spendingOn(cat.name),
+      }))
 
-  let netWorthLoads = 0
   /** The picked profiles shared with the person as Totals only: their accounts are not listed. */
   const totalsOnlyPicked = () =>
     householdProfileIds()
@@ -715,12 +769,14 @@ export default function DashboardRedesign() {
     }
     return {
       title: NET_WORTH_TITLE,
-      subtitle: 'Your accounts today',
-      formula: `Sum of every account's balance today\n= ${money(total)}`,
-      scope: ['All accounts in the selected profiles', 'Today, whatever the period'],
-      inputs: [],
+      days: TRACE.today,
+      total: money(total),
       breakdown: rows,
-      ...(failed ? { note: "Couldn't load the accounts." } : {}),
+      ...(failed
+        ? { note: TRACE.accountsNotLoaded }
+        : accounts === null
+          ? { note: TRACE.accountsLoading }
+          : {}),
     }
   }
 
@@ -816,74 +872,57 @@ export default function DashboardRedesign() {
     if (metric === 'networth') {
       // The accounts it sums, or its money, property and loans, each with what it holds or owes.
       // It listed the largest transactions of all time, which for most people were five salaries.
-      const seq = ++netWorthLoads
       // Only what was read for these profiles: after a switch the last read is another view's.
       const shown = worth()
       const scope = openScope()
-      setTrace(shown ? netWorthPanel(m.balance, shown) : netWorthTrace(m.balance, null))
+      const opened = shown ? netWorthPanel(m.balance, shown) : netWorthTrace(m.balance, null)
+      setTrace(opened)
+      // The answer is for the drawer it was asked for: not once it is shut, or another one is open.
+      const stillOpen = () => trace() === opened
       void withinTime(api.getNetWorth())
         .then((read) => {
           if (scope !== openScope()) return
           setWorth(read, scope)
-          if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
-          setTrace(netWorthPanel(m.balance, read))
+          if (stillOpen()) setTrace(netWorthPanel(m.balance, read))
         })
         .catch(() => {
-          if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
-          if (!shown) setTrace(netWorthTrace(m.balance, null, true))
+          if (stillOpen() && !shown) setTrace(netWorthTrace(m.balance, null, true))
         })
       return
     }
+    const days = periodText()
     if (metric === 'income') {
       setTrace({
-        title: 'Income',
-        subtitle: periodText(),
-        formula: `Sum of income transactions in ${periodText()}\n= ${money(m.totalIncome)}`,
-        scope: [`Period: ${periodText()}`, 'Type: income'],
-        inputs: [
-          { label: 'Period', value: periodText() },
-          { label: 'Total', value: money(m.totalIncome) },
-        ],
+        title: TRACE.income,
+        days,
+        total: money(m.totalIncome),
         filter: { ...pf, type: 'income' },
       })
       return
     }
     if (metric === 'expenses') {
       setTrace({
-        title: 'Expenses',
-        subtitle: periodText(),
-        formula: `Sum of expense transactions in ${periodText()}\n= ${money(m.totalExpenses)}`,
-        scope: [`Period: ${periodText()}`, 'Type: expense'],
-        inputs: [
-          { label: 'Period', value: periodText() },
-          { label: 'Total', value: money(m.totalExpenses) },
-        ],
-        breakdown: expenseBreakdown(),
+        title: TRACE.expenses,
+        days,
+        total: money(m.totalExpenses),
+        breakdown: expenseBreakdown(m.totalExpenses),
         filter: { ...pf, type: 'expense' },
       })
       return
     }
     setTrace({
-      title: 'Kept',
-      subtitle: periodText(),
-      formula: `Income − Expenses for ${periodText()}\n= ${money(m.totalIncome)} − ${money(m.totalExpenses)}\n= ${money(keptAmount())}`,
-      scope: [`Period: ${periodText()}`, 'Includes income and expenses'],
-      inputs: [
-        { label: 'Period', value: periodText() },
-        { label: 'Income', value: money(m.totalIncome) },
-        { label: 'Expenses', value: money(m.totalExpenses) },
-      ],
+      title: TRACE.kept,
+      days,
+      total: money(keptAmount()),
       breakdown: [
         {
-          label: 'Income',
+          label: TRACE.income,
           value: money(m.totalIncome),
-          dotColor: 'var(--income)',
           filter: { ...pf, type: 'income' },
         },
         {
-          label: 'Expenses',
-          value: money(m.totalExpenses),
-          dotColor: 'var(--expense)',
+          label: TRACE.expenses,
+          value: money(-m.totalExpenses),
           filter: { ...pf, type: 'expense' },
         },
       ],
@@ -904,87 +943,66 @@ export default function DashboardRedesign() {
     // The bar's month, inside the dates the chart covers: a range's first and last bars are only
     // the days of the range in them, as their values are.
     const window = chartsWindow() ?? chartWindow(period())
-    const bounds =
-      monthIso && /^\d{4}-\d{2}/.test(monthIso) ? monthWithin(monthIso, window) : window
-    const titlePrefix = metric === 'income' ? 'Income' : metric === 'expenses' ? 'Expenses' : 'Kept'
-    const filter: TransactionFilterParams =
-      metric === 'income'
-        ? { ...bounds, type: 'income' }
-        : metric === 'expenses'
-          ? { ...bounds, type: 'expense' }
-          : bounds
+    const month = monthIso && /^\d{4}-\d{2}/.test(monthIso) ? monthIso : null
+    const bounds = month ? monthWithin(month, window) : window
     setTrace({
-      title: `${titlePrefix} · ${label}`,
-      subtitle: monthSpanLabel(window),
-      formula: `${titlePrefix} in ${label}\n= ${money(value)}`,
-      scope: [`Month: ${label}`],
-      inputs: [
-        { label: 'Month', value: label },
-        { label: titlePrefix, value: money(value) },
-      ],
-      filter,
+      title:
+        metric === 'income' ? TRACE.income : metric === 'expenses' ? TRACE.expenses : TRACE.kept,
+      days: month ? daysText(bounds) : label,
+      total: money(value),
+      filter: {
+        ...bounds,
+        ...(metric === 'income'
+          ? { type: 'income' as const }
+          : metric === 'expenses'
+            ? { type: 'expense' as const }
+            : {}),
+      },
     })
   }
 
   /**
-   * A point on a net worth line: the balance at the end of that month, and the entries that moved
-   * it in the month. A tap on a past month used to open today's balance.
+   * A point on a net worth line: the balance at the end of that month (today, while it runs), and
+   * the entries that moved it in the month. A tap on a past month used to open today's balance.
    */
   const openNetWorthMonth = (label: string, value: number, monthIso?: string) => {
     if (!monthIso || !/^\d{4}-\d{2}/.test(monthIso)) {
       openSummaryTrace('networth')
       return
     }
+    const month = monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
     setTrace({
-      title: `Net Worth · ${label}`,
-      subtitle: `Balance at the end of ${label}`,
-      formula: `Sum of all account balances at the end of ${label}\n= ${money(value)}`,
-      scope: ['All accounts in the selected profiles', `Month: ${label}`],
-      inputs: [
-        { label: 'Month', value: label },
-        { label: 'Net worth', value: money(value) },
-      ],
-      filter: monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7))),
+      title: NET_WORTH_TITLE,
+      days: daysText(month) || label,
+      total: money(value),
+      made: month.to > localToday() ? TRACE.today : TRACE.monthEnd,
+      entriesTitle: TRACE.largestThatMonth,
+      filter: month,
     })
   }
 
   /** The net worth line's point at `index` (the last twelve months of the timeline). */
   const netWorthPointMonth = (index: number) => monthlyData()?.netWorthMonths?.slice(-12)[index]
 
-  const openCategoryTrace = (item: { id: string | number; label: string; amount: number }) => {
-    const pf = periodFilter()
-    const cat = expenseCategories().find((c) => c.id === item.id)
-    const total = metrics()?.totalExpenses || 0
-    const share = total > 0 ? `${((item.amount / total) * 100).toFixed(1)}%` : null
+  const openCategoryTrace = (item: { label: string; amount: number }) => {
+    const total = metrics()?.totalExpenses ?? 0
     setTrace({
       title: item.label,
-      subtitle: `Spending in ${periodText()}`,
-      formula: `Sum of ${item.label} expenses in ${periodText()}\n= ${money(item.amount)}${share ? ` (${share} of period spending)` : ''}`,
-      scope: [`Period: ${periodText()}`, 'Type: expense', `Category: ${item.label}`],
-      inputs: [
-        { label: 'Category', value: item.label },
-        { label: 'Amount', value: money(item.amount) },
-        ...(share ? [{ label: 'Share', value: share }] : []),
-      ],
-      filter: {
-        ...pf,
-        type: 'expense',
-        ...(cat?.categoryId ? { categoryId: cat.categoryId } : { category: item.label }),
-      },
+      days: periodText(),
+      total: money(item.amount),
+      facts:
+        total > 0
+          ? [{ label: TRACE.shareOfSpending, value: shareText(item.amount, total) }]
+          : undefined,
+      filter: spendingOn(item.label),
     })
   }
 
   const openDayTrace = (day: HeatDay) => {
-    const label = formatDate(day.date)
     setTrace({
-      title: `Spending on ${label}`,
-      subtitle: `${day.date.slice(0, 4)} daily spending`,
-      formula: `Sum of expense transactions on ${label}\n= ${money(day.amount)}`,
-      scope: [`Date: ${label}`, 'Type: expense'],
-      inputs: [
-        { label: 'Date', value: label },
-        { label: 'Spent', value: money(day.amount) },
-      ],
+      title: TRACE.expenses,
+      days: formatDate(day.date),
+      total: money(day.amount),
       filter: { from: day.date, to: day.date, type: 'expense' },
     })
   }
@@ -992,17 +1010,9 @@ export default function DashboardRedesign() {
   const activeTrace = createMemo<CalcTrace | null>(() => {
     const raw = trace()
     if (!raw) return null
-    if (raw.title.startsWith('Net Worth')) return raw
+    // Net worth is what the accounts hold, whatever their entries are filed or tagged as.
+    if (raw.title === NET_WORTH_TITLE) return raw
     const tag = activeTag()
-    const ds = metrics()?.dataScope
-    const scope = [...(raw.scope ?? [])]
-    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
-      scope.push(`Tag: #${tag.name}`)
-    }
-    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
-      const names = ds.excludedCategories.map((c) => c.name).join(', ')
-      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
-    }
     const shouldExclude = !includeExcluded()
     // The selection lives in localStorage, which nothing tracks: Settings and the sidebar bump the
     // profile version when they change it, so an open drawer nets transfers from that moment, not
@@ -1020,7 +1030,7 @@ export default function DashboardRedesign() {
     }
     return {
       ...raw,
-      scope,
+      facts: [...(raw.facts ?? []), ...scopeFacts(raw.filter, tag?.name, metrics()?.dataScope)],
       filter: attachScope(raw.filter),
       breakdown: raw.breakdown?.map((item) => ({
         ...item,

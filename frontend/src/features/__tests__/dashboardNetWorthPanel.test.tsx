@@ -2,7 +2,7 @@
  * Net worth's info panel on the Dashboard. Net worth is a sum of account balances, but the panel
  * listed the largest transactions of all time as "Top contributing transactions", five salaries
  * on the example data, under "Formula", "Active data scope" and "Inputs". It now lists each
- * account with its balance, under plain headings. Invented accounts and amounts.
+ * account with its balance under the total. Invented accounts and amounts.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,9 @@ const accountsRead = vi.hoisted(() => ({
   balance: 8900.5,
   extra: {} as Record<string, unknown>,
   dashboardParts: undefined as unknown,
+  dataScope: undefined as unknown,
+  /** The accounts come once this does. */
+  wait: undefined as Promise<void> | undefined,
 }))
 
 vi.mock('../../core/api', async (importOriginal) => {
@@ -44,6 +47,7 @@ vi.mock('../../core/api', async (importOriginal) => {
       totalExpenses: 120,
       balance: accountsRead.balance,
       ...(accountsRead.dashboardParts ? { netWorth: accountsRead.dashboardParts } : {}),
+      ...(accountsRead.dataScope ? { dataScope: accountsRead.dataScope } : {}),
       incomeByCategory: [],
       expenseByCategory: [],
       recentTransactions: [],
@@ -56,6 +60,7 @@ vi.mock('../../core/api', async (importOriginal) => {
       currency: 'EUR',
     }),
     getNetWorth: async () => {
+      if (accountsRead.wait) await accountsRead.wait
       if (accountsRead.fail) throw new Error('offline')
       return {
         totalNetWorth: accountsRead.balance,
@@ -114,6 +119,8 @@ afterEach(() => {
   accountsRead.balance = 8900.5
   accountsRead.extra = {}
   accountsRead.dashboardParts = undefined
+  accountsRead.dataScope = undefined
+  accountsRead.wait = undefined
   localStorage.removeItem('selectedProfileIds')
   dispose?.()
   dispose = undefined
@@ -130,7 +137,7 @@ afterEach(() => {
 const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 
 describe("Net worth's info panel", () => {
-  it('lists each account and its balance, under plain headings, and no transactions', async () => {
+  it('shows the total, then each account and its balance, and no transactions', async () => {
     localStorage.setItem('dashboard_focus', 'overview')
     setPage('dashboard')
     const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
@@ -153,12 +160,61 @@ describe("Net worth's info panel", () => {
       'Sample Current€1,200.50',
       'Sample Card-€300.00',
     ])
-    const headings = Array.from(drawer.querySelectorAll('h3')).map((h) => squash(h.textContent))
-    expect(headings).toEqual(['Worked out as', 'What it covers', 'Breakdown'])
-    expect(squash(drawer.textContent)).not.toMatch(
-      /Calculation trace|Formula|Inputs|Top contributing/
-    )
+    // The total and its accounts, and nothing else.
+    expect(squash(drawer.textContent)).toBe(`Net worthToday€8,900.50${rows.join('')}`)
     expect(drawer.querySelector('[data-test-id="trace-drawer-contributors"]')).toBeNull()
+    expect(drawer.querySelector('[data-test-id="trace-drawer-open-transactions"]')).toBeNull()
+  })
+
+  it('leaves no category out: a balance is what the account holds, whatever its entries are', async () => {
+    accountsRead.dataScope = {
+      includeExcluded: false,
+      excludedCategories: [
+        {
+          id: 4,
+          name: 'Sample Loans',
+          type: 'expense',
+          income: 0,
+          expense: 50,
+          total: 50,
+          count: 1,
+        },
+      ],
+      excludedIncome: 0,
+      excludedExpense: 50,
+      excludedCount: 1,
+    }
+    const drawer = await openPanel()
+    await vi.waitFor(() => {
+      expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).not.toBeNull()
+    })
+    expect(squash(drawer.textContent)).not.toContain('Not counted')
+    // An account's row opens all of its entries, the ones of that category too.
+    drawer
+      .querySelector<HTMLButtonElement>('[data-test-id="trace-drawer-breakdown"] button')!
+      .click()
+    const opened = new URLSearchParams(window.location.hash.split('?')[1])
+    expect(Object.fromEntries(opened)).toEqual({
+      period: 'all',
+      accountId: '2',
+      trace: 'Net worth: Sample Savings',
+    })
+  })
+
+  it('says it loads the accounts, and keeps to the drawer it was opened for', async () => {
+    let answer: () => void = () => {}
+    accountsRead.wait = new Promise((go) => (answer = go))
+    const drawer = await openPanel()
+    expect(squash(drawer.textContent)).toBe('Net worthToday€8,900.50Loading the accounts…')
+    // Another figure is opened before the accounts are in: they do not take its place.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-trace-income"]')!.click()
+    answer()
+    await settle()
+    expect(document.querySelector('[data-test-id="trace-drawer-title"]')?.textContent).toBe(
+      'Income'
+    )
+    expect(document.querySelector('[data-test-id="trace-drawer-breakdown"]')).toBeNull()
   })
 
   async function openPanel(): Promise<HTMLElement> {
@@ -185,7 +241,7 @@ describe("Net worth's info panel", () => {
       expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).not.toBeNull()
     })
     const rows = Array.from(
-      drawer.querySelectorAll('[data-test-id="trace-drawer-breakdown"] > div > *')
+      drawer.querySelectorAll('[data-test-id="trace-drawer-breakdown"] li')
     ).map((r) => squash(r.textContent))
     expect(rows.at(-1)).toBe('Robin Sample · Totals only€2,000.00')
   })
@@ -246,8 +302,9 @@ describe("Net worth's info panel", () => {
     expect(squash(drawer.querySelector('[data-test-id="trace-drawer-title"]')?.textContent)).toBe(
       'Net worth'
     )
-    expect(squash(drawer.querySelector('[data-test-id="trace-drawer-formula"]')?.textContent)).toBe(
-      'Money + property \u2212 loans = €56,566.77'
+    // The three sums under it add up to it: the loans' has the minus it is counted with.
+    expect(squash(drawer.querySelector('[data-test-id="trace-drawer-total"]')?.textContent)).toBe(
+      '€56,566.77'
     )
     const text = (name: string) =>
       squash(drawer.querySelector(`[data-test-id="trace-drawer-group-${name}"]`)?.textContent)

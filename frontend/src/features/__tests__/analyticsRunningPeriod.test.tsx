@@ -131,7 +131,7 @@ describe('a month still running, on Analytics', () => {
     expect([params.get('from'), params.get('to')]).toEqual(['2026-12-01', '2026-12-15'])
   }, 60_000)
 
-  it('counts the same days for every selected profile, and its info panel says to when', async () => {
+  it('counts the same days for every selected profile, and its drawer says to when', async () => {
     const db = await getDB()
     await db.add('profiles', {
       id: 2,
@@ -185,8 +185,11 @@ describe('a month still running, on Analytics', () => {
     await vi.waitFor(() => {
       expect(
         squash(document.querySelector('[data-test-id="trace-drawer-scope"]')?.textContent)
-      ).toContain('December 2026Up to 15 Dec 2026')
+      ).toContain('Counted up to15 Dec 2026')
     })
+    expect(document.querySelector('[data-test-id="trace-drawer-days"]')?.textContent).toBe(
+      'December 2026'
+    )
   }, 60_000)
 
   it('counts what is entered for a month not begun in the totals too, not in its categories alone', async () => {

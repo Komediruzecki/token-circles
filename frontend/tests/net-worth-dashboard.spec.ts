@@ -217,9 +217,8 @@ test.describe('net worth with loans and a home on the Dashboard', () => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.getByTestId('dashboard-trace-networth').click()
       await expect(page.getByTestId('trace-drawer-title')).toHaveText('Net worth')
-      await expect(page.getByTestId('trace-drawer-formula')).toHaveText(
-        /Money \+ property − loans\s*= €103,412\.92/
-      )
+      // The total, and under it the three sums that add up to it.
+      await expect(page.getByTestId('trace-drawer-total')).toHaveText('€103,412.92')
       await expect(page.getByTestId('trace-drawer-group-property')).toContainText(
         '€59,990.25 of it yours'
       )

@@ -3,6 +3,7 @@
  * loans the Dashboard asks about, and the lists behind the figure.
  */
 import { isHousingLoanName } from '../../../../shared/netWorth'
+import { TRACE } from '../../components/TraceDrawer.messages'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { ADD_HOME_HASH } from '../netWorthHome'
 import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
@@ -78,9 +79,10 @@ export interface NetWorthTraceInput {
 const round = (amount: number) => Math.round(amount * 100) / 100
 
 /**
- * The lists behind the figure: "Money + property - loans" and its total, then money, property and
- * loans, each with its sum. A property its counted loans name says how much of it is the person's.
- * A Totals only profile's part of each sum is one row of its own, so every list adds up.
+ * The lists behind the figure: money, property and loans, each with its sum, and the loans' with the
+ * minus it is counted with, so the three add up to the figure. A property its counted loans name
+ * says how much of it is the person's. A Totals only profile's part of each sum is one row of its
+ * own, so every list adds up.
  */
 export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   const { worth } = input
@@ -140,24 +142,16 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   }
 
   const leftOut = worth.leftOut ?? 0
-  // A part with nothing in it and nothing to its sum is left out: no heading over an empty list,
-  // and the formula names only the parts that are there, with the minus the amounts carry.
+  // A part with nothing in it and nothing to its sum is left out: no heading over an empty list.
   const groups = [
     { title: 'Money', total: exact(money), items: moneyItems, testId: 'money' },
     { title: 'Property', total: exact(property), items: propertyItems, testId: 'property' },
     { title: 'Loans', total: owedText(loans, true), items: loanItems, testId: 'loans' },
   ].filter((group) => group.testId === 'money' || group.items.length > 0)
-  const named = (id: string) => groups.some((group) => group.testId === id)
-  const formula = [
-    'Money',
-    ...(named('property') ? ['+ property'] : []),
-    ...(named('loans') ? [`${MINUS} loans`] : []),
-  ].join(' ')
   return {
     title: NET_WORTH_TITLE,
-    subtitle: 'What you have and what you owe, today',
-    formula: `${formula}\n= ${exact(input.total)}`,
-    inputs: [],
+    days: TRACE.today,
+    total: exact(input.total),
     groups,
     ...(leftOut > 0 ? { note: `Loans of ${exact(leftOut)} not counted.` } : {}),
   }

@@ -48,9 +48,8 @@ test("a custom range on Analytics counts and lists only the range's days", async
 
     const drawer = page.getByTestId('trace-drawer')
     await expect(drawer).toBeVisible()
-    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText(
-      'Expenses (12 Mar – 5 Jul 2019)'
-    )
+    await expect(drawer.getByTestId('trace-drawer-title')).toHaveText('Expenses')
+    await expect(drawer.getByTestId('trace-drawer-days')).toHaveText('12 Mar – 5 Jul 2019')
     const rows = drawer.getByTestId('trace-drawer-tx-row')
     await expect(rows.filter({ hasText: inside })).toHaveCount(1, { timeout: 15_000 })
     await expect(rows.filter({ hasText: before })).toHaveCount(0)
