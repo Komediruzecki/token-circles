@@ -16,11 +16,19 @@
   box-sizing: border-box;
   border-radius: var(--radius-dialog);
   padding: 16px;
+  /* `backwards`: the circle goes once it has opened. Kept, it cut off what opens from a row and reaches
+     past the panel: its menu, and Mark paid's sheet. */
   animation:
     globalPanelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
-      both,
+      backwards,
     globalPanelFadeIn var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
       both;
+}
+
+/* A sheet a row opens is drawn in the panel: while it is there the panel stands where sheets do, over
+   the rail. */
+.dialog:has([aria-modal='true']) {
+  z-index: 200;
 }
 
 @keyframes globalPanelReveal {

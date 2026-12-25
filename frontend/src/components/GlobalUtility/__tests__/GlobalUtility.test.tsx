@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -266,6 +267,17 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(globalUtilityPanel()).toBe('search')
     setSidebarCollapsed(false)
     expect(globalUtilityPanel()).toBeNull()
+  })
+
+  it('keeps no circle round it once it has opened: it would cut off the sheet a row opens', () => {
+    for (const css of [
+      readFileSync('src/components/GlobalUtility/GlobalUtilityHost.module.css', 'utf8'),
+      readFileSync('src/features/dashboardRedesign/HeaderPanel.module.css', 'utf8'),
+    ]) {
+      const reveal = css.slice(css.indexOf('anelReveal var('), css.indexOf('anelFadeIn var('))
+      expect(reveal).toMatch(/\bbackwards,/)
+      expect(reveal).not.toMatch(/\b(?:both|forwards)\b/)
+    }
   })
 
   it('leaves Escape to what is open over it: a menu of a row, or a sheet', () => {
