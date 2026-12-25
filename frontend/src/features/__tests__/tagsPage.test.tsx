@@ -133,6 +133,14 @@ describe("a tag's months", () => {
     expect(text).not.toContain('Kept')
   })
 
+  it('are only those with an entry once they span more than 20 years: a mistyped year adds no thousands', async () => {
+    monthly = [
+      { month: '0202-12', income: 0, expense: 40, transfer: 0 },
+      { month: '2026-10', income: 100, expense: 900, transfer: 0 },
+    ]
+    expect(months(await open()).choices).toHaveLength(2)
+  })
+
   it('are one bar each when the money only goes out: nothing was missing', async () => {
     monthly = [
       { month: '2026-07', income: 0, expense: 300, transfer: 0 },

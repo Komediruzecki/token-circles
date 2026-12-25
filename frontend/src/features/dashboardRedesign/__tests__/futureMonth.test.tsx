@@ -105,6 +105,19 @@ afterEach(() => {
 
 const q = (host: HTMLElement, id: string) => host.querySelector(`[data-test-id="${id}"]`)
 
+describe('the month line, on the Dashboard', () => {
+  it('is drawn when the figures could not be read, too', async () => {
+    mockApi(false)
+    vi.spyOn(api, 'getDashboard').mockRejectedValue(new Error('no answer'))
+    vi.spyOn(api, 'getDashboardCharts').mockRejectedValue(new Error('no answer'))
+    vi.spyOn(api, 'getNetWorth').mockRejectedValue(new Error('no answer'))
+    const host = mount()
+    await vi.waitFor(() => {
+      expect(q(host, 'dashboard-month-line')?.getAttribute('data-state')).toBe('shown')
+    })
+  })
+})
+
 describe('a month that has not started, on the Dashboard', () => {
   it('without entries: the Summary says when it starts, the hero that it has no entries yet', async () => {
     mockApi(false)
