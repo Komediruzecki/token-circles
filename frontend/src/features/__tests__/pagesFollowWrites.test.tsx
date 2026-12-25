@@ -552,7 +552,7 @@ async function addHolding(root: HTMLElement, ticker: string) {
   submit(root, '[data-test-id="portfolio-modal-submit"]')
 }
 
-const ACCOUNT_NAME = 'input[placeholder="e.g., Checking, Savings"]'
+const ACCOUNT_NAME = '[data-test-id="account-form-name"]'
 
 const OWN_WRITES: OwnWrite[] = [
   {

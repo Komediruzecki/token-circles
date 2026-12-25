@@ -9,6 +9,7 @@ import { withLanguage } from '../../../../shared/i18n/testing'
 import {
   amountAtRest,
   belowZero,
+  quantityAtRest,
   readAmount,
   readQuantity,
   readTyped,
@@ -319,6 +320,21 @@ describe('an amount once nobody types in it', () => {
     withLanguage('en-XA', () => {
       expect(readAmount(amountAtRest('1234.5'))).toBe(1234.5)
     })
+  })
+})
+
+describe('a rate or a count once nobody types in it', () => {
+  it.each([
+    ['', ''],
+    ['15,9', '15.9'],
+    ['3.875', '3.875'],
+    ['3,875', '3.875'],
+    ['15.9 %', '15.9'],
+    ['360', '360'],
+    ['high', 'high'],
+  ])('%j is %j', (typed, shown) => {
+    expect(quantityAtRest(typed)).toBe(shown)
+    expect(readQuantity(shown)).toBe(readQuantity(typed))
   })
 })
 

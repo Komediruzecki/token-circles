@@ -22,24 +22,18 @@ const ACCOUNTS = join(
   '..',
   'features',
   'accountsRedesign',
-  'AccountsRedesign.tsx'
+  'AccountDialog.tsx'
 )
 const ACCOUNT_SELECT = join(import.meta.dirname, '..', 'components', 'AccountSelect.tsx')
 const MAPPING = join(import.meta.dirname, '..', 'features', 'import', 'ImportMappingStep.tsx')
 const WIZARD = join(import.meta.dirname, '..', 'components', 'onboarding', 'OnboardingWizard.tsx')
 const FIRST_IMPORT = join(import.meta.dirname, '..', 'components', 'onboarding', 'FirstImport.tsx')
 
-/** The option values of the first `<select>` after `marker` in `source`. */
-function selectOptions(source: string, marker: string): string[] {
-  const start = source.indexOf(marker)
-  expect(start, marker).toBeGreaterThan(-1)
-  const block = source.slice(start, source.indexOf('</select>', start))
-  return [...block.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1])
-}
-
 describe('an account type choice', () => {
+  // What it draws of them is in accountForm.test.tsx.
   it('in the Accounts dialog offers every type the app has, Property included', () => {
-    expect(selectOptions(readFileSync(ACCOUNTS, 'utf8'), 'name="type"')).toEqual([...ACCOUNT_TYPES])
+    expect(readFileSync(ACCOUNTS, 'utf8')).toContain('ACCOUNT_TYPES.map((type) => ({')
+    expect([...ACCOUNT_TYPES]).toEqual([...MONEY_ACCOUNT_TYPES, 'property'])
   })
 
   it.each([

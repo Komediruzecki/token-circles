@@ -354,6 +354,11 @@ describe('a text', () => {
     expect(form.values.amount).toBe('12500')
     amount.focus()
     expect(amount.value).toBe('12500')
+    // Come to by Tab, all of it is chosen, and typed over.
+    asked(host, 'Name').focus()
+    amount.select()
+    amount.focus()
+    expect(amount.value.slice(amount.selectionStart!, amount.selectionEnd!)).toBe('12500')
     // Not a number yet: nothing is added to it.
     type(amount, 'about 4.5')
     asked(host, 'Name').focus()

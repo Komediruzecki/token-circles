@@ -786,24 +786,6 @@
   color: var(--text-secondary);
 }
 
-/* Form helpers inside Add / Edit Account modal */
-.formGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.formLabel {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.readOnlyInput {
-  opacity: 0.78;
-}
-
 /* Mobile responsive (<= 768px / 390px and 360px phones) */
 @media (max-width: 768px) {
   .accountsHeader {
@@ -1055,47 +1037,4 @@
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
-}
-
-/* A new property's housing loans: one tick row each, its name and what it owes. */
-.homeLoans {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.homeLoan {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  min-width: 0;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.homeLoan input {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  accent-color: var(--primary);
-}
-
-.homeLoanName {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-}
-
-.homeLoanOwed {
-  flex: none;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
 }

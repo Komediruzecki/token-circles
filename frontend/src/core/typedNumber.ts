@@ -179,6 +179,12 @@ export function amountAtRest(text: string): string {
   return formatInField(amount, { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })
 }
 
+/** The same for a rate or a count: "15,9" is "15.9", with every decimal typed. */
+export function quantityAtRest(text: string): string {
+  const quantity = readQuantity(text)
+  return quantity === null ? text : writeQuantity(quantity)
+}
+
 /** A stored quantity as a form writes it into its field: every decimal it has, no exponent. */
 export const writeQuantity = (value: number): string => marked(plain(value || 0))
 

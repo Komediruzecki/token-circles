@@ -3,6 +3,7 @@
  * so an amount or a date looks the same wherever it is asked for. Drawn on 24, in the lines' own weight.
  */
 import { shortSymbol } from '../../../../shared/i18n/format'
+import { accountTypeIcon } from '../../core/accountTypes'
 import { categoryIconDef } from '../CategoryIcon'
 import type { JSX } from 'solid-js'
 
@@ -17,6 +18,7 @@ const PATHS = {
   date: 'M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM16 2v4M8 2v4M3 10h18',
   exchange: 'M7 3L3 7l4 4M3 7h14M17 21l4-4-4-4M21 17H7',
   goal: 'M6 20.5V4M6 4.75h11.5l-2.75 3.5 2.75 3.5H6',
+  limit: 'M4 5h16M12 21V9M7.5 13.5L12 9l4.5 4.5',
   link: 'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7',
   loan: 'M3 21h18M4 10h16M12 3l8 4.5H4zM6 10v7.5M10 10v7.5M14 10v7.5M18 10v7.5',
   minus: 'M5 12h14',
@@ -60,6 +62,11 @@ export function AmountMark(props: { currency: string }) {
   const sign = () => shortSymbol(props.currency)
   const path = () => SIGNS.find(([letter]) => sign().includes(letter))?.[1] ?? PATHS.amount
   return <>{drawn(path(), 20)}</>
+}
+
+/** The icon of an account's type, as the accounts have it. */
+export function AccountMark(props: { type: string; size?: number }) {
+  return <>{drawn(accountTypeIcon(props.type), props.size ?? 20)}</>
 }
 
 /** A category's own icon, as the lists draw it, in the line's weight. */

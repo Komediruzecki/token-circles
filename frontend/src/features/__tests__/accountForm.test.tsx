@@ -15,11 +15,13 @@ import { createRoot } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ACCOUNT_MESSAGES as M } from '../../../../shared/accountSchema'
+import { asked, choicesOf, give, saidOf, shownOf, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import { localToday } from '../../utils/period'
 
 const EVERYDAY = 1
 const LONG_NAME = 'Joint account '.repeat(8).trim()
@@ -129,35 +131,37 @@ async function openEdit(name: string): Promise<void> {
   const opened = await openDrawer(name)
   opened.querySelector<HTMLButtonElement>('[data-test-id="account-edit-btn"]')!.click()
   await vi.waitFor(() => {
-    expect(field('Account Name').value).toBe(name)
+    expect(field('Account name').value).toBe(name)
   })
 }
 
-/** The control under the label that starts with `text`, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find((l) =>
-    l.textContent?.trim().startsWith(text)
-  )
-  if (!label) throw new Error(`no ${text} field in the dialog`)
-  return document.getElementById(label.htmlFor) as HTMLInputElement
-}
+/** The control that asks for `text`, as a person finds it. */
+const field = (text: string) => asked(dialog()!, text) as HTMLInputElement
 
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
+/** The same for what is asked only once its button under the questions is pressed. */
+function more(text: string): HTMLInputElement {
+  const chip = Array.from(dialog()!.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) =>
+      button.dataset.testId?.startsWith('line-add-') === true && button.textContent === text
+  )
+  chip?.click()
+  return field(text)
 }
+/** What is asked only on demand: the words on the buttons under the questions. */
+const onDemand = () =>
+  Array.from(dialog()!.querySelectorAll('[data-test-id^="line-add-"]')).map((b) => b.textContent)
+const TYPES = [
+  { value: 'giro', label: 'Giro / checking' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'ib', label: 'Investment / brokerage' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'credit', label: 'Credit card' },
+  { value: 'property', label: 'Property' },
+]
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 /** What the "i" beside a field's label says. */
 const explained = (testId: string) =>
@@ -187,9 +191,9 @@ describe('adding an account', () => {
     submit()
     await settle()
 
-    expect(field('Account Name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Account Name'))).toBe(M.name)
-    expect(document.activeElement).toBe(field('Account Name'))
+    expect(field('Account name').getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(field('Account name'))).toBe(M.name)
+    expect(document.activeElement).toBe(field('Account name'))
     expect(await accounts()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
   })
@@ -197,25 +201,24 @@ describe('adding an account', () => {
   it('marks a balance it cannot read, under that balance', async () => {
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Wallet')
-    type(field('Starting Balance'), '12,3,4')
-    type(field('Current Balance'), 'lots')
+    type(field('Account name'), 'Wallet')
+    type(field('Balance'), '12,3,4')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Starting Balance'))).toBe(M.startingBalance)
-    expect(describedBy(field('Current Balance'))).toBe(M.balance)
-    expect(document.activeElement).toBe(field('Starting Balance'))
+    expect(saidOf(field('Balance'))).toBe(M.balance)
+    expect(document.activeElement).toBe(field('Balance'))
     expect(await accounts()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
   })
 
-  it('adds an account at its starting balance, a comma for the cents, says so, and closes', async () => {
+  it('asks for the balance once, stores it as both, a comma for the cents, says so, and closes', async () => {
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Holiday fund')
-    type(field('Starting Balance'), '1250,50')
+    type(field('Account name'), 'Holiday fund')
+    expect(() => field('Starting balance')).toThrow()
+    type(field('Balance'), '1250,50')
 
     submit()
 
@@ -238,7 +241,7 @@ describe('adding an account', () => {
     await (await getDB()).put('settings', { key: 'currency', value: 'USD' })
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Dollars')
+    type(field('Account name'), 'Dollars')
 
     submit()
 
@@ -255,7 +258,7 @@ describe('editing an account', () => {
   it('saves a new name, and names it in the toast', async () => {
     await mountPage()
     await openEdit('Everyday')
-    type(field('Account Name'), 'Main')
+    type(field('Account name'), 'Main')
 
     submit()
 
@@ -275,14 +278,14 @@ describe('editing an account', () => {
   it('marks a name the edit blanks, and a current balance it cannot read', async () => {
     await mountPage()
     await openEdit('Everyday')
-    type(field('Account Name'), ' ')
-    type(field('Current Balance'), 'abc')
+    type(field('Account name'), ' ')
+    type(field('Current balance'), 'abc')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Account Name'))).toBe(M.name)
-    expect(describedBy(field('Current Balance'))).toContain(M.balance)
+    expect(saidOf(field('Account name'))).toBe(M.name)
+    expect(saidOf(field('Current balance'))).toContain(M.balance)
     expect(((await (await getDB()).get('accounts', EVERYDAY)) as Row).name).toBe('Everyday')
     expect(failureToasts()).toEqual([])
   })
@@ -292,7 +295,7 @@ describe('editing an account', () => {
     await db.put('accounts', { ...(await db.get('accounts', EVERYDAY)), name: LONG_NAME })
     await mountPage()
     await openEdit(LONG_NAME)
-    type(field('Bank / Institution'), 'Savings Bank')
+    type(field('Bank'), 'Savings Bank')
 
     submit()
 
@@ -312,7 +315,7 @@ describe('editing an account', () => {
     await db.put('accounts', { ...(await db.get('accounts', EVERYDAY)), currency: 'USD' })
     await mountPage()
     await openEdit('Everyday')
-    type(field('Account Name'), 'Main')
+    type(field('Account name'), 'Main')
 
     submit()
 
@@ -339,7 +342,7 @@ describe('an account of a type this build does not know', () => {
     )
 
     await openEdit('Everyday')
-    type(field('Account Name'), 'Sock drawer')
+    type(field('Account name'), 'Sock drawer')
     submit()
 
     await vi.waitFor(async () => {
@@ -351,36 +354,28 @@ describe('an account of a type this build does not know', () => {
     expect(failureToasts()).toEqual([])
   })
 
-  it('opens the edit with its type shown as a plain account, not a blank select', async () => {
+  it('opens the edit with its type shown as a plain account', async () => {
     const db = await getDB()
     await db.put('accounts', { ...(await db.get('accounts', EVERYDAY)), type: 'sock_drawer' })
     await mountPage()
 
     await openEdit('Everyday')
 
-    const select = field('Account Type') as unknown as HTMLSelectElement
-    expect(select.value).toBe('sock_drawer')
-    expect(select.selectedIndex).toBeGreaterThanOrEqual(0)
-    const chosen = select.selectedOptions[0]
-    expect(chosen.textContent).toBe('Other account')
-    // It says what the account is; it is not a type anyone can pick.
-    expect(chosen.disabled).toBe(true)
+    const kind = field('Account type')
+    expect(kind.dataset.value).toBe('sock_drawer')
+    expect(shownOf(kind)).toBe('Other account')
+    expect(choicesOf(kind)).toEqual([{ value: 'sock_drawer', label: 'Other account' }, ...TYPES])
+    // Once it is another type, it cannot be made the unknown one again.
+    give(kind, 'savings')
+    expect(choicesOf(field('Account type'))).toEqual(TYPES)
   })
 
-  it('offers no plain-account option for an account of a type it has', async () => {
+  it('offers no plain account for an account of a type it has', async () => {
     await mountPage()
     await openEdit('Everyday')
 
-    const select = field('Account Type') as unknown as HTMLSelectElement
-    expect(select.value).toBe('giro')
-    expect(Array.from(select.options).map((o) => o.value)).toEqual([
-      'giro',
-      'savings',
-      'ib',
-      'cash',
-      'credit',
-      'property',
-    ])
+    expect(field('Account type').dataset.value).toBe('giro')
+    expect(choicesOf(field('Account type'))).toEqual(TYPES)
   })
 })
 
@@ -414,40 +409,30 @@ describe('a credit card and an overdraft', () => {
 
     await openEdit('Everyday')
 
-    const select = field('Account Type') as unknown as HTMLSelectElement
-    expect(select.value).toBe('credit')
-    const chosen = select.selectedOptions[0]
-    expect(chosen.textContent).toBe('Credit card')
-    expect(chosen.disabled).toBe(false)
-    expect(Array.from(select.options).map((o) => o.textContent)).not.toContain('Other account')
+    expect(field('Account type').dataset.value).toBe('credit')
+    expect(shownOf(field('Account type'))).toBe('Credit card')
+    expect(choicesOf(field('Account type'))).toEqual(TYPES)
   })
 
-  it('shows a limit and a rate for a credit card, and stores them with what is owed', async () => {
+  it('asks for a limit and a rate of a credit card, and stores them with what is owed', async () => {
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Visa')
-    type(field('Account Type'), 'credit')
-    await vi.waitFor(() => {
-      expect(field('Credit Limit')).toBeTruthy()
-    })
+    type(field('Account name'), 'Visa')
+    give(field('Account type'), 'credit')
+    expect(onDemand()).toEqual(['Bank', 'Starting date', 'Credit limit', 'Interest rate'])
+    expect(explained('account-balance-info')).toBe(
+      "Money you owe on the card is a balance below zero, like -350. What's on the account today, or on the starting date if you give one. Balances are in EUR, the currency chosen in Settings."
+    )
+
+    type(more('Credit limit'), '2000')
     expect(explained('account-credit-limit-info')).toBeNull()
+    type(more('Interest rate'), '15,9')
     expect(explained('account-credit-rate-info')).toBe(
       'The yearly rate the card charges on money you owe.'
     )
-    // Both balances say how a card's is written, and show it.
-    for (const [testId, name] of [
-      ['account-starting-balance-info', 'Starting Balance'],
-      ['account-balance-info', 'Current Balance'],
-    ]) {
-      expect(explained(testId)).toBe(
-        'Money you owe on the card is a balance below zero, like -350.'
-      )
-      expect(field(name).placeholder).toBe('-350.00')
-    }
-
-    type(field('Credit Limit'), '2000')
-    type(field('Interest Rate'), '15,9')
-    type(field('Current Balance'), '-350')
+    type(field('Balance'), '-350')
+    // Read back as it was understood, with its unit after it.
+    expect(field('Interest rate').value).toBe('15.9')
     submit()
 
     await vi.waitFor(async () => {
@@ -461,26 +446,68 @@ describe('a credit card and an overdraft', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  it('puts what is owed on a card below zero with a press, for the keys that have no minus', async () => {
+    await mountPage()
+    await openAdd()
+    type(field('Account name'), 'Visa')
+    const owed = () =>
+      dialog()!.querySelector<HTMLButtonElement>('[data-test-id="account-form-balance-below"]')
+    expect(owed()).toBeNull()
+    give(field('Account type'), 'credit')
+    expect(owed()!.textContent).toBe('Owed')
+    expect(owed()!.getAttribute('aria-pressed')).toBe('false')
+
+    // First the digits: it says what they mean as they stand.
+    type(field('Balance'), '350,5')
+    expect(saidOf(field('Balance'))).toBe(
+      'That is money the bank owes you. If you owe it, press "Owed".'
+    )
+    owed()!.focus()
+    owed()!.click()
+    expect(owed()!.getAttribute('aria-pressed')).toBe('true')
+    expect(field('Balance').value).toBe('-350.50')
+    expect(saidOf(field('Balance'))).toBe('')
+    owed()!.click()
+    expect(field('Balance').value).toBe('350.50')
+
+    // Or the press first, and the digits after the minus it leaves.
+    type(field('Balance'), '')
+    owed()!.click()
+    expect(document.activeElement).toBe(field('Balance'))
+    expect(field('Balance').value).toBe('-')
+    expect(owed()!.getAttribute('aria-pressed')).toBe('true')
+    type(field('Balance'), '-350')
+    submit()
+    await vi.waitFor(async () => {
+      expect((await accounts()).find((row) => row.name === 'Visa')).toMatchObject({
+        balance: -350,
+        starting_balance: -350,
+      })
+    })
+  })
+
   it("calls a Giro account's limit its overdraft, and sends neither for a savings account", async () => {
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Pot')
-    expect(field('Overdraft Limit')).toBeTruthy()
+    type(field('Account name'), 'Pot')
+    expect(onDemand()).toEqual(['Bank', 'Starting date', 'Overdraft limit', 'Interest rate'])
+    const overdrawn = () =>
+      dialog()!.querySelector('[data-test-id="account-form-balance-below"]')?.textContent
+    expect(overdrawn()).toBeUndefined()
+    type(more('Overdraft limit'), '500')
+    expect(overdrawn()).toBe('Overdrawn')
     expect(explained('account-credit-limit-info')).toBe(
       "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
     )
+    more('Interest rate')
     expect(explained('account-credit-rate-info')).toBe(
       'The yearly rate the bank charges while the account is below zero.'
     )
-    expect(explained('account-balance-info')).toBeNull()
-    expect(field('Current Balance').placeholder).toBe('0.00')
-    type(field('Overdraft Limit'), '500')
 
-    type(field('Account Type'), 'savings')
-    await vi.waitFor(() => {
-      expect(() => field('Overdraft Limit')).toThrow()
-    })
-    expect(() => field('Interest Rate')).toThrow()
+    give(field('Account type'), 'savings')
+    expect(() => field('Overdraft limit')).toThrow()
+    expect(() => field('Interest rate')).toThrow()
+    expect(onDemand()).toEqual(['Bank', 'Starting date'])
     submit()
 
     await vi.waitFor(async () => {
@@ -502,10 +529,10 @@ describe('a credit card and an overdraft', () => {
     })
     await mountPage()
     await openEdit('Everyday')
-    expect(field('Overdraft Limit').value).toBe('500')
-    expect(field('Interest Rate').value).toBe('9.5')
+    expect(field('Overdraft limit').value).toBe('500')
+    expect(field('Interest rate').value).toBe('9.5')
 
-    type(field('Account Type'), 'savings')
+    give(field('Account type'), 'savings')
     submit()
 
     await vi.waitFor(async () => {
@@ -521,19 +548,93 @@ describe('a credit card and an overdraft', () => {
   it('marks a rate it cannot read, under the rate, and sends nothing', async () => {
     await mountPage()
     await openAdd()
-    type(field('Account Name'), 'Visa')
-    type(field('Account Type'), 'credit')
-    await vi.waitFor(() => {
-      expect(field('Interest Rate')).toBeTruthy()
-    })
-    type(field('Interest Rate'), 'high')
+    type(field('Account name'), 'Visa')
+    give(field('Account type'), 'credit')
+    type(more('Interest rate'), 'high')
     submit()
     await settle()
 
-    expect(field('Interest Rate').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Interest Rate'))).toContain(M.creditRate)
+    expect(field('Interest rate').getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(field('Interest rate'))).toContain(M.creditRate)
     expect(await accounts()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
+  })
+})
+
+describe('a property', () => {
+  const value = (testId: string) =>
+    dialog()!.querySelector<HTMLInputElement>(`[data-test-id="${testId}"]`)
+
+  it('is its worth on a day, today unless told otherwise, and keeps the amount typed before', async () => {
+    await mountPage()
+    await openAdd()
+    type(field('Account name'), 'Home')
+    type(field('Balance'), '230000')
+    give(field('Account type'), 'property')
+
+    expect(() => field('Balance')).toThrow()
+    expect(field('Worth').value).toBe('230,000')
+    expect(field('Valued on').dataset.value).toBe(localToday())
+    // No bank, no limit, no rate.
+    expect(onDemand()).toEqual([])
+    submit()
+
+    await vi.waitFor(async () => {
+      expect((await accounts()).find((row) => row.name === 'Home')).toMatchObject({
+        type: 'property',
+        balance: 230000,
+        starting_balance: 230000,
+        starting_date: localToday(),
+      })
+    })
+  })
+
+  it('goes back to a balance with the same amount', async () => {
+    await mountPage()
+    await openAdd()
+    type(field('Account name'), 'Pot')
+    give(field('Account type'), 'property')
+    type(field('Worth'), '900')
+    give(field('Account type'), 'cash')
+    expect(value('account-form-worth')).toBeNull()
+    expect(field('Balance').value).toBe('900')
+  })
+
+  it('without its worth is refused under it', async () => {
+    await mountPage()
+    await openAdd()
+    type(field('Account name'), 'Home')
+    give(field('Account type'), 'property')
+    submit()
+    await settle()
+    expect(saidOf(field('Worth'))).toBe(M.worth)
+    expect(await accounts()).toHaveLength(1)
+  })
+
+  it('says with a switch whether it counts in net worth, and changes its value elsewhere', async () => {
+    const db = await getDB()
+    await db.put('accounts', {
+      ...(await db.get('accounts', EVERYDAY)),
+      name: 'Home',
+      type: 'property',
+      bank_name: '',
+      balance: 230000,
+      in_net_worth: 1,
+    })
+    await mountPage()
+    await openEdit('Home')
+    for (const text of ['Worth', 'Valued on', 'Current balance'])
+      expect(() => field(text)).toThrow()
+    const counts = field('Counts in net worth')
+    expect(counts.getAttribute('aria-checked')).toBe('true')
+    counts.click()
+    submit()
+    await vi.waitFor(async () => {
+      expect((await db.get('accounts', EVERYDAY)) as Row).toMatchObject({
+        in_net_worth: 0,
+        balance: 230000,
+      })
+    })
   })
 })
 

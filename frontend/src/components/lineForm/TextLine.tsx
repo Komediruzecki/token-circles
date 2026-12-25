@@ -2,12 +2,12 @@
  * A question answered by typing: a name, an amount, a note. Enter goes on to the next question without an
  * answer, and saves the form when there is none.
  *
- * The name of the thing and a note take as many lines as their words need. An amount of money is as it was
- * typed while one types, and as it was read once one is done (core/typedNumber.ts amountAtRest): 10000 is
- * 10,000 and 126,5 is 126.50. A long one is set smaller, so it is never cut off.
+ * The name of the thing and a note take as many lines as their words need. A number (`sign`, `unit`) is as it
+ * was typed while one types, and as it was read once one is done (core/typedNumber.ts amountAtRest): 10000
+ * is 10,000 and 126,5 is 126.50. A long amount is set smaller, so it is never cut off.
  */
 import { createEffect, For, Show } from 'solid-js'
-import { amountAtRest, readAmount, writeAmount } from '../../core/typedNumber'
+import { amountAtRest, quantityAtRest, readAmount, writeAmount } from '../../core/typedNumber'
 import { fieldParts } from '../form/fieldParts'
 import Line, { Asked } from './Line'
 import styles from './lineForm.module.css'
@@ -26,8 +26,13 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   look?: 'title' | 'amount'
   /** Stands before the answer, which is an amount of this currency. */
   sign?: string
-  /** Stands after it: "%", "months". */
+  /** Stands after it, a number that is no money: "%", "months". */
   unit?: string
+  /**
+   * The word for an amount below zero: "Owed". It is a button under it that turns the sign, since a phone's
+   * keys for numbers have no minus.
+   */
+  below?: string
   /** Two buttons under an amount that change it by this much, without the keyboard. */
   nudge?: { by: number; less: string; more: string }
   /** Amounts people mostly mean, a button each that fills it in. */
@@ -98,6 +103,31 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
     const cents = Math.round(((readAmount(props.value) ?? 0) + by) * 100)
     props.onInput(writeAmount(Math.max(0, cents) / 100))
   }
+  const isBelow = () => {
+    const amount = readAmount(props.value)
+    return amount === null ? /^\s*[-−]/.test(props.value) : amount < 0
+  }
+  const turn = () => {
+    const amount = readAmount(props.value)
+    const typed = props.value.trim()
+    if (amount !== null) props.onInput(writeAmount(-amount))
+    else props.onInput(isBelow() ? typed.replace(/^[-−]\s*/, '') : `-${typed}`)
+    // Its digits come after the minus.
+    if (typed === '') control.focus({ preventScroll: true })
+  }
+  const Below = (below: { word: string }) => (
+    <div class={`${styles.foot} ${styles.nudge}`}>
+      <button
+        type="button"
+        class={`${styles.act} tc-choice`}
+        aria-pressed={isBelow()}
+        data-test-id={props.testId && `${props.testId}-below`}
+        onClick={turn}
+      >
+        {below.word}
+      </button>
+    </div>
+  )
   const Nudge = (nudge: { by: number; less: string; more: string }) => (
     <div class={`${styles.foot} ${styles.nudge}`}>
       <button
@@ -140,15 +170,20 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       </For>
     </div>
   )
-  const Amount = () => {
+  /** A number: an amount of money, or a quantity with its unit. */
+  const isNumber = () =>
+    props.look === 'amount' || props.sign !== undefined || props.unit !== undefined
+  const atRest = (text: string) =>
+    props.unit === undefined ? amountAtRest(text) : quantityAtRest(text)
+  const Numeric = () => {
     // Written while nobody types in it, and left alone while they do.
     createEffect(() => {
       const text = props.value
       if (control.value === text) return
-      control.value = document.activeElement === control ? text : amountAtRest(text)
+      control.value = document.activeElement === control ? text : atRest(text)
     })
     return (
-      <span class={styles.sum} data-words={amountAtRest(props.value)}>
+      <span class={styles.sum} data-words={atRest(props.value)}>
         <input
           {...common}
           data-value={props.value}
@@ -157,17 +192,22 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
           }}
           class={`tc-bare ${styles.field}`}
           type="text"
-          inputmode="decimal"
+          inputmode={props.inputmode ?? 'decimal'}
           autocomplete="off"
           enterkeyhint={last() ? 'done' : 'next'}
           onInput={(event) => {
             props.onInput(event.currentTarget.value)
           }}
           onFocus={(event) => {
-            if (event.currentTarget.value !== props.value) event.currentTarget.value = props.value
+            const field = event.currentTarget
+            if (field.value === props.value) return
+            // Tab chooses all of it, to be typed over.
+            const all = field.selectionStart === 0 && field.selectionEnd === field.value.length
+            field.value = props.value
+            if (all) field.select()
           }}
           onBlur={(event) => {
-            event.currentTarget.value = amountAtRest(props.value)
+            event.currentTarget.value = atRest(props.value)
           }}
           onKeyDown={onEnter}
         />
@@ -228,6 +268,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       foot={
         <Show when={!props.disabled}>
           <Show when={props.nudge}>{(nudge) => <Nudge {...nudge()} />}</Show>
+          <Show when={props.below}>{(word) => <Below word={word()} />}</Show>
           <Show when={props.offers?.length}>
             <Offers />
           </Show>
@@ -257,8 +298,8 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         <Show
           when={props.several || props.look === 'title'}
           fallback={
-            <Show when={props.look === 'amount' || props.sign !== undefined} fallback={<Plain />}>
-              <Amount />
+            <Show when={isNumber()} fallback={<Plain />}>
+              <Numeric />
             </Show>
           }
         >

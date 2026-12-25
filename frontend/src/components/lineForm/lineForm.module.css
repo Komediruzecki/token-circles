@@ -307,7 +307,7 @@
   opacity: 0;
 }
 .line[data-answered] :is(.sign, .unit),
-.row:focus-within :is(.sign, .unit) {
+.row:focus-within .sign {
   width: auto;
   opacity: 1;
 }
@@ -317,6 +317,13 @@
 }
 .unit {
   color: var(--text-secondary);
+}
+/* It follows its number, not the row's end. */
+.line[data-answered] .sum:has(+ .unit) {
+  flex-grow: 0;
+}
+.line[data-answered] .sum + .unit {
+  flex-grow: 1;
 }
 
 /* The name of the thing itself, and what it costs, are larger than what is said about it. */

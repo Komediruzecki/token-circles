@@ -15,24 +15,15 @@
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { isPropertyAccount } from '../../../../shared/accountKinds'
-import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
 import { isHousingLoanName } from '../../../../shared/netWorth'
 import { Figure, FigureLine, readState } from '../../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
-import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
-import {
-  ACCOUNT_TYPE_NAMES,
-  accountTypeBadge,
-  accountTypeIcon,
-  knownAccountType,
-  PLAIN_ACCOUNT,
-} from '../../core/accountTypes'
+import { accountTypeBadge, accountTypeIcon, knownAccountType } from '../../core/accountTypes'
 import {
   apiDelete,
   apiGet,
@@ -56,8 +47,6 @@ import { activeIsReadOnly } from '../../core/profileAccess'
 import { sharedProfileList } from '../../core/profileList'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { stickyPeriodBar } from '../../core/uiPrefs'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { createAccountForm, isPropertyForm } from '../accountForm'
 import { BalanceCheckDialog, BalanceChecksList } from '../BalanceCheck'
@@ -69,17 +58,13 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import AccountCircles, { wholeMoney } from './AccountCircles'
 import AccountDetailDrawer, { transactionPresentationForAccount } from './AccountDetailDrawer'
+import AccountDialog from './AccountDialog'
 import { ACCOUNTS } from './accounts.messages'
 import styles from './AccountsRedesign.module.css'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { NetWorthResponse } from '../../types/models'
 import type { BalanceCheckItem } from '../BalanceCheck'
 import type { AccountTransaction, RedesignedAccount } from './AccountDetailDrawer'
-
-/** The (i) of a balance: a card's is what is owed on it, and a corrected one keeps the ledger. */
-const CARD_BALANCE = 'Money you owe on the card is a balance below zero, like -350.'
-const CORRECTION =
-  'Correcting this adjusts the starting balance so your transaction history stays intact.'
 
 type AccountFilter = 'all' | 'cash' | 'savings' | 'invest' | 'credit'
 
@@ -170,8 +155,6 @@ export default function AccountsRedesign() {
   const [loanRows, setLoanRows] = createSignal<
     { id: number; monthly_payment?: number; next_payment_date?: string | null }[]
   >([])
-
-  useSheetViewport(() => modalMode() !== null)
 
   let loadSeq = 0
   const loadAccounts = async () => {
@@ -313,13 +296,6 @@ export default function AccountsRedesign() {
       }
     },
   })
-
-  const isCard = () => accountForm.values.type === 'credit'
-  /** What the current balance's (i) says: a card's sign, and what a correction changes. */
-  const balanceInfo = () =>
-    [isCard() ? CARD_BALANCE : '', modalMode() === 'edit' ? CORRECTION : '']
-      .filter(Boolean)
-      .join(' ')
 
   /** `#accounts?add=property`: Add account opens on Property, worth on today. */
   const openFromHash = () => {
@@ -1429,338 +1405,18 @@ export default function AccountsRedesign() {
         }}
       </Show>
 
-      {/* Add / Edit Account Modal */}
-      <Show when={modalMode() !== null}>
-        <div
-          data-test-id={modalMode() === 'edit' ? 'edit-account-modal' : 'add-account-modal'}
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal()
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: closeModal })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="account-modal-heading"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={shell.modalHeader}>
-              <h2 id="account-modal-heading" class={shell.modalTitle}>
-                {modalMode() === 'edit' ? 'Edit Account' : 'Add Account'}
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close account dialog"
-                onClick={closeModal}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form class={shell.formGrid} {...accountForm.attrs}>
-              <FormNotice form={accountForm} testId="account-form-notice" />
-
-              <Field
-                form={accountForm}
-                name="name"
-                label="Account Name"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder={
-                      isPropertyForm(accountForm.values)
-                        ? 'e.g., Home, Car'
-                        : 'e.g., Checking, Savings'
-                    }
-                    value={accountForm.values.name}
-                    onInput={(e) => accountForm.set('name', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-
-              <Field
-                form={accountForm}
-                name="type"
-                label="Account Type"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    class={shell.ctrlSelect}
-                    value={accountForm.values.type}
-                    onInput={(e) => {
-                      const type = e.currentTarget.value
-                      accountForm.set('type', type)
-                      // A home's worth is on a day: today, until the person says another.
-                      if (
-                        type === 'property' &&
-                        modalMode() === 'add' &&
-                        !accountForm.values.starting_date
-                      ) {
-                        accountForm.set('starting_date', localToday())
-                      }
-                    }}
-                  >
-                    <Show when={knownAccountType(accountForm.values.type) === null}>
-                      <option value={accountForm.values.type} selected disabled>
-                        {PLAIN_ACCOUNT}
-                      </option>
-                    </Show>
-                    <option value="giro">{ACCOUNT_TYPE_NAMES.giro}</option>
-                    <option value="savings">{ACCOUNT_TYPE_NAMES.savings}</option>
-                    <option value="ib">{ACCOUNT_TYPE_NAMES.ib}</option>
-                    <option value="cash">{ACCOUNT_TYPE_NAMES.cash}</option>
-                    <option value="credit">{ACCOUNT_TYPE_NAMES.credit}</option>
-                    <option value="property">{ACCOUNT_TYPE_NAMES.property}</option>
-                  </select>
-                )}
-              </Field>
-
-              <Show when={takesCreditLine(accountForm.values.type)}>
-                <Field
-                  form={accountForm}
-                  name="credit_limit"
-                  label={`${isCard() ? 'Credit Limit' : 'Overdraft Limit'} (${getLocalCurrency()})`}
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                  info={
-                    isCard()
-                      ? undefined
-                      : "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
-                  }
-                  infoTestId="account-credit-limit-info"
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder="0.00"
-                      data-test-id="account-credit-limit"
-                      value={accountForm.values.credit_limit}
-                      onInput={(e) => accountForm.set('credit_limit', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-
-                <Field
-                  form={accountForm}
-                  name="credit_rate"
-                  label="Interest Rate (%)"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                  info={
-                    isCard()
-                      ? 'The yearly rate the card charges on money you owe.'
-                      : 'The yearly rate the bank charges while the account is below zero.'
-                  }
-                  infoTestId="account-credit-rate-info"
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder="e.g., 15.9"
-                      data-test-id="account-credit-rate"
-                      value={accountForm.values.credit_rate}
-                      onInput={(e) => accountForm.set('credit_rate', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </Show>
-
-              <Show when={!isPropertyForm(accountForm.values)}>
-                <Field
-                  form={accountForm}
-                  name="bank_name"
-                  label="Bank / Institution"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      class={shell.textInput}
-                      placeholder="e.g., Nordbank, Adria Bank"
-                      value={accountForm.values.bank_name}
-                      onInput={(e) => accountForm.set('bank_name', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </Show>
-
-              <Show when={modalMode() === 'add'}>
-                <Field
-                  form={accountForm}
-                  name="starting_balance"
-                  label={
-                    isPropertyForm(accountForm.values)
-                      ? `Worth (${getLocalCurrency()})`
-                      : `Starting Balance (${getLocalCurrency()})`
-                  }
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                  info={isCard() ? CARD_BALANCE : undefined}
-                  infoTestId="account-starting-balance-info"
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder={isCard() ? '-350.00' : '0.00'}
-                      value={accountForm.values.starting_balance}
-                      onInput={(e) => accountForm.set('starting_balance', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </Show>
-
-              <Show when={!isPropertyForm(accountForm.values) || modalMode() === 'add'}>
-                <Field
-                  form={accountForm}
-                  name="starting_date"
-                  label={isPropertyForm(accountForm.values) ? 'On' : 'Starting Date'}
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="date"
-                      class={shell.textInput}
-                      value={accountForm.values.starting_date}
-                      onInput={(e) => accountForm.set('starting_date', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-              </Show>
-
-              <Show
-                when={
-                  isPropertyForm(accountForm.values) &&
-                  modalMode() === 'add' &&
-                  homeLoans().length > 0
-                }
-              >
-                <fieldset class={styles.homeLoans} data-test-id="account-home-loans">
-                  <legend class={styles.formLabel}>
-                    {homeLoans().length === 1 ? 'Loan on this property' : 'Loans on this property'}
-                  </legend>
-                  <For each={homeLoans()}>
-                    {(loan) => (
-                      <label class={styles.homeLoan} data-test-id="account-home-loan">
-                        <input
-                          type="checkbox"
-                          checked={loanTicked(loan.id)}
-                          onChange={() => {
-                            toggleLoan(loan.id)
-                          }}
-                        />
-                        <span class={styles.homeLoanName}>{loan.name}</span>
-                        <span class={styles.homeLoanOwed}>{owedWhole(loan.owed)}</span>
-                      </label>
-                    )}
-                  </For>
-                </fieldset>
-              </Show>
-
-              <Show when={isPropertyForm(accountForm.values) && modalMode() === 'edit'}>
-                <ToggleField
-                  title="Counts in net worth"
-                  description={propertyTakesAlong()}
-                  checked={() => accountForm.values.in_net_worth}
-                  onChange={(value) => accountForm.set('in_net_worth', value)}
-                  data-test-id="account-in-net-worth"
-                />
-              </Show>
-
-              <Show when={!isPropertyForm(accountForm.values)}>
-                <Field
-                  form={accountForm}
-                  name="balance"
-                  label={`Current Balance (${getLocalCurrency()})`}
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                  info={balanceInfo()}
-                  infoTestId="account-balance-info"
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder={isCard() ? '-350.00' : '0.00'}
-                      value={accountForm.values.balance}
-                      onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
-                    />
-                  )}
-                </Field>
-
-                <div class={styles.formGroup}>
-                  <div class={styles.formLabel}>
-                    <label for="account-balance-currency">Balance Currency</label>
-                    <InfoTip
-                      text="Account balances use the base currency selected in Settings."
-                      testId="account-balance-currency-info"
-                      onLabel
-                    />
-                  </div>
-                  <input
-                    id="account-balance-currency"
-                    type="text"
-                    class={`${shell.textInput} ${styles.readOnlyInput}`}
-                    value={getLocalCurrency()}
-                    readOnly
-                    aria-label="Balance currency"
-                  />
-                </div>
-              </Show>
-
-              <div class={shell.modalFooter}>
-                <button type="button" class={shell.btnSecondary} onClick={closeModal}>
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={shell.btnPrimary}
-                  busy={accountForm.submitting()}
-                  savingLabel={modalMode() === 'edit' ? 'Saving...' : 'Adding...'}
-                >
-                  {modalMode() === 'edit' ? 'Save Changes' : 'Add Account'}
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
+      <Show when={modalMode()}>
+        {(mode) => (
+          <AccountDialog
+            form={accountForm}
+            editing={mode() === 'edit'}
+            homeLoans={homeLoans()}
+            loanTicked={loanTicked}
+            onToggleLoan={toggleLoan}
+            takesAlong={propertyTakesAlong()}
+            onClose={closeModal}
+          />
+        )}
       </Show>
     </div>
   )
