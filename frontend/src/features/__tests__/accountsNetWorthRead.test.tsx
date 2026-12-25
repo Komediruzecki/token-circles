@@ -5,6 +5,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asked, choicesOf, shownOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 
@@ -127,13 +128,9 @@ describe('a new property in a household view', () => {
     history.replaceState(null, '', '#accounts?add=property')
     const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
     dispose = render(() => <AccountsRedesign />, host)
-    await vi.waitFor(() => {
-      expect(document.querySelector('[data-test-id="account-home-loan"]')).not.toBeNull()
-    })
-    expect(
-      Array.from(document.querySelectorAll('[data-test-id="account-home-loan"]')).map((row) =>
-        row.textContent?.replace(/\s+/g, ' ').trim()
-      )
-    ).toEqual(['Sample Home Loan\u2212€90,000'])
+    const loans = await vi.waitFor(() => asked(document, 'Loan on this property'))
+    expect(choicesOf(loans)).toEqual([{ value: '1', label: 'Sample Home Loan, €90,000 owed' }])
+    // Asked for by "Add your home's value", it is on the property until it is taken off.
+    expect(shownOf(loans)).toBe('Sample Home Loan, €90,000 owed')
   })
 })

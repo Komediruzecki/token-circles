@@ -148,6 +148,8 @@ const MOVED = [
   'features/dashboardRedesign/DashboardTagFilter.tsx',
   'features/dashboardRedesign/HeaderPanel.tsx',
   'features/notificationsForm.ts',
+  'features/accountForm.ts',
+  'features/accountsRedesign/AccountDialog.tsx',
   'features/goalForm.ts',
   'features/goalsRedesign/AddFundsDialog.tsx',
   'features/goalsRedesign/GoalDialog.tsx',
@@ -306,6 +308,8 @@ const STAYS: Record<string, readonly string[]> = {
   'components/form/createForm.ts': [
     'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
   ],
+  // How much of a sheet's questions is in sight while it grows.
+  'components/lineForm/glide.ts': ['inset(0 0 {}px)'],
   // Thrown at whoever writes a form with a line outside of it.
   'components/lineForm/lines.ts': ['A line of a form stands in a <LineForm>'],
   // What an error that is caught says, in the browser's own words, and one never shown.

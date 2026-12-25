@@ -34,6 +34,7 @@ import {
   writeAmount,
   writeQuantity,
 } from '../core/typedNumber'
+import { ACCOUNT_FORM } from './accountForm.messages'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { Form } from '../components/form'
 
@@ -41,7 +42,10 @@ export interface AccountFormValues {
   name: string
   type: string
   bank_name: string
-  /** A new account's only: an edit corrects the current balance instead. */
+  /**
+   * What a new property is worth. Any other new account's is its balance, asked once: there are no
+   * transactions between the two yet, and both runtimes store the one amount as both.
+   */
   starting_balance: string
   starting_date: string
   /** The current balance, as typed. */
@@ -252,12 +256,12 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/accounts/${editing.id}`, body)
-        showToast(`Saved your changes to "${name}".`, 'success')
+        showToast(ACCOUNT_FORM.saved({ name }), 'success')
         return
       }
       const answer = await apiPost<{ id?: unknown }>('/api/accounts', body)
       created = typeof answer?.id === 'number' ? answer.id : null
-      showToast(`Added "${name}" to your accounts.`, 'success')
+      showToast(ACCOUNT_FORM.added({ name }), 'success')
     },
     // The toast above says the save happened even when it lands after the dialog was closed and
     // opened again. Closing waits for `saved`, which runs only while this is still the dialog that
@@ -265,7 +269,7 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
     saved: () => {
       options.onSaved()
     },
-    failure: "Couldn't save the account. Try again.",
+    failure: () => ACCOUNT_FORM.failure,
   })
 
   const open = (account?: EditableAccount | null, preset?: Partial<AccountFormValues>) => {
