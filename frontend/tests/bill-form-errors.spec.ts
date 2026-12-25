@@ -253,8 +253,8 @@ for (const mode of MODES) {
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
       // And each label names its field.
-      await expect(dialog(page).getByLabel('Name', { exact: true })).toHaveValue('Water')
-      await expect(dialog(page).getByLabel('Amount', { exact: true })).toBeFocused()
+      await expect(nameField(page)).toHaveAccessibleName('Name')
+      await expect(amountField(page)).toHaveAccessibleName('Amount')
     })
 
     test(`a category deleted in another tab is marked at the category @smoke`, async ({ page }) => {

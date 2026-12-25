@@ -211,9 +211,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
   })
 
-  test('Bills: Add bill and its Add Category, the scan, the catalog and a calendar day', async ({
-    page,
-  }) => {
+  test('Bills: Add bill, the scan, the catalog and a calendar day', async ({ page }) => {
     await navigateToRoute(page, 'bills')
     const orbitAdd = page.getByTestId('orbit-add-btn')
     const bill = page.getByTestId('bill-modal')
@@ -224,16 +222,8 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       inside: bill,
     })
 
-    // Add Category opens over Add bill; Tab stays in Add Category.
-    await openPageAdd(page, 'add-bill-btn')
-    await expect.poll(() => bill.evaluate((el) => el.contains(document.activeElement))).toBe(true)
-    await keepsTab(page, {
-      name: 'Add Category over Add bill',
-      opener: bill.getByRole('button', { name: /Add Category/i }),
-      inside: page.getByPlaceholder('e.g., Utilities, Entertainment'),
-    })
-    await page.keyboard.press('Escape')
-    await expect(bill).toBeHidden()
+    // A new category is asked for in the bill's own list of categories: there is no dialog over
+    // Add bill to keep Tab in any more.
 
     await page.getByTestId('bills-tab-subscriptions').click()
     const scan = page.getByTestId('sub-scan-modal')
@@ -269,7 +259,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     await navigateToRoute(page, 'goals')
     const goal = page.getByTestId('goals-modal')
     await keepsTab(page, {
-      name: 'New Goal',
+      name: 'Add savings goal',
       opener: orbitAdd,
       open: () => openPageAdd(page, 'add-goal-btn'),
       inside: goal,
@@ -305,33 +295,21 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
   })
 
-  test('Categories and Budgets: Add Category, the icon gallery, and Add Allocation', async ({
-    page,
-  }) => {
+  test('Categories and Budgets: Add category and Set a budget', async ({ page }) => {
     const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'categories')
     const category = page.getByTestId('category-modal-overlay')
     await keepsTab(page, {
-      name: 'Add Category',
+      name: 'Add category',
       opener: orbitAdd,
       open: () => openPageAdd(page, 'add-category-btn'),
       inside: category,
     })
-    await openPageAdd(page, 'add-category-btn')
-    await expect
-      .poll(() => category.evaluate((el) => el.contains(document.activeElement)))
-      .toBe(true)
-    await keepsTab(page, {
-      name: 'Icon gallery over Add Category',
-      opener: page.getByTestId('category-icon-browse'),
-      inside: page.getByRole('dialog', { name: 'Choose an icon' }),
-    })
-    await page.keyboard.press('Escape')
-    await expect(category).toBeHidden()
+    // The icons are chosen under their question in the dialog: there is no gallery over it.
 
     await navigateToRoute(page, 'budgets')
     await keepsTab(page, {
-      name: 'Add Allocation',
+      name: 'Set a budget',
       opener: orbitAdd,
       open: () => openPageAdd(page, 'add-allocation-btn'),
       inside: page.getByTestId('budgets-allocate-modal'),

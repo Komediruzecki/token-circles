@@ -14,6 +14,7 @@
 import { expect, test } from '@playwright/test'
 import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
 import { tabInAnotherCurrency } from './form-errors-helpers'
+import { expectValue, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -51,22 +52,10 @@ const MODES: Mode[] = [
 
 const dialog = (page: Page): Locator =>
   page.locator('[data-test-id="add-account-modal"], [data-test-id="edit-account-modal"]')
-/**
- * A field of the dialog, found by the text of its label: the control after the label, or after the
- * line the label shares with an "i". Not `getByLabel`: the old dialog's labels were not tied to
- * their inputs, and a test that cannot find the field on the old code proves nothing about what the
- * old code did with it. The tie is asserted on its own.
- */
-const fieldUnder = (page: Page, label: RegExp): Locator =>
-  dialog(page)
-    .locator('label', { hasText: label })
-    .locator(
-      'xpath=(following-sibling::* | ../following-sibling::*)[self::input or self::select][1]'
-    )
-const nameField = (page: Page): Locator => fieldUnder(page, /^\s*Account Name\s*$/)
-const startingField = (page: Page): Locator => fieldUnder(page, /^\s*Starting Balance/)
-const currentField = (page: Page): Locator => fieldUnder(page, /^\s*Current Balance/)
-const submit = (page: Page) => dialog(page).locator('button[type="submit"]').click()
+const nameField = (page: Page): Locator => dialog(page).getByTestId('account-form-name')
+/** A new account is asked for one balance, what it holds now; an edit calls it Current balance. */
+const balanceField = (page: Page): Locator => dialog(page).getByTestId('account-form-balance')
+const submit = (page: Page) => dialog(page).getByTestId('account-form-submit').click()
 const notice = (page: Page): Locator => dialog(page).getByTestId('account-form-notice')
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
@@ -178,8 +167,8 @@ for (const mode of MODES) {
       await expect(nameField(page)).toBeFocused()
       expect(writes).toEqual([])
       // And each label names its field.
-      await expect(dialog(page).getByLabel('Account Name', { exact: true })).toBeFocused()
-      await expect(dialog(page).getByLabel(/^Current Balance/)).toHaveCount(1)
+      await expect(nameField(page)).toHaveAccessibleName('Account name')
+      await expect(balanceField(page)).toHaveAccessibleName('Balance')
       await expect(errorToasts(page)).toHaveCount(0)
     })
 
@@ -230,30 +219,29 @@ for (const mode of MODES) {
       const writes = watchAccountWrites(page)
       await openAdd(page)
       await nameField(page).fill('zz-unreadable')
-      await startingField(page).fill('12,3,4')
-      await currentField(page).fill('lots')
+      for (const typed of ['12,3,4', 'lots']) {
+        await setAmount(balanceField(page), typed)
 
-      await submit(page)
+        await submit(page)
 
-      await expect(startingField(page)).toHaveAccessibleDescription(
-        'Enter the starting balance as a number, like 1250.50.'
-      )
-      await expect(currentField(page)).toHaveAccessibleDescription(
-        'Enter the balance as a number, like 1250.50.'
-      )
-      await expect(startingField(page)).toBeFocused()
+        await expect(balanceField(page)).toHaveAttribute('aria-invalid', 'true')
+        await expect(balanceField(page)).toHaveAccessibleDescription(
+          /^Enter the balance as a number, like 1250\.50\./
+        )
+        await expect(balanceField(page)).toBeFocused()
+      }
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
     })
 
-    test('an account is added at its starting balance, renamed, and named in each toast', async ({
+    test('an account is added at its balance, renamed, and named in each toast', async ({
       page,
     }) => {
       const errors = watchErrors(page)
       const name = `zz-account-${stamp}`
       await openAdd(page)
       await nameField(page).fill(name)
-      await startingField(page).fill('1250,50')
+      await setAmount(balanceField(page), '1250,50')
 
       await submit(page)
 
@@ -263,7 +251,10 @@ for (const mode of MODES) {
       await expect(card(page, name).getByTestId('account-balance')).toContainText('1,251')
 
       await openEdit(page, name)
-      await expect(currentField(page)).toHaveValue('1250.5')
+      await expect(balanceField(page)).toHaveAccessibleName('Current balance')
+      await expectValue(balanceField(page), /^1250\.50?$/)
+      // At rest it is written as an amount.
+      await expect(balanceField(page)).toHaveValue('1,250.50')
       await nameField(page).fill(`${name}-renamed`)
       await submit(page)
 
