@@ -1290,12 +1290,7 @@ export default function BillsRedesign() {
       <Show when={payingId()} keyed>
         {(id) => (
           <MarkPaidSheet
-            bill={{
-              id,
-              name: payingBill()?.name ?? 'Bill',
-              amount: payingBill()?.amount ?? 0,
-              profile_id: payingBill()?.profile_id,
-            }}
+            bill={{ ...(payingBill() ?? { name: 'Bill', amount: 0 }), id }}
             onClose={() => setPayingId(null)}
             onPay={(body) => void pay(id, body)}
             onGone={() => {

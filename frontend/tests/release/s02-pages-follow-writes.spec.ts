@@ -211,6 +211,10 @@ async function payOutsideTheApp(page: Page, trigger: Locator): Promise<void> {
   await trigger.click()
   const sheet = page.getByTestId('mark-paid-sheet')
   await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('mark-paid-loading')).toHaveCount(0)
+  // Beside charges that name the bill it is one of the answers; with none it is the button itself.
+  const choice = sheet.getByTestId('mark-paid-outside-choice')
+  if (await choice.isVisible()) await choice.click()
   await sheet.getByTestId('mark-paid-outside').click()
   await expect(sheet).toBeHidden()
 }

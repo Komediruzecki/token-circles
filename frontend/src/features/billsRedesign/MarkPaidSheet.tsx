@@ -4,26 +4,50 @@
  *
  * GET /api/bills/:id/payments answers the charges near the bill's date that no bill has yet. Those
  * whose payee names the bill are offered first (billCharges.ts); "Link this charge" links one and
- * adds no expense. With none, "Paid outside the app" records the payment with no transaction. A
- * profile that doesn't import also gets "Also add it to my transactions", on by default there,
- * which adds the expense as Mark paid always did (decision D3).
+ * adds no expense. "Paid outside the app" is the other answer: it records the payment with no
+ * transaction, and with it alone a profile that doesn't import gets "Also add it to my transactions",
+ * on by default there, which adds the expense as Mark paid always did (decision D3).
+ *
+ * The sheet has one button, for the answer chosen. With no charge to choose from it is "Paid outside
+ * the app" itself. With some, nothing is chosen until a charge fits the bill (likelyCharge) or the
+ * person says, and the button waits for it.
  */
-import { createMemo, createResource, createSignal, For, Match, Show, Switch } from 'solid-js'
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { keptPattern } from '../../../../shared/payeeWords'
 import { answered } from '../../core/answered'
 import { apiGet, errorStatus, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { chargesForBill } from '../billCharges'
+import { chargesForBill, likelyCharge } from '../billCharges'
 import { payeeName, payeeText } from '../recurringPayments'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
+import { MARK_PAID } from './markPaid.messages'
 import type { BillCharge, BillPaymentsAnswer } from '../../../../shared/billPayments'
+import type { ChargedBill } from '../billCharges'
 import type { MarkPaidBody } from '../billPayment'
+
+/** The bill the sheet pays: what finds its charge, and the profile its payment goes to. */
+export interface PaidBill extends ChargedBill {
+  id: number
+  profile_id?: number | null
+  payee_words_inert?: boolean | number | null
+}
 
 export interface MarkPaidSheetProps {
   /** The bill, with the profile that owns it: the charges read and the payment go there. */
-  bill: { id: number; name: string; amount: number; profile_id?: number | null }
+  bill: PaidBill
   /**
    * An earlier date of the bill's to pay instead of the one due now: a missed payment's (Link a
    * transaction). The charges listed are those near it, and Paid outside the app files under it.
@@ -40,7 +64,7 @@ function chargeParts(charge: BillCharge): { day: string; payee: string; amount: 
   const text = payeeText(charge)
   return {
     day: formatDate(charge.date, 'dayMonth'),
-    payee: text === '' ? 'No description' : payeeName(text),
+    payee: text === '' ? MARK_PAID.noDescription : payeeName(text),
     amount: formatCurrency(Math.abs(charge.amount), charge.currency || getLocalCurrency()),
   }
 }
@@ -67,20 +91,24 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
   )
   /** The answer so far, without suspending the page behind the sheet (core/answered.ts). */
   const reply = () => answered(answer)
+  // Payee words that name no payee find nothing, as where charges link on their own.
+  const bill = createMemo(() => ({ ...props.bill, payee_pattern: keptPattern(props.bill) || null }))
   const sorted = createMemo(() => {
     const read = reply()
-    return read ? chargesForBill(props.bill, read.charges) : { named: [], others: [] }
+    return read ? chargesForBill(bill(), read.charges) : { named: [], others: [] }
   })
   const [showOthers, setShowOthers] = createSignal(false)
   const listed = createMemo(() =>
     showOthers() ? [...sorted().named, ...sorted().others] : sorted().named
   )
-  const [picked, setPicked] = createSignal<number | null>(null)
-  /** The charge Link this charge links: the one picked, else the nearest listed. */
-  const chosen = () => {
-    const id = picked()
-    return listed().some((charge) => charge.id === id) ? id : (listed()[0]?.id ?? null)
-  }
+  const [picked, setPicked] = createSignal<number | 'outside' | null>(null)
+  /** What paid it: as the person said, else the charge that fits the bill. Null while none does. */
+  const chosen = createMemo((): number | 'outside' | null => {
+    if (listed().length === 0) return 'outside'
+    const said = picked()
+    if (said === 'outside' || listed().some((charge) => charge.id === said)) return said
+    return likelyCharge(bill(), listed())?.id ?? null
+  })
   /** Undefined until the person touches it: then the profile's default no longer applies. */
   const [addExpense, setAddExpense] = createSignal<boolean | undefined>(undefined)
   // The expense Mark paid adds is dated today, for the date due now: not for a missed one.
@@ -92,19 +120,56 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
     const read = reply()
     return failed() || (read !== null && read !== undefined && read.occurrence !== null)
   }
-  const othersLabel = () => {
-    const count = sorted().others.length
-    return `Show ${count} other ${count === 1 ? 'charge' : 'charges'} near the date`
-  }
+  const billAmount = () => formatCurrency(props.bill.amount, getLocalCurrency())
+  const whyId = `mark-paid-why-${createUniqueId()}`
+  let chargeRows: HTMLFieldSetElement | undefined
 
-  const payOutside = () => {
-    if (props.occurrence) props.onPay({ kind: 'outside', occurrence: props.occurrence })
+  const press = () => {
+    const answer = chosen()
+    if (answer === null) return
+    if (answer !== 'outside') props.onPay({ transactionId: answer })
+    else if (props.occurrence) props.onPay({ kind: 'outside', occurrence: props.occurrence })
     else props.onPay(addsExpense() ? { kind: 'recorded' } : { kind: 'outside' })
   }
-  const linkCharge = () => {
-    const id = chosen()
-    if (id !== null) props.onPay({ transactionId: id })
-  }
+
+  /** The other charges near the date: the button goes, so focus moves on to the first it showed. */
+  const othersButton = () => (
+    <Show when={!showOthers() && sorted().others.length > 0}>
+      <button
+        type="button"
+        class={styles.payOthers}
+        data-test-id="mark-paid-others"
+        onClick={() => {
+          setShowOthers(true)
+          chargeRows?.querySelectorAll('input')[sorted().named.length]?.focus()
+        }}
+      >
+        {MARK_PAID.others(sorted().others.length)}
+      </button>
+    </Show>
+  )
+
+  /** What belongs to Paid outside the app alone: the expense, or what the bank's charge will do. */
+  const outsideOnly = () => (
+    <>
+      <Show when={offersExpense()}>
+        <label class={styles.payAddExpense}>
+          <input
+            type="checkbox"
+            data-test-id="mark-paid-add-expense"
+            checked={addsExpense()}
+            onChange={(e) => setAddExpense(e.currentTarget.checked)}
+          />
+          {MARK_PAID.addExpense}
+        </label>
+      </Show>
+      <Show when={!addsExpense()}>
+        <p class={styles.payNote} data-test-id="mark-paid-outside-note">
+          {MARK_PAID.later}
+        </p>
+      </Show>
+    </>
+  )
 
   return (
     <div
@@ -128,12 +193,12 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
       >
         <div class={shell.modalHeader}>
           <h2 id="mark-paid-heading" class={shell.modalTitle}>
-            {props.occurrence ? 'Link a transaction' : 'Mark paid'}
+            {props.occurrence ? MARK_PAID.missedTitle : MARK_PAID.title}
           </h2>
           <button
             type="button"
             class={shell.modalClose}
-            aria-label={props.occurrence ? 'Close Link a transaction' : 'Close Mark paid'}
+            aria-label={props.occurrence ? MARK_PAID.missedClose : MARK_PAID.close}
             onClick={props.onClose}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -150,10 +215,9 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
 
         <p class={styles.paySummary}>
           <span class={styles.payName}>{props.bill.name}</span>
-          <span>
-            {formatCurrency(props.bill.amount, getLocalCurrency())}
-            <Show when={reply()?.occurrence}>
-              {(due) => <> due {formatDate(due(), 'dayMonth')}</>}
+          <span class={styles.payDue}>
+            <Show when={reply()?.occurrence} fallback={billAmount()}>
+              {(due) => MARK_PAID.due({ amount: billAmount(), day: formatDate(due(), 'dayMonth') })}
             </Show>
           </span>
         </p>
@@ -161,30 +225,33 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
         <Switch>
           <Match when={answer.loading}>
             <p class={styles.payNote} data-test-id="mark-paid-loading">
-              Looking for its charge...
+              {MARK_PAID.looking}
             </p>
           </Match>
           <Match when={failed()}>
             <p class={styles.payNote} data-test-id="mark-paid-error">
-              Couldn't load the charges near its date. You can still mark it paid outside the app.
+              {MARK_PAID.notRead}
             </p>
           </Match>
           <Match when={reply()?.occurrence === null}>
             <p class={styles.payNote} data-test-id="mark-paid-already">
-              Already paid for this period.
+              {MARK_PAID.alreadyPaid}
             </p>
           </Match>
           <Match when={reply()}>
             <Show
               when={listed().length > 0}
               fallback={
-                <p class={styles.payNote} data-test-id="mark-paid-none">
-                  No matching charge yet.
-                </p>
+                <>
+                  <p class={styles.payNote} data-test-id="mark-paid-none">
+                    {MARK_PAID.none}
+                  </p>
+                  {othersButton()}
+                </>
               }
             >
-              <fieldset class={styles.payCharges}>
-                <legend class={styles.payLegend}>Which charge paid it?</legend>
+              <fieldset ref={chargeRows} class={styles.payCharges}>
+                <legend class={styles.payLegend}>{MARK_PAID.which}</legend>
                 <For each={listed()}>
                   {(charge) => {
                     const parts = chargeParts(charge)
@@ -204,67 +271,55 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
                     )
                   }}
                 </For>
+                {othersButton()}
+                <label class={styles.payCharge} data-test-id="mark-paid-outside-choice">
+                  <input
+                    type="radio"
+                    name="mark-paid-charge"
+                    value="outside"
+                    checked={chosen() === 'outside'}
+                    onChange={() => setPicked('outside')}
+                  />
+                  <span class={styles.payOutside}>{MARK_PAID.outside}</span>
+                </label>
+                <Show when={chosen() === 'outside'}>
+                  <div class={styles.payUnder}>{outsideOnly()}</div>
+                </Show>
               </fieldset>
-            </Show>
-            <Show when={!showOthers() && sorted().others.length > 0}>
-              <button
-                type="button"
-                class={styles.payOthers}
-                data-test-id="mark-paid-others"
-                onClick={() => setShowOthers(true)}
-              >
-                {othersLabel()}
-              </button>
             </Show>
           </Match>
         </Switch>
 
-        <Show when={open() && offersExpense()}>
-          <label class={styles.payAddExpense}>
-            <input
-              type="checkbox"
-              data-test-id="mark-paid-add-expense"
-              checked={addsExpense()}
-              onChange={(e) => setAddExpense(e.currentTarget.checked)}
-            />
-            Also add it to my transactions
-          </label>
+        <Show when={open() && listed().length === 0}>
+          <div class={styles.payAlone}>{outsideOnly()}</div>
         </Show>
 
-        <Show when={open() && !addsExpense()}>
-          <p class={`${styles.payNote} ${styles.payLater}`} data-test-id="mark-paid-outside-note">
-            If your bank's charge arrives later, it takes this one's place.
-          </p>
-        </Show>
-
-        <div class={`${shell.modalFooter} ${styles.payFooter}`}>
+        <div class={`${shell.modalFooter} ${styles.payFooter}`} data-test-id="mark-paid-foot">
           <Show
             when={open()}
             fallback={
               <button type="button" class={shell.btnSecondary} onClick={props.onClose}>
-                Close
+                {WORDS.close}
               </button>
             }
           >
+            <Show when={chosen() === null}>
+              <span id={whyId} hidden>
+                {MARK_PAID.chooseFirst}
+              </span>
+            </Show>
             <button
               type="button"
-              class={listed().length > 0 ? shell.btnSecondary : shell.btnPrimary}
-              data-test-id="mark-paid-outside"
-              onClick={payOutside}
+              class={`${shell.btnPrimary} ${styles.payPress}`}
+              data-test-id={chosen() === 'outside' ? 'mark-paid-outside' : 'mark-paid-link'}
+              aria-disabled={chosen() === null ? 'true' : undefined}
+              aria-describedby={chosen() === null ? whyId : undefined}
+              onClick={press}
             >
-              Paid outside the app
+              <Show when={chosen() === 'outside'} fallback={MARK_PAID.link}>
+                {listed().length === 0 ? MARK_PAID.outside : MARK_PAID.markPaid}
+              </Show>
             </button>
-            <Show when={listed().length > 0}>
-              <button
-                type="button"
-                class={shell.btnPrimary}
-                data-test-id="mark-paid-link"
-                disabled={chosen() === null}
-                onClick={linkCharge}
-              >
-                Link this charge
-              </button>
-            </Show>
           </Show>
         </div>
       </div>

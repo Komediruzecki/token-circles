@@ -1,8 +1,9 @@
 /**
  * Mark paid's sheet (MarkPaidSheet.tsx). Mark paid added an expense every time, so a bill whose
  * bank charge was already imported counted twice. The sheet asks first: which charge near the date
- * paid it, linked with no new expense; or, with none, that it was paid outside the app, which adds
- * the expense only when the person asks, ticked by default in a profile that doesn't import.
+ * paid it, linked with no new expense; or that it was paid outside the app, which adds the expense
+ * only when the person asks, ticked by default in a profile that doesn't import. A charge is chosen
+ * beforehand only when it fits the bill: the nearest one used to be, whatever it was for.
  * Invented names and amounts.
  */
 import { Suspense } from 'solid-js'
@@ -89,6 +90,12 @@ const charges = () =>
   )
 const radio = (index: number) =>
   host.querySelectorAll<HTMLInputElement>('[data-test-id="mark-paid-charge"] input')[index]!
+/** Paid outside the app, where it is an answer beside the charges. */
+const outside = () =>
+  host.querySelector<HTMLInputElement>('[data-test-id="mark-paid-outside-choice"] input')!
+const chosen = () => host.querySelectorAll('input[type="radio"]:checked').length
+/** The filled buttons of the sheet's foot: there is one. */
+const foot = () => [...find('mark-paid-foot')!.querySelectorAll('button')]
 
 async function read(): Promise<void> {
   await vi.waitFor(() => {
@@ -142,8 +149,120 @@ describe('Mark paid, with charges near the date', () => {
   it('still records it as paid outside the app when none of them is the one', async () => {
     const { paid } = mount(answer({ charges: [near] }))
     await read()
+    outside().click()
+    expect(radio(0).checked).toBe(false)
     find('mark-paid-outside')!.click()
     expect(paid).toEqual([{ kind: 'outside' }])
+  })
+
+  it('has one button, for the answer that is chosen', async () => {
+    const { paid } = mount(answer({ charges: [near] }))
+    await read()
+    expect(foot().map((b) => b.textContent)).toEqual(['Link this charge'])
+    outside().click()
+    expect(foot().map((b) => b.textContent)).toEqual(['Mark paid'])
+    radio(0).click()
+    expect(foot().map((b) => b.textContent)).toEqual(['Link this charge'])
+    foot()[0]!.click()
+    expect(paid).toEqual([{ transactionId: 11 }])
+  })
+})
+
+describe('Mark paid, with charges that do not fit the bill', () => {
+  const shopping = charge(21, '2026-11-14', 'CORNER GROCER', 126.1)
+  const petrol = charge(22, '2026-11-13', 'PETROL STATION', 40)
+  const sameAmount = charge(23, '2026-11-09', 'J SAMPLE', 9.95)
+
+  async function showOthers(charges: BillCharge[], fields: Partial<BillPaymentsAnswer> = {}) {
+    const mounted = mount(answer({ charges, ...fields }))
+    await read()
+    find('mark-paid-others')!.click()
+    return mounted
+  }
+
+  it('chooses none of them, and links none until one is pressed', async () => {
+    const { paid } = await showOthers([shopping, petrol])
+    expect(charges()).toHaveLength(2)
+    expect(chosen()).toBe(0)
+
+    const link = find('mark-paid-link')!
+    link.click()
+    expect(paid).toEqual([])
+
+    radio(0).click()
+    expect(link.getAttribute('aria-disabled')).toBeNull()
+    find('mark-paid-link')!.click()
+    expect(paid).toEqual([{ transactionId: 21 }])
+  })
+
+  it('says why the button does nothing yet, and lets a keyboard reach it', async () => {
+    await showOthers([shopping, petrol])
+    const link = find('mark-paid-link') as HTMLButtonElement
+    expect(link.disabled).toBe(false)
+    expect(link.getAttribute('aria-disabled')).toBe('true')
+    const why = () => document.getElementById(link.getAttribute('aria-describedby') ?? 'none')
+    expect(why()?.textContent).toBe('Choose what paid it first.')
+    radio(1).click()
+    expect(why()).toBeNull()
+  })
+
+  it('chooses the only one at the amount of the bill', async () => {
+    const { paid } = await showOthers([shopping, petrol, sameAmount])
+    expect(radio(2).checked).toBe(true)
+    expect(chosen()).toBe(1)
+    find('mark-paid-link')!.click()
+    expect(paid).toEqual([{ transactionId: 23 }])
+  })
+
+  it('takes focus to the first of them, as the button that showed them goes', async () => {
+    mount(answer({ charges: [shopping, petrol] }))
+    await read()
+    find('mark-paid-others')!.focus()
+    find('mark-paid-others')!.click()
+    expect(document.activeElement).toBe(radio(0))
+    expect(chosen()).toBe(0)
+  })
+
+  it('offers to add the expense with Paid outside the app only', async () => {
+    const { paid } = await showOthers([shopping, petrol], { imports: false })
+    expect(find('mark-paid-add-expense')).toBeNull()
+    expect(find('mark-paid-outside-note')).toBeNull()
+
+    radio(0).click()
+    expect(find('mark-paid-add-expense')).toBeNull()
+
+    outside().click()
+    const box = find('mark-paid-add-expense') as HTMLInputElement
+    expect(box.checked).toBe(true)
+    find('mark-paid-outside')!.click()
+    box.click()
+    find('mark-paid-outside')!.click()
+    expect(paid).toEqual([{ kind: 'recorded' }, { kind: 'outside' }])
+  })
+
+  it('files a missed payment under its own date, and never offers it an expense', async () => {
+    vi.mocked(apiGet).mockResolvedValue(answer({ charges: [shopping], imports: false }))
+    const paid: MarkPaidBody[] = []
+    dispose = render(
+      () => (
+        <MarkPaidSheet
+          bill={{ id: 7, name: 'Example Streaming', amount: 9.99, profile_id: 3 }}
+          occurrence="2026-10-15"
+          onClose={() => {}}
+          onPay={(body) => paid.push(body)}
+          onGone={() => {}}
+        />
+      ),
+      host
+    )
+    await vi.waitFor(() => {
+      expect(find('mark-paid-others')).not.toBeNull()
+    })
+    find('mark-paid-others')!.click()
+    outside().click()
+    expect(find('mark-paid-add-expense')).toBeNull()
+    find('mark-paid-outside')!.click()
+    expect(paid).toEqual([{ kind: 'outside', occurrence: '2026-10-15' }])
   })
 })
 

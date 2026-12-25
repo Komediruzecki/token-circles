@@ -1,21 +1,27 @@
 /**
  * Which charges near a bill's date Mark paid offers first (billCharges.ts): the ones whose payee
- * names the bill, by a word of its name or by the catalogue plan its name is. Invented payees.
+ * names the bill, by a word of its name or by the catalogue plan its name is. And the one it has
+ * chosen before anybody says, or none. Invented payees.
  */
 import { describe, expect, it } from 'vitest'
-import { chargesForBill, namesBill } from '../billCharges'
+import { chargesForBill, likelyCharge, namesBill } from '../billCharges'
 import type { BillCharge } from '../../../../shared/billPayments'
 
-function charge(id: number, description: string, beneficiary: string | null = ''): BillCharge {
+function charge(
+  id: number,
+  description: string,
+  beneficiary: string | null = '',
+  amount = 9.99
+): BillCharge {
   return {
     id,
     date: '2026-11-14',
     description,
     beneficiary,
     payor: '',
-    amount: 9.99,
+    amount,
     currency: 'EUR',
-    amount_local: 9.99,
+    amount_local: amount,
     account_id: null,
   }
 }
@@ -60,5 +66,48 @@ describe('chargesForBill', () => {
     const { named, others } = chargesForBill({ name: 'Example Streaming' }, list)
     expect(named.map((c) => c.id)).toEqual([1, 3])
     expect(others.map((c) => c.id)).toEqual([2, 4])
+  })
+})
+
+describe('likelyCharge', () => {
+  const bill = { name: 'Example Streaming', amount: 9.99 }
+  const at = (id: number, text: string, amount: number) => charge(id, text, '', amount)
+  const likely = (list: BillCharge[], of: Parameters<typeof likelyCharge>[0] = bill) =>
+    likelyCharge(of, list)?.id ?? null
+
+  it('is none where neither a name nor an amount fits', () => {
+    expect(likely([at(1, 'CORNER GROCER', 126.1), at(2, 'PETROL STATION', 40)])).toBeNull()
+    expect(likely([])).toBeNull()
+  })
+
+  it('is the nearest one that names the bill at its amount, then the nearest that names it', () => {
+    const grocer = at(1, 'CORNER GROCER', 9.99)
+    const dearer = at(2, 'EXAMPLE STREAMING', 29.99)
+    const same = at(3, 'EXAMPLE STREAMING', 10.2)
+    const later = at(4, 'EXAMPLE STREAMING', 9.99)
+    expect(likely([grocer, dearer, same, later])).toBe(3)
+    expect(likely([grocer, dearer])).toBe(2)
+  })
+
+  it('is one of another name when it alone has the amount, by the rule that links charges', () => {
+    // 5% or 0.50, the larger (shared/billMatcher.ts).
+    expect(likely([at(1, 'CORNER GROCER', 126.1), at(2, 'LANDLORD', 10.49)])).toBe(2)
+    expect(likely([at(1, 'CORNER GROCER', 126.1), at(2, 'LANDLORD', 10.5)])).toBeNull()
+  })
+
+  it('is none of two other names at the amount: which one is for the person to say', () => {
+    expect(likely([at(1, 'CORNER GROCER', 9.99), at(2, 'BAKERY', 10.1)])).toBeNull()
+  })
+
+  it('reads the range of a bill whose amount varies', () => {
+    const varies = { name: 'Power', amount: 60, amount_min: 40, amount_max: 90 }
+    expect(likely([at(1, 'CITY WORKS', 88)], varies)).toBe(1)
+    expect(likely([at(1, 'CITY WORKS', 95)], varies)).toBeNull()
+  })
+
+  it('compares in the base currency', () => {
+    const abroad = { ...at(1, 'KIOSK', 11.7), currency: 'USD', amount_local: 9.99 }
+    expect(likely([abroad])).toBe(1)
+    expect(likely([{ ...abroad, amount: 9.99, amount_local: 8.5 }])).toBeNull()
   })
 })

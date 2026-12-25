@@ -30,18 +30,15 @@ import MarkPaidSheet from './MarkPaidSheet'
 import styles from './MissedPayment.module.css'
 import type { MissedPayment as Missed } from '../../../../shared/billMissed'
 import type { MarkPaidBody } from '../billPayment'
+import type { PaidBill } from './MarkPaidSheet'
 
 /** A bill as the prompt reads it: the list's row, with its missed date. */
-export interface MissedBill {
-  id: number
-  name: string
-  amount: number
+export interface MissedBill extends PaidBill {
   type?: string | null
   frequency?: string | null
   due_date?: string | null
   day_of_month?: number | null
   last_paid_date?: string | null
-  profile_id?: number | null
   missed_payment?: Missed | null
 }
 
@@ -199,12 +196,7 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
 
       <Show when={linking()}>
         <MarkPaidSheet
-          bill={{
-            id: props.bill.id,
-            name: props.bill.name,
-            amount: props.bill.amount,
-            profile_id: props.bill.profile_id,
-          }}
+          bill={props.bill}
           occurrence={missed().occurrence}
           onClose={() => setLinking(false)}
           onPay={(body) => void pay(body)}

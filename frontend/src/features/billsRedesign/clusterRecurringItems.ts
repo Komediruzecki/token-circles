@@ -38,6 +38,9 @@ export interface RecurringRecord {
   /** The payee words the bill keeps, and whether they are off (shared/payeeWords.ts). */
   payee_pattern?: string | null
   payee_words_inert?: boolean | number | null
+  /** The range of a bill whose amount varies. */
+  amount_min?: number | null
+  amount_max?: number | null
 }
 
 export interface RecurringCluster {

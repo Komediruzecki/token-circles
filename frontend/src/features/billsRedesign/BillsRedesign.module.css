@@ -1145,21 +1145,31 @@
   }
 }
 
-/* Mark paid sheet (MarkPaidSheet.tsx): the bill, the charges near its date, and how it was paid. */
+/* Mark paid sheet (MarkPaidSheet.tsx): the bill, the charges near its date a line each, and the one
+   answer beside them. */
 .paySummary {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 4px 12px;
-  margin: 0 0 12px;
-  font-size: 13px;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 14px;
   color: var(--text-secondary);
 }
 
 .payName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payDue {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .payNote {
@@ -1169,10 +1179,11 @@
   color: var(--text-secondary);
 }
 
+/* The tick, the day, who was paid and what it took: the same four columns in every line. */
 .payCharges {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  column-gap: 12px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1180,37 +1191,35 @@
 }
 
 .payLegend {
-  margin-bottom: 6px;
+  margin-bottom: 2px;
   padding: 0;
   font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 .payCharge {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
+  min-height: 48px;
+  font-size: 14.5px;
   color: var(--text-primary);
   cursor: pointer;
 }
 
-.payCharge:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--bg-secondary);
+.payCharges > * + * {
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 
 .payCharge input {
+  width: 18px;
+  height: 18px;
   margin: 0;
 }
 
 .payChargeDay {
+  font-size: 13px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -1223,41 +1232,75 @@
 
 .payChargeAmount {
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
 }
 
+.payOutside {
+  grid-column: 2 / -1;
+}
+
 .payOthers {
-  align-self: flex-start;
-  margin-top: 8px;
-  min-height: 44px;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  min-height: 48px;
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--primary-text);
-  text-decoration: underline;
+  text-align: left;
   cursor: pointer;
+}
+
+.payOthers:focus-visible,
+.payCharge:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .payAddExpense {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-height: 44px;
-  margin-top: 10px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-primary);
   cursor: pointer;
 }
 
-.payFooter {
-  flex-wrap: wrap;
+/* Under its own answer, in line with that answer's words. */
+.payCharges > .payUnder {
+  grid-column: 2 / -1;
+  padding-bottom: 8px;
+  border-top: 0;
 }
 
-/* What happens to a payment made outside the app once the bank's charge comes in. */
-.payLater {
-  margin-top: 10px;
+.payAlone {
+  margin-top: 8px;
+}
+
+/* The look of a main action that waits (materials.css, :disabled), on one that keeps its focus. The id
+   that no element has weighs as much as the material's own. */
+:is(.payPress, #tc-none)[aria-disabled='true']:is(*, :hover) {
+  background: color-mix(in oklab, var(--raise) 10%, var(--card-bg));
+  color: var(--text-secondary);
+  cursor: default;
+  transform: none;
+}
+
+/* The lines scroll and the button stays, on a phone too: no keyboard ever comes up here. */
+@media (max-width: 768px) {
+  .payFooter {
+    position: sticky;
+    bottom: calc(-16px - env(safe-area-inset-bottom, 0px));
+    z-index: 1;
+    margin: 12px -16px calc(-16px - env(safe-area-inset-bottom, 0px));
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--dialog-foot);
+  }
 }
 
 /* Payments to check (PaymentsToCheck.tsx): the charges that almost fit a bill, each with its
