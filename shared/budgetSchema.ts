@@ -37,28 +37,13 @@ import {
   type Read,
 } from './fieldReaders';
 import { hasCents } from './transactionSchema';
+import { BUDGET_MESSAGES } from './budgetSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const BUDGET_PERIODS = ['monthly', 'weekly', 'yearly'] as const;
 export type BudgetPeriod = (typeof BUDGET_PERIODS)[number];
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const BUDGET_MESSAGES = {
-  category: 'Choose the category this budget is for.',
-  amount: 'Enter the budget amount.',
-  amountNumber: 'Enter the amount as a number, like 250.00.',
-  amountNegative: 'Enter an amount of zero or more.',
-  amountCents: 'Use at most two decimal places, like 250.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  period: 'Choose Monthly, Weekly or Yearly.',
-  startDate: 'Enter a real date, written like 2026-03-01.',
-  endDate: 'Enter an end date on or after the start date, or leave it blank.',
-  rollover: 'Turn rollover on or off.',
-  rolloverAmount: 'Enter the rollover amount as a number, like 25.00.',
-  rolloverUsed: 'Enter the rollover used as a number of zero or more, like 25.00.',
-  rolloverNothing: 'Turn rollover on or off, or give its amount.',
-  month: 'Choose a month, written like 2026-03.',
-} as const;
+export { BUDGET_MESSAGES };
 
 const M = BUDGET_MESSAGES;
 
@@ -97,18 +82,19 @@ export interface RolloverInput {
 
 type Field = keyof BudgetInput;
 
-const AMOUNT: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const AMOUNT = (): MoneyWords => ({
   missing: M.amount,
   number: M.amountNumber,
   range: M.amountNegative,
   cents: M.amountCents,
   max: M.amountMax,
-};
+});
 
 /** Each field read the same way on a create and on an edit; a blank start date is the caller's. */
 const READERS: { [K in Field]: (raw: unknown) => Read<BudgetInput[K] | null> } = {
   category_id: (raw) => readId(raw, M.category, false),
-  amount: (raw) => readMoney(raw, AMOUNT, true),
+  amount: (raw) => readMoney(raw, AMOUNT(), true),
   period: (raw) => {
     if (raw === undefined || raw === null || raw === '') return { value: 'monthly' };
     const period = typeof raw === 'string' ? raw.trim().toLowerCase() : '';

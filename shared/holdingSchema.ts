@@ -27,27 +27,12 @@
  */
 import { asNumber, asRecord, holds, isBlank, MONEY_MAX, readText, type Read } from './fieldReaders';
 import { isCalendarDate } from './transactionSchema';
+import { HOLDING_MESSAGES } from './holdingSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const HOLDING_TICKER_MAX = 20;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const HOLDING_MESSAGES = {
-  ticker: 'Enter the ticker symbol.',
-  tickerLength: `Keep the ticker to ${HOLDING_TICKER_MAX} characters or fewer.`,
-  shares: 'Enter the number of shares.',
-  sharesNumber: 'Enter the shares as a number, like 10 or 2.5.',
-  sharesPositive: 'Enter more than zero shares.',
-  sharesMax: 'Enter fewer than one trillion shares.',
-  price: 'Enter the price you paid per share.',
-  priceNumber: 'Enter the price as a number, like 101.25.',
-  pricePositive: 'Enter a price more than zero.',
-  priceMax: 'Enter a price below one trillion.',
-  date: 'Choose the date you bought the shares.',
-  dateReal: 'Enter a real date, written like 2026-02-10.',
-  notes: 'Write the notes as text.',
-  notFound: 'Holding not found',
-} as const;
+export { HOLDING_MESSAGES };
 
 const M = HOLDING_MESSAGES;
 
@@ -70,15 +55,15 @@ interface QuantityWords {
   max: string;
 }
 
-/** A number more than zero and below one trillion, with any number of decimal places. */
+/** A number more than zero and below one trillion, with any number of decimal places. The words are read when it is refused. */
 const quantity =
-  (words: QuantityWords) =>
+  (words: () => QuantityWords) =>
   (raw: unknown): Read<number> => {
-    if (isBlank(raw)) return { error: words.missing };
+    if (isBlank(raw)) return { error: words().missing };
     const n = asNumber(raw);
-    if (n === null) return { error: words.number };
-    if (n <= 0) return { error: words.positive };
-    if (n >= MONEY_MAX) return { error: words.max };
+    if (n === null) return { error: words().number };
+    if (n <= 0) return { error: words().positive };
+    if (n >= MONEY_MAX) return { error: words().max };
     return { value: n };
   };
 
@@ -89,18 +74,18 @@ const READ: { [K in Field]: (raw: unknown) => Read<HoldingInput[K]> } = {
     const ticker = text.trim().toUpperCase();
     return ticker.length > HOLDING_TICKER_MAX ? { error: M.tickerLength } : { value: ticker };
   },
-  shares: quantity({
+  shares: quantity(() => ({
     missing: M.shares,
     number: M.sharesNumber,
     positive: M.sharesPositive,
     max: M.sharesMax,
-  }),
-  purchase_price: quantity({
+  })),
+  purchase_price: quantity(() => ({
     missing: M.price,
     number: M.priceNumber,
     positive: M.pricePositive,
     max: M.priceMax,
-  }),
+  })),
   purchase_date: (raw) => {
     if (isBlank(raw)) return { error: M.date };
     const date = typeof raw === 'string' ? raw.trim() : '';

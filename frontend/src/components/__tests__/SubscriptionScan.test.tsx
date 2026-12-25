@@ -201,6 +201,18 @@ describe('adding what the scan found', () => {
     }
   )
 
+  it('says that a name is too long whatever language the runtime refused it in', async () => {
+    const words = 'Naziv može imati najviše 100 znakova.'
+    apiMocks.apiPost.mockRejectedValue(new ApiError(400, words, { name: words }))
+    const scan = await mountScan()
+
+    expect(await scan.addSelected()).toBe(0)
+
+    expect(notice()).toBe(
+      `Couldn't add "Netflix" or "Spotify". A name longer than ${BILL_NAME_MAX} characters can't be kept. Add them from Bills with a shorter one.`
+    )
+  })
+
   it('says a refused billing period in the words of the runtime: the scan has a control for it', async () => {
     apiMocks.apiPost.mockImplementation(async (_url: string, body: { name: string }) => {
       if (body.name === 'Spotify') {

@@ -42,6 +42,7 @@ import {
 } from './fieldReaders';
 import { daysInMonth } from './calendarMonths';
 import { monthName } from './dateFormat';
+import { HOUSING_MESSAGES } from './housingSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export const HOUSING_TYPES = [
@@ -55,35 +56,13 @@ export const HOUSING_TYPES = [
 export type HousingType = (typeof HOUSING_TYPES)[number];
 export const HOUSING_NAME_MAX = 100;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const HOUSING_MESSAGES = {
-  name: 'Name the property or the payment.',
-  nameLength: `Keep the name to ${HOUSING_NAME_MAX} characters or fewer.`,
-  type: 'Choose Rent, Mortgage, HOA Fees, Property Tax, Insurance or Other.',
-  amount: 'Enter the monthly amount.',
-  amountNumber: 'Enter the amount as a number, like 1200.50.',
-  amountPositive: 'Enter an amount more than zero.',
-  amountCents: 'Use at most two decimal places, like 1200.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  dueMonth: 'Choose the month it is due.',
-  dueDay: 'Enter a day of the month from 1 to 31.',
-  autopay: 'Turn autopay on or off.',
-  notes: 'Write the notes as text.',
-  notFound: 'Housing expense not found',
-} as const;
+export { HOUSING_MESSAGES };
 
 const M = HOUSING_MESSAGES;
 
 /** The last day `month` can fall due on: 29 for February, which has one every leap year. */
 function lastDueDay(month: number): number {
   return daysInMonth(2000, month);
-}
-
-function ordinal(day: number): string {
-  const tens = day % 100;
-  if (tens >= 11 && tens <= 13) return `${day}th`;
-  const suffix = ['th', 'st', 'nd', 'rd'][day % 10] ?? 'th';
-  return `${day}${suffix}`;
 }
 
 /**
@@ -93,7 +72,7 @@ function ordinal(day: number): string {
 export function housingDayMissing(month: number, day: number): string | null {
   const last = lastDueDay(month);
   if (day <= last) return null;
-  return `${monthName(month, 'long')} has no ${ordinal(day)}. Enter a day from 1 to ${last}.`;
+  return M.dayMissing(day, { month: monthName(month, 'long'), last });
 }
 
 /** The fields a housing body may carry, as the form names them. */
@@ -125,21 +104,22 @@ export interface HousingRow {
 
 type Field = keyof HousingInput;
 
-const AMOUNT: MoneyWords = {
+/** Read when an amount is refused, so they are in the language of that moment. */
+const AMOUNT = (): MoneyWords => ({
   missing: M.amount,
   number: M.amountNumber,
   range: M.amountPositive,
   cents: M.amountCents,
   max: M.amountMax,
-};
+});
 
 /** A whole number from `min` to `max`, or `blank` when none is given. */
 const wholeIn =
-  (min: number, max: number, blank: () => number, message: string) =>
+  (min: number, max: number, blank: () => number, message: () => string) =>
   (raw: unknown): Read<number> => {
     if (isBlank(raw)) return { value: blank() };
     const n = asId(raw);
-    return n !== null && n >= min && n <= max ? { value: n } : { error: message };
+    return n !== null && n >= min && n <= max ? { value: n } : { error: message() };
   };
 
 function readers(defaults: HousingDefaults): {
@@ -158,9 +138,19 @@ function readers(defaults: HousingDefaults): {
         ? { value: type as HousingType }
         : { error: M.type };
     },
-    monthly_amount: (raw) => readMoney(raw, AMOUNT),
-    due_month: wholeIn(1, 12, () => defaults.month, M.dueMonth),
-    due_day: wholeIn(1, 31, () => 1, M.dueDay),
+    monthly_amount: (raw) => readMoney(raw, AMOUNT()),
+    due_month: wholeIn(
+      1,
+      12,
+      () => defaults.month,
+      () => M.dueMonth
+    ),
+    due_day: wholeIn(
+      1,
+      31,
+      () => 1,
+      () => M.dueDay
+    ),
     autopay: (raw) => readFlag(raw, M.autopay, false),
     notes: (raw) => readText(raw, M.notes),
   };
