@@ -11,8 +11,17 @@
  * No Solid and no DOM: projectionLayout.test.ts runs it over the plans that used to pile labels on
  * top of each other.
  */
+import { formatPercent } from '../../../../shared/i18n/format'
 import { layoutLabels, textWidth } from '../../components/charts/labelLayout'
-import { curveValAt, projectionScale, shortLabel, tickMoney, yPosition } from './retirementMath'
+import { RETIREMENT } from './retirement.messages'
+import {
+  curveValAt,
+  projectionScale,
+  rangeEnd,
+  shortLabel,
+  tickMoney,
+  yPosition,
+} from './retirementMath'
 import type { LabelRequest, PlacedLabel, Rect, Segment } from '../../components/charts/labelLayout'
 import type { ChartPoint, ChartScale } from './retirementMath'
 
@@ -148,10 +157,13 @@ export function crossingText(line: LifestyleLine, narrow: boolean): string {
   const c = line.crossing
   if (!c) return ''
   if (c.age === null)
-    return narrow ? c.monthLabel : `${c.monthLabel} · ${shortLabel(line.label, 24)}`
+    return narrow
+      ? c.monthLabel
+      : RETIREMENT.monthOf({ month: c.monthLabel, lifestyle: shortLabel(line.label, 24) })
+  const age = Math.floor(c.age)
   return narrow
-    ? `Age ${Math.floor(c.age)}`
-    : `Age ${Math.floor(c.age)} · ${shortLabel(line.label, 24)}`
+    ? RETIREMENT.age({ age })
+    : RETIREMENT.ageOf({ age, lifestyle: shortLabel(line.label, 24) })
 }
 
 export function layoutProjection(input: ProjectionLayoutInput): ProjectionLayout {
@@ -170,10 +182,10 @@ export function layoutProjection(input: ProjectionLayoutInput): ProjectionLayout
   const tickText = (v: number) => tickMoney(v, input.currency)
   const tickW = Math.max(...scale.gridVals.map((v) => textWidth(tickText(v))))
 
-  const caption = narrow ? 'End' : 'Projected'
+  const caption = narrow ? RETIREMENT.end : RETIREMENT.projected
   const endValue = last ? money(last.val) : ''
   const endW = Math.max(textWidth(caption), textWidth(endValue, 12, 600))
-  const bandW = showBand ? textWidth('+3%') : 0
+  const bandW = showBand ? textWidth(rangeEnd(3)) : 0
 
   const pad = {
     top: 12,
@@ -371,7 +383,12 @@ export function layoutProjection(input: ProjectionLayoutInput): ProjectionLayout
       legend.push({ id, kind: 'end', colour: null, text: `${caption} ${endValue}` })
     } else if (id === 'hi' || id === 'lo') {
       if (!legend.some((e) => e.kind === 'band')) {
-        legend.push({ id: 'band', kind: 'band', colour: null, text: 'Return range ±3%' })
+        legend.push({
+          id: 'band',
+          kind: 'band',
+          colour: null,
+          text: RETIREMENT.range({ percent: formatPercent(3) }),
+        })
       }
     } else if (id.startsWith('target:')) {
       const t = targets.find((x) => `target:${x.id}` === id)
@@ -384,7 +401,10 @@ export function layoutProjection(input: ProjectionLayoutInput): ProjectionLayout
           id,
           kind: 'crossing',
           colour: c.colour,
-          text: `${shortLabel(line.label, 26)} reached: ${crossingText(line, true)}`,
+          text: RETIREMENT.reached({
+            lifestyle: shortLabel(line.label, 26),
+            when: crossingText(line, true),
+          }),
         })
       }
     }

@@ -20,39 +20,13 @@
  * unchanged always passes. A value left out (or null) takes its default, as it always has.
  */
 import { isMonth, monthOrdinal } from './retirement';
+import { RETIREMENT_PLAN_MESSAGES } from './retirement.messages';
 import { normalizeSettings } from './retirementSettings';
 import { asNumber } from './fieldReaders';
 import type { Checked, FieldErrors } from './refusal';
 import type { PlanChange, RetirementSettings } from './retirementSettings';
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const RETIREMENT_PLAN_MESSAGES = {
-  mode: 'Choose simple or advanced.',
-  flag: 'Choose on or off.',
-  birthMonth: 'Choose the month and year you were born, or leave it blank.',
-  lifeExpectancyAge: 'Enter an age from 40 to 120, in whole years.',
-  netWorth: 'Enter your net worth as a number below one trillion, like 25000.',
-  monthlyContribution: 'Enter what you put away each month as a number, like 500.',
-  monthlyIncome: 'Enter your monthly income as a number of zero or more, like 3000.',
-  monthlyExpenses: 'Enter your monthly spending as a number of zero or more, like 2000.',
-  annualRaisePct: 'Enter a yearly pay rise from -50 to 100 percent, like 2.',
-  annualReturnPct: 'Enter a yearly return from -50 to 50 percent, like 7.',
-  annualInflationPct: 'Enter inflation from 0 to 50 percent, like 2.5.',
-  safeWithdrawalRatePct: 'Enter a withdrawal rate from 0.1 to 20 percent, like 4.',
-  cents: 'Use at most two decimal places, like 2.75.',
-  list: 'Send this as a list.',
-  stepMonth: 'Choose the month this pay starts.',
-  stepAmount: 'Enter the monthly income from then as a number of zero or more, like 3500.',
-  periodMonth: 'Choose the month this spending starts.',
-  periodEnd: 'Choose an end on or after the start, or leave it ongoing.',
-  periodAmount:
-    'Enter the extra monthly spending as a number, like 300, or below zero for a saving.',
-  assetName: 'Give this part of your portfolio a name.',
-  assetWeight: 'Enter a share from 0 to 100, in whole percent.',
-  assetReturn: 'Enter a yearly return from -50 to 50 percent, like 4.',
-  lifestyleName: 'Give this lifestyle a name.',
-  lifestyleSpend: "Enter what this lifestyle costs a month in today's money, more than zero.",
-} as const;
+export { RETIREMENT_PLAN_MESSAGES } from './retirement.messages';
 
 const M = RETIREMENT_PLAN_MESSAGES;
 
@@ -71,7 +45,8 @@ interface NumberRule {
   whole?: boolean;
   /** Above `min`, not at it. */
   aboveMin?: boolean;
-  message: string;
+  /** What it is refused with, read when it is. */
+  message: keyof typeof M;
 }
 
 /**
@@ -80,35 +55,35 @@ interface NumberRule {
  */
 function numberProblem(raw: unknown, rule: NumberRule): string | null {
   const value = asNumber(raw);
-  if (value === null) return rule.message;
+  if (value === null) return M[rule.message];
   if (value < rule.min || value > rule.max || (rule.aboveMin && value === rule.min)) {
-    return rule.message;
+    return M[rule.message];
   }
-  if (rule.whole) return Number.isInteger(value) ? null : rule.message;
+  if (rule.whole) return Number.isInteger(value) ? null : M[rule.message];
   return Math.round(value * 100) / 100 === value ? null : M.cents;
 }
 
 const RULES: Record<string, NumberRule> = {
-  lifeExpectancyAge: { min: 40, max: 120, whole: true, message: M.lifeExpectancyAge },
-  netWorth: { min: -1e12, max: 1e12, message: M.netWorth },
-  monthlyContribution: { min: -1e9, max: 1e9, message: M.monthlyContribution },
-  monthlyIncome: { min: 0, max: 1e9, message: M.monthlyIncome },
-  monthlyExpenses: { min: 0, max: 1e9, message: M.monthlyExpenses },
-  annualRaisePct: { min: -50, max: 100, message: M.annualRaisePct },
-  annualReturnPct: { min: -50, max: 50, message: M.annualReturnPct },
-  annualInflationPct: { min: 0, max: 50, message: M.annualInflationPct },
-  safeWithdrawalRatePct: { min: 0.1, max: 20, message: M.safeWithdrawalRatePct },
+  lifeExpectancyAge: { min: 40, max: 120, whole: true, message: 'lifeExpectancyAge' },
+  netWorth: { min: -1e12, max: 1e12, message: 'netWorth' },
+  monthlyContribution: { min: -1e9, max: 1e9, message: 'monthlyContribution' },
+  monthlyIncome: { min: 0, max: 1e9, message: 'monthlyIncome' },
+  monthlyExpenses: { min: 0, max: 1e9, message: 'monthlyExpenses' },
+  annualRaisePct: { min: -50, max: 100, message: 'annualRaisePct' },
+  annualReturnPct: { min: -50, max: 50, message: 'annualReturnPct' },
+  annualInflationPct: { min: 0, max: 50, message: 'annualInflationPct' },
+  safeWithdrawalRatePct: { min: 0.1, max: 20, message: 'safeWithdrawalRatePct' },
 };
 
-const STEP_AMOUNT: NumberRule = { min: 0, max: 1e9, message: M.stepAmount };
-const PERIOD_AMOUNT: NumberRule = { min: -1e9, max: 1e9, message: M.periodAmount };
-const ASSET_WEIGHT: NumberRule = { min: 0, max: 100, whole: true, message: M.assetWeight };
-const ASSET_RETURN: NumberRule = { min: -50, max: 50, message: M.assetReturn };
+const STEP_AMOUNT: NumberRule = { min: 0, max: 1e9, message: 'stepAmount' };
+const PERIOD_AMOUNT: NumberRule = { min: -1e9, max: 1e9, message: 'periodAmount' };
+const ASSET_WEIGHT: NumberRule = { min: 0, max: 100, whole: true, message: 'assetWeight' };
+const ASSET_RETURN: NumberRule = { min: -50, max: 50, message: 'assetReturn' };
 const LIFESTYLE_SPEND: NumberRule = {
   min: 0,
   max: 1e9,
   aboveMin: true,
-  message: M.lifestyleSpend,
+  message: 'lifestyleSpend',
 };
 
 /** A yes or no as the plan stores it: true or false, or the words. */

@@ -37,34 +37,16 @@ import {
   type MoneyWords,
   type Read,
 } from './fieldReaders';
+import { RETIREMENT_GOAL_MESSAGES } from './retirement.messages';
 import type { Checked, FieldErrors } from './refusal';
+
+export { RETIREMENT_GOAL_MESSAGES } from './retirement.messages';
 
 export const RETIREMENT_GOAL_NAME_MAX = 100;
 export const RETIREMENT_AGE_MIN = 18;
 export const RETIREMENT_AGE_MAX = 100;
 /** The highest yearly return the page lets a goal expect, in percent. */
 export const RETIREMENT_RETURN_MAX = 20;
-
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const RETIREMENT_GOAL_MESSAGES = {
-  name: 'Give the goal a name.',
-  nameLength: `Keep the name to ${RETIREMENT_GOAL_NAME_MAX} characters or fewer.`,
-  target: 'Enter the amount you want to retire with.',
-  targetNumber: 'Enter the target as a number, like 750000.',
-  targetPositive: 'Enter a target more than zero.',
-  cents: 'Use at most two decimal places, like 250.50.',
-  amountMax: 'Enter an amount below one trillion.',
-  current: 'Enter what you have saved as a number of zero or more, like 42000, or leave it blank.',
-  monthly:
-    'Enter the monthly contribution as a number of zero or more, like 500, or leave it blank.',
-  deadline: 'Enter a real date, written like 2050-01-01, or leave it blank.',
-  currentAge: `Enter your age as a whole number from ${RETIREMENT_AGE_MIN} to ${RETIREMENT_AGE_MAX}.`,
-  retirementAge: `Enter the age you want to retire at, a whole number from ${RETIREMENT_AGE_MIN} to ${RETIREMENT_AGE_MAX}.`,
-  returnRate: 'Enter the return you expect each year, like 7, or 0 for none.',
-  returnNumber: 'Enter the return as a number, like 6.5.',
-  returnRange: `Enter a return from 0 to ${RETIREMENT_RETURN_MAX}.`,
-  notes: 'Write the notes as text.',
-} as const;
 
 const M = RETIREMENT_GOAL_MESSAGES;
 
@@ -83,16 +65,29 @@ export interface RetirementGoalInput {
 
 type Field = keyof RetirementGoalInput;
 
-const money = (missing: string, number: string, range: string): MoneyWords => ({
-  missing,
-  number,
-  range,
-  cents: M.cents,
-  max: M.amountMax,
+type Word = keyof typeof M;
+
+/** Read when an amount is refused, so they are in the language of that moment. */
+const money = (missing: Word, number: Word, range: Word): MoneyWords => ({
+  get missing() {
+    return M[missing];
+  },
+  get number() {
+    return M[number];
+  },
+  get range() {
+    return M[range];
+  },
+  get cents() {
+    return M.cents;
+  },
+  get max() {
+    return M.amountMax;
+  },
 });
-const TARGET = money(M.target, M.targetNumber, M.targetPositive);
-const CURRENT = money(M.current, M.current, M.current);
-const MONTHLY = money(M.monthly, M.monthly, M.monthly);
+const TARGET = money('target', 'targetNumber', 'targetPositive');
+const CURRENT = money('current', 'current', 'current');
+const MONTHLY = money('monthly', 'monthly', 'monthly');
 
 /** An amount that may be zero, and is zero when blank. */
 const zeroOrMore =
@@ -102,7 +97,7 @@ const zeroOrMore =
 
 /** An age in whole years, within what the page asks for. */
 const age =
-  (message: string) =>
+  (refused: Word) =>
   (raw: unknown): Read<number> => {
     const years = asNumber(raw);
     return years !== null &&
@@ -110,7 +105,7 @@ const age =
       years >= RETIREMENT_AGE_MIN &&
       years <= RETIREMENT_AGE_MAX
       ? { value: years }
-      : { error: message };
+      : { error: M[refused] };
   };
 
 function readReturn(raw: unknown): Read<number> {
@@ -132,8 +127,8 @@ const READERS: { [K in Field]: (raw: unknown) => Read<RetirementGoalInput[K]> } 
   current_amount: zeroOrMore(CURRENT),
   deadline: (raw) => readDate(raw, M.deadline),
   notes: (raw) => readText(raw, M.notes),
-  current_age: age(M.currentAge),
-  retirement_age: age(M.retirementAge),
+  current_age: age('currentAge'),
+  retirement_age: age('retirementAge'),
   monthly_contribution: zeroOrMore(MONTHLY),
   expected_return_rate: readReturn,
 };

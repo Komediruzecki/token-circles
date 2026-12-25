@@ -3,6 +3,9 @@ import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
   confirm: 'Confirm',
+  // A small Delete button (components/ConfirmButton.tsx), and what it asks when it has no question of its own.
+  delete: 'Delete',
+  sure: 'Are you sure? This can’t be undone.',
   wentWrong: 'Something went wrong. Please try again.',
   working: 'Working…',
   mayClose:

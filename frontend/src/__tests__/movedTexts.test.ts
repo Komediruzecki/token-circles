@@ -25,6 +25,7 @@ const MOVED = [
   'components/ChangelogModal.tsx',
   'components/CheckInbox.tsx',
   'components/codeEntry.tsx',
+  'components/ConfirmButton.tsx',
   'components/ConfirmDialog.tsx',
   'components/ConfirmEmailScreen.tsx',
   'components/ConnectionNotice.tsx',
@@ -113,6 +114,8 @@ const MOVED = [
   'features/people',
   'features/profileForm.ts',
   'features/redesignShell/DidNotLoad.tsx',
+  'features/retirementGoalForm.ts',
+  'features/retirementRedesign',
   'features/settings',
   'features/Settings.tsx',
   'features/TransferReviews.tsx',
@@ -173,6 +176,8 @@ const STAYS: Record<string, readonly string[]> = {
   'core/reauth.ts': ['Nothing changed.'],
   // What a client is set up with, and a token as code writes it.
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
+  // A style.
+  'features/retirementRedesign/RetirementRedesign.tsx': ['display: none'],
   // The names of the two kinds of file.
   'features/settings/DataSection.tsx': ['CSV', 'JSON'],
   // The circle a new theme opens as.

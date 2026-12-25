@@ -7,6 +7,7 @@ const EN = {
   categories: 'Categories',
   accounts: 'Accounts',
   loans: 'Loans',
+  retirement: 'Retirement',
 } as const
 
 export type PagesMessages = typeof EN

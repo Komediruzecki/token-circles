@@ -6,13 +6,20 @@
  * labels, lives here so it can be tested without rendering the page. No Solid, no API, no DOM:
  * RetirementRedesign.tsx wraps each of these in a createMemo and passes the local currency in.
  */
-import { formatMoney as writeMoney, shortSymbol } from '../../../../shared/i18n/format'
+import {
+  formatFixed,
+  formatList,
+  formatMoney as writeMoney,
+  formatPercent,
+  shortSymbol,
+} from '../../../../shared/i18n/format'
 import { projectRetirement } from '../../../../shared/retirement'
 import {
   effectiveReturnPct,
   normalizeSettings,
   settingsToInput,
 } from '../../../../shared/retirementSettings'
+import { RETIREMENT } from './retirement.messages'
 import type { LifestyleResult, Month, RetirementProjection } from '../../../../shared/retirement'
 import type { RetirementSettings } from '../../../../shared/retirementSettings'
 
@@ -35,13 +42,17 @@ export function wholeMoney(amount: number, currency: string): string {
   return formatMoney(Math.round(amount), currency).replace(/[.,]00(?=\D*$)/, '')
 }
 
+const thousands = (sign: string, symbol: string, abs: number) =>
+  `${sign}${RETIREMENT.thousands({ symbol, n: Math.round(abs / 1000) })}`
+
 /** Short form for chart labels: "€950", "€12k", "-€12k", "€1.25M". */
 export function compactMoney(amount: number, currency: string): string {
   const sym = shortSymbol(currency)
   const abs = Math.abs(amount)
   const sign = amount < 0 ? '-' : ''
-  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(2)}M`
-  if (abs >= 1000) return `${sign}${sym}${Math.round(abs / 1000)}k`
+  if (abs >= 1_000_000)
+    return `${sign}${RETIREMENT.millions({ symbol: sym, n: formatFixed(abs / 1_000_000, 2) })}`
+  if (abs >= 1000) return thousands(sign, sym, abs)
   return `${sign}${sym}${Math.round(abs)}`
 }
 
@@ -51,8 +62,9 @@ export function tickMoney(amount: number, currency: string): string {
   if (amount === 0) return `${sym}0`
   const abs = Math.abs(amount)
   const sign = amount < 0 ? '-' : ''
-  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(1)}M`
-  return `${sign}${sym}${Math.round(abs / 1000)}k`
+  if (abs >= 1_000_000)
+    return `${sign}${RETIREMENT.millions({ symbol: sym, n: formatFixed(abs / 1_000_000, 1) })}`
+  return thousands(sign, sym, abs)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -277,15 +289,25 @@ export interface MoneyEntry {
   value: string
 }
 
+/** An end of the return range: "+3%", "-3%". */
+export const rangeEnd = (percent: number): string =>
+  formatPercent(percent, { signDisplay: 'always' })
+
 /** The hover tooltip's rows for one chart point. */
 export function tooltipEntries(pt: ChartPoint, showBand: boolean, currency: string): MoneyEntry[] {
   const entries: MoneyEntry[] = [
-    { label: 'Projected', value: wholeMoney(pt.val, currency) },
-    { label: 'Paid in', value: wholeMoney(pt.paid, currency) },
+    { label: RETIREMENT.projected, value: wholeMoney(pt.val, currency) },
+    { label: RETIREMENT.paidIn, value: wholeMoney(pt.paid, currency) },
   ]
   if (showBand) {
-    entries.push({ label: '+3% return', value: wholeMoney(pt.hi, currency) })
-    entries.push({ label: '-3% return', value: wholeMoney(pt.lo, currency) })
+    entries.push({
+      label: RETIREMENT.atReturn({ percent: rangeEnd(3) }),
+      value: wholeMoney(pt.hi, currency),
+    })
+    entries.push({
+      label: RETIREMENT.atReturn({ percent: rangeEnd(-3) }),
+      value: wholeMoney(pt.lo, currency),
+    })
   }
   return entries
 }
@@ -364,26 +386,23 @@ export function projectionSentence(
   endYear: number,
   when: (month: Month) => string
 ): string {
-  if (lifestyles.length === 0) return 'Adjust your assumptions to project your retirement timeline.'
-  const list = (items: string[]) =>
-    items.length <= 1
-      ? (items[0] ?? '')
-      : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+  if (lifestyles.length === 0) return RETIREMENT.noLifestyles
   const reached = lifestyles.filter((l) => l.crossing)
   const missed = lifestyles.filter((l) => !l.crossing)
   const parts: string[] = []
   if (reached.length > 0) {
     const items = reached.map((l) => {
       const c = l.crossing!
-      const age = c.age !== null ? ` (age ${Math.floor(c.age)})` : ''
-      return `${l.label} in ${when(c.month)}${age}`
+      const at = { lifestyle: l.label, month: when(c.month) }
+      return c.age === null
+        ? RETIREMENT.reachedIn(at)
+        : RETIREMENT.reachedAt({ ...at, age: Math.floor(c.age) })
     })
-    parts.push(`Your net worth reaches the target for ${list(items)}.`)
+    parts.push(RETIREMENT.reaches({ lifestyles: formatList(items) }))
   }
   if (missed.length > 0) {
-    const names = list(missed.map((l) => l.label))
-    const verb = missed.length === 1 ? 'stays' : 'stay'
-    parts.push(`${names} ${verb} out of reach through ${endYear}.`)
+    const lifestyles = formatList(missed.map((l) => l.label))
+    parts.push(RETIREMENT.outOfReach(missed.length, { lifestyles, year: endYear }))
   }
   return parts.join(' ')
 }
