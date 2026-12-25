@@ -211,6 +211,24 @@ describe('a message that can wait', () => {
     expect(said(store)).toEqual(['A badge'])
   })
 
+  it('does not wait for a panel left open on a page that is not shown any more', async () => {
+    const store = await freshStore()
+    const panel = document.createElement('div')
+    panel.dataset.holdsNews = ''
+    // jsdom draws nothing: what the browser says of a panel in a page hidden by Back.
+    let shown = true
+    panel.checkVisibility = () => shown
+    document.body.append(panel)
+    store.addToast('A badge', 'success', { waits: true })
+    await settled()
+    expect(said(store)).toEqual([])
+    shown = false
+    // Nothing says that a page was hidden, so it is looked at now and then (watchSheets).
+    await vi.advanceTimersByTimeAsync(500)
+    expect(said(store)).toEqual(['A badge'])
+    panel.remove()
+  })
+
   it('leaves a message that answers what was just done alone', async () => {
     const store = await freshStore()
     openSheet()

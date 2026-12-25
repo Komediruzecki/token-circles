@@ -362,7 +362,8 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **Messages and sheets** (`core/toastStore.ts`, `utils/openSheet.ts`). News nobody in the sheet asked for (`waits`:
   a badge, a print, a new version, the offer to reload) comes once the last sheet is shut, for its whole time. Every
   other message comes at once, under the sheet's title and clear of its cross (`--message-top`). A panel that news
-  waits for has `data-holds-news`.
+  waits for has `data-holds-news`, and counts while it is on screen: one left open on a page gone back from held
+  every message after it.
 - **A saved sheet's Sync and Preview** (`ConnectedSources.tsx`) stood in one split box drawn for the old blue button,
   with an icon in near white by hand: 1.01:1 on the new light plate. They are two buttons, and an icon takes its
   button's ink. `iconInks.test.ts` finds an icon with a colour written by hand.
