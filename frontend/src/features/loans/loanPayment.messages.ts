@@ -120,7 +120,6 @@ const EN = {
   dayNotMoved: "Couldn't move the payment day. Try again.",
 
   // The bill of a loan.
-  billBadge: 'A loan payment',
   notALoanPayment: 'Not a loan payment',
   notUnbound: "Couldn't take the bill off its loan. Try again.",
   unbound: "It's a plain bill again. Its payments stay on it.",

@@ -19,6 +19,7 @@ import {
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
 import { invalidateEntity } from '../../../core/dataVersions'
 import { toasts } from '../../../core/toastStore'
+import { BILL_EDITOR } from '../../billsRedesign/billEditor.messages'
 import BillEditorLoanRow from '../BillEditorLoanRow'
 import { formatsFor } from '../loanCopy'
 import { createLoanHistory } from '../loanHistoryApi'
@@ -188,8 +189,12 @@ const panel = (
     await act()
   },
 ]
-/** The bill editor's row, for a bill that pays a loan or none. */
-const row = (name: string, loan_id: number | null, answer: Answer = {}): Scene => [
+/** The menu in the bill editor's head, open, for a bill that pays a loan or none. */
+const row = (
+  name: string,
+  loan_id: number | null,
+  { unbinds = false, answer = {} }: { unbinds?: boolean; answer?: Answer } = {}
+): Scene => [
   name,
   { 'PUT /api/bills/90': answer, 'GET /api/bills': [BILL] },
   async () => {
@@ -198,11 +203,12 @@ const row = (name: string, loan_id: number | null, answer: Answer = {}): Scene =
       <BillEditorLoanRow
         bill={{ ...BILL, loan_id } as never}
         profileId={1}
-        badgeClass=""
+        label={BILL_EDITOR.more({ name: BILL.name })}
         onBound={() => {}}
       />
     ))
-    if (loan_id !== null) await press('bill-editor-unbind')
+    await press('bill-editor-more')
+    if (unbinds) await press('bill-editor-unbind')
   },
 ]
 const TWELFTH = [paid(1, '2026-10-12'), paid(2, '2026-11-12'), paid(3, '2026-12-12')]
@@ -284,8 +290,9 @@ const SCENES: readonly Scene[] = [
     },
   ]),
   row('a bill that pays no loan', null),
-  row('a bill taken off its loan', 4),
-  row('a bill not taken off its loan', 4, 'breaks'),
+  row('a bill that pays a loan', 4),
+  row('a bill taken off its loan', 4, { unbinds: true }),
+  row('a bill not taken off its loan', 4, { unbinds: true, answer: 'breaks' }),
 ]
 
 setTheStage({ now: new Date(2026, 11, 22, 12) })
@@ -484,14 +491,14 @@ describe('in English', () => {
     expect(lines('[data-test-id="loan-payment-status"]')).toEqual(['Not seen yet', 'Not seen yet'])
   })
 
-  it('says it at the bill', async () => {
-    await play(SCENES, 'a bill taken off its loan')
-    expect(words()).toEqual(['A loan payment', 'Not a loan payment'])
+  it('offers to take it back at a bill that pays one', async () => {
+    await play(SCENES, 'a bill that pays a loan')
+    expect(words(one('[role="menu"]'))).toEqual(['Not a loan payment'])
   })
 
   it('offers it at a bill that pays none', async () => {
     await play(SCENES, 'a bill that pays no loan')
-    expect(words()).toEqual(['This is a loan payment'])
+    expect(words(one('[role="menu"]'))).toEqual(['This is a loan payment'])
   })
 })
 
