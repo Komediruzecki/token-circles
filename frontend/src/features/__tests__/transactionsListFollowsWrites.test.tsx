@@ -17,7 +17,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '../../core/api'
-import { ApiError } from '../../core/apiError'
+import { ApiError, lostAnswer } from '../../core/apiError'
 import { setCurrentProfile, setPage } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
 import {
@@ -132,6 +132,10 @@ const writes = {
   deleteTransaction: vi.fn(async (id: number, _options?: unknown) => {
     wrote(`/api/transactions/${id}`, 'DELETE')
   }),
+  markTransactionsAsLoan: vi.fn(async (data: { ids: number[] }): Promise<unknown> => {
+    wrote('/api/transactions/mark-loan', 'POST')
+    return { ok: true, updated: data.ids.length, person_id: 1, person_name: 'Pia' }
+  }),
   bulkDeleteTransactions: vi.fn(async (_ids: number[], _options?: unknown) => {
     wrote('/api/transactions/bulk', 'PUT')
   }),
@@ -198,7 +202,12 @@ vi.mock('../../core/api', async (importOriginal) => {
     }),
     getReceipt: async () => RECEIPT,
     getReceiptFile: async () => new Blob(['receipt'], { type: 'image/png' }),
-    getPeople: async () => ({ people: [] }),
+    getPeople: async () => ({
+      people: [
+        { id: 1, name: 'Pia' },
+        { id: 2, name: 'Ben' },
+      ],
+    }),
   }
   return {
     ...original,
@@ -522,6 +531,32 @@ describe("the page's own writes refetch the list once, through the counter they 
     await settle()
 
     expect(writes.bulkDeleteTransactions).toHaveBeenCalledWith([1, 2])
+    expect(listReads).toBe(2)
+  })
+
+  it.each([
+    ['', 'Marked 2 rows as loan rows.'],
+    ['2', 'Marked 2 rows as loan rows for Ben.'],
+  ])('marking the selection as loans, the answer lost (person "%s")', async (person, says) => {
+    await mountTransactions()
+    writes.markTransactionsAsLoan.mockImplementationOnce(async () => {
+      wrote('/api/transactions/mark-loan', 'POST')
+      return lostAnswer()
+    })
+    tick('Coffee')
+    tick('Books')
+    await flush()
+
+    byTestId('bulk-mark-loan-btn').click()
+    await flush()
+    const select = selectById('bulk-loan-person-select')
+    select.value = person
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await flush()
+    byTestId('bulk-loan-apply').click()
+    await settle()
+
+    expect(vi.mocked(toast).mock.calls).toEqual([[says, 'success']])
     expect(listReads).toBe(2)
   })
 

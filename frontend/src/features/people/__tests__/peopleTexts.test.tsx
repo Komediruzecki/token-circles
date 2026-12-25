@@ -361,6 +361,18 @@ const DIALOGS: readonly Scene[] = [
     says: { [ASSIGN]: { updated: 2, person_id: 1, person_name: 'Pia' } },
     act: then(assignAll, send('name-person-modal')),
   }),
+  scene('two assigned, the answer lost', {
+    says: { [ASSIGN]: 'unread' },
+    act: then(
+      assignAll,
+      () => choose('[data-test-id="name-person-select"]', '2'),
+      send('name-person-modal')
+    ),
+  }),
+  scene('one assigned to someone new, the answer lost', {
+    says: { [ASSIGN]: 'unread' },
+    act: then(inNameless(newOne), newName, send('name-person-modal')),
+  }),
   scene('one updated', {
     says: { [ASSIGN]: { updated: 1, person_id: null, person_name: null } },
     act: then(inNameless(assign), send('name-person-modal')),
@@ -906,6 +918,8 @@ describe('what it asks and answers, word for word', () => {
     ['not deleted', 'error', 'This person still has loan rows. Move or merge those rows first.'],
     ['one assigned', 'success', 'Assigned 1 loan row to Kai.'],
     ['two assigned', 'success', 'Assigned 2 loan rows to Pia.'],
+    ['two assigned, the answer lost', 'success', 'Assigned 2 loan rows to Ben.'],
+    ['one assigned to someone new, the answer lost', 'success', 'Assigned 1 loan row to Kai.'],
     ['one updated', 'success', 'Updated 1 loan row.'],
     ['two updated', 'success', 'Updated 2 loan rows.'],
     ['lent', 'success', 'Recorded loan row with Pia.'],

@@ -29,6 +29,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
 - **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.
 - **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
+- **Assigning loan rows says to whom, also when the answer breaks on the way.** Who owes whom said "Updated undefined loan rows.", and Transactions "Marked undefined rows as loan rows."
 
 ## [6.1.0] — 2026-12-25
 
