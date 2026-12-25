@@ -109,6 +109,7 @@ function swipe(from: [number, number], ...steps: [number, number][]) {
     const event = new PointerEvent(type, {
       pointerId: 1,
       button: 0,
+      buttons: type === 'pointerup' ? 0 : 1,
       clientX: 163 + x,
       clientY: 163 + y,
       bubbles: true,
@@ -250,6 +251,34 @@ describe('turned with a finger', () => {
     swipe([90, 0], [90, 9], [88, 18])
     expect(at(group('subscriptions'))).toBe(90)
     expect(said).toEqual([])
+  })
+
+  it('does not turn for a mouse let go outside it that comes back with no button down', () => {
+    mount()
+    const face = group('housing').parentElement!
+    const send = (type: string, x: number, y: number, held: number) =>
+      face.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: type === 'pointermove' ? -1 : 0,
+          buttons: held,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+        })
+      )
+    // Pressed at the rim and let go past it: the wheel hears of no pointerup.
+    send('pointerdown', 323, 163, 1)
+    send('pointermove', 300, 200, 0)
+    send('pointermove', 250, 260, 0)
+    expect(at(group('subscriptions'))).toBe(90)
+    expect(get('orbit-wheel')!.hasAttribute('data-held')).toBe(false)
+
+    // The next press turns it as ever.
+    send('pointerdown', 253, 163, 1)
+    send('pointermove', 250, 200, 1)
+    expect(get('orbit-wheel')!.hasAttribute('data-held')).toBe(true)
   })
 
   it('takes a finger that hardly moves for a tap', () => {

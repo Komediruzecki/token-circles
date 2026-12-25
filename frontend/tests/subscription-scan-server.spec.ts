@@ -12,7 +12,7 @@
  * transactions, and expect detections from the envelope-shaped response.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, firstProfileId } from './test-helpers'
+import { atRest, E2E_BASE, firstProfileId } from './test-helpers'
 import type { BrowserContext } from '@playwright/test'
 
 const day = 24 * 60 * 60 * 1000
@@ -258,7 +258,9 @@ test.describe('a find that could be a bill the person has', () => {
     await expect(row).toBeVisible({ timeout: 15000 })
     await expect(row.getByTestId('sub-scan-lookalike')).toHaveCount(0)
     await expect(row.getByTestId('sub-scan-row-checkbox')).not.toBeChecked()
-    // In the menu in the row's corner, which opens inside the sheet and inside the screen.
+    // In the menu in the row's corner, which opens inside the sheet and inside the screen. The sheet
+    // grows out of the tap that opened it, so its sizes are read once it stands.
+    await atRest(page)
     const corner = (await row.getByTestId('sub-scan-more').boundingBox())!
     expect(Math.round(corner.width)).toBeGreaterThanOrEqual(44)
     expect(Math.round(corner.height)).toBeGreaterThanOrEqual(44)

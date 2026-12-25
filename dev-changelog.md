@@ -114,8 +114,9 @@ All notable changes to Token Circles are documented here. The format is based on
   new column: the row has always had a colour, and the ones the app writes itself (starters, imports, loans,
   what the form stood on) count as none. `categoryColour.test.ts` reads every place that writes one. The
   form has "No color" and five that go together, and the wheel has a brush for the same five. A colour
-  picked before that is not among the app's own stays, by its hue. Somebody who once chose the form's
-  first blue on purpose has to pick again.
+  picked before that is not among the app's own stays, by its hue. The form used to offer seven of the
+  starters' colours (until July 2026) and one grey blue the app also gave: whoever picked one of those has
+  to pick again. The stored colour is not touched.
 - **Accounts' circles** are one ink too, with the account type's icon in each, which the legend repeats: the
   five hues said nothing the icons do not.
 - **Patina light stands on paper.** Its cards were white; `#faf6ee` now, on a ground a step darker, and no
@@ -256,6 +257,18 @@ none` as a declaration without a value, so in the build every date row kept its 
   finish and offers to scan again. "Import a statement" is offered only where there is nothing to scan.
 - **The copy a start screen fades out as** has no test ids, takes no focus, and is gone at once where another
   start screen follows (`OrbitSpinner.tsx`): the failure screen's buttons were on the page twice for 200 ms.
+
+### Five faults a second reading of the four looks found
+
+- **Enter on a button of Add transaction's last step saved the entry** (`components/GuidedOrbit.tsx`): on
+  Category, Account, Back and Close. The sheet's key listener answered every Enter outside a field. It leaves
+  Enter to a focused button now.
+- **"Transfer or more fields" left a draft of an entry that was already on its way**, which could be saved a
+  second time from the full form. It does nothing while the sheet saves.
+- **A full or blocked storage no longer calls a saved entry unsaved, nor loses a theme** (`GuidedOrbit.tsx`,
+  `core/theme.ts`). What can't be kept on the device holds on the page, and the theme still goes to the account.
+- **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
+  (`RecurringOrbit.tsx`).
 
 ### The English of the app moves to messages files, a part at a time
 

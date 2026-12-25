@@ -128,7 +128,8 @@ test.describe('on a touch phone', () => {
       for (const one of await target.all()) {
         if (!(await one.isVisible())) continue
         const box = await one.boundingBox()
-        expect(box?.height ?? 0, name).toBeGreaterThanOrEqual(44)
+        // Rounded, as the other phone specs read it: CI laid one out at 43.99993896484375 px.
+        expect(Math.round(box?.height ?? 0), name).toBeGreaterThanOrEqual(44)
       }
     }
     await openSettings(page, '#settings?tab=account')

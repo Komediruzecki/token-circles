@@ -26,8 +26,12 @@ export class ThemeStore {
 
   /** Choose a theme on this device: stored, and applied. */
   setTheme(theme: ThemeId): void {
-    sessionStorage.removeItem(LINK_THEME_KEY)
-    localStorage.setItem(THEME_KEY, theme)
+    try {
+      sessionStorage.removeItem(LINK_THEME_KEY)
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // Storage full or blocked: it holds on this page only.
+    }
     this.applyTheme(theme)
   }
 

@@ -133,7 +133,7 @@ describe('with nothing imported yet', () => {
     expect(scanOpen()).toBe(false)
   })
 
-  it('with transactions and no subscription among them, it says none were found, and offers a statement to import', async () => {
+  it('with transactions and no subscription among them, it says none were found, with no import', async () => {
     const db = await getDB()
     await db.add('transactions', {
       id: 1,
@@ -151,9 +151,6 @@ describe('with nothing imported yet', () => {
       expect(host.querySelector('[data-test-id="sub-scan-empty"]')).not.toBeNull()
     })
     expect(host.querySelector('[data-test-id="sub-scan-nothing"]')).toBeNull()
-    // The line under it used to say so in words, "Import transactions, then rescan", with no way there.
-    expect(host.querySelector('[data-test-id="sub-scan-import"]')?.getAttribute('href')).toBe(
-      '#import/bank'
-    )
+    expect(host.querySelector('[data-test-id="sub-scan-import"]')).toBeNull()
   })
 })

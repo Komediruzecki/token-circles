@@ -249,6 +249,11 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
   const onMove = (e: PointerEvent) => {
     if (!finger || !face || e.pointerId !== finger.id) return
     if (!held()) {
+      // Let go outside the wheel before it turned, where no pointerup reaches it.
+      if (e.buttons === 0) {
+        finger = null
+        return
+      }
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < TURNS_FROM) return
       try {
         face.setPointerCapture(e.pointerId)

@@ -10,11 +10,18 @@ import type { QuickEntryList } from '../../core/quickEntryLists'
 import type { Account, Category } from '../../types/models'
 
 const createTransaction = vi.fn()
+const leftDraft = vi.fn()
+const said: string[] = []
 
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  toast: () => {},
+  toast: (words: string) => said.push(words),
   api: { createTransaction: (body: Record<string, unknown>) => createTransaction(body) },
+}))
+
+vi.mock('../../core/transactionDraft', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  leaveTransactionDraft: (draft: unknown) => leftDraft(draft),
 }))
 
 function current<T>(items: T[]): QuickEntryList<T> {
@@ -46,6 +53,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2041, 2, 9, 12) })
   createTransaction.mockReset().mockResolvedValue({ id: 900 })
   onClose.mockClear()
+  leftDraft.mockClear()
+  said.length = 0
   onSave.mockClear()
   setOpen(true)
   localStorage.setItem('currentProfileId', '1')
@@ -160,7 +169,89 @@ describe('the last step', () => {
   })
 })
 
+/** Enter on a focused button, as a browser does it: the key first, then the press unless it was taken. */
+const enterOn = (target: HTMLElement) => {
+  target.focus()
+  const down = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  target.dispatchEvent(down)
+  if (!down.defaultPrevented) target.click()
+}
+const named = (words: RegExp) =>
+  buttons().find((b) => words.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''))!
+
+describe('Enter on the last step', () => {
+  it('on Category goes back to the categories, and saves nothing', async () => {
+    await toTheLastStep()
+    enterOn(row('Category'))
+    await settle()
+    expect(choices()).toHaveLength(2)
+    expect(createTransaction).not.toHaveBeenCalled()
+  })
+
+  it('on Account takes the next account, and saves nothing', async () => {
+    await toTheLastStep()
+    enterOn(row('Account'))
+    await settle()
+    expect(row('Account').textContent).toBe('AccountWallet')
+    expect(createTransaction).not.toHaveBeenCalled()
+  })
+
+  it.each([/^Back$/, /^Close$/])(
+    'on %s does what the button says, and saves nothing',
+    async (words) => {
+      await toTheLastStep()
+      enterOn(named(words))
+      await settle()
+      expect(createTransaction).not.toHaveBeenCalled()
+      expect(open()).toBe(words.source !== '^Close$')
+    }
+  )
+
+  it('on the main button, or with nothing in focus, adds the entry once', async () => {
+    await toTheLastStep()
+    enterOn(named(/^Add /))
+    await settle()
+    expect(createTransaction).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1000)
+
+    setOpen(true)
+    await toTheLastStep()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    )
+    await settle()
+    expect(createTransaction).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('once it is saved', () => {
+  it('Transfer or more fields leaves no draft of the entry just added', async () => {
+    withMovement(false)
+    await toTheLastStep()
+    press(/^Add /)
+    await settle()
+    expect(saved()).not.toBeNull()
+    press(/^Transfer or more fields$/)
+    expect(leftDraft).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('it is not called unsaved because this device could not keep its account', async () => {
+    await toTheLastStep()
+    const keep = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    press(/^Add /)
+    await settle()
+    expect(keep).toHaveBeenCalled()
+    keep.mockRestore()
+    expect(said).toEqual([])
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('the ring closes round a tick, then the sheet goes, and only then does the page hear', async () => {
     withMovement(false)
     await toTheLastStep()

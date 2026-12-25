@@ -160,6 +160,30 @@ describe('signed in, the theme chosen', () => {
     expect(worker.look).toBeNull()
   })
 
+  it('is on the page, and reaches the account, when this device can keep nothing', async () => {
+    await start('account-5')
+    const real = globalThis.localStorage
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => {
+        real.removeItem(key)
+      },
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    })
+    try {
+      chooseTheme('dusk')
+      expect(onPage()).toBe('dusk')
+      expect(themeChoice()).toBe('dusk')
+      await vi.waitFor(() => {
+        expect(worker.writes).toEqual(['{"theme":"dusk"}'])
+      })
+    } finally {
+      vi.stubGlobal('localStorage', real)
+    }
+  })
+
   it('stores the last of several quick choices', async () => {
     await start('account-5')
     chooseTheme('dusk')

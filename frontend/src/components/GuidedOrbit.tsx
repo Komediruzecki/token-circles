@@ -321,7 +321,12 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             })
           }
         )
-        if (account()) localStorage.setItem(lastAccountKey(), String(account()!.id))
+        try {
+          if (account()) localStorage.setItem(lastAccountKey(), String(account()!.id))
+        } catch {
+          // Storage full or blocked: the entry is saved all the same, and the next one starts on the
+          // first account.
+        }
         await ringCloses()
         if (result.kind === 'saved') props.onSave(result.transaction)
         if (at === opened) props.onClose()
@@ -367,6 +372,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   // exchange rates), carrying what was entered so far (core/transactionDraft.ts).
   let moreFieldsButton: HTMLButtonElement | undefined
   const openFullForm = () => {
+    // The entry is on its way or already in: a draft of it would be saved a second time.
+    if (submitting()) return
     leaveTransactionDraft({
       type: type(),
       amount: amountStr(),
@@ -410,6 +417,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
           next()
         }
       } else if (step() === 3 && e.key === 'Enter' && !inField) {
+        // On a button Enter presses that button (Category, Account, Back, Close), as everywhere.
+        if (document.activeElement instanceof HTMLButtonElement) return
         e.preventDefault()
         void submit()
       }

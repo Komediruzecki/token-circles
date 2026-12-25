@@ -4,8 +4,12 @@
  * Every category is drawn in the same ink until a person gives it a colour of its own. The row has held a
  * colour from the start, so the app has written ones there that nobody picked: the starter categories, the
  * ones an import makes, the ones that hold money lent or borrowed, and what the form stood on before it
- * offered "No color". Those are listed here and count as none. The ones a person can pick are not among
+ * offered "No color". Those are listed here and count as none. The ones a person can pick now are not among
  * them, so what is stored says by itself whose colour it is.
+ *
+ * Except for older picks: the form used to offer some of the same colours (seven of its eight until July
+ * 2026, one grey blue after that). A row can't tell such a pick from one the app gave, so it counts as none
+ * too. It is only drawn in the ink: what is stored stays.
  */
 import { DEFAULT_CATEGORY_COLOR } from './categorySchema';
 
