@@ -9,7 +9,7 @@
 import { For } from 'solid-js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
-import { serverSays } from '../../__tests__/fakeServer'
+import { serverNowSays, serverSays } from '../../__tests__/fakeServer'
 import {
   agree,
   byId,
@@ -162,6 +162,8 @@ const ELM = '[data-test-id="household-box-1"]'
 
 /** What can come of a request. */
 const ANY: readonly Answer[] = [{}, 500, 'offline', 'lost', 'breaks']
+
+const HOUSE = 'the household, '
 
 /** One thing a person does with the household: done, refused, and without an answer where it says so. */
 const each = (
@@ -786,7 +788,6 @@ describe('a sentence that was put together from pieces reads as it did', () => {
 })
 
 describe('each button asks and says what is its own', () => {
-  const HOUSE = 'the household, '
   const ZONE = 'Danger Zone, '
 
   it.each([
@@ -950,13 +951,6 @@ describe('each button asks and says what is its own', () => {
     ])
   })
 
-  it('says why a transfer was not recorded', async () => {
-    await play('the household, a transfer: 500')
-    expect(lines('[data-test-id="cross-transfer-error"]')).toEqual([
-      'Could not record cross-profile transfer.',
-    ])
-  })
-
   it.each([
     ['a transfer with no amount', 'cross-transfer-amount-error'],
     ['a transfer: 500', 'cross-transfer-error'],
@@ -992,6 +986,74 @@ describe('each button asks and says what is its own', () => {
     ])
     expect(controls()).toContain('Details')
   })
+})
+
+describe('the form of a transfer', () => {
+  const TRANSFER = 'POST /api/transfers/cross-profile'
+  const AMOUNT = '[data-test-id="cross-transfer-amount"]'
+  const MAY_HAVE_GONE_THROUGH =
+    "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again."
+  /** What it says of the whole transfer, and of the amount alone. */
+  const errors = () => ({
+    transfer: lines('[data-test-id="cross-transfer-error"]'),
+    amount: lines('[data-test-id="cross-transfer-amount-error"]'),
+  })
+  const NONE = { transfer: [], amount: [] }
+  const NO_AMOUNT = { transfer: [], amount: ['Enter an amount greater than 0.'] }
+
+  it.each([
+    ['500', 'Could not record cross-profile transfer.'],
+    ['"offline"', "You're offline. Reconnect and try again."],
+    ['"lost"', MAY_HAVE_GONE_THROUGH],
+    ['"breaks"', 'Could not record cross-profile transfer.'],
+  ])('says why it stays open: %s', async (answer, words) => {
+    await play(`${HOUSE}a transfer: ${answer}`)
+    expect(errors()).toEqual({ transfer: [words], amount: [] })
+  })
+
+  it('says of a reversal without an answer that it may still go through', async () => {
+    await play(`${HOUSE}a transfer reversed: "lost"`)
+    expect(messages()).toEqual([MAY_HAVE_GONE_THROUGH])
+  })
+
+  it('closes once the transfer is recorded, so it is not recorded twice', async () => {
+    await play(`${HOUSE}a transfer: {}`)
+    expect(byId('cross-transfer-modal')).toBeNull()
+  })
+
+  it('asks for an amount until the person types one', async () => {
+    await play(`${HOUSE}a transfer with no amount`)
+    expect(errors()).toEqual(NO_AMOUNT)
+    expect(one(AMOUNT).getAttribute('aria-invalid')).toBe('true')
+    await type(AMOUNT, '4')
+    expect(errors()).toEqual(NONE)
+    expect(one(AMOUNT).hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  it('takes the last error away with the next press', async () => {
+    await play(`${HOUSE}a transfer: 500`)
+    await type(AMOUNT, '')
+    await press('cross-transfer-submit')
+    expect(errors()).toEqual(NO_AMOUNT)
+
+    serverNowSays({ [TRANSFER]: 500 })
+    await type(AMOUNT, '40')
+    await press('cross-transfer-submit')
+    serverNowSays({ [TRANSFER]: 'waits' })
+    await press('cross-transfer-submit')
+    expect(errors()).toEqual(NONE)
+  })
+
+  it.each(['a transfer: 500', 'a transfer with no amount'])(
+    'opens without the errors of the last time: %s',
+    async (scene) => {
+      await play(HOUSE + scene)
+      expect(errors()).not.toEqual(NONE)
+      await click('[data-test-id="cross-transfer-modal"] button[aria-label="Close"]')
+      await press('open-cross-transfer-btn')
+      expect(errors()).toEqual(NONE)
+    }
+  )
 })
 
 noPlainWordIsLeft(SCENES, THEIRS)

@@ -1,12 +1,14 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
-import { takeAccessClearedNotice } from '../core/accessCleared'
+import { takeAccessCleared } from '../core/accessCleared'
+import { accessClearedNotice } from '../core/accessClearedNotice'
 import { api } from '../core/api'
 import { displayVersion } from '../core/appVersion'
 import { linkWaiting, takeConfirmLinkProblem } from '../core/emailVerification'
 import { FORGOT_PASSWORD, hashRouteName } from '../core/hashRoute'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { clearLocalSetupPending } from '../core/onboardingFlag'
+import { slots, withSlots } from '../core/richText'
 import { setStorageMode } from '../core/storage/storageFactory'
 import { useVisualViewportHeight } from '../core/visualViewport'
 import {
@@ -20,6 +22,7 @@ import { createCaptchaGate } from './captchaGate'
 import CheckInbox from './CheckInbox'
 import ConnectionNotice from './ConnectionNotice'
 import EmailCodeLogin from './EmailCodeLogin'
+import { EMAIL_LINK } from './emailLink.messages'
 import FinishSignUp from './FinishSignUp'
 import { Field, FormNotice, SubmitButton } from './form'
 import { GoogleMark } from './GoogleMark'
@@ -27,9 +30,12 @@ import layoutStyles from './Layout.module.css'
 import LegalLinks from './LegalLinks'
 import styles from './LoginScreen.module.css'
 import { LogoMark } from './Logo'
-import { createSignInForm, RESET_LINK_SENT, SIGN_IN_REFUSED } from './signInForm'
+import { SIGN_IN } from './signIn.messages'
+import { createSignInForm } from './signInForm'
 import SupportContact from './SupportContact'
 import TwofaChallenge from './TwofaChallenge'
+import type { AccessCleared } from '../core/accessCleared'
+import type { ConfirmLinkProblem } from '../core/emailVerification'
 import type { SignInMode, SignInOutcome } from './signInForm'
 
 /**
@@ -56,8 +62,11 @@ function reloadPage() {
   })
 }
 
-/** What the form says while a confirm link opened here waits for its account to sign in. */
-const CONFIRM_BY_SIGNING_IN = 'Sign in to confirm your address.'
+/**
+ * What the screen says that is not a problem with the form: a reset link on its way, a link from an
+ * email waiting for this sign-in, or what a reset removed.
+ */
+type Notice = 'resetLinkSent' | 'confirmBySigningIn' | 'changeBySigningIn' | AccessCleared
 
 export default function LoginScreen() {
   useVisualViewportHeight(() => true)
@@ -65,13 +74,16 @@ export default function LoginScreen() {
   // button of the "already has an account" mail links there.
   const forgotInHash = () => hashRouteName(window.location.hash) === FORGOT_PASSWORD
   const [mode, setMode] = createSignal<SignInMode>(forgotInHash() ? 'forgot' : 'login')
-  // What the screen says that is not a problem with the form: a reset link on its way, or a link
-  // from an email waiting for this sign-in.
-  const [notice, setNotice] = createSignal('')
-  // A way in other than the form that failed (a passkey). The form's own problems are its notice.
-  const [elsewhere, setElsewhere] = createSignal('')
+  const [notice, setNotice] = createSignal<Notice | null>(null)
+  const noticeWords = () => {
+    const now = notice()
+    return typeof now === 'string' ? SIGN_IN[now] : now && accessClearedNotice(now.by, now.kinds)
+  }
+  // What reads why a way in other than the form failed (a passkey). The form's own problems are its
+  // notice.
+  const [elsewhere, setElsewhere] = createSignal<(() => string) | null>(null)
   // A confirm link opened in this browser that did not confirm: why, with the way to a fresh one.
-  const [linkProblem, setLinkProblem] = createSignal('')
+  const [linkProblem, setLinkProblem] = createSignal<ConfirmLinkProblem | null>(null)
   // 'inbox' is Check your inbox, for the address `inbox` holds; 'twofa' is the second factor's code
   // step; 'email-code' is passwordless sign-in; 'finish' finishes a sign-up whose confirm link was
   // opened here.
@@ -88,8 +100,8 @@ export default function LoginScreen() {
 
   // A reset that also confirmed the address reloads onto this screen with what else it removed.
   onMount(() => {
-    const words = takeAccessClearedNotice('sign-in-screen')
-    if (words !== null) setNotice(words)
+    const cleared = takeAccessCleared('sign-in-screen')
+    if (cleared !== null) setNotice(cleared)
   })
 
   // A confirm link opened in this browser that had expired, or had been used or replaced, comes
@@ -105,7 +117,7 @@ export default function LoginScreen() {
   onMount(() => {
     const waiting = linkWaiting()
     if (!waiting) return
-    if (waiting.change) setNotice('Sign in to finish changing your address.')
+    if (waiting.change) setNotice('changeBySigningIn')
     else setStage('finish')
   })
 
@@ -145,7 +157,7 @@ export default function LoginScreen() {
 
   const saved = (outcome: SignInOutcome) => {
     if (outcome.kind === 'second-factor') setStage('twofa')
-    else if (outcome.kind === 'reset-link-sent') setNotice(RESET_LINK_SENT)
+    else if (outcome.kind === 'reset-link-sent') setNotice('resetLinkSent')
     else {
       setInbox(outcome.email)
       setStage('inbox')
@@ -173,7 +185,7 @@ export default function LoginScreen() {
   const leaveFinish = (to: 'login' | 'forgot' | 'confirm' = 'login') => {
     switchTo(to)
     setStage('form')
-    if (to === 'login' && linkWaiting()) setNotice(CONFIRM_BY_SIGNING_IN)
+    if (to === 'login' && linkWaiting()) setNotice('confirmBySigningIn')
   }
 
   // The steps after the form are in memory only, so in an installed app the back gesture had no
@@ -211,9 +223,9 @@ export default function LoginScreen() {
       history.replaceState(history.state, '', window.location.pathname + window.location.search)
     }
     setMode(next)
-    setNotice('')
-    setElsewhere('')
-    setLinkProblem('')
+    setNotice(null)
+    setElsewhere(null)
+    setLinkProblem(null)
     form.reset({ ...form.values })
   }
 
@@ -246,6 +258,38 @@ export default function LoginScreen() {
 
   const splitCapable = () => stage() === 'form' && (mode() === 'login' || mode() === 'register')
 
+  /** The form or the step on the screen, for the line under the name. */
+  const shown = () => {
+    const step = stage()
+    return step === 'form' ? mode() : step
+  }
+
+  const submitWords = () => {
+    switch (mode()) {
+      case 'register':
+        return SIGN_IN.createAccount
+      case 'forgot':
+        return SIGN_IN.sendResetLink
+      case 'confirm':
+        return SIGN_IN.sendLinkAgain
+      default:
+        return SIGN_IN.signIn
+    }
+  }
+
+  // One button for both ways, so that it keeps the focus of the person who pressed it.
+  const otherForm = (
+    <button
+      type="button"
+      class={styles.accountLink}
+      onClick={() => {
+        switchTo(mode() === 'login' ? 'register' : 'login')
+      }}
+    >
+      {mode() === 'login' ? SIGN_IN.createOne : SIGN_IN.signIn}
+    </button>
+  )
+
   return (
     <div class={styles.screen} data-test-id="sign-in-screen">
       <div
@@ -259,30 +303,14 @@ export default function LoginScreen() {
             </div>
             <h1 class={styles.title}>Token Circles</h1>
           </div>
-          <p class={styles.subtitle}>
-            {stage() === 'inbox'
-              ? 'Check your inbox.'
-              : stage() === 'finish'
-                ? 'Finish signing up.'
-                : stage() === 'twofa'
-                  ? 'Two-factor authentication'
-                  : stage() === 'email-code'
-                    ? 'Sign in by email'
-                    : mode() === 'register'
-                      ? 'Create your account.'
-                      : mode() === 'forgot'
-                        ? 'Reset your password.'
-                        : mode() === 'confirm'
-                          ? 'Send the confirm link again.'
-                          : 'Sign in to access your finances.'}
-          </p>
+          <p class={styles.subtitle}>{SIGN_IN.subtitle(shown())}</p>
         </div>
 
         {/* Above every stage: the connection notice, offline or not, then the form's own two
             notices. In the split card this row spans both columns. */}
         <div class={styles.banners}>
           <ConnectionNotice where="sign-in" />
-          <Show when={stage() === 'form' && notice()}>
+          <Show when={stage() === 'form' && noticeWords()}>
             <div data-test-id="auth-notice" class={styles.notice}>
               <svg
                 width="16"
@@ -297,24 +325,26 @@ export default function LoginScreen() {
               >
                 <path d="M20 6L9 17l-5-5" />
               </svg>
-              <span>{notice()}</span>
+              <span>{noticeWords()}</span>
             </div>
           </Show>
 
           <Show when={stage() === 'form' && linkProblem()}>
-            <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
-              <p class={styles.linkProblemText}>{linkProblem()}</p>
-              <button
-                type="button"
-                data-test-id="link-problem-resend"
-                class={styles.accountLink}
-                onClick={() => {
-                  switchTo('confirm')
-                }}
-              >
-                Send the link again
-              </button>
-            </div>
+            {(problem) => (
+              <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
+                <p class={styles.linkProblemText}>{EMAIL_LINK.problem(problem())}</p>
+                <button
+                  type="button"
+                  data-test-id="link-problem-resend"
+                  class={styles.accountLink}
+                  onClick={() => {
+                    switchTo('confirm')
+                  }}
+                >
+                  {SIGN_IN.sendLinkAgain}
+                </button>
+              </div>
+            )}
           </Show>
         </div>
 
@@ -332,7 +362,7 @@ export default function LoginScreen() {
                 onTwofa={() => setStage('twofa')}
                 onUnavailable={() => {
                   setStage('form')
-                  setNotice(CONFIRM_BY_SIGNING_IN)
+                  setNotice('confirmBySigningIn')
                 }}
               />
             ) : stage() === 'email-code' ? (
@@ -363,19 +393,19 @@ export default function LoginScreen() {
                 type="button"
               >
                 <GoogleMark />
-                <span>Continue with Google</span>
+                <span>{SIGN_IN.google}</span>
               </button>
             </div>
 
             <div class={styles.divider} role="presentation">
-              <span>or use email</span>
+              <span>{SIGN_IN.orEmail}</span>
             </div>
           </Show>
 
           <div class={styles.formSection}>
             <FormNotice form={form} testId="login-error" />
             {/* The refused sign-in may be an account that is not confirmed yet: the way to its link. */}
-            <Show when={mode() === 'login' && form.notice() === SIGN_IN_REFUSED}>
+            <Show when={mode() === 'login' && form.refused()}>
               <p class={styles.resendLine}>
                 <button
                   type="button"
@@ -383,7 +413,7 @@ export default function LoginScreen() {
                   class={styles.accountLink}
                   onClick={sendConfirmLink}
                 >
-                  Send the link again
+                  {SIGN_IN.sendLinkAgain}
                 </button>
               </p>
             </Show>
@@ -397,8 +427,8 @@ export default function LoginScreen() {
                   event.preventDefault()
                   return
                 }
-                setNotice('')
-                setElsewhere('')
+                setNotice(null)
+                setElsewhere(null)
                 void form.submit(event)
               }}
             >
@@ -406,7 +436,7 @@ export default function LoginScreen() {
                 form={form}
                 name="email"
                 id="login-email"
-                label="Email address"
+                label={SIGN_IN.email}
                 class={styles.field}
                 floating
               >
@@ -433,7 +463,7 @@ export default function LoginScreen() {
                   form={form}
                   name="password"
                   id="login-password"
-                  label="Password"
+                  label={SIGN_IN.password}
                   class={styles.field}
                   floating
                   reveal
@@ -446,7 +476,7 @@ export default function LoginScreen() {
                           switchTo('forgot')
                         }}
                       >
-                        Forgot password?
+                        {SIGN_IN.forgotPassword}
                       </button>
                     </Show>
                   }
@@ -477,23 +507,17 @@ export default function LoginScreen() {
                   busy={form.submitting()}
                   blocked={captcha.asking()}
                   aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-                  savingLabel="Creating your account…"
+                  savingLabel={SIGN_IN.creatingAccount}
                   busyLabel={captcha.busyLabel(
                     mode() === 'register'
                       ? undefined
                       : mode() === 'forgot' || mode() === 'confirm'
-                        ? 'Sending…'
-                        : 'Signing in…'
+                        ? SIGN_IN.sending
+                        : SIGN_IN.signingIn
                   )}
                   class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
                 >
-                  {mode() === 'register'
-                    ? 'Create account'
-                    : mode() === 'forgot'
-                      ? 'Send reset link'
-                      : mode() === 'confirm'
-                        ? 'Send the link again'
-                        : 'Sign in'}
+                  {submitWords()}
                 </SubmitButton>
               </div>
             </form>
@@ -510,29 +534,29 @@ export default function LoginScreen() {
                 }}
                 type="button"
               >
-                Email me a code
+                {SIGN_IN.emailMeACode}
               </button>
               <Show when={passkeysSupported()}>
                 <button
                   data-test-id="passkey-signin"
                   class={`${styles.accountLink} ${styles.altLink}`}
                   onClick={() => {
-                    setElsewhere('')
+                    setElsewhere(null)
                     stopConditional()
                     void signInWithPasskey().then((result) => {
                       if (result.ok) reloadPage()
-                      else if (!result.aborted) setElsewhere(result.error)
+                      else if (!result.aborted) setElsewhere(() => () => result.error)
                     })
                   }}
                   type="button"
                 >
-                  Use a passkey
+                  {SIGN_IN.usePasskey}
                 </button>
               </Show>
             </div>
             <div role="alert" data-test-id="passkey-error" class={styles.passkeyError}>
-              <Show when={elsewhere()}>
-                <p class={styles.elsewhere}>{elsewhere()}</p>
+              <Show when={elsewhere()?.()}>
+                <p class={styles.elsewhere}>{elsewhere()?.()}</p>
               </Show>
             </div>
           </Show>
@@ -550,21 +574,15 @@ export default function LoginScreen() {
                     switchTo('login')
                   }}
                 >
-                  Back to sign in
+                  {SIGN_IN.backToSignIn}
                 </button>
               }
             >
               <span class={styles.accountGroup}>
-                {mode() === 'login' ? "Don't have an account? " : 'Already have an account? '}
-                <button
-                  type="button"
-                  class={styles.accountLink}
-                  onClick={() => {
-                    switchTo(mode() === 'login' ? 'register' : 'login')
-                  }}
-                >
-                  {mode() === 'login' ? 'Create one' : 'Sign in'}
-                </button>
+                {withSlots(
+                  SIGN_IN.otherForm(mode() === 'login' ? 'login' : 'register', slots('link')),
+                  { link: () => otherForm }
+                )}
               </span>
               <Show when={mode() === 'login'}>
                 <button
@@ -573,7 +591,7 @@ export default function LoginScreen() {
                   class={styles.accountLink}
                   onClick={tryDemo}
                 >
-                  Continue with no account
+                  {SIGN_IN.withoutAccount}
                 </button>
               </Show>
             </Show>

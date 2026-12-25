@@ -6,8 +6,8 @@ import {
   TEST_LANGUAGE,
   type AnyLanguage,
   type Language,
-} from '../../shared/i18n/languages';
-import { startTestLanguage } from '../../shared/i18n/testLanguage';
+} from '../../shared/i18n/languages.ts';
+import { startTestLanguage } from '../../shared/i18n/testLanguage.ts';
 import type { AppEnv, Env } from './index';
 
 // The language a request is answered in.

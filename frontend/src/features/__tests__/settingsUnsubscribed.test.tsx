@@ -15,7 +15,9 @@ import { openLanguage } from '../../core/language'
 import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
 
-const { server, calls } = vi.hoisted(() => ({
+const { server, calls, WAITS } = vi.hoisted(() => ({
+  /** A status that never comes. */
+  WAITS: -1,
   server: { unsubscribed: false, plan: 'advanced', resubscribeStatus: 200 },
   calls: [] as { url: string; method: string; body?: Record<string, unknown> }[],
 }))
@@ -37,6 +39,7 @@ vi.mock('../../core/apiFetch', () => ({
     if (url === '/api/notifications/settings' && method === 'PUT') return reply({ ok: true })
     if (url === '/api/notifications/resubscribe' && method === 'POST') {
       if (server.resubscribeStatus === 0) throw new Error('no answer')
+      if (server.resubscribeStatus === WAITS) return new Promise<never>(() => {})
       if (server.resubscribeStatus === 400) {
         return reply(
           { error: 'Turn on email notifications and at least one reminder, save, then try again.' },
@@ -174,6 +177,21 @@ describe('the unsubscribed line in Email reminders', () => {
     expect(line()).not.toBeNull()
     expect(line()!.querySelector('[role="alert"]')!.textContent).toContain('at least one reminder')
     expect(resubscribeButton()).not.toBeNull()
+  })
+
+  it('takes the refusal away while it tries again', async () => {
+    server.unsubscribed = true
+    server.resubscribeStatus = 400
+    await openSettings()
+    resubscribeButton()!.click()
+    await settle()
+    expect(line()!.querySelector('[role="alert"]')).not.toBeNull()
+
+    server.resubscribeStatus = WAITS
+    resubscribeButton()!.click()
+    await settle()
+    expect(posts()).toHaveLength(2)
+    expect(line()!.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('says that it did not work in the language of the moment', async () => {

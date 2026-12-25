@@ -9,9 +9,11 @@
  *    emoji. Branding rides on hosted images from the app's origin.
  *  - Every renderer also returns a plain-text twin (deliverability + a11y).
  *  - Renderers are pure (no I/O, no Env) so they can be unit-tested and
- *    previewed; callers pass links/currency in. This module imports only
- *    shared/confirmLinkSignIn.ts, by file name, so worker/scripts/ can load it
+ *    previewed; callers pass links/currency in. This module and what it
+ *    imports name their files with the ending, so worker/scripts/ can load it
  *    under plain Node as well.
+ *  - A mail is English, and the request that sends it may not be: a text of
+ *    shared/i18n is read in the mail's language (inMailLanguage).
  *
  * Every mail is on one layout, the mail layout of 2026-10-11 (renderMail): the engraved art, dark
  * by default and paper in light mode. The four mails that show an amount of money (the budget
@@ -32,6 +34,7 @@ import {
   notYourSignUp,
   whereTheLinkSignsIn,
 } from '../../shared/confirmLinkSignIn.ts';
+import { inMailLanguage } from './request-language.ts';
 
 // ── Brand constants ───────────────────────────────────────────────────────────
 
@@ -723,6 +726,9 @@ const LINK_EXPIRED = 'Expired? Open it anyway and choose Send the link again.';
 /** Why a mail with a confirm link came. */
 const SIGNED_UP = `You are getting this because this address was used to sign up for ${BRAND}.`;
 
+/** Where the confirm link signs in, which the app says as well, in its own language. */
+const whereItSignsIn = (): string => inMailLanguage(() => whereTheLinkSignsIn());
+
 /**
  * Confirm: the mail a password sign-up gets, with the link that opens the account.
  *
@@ -750,7 +756,7 @@ export function renderConfirmEmail(
     // again after "within an hour", and asked "Run out?".
     paragraphs: [
       `This link confirms your address and opens your ${BRAND} account. It works once, for ${lasts(opts.ttlHours)}.`,
-      whereTheLinkSignsIn(),
+      whereItSignsIn(),
     ],
     buttons: [{ label: 'Confirm my email', href: opts.link }],
     notes: [LINK_EXPIRED],
@@ -784,7 +790,7 @@ export function renderEmailVerification(
     headline: "Here's a fresh link.",
     paragraphs: [
       `Use this link to confirm your address. It replaces the ones sent before, and works once, for ${lasts(opts.ttlHours)}.`,
-      whereTheLinkSignsIn(),
+      whereItSignsIn(),
     ],
     buttons: [{ label: 'Confirm my email', href: opts.link }],
     notes: [LINK_EXPIRED],

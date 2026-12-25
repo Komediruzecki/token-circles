@@ -93,7 +93,10 @@ export function clipboard(how: 'works' | 'refused') {
   })
 }
 
-/** Keeps what is on the page now, for what comes next to be read beside it. */
+/**
+ * Keeps what is on the page now, for what comes next to be read beside it. A copy follows no language,
+ * so a scene that is changed at its end does without it.
+ */
 export function keep(selector?: string) {
   const now = (selector === undefined ? host : one(selector)).cloneNode(true)
   return () => {

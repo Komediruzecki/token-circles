@@ -62,7 +62,11 @@ async function postJson(
   } catch (error) {
     return {
       ok: false,
-      data: { error: PASSKEYS.serverNotReached },
+      data: {
+        get error() {
+          return PASSKEYS.serverNotReached
+        },
+      },
       cancelled: isCancelled(error),
     }
   }
@@ -94,12 +98,24 @@ export type WebauthnResult =
   | { ok: true }
   | {
       ok: false
-      error: string
+      /** Why, in the language of the moment it is read. */
+      readonly error: string
       /** Called off, by this code or by the person: nothing to say. */
       aborted?: boolean
       /** The prompt closed with no passkey used (isNotAllowed). */
       notUsed?: boolean
     }
+
+type Failed = Extract<WebauthnResult, { ok: false }>
+
+/** What did not work. `why` is asked as its words are shown, so they follow the language. */
+const failed = (why: () => string, how: Omit<Failed, 'ok' | 'error'> = {}): Failed => ({
+  ok: false,
+  get error() {
+    return why()
+  },
+  ...how,
+})
 
 /** Whether the browser can surface passkeys in the username field's autofill (conditional UI). */
 export async function conditionalMediationAvailable(): Promise<boolean> {
@@ -117,15 +133,11 @@ export async function conditionalMediationAvailable(): Promise<boolean> {
 export async function registerPasskey(name?: string): Promise<WebauthnResult> {
   const { ok, data, cancelled } = await postJson('/api/auth/passkeys/register/options')
   if (!ok) {
-    return {
-      ok: false,
-      error: errorOf(data, PASSKEYS.setupNotStarted),
-      aborted: cancelled,
-    }
+    return failed(() => errorOf(data, PASSKEYS.setupNotStarted), { aborted: cancelled })
   }
   const options = data as ServerOptions
   // Options whose answer broke on the way hold no challenge: nothing was made yet, so try again.
-  if (typeof options.challenge !== 'string') return { ok: false, error: PASSKEYS.notAnswered }
+  if (typeof options.challenge !== 'string') return failed(() => PASSKEYS.notAnswered)
   const publicKey = {
     ...options,
     challenge: b64urlToBuf(options.challenge),
@@ -140,7 +152,7 @@ export async function registerPasskey(name?: string): Promise<WebauthnResult> {
   let credential: PublicKeyCredential
   try {
     const created = await window.navigator.credentials.create({ publicKey })
-    if (!created) return { ok: false, error: PASSKEYS.noneReturned }
+    if (!created) return failed(() => PASSKEYS.noneReturned)
     credential = created as PublicKeyCredential
   } catch (err) {
     // Browsers blur cancel/no-credential/config-mismatch into NotAllowedError on purpose;
@@ -149,9 +161,9 @@ export async function registerPasskey(name?: string): Promise<WebauthnResult> {
     // Registration has no "belongs to another site" case — it is making a NEW credential — so
     // here NotAllowedError really is the person declining the prompt, and stays quiet.
     if (isAbort(err) || isNotAllowed(err)) {
-      return { ok: false, error: PASSKEYS.setupCancelled, aborted: true }
+      return failed(() => PASSKEYS.setupCancelled, { aborted: true })
     }
-    return { ok: false, error: PASSKEYS.notCreated }
+    return failed(() => PASSKEYS.notCreated)
   }
 
   const response = credential.response as AuthenticatorAttestationResponse
@@ -171,11 +183,7 @@ export async function registerPasskey(name?: string): Promise<WebauthnResult> {
     },
   })
   if (!verify.ok)
-    return {
-      ok: false,
-      error: errorOf(verify.data, PASSKEYS.notVerified),
-      aborted: verify.cancelled,
-    }
+    return failed(() => errorOf(verify.data, PASSKEYS.notVerified), { aborted: verify.cancelled })
   return { ok: true }
 }
 
@@ -189,10 +197,10 @@ interface AssertionOptions {
 async function passkeyAnswer(
   data: unknown,
   opts?: AssertionOptions
-): Promise<{ ok: true; response: unknown } | Extract<WebauthnResult, { ok: false }>> {
+): Promise<{ ok: true; response: unknown } | Failed> {
   const options = data as ServerOptions
   // Options whose answer broke on the way hold no challenge: nothing was made yet, so try again.
-  if (typeof options.challenge !== 'string') return { ok: false, error: PASSKEYS.notAnswered }
+  if (typeof options.challenge !== 'string') return failed(() => PASSKEYS.notAnswered)
   const publicKey = {
     ...options,
     challenge: b64urlToBuf(options.challenge),
@@ -208,20 +216,21 @@ async function passkeyAnswer(
       ...(opts?.conditional ? { mediation: 'conditional' as CredentialMediationRequirement } : {}),
       ...(opts?.signal ? { signal: opts.signal } : {}),
     })
-    if (!got) return { ok: false, error: PASSKEYS.noneReturned }
+    if (!got) return failed(() => PASSKEYS.noneReturned)
     credential = got as PublicKeyCredential
   } catch (err) {
     // See registerPasskey: the console line is the only diagnostic NotAllowedError leaves.
     if (!opts?.conditional || !isAbort(err)) console.warn('[webauthn] get failed:', err)
-    if (isAbort(err)) return { ok: false, error: PASSKEYS.promptClosed, aborted: true }
+    if (isAbort(err)) return failed(() => PASSKEYS.promptClosed, { aborted: true })
     if (isNotAllowed(err)) {
       // The background autofill request stays silent — nobody asked for it, and painting the
       // form on page load would be wrong. An explicit press always gets an answer.
-      return opts?.conditional
-        ? { ok: false, error: PASSKEYS.noneUsed, aborted: true }
-        : { ok: false, error: PASSKEYS.noneUsed, notUsed: true }
+      return failed(
+        () => PASSKEYS.noneUsed,
+        opts?.conditional ? { aborted: true } : { notUsed: true }
+      )
     }
-    return { ok: false, error: PASSKEYS.notUsable }
+    return failed(() => PASSKEYS.notUsable)
   }
 
   const response = credential.response as AuthenticatorAssertionResponse
@@ -247,11 +256,11 @@ export async function signInWithPasskey(opts?: AssertionOptions): Promise<Webaut
   // As any sign-in: a cookie logout on its way stops (core/pendingSignOut.ts).
   beforeSignIn()
   const { ok, data } = await postJson('/api/auth/passkeys/login/options')
-  if (!ok) return { ok: false, error: errorOf(data, PASSKEYS.signInNotStarted) }
+  if (!ok) return failed(() => errorOf(data, PASSKEYS.signInNotStarted))
   const answer = await passkeyAnswer(data, opts)
   if (!answer.ok) return answer
   const verify = await postJson('/api/auth/passkeys/login/verify', { response: answer.response })
-  if (!verify.ok) return { ok: false, error: errorOf(verify.data, PASSKEYS.notVerified) }
+  if (!verify.ok) return failed(() => errorOf(verify.data, PASSKEYS.notVerified))
   // The new session's id and key: a sign-out can end it by its key later (core/pendingSignOut.ts).
   rememberSession(sessionNamedBy(verify.data))
   return { ok: true }
@@ -260,13 +269,13 @@ export async function signInWithPasskey(opts?: AssertionOptions): Promise<Webaut
 /** Prove with a passkey who is signed in (components/ReauthDialog.tsx). */
 export async function provePasskey(signal: AbortSignal): Promise<WebauthnResult> {
   const { ok, data } = await postJson('/api/auth/reauth/options')
-  if (signal.aborted) return { ok: false, error: '', aborted: true }
-  if (!ok) return { ok: false, error: errorOf(data, PASSKEYS.notAsked) }
+  if (signal.aborted) return failed(() => '', { aborted: true })
+  if (!ok) return failed(() => errorOf(data, PASSKEYS.notAsked))
   const answer = await passkeyAnswer(data, { signal })
   if (!answer.ok) return answer
   const proof = await postJson('/api/auth/reauth', {
     method: 'passkey',
     response: answer.response,
   })
-  return proof.ok ? { ok: true } : { ok: false, error: errorOf(proof.data, REAUTH_WORDS.passkey) }
+  return proof.ok ? { ok: true } : failed(() => errorOf(proof.data, REAUTH_WORDS.passkey))
 }

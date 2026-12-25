@@ -12,7 +12,7 @@
  *   whatever the answer carries. The Worker's status and words are the same for an address with
  *   an account and one without, and a mark on one field would say which of the two was wrong.
  *   They are the same for an account whose address is not confirmed yet, so the message
- *   (SIGN_IN_REFUSED) says that too, and the screen offers to send the confirm link again.
+ *   (SIGN_IN.refused) says that too, and the screen offers to send the confirm link again.
  * - Creating an account never signs in: the screen says to check the inbox (CheckInbox), the same
  *   for an address that had an account already.
  * - A limit reached (429) is said in the route's words, which say when to try again. A request
@@ -22,6 +22,7 @@
  *   itself once Cloudflare's check has a token, so the cover never costs a right password its try.
  * - Signing in reloads into the app, and the button stays busy until the page goes.
  */
+import { createSignal } from 'solid-js'
 import { whereTheLinkSignsIn } from '../../../shared/confirmLinkSignIn'
 import {
   addressProblems,
@@ -32,9 +33,11 @@ import {
 import { api } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { noteAddressConfirmed } from '../core/emailVerification'
+import { FAILURE } from '../core/failures.messages'
 import { afterHistoryStep } from '../core/historyStep'
 import { markPasskeyNudgeAfterLogin } from '../core/webauthn'
 import { createForm } from './form'
+import { SIGN_IN } from './signIn.messages'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { CaptchaGate } from './captchaGate'
 import type { Form } from './form'
@@ -51,19 +54,10 @@ export interface SignInValues {
 export type SignInOutcome =
   { kind: 'second-factor' } | { kind: 'check-inbox'; email: string } | { kind: 'reset-link-sent' }
 
-/** Said for every reset request the route takes, whether or not the address has an account. */
-export const RESET_LINK_SENT =
-  'If an account exists for that email, a reset link is on its way. Check your inbox.'
-
-/** The notice for a send that failed with no words for a person (a bug, not an answer). */
-export const SIGN_IN_FAILED = "That didn't work. Try again."
-
-/**
- * A password sign-in the Worker refused (401): a wrong address or password, or an account whose
- * address is not confirmed yet. The Worker answers both the same, so this says both, and where
- * the confirm link signs in (shared/confirmLinkSignIn.ts).
- */
-export const SIGN_IN_REFUSED = `That email and password don't match, or the email isn't confirmed yet. Just signed up? ${whereTheLinkSignsIn('the link we emailed you')}`
+export interface SignInForm extends Form<SignInValues> {
+  /** The notice says that a sign-in was refused, which an address not confirmed yet is too. */
+  refused: () => boolean
+}
 
 /** What each mode asks of the fields before it sends. */
 export function signInChecks(mode: SignInMode, values: SignInValues): FieldErrors {
@@ -86,19 +80,14 @@ export function reloadIntoTheApp(): Promise<never> {
   return new Promise<never>(() => {})
 }
 
-/** A refused sign-in names neither field: one message for the whole form, SIGN_IN_REFUSED. */
-export function forTheWholeForm(error: unknown): unknown {
-  return error instanceof ApiError && error.status === 401
-    ? new ApiError(401, SIGN_IN_REFUSED)
-    : error
-}
-
 export function createSignInForm(options: {
   mode: () => SignInMode
   captcha: CaptchaGate
   saved: (outcome: SignInOutcome) => void
-}): Form<SignInValues> {
-  return createForm<SignInValues, SignInOutcome>({
+}): SignInForm {
+  /** What reads what the last refused sign-in said, in the language of the moment as the notice is. */
+  const [refusal, setRefusal] = createSignal<() => string>()
+  const form = createForm<SignInValues, SignInOutcome>({
     initial: { email: '', password: '' },
     check: (values) => signInChecks(options.mode(), values),
     // Cloudflare's box waits for a tick: a submit changes nothing until it is ticked.
@@ -139,10 +128,21 @@ export function createSignInForm(options: {
         if (login?.twofaRequired) return { kind: 'second-factor' }
         return await reloadIntoTheApp()
       } catch (error) {
-        throw forTheWholeForm(options.captcha.explain(error, token))
+        const explained = options.captcha.explain(error, token)
+        if (!(explained instanceof ApiError) || explained.status !== 401) throw explained
+        // A wrong address or password, or an address not confirmed yet: the Worker answers them
+        // the same, so one message for the whole form says both, and where the link signs in.
+        const refused = new ApiError(401, () =>
+          SIGN_IN.refused({ where: whereTheLinkSignsIn(false) })
+        )
+        setRefusal(() => refused.says)
+        throw refused
       }
     },
     saved: options.saved,
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
+  })
+  return Object.assign(form, {
+    refused: () => refusal() !== undefined && form.notice() === refusal()?.(),
   })
 }

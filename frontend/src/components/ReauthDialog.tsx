@@ -2,9 +2,11 @@ import { createSignal, createUniqueId, onCleanup, Show } from 'solid-js'
 import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { apiPost } from '../core/api'
 import { ApiError, isCancelled, plainMessage } from '../core/apiError'
+import { FAILURE } from '../core/failures.messages'
 import { reauthQuestion } from '../core/reauth'
 import { useSheetViewport } from '../core/visualViewport'
 import { provePasskey } from '../core/webauthn'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import card from './ConfirmDialog.module.css'
@@ -12,8 +14,8 @@ import { createForm, Field, FormNotice, SubmitButton } from './form'
 import ErrorGlyph from './form/ErrorGlyph'
 import formStyles from './form/Form.module.css'
 import InfoTip from './InfoTip'
+import { REAUTH } from './reauth.messages'
 import styles from './ReauthDialog.module.css'
-import { SIGN_IN_FAILED } from './signInForm'
 import steps from './SignInSteps.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { ReauthQuestion } from '../core/reauth'
@@ -46,15 +48,13 @@ export default function ReauthDialog() {
 /** What the person is answering with: a passkey prompt, a password, or a code by email. */
 type Way = ReauthQuestion['methods'][number]
 
-const PASSKEY_NOT_USED = 'No passkey was used. Try again'
-
 function Asked(props: { question: ReauthQuestion }) {
   const question = props.question
   const titleId = `reauth-title-${createUniqueId()}`
   const has = (way: Way) => question.methods.includes(way)
   const [way, setWay] = createSignal<Way>(question.methods[0])
-  /** What went wrong outside a form: with the passkey, or with mailing the code. */
-  const [problem, setProblem] = createSignal('')
+  /** What went wrong outside a form, with the passkey or with mailing the code: what reads it. */
+  const [problem, setProblem] = createSignal<(() => string) | null>(null)
   // Two-step can have been turned on since the question was put: the Worker then names the field.
   const [needsCode, setNeedsCode] = createSignal(question.twoStep)
 
@@ -70,7 +70,7 @@ function Asked(props: { question: ReauthQuestion }) {
 
   const passkey = async () => {
     if (prompting()) return
-    setProblem('')
+    setProblem(null)
     setPrompting(true)
     const mine = new AbortController()
     prompt = mine
@@ -79,15 +79,13 @@ function Asked(props: { question: ReauthQuestion }) {
     setPrompting(false)
     if (result.ok) question.settle(true)
     else if (result.notUsed) {
-      setProblem(
-        `${PASSKEY_NOT_USED}, ${has('password') ? 'or use your password' : 'or sign out and in again'}.`
-      )
-    } else if (!result.aborted) setProblem(result.error)
+      setProblem(() => () => REAUTH.passkeyNotUsed(has('password') ? 'password' : 'none'))
+    } else if (!result.aborted) setProblem(() => () => result.error)
   }
 
   const turnTo = (next: Way) => {
     closePrompt()
-    setProblem('')
+    setProblem(null)
     setWay(next)
   }
 
@@ -122,7 +120,7 @@ function Asked(props: { question: ReauthQuestion }) {
     saved: () => {
       answer(true)
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   const email = createForm<{ emailCode: string; code: string }>({
@@ -140,7 +138,7 @@ function Asked(props: { question: ReauthQuestion }) {
     saved: () => {
       answer(true)
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   /** How many codes were mailed: none yet, the first, or a new one. */
@@ -149,7 +147,7 @@ function Asked(props: { question: ReauthQuestion }) {
   let emailCodeInput: HTMLInputElement | undefined
   const mailCode = async () => {
     if (mailing()) return
-    setProblem('')
+    setProblem(null)
     setMailing(true)
     try {
       await apiPost('/api/auth/reauth/email-code', {})
@@ -157,7 +155,7 @@ function Asked(props: { question: ReauthQuestion }) {
       setMailed((n) => n + 1)
       emailCodeInput?.focus()
     } catch (error) {
-      if (!isCancelled(error)) setProblem(plainMessage(error, SIGN_IN_FAILED))
+      if (!isCancelled(error)) setProblem(() => () => plainMessage(error, FAILURE.didNotWork))
     } finally {
       setMailing(false)
     }
@@ -193,20 +191,16 @@ function Asked(props: { question: ReauthQuestion }) {
       >
         <div class={styles.head}>
           <h2 class={card.title} id={titleId}>
-            Is it you?
+            {REAUTH.title}
           </h2>
-          <InfoTip
-            text="Token Circles asks before your account changes. One answer lasts 10 minutes."
-            label="About Is it you?"
-            testId="reauth-info"
-          />
+          <InfoTip text={REAUTH.why} label={REAUTH.aboutWhy} testId="reauth-info" />
         </div>
 
         <div role="alert" data-test-id="reauth-problem">
           <Show when={problem()}>
             <p class={formStyles.notice}>
               <ErrorGlyph />
-              <span>{problem()}</span>
+              <span>{problem()?.()}</span>
             </p>
           </Show>
         </div>
@@ -221,7 +215,7 @@ function Asked(props: { question: ReauthQuestion }) {
               aria-disabled={prompting() ? 'true' : undefined}
               onClick={() => void passkey()}
             >
-              {prompting() ? 'Waiting for your device…' : 'Use your passkey'}
+              {prompting() ? REAUTH.waitingForDevice : REAUTH.usePasskey}
             </button>
             <Show when={has('password')}>
               <button
@@ -232,7 +226,7 @@ function Asked(props: { question: ReauthQuestion }) {
                   turnTo('password')
                 }}
               >
-                Use your password
+                {REAUTH.usePassword}
               </button>
             </Show>
           </div>
@@ -261,7 +255,7 @@ function Asked(props: { question: ReauthQuestion }) {
             <Field
               form={password}
               name="password"
-              label="Password"
+              label={REAUTH.password}
               class={steps.field}
               floating
               reveal
@@ -292,7 +286,7 @@ function Asked(props: { question: ReauthQuestion }) {
                     void passkey()
                   }}
                 >
-                  Use your passkey
+                  {REAUTH.usePasskey}
                 </button>
               </p>
             </Show>
@@ -305,10 +299,10 @@ function Asked(props: { question: ReauthQuestion }) {
               <SubmitButton
                 data-test-id="reauth-confirm"
                 busy={password.submitting()}
-                busyLabel="Checking…"
+                busyLabel={REAUTH.checking}
                 class={card.btnConfirm}
               >
-                Confirm
+                {REAUTH.confirm}
               </SubmitButton>
             </div>
           </form>
@@ -319,8 +313,8 @@ function Asked(props: { question: ReauthQuestion }) {
             {mailed() === 0
               ? question.email
               : mailed() === 1
-                ? `We sent a code to ${question.email}.`
-                : `We sent a new code to ${question.email}.`}
+                ? REAUTH.codeSent({ email: question.email })
+                : REAUTH.newCodeSent({ email: question.email })}
           </p>
           <Show
             when={mailed() > 0}
@@ -335,7 +329,7 @@ function Asked(props: { question: ReauthQuestion }) {
                     aria-disabled={mailing() ? 'true' : undefined}
                     onClick={() => void mailCode()}
                   >
-                    {mailing() ? 'Sending…' : 'Email me a code'}
+                    {mailing() ? REAUTH.sending : REAUTH.emailMeACode}
                   </button>
                 </div>
                 <div class={card.actions}>
@@ -353,7 +347,7 @@ function Asked(props: { question: ReauthQuestion }) {
               <Field
                 form={email}
                 name="emailCode"
-                label="Code from the email"
+                label={REAUTH.codeFromEmail}
                 class={steps.field}
                 labelClass={steps.label}
               >
@@ -392,7 +386,7 @@ function Asked(props: { question: ReauthQuestion }) {
                   aria-disabled={mailing() ? 'true' : undefined}
                   onClick={() => void mailCode()}
                 >
-                  {mailing() ? 'Sending…' : 'Send a new code'}
+                  {mailing() ? REAUTH.sending : REAUTH.sendNewCode}
                 </button>
               </p>
               <div class={card.actions}>
@@ -404,10 +398,10 @@ function Asked(props: { question: ReauthQuestion }) {
                 <SubmitButton
                   data-test-id="reauth-confirm"
                   busy={email.submitting()}
-                  busyLabel="Checking…"
+                  busyLabel={REAUTH.checking}
                   class={card.btnConfirm}
                 >
-                  Confirm
+                  {REAUTH.confirm}
                 </SubmitButton>
               </div>
             </form>
@@ -439,7 +433,7 @@ function CancelButton(props: { onCancel: () => void }) {
         props.onCancel()
       }}
     >
-      Cancel
+      {WORDS.cancel}
     </button>
   )
 }
@@ -456,7 +450,7 @@ function SecondFactor<T extends { code: string }>(props: { form: Form<T> }) {
       <Field
         form={form}
         name="code"
-        label="Authenticator or recovery code"
+        label={REAUTH.secondFactor}
         class={steps.field}
         labelClass={steps.label}
       >

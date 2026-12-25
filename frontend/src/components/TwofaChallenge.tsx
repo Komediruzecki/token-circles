@@ -1,11 +1,13 @@
 import { createSignal, Show } from 'solid-js'
 import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { api } from '../core/api'
+import { FAILURE } from '../core/failures.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
-import { reloadIntoTheApp, SIGN_IN_FAILED } from './signInForm'
+import { SIGN_IN } from './signIn.messages'
+import { reloadIntoTheApp } from './signInForm'
 import styles from './SignInSteps.module.css'
 import type { FieldErrors } from '../../../shared/refusal'
 
@@ -53,7 +55,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
       stripTwofaMarker()
       return reloadIntoTheApp()
     },
-    failure: SIGN_IN_FAILED,
+    failure: () => FAILURE.didNotWork,
   })
 
   const kind = () => (mode() === 'totp' ? 'digits' : 'recovery')
@@ -70,9 +72,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
   return (
     <>
       <p class={styles.lead}>
-        {mode() === 'totp'
-          ? 'Enter the 6-digit code from your authenticator app.'
-          : 'Enter one of the recovery codes you saved when enabling two-factor authentication. Each works once.'}
+        {mode() === 'totp' ? SIGN_IN.appCodeLead : SIGN_IN.recoveryCodeLead}
       </p>
       <FormNotice form={form} testId="twofa-error" />
       {/* A step of the sign-in screen: it takes focus where it opens. */}
@@ -85,7 +85,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
         <Field
           form={form}
           name="code"
-          label={mode() === 'totp' ? 'Authentication code' : 'Recovery code'}
+          label={mode() === 'totp' ? SIGN_IN.appCode : SIGN_IN.recoveryCode}
           class={styles.field}
           labelClass={styles.label}
         >
@@ -107,10 +107,10 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
         <SubmitButton
           data-test-id="twofa-submit"
           busy={form.submitting()}
-          busyLabel="Checking…"
+          busyLabel={SIGN_IN.checking}
           class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
         >
-          Verify
+          {SIGN_IN.verify}
         </SubmitButton>
         {/* Buttons, not onClick-only anchors: the recovery path is the only way in for someone
             whose phone is gone, so it must be in the tab order and visible to assistive tech. */}
@@ -126,7 +126,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
                   switchMode('totp')
                 }}
               >
-                Use an authenticator code instead
+                {SIGN_IN.useAppCode}
               </button>
             }
           >
@@ -138,7 +138,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
                 switchMode('recovery')
               }}
             >
-              Lost your device? Use a recovery code
+              {SIGN_IN.useRecoveryCode}
             </button>
           </Show>
         </p>
@@ -153,7 +153,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
                 props.onBack?.()
               }}
             >
-              Back to sign in
+              {SIGN_IN.backToSignIn}
             </button>
           </p>
         </Show>
