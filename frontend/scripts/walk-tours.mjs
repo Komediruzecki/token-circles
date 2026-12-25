@@ -462,7 +462,9 @@ async function walkTour({ id, label, steps }) {
     failures.push(`${label}: tour not listed in the selection modal`)
     return
   }
+  // A press on the path chooses the tour, and the button at the foot starts it.
   await card.click()
+  await page.click('[data-test-id="tour-continue-btn"]', { timeout: 8000 })
 
   try {
     await tooltip.waitFor({ state: 'visible', timeout: 8000 })

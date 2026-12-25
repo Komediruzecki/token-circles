@@ -57,6 +57,7 @@ async function openWizard(page: Page, mode: Mode, profile: string): Promise<void
   await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('whats-new-btn').click()
+  await page.getByTestId('tours-more').click()
   await page.getByTestId('tour-open-onboarding').click()
   await expect(page.getByTestId('onboarding-wizard')).toBeVisible({ timeout: 30_000 })
 }

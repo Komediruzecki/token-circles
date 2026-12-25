@@ -33,6 +33,7 @@ function redesignStylesheets(): string[] {
     ...dirs.flatMap((d) => cssFiles(d)),
     resolve(SRC, 'components/CommandBar.module.css'),
     resolve(SRC, 'components/TourSelectionModal.module.css'),
+    ...cssFiles(resolve(SRC, 'components/tours')),
     resolve(SRC, 'components/PeriodOrbit.module.css'),
     resolve(SRC, 'components/charts/charts.module.css'),
     resolve(SRC, 'features/people/PeoplePage.module.css'),

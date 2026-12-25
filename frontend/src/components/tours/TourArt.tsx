@@ -1,19 +1,7 @@
-/**
- * Pure geometric SVG icons and micro-diagrams for the redesigned Tours & Guides modal.
- * Zero external assets and zero emojis; all strokes and fills derive from theme tokens.
- */
+/** The drawings of Tours: a tour's icon, the crest at the path's end and the money basics' pictures. */
 import { Match, Switch } from 'solid-js'
+import { TOURS } from './tours.messages'
 import type { MoneyGuideId } from './tourPathData'
-
-export function BrandOrbitMark() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.25" stroke="var(--primary)" stroke-width="1.6" opacity="0.7" />
-      <circle cx="12" cy="12" r="5" stroke="var(--primary)" stroke-width="1.75" />
-      <circle cx="18.6" cy="5.8" r="2.1" fill="var(--primary)" />
-    </svg>
-  )
-}
 
 export function CheckMarkIcon() {
   return (
@@ -281,8 +269,8 @@ export function TourNodeIcon(props: { readonly id: string }) {
 }
 
 /**
- * Bespoke geometric SVG micro-diagrams for Money Basics cards.
- * Full wide recessed diagram on desktop; crisp compact emblem on mobile.
+ * The picture of a money basics guide: with its words on a desk, a small one without on a phone. The big
+ * one is drawn 262 wide, the width of a column, so that its words stay at 12 px.
  */
 export function MoneyBasicsDiagram(props: {
   readonly id: MoneyGuideId
@@ -477,7 +465,7 @@ export function MoneyBasicsDiagram(props: {
         </svg>
       </Match>
       <Match when={!props.compact}>
-        <svg viewBox="0 0 240 104" fill="none" width="100%" height="104" aria-hidden="true">
+        <svg viewBox="-11 0 262 104" fill="none" width="100%" height="104" aria-hidden="true">
           <Switch>
             <Match when={props.id === 'net-worth'}>
               <defs>
@@ -498,53 +486,53 @@ export function MoneyBasicsDiagram(props: {
               </defs>
               <ellipse cx="120" cy="46" rx="88" ry="42" fill="url(#mb-nw-glow)" />
               <circle
-                cx="92"
+                cx="88"
                 cy="45"
-                r="32"
+                r="36"
                 fill="url(#mb-nw-assets)"
                 stroke="var(--primary)"
                 stroke-width="1.65"
               />
               <circle
-                cx="148"
+                cx="152"
                 cy="45"
-                r="32"
+                r="36"
                 fill="url(#mb-nw-liab)"
                 stroke="var(--expense)"
                 stroke-width="1.65"
               />
               <text
-                x="88"
-                y="48.5"
+                x="84"
+                y="49"
                 text-anchor="middle"
                 fill="var(--primary-text)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                Assets
+                {TOURS.inPicture('assets')}
               </text>
               <text
-                x="152"
-                y="48.5"
+                x="156"
+                y="49"
                 text-anchor="middle"
                 fill="var(--expense-text)"
-                font-size="9.5"
+                font-size="12"
                 font-weight="600"
               >
-                Liabilities
+                {TOURS.inPicture('liabilities')}
               </text>
               <line
                 x1="64"
-                y1="85.5"
+                y1="88.5"
                 x2="176"
-                y2="85.5"
+                y2="88.5"
                 stroke="var(--border-floating)"
                 stroke-width="1.25"
                 stroke-linecap="round"
                 opacity="0.85"
               />
               <polygon
-                points="120,86 115.5,93.5 124.5,93.5"
+                points="120,89 115.5,96.5 124.5,96.5"
                 fill="var(--primary)"
                 fill-opacity="0.28"
                 stroke="var(--border-floating)"
@@ -581,10 +569,10 @@ export function MoneyBasicsDiagram(props: {
                 y="24"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
-                font-size="10"
+                font-size="12"
                 font-weight="500"
               >
-                Income
+                {TOURS.inPicture('income')}
               </text>
               <path
                 d="M26 35V31.5H214V35"
@@ -611,30 +599,30 @@ export function MoneyBasicsDiagram(props: {
                 y="76"
                 text-anchor="middle"
                 fill="var(--primary-text)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                Needs
+                {TOURS.inPicture('needs')}
               </text>
               <text
                 x="143.5"
                 y="76"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                Plans
+                {TOURS.inPicture('plans')}
               </text>
               <text
                 x="192"
                 y="76"
                 text-anchor="middle"
                 fill="var(--warning-text)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                Savings
+                {TOURS.inPicture('savings')}
               </text>
             </Match>
             <Match when={props.id === 'emergency-fund'}>
@@ -693,10 +681,10 @@ export function MoneyBasicsDiagram(props: {
                 y="43.5"
                 text-anchor="start"
                 fill="var(--primary-text)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                1m
+                {TOURS.months({ n: 1 })}
               </text>
 
               <line
@@ -714,10 +702,10 @@ export function MoneyBasicsDiagram(props: {
                 y="59.5"
                 text-anchor="start"
                 fill="var(--text)"
-                font-size="10"
+                font-size="12"
                 font-weight="500"
               >
-                3m
+                {TOURS.months({ n: 3 })}
               </text>
 
               <line
@@ -735,10 +723,10 @@ export function MoneyBasicsDiagram(props: {
                 y="75.5"
                 text-anchor="start"
                 fill="var(--text-secondary)"
-                font-size="10"
+                font-size="12"
                 font-weight="500"
               >
-                6m
+                {TOURS.months({ n: 6 })}
               </text>
             </Match>
             <Match when={props.id === 'loans'}>
@@ -789,20 +777,20 @@ export function MoneyBasicsDiagram(props: {
                 y="34"
                 text-anchor="middle"
                 fill="var(--primary-text)"
-                font-size="10"
+                font-size="12"
                 font-weight="600"
               >
-                Standard
+                {TOURS.inPicture('standard')}
               </text>
               <text
                 x="96"
                 y="68"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
-                font-size="10"
+                font-size="12"
                 font-weight="500"
               >
-                Extra pay
+                {TOURS.inPicture('extraPay')}
               </text>
             </Match>
             <Match when={props.id === 'investments'}>
@@ -851,10 +839,10 @@ export function MoneyBasicsDiagram(props: {
                 y="29"
                 text-anchor="end"
                 fill="var(--text-secondary)"
-                font-size="9.5"
+                font-size="12"
                 font-weight="500"
               >
-                Stocks &amp; ETFs
+                {TOURS.inPicture('stocks')}
               </text>
 
               <circle
@@ -868,10 +856,10 @@ export function MoneyBasicsDiagram(props: {
                 y="29"
                 text-anchor="start"
                 fill="var(--text-secondary)"
-                font-size="9.5"
+                font-size="12"
                 font-weight="500"
               >
-                Real Estate
+                {TOURS.inPicture('realEstate')}
               </text>
 
               <circle
@@ -885,10 +873,10 @@ export function MoneyBasicsDiagram(props: {
                 y="82"
                 text-anchor="end"
                 fill="var(--text-secondary)"
-                font-size="9.5"
+                font-size="12"
                 font-weight="500"
               >
-                Cash &amp; Bonds
+                {TOURS.inPicture('cash')}
               </text>
 
               <circle cx="155" cy="78.5" r="2.6" fill="var(--accent-warm)" />
@@ -897,10 +885,10 @@ export function MoneyBasicsDiagram(props: {
                 y="82"
                 text-anchor="start"
                 fill="var(--text-secondary)"
-                font-size="9.5"
+                font-size="12"
                 font-weight="500"
               >
-                Gold &amp; Metals
+                {TOURS.inPicture('gold')}
               </text>
             </Match>
             <Match when={props.id === 'seven-circles'}>

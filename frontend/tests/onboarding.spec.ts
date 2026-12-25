@@ -606,6 +606,7 @@ test.describe('onboarding wizard', () => {
     await expect(page.getByTestId('whats-new-btn')).toHaveText('Tours')
     await page.getByTestId('whats-new-btn').click()
     await expect(page.getByRole('heading', { level: 2, name: 'Tours', exact: true })).toBeVisible()
+    await page.getByTestId('tours-more').click()
     await page.getByTestId('tour-open-onboarding').click()
     await expect(page.getByTestId('onboarding-wizard')).toBeVisible()
     await expect(page.getByTestId('onboarding-step-space')).toBeVisible()
@@ -682,6 +683,7 @@ test.describe('onboarding wizard', () => {
   }) => {
     await gotoServerless(page, 'dashboard', 'dashboard-header')
     await page.getByTestId('whats-new-btn').click()
+    await page.getByTestId('tours-more').click()
     await page.getByTestId('tour-open-onboarding').click()
     await expect(page.getByTestId('onboarding-wizard')).toBeVisible()
 
@@ -724,6 +726,7 @@ test.describe('onboarding wizard', () => {
 
     // Relaunch the wizard manually.
     await page.getByTestId('whats-new-btn').click()
+    await page.getByTestId('tours-more').click()
     await page.getByTestId('tour-open-onboarding').click()
     await expect(page.getByTestId('onboarding-wizard')).toBeVisible()
     await page.getByTestId('onboarding-next').click() // the name, unchanged

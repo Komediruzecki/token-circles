@@ -1,0 +1,263 @@
+/* The money basics in Tours (MoneyBasics.tsx): pictures and words on the dialog itself, a hairline
+   between one row of them and the next. */
+
+/* ---- The six guides ---- */
+
+/* Each cell brings its own room, so that the hairlines of a row meet. */
+.guides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: -4px -12px 0;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 12px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.guide:nth-child(-n + 3) {
+  border-top-color: transparent;
+}
+
+.guide:focus {
+  outline: none;
+}
+
+/* The one a link led here for. */
+.marked {
+  border-top-color: transparent;
+  border-radius: 12px;
+  background: var(--surface-hover);
+}
+
+.picture {
+  flex: none;
+}
+
+.picture svg {
+  display: block;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.text {
+  flex: 1;
+  margin: 5px 0 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* A word that goes somewhere. Its press is taller than it looks. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-block: -8px;
+}
+
+.link,
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link:focus-visible,
+.back:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .back:hover {
+    color: var(--text);
+  }
+}
+
+@media (max-width: 911px) {
+  .guides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guide:nth-child(3) {
+    border-top-color: color-mix(in oklab, var(--border) 70%, transparent);
+  }
+
+  .guide.marked {
+    border-top-color: transparent;
+  }
+}
+
+/* A phone: one under the other, the small picture beside the words. */
+.rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rows .guide {
+  flex-direction: row;
+  gap: 14px;
+  padding: 14px 12px;
+  border-top-color: color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.rows .guide:first-child,
+.rows .guide.marked {
+  border-top-color: transparent;
+}
+
+.rows .picture {
+  width: 40px;
+}
+
+.rows .picture svg {
+  width: 40px;
+  height: 40px;
+}
+
+.rows .link {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+/* ---- How the seven circles work ---- */
+
+.reading {
+  display: flex;
+  flex-direction: column;
+}
+
+.back {
+  align-self: flex-start;
+  margin: -8px 0 4px -3px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.heading {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.lead {
+  max-width: 68ch;
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.part {
+  margin: 24px 0 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: var(--line-circle, 1.5px) solid var(--primary);
+  border-radius: 50%;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.itemName {
+  display: block;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.itemText {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 719px) {
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .back {
+    min-height: 44px;
+    margin-top: -12px;
+  }
+
+  .itemText {
+    font-size: 14px;
+  }
+}
+
+@media (pointer: coarse) {
+  .link,
+  .back {
+    min-height: 44px;
+  }
+}

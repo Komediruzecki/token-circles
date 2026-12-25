@@ -451,7 +451,8 @@ test.describe('Escape during a tour @smoke', () => {
     // Tours is a dialog: from it on, the dialogs' Escape is listening before the tour's.
     await page.getByTestId('whats-new-btn').click()
     const picker = page.getByRole('dialog', { name: 'Tours' })
-    await picker.getByRole('button', { name: /^Transactions/ }).click()
+    await picker.getByRole('radio', { name: /^Transactions/ }).check()
+    await picker.getByTestId('tour-continue-btn').click()
     const card = page.locator('[data-tour-card]')
     await expect(card).toBeVisible()
     await expect(picker).toBeHidden()

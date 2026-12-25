@@ -145,7 +145,7 @@ const NOT_FLOATING: Record<string, string> = {
   'components/TokenOrbitLink.module.css .token': 'the dot that orbits a link',
   'components/guidance/BenchmarkCards.module.css .mark': "the marker on a benchmark's scale",
   'components/onboarding/Onboarding.module.css .doneSatellite::after': "a finished step's dot",
-  'components/TourSelectionModal.module.css .doneCheck': "a completed tour node's checkmark badge",
+  'components/tours/TourPath.module.css .doneCheck': "the tick on a finished tour's circle",
   'features/loans/Loans.module.css .card-handle': "the pull on a loan card's bottom edge",
   'components/OrbitRail/OrbitRail.module.css .rail':
     'the Orbit rail, the app frame the content sits beside',

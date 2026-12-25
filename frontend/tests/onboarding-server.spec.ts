@@ -649,6 +649,7 @@ test.describe('the setup wizard on the account @smoke', () => {
           new URL(res.url()).pathname === '/api/profiles' && res.request().method() === 'GET',
         { timeout: 30_000 }
       )
+      await page.getByTestId('tours-more').click()
       await page.getByTestId('tour-open-onboarding').click()
       await expect(page.getByTestId('onboarding-step-space')).toBeVisible({ timeout: 30_000 })
       await asked

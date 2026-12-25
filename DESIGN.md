@@ -509,7 +509,8 @@ beside the Holdings heading.
 
 ### Rules for every width
 
-- **The tour button is labelled "Tours"**, because it opens the tour menu. Today.
+- **The tour button is labelled "Tours"**, because it opens the tour menu. In it a press chooses a tour
+  and the one filled button starts it; setup again and starting over are in its three dots.
 - **Toasts from 769 px** stand at the bottom beside the quick add button, on its line, their right
   edge where the page's content ends (92 px in); in the top right corner while the add fan or a
   dialog is open. Below 1,100 px they stand over Transactions' Back to top while it shows.

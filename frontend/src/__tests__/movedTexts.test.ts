@@ -83,6 +83,8 @@ const MOVED = [
   'components/SupportContact.tsx',
   'components/ToastContainer.tsx',
   'components/TotalsOnlyPage.tsx',
+  'components/tours',
+  'components/TourSelectionModal.tsx',
   'components/TraceDrawer.tsx',
   'components/traceFacts.ts',
   'components/Turnstile.tsx',

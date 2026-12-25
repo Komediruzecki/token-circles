@@ -6,6 +6,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { __resetAccountStateForTest, setAccountStateOwner } from '../../core/accountState'
+import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { toursWriteSettled } from '../../core/spotlightStore'
 import TourSelectionModal from '../TourSelectionModal'
 
@@ -47,10 +48,10 @@ afterEach(async () => {
   localStorage.clear()
 })
 
-/** The badge on the card for the tour labelled `label`. */
+/** What stands under the name of the tour labelled `label`. */
 const badge = (label: string) =>
-  [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith(label))
-    ?.lastElementChild?.textContent
+  [...host.querySelectorAll('[class*="tourLabel"]')].find((name) => name.textContent === label)
+    ?.nextElementSibling?.textContent
 
 it("marks the account's finished tours Done once its list arrives", async () => {
   dispose = render(() => <TourSelectionModal />, host)
@@ -60,7 +61,19 @@ it("marks the account's finished tours Done once its list arrives", async () => 
   })
   expect(badge('Loans')).toBe('Done')
   expect(badge('Budgets')).not.toBe('Done')
-  expect(host.textContent).toContain('2/16 tours completed')
+  expect(host.textContent).toContain('2 of 16 done')
+})
+
+it('says before starting over that it is so on every device', async () => {
+  dispose = render(() => <TourSelectionModal />, host)
+  await vi.waitFor(() => {
+    expect(badge('Dashboard')).toBe('Done')
+  })
+  host.querySelector<HTMLElement>('[data-test-id="tours-more"]')!.click()
+  document.querySelector<HTMLElement>('[data-test-id="tour-reset-all"]')!.click()
+  const [asked] = confirmRequests()
+  expect(asked.message).toBe('All tours count as new again, on every device you sign in on.')
+  resolveConfirm(asked.id, false)
 })
 
 // B2: the sidebar's button and this menu name one thing (onboardingDoneStep.test.tsx reads the

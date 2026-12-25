@@ -1,232 +1,123 @@
 /**
- * Guided Path and Money Basics registry for TourSelectionModal.
- *
- * Keeps the 16 spotlight tours ordered along four progression chapters from initial setup to
- * mastery, and defines the Money Basics visual guide cards so future interactive tutorials can
- * wire into this single metadata layer.
+ * The path in Tours: the 16 tours in four chapters, from setting up to mastery, and the money basics each
+ * goes with. Their words are in tours.messages.ts, by these ids.
  */
 import type { PageName } from '../../types/models'
 
 export type PathStageId = 'start' | 'daily' | 'grow' | 'mastery'
 
+export type TourId =
+  | 'dashboard'
+  | 'accounts'
+  | 'transactions'
+  | 'import'
+  | 'categories'
+  | 'budgets'
+  | 'bills'
+  | 'counterparties'
+  | 'goals'
+  | 'loans'
+  | 'portfolio'
+  | 'analytics'
+  | 'progress'
+  | 'retirement'
+  | 'calculators'
+  | 'settings'
+
 export type MoneyGuideId =
   'net-worth' | 'budgets' | 'emergency-fund' | 'loans' | 'investments' | 'seven-circles'
 
 export interface TourPathNode {
-  readonly tourId: string
-  readonly summary: string
+  readonly tourId: TourId
   readonly guideId: MoneyGuideId
 }
 
 export interface TourPathStage {
   readonly id: PathStageId
-  readonly label: string
   readonly direction: 'ltr' | 'rtl'
   readonly nodes: readonly TourPathNode[]
 }
 
 export interface MoneyBasicsGuide {
   readonly id: MoneyGuideId
-  readonly title: string
-  readonly summary: string
-  readonly readTime: string
   readonly page: PageName
-  readonly actionLabel: string
-  readonly linkedTourId: string
 }
 
 export const TOUR_PATH_STAGES: readonly TourPathStage[] = [
   {
     id: 'start',
-    label: 'Start here',
     direction: 'ltr',
     nodes: [
-      {
-        tourId: 'dashboard',
-        summary: 'Review net worth, cash flow, and period totals at a glance.',
-        guideId: 'net-worth',
-      },
-      {
-        tourId: 'accounts',
-        summary: 'Map bank, savings, investment, cash, and credit accounts.',
-        guideId: 'net-worth',
-      },
-      {
-        tourId: 'transactions',
-        summary: 'Search, filter, categorize, and edit your daily entries.',
-        guideId: 'budgets',
-      },
-      {
-        tourId: 'import',
-        summary: 'Bring in Google Sheets, CSV, or bank statements cleanly.',
-        guideId: 'net-worth',
-      },
+      { tourId: 'dashboard', guideId: 'net-worth' },
+      { tourId: 'accounts', guideId: 'net-worth' },
+      { tourId: 'transactions', guideId: 'budgets' },
+      { tourId: 'import', guideId: 'net-worth' },
     ],
   },
   {
     id: 'daily',
-    label: 'Daily control',
     direction: 'rtl',
     nodes: [
-      {
-        tourId: 'categories',
-        summary: 'Organize income and expense categories with icons and rules.',
-        guideId: 'budgets',
-      },
-      {
-        tourId: 'budgets',
-        summary: 'Assign monthly category targets and watch spending against plan.',
-        guideId: 'budgets',
-      },
-      {
-        tourId: 'bills',
-        summary: 'Track recurring bills, subscriptions, and upcoming due dates.',
-        guideId: 'emergency-fund',
-      },
-      {
-        tourId: 'counterparties',
-        summary: 'See who you pay most and who owes whom across entries.',
-        guideId: 'budgets',
-      },
+      { tourId: 'categories', guideId: 'budgets' },
+      { tourId: 'budgets', guideId: 'budgets' },
+      { tourId: 'bills', guideId: 'emergency-fund' },
+      { tourId: 'counterparties', guideId: 'budgets' },
     ],
   },
   {
     id: 'grow',
-    label: 'Build & grow',
     direction: 'ltr',
     nodes: [
-      {
-        tourId: 'goals',
-        summary: 'Set savings targets with deadlines and track funding progress.',
-        guideId: 'emergency-fund',
-      },
-      {
-        tourId: 'loans',
-        summary: 'Track remaining principal, payoff dates, and What-if scenarios.',
-        guideId: 'loans',
-      },
-      {
-        tourId: 'portfolio',
-        summary: 'Monitor stocks, ETFs, cost basis, and live market prices.',
-        guideId: 'investments',
-      },
-      {
-        tourId: 'analytics',
-        summary: 'Explore monthly trends, daily spending heatmaps, and cash flow.',
-        guideId: 'net-worth',
-      },
+      { tourId: 'goals', guideId: 'emergency-fund' },
+      { tourId: 'loans', guideId: 'loans' },
+      { tourId: 'portfolio', guideId: 'investments' },
+      { tourId: 'analytics', guideId: 'net-worth' },
     ],
   },
   {
     id: 'mastery',
-    label: 'Mastery',
     direction: 'rtl',
     nodes: [
-      {
-        tourId: 'progress',
-        summary: 'Track your seven circles, monthly streak, and yearly prints.',
-        guideId: 'seven-circles',
-      },
-      {
-        tourId: 'retirement',
-        summary: 'Project long-term net worth, inflation, and withdrawal runway.',
-        guideId: 'investments',
-      },
-      {
-        tourId: 'calculators',
-        summary: 'Model compound interest, emergency cushion, rent vs buy, and housing.',
-        guideId: 'emergency-fund',
-      },
-      {
-        tourId: 'settings',
-        summary: 'Configure theme, base currency, exports, API tokens, and billing.',
-        guideId: 'seven-circles',
-      },
+      { tourId: 'progress', guideId: 'seven-circles' },
+      { tourId: 'retirement', guideId: 'investments' },
+      { tourId: 'calculators', guideId: 'emergency-fund' },
+      { tourId: 'settings', guideId: 'seven-circles' },
     ],
   },
 ]
 
 export const MONEY_BASICS_GUIDES: readonly MoneyBasicsGuide[] = [
-  {
-    id: 'net-worth',
-    title: 'Net Worth Explained',
-    summary: 'What you own minus what you owe, and why tracking it monthly matters.',
-    readTime: '2 min guide',
-    page: 'accounts',
-    actionLabel: 'Open Accounts',
-    linkedTourId: 'accounts',
-  },
-  {
-    id: 'budgets',
-    title: 'Zero-Based Budgets',
-    summary: 'Give every unit a job before the month starts and catch overspending early.',
-    readTime: '3 min guide',
-    page: 'budgets',
-    actionLabel: 'Open Budgets',
-    linkedTourId: 'budgets',
-  },
-  {
-    id: 'emergency-fund',
-    title: 'Emergency Fund Cushion',
-    summary: 'How many months of essential expenses keep unexpected bills from turning into debt.',
-    readTime: '2 min guide',
-    page: 'emergency',
-    actionLabel: 'Open Calculator',
-    linkedTourId: 'calculators',
-  },
-  {
-    id: 'loans',
-    title: 'Loans & Amortization',
-    summary: 'How interest front-loads early payments and how small extra payments cut years off.',
-    readTime: '3 min guide',
-    page: 'loans',
-    actionLabel: 'Open Loans',
-    linkedTourId: 'loans',
-  },
-  {
-    id: 'investments',
-    title: 'Investment Types',
-    summary:
-      'Stocks and ETFs, real estate, gold and metals, cash, and how diversification balances risk.',
-    readTime: '4 min guide',
-    page: 'portfolio',
-    actionLabel: 'Open Portfolio',
-    linkedTourId: 'portfolio',
-  },
-  {
-    id: 'seven-circles',
-    title: 'The Seven Circles',
-    summary: 'From Clear picture to Work optional: how your own entries measure progress.',
-    readTime: '3 min guide',
-    page: 'progress',
-    actionLabel: 'Open Progress',
-    linkedTourId: 'progress',
-  },
+  { id: 'net-worth', page: 'accounts' },
+  { id: 'budgets', page: 'budgets' },
+  { id: 'emergency-fund', page: 'emergency' },
+  { id: 'loans', page: 'loans' },
+  { id: 'investments', page: 'portfolio' },
+  { id: 'seven-circles', page: 'progress' },
 ]
 
 const GUIDE_BY_ID: Readonly<Record<MoneyGuideId, MoneyBasicsGuide>> = Object.fromEntries(
   MONEY_BASICS_GUIDES.map((g) => [g.id, g])
 ) as Record<MoneyGuideId, MoneyBasicsGuide>
 
-const NODE_BY_TOUR_ID: Readonly<Record<string, TourPathNode>> = Object.fromEntries(
+const NODE_BY_TOUR_ID = Object.fromEntries(
   TOUR_PATH_STAGES.flatMap((stage) => stage.nodes.map((node) => [node.tourId, node]))
-)
+) as Record<TourId, TourPathNode>
 
-export function orderedPathTourIds(): string[] {
+export function orderedPathTourIds(): TourId[] {
   return TOUR_PATH_STAGES.flatMap((stage) => stage.nodes.map((node) => node.tourId))
 }
 
-export function tourNodeMeta(tourId: string): TourPathNode | undefined {
-  return NODE_BY_TOUR_ID[tourId]
+/** The guide to the money behind a tour. */
+export function guideOfTour(tourId: TourId): MoneyGuideId {
+  return NODE_BY_TOUR_ID[tourId].guideId
 }
 
 export function moneyGuideById(id: MoneyGuideId): MoneyBasicsGuide {
   return GUIDE_BY_ID[id]
 }
 
-export function nextRecommendedTourId(completed: Record<string, boolean>): string {
-  const ordered = orderedPathTourIds()
-  return ordered.find((id) => !completed[id]) ?? ordered[0] ?? 'dashboard'
+export function nextRecommendedTourId(completed: Record<string, boolean>): TourId {
+  return orderedPathTourIds().find((id) => !completed[id]) ?? 'dashboard'
 }
 
 /**
@@ -291,7 +182,8 @@ export function buildSnakeSegments(): SnakeSegment[] {
       const r = (to.y - from.y) / 2
       const turnRight = from.x > 400
       const sweep = turnRight ? 1 : 0
-      const edgeX = turnRight ? from.x + 14 : from.x - 42
+      // Under the ring on the right, whose chapter's name stands beside the turn; clear of it on the left.
+      const edgeX = turnRight ? from.x + 2 : from.x - 42
       segments.push({
         key: `${i}-${i + 1}`,
         d: `M ${from.x} ${from.y} L ${edgeX} ${from.y} A ${r} ${r} 0 0 ${sweep} ${edgeX} ${to.y} L ${to.x} ${to.y}`,

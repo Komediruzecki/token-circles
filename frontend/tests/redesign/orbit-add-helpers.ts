@@ -143,7 +143,8 @@ export const tourHighlight = (page: Page) =>
 export async function accountsAddStep(page: Page) {
   await page.getByTestId('whats-new-btn').click()
   const picker = page.getByRole('dialog', { name: 'Tours' })
-  await picker.getByRole('button', { name: /^Accounts/ }).click()
+  await picker.getByRole('radio', { name: /^Accounts/ }).check()
+  await picker.getByTestId('tour-continue-btn').click()
   const card = page.locator('[data-tour-card]')
   await expect(card).toBeVisible()
   const title = card.getByRole('heading', { level: 3 })
