@@ -1,8 +1,10 @@
 /** Every number the page counts with, and a link to where it is written. */
 import { For, Show } from 'solid-js'
 import { formatDate } from '../../core/api'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import PaySheet from './PaySheet'
+import { PAY_TIPS } from './payTips.messages'
 import { advancedSources, paySources, SOURCES_READ } from './payWords'
 import type { PayAnswer } from './payForm'
 
@@ -13,7 +15,7 @@ export default function SourcesSheet(props: {
 }) {
   return (
     <PaySheet
-      title="Rules and sources"
+      title={GROSS_NET.sources}
       testId="gross-net-sources"
       onClose={() => {
         props.onClose()
@@ -43,7 +45,7 @@ export default function SourcesSheet(props: {
             </li>
           )}
         </For>
-        <li class={styles.sourceFrom}>Read on {formatDate(SOURCES_READ)}.</li>
+        <li class={styles.sourceFrom}>{PAY_TIPS.readOn({ date: formatDate(SOURCES_READ) })}</li>
       </ul>
     </PaySheet>
   )

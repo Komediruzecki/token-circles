@@ -251,7 +251,7 @@ describe('the words behind each i', () => {
     expect(taxTip(payAnswer(ask({ amount: 200000 }), 2026))).toBe(
       '€1,600.00 after pensions, less the untaxed €600.00. 23% of €1,000.00 is €230.00.'
     )
-    expect(taxTip(payAnswer(ask({ amount: 60000 }), 2026))).toContain('Nothing is left to tax.')
+    expect(taxTip(payAnswer(ask({ amount: 60000 }), 2026))).toMatch(/ Nothing is left to tax\.$/)
   })
 
   it('names both rates of a high pay', () => {

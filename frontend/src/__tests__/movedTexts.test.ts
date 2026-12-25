@@ -138,6 +138,7 @@ const MOVED = [
   'features/dashboardRedesign/DashboardTagFilter.tsx',
   'features/dashboardRedesign/HeaderPanel.tsx',
   'features/notificationsForm.ts',
+  'features/grossNet',
   'features/import/accountTypeChoices.ts',
   'features/import/BankImportSummary.tsx',
   'features/import/BankRulesEditor.tsx',
@@ -248,6 +249,8 @@ const STAYS: Record<string, readonly string[]> = {
   ],
   // Where the screen counts as left, under the page's header.
   'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
+  // And where it counts as under the page's foot.
+  'features/grossNet/AnswerParts.tsx': ['0px 0px -64px'],
   // Part of the id of what a person dismissed, which has to stay the same in every language.
   'core/achievements/advice.ts': ['a savings goal'],
   // A color, and a selector.

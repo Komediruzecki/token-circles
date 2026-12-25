@@ -13,6 +13,7 @@ const EN = {
   progress: 'Progress',
   compound: 'Compound interest',
   emergency: 'Emergency fund',
+  grossNet: 'Gross to net',
 } as const
 
 export type PagesMessages = typeof EN

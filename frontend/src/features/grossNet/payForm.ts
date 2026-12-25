@@ -8,6 +8,7 @@ import { HR_PAY_YEARS, hrPayRules, pensionCap } from '../../../../shared/pay/hr'
 import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
 import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { readAmount } from '../../core/typedNumber'
+import { GROSS_NET } from './grossNet.messages'
 import { DEFAULT_ADVANCED, isCount, MAX_AMOUNT, personOf, readAdvanced } from './payAdvanced'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { Cents, PayMonth, PayPerson, PayRules } from '../../../../shared/pay/types'
@@ -130,25 +131,25 @@ export function olderYearNote(year: number, rulesYear: number, townYear: number)
   const towns = townYear !== year
   if (!rules && !towns) return ''
   if (rules && towns && rulesYear !== townYear) {
-    return `No ${year} rules or town rates here yet. Counted with the ${rulesYear} rules and ${townYear} town rates.`
+    return GROSS_NET.olderBoth({ year, rules: rulesYear, towns: townYear })
   }
-  const what = rules && towns ? 'rules or town rates' : rules ? 'rules' : 'town rates'
-  return `No ${year} ${what} here yet. Counted with ${rules ? rulesYear : townYear}'s.`
+  if (!rules) return GROSS_NET.olderTowns({ year, counted: townYear })
+  return (towns ? GROSS_NET.olderBothSame : GROSS_NET.olderRules)({ year, counted: rulesYear })
 }
 
 /** The line under the amount: too much, too little for full-time work, or a cap not yet out. */
 export function amountNote(settings: PaySettings, answer: PayAnswer): string {
   if (settings.amount !== null && settings.amount > MAX_AMOUNT) {
-    return `Up to ${roundEuro(MAX_AMOUNT)} a month.`
+    return GROSS_NET.upTo({ amount: roundEuro(MAX_AMOUNT) })
   }
   const { month, person, rules } = answer
   // The full-time minimum and the pension cap are a salary's.
   if (!month || person.kind === 'contract') return ''
   if (month.gross < rules.minimumWage) {
-    return `Under the ${rules.year} full-time minimum, ${roundEuro(rules.minimumWage)} gross.`
+    return GROSS_NET.underMinimum({ year: rules.year, amount: roundEuro(rules.minimumWage) })
   }
   if (rules.capIsDerived && month.gross > pensionCap(rules)) {
-    return `The ${rules.year} pension cap isn't published yet. ${roundEuro(pensionCap(rules))} follows from the average pay.`
+    return GROSS_NET.capNotOut({ year: rules.year, amount: roundEuro(pensionCap(rules)) })
   }
   return ''
 }

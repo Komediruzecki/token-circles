@@ -12,6 +12,7 @@ import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { useAppState } from '../../core/appStore'
 import { deviceOwner } from '../../core/deviceOwner'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
 import { useLocalDay } from '../../utils/localDay'
@@ -19,6 +20,7 @@ import { createFlowMarks } from '../redesignShell/flowMarks'
 import AdvancedRows from './AdvancedRows'
 import { AnswerBar, YearRows } from './AnswerParts'
 import { Chevron, Pick, Stepper, stepTo } from './controls'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import InApp from './InApp'
 import { MAX_AMOUNT, monthsPaid } from './payAdvanced'
@@ -36,21 +38,20 @@ import {
   yearChoices,
 } from './payForm'
 import PaySlip from './PaySlip'
+import { PAY_TIPS } from './payTips.messages'
 import { countedFromAdvanced, yearTotals } from './payTotals'
-import { costTip, ratePair, townName, YEAR_TIP } from './payWords'
+import { costTip, ratePair, townName } from './payWords'
 import SourcesSheet from './SourcesSheet'
 import TownPicker from './TownPicker'
 import type { Cents } from '../../../../shared/pay/types'
 import type { PaySettings } from './payForm'
 import type { AdvancedGroup } from './payTotals'
+import type { NetName } from './payWords'
 
 /** How long after the last key the amount counts as finished: said aloud, and judged. */
 const SETTLE_MS = 900
 
-const MODES = [
-  ['simple', 'Simple'],
-  ['advanced', 'Advanced'],
-] as const
+const MODES = ['simple', 'advanced'] as const
 
 /** The answer as one figure. Wider than the screen (larger text), it breaks before its cents. */
 function Figure(props: { text: string }) {
@@ -94,14 +95,19 @@ export default function GrossNet() {
   const forYear = () => advanced() && settings().per === 'year'
   /** How many months the amounts on screen are for. */
   const times = () => (forYear() ? monthsPaid(settings()) : 1)
-  const answerName = () => `${fromGross() ? 'Net' : 'Gross'} a ${forYear() ? 'year' : 'month'}`
+  const answerKind = () => {
+    if (fromGross()) return forYear() ? 'netYear' : 'netMonth'
+    return forYear() ? 'grossYear' : 'grossMonth'
+  }
+  const answerName = () => GROSS_NET[answerKind()]
   const totals = createMemo(() => yearTotals(settings(), answer()))
   const counted = createMemo(() => (advanced() ? null : countedFromAdvanced(settings(), year())))
 
   // A finished amount is judged by the line under the field, and read out once. While someone
   // types, "3" on the way to 3,500 is not a pay under the minimum.
   const [typing, setTyping] = createSignal(false)
-  const [said, setSaid] = createSignal('')
+  /** What was read out last, with the figures it was read with. */
+  const [said, setSaid] = createSignal<() => string>(() => '')
   const tooMuch = () => (settings().amount ?? 0) > MAX_AMOUNT
   const note = createMemo<string>(
     (last) => (typing() && !tooMuch() ? last : amountNote(settings(), answer())),
@@ -111,7 +117,14 @@ export default function GrossNet() {
   const settle = () => {
     clearTimeout(settling)
     setTyping(false)
-    setSaid(`${answerName()} ${euro(main() * times())}. ${note()}`.trim())
+    const kind = answerKind()
+    const amount = main() * times()
+    const asked = settings()
+    const told = answer()
+    setSaid(() => () => {
+      const answered = GROSS_NET.said({ name: GROSS_NET[kind], amount: euro(amount) })
+      return `${answered} ${amountNote(asked, told)}`.trim()
+    })
   }
   onCleanup(() => {
     clearTimeout(settling)
@@ -165,7 +178,7 @@ export default function GrossNet() {
         setOpenAt(null)
         clearTimeout(settling)
         setTyping(false)
-        setSaid('')
+        setSaid(() => () => '')
         setSettings(readSettings(now))
         finished = settings().amount
         fill()
@@ -199,9 +212,9 @@ export default function GrossNet() {
     const m = month()
     return m && m.net + (totals().second?.net ?? 0)
   }
-  const netName = () => {
-    if (totals().second) return forYear() ? 'both monthly nets' : 'both nets'
-    return forYear() ? 'the monthly net' : 'this net'
+  const netName = (): NetName => {
+    if (totals().second) return forYear() ? 'bothMonthly' : 'both'
+    return forYear() ? 'oneMonthly' : 'one'
   }
 
   const older = () => olderYearNote(year(), answer().rules.year, answer().townYear)
@@ -209,15 +222,16 @@ export default function GrossNet() {
   return (
     <div class={styles.page} data-test-id="gross-net-page">
       <header class={styles.header} data-test-id="gross-net-header">
-        <PageTitle data-tour="calc-grossnet">Gross to net</PageTitle>
+        <PageTitle data-tour="calc-grossnet">{PAGES.grossNet}</PageTitle>
         <div class={styles.when}>
-          <InfoTip text={YEAR_TIP} leading testId="gross-net-year-tip" />
+          <InfoTip text={PAY_TIPS.year} leading testId="gross-net-year-tip" />
           <span>
-            Croatia<span class={styles.paidIn}>, paid in</span>
+            {GROSS_NET.country}
+            <span class={styles.paidIn}>{GROSS_NET.paidIn}</span>
           </span>
           <span class={styles.year}>
             <select
-              aria-label="Year the pay arrives"
+              aria-label={GROSS_NET.yearLabel}
               value={year()}
               data-test-id="gross-net-year"
               onChange={(e) => {
@@ -249,16 +263,16 @@ export default function GrossNet() {
       <div
         class={styles.tabs}
         role="tablist"
-        aria-label="How much to ask"
+        aria-label={GROSS_NET.modes}
         onKeyDown={(e) => {
           const to = stepTo(e.key, advanced() ? 1 : 0, 2)
           if (to === null) return
           e.preventDefault()
-          setMode(MODES[to]![0])
+          setMode(MODES[to]!)
           ;(e.currentTarget.children[to] as HTMLElement).focus()
         }}
       >
-        {MODES.map(([mode, words]) => (
+        {MODES.map((mode) => (
           <button
             type="button"
             role="tab"
@@ -271,7 +285,7 @@ export default function GrossNet() {
               if (settings().mode !== mode) setMode(mode)
             }}
           >
-            {words}
+            {GROSS_NET[mode]}
           </button>
         ))}
       </div>
@@ -291,7 +305,9 @@ export default function GrossNet() {
           }}
         >
           <div class={styles.amountHead}>
-            <label for="gross-net-amount">{fromGross() ? 'Gross a month' : 'Net a month'}</label>
+            <label for="gross-net-amount">
+              {fromGross() ? GROSS_NET.grossMonth : GROSS_NET.netMonth}
+            </label>
             <button
               type="button"
               class={styles.turn}
@@ -301,7 +317,7 @@ export default function GrossNet() {
               <svg viewBox="0 0 24 24" class={styles.icon} aria-hidden="true">
                 <path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" />
               </svg>
-              {fromGross() ? 'From net' : 'From gross'}
+              {fromGross() ? GROSS_NET.fromNet : GROSS_NET.fromGross}
             </button>
           </div>
           <div class={styles.money}>
@@ -348,7 +364,7 @@ export default function GrossNet() {
             data-test-id="gross-net-town"
             onClick={() => setSheet('towns')}
           >
-            <span>Town you live in</span>
+            <span>{GROSS_NET.town}</span>
             <span class={styles.value}>
               <b data-test-id="gross-net-town-name">{townName(answer().town)}</b>
               <span class={styles.soft}>{ratePair(townRates(answer().town, year()).rates)}</span>
@@ -357,17 +373,17 @@ export default function GrossNet() {
           </button>
 
           <div class={styles.row}>
-            <span id="gross-net-children-name">Children</span>
+            <span id="gross-net-children-name">{GROSS_NET.children}</span>
             <Show
               when={settings().kind === 'salary'}
-              fallback={<span class={styles.aside}>Not counted</span>}
+              fallback={<span class={styles.aside}>{GROSS_NET.notCounted}</span>}
             >
               <Stepper
                 labelledBy="gross-net-children-name"
                 value={settings().children}
                 max={MAX_CHILDREN}
-                less="Fewer children"
-                more="More children"
+                less={GROSS_NET.fewerChildren}
+                more={GROSS_NET.moreChildren}
                 testId="gross-net-children"
                 onPick={(children) => {
                   pick({ children }, false)
@@ -385,7 +401,7 @@ export default function GrossNet() {
                   setMode('advanced', what().group)
                 }}
               >
-                <span>From Advanced</span>
+                <span>{GROSS_NET.fromAdvanced}</span>
                 <span class={styles.value}>
                   <b>{what().text}</b>
                   <Chevron />
@@ -407,7 +423,7 @@ export default function GrossNet() {
           </Show>
         </form>
 
-        <section class={styles.result} aria-label="Answer">
+        <section class={styles.result} aria-label={GROSS_NET.answer}>
           <div ref={answerInFlow} class={styles.answer}>
             <h2>{answerName()}</h2>
             <p
@@ -422,15 +438,15 @@ export default function GrossNet() {
               when={advanced()}
               fallback={
                 <p class={styles.aside} data-test-id="gross-net-year-total">
-                  {euro(main() * totals().months)} a year
+                  {GROSS_NET.aYear({ amount: euro(main() * totals().months) })}
                 </p>
               }
             >
               <Pick
-                label="Shown for"
+                label={GROSS_NET.shownFor}
                 choices={[
-                  ['month', 'Month'],
-                  ['year', 'Year'],
+                  ['month', GROSS_NET.month],
+                  ['year', GROSS_NET.year],
                 ]}
                 value={settings().per}
                 testId="gross-net-per"
@@ -441,7 +457,7 @@ export default function GrossNet() {
             </Show>
           </div>
           <p class={styles.aloud} role="status" data-test-id="gross-net-said">
-            {said()}
+            {said()()}
           </p>
 
           <PaySlip answer={answer()} times={times()} fall={fall()} />
@@ -449,7 +465,7 @@ export default function GrossNet() {
           <div class={styles.row}>
             <span class={styles.what}>
               <span class={styles.name}>
-                Costs your employer
+                {GROSS_NET.cost}
                 <Show when={costTip(answer())}>
                   {(tip) => <InfoTip text={tip()} overhang class={styles.tip} />}
                 </Show>
@@ -470,14 +486,13 @@ export default function GrossNet() {
           />
 
           <p class={styles.foot}>
-            Rates for {townName(answer().town)}, {answer().townYear}. For information, not tax
-            advice.{' '}
+            {GROSS_NET.foot({ town: townName(answer().town), year: answer().townYear })}{' '}
             <button
               type="button"
               data-test-id="gross-net-sources-open"
               onClick={() => setSheet('sources')}
             >
-              Rules and sources
+              {GROSS_NET.sources}
             </button>
           </p>
         </section>

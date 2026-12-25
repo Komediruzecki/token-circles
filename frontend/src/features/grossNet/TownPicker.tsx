@@ -5,6 +5,7 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js'
 import { countyName, findTowns, townRates } from '../../../../shared/pay/hrTowns'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import { olderYearNote } from './payForm'
 import PaySheet from './PaySheet'
@@ -64,7 +65,7 @@ export default function TownPicker(props: Props) {
 
   return (
     <PaySheet
-      title="Town you live in"
+      title={GROSS_NET.town}
       testId="gross-net-towns"
       onClose={() => {
         props.onClose()
@@ -79,14 +80,14 @@ export default function TownPicker(props: Props) {
           class="tc-bare"
           type="search"
           role="combobox"
-          aria-label="Search towns"
+          aria-label={GROSS_NET.searchTowns}
           aria-expanded="true"
           aria-controls="gross-net-town-list"
           aria-autocomplete="list"
           aria-activedescendant={found()[at()] ? optionId(found()[at()]!.code) : undefined}
           autocomplete="off"
           spellcheck={false}
-          placeholder="Town or municipality"
+          placeholder={GROSS_NET.townOrMunicipality}
           data-test-id="gross-net-town-search"
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={onKeyDown}
@@ -98,14 +99,14 @@ export default function TownPicker(props: Props) {
         </p>
       </Show>
       <p class={styles.none} role="status">
-        <Show when={found().length === 0}>No town called "{text().trim()}".</Show>
+        <Show when={found().length === 0}>{GROSS_NET.noTown({ name: text().trim() })}</Show>
       </p>
       <div
         ref={list}
         id="gross-net-town-list"
         class={styles.towns}
         role="listbox"
-        aria-label="Towns"
+        aria-label={GROSS_NET.towns}
       >
         <For each={found()}>
           {(town, index) => (
@@ -123,8 +124,7 @@ export default function TownPicker(props: Props) {
               <span class={styles.townName}>
                 {town.name}
                 <small>
-                  {countyName(town)}
-                  {town.half ? ', half the monthly tax' : ''}
+                  {town.half ? GROSS_NET.halfTax({ county: countyName(town) }) : countyName(town)}
                 </small>
               </span>
               <span class={styles.townRate}>{ratePair(townRates(town, props.year).rates)}</span>

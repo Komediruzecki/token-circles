@@ -45,7 +45,7 @@ const READS_STATEMENTS = [
 ]
 
 /** Proper names: every Croatian town and its county, for the gross to net calculator. */
-const NAMES_PLACES = [/shared\/pay\/hrTown(Row)?s\.ts$/]
+const NAMES_PLACES = [/shared\/pay\/(hrTown(Row)?s|counties\.messages)\.ts$/]
 
 /**
  * The app's other languages (docs/languages.md): their texts, the words those never use, and the

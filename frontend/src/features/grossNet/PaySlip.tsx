@@ -8,10 +8,12 @@
  * under the place it came from and nothing but transform and clip-path ever moves.
  */
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
+import { formatPercent } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
 import { EASE } from '../../core/motion'
 import { theme } from '../../core/theme'
 import { COPPER, drawRoll, metalOf } from './coinRoll'
+import { GROSS_NET } from './grossNet.messages'
 import styles from './GrossNet.module.css'
 import { euro } from './payForm'
 import { isHalved, pillarTip, taxTip } from './payWords'
@@ -60,19 +62,19 @@ export default function PaySlip(props: Props) {
     const parts = [
       {
         id: 'pillar1' as const,
-        name: 'Pension, first pillar',
+        name: GROSS_NET.pillar1,
         amount: part('pillar1')?.amount ?? 0,
         tip: pillarTip(props.answer, part('pillar1')),
       },
       {
         id: 'pillar2' as const,
-        name: 'Pension, second pillar',
+        name: GROSS_NET.pillar2,
         amount: part('pillar2')?.amount ?? 0,
         tip: pillarTip(props.answer, part('pillar2')),
       },
       {
         id: 'tax' as const,
-        name: isHalved(props.answer) ? 'Income tax, halved' : 'Income tax',
+        name: isHalved(props.answer) ? GROSS_NET.taxHalved : GROSS_NET.tax,
         amount: month?.tax ?? 0,
         tip: taxTip(props.answer),
       },
@@ -88,7 +90,9 @@ export default function PaySlip(props: Props) {
   const line = (id: Line['id']) => lines().find((l) => l.id === id)!
   const share = (amount: number) => {
     const gross = props.answer.month?.gross ?? 0
-    return gross ? `${Number(((amount / gross) * 100).toFixed(1))}% of gross` : ''
+    if (!gross) return ''
+    const part = Number(((amount / gross) * 100).toFixed(1))
+    return GROSS_NET.ofGross({ percent: formatPercent(part, { maximumFractionDigits: 1 }) })
   }
   const widest = () =>
     lines()

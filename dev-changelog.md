@@ -522,6 +522,11 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   called. Percentages go through `percentFixed` and `percentOf` (`calcHelpers.ts`). A figure that was not read
   is named by `WORDS.notLoaded` on every page. `unmovedTexts()` reads `aria-valuetext` too, which is what a
   slider says.
+- **Gross to net has moved** (`features/grossNet/`): the page (`grossNet.messages.ts`), its Advanced
+  (`payAdvanced.messages.ts`), and what stands behind each i with the laws (`payTips.messages.ts`). Which
+  net the page compares with is one of four (`NetName`), and each has its own sentence, where "this net" was
+  put into others. What was read out last keeps its figures and follows the language. The counties are
+  `COUNTIES` (`shared/pay/counties.messages.ts`), by the word the tax administration's tables have.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
