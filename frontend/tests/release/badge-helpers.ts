@@ -9,10 +9,10 @@ import type { Mode } from './release-fixtures'
 /**
  * What a badge announcement says (core/achievementsStore.ts `announce`). A first run that holds
  * twelve tracked months in a row counts its prints too: "N badges and 26 prints from ...". Those
- * earned at several moments behind an open sheet are said together: "3 badges unlocked.".
+ * earned at several moments behind an open sheet are said together: "3 badges earned.".
  */
 export const BADGE_TOAST =
-  /Badge unlocked: |badges unlocked\.|badges (?:earned|and your first print|and \d+ prints) from your history so far\./
+  /Badge unlocked: |badges earned\.|badges (?:earned|and your first print|and \d+ prints) from your history so far\./
 
 export interface ToastSeen {
   text: string
