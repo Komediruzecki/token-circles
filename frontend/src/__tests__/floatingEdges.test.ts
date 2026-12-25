@@ -447,6 +447,21 @@ describe('the row you are on, on a floating surface', () => {
     const on = setBy('.tc-floating', '--surface-hover', tokens)
     expect(ratio(on, colour(tokens, '--surface-floating'))).toBeGreaterThanOrEqual(1.12)
   })
+
+  it.each(THEMED)('$id: a ticked row in a filter list has a line round it', ({ tokens }) => {
+    const rules = all.filter(
+      (r) => r.file.includes('MultiSelectDropdown') && r.selector.includes('.optionSelected')
+    )
+    const on = rules.filter((r) => /:hover|\.optionHighlighted/.test(r.selector))
+    const lines = on.map(
+      (r) => /inset .*var\((--[\w-]+)\)/.exec(r.decls.get('box-shadow') ?? '')?.[1]
+    )
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) {
+      const ground = setBy('.tc-floating', '--surface-hover', tokens)
+      expect(ratio(colour(tokens, line!), ground)).toBeGreaterThanOrEqual(2)
+    }
+  })
 })
 
 describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
