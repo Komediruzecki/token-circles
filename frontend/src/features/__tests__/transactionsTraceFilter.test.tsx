@@ -173,4 +173,43 @@ describe('Transactions trace deep-link banner and filter reset', () => {
       expect(host.textContent).not.toContain('April Market')
     })
   })
+
+  it("keeps a figure's entries without a category to its type and its days", async () => {
+    const db = await getDB()
+    const unfiled = (id: number, over: Record<string, unknown>) =>
+      db.add('transactions', {
+        id,
+        profile_id: 1,
+        account_id: 1,
+        category_id: null,
+        type: 'expense',
+        amount: 12,
+        currency: 'EUR',
+        description: 'Market Stall',
+        date: '2026-03-20',
+        reconciled: false,
+        created_at: '2026-03-20T10:00:00.000Z',
+        ...over,
+      } as never)
+    await unfiled(4, {})
+    await unfiled(5, { type: 'income', description: 'Cash Back' })
+    await unfiled(6, { date: '2026-04-20', description: 'April Stall' })
+    const initial = monthPeriod(2026, 2)
+    setPeriod(initial)
+
+    window.location.hash =
+      '#transactions?from=2026-03-01&to=2026-03-31&type=expense&uncategorised=1&trace=Expenses%3A+Uncategorized'
+    setPage('transactions')
+    dispose = render(() => <TransactionsRedesign />, host)
+
+    const listed = () =>
+      Array.from(host.querySelectorAll('[data-test-id="transactions-row"]'), (row) =>
+        /Market Stall|Cash Back|April Stall|Grocery Basket/.exec(row.textContent)?.at(0)
+      )
+    await vi.waitFor(() => {
+      expect(listed()).toEqual(['Market Stall'])
+    })
+    // "All time" is for Getting started's link, which has no figure to be true to.
+    expect(globalPeriod()).toEqual(initial)
+  })
 })

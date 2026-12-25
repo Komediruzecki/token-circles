@@ -1378,6 +1378,8 @@ export default function TransactionsRedesign() {
   }
 
   const showUncategorisedFromLink = () => {
+    // A figure's link names its type and its days beside it: applyStandardHashFilters took them all.
+    if (parseTransactionFilterHash(window.location.hash)?.trace) return
     if (!takeHashFlag('transactions', 'uncategorised')) return
     batch(() => {
       setFilterType('all')
