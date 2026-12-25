@@ -158,9 +158,8 @@ describe('the delete dialog says what a delete leaves behind', () => {
     tick(rowByDescription(root, 'Bakery')!)
     tick(rowByDescription(root, 'Window cleaner')!)
     await flush()
-    Array.from(root.querySelectorAll<HTMLButtonElement>('[data-test-id="bulk-action-bar"] button'))
-      .find((b) => b.textContent?.trim() === 'Delete')!
-      .click()
+    for (const id of ['bulk-more', 'bulk-delete-btn'])
+      document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!.click()
     await flush()
     expect(lastConfirm()).toEqual({
       title: 'Delete 2 selected transactions?',

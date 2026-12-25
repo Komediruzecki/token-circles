@@ -26,6 +26,8 @@ const EN = {
   toTheEnd: 'end',
   removePeriod: 'Remove this rate period',
   addPeriod: 'Add a rate period',
+  // What its button reads, beside the heading.
+  addPeriodHere: 'Add',
   dueFrom: 'Due {day}, on interest from {from}.',
   dueLast: 'Due {day}, the last at this rate.',
 

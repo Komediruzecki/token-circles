@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe('People Ledger UI integrations', () => {
-  it('BulkBar opens an accessible Mark as a loan modal and submits selected person', async () => {
+  it('BulkBar opens an accessible Lent or borrowed modal and submits selected person', async () => {
     const onMarkAsLoan = vi.fn().mockResolvedValue(undefined)
     const host = document.createElement('div')
     document.body.append(host)
@@ -55,8 +55,11 @@ describe('People Ledger UI integrations', () => {
       )
     )
 
-    const openBtn = host.querySelector<HTMLButtonElement>('[data-test-id="bulk-mark-loan-btn"]')!
-    expect(openBtn.textContent?.trim()).toBe('Mark as a loan')
+    host.querySelector<HTMLButtonElement>('[data-test-id="bulk-more"]')!.click()
+    const openBtn = document.querySelector<HTMLButtonElement>(
+      '[data-test-id="bulk-mark-loan-btn"]'
+    )!
+    expect(openBtn.textContent?.trim()).toBe('Lent or borrowed')
     openBtn.click()
 
     const modal = host.querySelector('[data-test-id="bulk-mark-loan-modal"]')!

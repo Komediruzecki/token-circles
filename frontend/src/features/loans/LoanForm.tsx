@@ -172,9 +172,10 @@ export default function LoanForm(props: Props) {
     dialogFocus(dialog, {
       first: props.focusRates
         ? () =>
-            ratesRef?.querySelector<HTMLElement>(
-              'input, button:not(:disabled):not([data-info-tip])'
-            ) ?? nameRef
+            // The first rate, or with none yet the button that adds one, which stands over them.
+            ratesRef?.querySelector<HTMLElement>('input') ??
+            ratesRef?.querySelector<HTMLElement>('button:not(:disabled):not([data-info-tip])') ??
+            nameRef
         : undefined,
       preventScroll: props.focusRates === true,
       onEscape: () => {
@@ -340,9 +341,23 @@ export default function LoanForm(props: Props) {
           </Field>
 
           <div class={pageStyles.formGroup} ref={ratesRef}>
-            <div class={pageStyles.formLabel}>
-              <span>{LOAN_FORM.periods}</span>
-              <InfoTip text={LOAN_FORM.periodsInfo} testId="loans-form-periods-info" onLabel />
+            <div class={pageStyles.periodsHead}>
+              <div class={pageStyles.formLabel}>
+                <span>{LOAN_FORM.periods}</span>
+                <InfoTip text={LOAN_FORM.periodsInfo} testId="loans-form-periods-info" onLabel />
+              </div>
+              <button
+                type="button"
+                class={pageStyles.periodsAdd}
+                aria-label={LOAN_FORM.addPeriod}
+                data-test-id="loans-form-period-add"
+                disabled={form.periods() !== 'ready'}
+                onClick={() => {
+                  form.addPeriod()
+                }}
+              >
+                {LOAN_FORM.addPeriodHere}
+              </button>
             </div>
             <Show when={form.periods() !== 'ready'}>
               <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-pending">
@@ -456,16 +471,6 @@ export default function LoanForm(props: Props) {
                 )}
               </Index>
             </div>
-            <button
-              type="button"
-              class={styles.button}
-              disabled={form.periods() !== 'ready'}
-              onClick={() => {
-                form.addPeriod()
-              }}
-            >
-              {LOAN_FORM.addPeriod}
-            </button>
           </div>
 
           <Show when={properties().length > 0}>
