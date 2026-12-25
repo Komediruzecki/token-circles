@@ -5,7 +5,8 @@
  *   number can only be a day.
  * - A day alone is a day of `month`, the one a calendar beside the field shows.
  * - Without a year it is the one that puts the day nearest to today: on 28 December "3 1" is next
- *   week, not eleven months ago. Two digits are a year from 1980 to 2079.
+ *   week, not eleven months ago. Asked for a day something `happened`, "12 feb" is last February, and
+ *   only the week ahead is not in the past. Two digits are a year from 1980 to 2079.
  * - A day that does not exist, or words that name none, are ''. Nothing is guessed at.
  */
 import { daysBetween, daysInMonth } from '../../../shared/calendarMonths'
@@ -29,12 +30,18 @@ function monthNamed(word: string): number {
   return monthNames('long').findIndex((name) => fold(name).startsWith(word)) + 1
 }
 
+/** A payment can be dated some days ahead. */
+const DAYS_AHEAD = 7
+
 /** The year that puts a day and a month nearest to today, skipping a 29 February it does not have. */
-function nearest(day: number, month: number, today: string): string {
+function nearest(day: number, month: number, { today, happened }: TypedDateOptions): string {
   const year = Number(today.slice(0, 4))
-  return [year - 1, year, year + 1]
+  const years = happened
+    ? [year - 3, year - 2, year - 1, year, year + 1]
+    : [year - 1, year, year + 1]
+  return years
     .map((y) => dayOf(y, month, day))
-    .filter((date) => date !== '')
+    .filter((date) => date !== '' && !(happened && daysBetween(today, date) > DAYS_AHEAD))
     .reduce(
       (best, date) =>
         best === '' || Math.abs(daysBetween(today, date)) < Math.abs(daysBetween(today, best))
@@ -53,6 +60,8 @@ export interface TypedDateOptions {
   month?: string
   /** Words that name a day, lower case: { tomorrow: '2026-12-26' }. */
   words?: Readonly<Record<string, string>>
+  /** The day is of something in the past: a payment, a purchase. */
+  happened?: boolean
 }
 
 export function readTypedDate(typed: string, options: TypedDateOptions): string {
@@ -72,7 +81,7 @@ export function readTypedDate(typed: string, options: TypedDateOptions): string 
     const month = monthNamed(parts[at]!)
     if (first === 0 || third !== undefined) return ''
     return second === undefined
-      ? nearest(first, month, options.today)
+      ? nearest(first, month, options)
       : dayOf(wholeYear(second), month, first)
   }
   if (second === undefined) {
@@ -80,7 +89,5 @@ export function readTypedDate(typed: string, options: TypedDateOptions): string 
     return dayOf(year!, month!, first)
   }
   const [day, month] = second > 12 && first <= 12 ? [second, first] : [first, second]
-  return third === undefined
-    ? nearest(day, month, options.today)
-    : dayOf(wholeYear(third), month, day)
+  return third === undefined ? nearest(day, month, options) : dayOf(wholeYear(third), month, day)
 }

@@ -33,6 +33,17 @@ describe('a day as people type it', () => {
     expect(readTypedDate('29 2', { today: '2027-12-28' })).toBe('2028-02-29')
   })
 
+  it('takes the last one there was for what has happened already', () => {
+    const bought = (text: string) => readTypedDate(text, { today, happened: true })
+    expect(bought('12 feb')).toBe('2026-02-12')
+    expect(bought('20 1')).toBe('2026-01-20')
+    expect(bought('3.12.')).toBe('2026-12-03')
+    // A few days ahead is what it says: a payment dated next week.
+    expect(bought('3 1')).toBe('2027-01-03')
+    expect(bought('29 2')).toBe('2024-02-29')
+    expect(bought('12 feb 2027')).toBe('2027-02-12')
+  })
+
   it('takes a day alone from the month the calendar shows', () => {
     expect(read('15')).toBe('2026-12-15')
     expect(read('15', '2027-03')).toBe('2027-03-15')
