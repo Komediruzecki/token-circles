@@ -152,6 +152,7 @@ function GlobalPanelFrame(props: {
           onClose={() => {
             props.onClose(false)
           }}
+          billEditor={props.billEditor}
         />
       </Show>
 
@@ -240,8 +241,8 @@ export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
     )
   )
 
-  // A bill Search finds opens in the bill editor. The panel closes as it opens, so the editor's
-  // dialog is drawn here, beside the panel rather than inside it.
+  // A bill Search finds or Activity lists opens in the bill editor. The panel closes as it opens, so
+  // the editor's dialog is drawn here, beside the panel rather than inside it.
   const billEditor = createBillEditorLauncher()
 
   return (

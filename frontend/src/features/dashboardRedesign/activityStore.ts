@@ -22,6 +22,7 @@ import { apiFetch } from '../../core/apiFetch'
 import { activeProfileId, profileReadScope } from '../../core/apiProfileScope'
 import { bumpProfileVersion, openScope } from '../../core/appStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { sheetHash } from '../../core/progressRoute'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
@@ -44,7 +45,7 @@ export interface ActivityItem {
   /** What a bill costs, at the end of its row. */
   amount?: string
   targetHref: string
-  targetFocus?: 'progress' | 'subscriptions' | 'spending'
+  targetFocus?: 'subscriptions'
   /** Set only on the single soonest urgent bill (<= 3 days). */
   warm?: boolean
   /** Badge metadata when category === 'badges'. */
@@ -64,7 +65,7 @@ export interface ActivityItem {
     | 'missed'
     | 'standing_order'
   unread: boolean
-  /** The bill a missed payment or the standing-order advice is about. */
+  /** The bill a due date, a missed payment or the standing-order advice is about: its row opens it. */
   bill?: Models.Bill
 }
 
@@ -557,8 +558,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       detail: def.rule,
       dateIso: earnedDate,
       dateLabel: formatDate(earnedDate),
-      targetHref: '#dashboard?focus=progress',
-      targetFocus: 'progress',
+      targetHref: sheetHash({ kind: 'badge', id: def.id }),
       badgeId: def.id,
       kind: 'badge',
       unread: isRecent && !read.has(id),
@@ -596,6 +596,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
         targetFocus: 'subscriptions',
         warm,
         iconName: bill.name,
+        bill,
         kind: 'bill',
         unread: ahead <= 3 && !read.has(id),
       })
