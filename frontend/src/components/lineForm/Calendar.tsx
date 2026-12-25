@@ -27,8 +27,11 @@ export interface CalendarProps {
   /** The day chosen, YYYY-MM-DD, or ''. */
   value: string
   onChoose: (day: string) => void
-  /** Which way the days it offers at its foot lie: ahead for what falls due, behind for what happened. */
-  looks: 'ahead' | 'behind'
+  /**
+   * Which days it offers at its foot: ahead for what falls due, behind for what happened, far for what takes
+   * months or years.
+   */
+  looks: 'ahead' | 'behind' | 'far'
   id: string
   labelledBy: string
   testId?: string
@@ -36,8 +39,14 @@ export interface CalendarProps {
 
 const monthOf = (day: string) => day.slice(0, 7)
 
-/** The days most people mean: the next 1st and 15th and the month's end, or today and yesterday. */
+/** The days most people mean: the next 1st and 15th and the month's end, today and yesterday, or in a year. */
 export function quickDays(today: string, looks: CalendarProps['looks']) {
+  if (looks === 'far')
+    return [
+      { day: addCalendarMonths(today, 6), name: LINE.halfYear },
+      { day: addCalendarMonths(today, 12), name: LINE.oneYear },
+      { day: addCalendarMonths(today, 24), name: LINE.twoYears },
+    ]
   const now = { day: today, name: LINE.today }
   if (looks === 'behind') return [now, { day: addDays(today, -1), name: LINE.yesterday }]
   const next = (date: number) => {

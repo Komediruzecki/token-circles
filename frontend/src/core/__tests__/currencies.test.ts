@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resetLanguageForTests, withLanguage } from '../../../../shared/i18n/testing'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../api'
 import { CURRENCY_OPTIONS, currencyChoices, normalizeCurrencyCode } from '../currencies'
+import { formatShortCurrency } from '../shortCurrency'
 
 beforeEach(() => {
   localStorage.clear()
@@ -62,6 +63,19 @@ describe('whole money, as the circles write it', () => {
     expect(formatWholeCurrency(-0.5, 'EUR')).toBe('-€1')
     expect(formatWholeCurrency(-1234.5, 'EUR')).toBe('-€1,235')
     expect(formatWholeCurrency(1234.5, 'USD')).toBe('$1,235')
+  })
+})
+
+describe('money on a button or a quiet line', () => {
+  it('has its cents only where it has any', () => {
+    expect(formatShortCurrency(400, 'EUR')).toBe('€400')
+    expect(formatShortCurrency(1234.5, 'EUR')).toBe('€1,234.50')
+    expect(formatShortCurrency(-20, 'EUR')).toBe('-€20')
+    expect(formatShortCurrency(0, 'EUR')).toBe('€0')
+    // Float noise from a sum is no cents.
+    expect(formatShortCurrency(0.1 + 0.2 + 0.7, 'EUR')).toBe('€1')
+    expect(formatShortCurrency(1000 - 100.1 - 899.9, 'EUR')).toBe('€0')
+    expect(withLanguage('hr', () => formatShortCurrency(1234.5, 'EUR'))).toMatch(/^1\.234,50\s€$/)
   })
 })
 

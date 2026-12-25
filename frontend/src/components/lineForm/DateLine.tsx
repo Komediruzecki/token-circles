@@ -27,8 +27,8 @@ export interface DateLineProps<T extends FormValues> extends AskedLine {
   /** The day the form holds, YYYY-MM-DD, '' for none. */
   value: string
   onInput: (value: string) => void
-  /** Which way the days its calendar offers lie: ahead for what falls due, behind for what happened. */
-  looks: 'ahead' | 'behind'
+  /** Which days its calendar offers: ahead for what falls due, behind for what happened, far for years. */
+  looks: 'ahead' | 'behind' | 'far'
   disabled?: boolean
   id?: string
 }

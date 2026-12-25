@@ -19,7 +19,7 @@
  * lists stop at two), and the runtimes refuse an amount with more than two (shared/fieldReaders.ts),
  * so no field asks for one.
  */
-import { decimalMark, formatNumber } from '../../../shared/i18n/format'
+import { decimalMark, formatInField, formatNumber } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
 
 export type NumberKind = 'amount' | 'quantity'
@@ -166,6 +166,18 @@ const marked = (digits: string): string => digits.replace('.', decimalMark())
  * not as a text that reads back as 1234567.
  */
 export const writeAmount = (value: number): string => marked(plain(toCents(value) || 0))
+
+/**
+ * An amount field's text once nobody types in it: as it was read, the thousands grouped, and with both its
+ * cents where it has any. "4500" is "4,500", "1.150" is "1,150" and "12,5" is "12.50". What is no amount to
+ * the cent stays as it was typed, for the form's check to say what is wrong with it.
+ */
+export function amountAtRest(text: string): string {
+  const amount = readAmount(text)
+  if (amount === null || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-4) return text
+  const cents = !Number.isInteger(amount) || /[.,]\d{1,2}$/.test(text.trim())
+  return formatInField(amount, { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })
+}
 
 /** A stored quantity as a form writes it into its field: every decimal it has, no exponent. */
 export const writeQuantity = (value: number): string => marked(plain(value || 0))

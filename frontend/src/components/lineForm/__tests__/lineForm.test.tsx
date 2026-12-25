@@ -6,6 +6,7 @@ import { createSignal, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createForm } from '../../form'
+import { quickDays } from '../Calendar'
 import {
   ChoiceLine,
   DateLine,
@@ -346,6 +347,13 @@ describe('a text', () => {
     asked(host, 'Name').focus()
     expect(amount.value).toBe('4.50')
     expect(form.values.amount).toBe('4.5')
+    // Its thousands stand apart once it is read, and are gone again for the next edit.
+    type(amount, '12500')
+    asked(host, 'Name').focus()
+    expect(amount.value).toBe('12,500')
+    expect(form.values.amount).toBe('12500')
+    amount.focus()
+    expect(amount.value).toBe('12500')
     // Not a number yet: nothing is added to it.
     type(amount, 'about 4.5')
     asked(host, 'Name').focus()
@@ -676,6 +684,14 @@ describe('a day', () => {
     expect(quick.map((b) => b.textContent)).toEqual(['Today', '15 Dec', '1 Jan', 'Last day'])
     quick[3]!.click()
     expect(form.values.due).toBe('2026-12-31')
+  })
+
+  it('that is months or years away is offered as such, on a day that month has', () => {
+    expect(quickDays('2026-08-31', 'far').map(({ day, name }) => [name, day])).toEqual([
+      ['In 6 months', '2027-02-28'],
+      ['In a year', '2027-08-31'],
+      ['In 2 years', '2028-08-31'],
+    ])
   })
 })
 

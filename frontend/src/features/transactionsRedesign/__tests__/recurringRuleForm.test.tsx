@@ -316,7 +316,7 @@ describe('editing a recurring transaction', () => {
   it('opens a sum with a float error to the cent, saves a change to something else, and says so', async () => {
     await seed({ amount: 0.1 + 0.2 })
     await openEdit()
-    expect(valueOf(field('Amount'))).toBe('0.30')
+    expect(shownOf(field('Amount'))).toBe('0.30')
 
     give(note(), 'Flat 5')
     submit()

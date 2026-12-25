@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { withLanguage } from '../../../../shared/i18n/testing'
 import {
+  amountAtRest,
   belowZero,
   readAmount,
   readQuantity,
@@ -279,6 +280,45 @@ describe('a stored number in a field, in every language', () => {
       '1,15',
       '1.234.567',
     ])
+  })
+})
+
+describe('an amount once nobody types in it', () => {
+  it.each([
+    ['', ''],
+    ['0', '0'],
+    ['45', '45'],
+    ['4500', '4,500'],
+    // What it was read as, so a mark that was meant for the decimals shows.
+    ['1.150', '1,150'],
+    ['1.150,5', '1,150.50'],
+    ['12,5', '12.50'],
+    ['12.50', '12.50'],
+    ['12.00', '12.00'],
+    ['1 234 567', '1,234,567'],
+    ['€ 4500', '4,500'],
+    ['-20', '-20'],
+    // No amount to the cent, or none at all: as it was typed, for the check to say what is wrong.
+    ['1234.567', '1234.567'],
+    ['about 900', 'about 900'],
+    ['12.34.56', '12.34.56'],
+  ])('%j is %j', (typed, shown) => {
+    expect(amountAtRest(typed)).toBe(shown)
+    // Read again it is the same amount.
+    expect(readAmount(shown)).toBe(readAmount(typed))
+  })
+
+  it('has the marks of the language, and those are read back', () => {
+    withLanguage('hr', () => {
+      expect(amountAtRest('4500')).toBe('4.500')
+      expect(amountAtRest('1234.5')).toBe('1.234,50')
+      expect(readAmount('4.500')).toBe(4500)
+      expect(readAmount('1.234,50')).toBe(1234.5)
+    })
+    // The test language's marks could not be read back, so a field never has them.
+    withLanguage('en-XA', () => {
+      expect(readAmount(amountAtRest('1234.5'))).toBe(1234.5)
+    })
   })
 })
 
