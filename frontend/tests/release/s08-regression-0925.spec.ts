@@ -6,6 +6,7 @@
  * First budget badge), and 5.2 to 5.4 (resume, reconnect, one request per endpoint). The case
  * numbers are the 09-25 scope's.
  */
+import { choicesOf, choose, pickKind, shownOn, valueOf } from '../line-form'
 import { onboardingDecided } from '../onboarding-decided'
 import { openFullTransactionForm } from '../test-helpers'
 import {
@@ -64,23 +65,6 @@ function expenseBody(
   }
 }
 
-/** The options of a select, as value and label. */
-async function optionsOf(select: Locator): Promise<{ value: string; label: string }[]> {
-  return select.evaluate((el) =>
-    [...(el as HTMLSelectElement).options].map((o) => ({
-      value: o.value,
-      label: (o.textContent ?? '').trim(),
-    }))
-  )
-}
-
-/** What a select shows: its selected option's label. */
-async function shownOption(select: Locator): Promise<string> {
-  return select.evaluate((el) =>
-    ((el as HTMLSelectElement).selectedOptions[0]?.textContent ?? '').trim()
-  )
-}
-
 /** Budgets: a category's card (h3 > info > header > card). */
 /** Budgets: a category's row, which takes its monthly limit in place. */
 function budgetRow(page: Page, category: string): Locator {
@@ -107,24 +91,27 @@ for (const [pass, test] of both) {
       await arrangeAccountOf(m, { name: `zz-other${m.suffix}`, type: 'giro', balance: 100 })
       await reloadOn(page, 'transactions', 'transactions-header')
       const modal = await openFullTransactionForm(page)
-      await modal.getByTestId('tx-type-expense').click()
+      await pickKind(modal.getByTestId('tx-type-selector'), 'expense')
 
       // A category that is not first in the list, and an account other than the default.
       const category = modal.getByTestId('tx-category')
-      const listed = async () => (await optionsOf(category)).filter((o) => o.value !== '')
+      const listed = async () =>
+        (await choicesOf(modal, 'tx-category')).filter((o) => o.value !== '')
       await expect.poll(async () => (await listed()).length).toBeGreaterThan(1)
       const categories = await listed()
-      const pickedCategory = categories[categories.length - 1]
-      await category.selectOption(pickedCategory.value)
+      const pickedCategory = categories[categories.length - 1]!
+      await choose(modal, 'tx-category', { value: pickedCategory.value })
       const account = modal.getByTestId('tx-account')
-      await expect.poll(async () => (await optionsOf(account)).length).toBeGreaterThan(2)
-      const preset = await account.inputValue()
-      const accounts = (await optionsOf(account)).filter(
+      await expect
+        .poll(async () => (await choicesOf(modal, 'tx-account')).length)
+        .toBeGreaterThan(1)
+      const preset = await valueOf(account)
+      const accounts = (await choicesOf(modal, 'tx-account')).filter(
         (o) => o.value !== '' && o.value !== preset
       )
       expect(accounts.length).toBeGreaterThan(0)
-      const pickedAccount = accounts[accounts.length - 1]
-      await account.selectOption(pickedAccount.value)
+      const pickedAccount = accounts[accounts.length - 1]!
+      await choose(modal, 'tx-account', { value: pickedAccount.value })
 
       const counters = await settledValue(page, () => dataVersions(page))
       const since = await countFrom(page)
@@ -149,11 +136,11 @@ for (const [pass, test] of both) {
         ).toBeGreaterThan(0)
       }
 
-      // Both dropdowns still hold, and show, the picks.
-      await expect(category).toHaveValue(pickedCategory.value)
-      expect(await shownOption(category)).toBe(pickedCategory.label)
-      await expect(account).toHaveValue(pickedAccount.value)
-      expect(await shownOption(account)).toBe(pickedAccount.label)
+      // Both questions still hold, and show, the picks.
+      await expect(category).toHaveAttribute('data-value', pickedCategory.value)
+      expect(await shownOn(category)).toBe(pickedCategory.label)
+      await expect(account).toHaveAttribute('data-value', pickedAccount.value)
+      expect(await shownOn(account)).toBe(pickedAccount.label)
       await modal.getByTestId('tx-cancel-btn').click()
       await expect(modal).toBeHidden()
     })

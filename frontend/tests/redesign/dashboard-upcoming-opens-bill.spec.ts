@@ -77,9 +77,12 @@ test.describe("Dashboard's Upcoming card at 360 px", () => {
       // A tap anywhere on the row, here on its amount, opens the same editor.
       await row.getByText('23.40').tap()
       await expect(editor).toBeVisible()
-      await expect(editor.getByTestId('bill-modal-title')).toHaveText('Edit Bill')
-      await expect(editor.getByTestId('bill-form-amount')).toHaveValue('23.4')
-      await expect(editor.getByTestId('bill-form-date')).toHaveValue(today())
+      await expect(editor.getByTestId('bill-modal-title')).toHaveText('Edit bill')
+      await expect(editor.getByTestId('bill-form-amount')).toHaveAttribute(
+        'data-value',
+        /^23\.40?$/
+      )
+      await expect(editor.getByTestId('bill-form-date')).toHaveAttribute('data-value', today())
       expect(await sideways(page)).toBeLessThanOrEqual(0)
 
       await editor.getByTestId('bill-form-amount').fill('31.85')

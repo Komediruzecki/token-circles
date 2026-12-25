@@ -5,6 +5,7 @@
  * land (`currentProfileId`) and what the screen shows: a created profile that the header named
  * but nothing selected, or a click outside the menu that wrote the old selection back.
  */
+import { choose } from '../line-form'
 import { openPageAdd } from '../test-helpers'
 import { both, expect } from './release-fixtures'
 import {
@@ -20,16 +21,20 @@ import {
 import type { Page } from '@playwright/test'
 
 /**
- * Categories > Add, with an icon typed in unless a case leaves it blank (`icon` null), as the
+ * Categories > Add, with an icon picked unless a case leaves it to the name (`icon` null), as the
  * "without an icon" case below does.
  */
-async function addCategory(page: Page, name: string, icon: string | null = 'cart'): Promise<void> {
+async function addCategory(
+  page: Page,
+  name: string,
+  icon: string | null = 'shopping-cart'
+): Promise<void> {
   await goPage(page, 'categories', 'categories-header')
   await openPageAdd(page, 'add-category-btn')
   const modal = page.getByTestId('category-modal-overlay')
-  await modal.getByPlaceholder('e.g., Food, Rent').fill(name)
-  if (icon) await modal.getByPlaceholder('e.g., food, home, car').fill(icon)
-  await modal.locator('button[type="submit"]').click()
+  await modal.getByTestId('category-form-name').fill(name)
+  if (icon) await choose(modal, 'category-form-icon', { value: icon })
+  await modal.getByTestId('category-form-submit').click()
   await expect(modal).toBeHidden()
 }
 

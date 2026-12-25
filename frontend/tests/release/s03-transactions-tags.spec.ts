@@ -201,7 +201,7 @@ for (const [pass, test] of both) {
       await enterFormTag(page, 'zz-tag')
 
       // A chip in the form, for a tag made in the active profile.
-      await expect(page.getByTestId('tx-tag-chip')).toHaveText(['zz-tag'])
+      await expect.poll(() => formChips(page)).toEqual(['zz-tag'])
       await expect.poll(async () => (await tagsNamed(m, m.a.id, 'zz-tag')).length).toBe(1)
       // The filter bar behind the form is untouched, and so is the list.
       await expect(unfilteredTagButton(page)).toHaveAttribute('data-selected-count', '0')
@@ -227,7 +227,7 @@ for (const [pass, test] of both) {
         accountId: await firstAccountId(m, m.a.id),
       })
       await enterFormTag(page, 'zz-tag')
-      await expect(page.getByTestId('tx-tag-chip')).toHaveText(['zz-tag'])
+      await expect.poll(() => formChips(page)).toEqual(['zz-tag'])
       await saveForm(page)
 
       await searchList(page, 'Zztagged supper')
@@ -282,7 +282,7 @@ for (const [pass, test] of both) {
       })
       await enterFormTag(page, 'ZZ-TAG')
       // The chip is the existing tag, under its own name.
-      await expect(page.getByTestId('tx-tag-chip')).toHaveText(['zz-tag'])
+      await expect.poll(() => formChips(page)).toEqual(['zz-tag'])
       await saveForm(page)
 
       const stored = await txNamed(m, m.a.id, 'Zzcase dinner')
@@ -330,7 +330,7 @@ for (const [pass, test] of both) {
 
       await openEditForm(page, 'Zztwo tags')
       await removeFormTag(page, 'zz-two')
-      await expect(page.getByTestId('tx-tag-chip')).toHaveCount(0)
+      await expect.poll(() => formChips(page)).toEqual([])
       await saveForm(page)
       await expect.poll(() => storedTagNames(m, id)).toEqual([])
       await expect(cell).not.toContainText('zz-')
@@ -346,10 +346,9 @@ for (const [pass, test] of both) {
 
       // Tags page: a tag zz-auto, with a rule that auto-applies it to "zzrule" descriptions.
       await goPage(page, 'tags')
-      const tagsPage = page.locator('.page-tags')
       await openPageAdd(page, 'add-tag-btn')
-      await page.getByTestId('tag-name-input').fill('zz-auto')
-      await tagsPage.getByRole('button', { name: 'Create', exact: true }).click()
+      await page.getByTestId('tag-form-name').fill('zz-auto')
+      await page.getByTestId('tag-form-submit').click()
       await expect.poll(() => tagCardsNamed(page, 'zz-auto'), { timeout: 20_000 }).toBe(1)
       const auto = await tagsNamed(m, m.a.id, 'zz-auto')
       expect(auto).toHaveLength(1)
@@ -417,7 +416,7 @@ localTest.describe('5.16.0 s3 transactions [local]', () => {
       // Name matching: the other profile's tag name, in another case, is not that tag. It makes
       // a tag of the active profile's own.
       await enterFormTag(page, 'ZZ-LOW')
-      await expect(page.getByTestId('tx-tag-chip')).toHaveText(['ZZ-LOW'])
+      await expect.poll(() => formChips(page)).toEqual(['ZZ-LOW'])
 
       // And the save keeps it: before the fix, a picked foreign tag failed the tag save. The
       // account and category are picked by id: the household's lists hold both profiles'.

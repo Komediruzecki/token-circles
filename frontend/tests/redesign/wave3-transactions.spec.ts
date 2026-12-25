@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseFirst, setAmount } from '../line-form'
 import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
@@ -173,14 +174,9 @@ test.describe('Wave-3a Transactions desktop ledger, filtering, round-trip CRUD, 
 
     const marker = `Wave3 Bakery ${Date.now()}`
     await page.getByTestId('tx-description').fill(marker)
-    await page.getByTestId('tx-amount').fill('19.50')
-    // Pick first available non-empty category and account
-    const catSelect = page.getByTestId('tx-category')
-    const firstCatVal = await catSelect.evaluate((el: HTMLSelectElement) => {
-      const opt = Array.from(el.options).find((o) => o.value !== '')
-      return opt?.value ?? ''
-    })
-    await catSelect.selectOption(firstCatVal)
+    await setAmount(page.getByTestId('tx-amount'), '19.50')
+    // Pick the first category; the account is filled in from the start.
+    await chooseFirst(page, 'tx-category')
     await page.getByTestId('tx-save-btn').click()
     await expect(page.getByTestId('tx-detail-drawer')).toHaveCount(0)
 

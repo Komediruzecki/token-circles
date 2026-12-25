@@ -16,6 +16,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
+import { choose } from './line-form'
 import { openPageAdd, openQuickEntry } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -187,9 +188,9 @@ test('the orb offers the active profile’s categories after a create and after 
   await goTo(page, 'categories')
   await openPageAdd(page, 'add-category-btn')
   const modal = page.getByTestId('category-modal-overlay')
-  await modal.getByPlaceholder('e.g., Food, Rent').fill('Pet food')
-  await modal.getByPlaceholder('e.g., food, home, car').fill('food')
-  await modal.locator('button[type="submit"]').click()
+  await modal.getByTestId('category-form-name').fill('Pet food')
+  await choose(modal, 'category-form-icon', { value: 'paw' })
+  await modal.getByTestId('category-form-submit').click()
   await expect(modal).toBeHidden()
 
   // Transactions, then the floating +: 50, Expense, Next.

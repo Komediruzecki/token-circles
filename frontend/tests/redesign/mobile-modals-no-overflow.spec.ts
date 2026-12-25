@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openChoices } from '../line-form'
 import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -183,7 +184,7 @@ for (const vp of PHONES) {
       await page.keyboard.press('Escape')
       await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0)
 
-      // 5. Categories -> Add category + IconPicker
+      // 5. Categories -> Add category, and its icons open under their question
       await waitForApp(page, 'categories', 'categories-header')
       await openFanAction(page, 'add-category-btn')
       const catDialog = page.locator('[role="dialog"][aria-modal="true"]').last()
@@ -191,14 +192,12 @@ for (const vp of PHONES) {
         checkNoAutoFocusedField: true,
       })
 
-      await page.getByTestId('category-icon-browse').click()
-      const iconPickerDialog = page.locator('[role="dialog"][aria-modal="true"]').last()
-      await expect(page.getByTestId('icon-picker-grid')).toBeVisible()
-      await assertDialogClean(page, iconPickerDialog, 'IconPicker', {
+      const icons = await openChoices(catDialog, 'category-form-icon')
+      await assertDialogClean(page, catDialog, 'Categories modal, its icons open', {
         checkNoAutoFocusedField: true,
       })
-      await page.getByTestId('icon-picker-close').click()
-      await expect(page.getByTestId('icon-picker-grid')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(icons).toBeHidden()
       await page.keyboard.press('Escape')
       await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0)
 

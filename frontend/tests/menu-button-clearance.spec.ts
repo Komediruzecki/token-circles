@@ -55,8 +55,8 @@ for (const width of [390, 700]) {
     await expect(page.locator('[data-tour="tags-header"]')).toBeVisible({ timeout: 30_000 })
 
     await openPageAdd(page, 'add-tag-btn')
-    await page.getByTestId('tag-name-input').fill(`Scroll check ${width}`)
-    await page.getByTestId('tag-form').getByRole('button', { name: 'Create' }).click()
+    await page.getByTestId('tag-form-name').fill(`Scroll check ${width}`)
+    await page.getByTestId('tag-form-submit').click()
     const addRule = page.locator('[data-test-id^="tag-rules-"]').first()
     await expect(addRule).toBeVisible({ timeout: 10_000 })
 
@@ -495,9 +495,9 @@ test('at rest, no page holds a dialog that says it is open or that an update wai
 // The forms each page opens over itself, by the button a person taps and the heading that names
 // the form. Every one of them sends the toasts to the top while it is open, the same way.
 const FORMS = [
-  { hash: 'accounts', opener: 'add-account-btn', name: 'Add Account' },
-  { hash: 'bills', opener: 'add-bill-btn', name: 'Add Bill' },
-  { hash: 'categories', opener: 'add-category-btn', name: 'Add Category' },
+  { hash: 'accounts', opener: 'add-account-btn', name: 'Add account' },
+  { hash: 'bills', opener: 'add-bill-btn', name: 'Add bill' },
+  { hash: 'categories', opener: 'add-category-btn', name: 'Add category' },
   { hash: 'portfolio', opener: 'add-holding-btn', name: 'Add Holding' },
   { hash: 'loans', opener: 'add-loan-btn', name: 'Add a loan' },
 ] as const

@@ -5,6 +5,7 @@
  * again without a reload. These cases add the writes that come from somewhere the page cannot
  * see (another tab, a resume, a reconnect) and the edits a reload must not throw away.
  */
+import { addLine, choose, setAmount } from '../line-form'
 import { openPageAdd } from '../test-helpers'
 import {
   accountCard,
@@ -266,8 +267,9 @@ for (const [pass, test] of both) {
       const modal = page.getByTestId('goals-modal')
       await expect(modal).toBeVisible()
       await modal.getByTestId('goals-form-name').fill(goal)
-      await modal.getByTestId('goals-form-target').fill('500')
-      await modal.getByTestId('goals-form-category').selectOption({ label: cat })
+      await setAmount(modal.getByTestId('goals-form-target'), '500')
+      await addLine(modal, 'category_id')
+      await choose(modal, 'goals-form-category', cat)
       await modal.getByTestId('goals-modal-submit').click()
       await expect(modal).toBeHidden({ timeout: 15_000 })
       const progress = goalCard(page, goal).getByTestId('goal-progress-current')

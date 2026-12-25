@@ -24,6 +24,7 @@ import {
   openPageAdd,
   openQuickEntry,
 } from './test-helpers'
+import { sheetAtRest } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 /** The status bar of a notched iPhone in portrait, in CSS px. */
@@ -78,22 +79,9 @@ function closeOf(dialog: Locator): Locator {
 async function expectClearOfTheTop(dialog: Locator, inset: number, what: string) {
   const close = closeOf(dialog)
   await expect(close, `${what}: has a close control`).toBeVisible()
-  // Let an opening animation finish: a sheet that slides up is measured where it comes to rest.
-  await expect
-    .poll(
-      () =>
-        dialog.evaluate(
-          (el) =>
-            new Promise<boolean>((done) => {
-              const before = el.getBoundingClientRect().top
-              setTimeout(() => {
-                done(el.getBoundingClientRect().top === before)
-              }, 150)
-            })
-        ),
-      { timeout: 5000 }
-    )
-    .toBe(true)
+  // Let an opening animation finish: a sheet that slides up, and a form's sheet that grows to the
+  // height of its questions (420 ms), is measured where it comes to rest.
+  await sheetAtRest(dialog)
   await message(dialog.page(), true)
   const measured = await close.evaluate((button) => {
     const box = button.getBoundingClientRect()
@@ -182,8 +170,14 @@ for (const height of [844, 664]) {
           const dialog = topDialog(page)
           await expect(dialog).toBeVisible()
           await expectClearOfTheTop(dialog, inset, `${route} add dialog`)
-          await page.keyboard.press('Escape')
-          await expect(page.locator('[role="dialog"][aria-modal="true"]:visible')).toHaveCount(0)
+          // A form that opens at a question (Set a budget, at its categories) shuts that first.
+          const open = page.locator('[role="dialog"][aria-modal="true"]:visible')
+          await expect
+            .poll(async () => {
+              if ((await open.count()) > 0) await page.keyboard.press('Escape')
+              return open.count()
+            })
+            .toBe(0)
         }
       })
     })

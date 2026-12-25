@@ -10,6 +10,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { login, navigateToRoute } from './test-helpers'
+import { setDay } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Bill {
@@ -80,7 +81,7 @@ async function openEditor(page: Page, name: string): Promise<void> {
   const drawer = page.getByTestId('recurring-detail-drawer')
   await expect(drawer).toBeVisible()
   await drawer.getByTestId('drawer-edit-btn').click()
-  await expect(page.getByTestId('bill-modal-title')).toHaveText('Edit Bill')
+  await expect(page.getByTestId('bill-modal-title')).toHaveText('Edit bill')
 }
 
 test.describe('two tabs editing one bill', () => {
@@ -124,8 +125,8 @@ test.describe('two tabs editing one bill', () => {
 
     // Tab B opens the editor with the bill as it loaded it.
     await openEditor(tabB, name)
-    await expect(tabB.getByTestId('bill-form-amount')).toHaveValue('20')
-    await expect(tabB.getByTestId('bill-form-date')).toHaveValue(firstDue)
+    await expect(tabB.getByTestId('bill-form-amount')).toHaveAttribute('data-value', '20')
+    await expect(tabB.getByTestId('bill-form-date')).toHaveAttribute('data-value', firstDue)
 
     // Tab A changes the amount.
     await openEditor(tabA, name)
@@ -137,8 +138,8 @@ test.describe('two tabs editing one bill', () => {
     await expect(row(tabB, name)).toContainText(await money(tabB, 27.5), { timeout: 10_000 })
 
     // Tab B's editor, still holding the amount it opened with, changes only the due date.
-    await expect(tabB.getByTestId('bill-form-amount')).toHaveValue('20')
-    await tabB.getByTestId('bill-form-date').fill(laterDue)
+    await expect(tabB.getByTestId('bill-form-amount')).toHaveAttribute('data-value', '20')
+    await setDay(tabB.getByTestId('bill-form-date'), laterDue)
     await tabB.getByTestId('bill-form-submit').click()
     await expect(tabB.getByTestId('bill-modal')).toBeHidden()
 
