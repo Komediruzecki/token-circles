@@ -107,18 +107,26 @@ async function importBorrowedRows(page: Page): Promise<void> {
 /**
  * What would break the list on a phone: how far it scrolls sideways, the buttons and checkboxes
  * under 44 px tall (a row's name is its whole row, measured as the row; a checkbox is measured as
- * the label it sits in), and the text under 12 px.
+ * the label it sits in; Assign is a word, measured by where a press still lands on it), and the text
+ * under 12 px.
  */
 function phoneFit(page: Page) {
   return page.getByTestId('page-people').evaluate((root) => {
     const shown = (el: Element) => el.getClientRects().length > 0
     const label = (el: Element) =>
       `${el.getAttribute('data-test-id') ?? el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 24)}"`
+    const pressedAround = (el: Element) => {
+      el.scrollIntoView({ block: 'center' })
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const at = (right: number, down: number) =>
+        document.elementFromPoint(x + width / 2 + right, y + height / 2 + down) === el
+      return at(0, -21.9) && at(0, 21.9) && at(-21.9, 0) && at(21.9, 0)
+    }
     const short: string[] = []
     for (const el of root.querySelectorAll(
       '[data-test-id="people-open-list"] button, [data-test-id="people-open-list"] input[type="checkbox"]'
     )) {
-      if (!shown(el)) continue
+      if (!shown(el) || pressedAround(el)) continue
       const target = el.matches('[data-person-toggle]')
         ? el.closest('li')!.firstElementChild!
         : el.matches('input')

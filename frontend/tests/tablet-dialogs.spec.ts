@@ -98,9 +98,16 @@ for (const viewport of [
         await open(page)
         const dialog = page.locator(OPEN).last()
         await expect(dialog, name).toBeVisible({ timeout: 10_000 })
-        // The sheet slides in; measure where it stops.
+        // The sheet slides in; measure where it stops. What follows a scroll (a track's faded end)
+        // runs for as long as it is there.
         await expect
-          .poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).length))
+          .poll(() =>
+            dialog.evaluate(
+              (el) =>
+                el.getAnimations({ subtree: true }).filter((a) => a.timeline === document.timeline)
+                  .length
+            )
+          )
           .toBe(0)
         expect.soft(await small(page, { meet: true, within: OPEN }), name).toEqual([])
         await page.keyboard.press('Escape')
