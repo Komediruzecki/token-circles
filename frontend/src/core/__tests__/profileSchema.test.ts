@@ -8,12 +8,12 @@ import {
   checkProfileRename,
   clashingProfileName,
   distinctProfileNames,
-  PROFILE_MESSAGES,
   PROFILE_NAME_MAX,
   profileNameTaken,
   renamesProfile,
   sameProfileName,
 } from '../../../../shared/profileSchema'
+import { PROFILE_MESSAGES } from '../../../../shared/profileSchema.messages'
 import { refusalOf } from '../../../../shared/refusal'
 
 const LONG = 'Holiday house '.repeat(10).trim()
@@ -44,6 +44,7 @@ describe('a new profile', () => {
   })
 
   it('takes a name of up to 100 characters, and refuses a longer one', () => {
+    expect(PROFILE_MESSAGES.nameLength).toContain(` ${PROFILE_NAME_MAX} characters`)
     expect(checkProfileCreate({ name: 'x'.repeat(PROFILE_NAME_MAX) }).ok).toBe(true)
     expect(checkProfileCreate({ name: ` ${'x'.repeat(PROFILE_NAME_MAX)} ` }).ok).toBe(true)
     expect(checkProfileCreate({ name: 'x'.repeat(PROFILE_NAME_MAX + 1) })).toEqual({

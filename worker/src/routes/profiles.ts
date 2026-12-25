@@ -13,10 +13,10 @@ import {
   checkProfileCreate,
   checkProfileRename,
   clashingProfileName,
-  PROFILE_MESSAGES,
   profileNameTaken,
   renamesProfile,
 } from '../../../shared/profileSchema';
+import { PROFILE_MESSAGES } from '../../../shared/profileSchema.messages';
 import { readCurrencyCode } from '../../../shared/settingsSchema';
 
 // Profile management — full port of backend/routes/profiles.js. Profiles belong to the

@@ -21,25 +21,16 @@
  * - A person keeps at least one profile: deleting the last one is refused.
  */
 import { sameProfileName } from './profileName';
+import { PROFILE_MESSAGES } from './profileSchema.messages';
 import type { Checked, FieldErrors } from './refusal';
 
 export { sameProfileName } from './profileName';
 
 export const PROFILE_NAME_MAX = 100;
 
-/** The words for each refusal. A form shows them under the field; a summary joins them. */
-export const PROFILE_MESSAGES = {
-  name: 'Give the profile a name.',
-  nameLength: `Keep the name to ${PROFILE_NAME_MAX} characters or fewer.`,
-  onlyProfile: 'This is your only profile. Create another one before you delete this one.',
-  notFound: 'Profile not found',
-} as const;
-
 /** The refusal for a name another of the person's profiles has, quoting that profile's name. */
 export function profileNameTaken(existingName: string): FieldErrors {
-  return {
-    name: `You already have a profile called "${existingName.trim()}". Choose another name.`,
-  };
+  return { name: PROFILE_MESSAGES.taken({ name: existingName.trim() }) };
 }
 
 /** The fields a profile body may carry. */

@@ -10,7 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PROFILE_MESSAGES as M } from '../../../../shared/profileSchema'
+import { PROFILE_MESSAGES as M } from '../../../../shared/profileSchema.messages'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { accountOnboardingOwner, onboardingFlagKey } from '../../core/onboardingFlag'
 import * as onboarding from '../../core/onboardingStore'
