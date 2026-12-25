@@ -10,7 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IMPORT_SOURCE_MESSAGES } from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES } from '../../../../../shared/importSourceSchema.messages'
 import { setPage } from '../../../core/appStore'
 
 const SHARED = 'https://docs.google.com/spreadsheets/d/abc123/edit'

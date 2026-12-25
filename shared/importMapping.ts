@@ -7,22 +7,22 @@
  * email-in). Pure JS — no frontend or Worker APIs — so it imports cleanly on either side.
  */
 
-// Column field names for mapping.
+// The columns Map columns offers. IMPORT_FIELDS names each by its key.
 export const FIELD_NAMES = [
-  { key: 'date', label: 'Date', required: true },
+  { key: 'date', required: true },
   // A blank description imports (worker/test/import-blank-description.test.ts), so Map columns
   // does not star it; the Expected columns table says the same.
-  { key: 'description', label: 'Description', required: false },
-  { key: 'amount', label: 'Amount', required: true },
-  { key: 'category', label: 'Category', required: false },
-  { key: 'currency', label: 'Currency', required: false },
-  { key: 'beneficiary', label: 'Beneficiary', required: false },
-  { key: 'payor', label: 'Payor', required: false },
-  { key: 'means_of_payment', label: 'Means of Payment', required: false },
-  { key: 'exchange_rate', label: 'Exchange Rate', required: false },
-  { key: 'notes', label: 'Notes', required: false },
-  { key: 'type', label: 'Type', required: false },
-  { key: 'amount_local', label: 'Amount Local', required: false },
+  { key: 'description', required: false },
+  { key: 'amount', required: true },
+  { key: 'category', required: false },
+  { key: 'currency', required: false },
+  { key: 'beneficiary', required: false },
+  { key: 'payor', required: false },
+  { key: 'means_of_payment', required: false },
+  { key: 'exchange_rate', required: false },
+  { key: 'notes', required: false },
+  { key: 'type', required: false },
+  { key: 'amount_local', required: false },
 ] as const;
 
 // Header name variants for auto-detection.

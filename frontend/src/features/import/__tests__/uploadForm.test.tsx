@@ -10,7 +10,7 @@
 import { createRoot } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES as M } from '../../../../../shared/importUpload.messages'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'

@@ -1,7 +1,7 @@
 /**
  * The guards on L2's link and unlink paths in local-first (L3), as the Worker has them
  * (worker/test/link-guards.test.ts): each write reads its rows again inside its own transaction
- * and refuses with ROWS_CHANGED when another device changed or deleted one since the plan read it
+ * and refuses with ROW_GUARD_MESSAGES when another device changed or deleted one since the plan read it
  * (shared/rowGuard.ts). The other device's change is started from inside the plan (a wrapped
  * planReviewLink, planImport or planUnlink), as a write transaction of its own: IndexedDB runs it
  * before the handler's write, which is opened after the plan. Every name and amount is invented.
@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { processFiles } from '../../../../../shared/bankImport/process'
 import { autoDetectMapping } from '../../../../../shared/importMapping'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import { undoLinksOfImport } from '../handlers/transferReviews.js'
 import { getDB } from '../idb.js'
 import { importExecute, transactionUnlink, transferReviewsDecide } from '../localHandlers.js'
@@ -172,7 +172,7 @@ describe('deciding a transfer to check', () => {
     const res = await transferReviewsDecide({ p1: String(item.id) }, { action: 'link' })
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await rows()).toEqual([second])
     expect((await sources()).filter((s) => s.transaction_id === second.id)).toEqual(secondSources)
     await expectNoSourceOnAMissingRow()
@@ -183,7 +183,7 @@ describe('deciding a transfer to check', () => {
     otherDevice = editAmount(second, 75)
     const res = await transferReviewsDecide({ p1: String(item.id) }, { action: 'link' })
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect((await rows()).map((row) => [row.id, row.type, row.amount])).toEqual([
       [first.id, first.type, first.amount],
       [second.id, second.type, 75],
@@ -200,7 +200,7 @@ describe('an import linking a row into a stored one', () => {
     const res = await run([...IN, COFFEE], 'guards-in')
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await rows()).toEqual([])
     expect((await sources()).filter((s) => s.import_id === 'guards-in')).toEqual([])
     await expectNoSourceOnAMissingRow()
@@ -212,7 +212,7 @@ describe('an import linking a row into a stored one', () => {
     otherDevice = editAmount(stored, 260)
     const res = await run([...IN, COFFEE], 'guards-in')
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect((await rows()).map((row) => [row.id, row.type, row.amount])).toEqual([
       [stored.id, stored.type, 260],
     ])
@@ -235,7 +235,7 @@ describe('unlinking a transfer', () => {
     const res = await transactionUnlink({ p1: String(transfer.id) }, {})
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await rows()).toEqual([])
     expect((await reviews()).map((review) => review.status)).toEqual(['linked'])
   })
@@ -245,7 +245,7 @@ describe('unlinking a transfer', () => {
     otherDevice = editAmount(transfer, 255)
     const res = await transactionUnlink({ p1: String(transfer.id) }, {})
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect((await rows()).map((row) => [row.id, row.type, row.amount])).toEqual([
       [transfer.id, 'transfer', 255],
     ])
@@ -348,7 +348,7 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
     const res = await transactionUnlink({ p1: String(transfer.id) }, {})
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await categoryNames()).not.toContain('Sub-account moves')
   })
 

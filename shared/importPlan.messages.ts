@@ -366,6 +366,9 @@ const EN = {
   nothingReverted:
     'This row says the payment was reverted, and the app has no pending payment it reverts, so it was not imported.',
   balance: 'Use an unambiguous number such as 1234.56 or 1.234,56.',
+  balanceOf: 'Invalid or ambiguous starting balance for account "{name}"',
+  balances: 'One or more account starting balances are invalid or ambiguous.',
+  notWaiting: 'These rows no longer wait.',
   sameSides:
     'both sides resolve to "{account}" (source comes from Means of Payment, destination from Category)',
   noSource: 'no account named "{name}" (Means of Payment, the source)',

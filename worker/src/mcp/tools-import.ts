@@ -11,7 +11,7 @@ import {
 } from '../../../shared/transactionSources';
 import { HttpError, accept } from '../http';
 import * as db from '../db';
-import { ROWS_CHANGED } from '../../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../../shared/rowGuard';
 import {
   bankImportRulesPayload,
   loadProfileBankImportRules,
@@ -156,7 +156,7 @@ defineTool({
       );
     }
     // Another device changed a linked row meanwhile: nothing was deleted and the log stays.
-    if (changedElsewhere) throw new HttpError(409, ROWS_CHANGED);
+    if (changedElsewhere) throw new HttpError(409, ROW_GUARD_MESSAGES.changed);
     await db.run(
       c.env.DB,
       'DELETE FROM import_logs WHERE profile_id = ? AND import_id = ?',

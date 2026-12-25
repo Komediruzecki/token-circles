@@ -4,7 +4,7 @@
  * worker/src/row-guard.ts). Here another device deletes or edits a row between the plan's read and
  * the write, at an exact point (helpers/racing-db.ts), for each of the four places: deciding a
  * transfer to check, an import linking a row into a stored one, unlinking a transfer, and undoing
- * an import's links. Each answers 409 with ROWS_CHANGED, touches no other row and puts no source
+ * an import's links. Each answers 409 with ROW_GUARD_MESSAGES, touches no other row and puts no source
  * on a row that is gone. The local-first mirror is
  * frontend/src/core/storage/__tests__/linkGuards.test.ts. Every name and amount is invented.
  */
@@ -12,7 +12,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { processFiles } from '../../shared/bankImport/process';
 import { autoDetectMapping } from '../../shared/importMapping';
-import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES } from '../../shared/rowGuard';
 import { executeImport } from '../src/routes/imports';
 import { importBatchDeletes } from '../src/routes/import-logs';
 import { decideTransferReview, unlinkTransfer } from '../src/transfer-reviews';
@@ -167,7 +167,7 @@ describe('deciding a transfer to check (linkStatements)', () => {
       dryRun: false,
     });
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // The other row and its source are as they were: nothing moved onto the deleted row.
     expect(await rows()).toEqual([second]);
     expect((await sources()).find((s) => s.transaction_id === second.id)).toEqual(
@@ -186,7 +186,7 @@ describe('deciding a transfer to check (linkStatements)', () => {
       dryRun: false,
     });
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect(await rows()).toEqual([first, { ...second, amount: 75 }]);
     expect(await reviews()).toEqual([{ id: item.id, status: 'open' }]);
     await expectNoSourceOnAMissingRow();
@@ -216,7 +216,7 @@ describe('an import linking a row into a stored one', () => {
       today: '2026-10-20',
     });
     expect(racing.ran()).toBe(true);
-    expect({ status, body }).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect({ status, body }).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // Nothing of the import's own rows landed, and no source names the deleted row.
     expect(await rows()).toEqual([]);
     await expectNoSourceOnAMissingRow();
@@ -239,7 +239,7 @@ describe('an import linking a row into a stored one', () => {
       today: '2026-10-20',
     });
     expect(racing.ran()).toBe(true);
-    expect({ status, body }).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect({ status, body }).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect(await rows()).toEqual([{ ...stored, amount: 260 }]);
     expect(await reviews()).toEqual([]);
   });
@@ -262,7 +262,7 @@ describe('unlinking a transfer (planUnlink)', () => {
     const racing = dbWithStep(realDb, PLAN_READ, deleteRow(transfer.id));
     const outcome = await unlinkTransfer(racing.db, PROFILE, transfer.id, false);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     // No second row was made from the source of a transfer someone deleted.
     expect(await rows()).toEqual([]);
     await expectNoSourceOnAMissingRow();
@@ -274,7 +274,7 @@ describe('unlinking a transfer (planUnlink)', () => {
     const racing = dbWithStep(realDb, PLAN_READ, editAmount(transfer.id, 255));
     const outcome = await unlinkTransfer(racing.db, PROFILE, transfer.id, false);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect(await rows()).toEqual([{ ...transfer, amount: 255 }]);
     expect((await sources()).every((s) => s.transaction_id === transfer.id)).toBe(true);
     expect((await reviews()).map((r) => r.status)).toEqual(['linked']);
@@ -419,7 +419,7 @@ describe('a held row coming back from a refused unlink makes no category (L4a)',
     const racing = dbWithStep(realDb, PLAN_READ, editAmount(transfer.id, 155));
     const outcome = await unlinkTransfer(racing.db, PROFILE, transfer.id, false);
     expect(racing.ran()).toBe(true);
-    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(outcome).toEqual({ status: 409, body: { error: ROW_GUARD_MESSAGES.changed } });
     expect(await categoryNames()).not.toContain('Sub-account moves');
     expect(await rows()).toEqual([{ ...transfer, amount: 155 }]);
   });

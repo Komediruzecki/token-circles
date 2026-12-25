@@ -30,13 +30,16 @@ import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
 import { planImport } from '../../../../../shared/importPlan'
+import { IMPORT_PLAN } from '../../../../../shared/importPlan.messages'
 import {
   existingAccountStart,
   startingBalanceKeptNote,
   startingBalancesGiven,
 } from '../../../../../shared/importRowChecks'
-import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
-import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
+import { checkSheetFetch } from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES } from '../../../../../shared/importSourceSchema.messages'
+import { uploadRefusal } from '../../../../../shared/importUpload'
+import { IMPORT_UPLOAD_MESSAGES } from '../../../../../shared/importUpload.messages'
 import {
   filledMark,
   joinOutcome,
@@ -45,7 +48,7 @@ import {
 } from '../../../../../shared/joinedLines'
 import { refusalOf } from '../../../../../shared/refusal'
 import { teachBody } from '../../../../../shared/rememberedSchema'
-import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES, rowAsRead, stillAsRead } from '../../../../../shared/rowGuard'
 import { importPageSourceOf } from '../../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../../shared/transferLinks'
 import {
@@ -363,7 +366,7 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
         // The Worker's words for a sheet it cannot read: share it by its link, or upload it. The
         // page shows `error` at the link. It said "Could not access the Google Sheet from the
         // browser." there, and kept the advice in `message`, which nothing showed.
-        error: SHEET_UNREADABLE,
+        error: IMPORT_SOURCE_MESSAGES.sheetUnreadable,
         serverlessMode: true,
       },
       422
@@ -624,7 +627,7 @@ export async function importExecute(
           error:
             refused.kind === 'type'
               ? importedAccountTypeError(refused.name)
-              : `Invalid or ambiguous starting balance for account "${refused.name}"`,
+              : IMPORT_PLAN.balanceOf({ name: refused.name }),
           validation_errors: [{ field: refused.field, reason: refused.reason }],
           skipped_items: plan.skipped,
           warnings,
@@ -942,7 +945,7 @@ export async function importExecute(
             if (held?.profile_id !== profileId || held.status !== 'held') {
               tx.abort()
               await tx.done.catch(() => undefined)
-              return json({ error: 'These rows no longer wait.', code: NOT_WAITING }, 409)
+              return json({ error: IMPORT_PLAN.notWaiting, code: NOT_WAITING }, 409)
             }
           }
         }
@@ -956,7 +959,7 @@ export async function importExecute(
           if (!read || !stillAsRead(rowAsRead(read), again)) {
             tx.abort()
             await tx.done.catch(() => undefined)
-            return json({ error: ROWS_CHANGED }, 409)
+            return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
           }
         }
         // So is a row a line joins (shared/joinedLines.ts): nothing of it changes, and the line
@@ -970,7 +973,7 @@ export async function importExecute(
           if (!read || !stillAsRead(rowAsRead(read), again)) {
             tx.abort()
             await tx.done.catch(() => undefined)
-            return json({ error: ROWS_CHANGED }, 409)
+            return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
           }
         }
         // Each move with the day it counts on: a row dated on or before its account's latest

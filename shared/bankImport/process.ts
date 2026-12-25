@@ -12,6 +12,7 @@ import { txnsToTable } from './canonical';
 import { DEFAULT_CATEGORY_RULES } from './categoryRules';
 import { decodeText } from './parse';
 import { detectBank, getAdapter } from './registry';
+import { STATEMENT } from './statement.messages';
 import { DEFAULT_TRANSFER_RULES } from './transferRules';
 import type {
   BankId,
@@ -188,9 +189,9 @@ export async function processFiles(
         targetAccount: file.targetAccount || '',
         count: 0,
         meta: {},
-        error: 'Could not detect the bank for this file',
+        error: STATEMENT.noBank,
       });
-      warnings.push(`${file.filename}: unknown bank, skipped`);
+      warnings.push(STATEMENT.unknownBank({ file: file.filename }));
       continue;
     }
 
@@ -204,7 +205,7 @@ export async function processFiles(
       const targetAccount = file.targetAccount || adapter.label;
       // A file that names each row's account (YNAB's register) needs no target account.
       if (!file.targetAccount && !parsed.meta.accounts?.length) {
-        warnings.push(`${file.filename}: no target account chosen, using "${adapter.label}"`);
+        warnings.push(STATEMENT.noTarget({ file: file.filename, account: adapter.label }));
       }
       const ctx: TransformContext = {
         targetAccount,
@@ -215,7 +216,8 @@ export async function processFiles(
         knownAccounts,
       };
       const txns = adapter.transform(parsed, ctx);
-      for (const note of parsed.meta.warnings ?? []) warnings.push(`${file.filename}: ${note}`);
+      for (const note of parsed.meta.warnings ?? [])
+        warnings.push(STATEMENT.noteOnFile({ file: file.filename, note }));
       // Transfer ends that are not accounts yet. The mapping step lists every Means of Payment
       // and every transfer destination as an account, and the import creates the ones that do
       // not exist, so both ends land. Said up front so a name the rules got wrong can be caught.
@@ -232,7 +234,7 @@ export async function processFiles(
         }
         if (unknown.size > 0) {
           warnings.push(
-            `${file.filename}: transfers name accounts you do not have yet: ${[...unknown].join(', ')}. The import creates them as new accounts.`
+            STATEMENT.newAccounts({ file: file.filename, names: [...unknown].join(', ') })
           );
         }
       }
@@ -273,7 +275,7 @@ export async function processFiles(
         meta: {},
         error: (err as Error).message,
       });
-      warnings.push(`${file.filename}: ${(err as Error).message}`);
+      warnings.push(STATEMENT.noteOnFile({ file: file.filename, note: (err as Error).message }));
     }
   }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema'
+import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema.messages'
 import { getDB } from '../idb.js'
 import { routeApiRequest } from '../localApiRouter.js'
 

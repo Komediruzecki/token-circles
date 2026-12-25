@@ -151,8 +151,8 @@ To do with the first ones:
   none is missing.
 - **The service worker** keeps every file of a build for offline use. Leave the translations out of that
   list, or everybody downloads them.
-- **Two web workers** (`frontend/src/workers/`) start in English: tell them the language when their texts
-  move.
+- **A web worker** (`frontend/src/workers/`) has a language of its own, which stays English. It answers
+  with the name of a sentence, and the page says it: `uploadReader.ts` does.
 - **What the API answered** before a change of language stays as it was until it is asked for again.
 - **Lists the API sorts by name** (`ORDER BY name`) put Č after Z.
 

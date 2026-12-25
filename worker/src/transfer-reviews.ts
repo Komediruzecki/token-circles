@@ -52,7 +52,7 @@ import type {
 import type { PlannedRow } from '../../shared/importPlan';
 import { effectiveLinkSettings, TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
 import { CHECKED_PERIOD_KIND, CHECKED_PERIOD_MESSAGES } from '../../shared/checkedPeriod';
-import { ROWS_CHANGED, rowAsRead } from '../../shared/rowGuard';
+import { ROW_GUARD_MESSAGES, rowAsRead } from '../../shared/rowGuard';
 import type { RowAsRead } from '../../shared/rowGuard';
 import type {
   LinkSettings,
@@ -347,10 +347,10 @@ async function decide(
       }
       // Another device changed a row since it was read: nothing of this link was written.
       if (i === 0 && strictFirst && plan.reviewId === targets[0]?.review.id) {
-        return { status: 409, body: { error: ROWS_CHANGED } };
+        return { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
       }
       result.linked = result.linked.filter((link) => link.review_id !== plan.reviewId);
-      result.skipped.push({ review_id: plan.reviewId, error: ROWS_CHANGED });
+      result.skipped.push({ review_id: plan.reviewId, error: ROW_GUARD_MESSAGES.changed });
     }
     await recomputeBalancesForAccounts(
       DB,
@@ -667,7 +667,7 @@ export async function scanTransferReviews(
     const statements = scanLinkStatements(DB, pid, link, read);
     if (!landed(await DB.batch(statements), statements.length - 1)) {
       if (linked === 0) {
-        return { status: 409, body: { error: ROWS_CHANGED } };
+        return { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
       }
       skipped += 1;
       continue;
@@ -1141,7 +1141,7 @@ export async function unlinkTransfer(
   ];
   const results = await DB.batch(statements);
   if (!landed(results, statements.length - 1)) {
-    return { status: 409, body: { error: ROWS_CHANGED } };
+    return { status: 409, body: { error: ROW_GUARD_MESSAGES.changed } };
   }
   if (category) ctx.rebuilt.category_id = Number(results[0]?.meta?.last_row_id) || null;
   const rebuiltId = Number(results[category ? 1 : 0]?.meta?.last_row_id) || null;

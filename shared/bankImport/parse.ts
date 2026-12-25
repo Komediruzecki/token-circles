@@ -5,6 +5,7 @@
  * via the bundled `xlsx`, plus date and number normalization helpers. All pure
  * (except `parseXls`, which takes an injected xlsx reader) and unit-tested.
  */
+import { STATEMENT } from './statement.messages';
 import type { XlsxLoader } from './xlsx';
 
 /**
@@ -74,7 +75,7 @@ export function splitDelimited(text: string, delimiter: string): string[][] {
  */
 export async function parseXls(bytes: Uint8Array, loadXlsx?: XlsxLoader): Promise<string[][]> {
   if (!loadXlsx) {
-    throw new Error('This statement is a spreadsheet, which this importer cannot read here');
+    throw new Error(STATEMENT.spreadsheet);
   }
   const XLSX = await loadXlsx();
   const wb = XLSX.read(bytes, { type: 'array', cellDates: true });

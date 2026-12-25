@@ -2,12 +2,12 @@
  * The guards on a joined line's paths in local-first, as the Worker has them
  * (worker/test/join-guards.test.ts): an import joining a line to a row the person added, and
  * Separate, each read the row and the line again inside their own write and refuse with
- * ROWS_CHANGED when another device changed, deleted or separated it since the plan read it. The
+ * ROW_GUARD_MESSAGES when another device changed, deleted or separated it since the plan read it. The
  * other device's change starts from inside the plan (a wrapped planImport), as a write of its own
  * that IndexedDB runs before the handler's write. Every name and amount is invented.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import { getDB } from '../idb.js'
 import { importExecute, transactionSeparate } from '../localHandlers.js'
 import type * as ImportPlan from '../../../../../shared/importPlan'
@@ -121,7 +121,7 @@ describe('an import joining a line to a row the person added', () => {
     const res = await importJoining(id)
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await active()).toEqual([])
     expect(await all('transfer_reviews')).toEqual([])
     expect((await all('transactions')).map((row) => row.amount)).toEqual([15])
@@ -157,7 +157,7 @@ describe('Separate', () => {
     const res = await transactionSeparate({ p1: String(id) }, { source_id: sourceId })
     expect(otherDevice).toBeNull()
     expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await res.json()).toEqual({ error: ROW_GUARD_MESSAGES.changed })
     expect(await all('transactions')).toHaveLength(1)
   })
 

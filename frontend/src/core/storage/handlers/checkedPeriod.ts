@@ -23,7 +23,7 @@ import {
   replayRows,
 } from '../../../../../shared/checkedPeriod'
 import { refusalOf } from '../../../../../shared/refusal'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import { minimalTombstone } from '../../../../../shared/transactionSources'
 import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { json, writeProfileIdFromHeaders } from './helpers'
@@ -220,8 +220,8 @@ export async function checkedPeriodImport(body: unknown, headers?: HeadersInit):
         ran.status === 409 &&
         ran.body.code !== ANCHOR_CHECK_CHANGES &&
         ran.body.code !== CHECK_NOT_YOURS
-          ? ROWS_CHANGED
-          : String(ran.body.error ?? ROWS_CHANGED)
+          ? ROW_GUARD_MESSAGES.changed
+          : String(ran.body.error ?? ROW_GUARD_MESSAGES.changed)
       for (const item of group) result.refused.push({ id: item.review.id, error })
       continue
     }

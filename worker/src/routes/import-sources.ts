@@ -10,8 +10,8 @@ import {
   checkImportSourceCreate,
   checkImportSourceEdit,
   foreignSourceAccount,
-  IMPORT_SOURCE_MESSAGES,
 } from '../../../shared/importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES } from '../../../shared/importSourceSchema.messages';
 import type { ImportSourceWrite } from '../../../shared/importSourceSchema';
 import { savedSheetChoices, sheetKeyOf } from '../../../shared/importChoices';
 import { rememberImportChoices } from './import-choices';
@@ -185,7 +185,7 @@ importSourcesRoutes.delete('/api/import-sources/:id', requireAuth, async (c) => 
     id,
     pid
   );
-  if (!existing) return c.json({ error: 'Source not found' }, 404);
+  if (!existing) return c.json({ error: IMPORT_SOURCE_MESSAGES.notFound }, 404);
   // The rows stay, and so do the sheet's choices, marked: its next import, from a sheet added
   // again or the Google Sheet tab, opens Map columns first. That tab only, not the profile's
   // other sheets (importChoiceChecks.ts).

@@ -1,7 +1,7 @@
 // The Worker's side of shared/rowGuard.ts: "each of these rows still exists with the values the
 // plan read", as a condition every statement of a guarded write carries. The statement that breaks
 // it (an update or a delete of one of those rows) runs last in its batch, so when that statement
-// changed nothing, no statement before it did either, and the route answers 409 with ROWS_CHANGED.
+// changed nothing, no statement before it did either, and the route answers 409 with ROW_GUARD_MESSAGES.
 import { GUARDED_COLUMNS } from '../../shared/rowGuard';
 import type { RowAsRead } from '../../shared/rowGuard';
 import type { Guard } from './recompute-balances';

@@ -5,7 +5,7 @@ import { namedDifferences, samplePaths, unsent } from '../../../../../shared/con
 import { outbound } from '../../../../../shared/contract/outbound'
 import { CONTRACT_ROUTES, LOCAL_ONLY, UNCOVERED } from '../../../../../shared/contract/routes'
 import { SCENARIOS } from '../../../../../shared/contract/scenarios'
-import { readUploadedSheet } from '../../../../../shared/importUpload'
+import { readSheet } from '../../../../../shared/importUpload'
 import { recordStops, stopWriter } from '../handlers/remembered'
 import { teachWriter } from '../handlers/teach'
 
@@ -79,7 +79,7 @@ class StandInWorker {
   postMessage(request: { id: number } | UploadRequest) {
     setTimeout(() => {
       if (this.readsUploads && 'file' in request) {
-        const data = readUploadedSheet(XLSX, request.file, request.requested)
+        const data = readSheet(XLSX, request.file, request.requested)
         this.onmessage?.({ data } as MessageEvent)
         return
       }

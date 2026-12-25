@@ -4,7 +4,7 @@
  * formats the session read (shared/bankFormats.ts).
  */
 import { storedBankFormats } from '../../../../../shared/bankFormats'
-import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import {
   dropPaymentsOfDeleted,
   getDB,
@@ -76,10 +76,10 @@ export async function importLogsDelete(
     // sources go, as on the Worker (importBatchDeletes).
     // A line of another import joined to one of its rows gets its own row first, as on the Worker.
     const separated = await separateJoinsOfImport(pid, importId)
-    if (separated.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
+    if (separated.changedElsewhere) return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
     const unlinked = await undoLinksOfImport(pid, importId)
     // Another device changed a linked row meanwhile: nothing was written and the log stays.
-    if (unlinked.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
+    if (unlinked.changedElsewhere) return json({ error: ROW_GUARD_MESSAGES.changed }, 409)
     // The rows and their sources go together, as the Worker deletes them in one batch.
     // The bills those rows paid are unpaid again, as the Worker's trigger takes their payments.
     const tx = db.transaction(['transactions', SOURCES_STORE, ...PAYMENT_STORES], 'readwrite')

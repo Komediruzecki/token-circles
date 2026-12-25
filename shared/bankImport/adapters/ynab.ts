@@ -48,6 +48,7 @@
  * A non-empty Category in the file wins over keyword rules — it's the user's
  * explicit categorization; a "Group: Category" value keeps only the category part.
  */
+import { formatList } from '../../i18n/format';
 import { buildTxn, transferTxn } from '../classify';
 import {
   decodeText,
@@ -56,6 +57,7 @@ import {
   parseFlexibleNumber,
   splitDelimited,
 } from '../parse';
+import { STATEMENT } from '../statement.messages';
 import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type { ParseDeps } from '../xlsx';
@@ -262,20 +264,8 @@ function readFile(matrix: string[][], knownAccounts: string[] = []): ReadFile | 
   }
 
   const warnings: string[] = [];
-  if (tooWide > 0) {
-    warnings.push(
-      tooWide === 1
-        ? '1 row was skipped because it has more cells than the header: an amount with a comma that is not in quotes is the usual cause.'
-        : `${tooWide} rows were skipped because they have more cells than the header: an amount with a comma that is not in quotes is the usual cause.`
-    );
-  }
-  if (undated > 0) {
-    warnings.push(
-      undated === 1
-        ? '1 row was skipped because its date could not be read.'
-        : `${undated} rows were skipped because their date could not be read.`
-    );
-  }
+  if (tooWide > 0) warnings.push(STATEMENT.tooWide(tooWide));
+  if (undated > 0) warnings.push(STATEMENT.undated(undated));
 
   const accountNames = new Set(knownAccounts.map((a) => a.toLowerCase()));
   const accounts: string[] = [];
@@ -297,15 +287,8 @@ function readFile(matrix: string[][], knownAccounts: string[] = []): ReadFile | 
       clashes.push(row.category);
     }
   }
-  if (clashes.length === 1) {
-    warnings.push(
-      `The category ${clashes[0]} has the name of an account, so its rows were categorized by your rules instead.`
-    );
-  } else if (clashes.length > 1) {
-    warnings.push(
-      `The categories ${listed(clashes)} have the names of accounts, so their rows were categorized by your rules instead.`
-    );
-  }
+  if (clashes.length === 1) warnings.push(STATEMENT.clash({ name: clashes[0] }));
+  else if (clashes.length > 1) warnings.push(STATEMENT.clashes({ names: formatList(clashes) }));
   if (!register) {
     return { register, rows, accountNames, meta: warnings.length ? { warnings } : {} };
   }
@@ -337,12 +320,6 @@ function readFile(matrix: string[][], knownAccounts: string[] = []): ReadFile | 
 /** A register row whose own Category is used: not Ready to Assign, and not an account's name. */
 function usesFileCategory(row: ReadRow): boolean {
   return Boolean(row.category) && row.group.toLowerCase() !== INFLOW_GROUP;
-}
-
-function listed(items: string[]): string {
-  return items.length < 2
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 function transformRegister(file: ReadFile, ctx: TransformContext): CanonicalTxn[] {
