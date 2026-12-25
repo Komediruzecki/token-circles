@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { apiFetchModule } from '../../../__tests__/fakeServer'
 import {
   agree,
   byId,
@@ -23,6 +24,7 @@ import {
 import { SAVED_NOT_SHOWN } from '../../../core/afterLostAnswer.messages'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { confirmRequests } from '../../../core/confirmStore'
+import { openLanguage } from '../../../core/language'
 import { toasts } from '../../../core/toastStore'
 import type { Answer } from '../../../__tests__/fakeServer'
 import type { Scene } from '../../../__tests__/scenes'
@@ -919,3 +921,13 @@ describe('what it asks and answers, word for word', () => {
 })
 
 noPlainWordIsLeft(SCENES, THEIRS)
+
+it('the category made for loans keeps its English name in another language, as it is found by it', async () => {
+  const sent = vi.spyOn(apiFetchModule, 'apiFetch')
+  await openLanguage('en-XA')
+  await play(SCENES, 'not recorded, its new category not shown')
+  const bodies = sent.mock.calls
+    .filter(([url, init]) => url === '/api/categories' && init?.method === 'POST')
+    .map(([, init]) => JSON.parse(init!.body as string) as { name: string })
+  expect(bodies.map(({ name }) => name)).toEqual(['Borrowed'])
+})
