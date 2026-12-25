@@ -58,7 +58,6 @@
   --on-heat: var(--on-primary);
   --primary-bg: rgba(201, 184, 242, 0.15);
   --primary-text: #dcd0fb;
-  --primary-light: rgba(201, 184, 242, 0.14);
   --text-muted: #c4bcd8;
 
   /* States. */
