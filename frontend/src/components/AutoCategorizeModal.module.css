@@ -382,6 +382,8 @@
     font-size: 16px;
   }
 
+  /* As high with the button for all suggestions as without it: the rows stay where they are. */
+  .over,
   .useAll {
     min-height: 44px;
   }
