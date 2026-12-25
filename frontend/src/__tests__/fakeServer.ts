@@ -18,6 +18,14 @@ import { networkError, OfflineError, WriteUnconfirmedError } from '../core/apiEr
  */
 export type Answer = object | number | 'offline' | 'lost' | 'breaks' | 'waits' | 'unread'
 
+/** An answer that refuses, with its status and what it says. */
+export class Refusal {
+  constructor(
+    readonly status: number,
+    readonly body: object
+  ) {}
+}
+
 let answers: Readonly<Record<string, Answer | undefined>> = {}
 
 /** From here on, the server answers these: `{ 'GET /api/households': [] }`. All else is an empty body. */
@@ -36,7 +44,13 @@ export async function answer(method: string, url: string): Promise<Response> {
   if (said === 'offline' || said === 'lost') throw new TypeError('Failed to fetch')
   if (said === 'breaks') throw new TypeError('Unforeseen')
   if (said === 'waits') return new Promise<Response>(() => {})
-  const [body, status] = typeof said === 'number' ? [{}, said] : [said ?? {}, 200]
+  const [body, status] =
+    typeof said === 'number'
+      ? [{}, said]
+      : said instanceof Refusal
+        ? [said.body, said.status]
+        : [said ?? {}, 200]
+  // Saved, and its answer broke on the way.
   return new Response(said === 'unread' ? '{' : JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },

@@ -6,6 +6,7 @@
  * neither `dataVersions` nor `dataChangedEvent` invalidates active pages before the user confirms.
  */
 import { apiGet, apiPost } from './api'
+import { REVIEW_OUTCOMES } from './transferReviews.messages'
 import type { SeparateResult } from '../../../shared/joinedLines'
 import type {
   TransferDecisionResult,
@@ -93,34 +94,26 @@ export function separateLine(
   })
 }
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
-
 /** Summary sentence for a completed cleanup scan. */
 export function scanOutcomeLine(result: TransferScanResult): string {
   const parts: string[] = []
-  if (result.linked > 0) parts.push(`${plural(result.linked, 'pair', 'pairs')} linked`)
-  if (result.opened > 0) parts.push(`${plural(result.opened, 'pair', 'pairs')} opened for review`)
-  if (parts.length === 0) return 'No unlinked transfer pairs found.'
-  const joined = parts.join(', ')
-  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`
+  if (result.linked > 0) parts.push(REVIEW_OUTCOMES.linked(result.linked))
+  if (result.opened > 0) parts.push(REVIEW_OUTCOMES.opened(result.opened))
+  if (parts.length === 0) return REVIEW_OUTCOMES.noneFound
+  return REVIEW_OUTCOMES.did({ done: parts.join(', ') })
 }
 
 /** Summary sentence for a completed decision (single item, same-route batch, or section bulk). */
 export function decisionOutcomeLine(result: TransferDecisionResult): string {
-  if (result.linked.length > 0) {
-    return result.linked.length === 1
-      ? 'Linked into one transfer.'
-      : `Linked ${result.linked.length} pairs into transfers.`
+  const [linked, kept, dismissed] = [result.linked, result.kept_apart, result.dismissed].map(
+    (items) => items.length
+  )
+  if (linked > 0) {
+    return linked === 1 ? REVIEW_OUTCOMES.linkedOne : REVIEW_OUTCOMES.linkedMany(linked)
   }
-  if (result.kept_apart.length > 0) {
-    return result.kept_apart.length === 1
-      ? 'Kept apart. Future imports will not propose this pair again.'
-      : `Kept ${result.kept_apart.length} pairs apart.`
+  if (kept > 0) return kept === 1 ? REVIEW_OUTCOMES.keptOne : REVIEW_OUTCOMES.keptMany(kept)
+  if (dismissed > 0) {
+    return dismissed === 1 ? REVIEW_OUTCOMES.dismissedOne : REVIEW_OUTCOMES.dismissedMany(dismissed)
   }
-  if (result.dismissed.length > 0) {
-    return result.dismissed.length === 1
-      ? 'Dismissed.'
-      : `Dismissed ${result.dismissed.length} items.`
-  }
-  return 'Nothing changed.'
+  return REVIEW_OUTCOMES.nothing
 }

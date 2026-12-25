@@ -23,9 +23,15 @@
  * /api/accounts/:id/opening), so the account adds up from that day on.
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balanceAnchors'
+import {
+  ANCHOR_MESSAGES,
+  checkDayLabel,
+  dayBefore,
+  overTolerance,
+} from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
 import { dayOfMoment, formatDate } from '../../../shared/dateFormat'
+import { formatFixed } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
 import InfoTip, { InfoTipRow } from '../components/InfoTip'
 import { Writable } from '../components/WriteGate'
@@ -36,15 +42,13 @@ import { listWaiting, waitingBlocks } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { BALANCE_CHECK } from './balanceCheck.messages'
 import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
 import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
-
-/** What the waiting rows' info says: why they are out, and what the figures do to the check. */
-export const BALANCE_CHECK_WAITING =
-  'An import left these rows out: importing them would change the check. Pick what your bank shows now: one figure keeps the check, the other moves it with the rows. Same payment skips a row the app has already. Skip keeps a row out of later imports as well.'
 
 /** A flagged check as GET /api/balance-checks lists it: the check, and its account's name. */
 export type BalanceCheckItem = AnchorView & { account_name: string }
@@ -54,11 +58,20 @@ export interface BalanceCheckAccount {
   name: string
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  you: 'You entered',
-  statement: 'From a statement',
-  bank_api: 'From your bank',
-  migrated: 'Opening balance',
+/** Who gave a check's balance. */
+function givenBy(source: string): string {
+  switch (source) {
+    case 'you':
+      return BALANCE_CHECK.byYou
+    case 'statement':
+      return BALANCE_CHECK.byStatement
+    case 'bank_api':
+      return BALANCE_CHECK.byBank
+    case 'migrated':
+      return BALANCE_CHECK.opening
+    default:
+      return BALANCE_CHECK.byOther
+  }
 }
 
 /** An amount with its sign, for a difference: +12.40, -3.00. */
@@ -68,16 +81,16 @@ export function signedAmount(amount: number): string {
 
 /** "15 Oct to 30 Nov 2026, 23 rows": the days a check's period covers, and its rows. */
 export function periodLabel(period: AnchorView['period']): string {
-  const rows = `${period.rows} ${period.rows === 1 ? 'row' : 'rows'}`
-  if (period.from === null) return `Up to ${checkDayLabel(period.to)}, ${rows}`
+  const to = checkDayLabel(period.to)
+  if (period.from === null) return BALANCE_CHECK.periodUpTo(period.rows, { day: to })
   const first = addDays(period.from, 1)
-  if (first === period.to) return `${checkDayLabel(period.to)}, ${rows}`
+  if (first === period.to) return BALANCE_CHECK.periodDay(period.rows, { day: to })
   // The year once, when both days are in it.
-  const start =
+  const from =
     first.slice(0, 4) === period.to.slice(0, 4)
       ? formatDate(first, 'dayMonth')
       : checkDayLabel(first)
-  return `${start} to ${checkDayLabel(period.to)}, ${rows}`
+  return BALANCE_CHECK.periodDays(period.rows, { from, to })
 }
 
 /** A typed balance to the cent; null when it is not a number. */
@@ -97,26 +110,27 @@ function CheckLine(props: {
   const day = () => checkDayLabel(anchor().as_of_date)
   const status = () => {
     const a = anchor()
-    if (a.source === 'migrated') return 'Where the app starts counting.'
-    if (a.drift === null) return "First check, so there's nothing to compare it with yet."
+    if (a.source === 'migrated') return BALANCE_CHECK.startsHere
+    if (a.drift === null) return BALANCE_CHECK.firstCheck
     if (a.accepted) {
       // The day it was accepted on the person's calendar: accepted_at is a UTC instant.
-      const on = a.accepted_at ? `, accepted ${checkDayLabel(dayOfMoment(a.accepted_at))}` : ''
-      return `Off by ${formatCurrency(Math.abs(a.drift))}${on}.`
+      const amount = formatCurrency(Math.abs(a.drift))
+      return a.accepted_at
+        ? BALANCE_CHECK.offAccepted({ amount, day: checkDayLabel(dayOfMoment(a.accepted_at)) })
+        : BALANCE_CHECK.off({ amount })
     }
-    if (a.drift === 0) return "Matches the app's count."
+    if (a.drift === 0) return BALANCE_CHECK.matches
     if (a.flagged) return null
     // Within what the account allows is said of the drift the check was saved with, the one that
     // decides `flagged`. Rows deleted since (Delete all, an undone import) can make the drift now
     // larger, so that one is given beside it.
-    const now = formatCurrency(Math.abs(a.drift))
+    const amount = formatCurrency(Math.abs(a.drift))
     const saved = a.drift_at_save
-    if (saved === null || overTolerance(saved, props.tolerance)) return `Off by ${now}.`
-    if (Math.abs(saved - a.drift) < 0.005) return `Off by ${now}, within what this account allows.`
-    if (saved === 0) return `Off by ${now} now. It matched the app's count when it was saved.`
-    return `Off by ${now} now. When it was saved it was off by ${formatCurrency(
-      Math.abs(saved)
-    )}, within what this account allows.`
+    if (saved === null || overTolerance(saved, props.tolerance))
+      return BALANCE_CHECK.off({ amount })
+    if (Math.abs(saved - a.drift) < 0.005) return BALANCE_CHECK.offWithin({ amount })
+    if (saved === 0) return BALANCE_CHECK.offNowMatched({ amount })
+    return BALANCE_CHECK.offNowWithin({ amount, saved: formatCurrency(Math.abs(saved)) })
   }
   return (
     <li
@@ -126,13 +140,15 @@ function CheckLine(props: {
     >
       <div class={styles.lineHead}>
         <span class={styles.lineDay}>{day()}</span>
-        <span class={styles.lineWho}>{SOURCE_LABELS[anchor().source] ?? 'Balance'}</span>
+        <span class={styles.lineWho}>{givenBy(anchor().source)}</span>
         <span class={styles.lineAmount}>{formatCurrency(anchor().balance)}</span>
       </div>
       <Show when={anchor().available !== null && anchor().holds !== null}>
         <p class={styles.sub} data-test-id="balance-check-holds">
-          Available {formatCurrency(anchor().available ?? 0)}, with{' '}
-          {formatCurrency(anchor().holds ?? 0)} held. Holds are not drift.
+          {BALANCE_CHECK.holds({
+            available: formatCurrency(anchor().available ?? 0),
+            held: formatCurrency(anchor().holds ?? 0),
+          })}
         </p>
       </Show>
       <Show when={status()} fallback={null}>
@@ -142,25 +158,25 @@ function CheckLine(props: {
         <div class={styles.reset} data-test-id="balance-check-reset">
           <dl class={styles.figures}>
             <div>
-              <dt>The app counted</dt>
+              <dt>{BALANCE_CHECK.counted}</dt>
               <dd data-test-id="balance-check-computed">
                 {formatCurrency(anchor().computed ?? 0)}
               </dd>
             </div>
             <div>
-              <dt>Your balance</dt>
+              <dt>{BALANCE_CHECK.yourBalance}</dt>
               <dd>{formatCurrency(anchor().balance)}</dd>
             </div>
             <div>
-              <dt>Difference</dt>
+              <dt>{BALANCE_CHECK.difference}</dt>
               <dd data-test-id="balance-check-difference">{signedAmount(anchor().drift ?? 0)}</dd>
             </div>
             <div>
-              <dt>Allowed</dt>
+              <dt>{BALANCE_CHECK.allowed}</dt>
               <dd data-test-id="balance-check-allowed">{formatCurrency(props.tolerance)}</dd>
             </div>
             <div>
-              <dt>Period</dt>
+              <dt>{BALANCE_CHECK.period}</dt>
               <dd>{periodLabel(anchor().period)}</dd>
             </div>
           </dl>
@@ -170,19 +186,16 @@ function CheckLine(props: {
                 type="button"
                 class={`${styles.button} ${styles.primary}`}
                 data-test-id="balance-check-accept"
-                aria-label={`Accept the difference on ${day()}`}
+                aria-label={BALANCE_CHECK.acceptOn({ day: day() })}
                 disabled={accepting()}
                 onClick={() => {
                   setAccepting(true)
                   void props.onAccept(anchor()).finally(() => setAccepting(false))
                 }}
               >
-                {accepting() ? 'Accepting…' : 'Accept'}
+                {accepting() ? BALANCE_CHECK.accepting : BALANCE_CHECK.accept}
               </button>
-              <InfoTip
-                text="Add the rows the app is missing and the difference shrinks. Accept it, and it stays on record on this check."
-                testId="balance-check-accept-info"
-              />
+              <InfoTip text={BALANCE_CHECK.acceptInfo} testId="balance-check-accept-info" />
             </div>
           </Writable>
         </div>
@@ -195,7 +208,7 @@ function CheckLine(props: {
 function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: () => void }) {
   const id = createUniqueId()
   const [text, setText] = createSignal('')
-  const [error, setError] = createSignal<string | null>(null)
+  const [error, setError] = createSignal<(() => string) | null>(null)
   const [saving, setSaving] = createSignal(false)
   return (
     <form
@@ -205,22 +218,24 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
         e.preventDefault()
         const balance = readBalance(text())
         if (balance === null) {
-          setError('Enter the balance as a number, like 1250.00.')
+          setError(() => () => ANCHOR_MESSAGES.balance)
           return
         }
         setSaving(true)
         setError(null)
         apiPost(`/api/accounts/${props.accountId}/history`, { balance })
           .then(() => {
-            toast("Today's balance saved. The app compares it with its own count.", 'success')
+            toast(BALANCE_CHECK.todaySaved, 'success')
             props.onSaved()
           })
-          .catch((err: unknown) => setError(plainMessage(err, "Couldn't save the balance.")))
+          .catch((err: unknown) =>
+            setError(() => () => plainMessage(err, BALANCE_CHECK.todayNotSaved))
+          )
           .finally(() => setSaving(false))
       }}
     >
       <label class={styles.label} for={`${id}-balance`}>
-        Your bank's balance now
+        {BALANCE_CHECK.bankNow}
       </label>
       <input
         id={`${id}-balance`}
@@ -228,7 +243,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
         type="text"
         inputmode="decimal"
         autocomplete="off"
-        placeholder="1250.00"
+        placeholder={formatFixed(1250, 2)}
         aria-describedby={error() ? `${id}-error` : undefined}
         aria-invalid={error() ? 'true' : undefined}
         value={text()}
@@ -238,7 +253,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
       <Show when={error()}>
         {(message) => (
           <p class={styles.error} id={`${id}-error`} role="alert">
-            {message()}
+            {message()()}
           </p>
         )}
       </Show>
@@ -250,7 +265,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
             props.onCancel()
           }}
         >
-          Cancel
+          {WORDS.cancel}
         </button>
         <button
           type="submit"
@@ -258,7 +273,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
           disabled={saving()}
           data-test-id="balance-check-today-save"
         >
-          {saving() ? 'Saving…' : 'Save'}
+          {saving() ? BALANCE_CHECK.saving : WORDS.save}
         </button>
       </div>
     </form>
@@ -280,7 +295,7 @@ function OpeningForm(props: {
   const [opened, setOpened] = createSignal('')
   const [text, setText] = createSignal('')
   const [balanceDay, setBalanceDay] = createSignal('')
-  const [error, setError] = createSignal<string | null>(null)
+  const [error, setError] = createSignal<(() => string) | null>(null)
   const [saving, setSaving] = createSignal(false)
   const lastOpenDay = () => dayBefore(props.firstDay) ?? undefined
   return (
@@ -291,11 +306,11 @@ function OpeningForm(props: {
         e.preventDefault()
         const balance = readBalance(text())
         if (opened() === '') {
-          setError('Enter the day the account opened.')
+          setError(() => () => BALANCE_CHECK.enterOpened)
           return
         }
         if (balance === null) {
-          setError('Enter the balance as a number, like 1250.00.')
+          setError(() => () => ANCHOR_MESSAGES.balance)
           return
         }
         setSaving(true)
@@ -306,20 +321,17 @@ function OpeningForm(props: {
           balance_date: balanceDay() || null,
         })
           .then(() => {
-            toast(
-              `Opening balance saved. The account adds up from ${checkDayLabel(opened())}.`,
-              'success'
-            )
+            toast(BALANCE_CHECK.openingSaved({ day: checkDayLabel(opened()) }), 'success')
             props.onSaved()
           })
           .catch((err: unknown) =>
-            setError(plainMessage(err, "Couldn't save the opening balance."))
+            setError(() => () => plainMessage(err, BALANCE_CHECK.openingNotSaved))
           )
           .finally(() => setSaving(false))
       }}
     >
       <label class={styles.label} for={`${id}-opened`}>
-        Opened on
+        {BALANCE_CHECK.openedOn}
       </label>
       <input
         id={`${id}-opened`}
@@ -331,7 +343,7 @@ function OpeningForm(props: {
         data-test-id="balance-check-opening-day"
       />
       <label class={styles.label} for={`${id}-balance`}>
-        Balance
+        {BALANCE_CHECK.balance}
       </label>
       <input
         id={`${id}-balance`}
@@ -339,15 +351,15 @@ function OpeningForm(props: {
         type="text"
         inputmode="decimal"
         autocomplete="off"
-        placeholder="1250.00"
+        placeholder={formatFixed(1250, 2)}
         value={text()}
         onInput={(e) => setText(e.currentTarget.value)}
         data-test-id="balance-check-opening-balance"
       />
       <div class={styles.label}>
-        <label for={`${id}-on`}>Balance on</label>
+        <label for={`${id}-on`}>{BALANCE_CHECK.balanceOn}</label>
         <InfoTip
-          text={`Leave it empty if the balance is from the opening day. A later day works too, up to ${checkDayLabel(props.firstDay)}.`}
+          text={BALANCE_CHECK.balanceOnInfo({ day: checkDayLabel(props.firstDay) })}
           testId="balance-check-opening-info"
           onLabel
         />
@@ -365,7 +377,7 @@ function OpeningForm(props: {
       <Show when={error()}>
         {(message) => (
           <p class={styles.error} role="alert" data-test-id="balance-check-opening-error">
-            {message()}
+            {message()()}
           </p>
         )}
       </Show>
@@ -377,7 +389,7 @@ function OpeningForm(props: {
             props.onCancel()
           }}
         >
-          Cancel
+          {WORDS.cancel}
         </button>
         <button
           type="submit"
@@ -385,7 +397,7 @@ function OpeningForm(props: {
           disabled={saving()}
           data-test-id="balance-check-opening-save"
         >
-          {saving() ? 'Saving…' : 'Save'}
+          {saving() ? BALANCE_CHECK.saving : WORDS.save}
         </button>
       </div>
     </form>
@@ -414,17 +426,14 @@ function WorksBack(props: {
     >
       <InfoTipRow>
         <h3 id={`${id}-title`} class={styles.listTitle}>
-          Before your first check
+          {BALANCE_CHECK.beforeFirst}
         </h3>
         <InfoTip
-          text={`Add the day the account opened and its balance on that day or a later one, up to ${day()}. The app works back from there, and the account adds up from that day on.`}
+          text={BALANCE_CHECK.beforeFirstInfo({ day: day() })}
           testId="balance-check-works-back-info"
         />
       </InfoTipRow>
-      <p class={styles.sub}>
-        Until {day()}, the app works this balance back from that check: its balance less the rows in
-        between.
-      </p>
+      <p class={styles.sub}>{BALANCE_CHECK.worksBack({ day: day() })}</p>
       <Writable>
         <Show
           when={adding()}
@@ -435,7 +444,7 @@ function WorksBack(props: {
               data-test-id="balance-check-add-opening"
               onClick={() => setAdding(true)}
             >
-              Add opening balance
+              {BALANCE_CHECK.addOpening}
             </button>
           }
         >
@@ -490,13 +499,10 @@ export function BalanceCheckDialog(props: {
   const accept = async (anchor: AnchorView) => {
     try {
       await apiPost(`/api/accounts/${props.account.id}/anchors/${anchor.id}/accept`, {})
-      toast(
-        `Accepted. The difference stays on your ${checkDayLabel(anchor.as_of_date)} check.`,
-        'success'
-      )
+      toast(BALANCE_CHECK.accepted({ day: checkDayLabel(anchor.as_of_date) }), 'success')
       await refetch()
     } catch (err) {
-      toast(plainMessage(err, "Couldn't accept the difference."), 'error')
+      toast(plainMessage(err, BALANCE_CHECK.notAccepted), 'error')
     }
   }
 
@@ -520,14 +526,14 @@ export function BalanceCheckDialog(props: {
         <div class={styles.head}>
           <div class={styles.titles}>
             <h2 id={`${id}-title`} class={styles.title}>
-              Balance check
+              {BALANCE_CHECK.title}
             </h2>
             <p class={styles.accountName}>{props.account.name}</p>
           </div>
           <button
             type="button"
             class={styles.close}
-            aria-label="Close"
+            aria-label={WORDS.close}
             data-test-id="balance-check-close"
             onClick={() => {
               props.onClose()
@@ -553,22 +559,22 @@ export function BalanceCheckDialog(props: {
           fallback={
             <p class={styles.sub} role={report.error ? 'alert' : undefined}>
               {report.error
-                ? plainMessage(report.error, "Couldn't load this account's checks.")
-                : 'Loading the checks…'}
+                ? plainMessage(report.error, BALANCE_CHECK.didNotLoad)
+                : BALANCE_CHECK.loading}
             </p>
           }
         >
           {(r) => (
             <>
               <div class={styles.now}>
-                <span class={styles.label}>Balance now</span>
+                <span class={styles.label}>{BALANCE_CHECK.now}</span>
                 <span class={styles.nowAmount} data-test-id="balance-check-now">
                   {formatCurrency(r().balance)}
                 </span>
                 <p class={styles.sub}>
                   {latest() && latest()?.source !== 'migrated'
-                    ? `Your ${checkDayLabel(latest()!.as_of_date)} check plus every row after it.`
-                    : 'Your opening balance plus every row.'}
+                    ? BALANCE_CHECK.nowFromCheck({ day: checkDayLabel(latest()!.as_of_date) })
+                    : BALANCE_CHECK.nowFromOpening}
                 </p>
               </div>
 
@@ -582,7 +588,7 @@ export function BalanceCheckDialog(props: {
                       data-test-id="balance-check-enter-today"
                       onClick={() => setEntering(true)}
                     >
-                      Enter today's balance
+                      {BALANCE_CHECK.enterToday}
                     </button>
                   }
                 >
@@ -599,7 +605,7 @@ export function BalanceCheckDialog(props: {
 
               <Show when={r().drift_check === 0}>
                 <p class={styles.sub} data-test-id="balance-check-off">
-                  Drift checks are off for this account, so its checks are never flagged.
+                  {BALANCE_CHECK.driftOff}
                 </p>
               </Show>
 
@@ -612,9 +618,12 @@ export function BalanceCheckDialog(props: {
                   >
                     <InfoTipRow>
                       <h3 id={`${id}-waiting`} class={styles.listTitle}>
-                        Waiting at a balance check
+                        {BALANCE_CHECK.waiting}
                       </h3>
-                      <InfoTip text={BALANCE_CHECK_WAITING} testId="balance-check-waiting-info" />
+                      <InfoTip
+                        text={BALANCE_CHECK.waitingInfo}
+                        testId="balance-check-waiting-info"
+                      />
                     </InfoTipRow>
                     <Show
                       when={waitingBlocks(list()).find(
@@ -647,14 +656,10 @@ export function BalanceCheckDialog(props: {
                 )}
               </Show>
 
-              <h3 class={styles.listTitle}>Checks</h3>
+              <h3 class={styles.listTitle}>{BALANCE_CHECK.checks}</h3>
               <Show
                 when={newestFirst().length > 0}
-                fallback={
-                  <p class={styles.sub}>
-                    No checks yet. Enter today's balance and the app compares it with its count.
-                  </p>
-                }
+                fallback={<p class={styles.sub}>{BALANCE_CHECK.noChecks}</p>}
               >
                 <ol class={styles.lines}>
                   <For each={newestFirst()}>
@@ -689,13 +694,9 @@ export function BalanceChecksList(props: {
     <Show when={props.checks.length > 0}>
       <section class={styles.checks} aria-labelledby={`${id}-title`} data-test-id="balance-checks">
         <h2 id={`${id}-title`} class={styles.checksTitle}>
-          Balance checks
+          {BALANCE_CHECK.offTitle}
         </h2>
-        <p class={styles.sub}>
-          {props.checks.length === 1
-            ? '1 check is off by more than its account allows.'
-            : `${props.checks.length} checks are off by more than their accounts allow.`}
-        </p>
+        <p class={styles.sub}>{BALANCE_CHECK.offCount(props.checks.length)}</p>
         <ul class={styles.checkList}>
           <For each={props.checks}>
             {(check) => (
@@ -703,20 +704,22 @@ export function BalanceChecksList(props: {
                 <div class={styles.checkText}>
                   <span class={styles.checkAccount}>{check.account_name}</span>
                   <span class={styles.sub}>
-                    {checkDayLabel(check.as_of_date)}: off by{' '}
-                    {formatCurrency(Math.abs(check.drift ?? 0))}
+                    {BALANCE_CHECK.offOne({
+                      day: checkDayLabel(check.as_of_date),
+                      amount: formatCurrency(Math.abs(check.drift ?? 0)),
+                    })}
                   </span>
                 </div>
                 <button
                   type="button"
                   class={`${styles.button} ${styles.secondary}`}
-                  aria-label={`Open the balance check for ${check.account_name}`}
+                  aria-label={BALANCE_CHECK.openFor({ account: check.account_name })}
                   data-test-id="balance-checks-open"
                   onClick={() => {
                     props.onOpen(check)
                   }}
                 >
-                  Open
+                  {BALANCE_CHECK.open}
                 </button>
               </li>
             )}

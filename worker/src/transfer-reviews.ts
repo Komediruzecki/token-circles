@@ -321,7 +321,7 @@ async function decide(
     if (used.has(plan.keptId) || used.has(plan.otherId)) {
       result.skipped.push({
         review_id: review.id,
-        error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id),
+        error: TRANSFER_REVIEW_MESSAGES.rowsGone({ id: review.id }),
       });
       continue;
     }
@@ -418,13 +418,13 @@ export async function decideTransferReview(
     id,
     pid
   );
-  if (!review) return { status: 404, body: { error: TRANSFER_REVIEW_MESSAGES.notFound(id) } };
+  if (!review) return { status: 404, body: { error: TRANSFER_REVIEW_MESSAGES.notFound({ id }) } };
   // A row waiting at a balance check is decided with Import anyway or Skip (checked-period.ts).
   if (review.kind === CHECKED_PERIOD_KIND) {
     return { status: 409, body: { error: CHECKED_PERIOD_MESSAGES.decideHere } };
   }
   if (review.status !== 'open') {
-    return { status: 409, body: { error: TRANSFER_REVIEW_MESSAGES.notOpen(id) } };
+    return { status: 409, body: { error: TRANSFER_REVIEW_MESSAGES.notOpen({ id }) } };
   }
   const open = decision.sameRoute ? await openReviews(DB, pid, review.kind) : [review];
   return decide(
@@ -1055,7 +1055,7 @@ export async function unlinkTransfer(
   if (!transaction) {
     return {
       status: 404,
-      body: { error: TRANSFER_REVIEW_MESSAGES.transactionNotFound(transactionId) },
+      body: { error: TRANSFER_REVIEW_MESSAGES.transactionNotFound({ id: transactionId }) },
     };
   }
   const record = await db.first<TransferReviewRow>(

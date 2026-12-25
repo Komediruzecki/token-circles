@@ -7,10 +7,8 @@
  */
 import { ANCHOR_CHECK_CHANGES } from '../../../shared/balanceAnchors'
 import { ApiError } from './apiError'
+import { CHECK_CHANGE } from './checkChange.messages'
 import { showConfirm } from './confirmStore'
-
-/** What the person kept, when they answered no: nothing was written. */
-export const CHECK_KEPT = 'Not saved. Your balance check stays as it was.'
 
 /** Whether `error` is the refusal of a change inside a checked period. */
 export function isCheckChange(error: unknown): error is ApiError {
@@ -28,10 +26,10 @@ export async function withCheckChange<T>(
     return { kept: false, value: await write(false) }
   } catch (error) {
     if (!isCheckChange(error)) throw error
-    const go = await showConfirm(error.message, {
-      title: 'Change a checked period?',
-      confirmText: 'Change it anyway',
-      cancelText: 'Keep my check',
+    const go = await showConfirm(error.says(), {
+      title: CHECK_CHANGE.title,
+      confirmText: CHECK_CHANGE.change,
+      cancelText: CHECK_CHANGE.keep,
     })
     if (!go) return { kept: true }
     return { kept: false, value: await write(true) }

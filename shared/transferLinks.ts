@@ -30,6 +30,9 @@
  */
 
 import { dayNumber, daysInMonth } from './calendarMonths';
+import { TRANSFER_REVIEW_MESSAGES } from './transferLinks.messages';
+
+export { TRANSFER_REVIEW_MESSAGES } from './transferLinks.messages';
 
 // ---- Settings ---------------------------------------------------------------------------------
 
@@ -627,47 +630,26 @@ export function transferReviewReason(
   reasons: readonly TransferReviewReason[],
   settings: LinkSettings
 ): string {
-  const parts: string[] = [];
-  for (const reason of reasons) {
+  const M = TRANSFER_REVIEW_MESSAGES;
+  const said = (reason: TransferReviewReason): string => {
     switch (reason) {
       case 'ambiguous':
-        parts.push(
-          'One of the rows could pair with another row too, so which pair is the move is a guess.'
-        );
-        break;
+        return M.ambiguous;
       case 'late':
-        parts.push(
-          `The rows are more than ${settings.linkWindowDays} ${settings.linkWindowDays === 1 ? 'day' : 'days'} apart, so they do not link on their own.`
-        );
-        break;
+        return M.late(settings.linkWindowDays);
       case 'shared_category':
-        parts.push(
-          'The rows count as spending or income now: linking the pair takes them out of your totals.'
-        );
-        break;
+        return M.sharedCategory;
       case 'before_auto_link':
-        parts.push(
-          `The rows are dated before ${settings.autoLinkFrom ?? ''}, the day pairs start linking on their own.`
-        );
-        break;
+        return M.beforeAutoLink({ day: settings.autoLinkFrom ?? '' });
       case 'card_wallet':
-        parts.push(
-          'The bank booked the money to one account, and another account recorded it arriving. Pick the account that got it.'
-        );
-        break;
+        return M.cardWallet;
       case 'sub_account':
-        parts.push(
-          `This row moves money to or from a sub-account you have no account for, and no move within ${settings.reviewWindowDays} ${settings.reviewWindowDays === 1 ? 'day' : 'days'} pairs with it. Import the statement with the move that funded it, or add an account for the sub-account.`
-        );
-        break;
+        return M.subAccount(settings.reviewWindowDays);
       case 'previously_dismissed':
-        parts.push(
-          'You dismissed this pair earlier, and one of its rows changed since then, so it did not link on its own.'
-        );
-        break;
+        return M.dismissedBefore;
     }
-  }
-  return parts.join(' ');
+  };
+  return reasons.map(said).join(' ');
 }
 
 /** A decision on one review item, as both runtimes and the MCP read it. */
@@ -693,12 +675,12 @@ export function readTransferDecision(body: unknown): TransferDecision | { error:
     typeof action !== 'string' ||
     !(TRANSFER_DECISION_ACTIONS as readonly string[]).includes(action)
   ) {
-    return { error: 'Send action "link", "keep_apart" or "dismiss".' };
+    return { error: TRANSFER_REVIEW_MESSAGES.sendAction };
   }
   let to: number | null = null;
   if (sent.to !== undefined && sent.to !== null) {
     if (typeof sent.to !== 'number' || !Number.isSafeInteger(sent.to) || sent.to <= 0) {
-      return { error: 'Send "to" as the id of the account that got the money.' };
+      return { error: TRANSFER_REVIEW_MESSAGES.sendTo };
     }
     to = sent.to;
   }
@@ -726,14 +708,14 @@ export function readTransferSectionDecision(
       : {};
   const kind = sent.kind;
   if (kind !== 'pair' && kind !== 'card_wallet') {
-    return { error: 'Send kind "pair" or "card_wallet": the section to decide.' };
+    return { error: TRANSFER_REVIEW_MESSAGES.sendKind };
   }
   const action = sent.action;
   if (
     typeof action !== 'string' ||
     !(TRANSFER_DECISION_ACTIONS as readonly string[]).includes(action)
   ) {
-    return { error: 'Send action "link", "keep_apart" or "dismiss".' };
+    return { error: TRANSFER_REVIEW_MESSAGES.sendAction };
   }
   return {
     kind,
@@ -759,21 +741,6 @@ export function readTransferScanRequest(body: unknown): TransferScanRequest {
     link: sent.link !== false,
   };
 }
-
-/** Why a decision on a review item is refused. */
-export const TRANSFER_REVIEW_MESSAGES = {
-  notFound: (id: number) => `This profile has no transfer to check with id ${id}.`,
-  notOpen: (id: number) => `Transfer to check ${id} is decided already.`,
-  rowsGone: (id: number) =>
-    `A row of transfer to check ${id} is no longer in the app, so it cannot be linked.`,
-  pickAccount: (id: number) =>
-    `Transfer to check ${id} needs "to": the account the money reached, one of the two it names.`,
-  waiting: (id: number) =>
-    `Transfer to check ${id} has one row, waiting for the move that funded it. Import the statement with that move and the import links them, or keep it apart or dismiss it.`,
-  notLinked: (id: number) =>
-    `Transaction ${id} has fewer than two sources, so there is nothing to unlink.`,
-  transactionNotFound: (id: number) => `This profile has no transaction ${id}.`,
-} as const;
 
 /** One open item as the "as suggested" pass reads it. */
 export interface SuggestableItem {

@@ -87,6 +87,8 @@ const MOVED = [
   'core/apiError.ts',
   'core/apiFetch.ts',
   'core/appVersion.ts',
+  'core/checkChange.ts',
+  'core/checkedPeriod.ts',
   'core/confirmStore.ts',
   'core/deleteDisclosure.ts',
   'core/emailVerification.ts',
@@ -101,8 +103,10 @@ const MOVED = [
   'core/storage/moveData.ts',
   'core/storage/restoreFailure.ts',
   'core/storage/storageTrouble.ts',
+  'core/transferReviews.ts',
   'core/webauthn.ts',
   'features/ApiAccess.tsx',
+  'features/BalanceCheck.tsx',
   'features/baseCurrencyForm.ts',
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
@@ -111,6 +115,8 @@ const MOVED = [
   'features/redesignShell/DidNotLoad.tsx',
   'features/settings',
   'features/Settings.tsx',
+  'features/TransferReviews.tsx',
+  'features/WaitingRows.tsx',
   'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
 ]
@@ -174,6 +180,11 @@ const STAYS: Record<string, readonly string[]> = {
   // Thrown, and caught by the same function, which says why itself.
   'features/settings/settingsState.tsx': ['Export failed'],
   'features/settings/signInMethod.ts': ['Google'],
+  // Where the focus goes once the rows are gone: selectors.
+  'features/WaitingRows.tsx': [
+    'section, [role="dialog"], [data-waiting-host]',
+    'button, a, input, [tabindex]',
+  ],
 }
 
 function files(path: string): string[] {

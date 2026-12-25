@@ -281,9 +281,7 @@ export function createFirstImport(options: FirstImportOptions) {
   }
   /** What waits at a balance check: before the import, and after it. */
   const waitLines = (): string[] =>
-    (flow.rowsThatWait()?.checks ?? []).map((check) =>
-      willWaitAtCheckLine(check, ['transaction', 'transactions'])
-    )
+    (flow.rowsThatWait()?.checks ?? []).map((check) => willWaitAtCheckLine(check, 'transactions'))
   const waitedLines = (): string[] =>
     (imported()?.waiting?.checks ?? []).map((check) =>
       waitingAtCheckLine(check.item_ids.length, check.as_of_date, check.account)

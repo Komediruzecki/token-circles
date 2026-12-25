@@ -90,7 +90,7 @@ function otherAccountText(input: BankSummaryInput): string | null {
 /** What waits at a balance check: said before the import, since its count leaves it out. */
 function waitNotes(waits: BankSummaryInput['rowsThatWait']): string[] {
   if (!waits) return []
-  const notes = waits.checks.map((check) => willWaitAtCheckLine(check, ['entry', 'entries']))
+  const notes = waits.checks.map((check) => willWaitAtCheckLine(check, 'entries'))
   if (waits.already > 0) {
     notes.push(
       `${entries(waits.already)} ${waits.already === 1 ? 'waits' : 'wait'} at a balance check already.`

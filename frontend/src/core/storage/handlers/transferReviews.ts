@@ -251,7 +251,7 @@ async function decide(
     if (used.has(plan.keptId) || used.has(plan.otherId)) {
       result.skipped.push({
         review_id: review.id,
-        error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id),
+        error: TRANSFER_REVIEW_MESSAGES.rowsGone({ id: review.id }),
       })
       continue
     }
@@ -351,13 +351,14 @@ export async function transferReviewsDecide(
   if ('error' in decision) return json({ error: decision.error }, 400)
   const review = (await (await getDB()).get(REVIEWS_STORE, id)) as TransferReviewRow | undefined
   if (!review || review.profile_id !== pid) {
-    return json({ error: TRANSFER_REVIEW_MESSAGES.notFound(id) }, 404)
+    return json({ error: TRANSFER_REVIEW_MESSAGES.notFound({ id }) }, 404)
   }
   // A row waiting at a balance check is decided with Import anyway or Skip (handlers/checkedPeriod).
   if (review.kind === CHECKED_PERIOD_KIND) {
     return json({ error: CHECKED_PERIOD_MESSAGES.decideHere }, 409)
   }
-  if (review.status !== 'open') return json({ error: TRANSFER_REVIEW_MESSAGES.notOpen(id) }, 409)
+  if (review.status !== 'open')
+    return json({ error: TRANSFER_REVIEW_MESSAGES.notOpen({ id }) }, 409)
   const open = decision.sameRoute ? await openReviews(pid, review.kind) : [review]
   return decide(
     pid,
@@ -835,7 +836,7 @@ export async function transactionUnlink(
   const db = await getDB()
   const transaction = (await db.get('transactions', id)) as Row | undefined
   if (!transaction || transaction.profile_id !== pid) {
-    return json({ error: TRANSFER_REVIEW_MESSAGES.transactionNotFound(id) }, 404)
+    return json({ error: TRANSFER_REVIEW_MESSAGES.transactionNotFound({ id }) }, 404)
   }
   const record = await linkedRecordOf(pid, id)
   const ctx = unlinkContext(await rereadEnv(pid), transaction, await activeSources(id), record)

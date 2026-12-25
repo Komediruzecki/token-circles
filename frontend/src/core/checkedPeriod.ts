@@ -6,6 +6,7 @@
 import { waitingAtCheckLine } from '../../../shared/checkedPeriod'
 import { apiGet, apiPost, formatCurrency } from './api'
 import { withCheckChange } from './checkChange'
+import { WAITING_OUTCOMES } from './checkedPeriod.messages'
 import type {
   CheckedPeriodItemView,
   CheckedPeriodList,
@@ -59,7 +60,10 @@ export function importAnswered(
 export function balanceNowLine(result: CheckedPeriodResult, accountId: number): string | null {
   const found = result.balances?.find((b) => b.account_id === accountId)
   if (!found) return null
-  return `${found.account ?? 'The account'} is ${formatCurrency(found.balance)} now.`
+  const amount = formatCurrency(found.balance)
+  return found.account === null
+    ? WAITING_OUTCOMES.accountIs({ amount })
+    : WAITING_OUTCOMES.nowIs({ account: found.account, amount })
 }
 
 /** `list` with the rows `ids` alone, such as those one import left waiting. */
@@ -119,35 +123,25 @@ export function skipWaiting(choice: WaitingChoice): Promise<CheckedPeriodResult>
   return apiPost<CheckedPeriodResult>(`${WAITING_PATH}/skip`, choice)
 }
 
-const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
-
-/** What Import anyway did, in one line: "2 rows imported, 1 linked with its transfer." */
+/** What Import anyway did, in one line: "2 rows imported, 1 row linked with its transfer." */
 export function importedLine(result: CheckedPeriodResult): string {
   const parts: string[] = []
-  if (result.imported > 0) parts.push(`${rows(result.imported)} imported`)
-  if (result.linked > 0) {
-    parts.push(
-      `${rows(result.linked)} linked with ${result.linked === 1 ? 'its transfer' : 'their transfers'}`
-    )
-  }
-  if (result.already_in > 0) parts.push(`${rows(result.already_in)} already in`)
-  if (parts.length === 0) return 'Nothing imported.'
-  const line = parts.join(', ')
-  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`
+  if (result.imported > 0) parts.push(WAITING_OUTCOMES.imported(result.imported))
+  if (result.linked > 0) parts.push(WAITING_OUTCOMES.linked(result.linked))
+  if (result.already_in > 0) parts.push(WAITING_OUTCOMES.alreadyIn(result.already_in))
+  if (parts.length === 0) return WAITING_OUTCOMES.nothingImported
+  return WAITING_OUTCOMES.did({ done: parts.join(', ') })
 }
 
 /** What Skip did: "2 rows skipped. Later imports skip them too." */
 export function skippedLine(result: CheckedPeriodResult): string {
-  if (result.skipped === 0) return 'Nothing skipped.'
-  return `${rows(result.skipped)} skipped. Later imports skip ${result.skipped === 1 ? 'it' : 'them'} too.`
+  if (result.skipped === 0) return WAITING_OUTCOMES.nothingSkipped
+  return WAITING_OUTCOMES.skipped(result.skipped)
 }
 
 /** Rows an action left waiting, and why: the first reason, for the person to act on. */
 export function stillWaitingLine(result: CheckedPeriodResult): string | null {
   const [first] = result.refused
   if (!first) return null
-  return `${rows(result.refused.length)} still ${result.refused.length === 1 ? 'waits' : 'wait'}: ${first.error}`
+  return WAITING_OUTCOMES.stillWait(result.refused.length, { why: first.error })
 }
-
-/** What the screens say when the person keeps their check. */
-export const IMPORT_KEPT = 'Not imported. Your balance check stays as it was.'
