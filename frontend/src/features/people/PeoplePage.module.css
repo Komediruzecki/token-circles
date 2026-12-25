@@ -1,7 +1,7 @@
 /*
- * Who owes whom (People Ledger): one compact row per person, opening downwards to the balance over
- * time and the history (PersonPanel). Hairlines between rows, a tone step for the open part, the
- * shell's buttons; mobile-safe at 360px, dark and light tokens.
+ * Who owes whom (People Ledger): one row per person, opening downwards to the balance over time and the
+ * history (PersonPanel), and what Record money and Forgive the rest put above their fields. Hairlines
+ * between rows, a tone step for the open part, amounts in the page's ink; dark and light tokens.
  */
 
 .errorBanner {
@@ -26,94 +26,13 @@
   opacity: 0.65;
 }
 
-.peopleList {
-  display: flex;
-  flex-direction: column;
-}
-
-.personMain {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.personNameLine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.personName {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-  overflow-wrap: anywhere;
-}
-
-.personMeta {
-  font-size: 12px;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.personBalances {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.balanceLine {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.toneOwed {
-  color: var(--income-text);
-}
-
-.toneOwe {
-  color: var(--expense-text);
-}
-
-.toneSettled {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.badgeWarn {
-  border-color: color-mix(in oklab, var(--warning, #d9a441) 55%, var(--border));
-  background: color-mix(in oklab, var(--warning, #d9a441) 14%, var(--card-bg));
-  color: var(--warning-text, var(--text-primary, var(--text)));
-}
-
 .settledToggle {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   min-height: 44px;
-  padding: 8px 4px;
+  padding: 8px 0;
   border: 0;
   background: transparent;
   color: var(--text-primary, var(--text));
@@ -156,35 +75,31 @@
 }
 
 /*
- * Name and when last, what is open, the actions, the pull. The name's button covers the whole row
- * (::after), so a press anywhere on it opens the row; the actions sit above that.
+ * The name, what is open and the arrow, and under the name when last. The name's button covers the whole
+ * row (::after), so a press anywhere on it opens the row. A long amount takes two lines, the words over
+ * the figure, before it takes more than its share of the row from the name.
  */
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto 24px;
+  grid-template-columns: minmax(0, 1fr) fit-content(58%) 18px;
   grid-template-areas:
-    'who amount actions handle'
-    'meta amount actions handle';
+    'name amount handle'
+    'meta amount handle';
   align-items: center;
-  gap: 2px 12px;
+  gap: 2px 14px;
   min-height: 60px;
   padding: 10px 0;
   box-sizing: border-box;
 }
 
-/*
- * One set of columns for the whole list: each row takes the list's columns (subgrid) instead of
- * sizing its own. "Not named yet" has no Edit, Lend or Borrow, so in a grid of its own its actions
- * column came out empty and its amount stood out to the right of every person's. Sharing the
- * columns keeps the actions column's width on that row too, so every amount ends on one line.
- * A browser without subgrid keeps each row's own grid, as before.
- */
+/* One set of columns for the whole list, so every amount ends on one line and the names end where the
+   widest amount begins. A browser without subgrid sizes each row's own. */
 @supports (grid-template-columns: subgrid) {
   .rows {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto 24px;
-    column-gap: 12px;
+    grid-template-columns: minmax(0, 1fr) fit-content(58%) 18px;
+    column-gap: 14px;
   }
 
   .rowItem {
@@ -202,51 +117,42 @@
   }
 }
 
-.rowWho {
-  grid-area: who;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  min-width: 0;
-}
-
-/* The household and the notes to check, after the name on its line. Never wider than the name's
-   column: a long profile name ends in an ellipsis instead of running under the amount. */
-.rowChips {
-  display: contents;
-}
-
-.rowChips .badge {
-  display: inline-block;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .rowName {
-  margin: 0;
+  grid-area: name;
   min-width: 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--text-primary, var(--text));
+  color: var(--text-primary);
 }
 
+/* One line, cut off at its end. The row that is open says all of it. */
 .rowToggle {
+  display: block;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
+  overflow: hidden;
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.rowToggle {
   cursor: pointer;
 }
 
-.rowToggle::after {
+.rowItem[data-open] .rowToggle {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+button.rowToggle::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -264,9 +170,27 @@
 
 .rowMeta {
   grid-area: meta;
+  display: flex;
+  min-width: 0;
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-secondary);
+}
+
+.rowMeta > span {
+  flex: none;
+  white-space: pre;
+}
+
+.rowMeta > .rowHousehold {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowMeta > .rowNotes {
+  color: var(--warning-text);
 }
 
 .rowAmounts {
@@ -275,57 +199,46 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  text-align: right;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--text-secondary);
 }
 
-.rowAmount {
-  font-size: 14px;
+.rowSum {
   font-weight: 600;
   white-space: nowrap;
-}
-
-.rowActions {
-  grid-area: actions;
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  color: var(--text-primary);
 }
 
 .rowHandle {
   grid-area: handle;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
+  display: block;
   color: var(--text-secondary);
-  transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
-}
-
-.rowHandle svg {
   transition: transform 200ms var(--ease-standard);
 }
 
-.row:hover .rowHandle {
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
-  color: var(--primary);
+@media (hover: hover) {
+  .row:hover .rowHandle {
+    color: var(--text-primary);
+  }
 }
 
 .rowItem[data-open] .rowHandle {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  transform: rotate(180deg);
 }
 
-.rowItem[data-open] .rowHandle svg {
-  transform: rotate(180deg);
+/* A profile of the household nobody is linked to: it opens nothing, and links in its place. */
+.rowMember {
+  grid-template-areas:
+    'name amount amount'
+    'meta link link';
+}
+
+.rowLink {
+  grid-area: link;
+  justify-self: end;
+  white-space: nowrap;
 }
 
 /* ── What opens under a row (PersonPanel) ── */
@@ -341,37 +254,45 @@
   min-width: 0;
 }
 
-.panelBar {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.panelActions {
+/* The person's note, and in the corner what can be done: the one button, and the dots with the rest. */
+.panelHead {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.panelTools {
-  display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  flex-shrink: 0;
+  gap: 12px 24px;
 }
 
-.panelTools .panelMenu {
+.panelHead:empty {
+  display: none;
+}
+
+.panelBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.panelBar .panelMenu {
   width: 36px;
   height: 36px;
+  border-radius: 50%;
 }
 
-.panelClose {
-  composes: tc-close from global;
+.panelBar .panelMenu svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Why Record money can't be pressed, before it. */
+.panelWhy {
+  margin-inline-end: 4px;
 }
 
 .panelNote {
+  flex: 1 1 260px;
+  min-width: 0;
   margin: 0;
   font-size: 14px;
   line-height: 1.45;
@@ -428,13 +349,6 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-}
-
-.chartKey {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-wrap: pretty;
 }
 
 .historyBlock {
@@ -494,51 +408,10 @@
 
 /* A finger's size, wherever the shell's buttons take it (a phone's width, or a touch screen). */
 @media (pointer: coarse), (max-width: 768px) {
-  .panelTools .panelMenu {
+  .panelBar .panelMenu {
     width: 44px;
     height: 44px;
   }
-}
-
-.householdRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.householdRow:last-child {
-  border-bottom: 0;
-}
-
-.forgivePanel {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--card-bg);
-  min-width: 0;
-}
-
-.forgivePanel .formGroup {
-  margin-bottom: 0;
-}
-
-.forgiveCopy {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.45;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.ledgerActions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .actionRow {
@@ -547,6 +420,8 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ── A loan row (LedgerRow) ── */
 
 .ledgerList {
   display: flex;
@@ -558,8 +433,7 @@
 
 .ledgerRow {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -568,90 +442,78 @@
   border-bottom: 0;
 }
 
-.ledgerRowTop {
+.ledgerLines {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.ledgerInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
-.ledgerTitleLine {
+.ledgerLine {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
 }
 
+/* Whole, on as many lines as it takes: nothing else on this page says it. */
 .ledgerDesc {
+  min-width: 0;
   font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
+  font-weight: 500;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.ledgerMeta {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.ledgerNumbers {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
 .ledgerAmount {
+  flex: none;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  white-space: nowrap;
+  color: var(--text-primary);
 }
 
-.ledgerRunning {
-  font-size: 12px;
+.ledgerMeta {
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ledgerWhat {
+  color: var(--text-primary);
+}
+
+/* A long line breaks between its parts. */
+.ledgerWhat,
+.ledgerPart {
+  display: inline-block;
+}
+
+.ledgerAfter {
+  flex: none;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 
-.flagCallout {
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in oklab, var(--warning, #d9a441) 50%, var(--border));
-  background: color-mix(in oklab, var(--warning, #d9a441) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
+.ledgerLine .ledgerAct {
+  flex: none;
+}
+
+.ledgerMeta .ledgerAct {
+  margin-inline-start: 10px;
+}
+
+.ledgerFlag {
+  composes: tc-note from global;
+  margin: 2px 0 0;
   font-size: 13px;
-  line-height: 1.4;
-}
-
-.unnamedRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.unnamedRow:last-child {
-  border-bottom: 0;
-}
-
-.unnamedLeft {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-  flex: 1 1 auto;
+  line-height: 1.45;
+  color: var(--text-primary);
 }
 
 .rowCheck {
@@ -675,35 +537,9 @@
   cursor: pointer;
 }
 
-.unnamedRight {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-/* What "Not named yet" holds, beside its Close. */
 /* The head's link on the middle of that line, not at its top. */
 .headLink {
   align-self: center;
-}
-
-.unnamedLead {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--text-secondary);
-}
-
-/* A loan row's Assign a person and New person. */
-.unnamedActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 /* Select all, with room for a fingertip. */
@@ -716,17 +552,55 @@
   cursor: pointer;
 }
 
-.bulkStrip {
+.bulk {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 16px;
   flex-wrap: wrap;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  margin-bottom: 10px;
+}
+
+/* ── Record money, Forgive the rest and the page's other dialogs ── */
+
+/* Who it is about, on one line, and what is open with them. */
+.who {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.whoName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whoOpen {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What happened: one track, wider than a phone, so there it scrolls sideways. */
+.kinds {
+  composes: tc-track-row from global;
+  margin-bottom: 16px;
+}
+
+.kindTrack {
+  composes: tc-track from global;
+}
+
+.kind {
+  composes: tc-segment tc-choice from global;
+  padding: 0 9px;
 }
 
 .formGroup {
@@ -759,116 +633,48 @@
   font-size: 13px;
 }
 
-.radioRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.radioBtn {
-  min-height: 40px;
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  background: var(--bg-secondary);
-  color: var(--text-primary, var(--text));
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.radioBtnActive {
-  composes: tc-chosen from global;
-  font-weight: 600;
-}
-
+/* Two beside each other, on a phone too, until larger text asks for the whole line. */
 .twoCol {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, calc(50% - 6px)), 1fr));
+  gap: 0 12px;
+  align-items: start;
 }
 
-@media (max-width: 768px) {
-  .radioBtn {
-    min-height: 44px;
-  }
-
-  .personBalances {
-    align-items: flex-start;
-    text-align: left;
-  }
-
-  .ledgerRowTop {
-    flex-direction: column;
-  }
-
-  .ledgerNumbers {
-    align-items: flex-start;
-    text-align: left;
-  }
-
-  .unnamedRow {
-    flex-direction: column;
-  }
-
-  .unnamedRight {
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .twoCol,
-  .radioRow {
-    grid-template-columns: 1fr;
-  }
+/* An account's name longer than half the sheet says that it goes on. */
+.twoCol select {
+  text-overflow: ellipsis;
 }
 
 /*
- * Phone: what is open stays beside the name, the actions go under it beside when last, and the
- * open part runs to the card's edges so the chart keeps its full width.
+ * Phone: when last runs under the name and the amount, Record money takes the width beside its dots, and
+ * the open part runs to the card's edges so the chart keeps its full width.
  */
 @media (max-width: 600px) {
   .row {
     grid-template-areas:
-      'who who amount handle'
-      'meta actions actions actions';
-    row-gap: 6px;
+      'name amount handle'
+      'meta meta meta';
+    align-items: baseline;
+    row-gap: 4px;
   }
 
-  /* A row with chips gives them a line of their own, the row's width: beside the amount there was
-     room for "Household" and little more. */
-  .row.rowWithChips {
+  /* Two balances leave room for it beside the second. */
+  .rowTwo {
     grid-template-areas:
-      'who who amount handle'
-      'chips chips chips chips'
-      'meta actions actions actions';
+      'name amount handle'
+      'meta amount handle';
   }
 
-  .rowWithChips .rowWho {
-    display: contents;
+  .rowHandle {
+    align-self: start;
+    margin-top: 1px;
   }
 
-  .rowWithChips .rowName {
-    grid-area: who;
-  }
-
-  .rowWithChips .rowChips {
-    grid-area: chips;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    min-width: 0;
-  }
-
-  /* "Not named yet" has no actions on its row: its count and date take the whole line. */
-  .row.rowNoActions {
+  .rowMember {
     grid-template-areas:
-      'who who amount handle'
-      'meta meta meta meta';
+      'name amount amount'
+      'meta meta link';
   }
 
   /* The open part runs to the card's edges, its text in line with the row's. */
@@ -878,22 +684,19 @@
     border-radius: 0;
   }
 
+  .panelNote,
+  .panelWhy {
+    flex-basis: 100%;
+  }
+
+  .panelBar,
+  .record {
+    flex: 1 1 auto;
+  }
+
   /* The chart alone runs 6px further out each side: on a 360px screen it draws at 322px, past
      LineChart's 320 minimum, so its 12px axis text is not scaled down. */
   .chartFrame {
     margin-inline: -6px;
-  }
-}
-
-/* On a tablet with a finger a direction takes 44 px, over the gap around it. */
-@media (min-width: 769px) and (pointer: coarse) {
-  .radioBtn {
-    position: relative;
-  }
-
-  .radioBtn::after {
-    position: absolute;
-    inset: min(0px, calc(50% - 22px));
-    content: '';
   }
 }

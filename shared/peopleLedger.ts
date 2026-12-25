@@ -888,15 +888,3 @@ export function extractLoanPersonName(row: {
   const fallback = row.type === 'expense' ? clean(row.payor) : clean(row.beneficiary);
   return fallback || null;
 }
-
-/** Plain-language summary line for a single open currency balance with a person. */
-export function formatPersonBalancePhrase(
-  personName: string,
-  open: number,
-  formattedAmount: string
-): string {
-  const [name, amount] = [personName, formattedAmount];
-  if (open >= 0.005) return PERSON_MESSAGES.owesYou({ name, amount });
-  if (open <= -0.005) return PERSON_MESSAGES.youOwe({ name, amount });
-  return PERSON_MESSAGES.settledWith({ name });
-}

@@ -11,7 +11,6 @@ import {
   computePeopleSummary,
   computePersonRowLedger,
   extractLoanPersonName,
-  formatPersonBalancePhrase,
   inferLoanRole,
   personNameKey,
   pickLoanCategoryName,
@@ -158,11 +157,7 @@ describe('shared/peopleLedger', () => {
     ).toEqual({})
   })
 
-  it('formats plain-language balance phrases and computes net-worth lines only when open', () => {
-    expect(formatPersonBalancePhrase('Ana', 50, '€50.00')).toBe('Ana owes you €50.00')
-    expect(formatPersonBalancePhrase('Ben', -20, '€20.00')).toBe('You owe Ben €20.00')
-    expect(formatPersonBalancePhrase('Ivo', 0, '€0.00')).toBe('Settled with Ivo')
-
+  it('computes net-worth lines only when open', () => {
     const emptySummary = computePeopleSummary({
       people: [],
       loanRows: [],

@@ -1,6 +1,6 @@
 /**
  * What shared/peopleLedger.ts says, word for word and in the test language: why a person or a loan row
- * is refused, what a row says of its loan, and what is open. peopleLedger.test.ts holds the rules.
+ * is refused, and what a row says of its loan. peopleLedger.test.ts holds the rules.
  */
 import { describe, expect, it } from 'vitest'
 import { withLanguage } from '../../../../../shared/i18n/testing'
@@ -8,9 +8,7 @@ import {
   checkPersonCreate,
   computePeopleSummary,
   computePersonRowLedger,
-  formatPersonBalancePhrase,
   householdTransferLegsForProfile,
-  LOAN_ROLES,
   loanRoleDisagreementFlag,
   PERSON_MESSAGES,
   PERSON_NAME_MAX,
@@ -151,20 +149,6 @@ const SAYS: readonly (readonly [string, () => unknown[], string[]])[] = [
       'Borrowed, but Pia owed you on 3 Dec.',
       'Borrowed, but this person owed you on 3 Dec.',
     ],
-  ],
-  [
-    'what is open',
-    () => [
-      formatPersonBalancePhrase('Pia', 5, '€5.00'),
-      formatPersonBalancePhrase('Pia', -5, '€5.00'),
-      formatPersonBalancePhrase('Pia', 0, '€0.00'),
-    ],
-    ['Pia owes you €5.00', 'You owe Pia €5.00', 'Settled with Pia'],
-  ],
-  [
-    'the roles',
-    () => LOAN_ROLES.map((role) => PERSON_MESSAGES.role(role)),
-    ['Lent', 'Borrowed', 'Repaid'],
   ],
   [
     'the place of a name',

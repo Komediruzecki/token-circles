@@ -1,9 +1,10 @@
 /**
- * Who owes whom as compact rows (no person page): a row opens downwards to the balance over time
- * and the history, Edit, Lend and Borrow open their dialogs from the row, Add person comes from the
- * add button at the bottom right (and from the empty page's shortcut), a link that names a person
- * opens their row, and a profile you can only view offers none of the changes. Invented people,
- * categories and amounts.
+ * Who owes whom as rows (no person page): a row is one press, and opens downwards to Record money, a menu
+ * with the rest (Edit, Merge, Delete; Forgive is in PeoplePageForgive.test.tsx), the balance over time and
+ * the history. Add person comes from the add button at the bottom right (and from the empty page's
+ * shortcut), a link that names a person opens their row, and a profile you can only view offers none of
+ * the changes. What Record money does is in RecordMoneySheet.test.tsx. Invented people, categories and
+ * amounts.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
@@ -220,6 +221,8 @@ const click = (el: Element | null) => {
 }
 
 beforeEach(() => {
+  // A row's day is without its year only in that year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 20) })
   mockReadOnly.value = false
   confirmSpy.fn = null
   scrolled = []
@@ -252,23 +255,20 @@ beforeEach(() => {
 afterEach(() => {
   while (disposers.length) disposers.pop()?.()
   document.body.innerHTML = ''
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-describe('a person is one compact row', () => {
-  it('shows the name, what is open and which way, and Edit, Lend and Borrow, with no person page to enter', async () => {
+describe('a person is one row', () => {
+  it('shows the name and what is open and which way, and is one press, with no person page to enter', async () => {
     const host = mount()
     await flush()
 
     const ana = rowOf(host, 'Ana')
     expect(q(ana, 'person-row-balance')?.textContent).toBe('Owes you €50.00')
     expect(q(rowOf(host, 'Cleo'), 'person-row-balance')?.textContent).toBe('You owe €20.00')
-    expect(q(ana, 'person-edit-btn')?.textContent?.trim()).toBe('Edit')
-    expect(q(ana, 'person-lend-btn')?.textContent?.trim()).toBe('Lend')
-    expect(q(ana, 'person-borrow-btn')?.textContent?.trim()).toBe('Borrow')
-    expect(q(ana, 'person-edit-btn')?.getAttribute('aria-label')).toBe('Edit Ana')
-    expect(q(ana, 'person-lend-btn')?.getAttribute('aria-label')).toBe('Lend to Ana')
-    expect(q(ana, 'person-borrow-btn')?.getAttribute('aria-label')).toBe('Borrow from Ana')
+    expect(q(ana, 'person-row-meta')?.textContent).toBe('Last 3 May')
+    expect(Array.from(ana.querySelectorAll('button, a'))).toEqual([q(ana, 'person-row-toggle')])
     // Nothing on the page leads to a page of its own (a person's, or the loan rows that name
     // nobody), and nothing leads back.
     expect(host.querySelector('a[href^="#people/"]')).toBeNull()
@@ -277,13 +277,29 @@ describe('a person is one compact row', () => {
     expect(q(host, 'add-person-btn')).toBeNull()
   })
 
+  it('says the year of the last row only when it is another year', async () => {
+    const [ana, cleo] = SUMMARY.people
+    vi.spyOn(api, 'getPeople').mockResolvedValue({
+      ...SUMMARY,
+      people: [
+        { ...ana!, last_date: '2026-01-02' },
+        { ...cleo!, last_date: '2025-12-30' },
+      ],
+    })
+    const host = mount()
+    await flush()
+
+    expect(q(rowOf(host, 'Ana'), 'person-row-meta')?.textContent).toBe('Last 2 Jan')
+    expect(q(rowOf(host, 'Cleo'), 'person-row-meta')?.textContent).toBe('Last 30 Dec 2025')
+  })
+
   it('says a household member once: the profile is named only when it is called something else', async () => {
     const [ana, cleo, ben] = SUMMARY.people
     vi.spyOn(api, 'getPeople').mockResolvedValue({
       ...SUMMARY,
       people: [
         { ...ana!, linked_profile_id: 7, linked_profile_name: ' ana ' },
-        { ...cleo!, linked_profile_id: 8, linked_profile_name: 'Flat' },
+        { ...cleo!, linked_profile_id: 8, linked_profile_name: 'Flat', flag_count: 2 },
         ben!,
       ],
     })
@@ -292,6 +308,10 @@ describe('a person is one compact row', () => {
 
     expect(q(rowOf(host, 'Ana'), 'person-row-chips')?.textContent).toBe('Household')
     expect(q(rowOf(host, 'Cleo'), 'person-row-chips')?.textContent).toBe('Household: Flat')
+    // The household, the day and the notes to check are one line.
+    expect(q(rowOf(host, 'Cleo'), 'person-row-meta')?.textContent).toBe(
+      'Household: Flat · Last 6 May · 2 notes to check'
+    )
   })
 })
 
@@ -336,82 +356,151 @@ describe('opening a row', () => {
     expect(toggleOf(host, 'Cleo').getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('closes with Close or Escape and gives focus back to the name', async () => {
+  it('closes with Escape and gives focus back to the name, and has no cross of its own', async () => {
     const host = mount()
     await flush()
 
     click(toggleOf(host, 'Ana'))
     await flush()
-    const close = q(host, 'person-panel-close')!
-    close.focus()
-    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flush()
-    expect(q(host, 'person-panel')).toBeNull()
-    expect(document.activeElement).toBe(toggleOf(host, 'Ana'))
-
-    click(toggleOf(host, 'Ana'))
-    await flush()
-    q(host, 'person-panel-close')!.focus()
-    click(q(host, 'person-panel-close'))
+    expect(q(host, 'person-panel')!.querySelector('[aria-label="Close"]')).toBeNull()
+    const record = q(host, 'record-money-btn')!
+    record.focus()
+    record.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flush()
     expect(q(host, 'person-panel')).toBeNull()
     expect(document.activeElement).toBe(toggleOf(host, 'Ana'))
   })
+
+  it('explains the chart behind its i, not in a line under it', async () => {
+    const host = mount()
+    await flush()
+    click(toggleOf(host, 'Ana'))
+    await flush()
+
+    const chart = q(host, 'person-balance-chart')!
+    expect(chart.textContent).not.toContain('Above zero')
+    click(q(chart, 'person-chart-info'))
+    await flush()
+    expect(document.body.textContent).toContain(
+      'Above zero, Ana owes you. Below zero, you owe Ana.'
+    )
+  })
 })
 
-describe("a row's actions open their dialogs in place", () => {
-  it('Edit opens the person, filled in', async () => {
+describe('a loan row says which way the money went', () => {
+  const said = (host: HTMLElement) =>
+    Array.from(host.querySelectorAll('[data-test-id="person-ledger-row"]')).map((el) =>
+      (['ledger-what-happened', 'ledger-amount', 'ledger-running-balance'] as const).map(
+        (id) => q(el as HTMLElement, id)?.textContent
+      )
+    )
+
+  it('in words, with the amount plain: no plus or minus, and what was open after it', async () => {
+    const host = mount()
+    await flush()
+    click(toggleOf(host, 'Ana'))
+    await flush()
+    expect(said(host)).toEqual([
+      ['You lent', '€80.00', 'After: owes you €80.00'],
+      ['Repaid to you', '€30.00', 'After: owes you €50.00'],
+    ])
+
+    click(toggleOf(host, 'Cleo'))
+    await flush()
+    expect(said(host)).toEqual([['You borrowed', '€20.00', 'After: you owe €20.00']])
+  })
+
+  it('names a category somebody named, and leaves out the two the app makes for loans', async () => {
+    rowsSpy.mockResolvedValue({
+      person: { ...SUMMARY.people[0]!, name_key: 'ana' },
+      rows: [
+        row({ id: 101, category_name: 'Lent out' }),
+        row({ id: 102, category_name: 'Loans' }),
+        row({ id: 103, category_name: 'Borrowed', type: 'income', loan_role: 'repaid' }),
+        // With nothing to call it by, the category is its name, and is said once.
+        row({ id: 104, category_name: 'Lent out', description: '' }),
+      ],
+      balances: [],
+      last_date: null,
+      flag_count: 0,
+    } as never)
+    const host = mount()
+    await flush()
+    click(toggleOf(host, 'Ana'))
+    await flush()
+
+    const lines = Array.from(host.querySelectorAll('[data-test-id="person-ledger-row"] p')).map(
+      (el) => el.textContent
+    )
+    expect(lines).toEqual([
+      'You lent · 1 May 2026 · Lent out · Checking',
+      'You lent · 1 May 2026 · Checking',
+      'Repaid to you · 1 May 2026 · Checking',
+      'You lent · 1 May 2026 · Checking',
+    ])
+  })
+})
+
+describe('an open row', () => {
+  it('has one button, Record money, and a menu with the rest', async () => {
+    const host = mount()
+    await flush()
+    click(toggleOf(host, 'Cleo'))
+    await flush()
+
+    const panel = q(host, 'person-panel')!
+    const record = q(panel, 'record-money-btn')!
+    expect(record.textContent?.trim()).toBe('Record money')
+    expect(Array.from(panel.querySelectorAll('button'))).toEqual([
+      record,
+      q(panel, 'person-panel-menu'),
+    ])
+    expect(q(panel, 'person-panel-menu')?.getAttribute('aria-label')).toBe('More actions for Cleo')
+
+    // You owe Cleo: nothing to forgive.
+    click(q(panel, 'person-panel-menu'))
+    await flush()
+    const items = Array.from(document.querySelectorAll('[role="menuitem"]'))
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      'Edit',
+      'Merge into another person',
+      'Delete',
+    ])
+  })
+
+  it('opens the person from Edit, filled in, and stays open under the dialog', async () => {
     const host = mount()
     await flush()
 
-    click(q(rowOf(host, 'Ana'), 'person-edit-btn'))
+    click(toggleOf(host, 'Ana'))
+    await flush()
+    click(q(host, 'person-panel-menu'))
+    await flush()
+    click(document.querySelector('[data-test-id="person-edit-btn"]'))
     await flush()
     const modal = q(host, 'person-modal')!
     expect(modal.getAttribute('role')).toBe('dialog')
     expect(modal.querySelector('h2')?.textContent).toBe('Edit person')
     expect(field(modal, 'person-name-input').value).toBe('Ana')
     expect(field(modal, 'person-note-input').value).toBe('Flatmate')
-    // The row stays a row: Edit does not open it.
-    expect(q(host, 'person-panel')).toBeNull()
+    expect(q(host, 'person-panel')).not.toBeNull()
   })
 
-  it('Lend records money that went out to them, Borrow money that came in', async () => {
-    const create = vi.spyOn(api, 'createTransaction').mockResolvedValue({ id: 900 } as never)
+  it('says what is missing while there is no account to record money on, and leads there', async () => {
+    vi.spyOn(api, 'getAccounts').mockResolvedValue([] as never)
     const host = mount()
     await flush()
+    click(toggleOf(host, 'Ana'))
+    await flush()
 
-    click(q(rowOf(host, 'Ana'), 'person-lend-btn'))
-    await flush()
-    let modal = q(host, 'record-loan-modal')!
-    expect(modal.querySelector('h2')?.textContent).toBe('Record money with Ana')
-    expect(q(modal, 'record-dir-out')?.getAttribute('aria-pressed')).toBe('true')
-    expect(field(modal, 'record-desc-input').value).toBe('Loan to Ana')
-    const amount = field(modal, 'record-amount-input')
-    amount.value = '25'
-    amount.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    click(q(modal, 'record-save-btn'))
-    await flush()
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'expense',
-        amount: 25,
-        person_id: 1,
-        loan_role: 'lent',
-        account_id: 10,
-        category_id: 20,
-      })
-    )
-    expect(q(host, 'record-loan-modal')).toBeNull()
-
-    click(q(rowOf(host, 'Cleo'), 'person-borrow-btn'))
-    await flush()
-    modal = q(host, 'record-loan-modal')!
-    expect(modal.querySelector('h2')?.textContent).toBe('Record money with Cleo')
-    expect(q(modal, 'record-dir-in')?.getAttribute('aria-pressed')).toBe('true')
-    expect(field(modal, 'record-desc-input').value).toBe('Borrowed from Cleo')
+    const record = q(host, 'record-money-btn') as HTMLButtonElement
+    expect(record.disabled).toBe(true)
+    const why = document.getElementById(record.getAttribute('aria-describedby')!)!
+    expect(why.textContent).toBe('Add an account first')
+    expect(why.getAttribute('href')).toBe('#accounts')
   })
 
-  it('Record a repayment, Merge and Delete are in the open row', async () => {
+  it('merges and deletes from the menu', async () => {
     const asked: unknown[][] = []
     confirmSpy.fn = (...args) => {
       asked.push(args)
@@ -423,16 +512,6 @@ describe("a row's actions open their dialogs in place", () => {
 
     click(toggleOf(host, 'Ana'))
     await flush()
-    click(q(host, 'record-repayment-btn'))
-    await flush()
-    const record = q(host, 'record-loan-modal')!
-    expect(record.querySelector('h2')?.textContent).toBe('Record a repayment with Ana')
-    // Ana owes you, so her repayment is money coming in, for what is open.
-    expect(q(record, 'record-dir-in')?.getAttribute('aria-pressed')).toBe('true')
-    expect(field(record, 'record-amount-input').value).toBe('50')
-    click(record.querySelector('[aria-label="Close"]'))
-    await flush()
-
     click(q(host, 'person-panel-menu'))
     await flush()
     click(document.querySelector('[data-test-id="person-merge-item"]'))
@@ -684,16 +763,13 @@ describe('a profile you can only view', () => {
 
     const ana = rowOf(host, 'Ana')
     expect(q(ana, 'person-row-balance')?.textContent).toBe('Owes you €50.00')
-    for (const id of ['person-edit-btn', 'person-lend-btn', 'person-borrow-btn']) {
-      expect(host.querySelector(`[data-test-id="${id}"]`)).toBeNull()
-    }
 
     click(toggleOf(host, 'Ana'))
     await flush()
     const panel = q(host, 'person-panel')!
     expect(panel.querySelectorAll('[data-test-id="person-ledger-row"]')).toHaveLength(2)
     expect(q(panel, 'person-balance-chart')).not.toBeNull()
-    for (const id of ['record-repayment-btn', 'forgive-open-btn', 'person-panel-menu']) {
+    for (const id of ['record-money-btn', 'person-panel-menu']) {
       expect(panel.querySelector(`[data-test-id="${id}"]`)).toBeNull()
     }
 

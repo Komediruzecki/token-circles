@@ -1,15 +1,13 @@
 /**
- * What opens under a person's row on Who owes whom: what is open with them, the ways to settle it
- * (a repayment, or forgiving the rest of what they owe you), their balance over time and every row
- * in date order. Merging them into someone else and deleting them are in its menu.
+ * What opens under a person's row on Who owes whom: Record money, their balance over time and every row in
+ * date order. What is done once in a while is in its three dots: Edit, Forgive the rest (one for each
+ * currency they owe you in), Merge into another person and Delete.
  *
  * It opens the way a loan's chart opens under its card on Loans (LoanChartPanel): straight under
- * the row, one at a time, and the row's second press, Close or Escape shuts it (PeoplePage).
- * Opened low on the screen, it scrolls into view once the person's rows have arrived, without
- * taking the row off the top.
+ * the row, one at a time, and the row's second press or Escape shuts it (PeoplePage). Opened low on the
+ * screen, it scrolls into view once the person's rows have arrived, without taking the row off the top.
  *
- * "Forgive the rest" turns what the person owes you in one currency into spending in a category
- * you pick, dated today (shared/peopleForgive.ts). Remove on the forgiven row opens the loan again.
+ * Remove on a forgiven row opens the loan again.
  */
 import {
   createEffect,
@@ -21,10 +19,9 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import { formatDate } from '../../../../shared/dateFormat'
-import { formatPersonBalancePhrase, PERSON_MESSAGES } from '../../../../shared/peopleLedger'
 import LineChart from '../../components/charts/LineChart'
-import { menuIcon } from '../../components/menuIcon'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import { MENU_ICONS, menuIcon } from '../../components/menuIcon'
 import OverflowMenu from '../../components/OverflowMenu'
 import { Writable } from '../../components/WriteGate'
 import { api, formatCurrency, showToast } from '../../core/api'
@@ -32,8 +29,9 @@ import { plainMessage } from '../../core/apiError'
 import { showConfirm } from '../../core/confirmStore'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { WORDS } from '../../core/words.messages'
-import { localToday } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
+import LedgerRow from './LedgerRow'
+import { openAfter } from './ledgerWords'
 import styles from './PeoplePage.module.css'
 import {
   balanceKey,
@@ -51,7 +49,6 @@ import type {
   PersonSummaryItem,
 } from '../../../../shared/peopleLedger'
 import type { OverflowMenuItem } from '../../components/OverflowMenu'
-import type { Category } from '../../types/models'
 
 /** A person's rows as GET /api/people/:id/rows answers. */
 export interface PersonDetailData {
@@ -74,13 +71,13 @@ interface Props {
   status: PanelStatus
   /** Whether there is anyone else to merge them into. */
   canMerge: boolean
-  /** Whether there is an account to record a repayment on. */
+  /** Whether there is an account to record money on. */
   hasAccounts: boolean
-  /** What a loan can be forgiven into: spending categories that do not hold loans. */
-  spendingCategories: Category[]
   onRetry: () => void
-  onClose: () => void
-  onRepayment: () => void
+  onRecord: () => void
+  onEdit: () => void
+  /** Forgive what they owe you in this currency. */
+  onForgive: (currency: string) => void
   onMerge: () => void
   onDelete: () => void
 }
@@ -93,59 +90,16 @@ const MARGIN = 16
 /** Room kept under the panel: the add button takes the bottom of the window. */
 const BELOW = 88
 
+/** A gift: the money stays with them. Drawn anew for each currency, as an icon is in one place at a time. */
+const forgiveIcon = () =>
+  menuIcon(
+    <path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z" />
+  )
+const MERGE_ICON = menuIcon(<path d="m8 6 4-4 4 4M12 2v10.3a4 4 0 0 1-1.17 2.87L4 22M20 22l-5-5" />)
+
 export default function PersonPanel(props: Props) {
   const name = () => props.person.name
   const balances = () => props.person.balances
-  /** The balances the person owes you: the ones that can be forgiven. */
-  const owed = createMemo(() => balances().filter((b) => b.open >= 0.005))
-
-  // Forgive the rest: one currency at a time, in a form under the actions.
-  const [forgiveCurrency, setForgiveCurrency] = createSignal<string | null>(null)
-  const [forgiveCategoryId, setForgiveCategoryId] = createSignal('')
-  const [forgiveError, setForgiveError] = createSignal<(() => string) | null>(null)
-  const [savingForgive, setSavingForgive] = createSignal(false)
-  /** The balance the form is open for, while the person still owes you in that currency. */
-  const forgiveTarget = createMemo(() => {
-    const currency = forgiveCurrency()
-    return currency ? (owed().find((b) => b.currency === currency) ?? null) : null
-  })
-
-  const openForgive = (currency: string) => {
-    if (activeIsReadOnly()) return
-    setForgiveCurrency(currency)
-    setForgiveCategoryId('')
-    setForgiveError(null)
-  }
-
-  const handleForgive = async (e: Event) => {
-    e.preventDefault()
-    const bal = forgiveTarget()
-    if (!bal || savingForgive()) return
-    const categoryId = parseInt(forgiveCategoryId(), 10)
-    if (!Number.isInteger(categoryId) || categoryId <= 0) {
-      setForgiveError(() => () => PANEL.categoryNeeded)
-      return
-    }
-    const who = name()
-    setSavingForgive(true)
-    setForgiveError(null)
-    try {
-      await api.forgivePersonLoan(props.person.id, {
-        currency: bal.currency,
-        category_id: categoryId,
-        date: localToday(),
-      })
-      setForgiveCurrency(null)
-      showToast(
-        PANEL.forgiven({ name: who, amount: formatCurrency(bal.open, bal.currency) }),
-        'success'
-      )
-    } catch (err) {
-      setForgiveError(() => () => plainMessage(err, PANEL.notForgiven))
-    } finally {
-      setSavingForgive(false)
-    }
-  }
 
   const handleRemoveForgiven = async (row: PersonLedgerRow) => {
     if (activeIsReadOnly()) return
@@ -175,36 +129,51 @@ export default function PersonPanel(props: Props) {
   })
 
   const menuItems = createMemo<OverflowMenuItem[]>(() => {
-    const items: OverflowMenuItem[] = []
-    if (props.canMerge) {
-      items.push({
-        label: PANEL.merge,
-        testId: 'person-merge-item',
-        icon: menuIcon(<path d="M7 4v6a5 5 0 0 0 5 5h5M14 12l3 3-3 3M7 20v-4" />),
+    // Only what they owe you can be forgiven. With two such balances each says its amount.
+    const owed = balances().filter((balance) => balance.open >= 0.005)
+    return [
+      {
+        label: WORDS.edit,
+        testId: 'person-edit-btn',
+        icon: MENU_ICONS.edit,
         onSelect: () => {
-          props.onMerge()
+          props.onEdit()
         },
-      })
-    }
-    items.push({
-      label: PANEL.delete,
-      testId: 'person-delete-item',
-      danger: true,
-      icon: menuIcon(
-        <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-      ),
-      onSelect: () => {
-        props.onDelete()
       },
-    })
-    return items
+      ...owed.map((balance) => ({
+        label:
+          owed.length === 1
+            ? PANEL.forgiveRest
+            : PANEL.forgive({ amount: formatCurrency(balance.open, balance.currency) }),
+        testId: 'forgive-open-btn',
+        icon: forgiveIcon(),
+        onSelect: () => {
+          props.onForgive(balance.currency)
+        },
+      })),
+      ...(props.canMerge
+        ? [
+            {
+              label: PANEL.merge,
+              testId: 'person-merge-item',
+              icon: MERGE_ICON,
+              onSelect: () => {
+                props.onMerge()
+              },
+            },
+          ]
+        : []),
+      {
+        label: PANEL.delete,
+        testId: 'person-delete-item',
+        danger: true,
+        icon: MENU_ICONS.delete,
+        onSelect: () => {
+          props.onDelete()
+        },
+      },
+    ]
   })
-
-  const formatRunningAfter = (row: PersonLedgerRow): string => {
-    if (Math.abs(row.open_after) < 0.005) return PANEL.afterSettled
-    const amount = formatCurrency(Math.abs(row.open_after), row.currency)
-    return PANEL.after({ balance: formatPersonBalancePhrase(name(), row.open_after, amount) })
-  }
 
   let section!: HTMLElement
   /**
@@ -258,46 +227,37 @@ export default function PersonPanel(props: Props) {
       data-test-id="person-panel"
       data-played={played() ? '' : undefined}
     >
-      <div class={styles.panelBar}>
+      <div class={styles.panelHead}>
+        <Show when={props.person.note}>
+          {(note) => (
+            <p class={styles.panelNote} data-test-id="person-panel-note">
+              {note()}
+            </p>
+          )}
+        </Show>
         <Writable>
-          <Show when={balances().length > 0}>
-            <div class={styles.panelActions}>
-              <button
-                type="button"
-                class={shell.btnSecondary}
-                data-test-id="record-repayment-btn"
-                disabled={!props.hasAccounts}
-                title={props.hasAccounts ? undefined : PANEL.accountFirst}
-                onClick={() => {
-                  props.onRepayment()
-                }}
+          <div class={styles.panelBar}>
+            <Show when={!props.hasAccounts}>
+              <a
+                href="#accounts"
+                id={`${props.id}-why`}
+                class={`${shell.inlineLink} ${styles.panelWhy}`}
               >
-                {PANEL.recordRepayment}
-              </button>
-              <For each={owed()}>
-                {(bal) => (
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    data-test-id="forgive-open-btn"
-                    data-currency={bal.currency}
-                    aria-label={PANEL.forgiveRestOf({
-                      amount: formatCurrency(bal.open, bal.currency),
-                    })}
-                    aria-expanded={forgiveCurrency() === bal.currency}
-                    onClick={() => {
-                      openForgive(bal.currency)
-                    }}
-                  >
-                    {PANEL.forgiveRest}
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Writable>
-        <div class={styles.panelTools}>
-          <Writable>
+                {PANEL.accountFirst}
+              </a>
+            </Show>
+            <button
+              type="button"
+              class={`${shell.btnPrimary} ${styles.record}`}
+              data-test-id="record-money-btn"
+              disabled={!props.hasAccounts}
+              aria-describedby={props.hasAccounts ? undefined : `${props.id}-why`}
+              onClick={() => {
+                props.onRecord()
+              }}
+            >
+              {PANEL.recordMoney}
+            </button>
             <OverflowMenu
               label={PANEL.more({ name: name() })}
               testId="person-panel-menu"
@@ -305,124 +265,9 @@ export default function PersonPanel(props: Props) {
               class={styles.panelMenu}
               items={menuItems()}
             />
-          </Writable>
-          <button
-            type="button"
-            class={styles.panelClose}
-            aria-label={WORDS.close}
-            title={WORDS.close}
-            data-test-id="person-panel-close"
-            onClick={() => {
-              props.onClose()
-            }}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+          </div>
+        </Writable>
       </div>
-
-      <Show when={props.person.note}>
-        {(note) => (
-          <p class={styles.panelNote} data-test-id="person-panel-note">
-            {note()}
-          </p>
-        )}
-      </Show>
-
-      <Writable>
-        <Show when={forgiveTarget()}>
-          {(bal) => (
-            <form
-              class={styles.forgivePanel}
-              data-test-id="forgive-form"
-              onSubmit={(e) => void handleForgive(e)}
-            >
-              <p class={styles.forgiveCopy}>
-                {PANEL.forgiveLead({
-                  name: name(),
-                  amount: formatCurrency(bal().open, bal().currency),
-                })}
-              </p>
-              <Show when={forgiveError()}>
-                {(message) => (
-                  <div class={styles.formError} role="alert" data-test-id="forgive-form-error">
-                    {message()()}
-                  </div>
-                )}
-              </Show>
-              <Show
-                when={props.spendingCategories.length > 0}
-                fallback={
-                  <p class={styles.formHint} data-test-id="forgive-no-categories">
-                    {PANEL.categoryFirst}{' '}
-                    <a href="#categories" class={shell.inlineLink}>
-                      {PANEL.openCategories}
-                    </a>
-                  </p>
-                }
-              >
-                <div class={styles.formGroup}>
-                  <label class={styles.formLabel} for={`${props.id}-forgive-category`}>
-                    {PANEL.category}
-                  </label>
-                  <select
-                    id={`${props.id}-forgive-category`}
-                    class={shell.ctrlSelect}
-                    data-test-id="forgive-category-select"
-                    value={forgiveCategoryId()}
-                    onChange={(e) => {
-                      setForgiveCategoryId(e.currentTarget.value)
-                    }}
-                  >
-                    <option value="">{PANEL.chooseCategory}</option>
-                    <For each={props.spendingCategories}>
-                      {(cat) => (
-                        <option
-                          value={String(cat.id)}
-                          selected={String(cat.id) === forgiveCategoryId()}
-                        >
-                          {cat.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </div>
-              </Show>
-              <div class={styles.actionRow}>
-                <button
-                  type="submit"
-                  class={shell.btnPrimary}
-                  data-test-id="forgive-confirm-btn"
-                  disabled={savingForgive() || props.spendingCategories.length === 0}
-                >
-                  {savingForgive()
-                    ? PANEL.forgiving
-                    : PANEL.forgive({ amount: formatCurrency(bal().open, bal().currency) })}
-                </button>
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  data-test-id="forgive-cancel-btn"
-                  onClick={() => setForgiveCurrency(null)}
-                >
-                  {WORDS.cancel}
-                </button>
-              </div>
-            </form>
-          )}
-        </Show>
-      </Writable>
 
       <Switch>
         <Match when={props.status === 'error' && !props.detail}>
@@ -455,7 +300,10 @@ export default function PersonPanel(props: Props) {
               >
                 <div class={styles.chartBlock} data-test-id="person-balance-chart">
                   <div class={styles.blockHead}>
-                    <h4 class={styles.blockTitle}>{PANEL.overTime}</h4>
+                    <InfoTipRow>
+                      <h4 class={styles.blockTitle}>{PANEL.overTime}</h4>
+                      <InfoTip text={balanceKey(name())} testId="person-chart-info" overhang />
+                    </InfoTipRow>
                     <Show when={currencies().length > 1}>
                       <div class={shell.tabPills} role="group" aria-label={PANEL.currency}>
                         <For each={currencies()}>
@@ -475,7 +323,6 @@ export default function PersonPanel(props: Props) {
                       </div>
                     </Show>
                   </div>
-                  <p class={styles.chartKey}>{balanceKey(name())}</p>
                   <div class={styles.chartFrame}>
                     <LineChart
                       sentence={balanceSentence(name(), chartCurrency()!, d().rows)}
@@ -497,85 +344,31 @@ export default function PersonPanel(props: Props) {
               >
                 <div class={styles.blockHead}>
                   <h4 class={styles.blockTitle}>{PANEL.history}</h4>
-                  <span class={styles.blockSub}>{PANEL.rows(d().rows.length)}</span>
+                  <Show when={d().rows.length > 0}>
+                    <span class={styles.blockSub}>{PANEL.rows(d().rows.length)}</span>
+                  </Show>
                 </div>
                 <Show
                   when={d().rows.length > 0}
                   fallback={
                     <p class={styles.historyEmpty} data-test-id="person-ledger-empty">
-                      {activeIsReadOnly()
-                        ? PANEL.noRows({ name: name() })
-                        : PANEL.noRowsLead({ name: name() })}
+                      {activeIsReadOnly() ? PANEL.noRows({ name: name() }) : PANEL.noRowsLead}
                     </p>
                   }
                 >
                   <ol class={styles.ledgerList}>
                     <For each={d().rows}>
                       {(row) => (
-                        <li class={styles.ledgerRow} data-test-id="person-ledger-row">
-                          <div class={styles.ledgerRowTop}>
-                            <div class={styles.ledgerInfo}>
-                              <div class={styles.ledgerTitleLine}>
-                                <span class={styles.ledgerDesc}>
-                                  {row.description || row.category_name || PANEL.loanRow}
-                                </span>
-                                <Show when={row.source === 'household_transfer'}>
-                                  <span class={styles.badge}>{PANEL.householdTransfer}</span>
-                                </Show>
-                                <Show when={row.source === 'forgiven'}>
-                                  <span class={styles.badge} data-test-id="ledger-forgiven-badge">
-                                    {PANEL.forgivenRow}
-                                  </span>
-                                </Show>
-                                <Show when={row.source === 'loan' && row.loan_role}>
-                                  {(role) => (
-                                    <span class={styles.badge}>{PERSON_MESSAGES.role(role())}</span>
-                                  )}
-                                </Show>
-                              </div>
-                              <div class={styles.ledgerMeta}>
-                                {formatDate(row.date)}
-                                <Show when={row.category_name}>{(cat) => <> · {cat()}</>}</Show>
-                                <Show when={row.account_name}>{(acc) => <> · {acc()}</>}</Show>
-                              </div>
-                            </div>
-
-                            <div class={styles.ledgerNumbers}>
-                              <Show
-                                when={row.source === 'forgiven'}
-                                fallback={
-                                  <span
-                                    class={styles.ledgerAmount}
-                                    classList={{
-                                      [styles.toneOwed]: row.type === 'expense',
-                                      [styles.toneOwe]: row.type === 'income',
-                                    }}
-                                  >
-                                    {row.type === 'income' ? '+' : '-'}
-                                    {formatCurrency(Math.abs(row.amount), row.currency)}
-                                  </span>
-                                }
-                              >
-                                {/* Spending, not money that moved: no sign and no owed colour. */}
-                                <span class={styles.ledgerAmount}>
-                                  {formatCurrency(Math.abs(row.amount), row.currency)}
-                                </span>
-                              </Show>
-                              <span
-                                class={styles.ledgerRunning}
-                                data-test-id="ledger-running-balance"
-                              >
-                                {formatRunningAfter(row)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <Show when={row.source === 'forgiven'}>
-                            <Writable>
-                              <div class={styles.ledgerActions}>
+                        <LedgerRow
+                          row={row}
+                          name={row.description || row.category_name || PANEL.loanRow}
+                          testId="person-ledger-row"
+                          act={
+                            <Show when={row.source === 'forgiven'}>
+                              <Writable>
                                 <button
                                   type="button"
-                                  class={shell.btnSecondary}
+                                  class={`${shell.inlineLink} ${styles.ledgerAct}`}
                                   data-test-id="ledger-remove-forgiven-btn"
                                   aria-label={PANEL.removeOf({
                                     amount: formatCurrency(Math.abs(row.amount), row.currency),
@@ -584,22 +377,27 @@ export default function PersonPanel(props: Props) {
                                 >
                                   {PANEL.remove}
                                 </button>
-                              </div>
-                            </Writable>
-                          </Show>
-
+                              </Writable>
+                            </Show>
+                          }
+                          end={
+                            <span class={styles.ledgerAfter} data-test-id="ledger-running-balance">
+                              {openAfter(row)}
+                            </span>
+                          }
+                        >
                           <Show when={row.flag}>
-                            {(flagText) => (
-                              <div
-                                class={styles.flagCallout}
+                            {(flag) => (
+                              <p
+                                class={styles.ledgerFlag}
                                 role="note"
                                 data-test-id="ledger-row-flag"
                               >
-                                {flagText()}
-                              </div>
+                                {flag()}
+                              </p>
                             )}
                           </Show>
-                        </li>
+                        </LedgerRow>
                       )}
                     </For>
                   </ol>

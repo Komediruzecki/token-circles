@@ -1,8 +1,10 @@
 /**
  * Who owes whom: each sentence in English, and no plain word left in the test language. What a press
- * does is held by PeoplePage.test.tsx, PeoplePageRows.test.tsx and PeopleNotNamedRow.test.tsx.
+ * does is held by PeoplePage.test.tsx, PeoplePageRows.test.tsx, PeopleNotNamedRow.test.tsx,
+ * PeoplePageForgive.test.tsx and RecordMoneySheet.test.tsx.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ISO_CURRENCY_CODES } from '../../../../../shared/currencyCodes'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { apiFetchModule } from '../../../__tests__/fakeServer'
 import {
@@ -10,6 +12,7 @@ import {
   byId,
   choose,
   click,
+  controls,
   draw,
   lines,
   noPlainWordIsLeft,
@@ -107,6 +110,19 @@ const OF_PIA = {
       open_after: 0,
     }),
     row(106, { currency: 'USD', type: 'income', loan_role: 'borrowed', open_after: -20 }),
+    row(107, {
+      loan_role: 'repaid',
+      category_name: 'Groceries',
+      date: '2026-12-03',
+      open_after: 0,
+    }),
+    row(108, {
+      source: 'household_transfer',
+      type: 'income',
+      loan_role: null,
+      date: '2026-12-03',
+      open_after: 0,
+    }),
   ],
   balances: PIA.balances,
   last_date: '2026-12-03',
@@ -164,6 +180,8 @@ const CHECKING = {
   balance: 9,
   currency: 'EUR',
 }
+/** Owes you in two currencies. */
+const PIA_TWICE = { ...PIA, balances: [eur(50), usd(20)] }
 const FULL = {
   people: [PIA, BEN, STU],
   household_members: [member(4, 'Attic', [eur(12)], 1), member(5, 'Shed', [], 3)],
@@ -216,11 +234,6 @@ const inNameless = (act: () => Promise<unknown>) => async () => {
   await openNameless()
   await act()
 }
-const menu = (item: string) =>
-  inPia(async () => {
-    await press('person-panel-menu')
-    await press(item)
-  })
 /** One thing after the other. */
 const then =
   (...acts: readonly (() => Promise<unknown>)[]) =>
@@ -228,8 +241,13 @@ const then =
     for (const act of acts) await act()
   }
 
+const menu = (item: string) =>
+  inPia(async () => {
+    await press('person-panel-menu')
+    await press(item)
+  })
 const addFirst = () => press('people-empty-add-btn')
-const edit = () => press('person-edit-btn')
+const edit = menu('person-edit-btn')
 const name = (value: string) => () => type('[data-test-id="person-name-input"]', value)
 /** Sent as Enter sends it: a browser's own checks are not a scene of this page. */
 const send = (dialog: string) => async () => {
@@ -241,15 +259,17 @@ const send = (dialog: string) => async () => {
 const assign = () => press('unnamed-assign-btn')
 const pickAll = () => click('[data-test-id="unnamed-select-all"]')
 const assignAll = inNameless(then(pickAll, () => press('unnamed-bulk-assign-btn')))
-const newOne = () => press('unnamed-new-person-btn')
+const newOne = then(assign, () => choose('[data-test-id="name-person-select"]', '__new__'))
 const newName = () => type('[data-test-id="name-person-new-input"]', 'Kai')
-const lend = () => press('person-lend-btn')
-const repay = inPia(() => press('record-repayment-btn'))
+const record = inPia(() => press('record-money-btn'))
+/** Record money, once somebody has said what happened. */
+const happened = (kind: string) => then(record, () => press(`record-kind-${kind}`))
+const lend = happened('lent')
 const amount = (value: string) => () => type('[data-test-id="record-amount-input"]', value)
 const day = (value: string) => () => type('[data-test-id="record-date-input"]', value)
 const merge = menu('person-merge-item')
 const remove = menu('person-delete-item')
-const forgive = inPia(() => press('forgive-open-btn'))
+const forgive = menu('forgive-open-btn')
 const pickFood = () => choose('[data-test-id="forgive-category-select"]', '21')
 const sendForgive = async () => {
   byId('forgive-form').dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
@@ -262,7 +282,6 @@ const LISTS: readonly Scene[] = [
   scene('everyone, settled shut'),
   scene('one person', { list: { ...FULL, people: [BEN], unnamed: { ...NAMELESS, count: 1 } } }),
   scene('nobody', { list: NOBODY }),
-  scene('no accounts', { says: { 'GET /api/accounts': [] } }),
   scene('to look at only', { here: READ_ONLY }),
   scene('not read', { list: 'breaks' }),
 ]
@@ -297,6 +316,10 @@ const PERSONS: readonly Scene[] = [
   scene('Pia, loading', { says: { 'GET /api/people/1/rows': 'waits' }, act: openPia }),
   scene('Pia, not read', { says: BREAKS('GET /api/people/1/rows'), act: openPia }),
   scene('Pia, menu', { act: inPia(() => press('person-panel-menu')) }),
+  scene('Pia, menu, owing twice', {
+    list: { ...FULL, people: [PIA_TWICE] },
+    act: inPia(() => press('person-panel-menu')),
+  }),
   scene('forgiving', { act: forgive }),
   scene('forgiving, with no category', {
     says: { 'GET /api/categories': [LOANS] },
@@ -336,6 +359,10 @@ const DIALOGS: readonly Scene[] = [
   scene('to assign one to someone new', { act: inNameless(newOne) }),
   scene('to assign one to someone new, no name', {
     act: then(inNameless(newOne), send('name-person-modal')),
+  }),
+  scene('to assign one to the first person', {
+    list: { ...NOBODY, unnamed: NAMELESS },
+    act: inNameless(assign),
   }),
   scene('to assign two to the first person', {
     list: { ...NOBODY, unnamed: NAMELESS },
@@ -382,9 +409,14 @@ const DIALOGS: readonly Scene[] = [
     act: then(assignAll, send('name-person-modal')),
   }),
 
+  scene('to record', { act: record }),
+  scene('to record, nothing open', {
+    list: { ...FULL, people: [{ ...PIA, balances: [] }] },
+    act: record,
+  }),
   scene('to lend', { act: lend }),
-  scene('to borrow', { act: () => press('person-borrow-btn') }),
-  scene('to record a repayment', { act: repay }),
+  scene('to borrow', { act: happened('borrowed') }),
+  scene('to pay back', { act: happened('you-repaid') }),
   scene('to lend, no amount', { act: then(lend, send('record-loan-modal')) }),
   scene('to lend, no day', { act: then(lend, amount('5'), day(''), send('record-loan-modal')) }),
   scene('to lend, no account', {
@@ -408,7 +440,7 @@ const DIALOGS: readonly Scene[] = [
     act: then(lend, amount('5'), send('record-loan-modal')),
   }),
   scene('lent', { act: then(lend, amount('5'), send('record-loan-modal')) }),
-  scene('repaid', { act: then(repay, send('record-loan-modal')) }),
+  scene('repaid', { act: then(record, send('record-loan-modal')) }),
 
   scene('to merge', { act: merge }),
   scene('to merge, nobody picked', {
@@ -456,8 +488,7 @@ const THEIRS = [
   'Pia',
   'Ben',
   'Kai',
-  'EUR',
-  'USD',
+  ...ISO_CURRENCY_CODES,
 ]
 
 setTheStage({ now: new Date('2026-12-25T09:00:00') })
@@ -473,6 +504,16 @@ afterEach(() => {
 
 /** The words of one part of the page. */
 const dialog = (id: string) => words(byId(id))
+/** What each loan row says, line by line: its name, how much, what happened, what was open after it. */
+const rowsSaid = (id: string) =>
+  [...document.querySelectorAll(`[data-test-id="${id}"]`)].map((row) => {
+    const [first, second] = row.querySelectorAll('[class*="ledgerLine"]:not([class*="Lines"])')
+    const after = second.querySelector('[data-test-id="ledger-running-balance"]')
+    const flag = row.querySelector('[role="note"]')
+    return [...first.children, second.querySelector('p'), after, flag]
+      .filter((part) => part !== null)
+      .map((part) => part!.textContent.replaceAll('\u00a0', ' '))
+  })
 const notices = () => toasts().map(({ type, message }) => [type, message.replaceAll('\u00a0', ' ')])
 const day3 = formatDate('2026-12-03')
 const day1 = formatDate('2026-12-01')
@@ -489,22 +530,20 @@ describe('the lists, word for word', () => {
       'Open balances',
       'Open',
       '2 people with an open balance',
-      ...['Not named yet', '2 loan rows · Last 4 Dec', 'Owed to you €35.00', 'You owe $5.00'],
-      ...['Pia', '1 note to check', 'Last 3 Dec', 'Owes you €50.00', 'You owe $20.00'],
-      ...['Edit Pia', 'Edit', 'Lend to Pia', 'Lend', 'Borrow from Pia', 'Borrow'],
-      ...['Ben', 'Household: Studio', '2 notes to check', 'Last 3 Dec', 'You owe €15.00'],
-      ...['Edit Ben', 'Edit', 'Lend to Ben', 'Lend', 'Borrow from Ben', 'Borrow'],
+      ...['Not named yet', '2 loan rows · Last 4 Dec'],
+      ...['Owed to you', '€35.00', 'You owe', '$5.00'],
+      ...['Pia', 'Last 3 Dec', '·', '1 note to check'],
+      ...['Owes you', '€50.00', 'You owe', '$20.00'],
+      ...['Ben', 'Household: Studio', '·', 'Last 3 Dec', '·', '2 notes to check'],
+      ...['You owe', '€15.00'],
       'Household profiles',
       'Household transfers',
       'About household transfers',
       'Manage in Settings',
-      ...['Attic', 'Household profile', `1 transfer · Last ${day1}`, 'Attic owes you €12.00'],
-      'Link to a person',
-      ...['Shed', 'Household profile', `3 transfers · Last ${day1}`, 'Settled'],
-      'Link to a person',
+      ...['Attic', '1 transfer · Last 1 Dec', 'Owes you', '€12.00', 'Link to a person'],
+      ...['Shed', '3 transfers · Last 1 Dec', 'Settled', 'Link to a person'],
       ...['Settled (1)', 'Hide'],
-      ...['Studio', 'Household', 'No rows yet', 'Settled'],
-      ...['Edit Studio', 'Edit', 'Lend to Studio', 'Lend', 'Borrow from Studio', 'Borrow'],
+      ...['Studio', 'Household', '·', 'No rows yet', 'Settled'],
     ])
   })
 
@@ -544,12 +583,6 @@ describe('the lists, word for word', () => {
     expect(byId('add-person-btn').textContent.trim()).toBe('Add person')
   })
 
-  it('no accounts', async () => {
-    await play(SCENES, 'no accounts')
-    for (const id of ['person-lend-btn', 'person-borrow-btn'])
-      expect(byId(id).title).toBe('Add an account first')
-  })
-
   it('not read', async () => {
     await play(SCENES, 'not read')
     expect(dialog('people-load-error')).toEqual([
@@ -560,16 +593,9 @@ describe('the lists, word for word', () => {
 })
 
 describe('"Not named yet", word for word', () => {
-  const FIRST = [
-    ...['Tickets', 'Lent', `${day1} · Borrowed · Checking`, '-€50.00'],
-    ...['Assign Tickets to a person', 'Assign a person'],
-    ...['Add a new person for Tickets', 'New person'],
-  ]
-  const SECOND = [
-    ...['Loan row', `${day1} · Checking`, '+€50.00'],
-    ...['Assign Loan row to a person', 'Assign a person'],
-    ...['Add a new person for Loan row', 'New person'],
-  ]
+  /** A loan row: what it is called and how much, then its second line, as they are read. */
+  const FIRST = ['Tickets', '€50.00', `You lent · ${day1} · Checking`]
+  const SECOND = ['Loan row', '€50.00', `Money in · ${day1} · Checking`]
 
   it.each([
     ['unnamed', 'Select all'],
@@ -577,17 +603,13 @@ describe('"Not named yet", word for word', () => {
   ])('%s', async (scene, picked) => {
     await play(SCENES, scene)
     expect(byId('unnamed-panel').getAttribute('aria-label')).toBe('Loan rows that name nobody')
-    expect(byId('unnamed-panel-close').title).toBe('Close')
-    expect(dialog('unnamed-panel')).toEqual([
-      'Loan rows with no person named.',
-      'Close',
-      picked,
-      'Assign selected',
-      'Select Tickets',
-      ...FIRST,
-      'Select Loan row',
-      ...SECOND,
+    expect(dialog('unnamed-bulk-bar')).toEqual([picked, 'Assign selected'])
+    expect(rowsSaid('unnamed-row')).toEqual([FIRST, SECOND])
+    expect(controls().filter((control) => /Tickets|Loan row/.test(control))).toEqual([
+      ...['Select Tickets', 'Assign Tickets to a person'],
+      ...['Select Loan row', 'Assign Loan row to a person'],
     ])
+    expect(byId('unnamed-assign-btn').textContent).toBe('Assign')
   })
 
   it.each([
@@ -595,43 +617,38 @@ describe('"Not named yet", word for word', () => {
     ['unnamed, not read', ['These rows did not load. Try again in a moment.', 'Try again']],
   ])('%s', async (scene, rest) => {
     await play(SCENES, scene)
-    expect(dialog('unnamed-panel').slice(2)).toEqual(rest)
+    expect(dialog('unnamed-panel')).toEqual(rest)
   })
 })
 
 describe("a person's open row, word for word", () => {
-  const TOP = [
-    'Record a repayment',
-    'Forgive the rest of €50.00',
-    'Forgive the rest',
-    'More actions for Pia',
-    'Close',
-    'THE-NOTE',
-  ]
+  const TOP = ['THE-NOTE', 'Record money', 'More actions for Pia']
   const KEY = 'Above zero, Pia owes you. Below zero, you owe Pia.'
 
   it('its buttons, and its rows', async () => {
     await play(SCENES, 'Pia')
     expect(byId('person-panel').getAttribute('aria-label')).toBe('Pia: balance and history')
-    expect(byId('person-panel-close').title).toBe('Close')
     expect(dialog('person-panel').slice(0, TOP.length)).toEqual(TOP)
     expect(byId('person-ledger').getAttribute('aria-label')).toBe('Rows in date order')
-    const from = `${day1} · Borrowed · Checking`
-    expect(dialog('person-ledger')).toEqual([
-      'History',
-      '6 rows',
-      ...['Tickets', 'Lent', from, '-€50.00', 'After: Pia owes you €50.00'],
-      ...['Tickets', 'Borrowed', from, '+€50.00', 'After: You owe Pia €10.00', 'THE-FLAG'],
-      ...['Tickets', 'Repaid', from, '+€50.00', 'After: Settled'],
-      ...['Tickets', 'Household transfer', from, '-€50.00', 'After: Pia owes you €20.00'],
-      ...['Loan row', 'Forgiven', `${day3} · Checking`, '€50.00', 'After: Settled'],
-      ...['Remove the forgiven row of €50.00', 'Remove'],
-      ...['Tickets', 'Borrowed', from, '+$50.00', 'After: You owe Pia $20.00'],
+    expect(dialog('person-ledger').slice(0, 2)).toEqual(['History', '8 rows'])
+    const from = `${day1} · Checking`
+    expect(rowsSaid('person-ledger-row')).toEqual([
+      ['Tickets', '€50.00', `You lent · ${from}`, 'After: owes you €50.00'],
+      ['Tickets', '€50.00', `You borrowed · ${from}`, 'After: you owe €10.00', 'THE-FLAG'],
+      ['Tickets', '€50.00', `Repaid to you · ${from}`, 'After: settled'],
+      ['Tickets', '€50.00', `Household transfer to them · ${from}`, 'After: owes you €20.00'],
+      ['Loan row', '€50.00', `Forgiven · ${day3} · CheckingRemove`, 'After: settled'],
+      ['Tickets', '$50.00', `You borrowed · ${from}`, 'After: you owe $20.00'],
+      ['Tickets', '€50.00', `You repaid · ${day3} · Groceries · Checking`, 'After: settled'],
+      ['Tickets', '€50.00', `Household transfer to you · ${day3} · Checking`, 'After: settled'],
     ])
+    expect(byId('ledger-remove-forgiven-btn').getAttribute('aria-label')).toBe(
+      'Remove the forgiven row of €50.00'
+    )
   })
 
   it.each([
-    ['Pia', `after each of the 5 rows, ${day1} to ${day3}`],
+    ['Pia', `after each of the 7 rows, ${day1} to ${day3}`],
     ['Pia, all on one day', `after each of the 2 rows, on ${day1}`],
   ])('its chart: %s', async (scene, span) => {
     await play(SCENES, scene)
@@ -654,19 +671,19 @@ describe("a person's open row, word for word", () => {
   })
 
   it.each([
-    [
-      'Pia, no rows',
-      "No rows yet. Lend or borrow with the buttons on Pia's row, or mark rows as loans on Transactions.",
-    ],
+    ['Pia, no rows', 'No rows yet. Record money here, or mark rows as loans on Transactions.'],
     ['Pia, no rows, to look at only', 'No rows with Pia yet.'],
   ])('%s', async (scene, sentence) => {
     await play(SCENES, scene)
-    expect(dialog('person-ledger')).toEqual(['History', '0 rows', sentence])
+    // No count over it: the sentence says there are none.
+    expect(dialog('person-ledger')).toEqual(['History', sentence])
   })
 
   it('no accounts', async () => {
     await play(SCENES, 'Pia, no accounts')
-    expect(byId('record-repayment-btn').title).toBe('Add an account first')
+    expect(dialog('person-panel').slice(0, 3)).toEqual([
+      ...['THE-NOTE', 'Add an account first', 'Record money'],
+    ])
   })
 
   it.each([
@@ -677,39 +694,39 @@ describe("a person's open row, word for word", () => {
     expect(dialog('person-panel')).toEqual([...TOP, ...rest])
   })
 
-  it('its menu', async () => {
-    await play(SCENES, 'Pia, menu')
-    expect(dialog('person-menu')).toEqual(['Merge into another person', 'Delete'])
+  it.each([
+    ['Pia, menu', ['Edit', 'Forgive the rest', 'Merge into another person', 'Delete']],
+    ['Pia, menu, owing twice', ['Edit', 'Forgive €50.00', 'Forgive $20.00', 'Delete']],
+  ])('its menu: %s', async (scene, all) => {
+    await play(SCENES, scene)
+    expect(dialog('person-menu')).toEqual(all)
   })
 
-  const LEAD =
-    'Pia owes you €50.00. Forgiving it turns it into spending in the category you pick, dated today. Remove it later to open the loan again.'
-  const PICK = ['Spending category', 'Choose a category', 'Groceries']
+  const HEAD = ['Forgive the rest', 'Close', 'Pia', 'Owes you €50.00']
+  const PICK = [
+    'Count it as spending in',
+    'Dated today. Remove the forgiven row from the history later, and the loan is open again.',
+    ...['Choose a category', 'Groceries'],
+  ]
+  const FOOT = ['Cancel', 'Forgive €50.00']
 
   it.each([
-    ['forgiving', [LEAD, ...PICK, 'Forgive €50.00', 'Cancel']],
+    ['forgiving', [...HEAD, ...PICK, ...FOOT]],
     [
       'forgiving, with no category',
       [
-        LEAD,
+        ...HEAD,
         'Add a spending category first, then come back to forgive this.',
         'Open Categories',
-        'Forgive €50.00',
-        'Cancel',
+        ...FOOT,
       ],
     ],
-    [
-      'forgiving, no category picked',
-      [LEAD, 'Pick a spending category.', ...PICK, 'Forgive €50.00', 'Cancel'],
-    ],
-    ['forgiving, sent', [LEAD, ...PICK, 'Forgiving...', 'Cancel']],
-    [
-      'not forgiven',
-      [LEAD, "Couldn't forgive this loan. Try again.", ...PICK, 'Forgive €50.00', 'Cancel'],
-    ],
+    ['forgiving, no category picked', [...HEAD, ...PICK, 'Pick a spending category.', ...FOOT]],
+    ['forgiving, sent', [...HEAD, ...PICK, 'Cancel', 'Forgiving...']],
+    ['not forgiven', [...HEAD, "Couldn't forgive this loan. Try again.", ...PICK, ...FOOT]],
   ])('%s', async (scene, all) => {
     await play(SCENES, scene)
-    expect(dialog('forgive-form')).toEqual(all)
+    expect(dialog('forgive-modal')).toEqual(all)
   })
 })
 
@@ -755,16 +772,23 @@ describe('the dialogs, word for word', () => {
     [
       'to assign one to someone new',
       [
-        ...['New person', 'Close', 'Add a person and assign this loan row to them.'],
-        ...NEW,
+        ...['Assign a person', 'Close', 'Assign 1 loan row to a person.', ...WHO, ...NEW],
         ...['Cancel', 'Add and assign'],
       ],
     ],
     [
       'to assign one to someone new, no name',
       [
-        ...['New person', 'Close', "Enter the person's name."],
-        ...['Add a person and assign this loan row to them.', ...NEW, 'Cancel', 'Add and assign'],
+        ...['Assign a person', 'Close', "Enter the person's name."],
+        ...['Assign 1 loan row to a person.', ...WHO, ...NEW, 'Cancel', 'Add and assign'],
+      ],
+    ],
+    [
+      'to assign one to the first person',
+      [
+        ...['New person', 'Close', 'Add a person and assign this loan row to them.'],
+        ...NEW,
+        ...['Cancel', 'Add and assign'],
       ],
     ],
     [
@@ -799,76 +823,67 @@ describe('the dialogs, word for word', () => {
     expect(dialog('name-person-modal')).toContain("Choose a person, or enter a new person's name.")
   })
 
-  const LOAN = ['Direction', 'Direction', 'You lent money', 'You borrowed money']
-  const REPAYMENT = ['Direction', 'Direction', 'You repaid them', 'They repaid you']
-  const FORM = ['Amount', '0.00', 'Currency', 'Date', 'Account', 'Checking', 'Description']
+  const HAPPENED = [
+    'What happened',
+    ...['They repaid you', 'You lent', 'You borrowed', 'You repaid them'],
+  ]
+  /** The fields without the long list of currencies, which currencies.test.ts holds. */
+  const form = () => {
+    const all = dialog('record-loan-modal')
+    return all.filter((text) => !/^[A-Z]{3} - /.test(text))
+  }
+  const FIELDS_OF_IT = ['Amount', '0.00', 'Currency', 'Date', 'Account', 'Checking', 'Description']
   it.each([
-    ['to lend', 'Record money with Pia', [], LOAN, 'Save', 'Loan to Pia'],
+    ['to record', 'Owes you €50.00', [], 'Save', 'Repayment from Pia'],
     [
       'not recorded, its new category not shown',
-      'Record money with Pia',
+      'Owes you €50.00',
       [SAVED_NOT_SHOWN.category({ name: 'Borrowed' })],
-      LOAN,
       'Save',
       'Loan to Pia',
     ],
-    ['to borrow', 'Record money with Pia', [], LOAN, 'Save', 'Borrowed from Pia'],
-    [
-      'to record a repayment',
-      'Record a repayment with Pia',
-      [],
-      REPAYMENT,
-      'Save',
-      'Repayment from Pia',
-    ],
-    [
-      'to lend, no amount',
-      'Record money with Pia',
-      ['Enter an amount greater than 0.'],
-      LOAN,
-      'Save',
-      'Loan to Pia',
-    ],
-    ['to lend, no day', 'Record money with Pia', ['Enter a date.'], LOAN, 'Save', 'Loan to Pia'],
-    [
-      'to lend, no account',
-      'Record money with Pia',
-      ['Choose an account.'],
-      LOAN,
-      'Save',
-      'Loan to Pia',
-    ],
-    ['to lend, sent', 'Record money with Pia', [], LOAN, 'Saving...', 'Loan to Pia'],
+    ['to lend', 'Owes you €50.00', [], 'Save', 'Loan to Pia'],
+    ['to borrow', 'Owes you €50.00', [], 'Save', 'Borrowed from Pia'],
+    // What you owe her is in dollars, so that is what you pay back.
+    ['to pay back', 'You owe $20.00', [], 'Save', 'Repayment to Pia'],
+    ['to lend, sent', 'Owes you €50.00', [], 'Saving…', 'Loan to Pia'],
     [
       'not recorded',
-      'Record money with Pia',
+      'Owes you €50.00',
       ["Couldn't save this entry. Try again."],
-      LOAN,
       'Save',
       'Loan to Pia',
     ],
-  ])('of an entry: %s', async (scene, title, error, direction, save, description) => {
+  ])('of an entry: %s', async (scene, open, notice, save, description) => {
     await play(SCENES, scene)
-    expect(dialog('record-loan-modal')).toEqual([
-      title,
-      'Close',
-      ...error,
-      ...direction,
-      ...FORM,
-      'Cancel',
-      save,
+    expect(form()).toEqual([
+      ...['Record money', 'Close', 'Pia', open],
+      ...notice,
+      ...HAPPENED,
+      ...FIELDS_OF_IT,
+      // What it is called, where nothing is typed.
+      description,
+      ...['Cancel', save],
     ])
     expect((byId('record-desc-input') as HTMLInputElement).value).toBe(description)
   })
 
+  it('of an entry, with nothing open there is nothing to repay', async () => {
+    await play(SCENES, 'to record, nothing open')
+    expect(form()).toEqual([
+      ...['Record money', 'Close', 'Pia', 'What happened', 'You lent', 'You borrowed'],
+      ...[...FIELDS_OF_IT, 'Loan to Pia', 'Cancel', 'Save'],
+    ])
+  })
+
   it.each([
-    ['to lend', 'in', 'Borrowed from Pia'],
-    ['to borrow', 'out', 'Loan to Pia'],
-    ['to record a repayment', 'out', 'Repayment to Pia'],
-  ])('its description, once turned round: %s', async (scene, direction, description) => {
+    ['to lend, no amount', 'record-amount-input', 'Enter an amount greater than 0.'],
+    ['to lend, no day', 'record-date-input', 'Enter a date.'],
+    ['to lend, no account', 'record-account-select', 'Choose an account.'],
+  ])('of an entry: %s', async (scene, field, message) => {
     await play(SCENES, scene)
-    await press(`record-dir-${direction}`)
-    expect((byId('record-desc-input') as HTMLInputElement).value).toBe(description)
+    const described = byId(field).getAttribute('aria-describedby')!.split(' ')
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(message)
   })
 
   it.each([

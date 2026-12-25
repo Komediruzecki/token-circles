@@ -158,7 +158,6 @@ const ICONS = [
   "components/guidance/CircleDetails.module.css:.check[data-state='met'] .mark",
   'features/import/ImportNotices.module.css:.afterIcon',
   'features/loans/Loans.module.css:.card:hover .card-handle',
-  'features/people/PeoplePage.module.css:.row:hover .rowHandle',
 ]
 
 describe('words take the text token', () => {
