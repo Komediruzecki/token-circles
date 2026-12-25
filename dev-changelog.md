@@ -361,6 +361,8 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   the last; an entry dated 0202 made that 21,887. Past 20 years it draws the months with an entry.
 - **The Dashboard's month line and section lines are drawn when the figures can't be read, too**
   (`DashboardRedesign.tsx`). They waited for figures that never came.
+- **The Dashboard's cards rise when the Dashboard is what is on the screen.** The app draws it first and goes to the
+  page of the address in the same moment, so Settings opened directly slid its own cards into place (`playEntrance`).
 - **Two rarer ones** (`RecurringOrbit.tsx`, `core/theme.ts`). A mouse let go outside the wheel no longer keeps a
   finger from turning it, and "Match device" works where the browser blocks storage altogether.
 
