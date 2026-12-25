@@ -139,7 +139,7 @@ function dashboardHolding(page: Page, ticker: string): Locator {
     .filter({ has: page.getByText(ticker, { exact: true }) })
 }
 
-/** Portfolio: a row opens its holding's drawer, which edits it in place and deletes it. */
+/** Portfolio: a row opens its holding's drawer, whose Edit opens the form and whose menu deletes it. */
 async function openHoldingDrawer(page: Page, row: Locator): Promise<Locator> {
   await row.getByTestId('portfolio-ticker').click()
   const drawer = page.getByTestId('holding-detail-drawer')
@@ -457,14 +457,13 @@ for (const [pass, test] of both) {
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
       await expect(onDashboard).toContainText(money(100 * 5000))
 
-      // Edit, in the holding's drawer, which saves in place.
+      // Edit, from the holding's drawer: the form opens in its place.
       await goPage(page, 'portfolio', 'portfolio-header')
       const drawer = await openHoldingDrawer(page, row)
-      await drawer.getByTestId('holding-drawer-shares').fill('120')
-      await drawer.getByTestId('holding-drawer-save').click()
-      await expect(row.locator('td').nth(1)).toHaveText('120')
-      await drawer.getByTestId('holding-drawer-close').click()
+      await drawer.getByTestId('holding-edit-btn').click()
       await expect(drawer).toBeHidden()
+      await holdingForm(page, { shares: 120 })
+      await expect(row.locator('td').nth(1)).toHaveText('120')
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
       await expect(onDashboard).toContainText(money(120 * 5000))
 
@@ -478,9 +477,10 @@ for (const [pass, test] of both) {
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
       await expect(onDashboard).toContainText(money(150 * 5000))
 
-      // Delete, in the drawer too.
+      // Delete, from the drawer's menu.
       await goPage(page, 'portfolio', 'portfolio-header')
       const deleting = await openHoldingDrawer(page, row)
+      await deleting.getByTestId('holding-drawer-more').click()
       await deleting.getByTestId('holding-delete-btn').click()
       await acceptConfirm(page)
       await expect(row).toHaveCount(0)
