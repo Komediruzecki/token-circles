@@ -30,12 +30,15 @@ test.describe('Bills', () => {
     await expect(page.getByTestId('recurring-row-amount').first()).toBeVisible()
   })
 
-  test('should open detail drawer with edit and delete buttons', async ({ page }) => {
+  test('should open detail drawer with an edit button, and delete in its menu', async ({
+    page,
+  }) => {
     await page.getByTestId('recurring-row').first().click()
     const drawer = page.getByTestId('recurring-detail-drawer')
     await expect(drawer).toBeVisible()
     await expect(drawer.getByTestId('drawer-edit-btn')).toBeVisible()
-    await expect(drawer.getByTestId('drawer-delete-btn')).toBeVisible()
+    await drawer.getByTestId('recurring-drawer-more').click()
+    await expect(page.getByTestId('drawer-delete-btn')).toBeVisible()
   })
 
   test('should have pay bill button on unpaid rows', async ({ page }) => {

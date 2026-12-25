@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
+import {
+  login,
+  navigateToRoute,
+  openFullTransactionForm,
+  openPageAdd,
+  pressInMenu,
+} from './test-helpers'
 
 /**
  * Tab stays inside the dialog on top, and so does Shift+Tab (utils/dialogFocus.ts).
@@ -178,9 +184,11 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     await page.locator('tbody input[type="checkbox"]').first().check()
     const bar = page.getByTestId('bulk-action-bar')
     await expect(bar).toBeVisible()
+    const more = bar.getByTestId('bulk-more')
     await keepsTab(page, {
       name: 'Reconcile',
-      opener: bar.getByRole('button', { name: 'Reconcile', exact: true }),
+      opener: more,
+      open: () => pressInMenu(more, 'bulk-reconcile-btn'),
       inside: page.getByTestId('reconcile-modal'),
     })
     await keepsTab(page, {
@@ -190,7 +198,8 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
     await keepsTab(page, {
       name: 'Change Type',
-      opener: bar.getByRole('button', { name: 'Type', exact: true }),
+      opener: more,
+      open: () => pressInMenu(more, 'bulk-type-btn'),
       inside: page.getByTestId('bulk-type-modal'),
     })
     await keepsTab(page, {

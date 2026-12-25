@@ -18,6 +18,7 @@ import {
   login,
   navigateToRoute,
   openPageAdd,
+  pressInMenu,
 } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -324,7 +325,7 @@ for (const mode of MODES) {
       // Deleted from the detail drawer, once confirmed.
       await card(page, `${name}-renamed`).click()
       await expect(drawer).toBeVisible()
-      await drawer.getByTestId('drawer-delete-btn').click()
+      await pressInMenu(drawer.getByTestId('recurring-drawer-more'), 'drawer-delete-btn')
       await page.getByTestId('confirm-accept').click()
 
       await expect(toasts(page).getByText('Bill deleted successfully')).toBeVisible()

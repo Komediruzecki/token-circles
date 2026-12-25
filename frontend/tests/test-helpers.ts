@@ -178,6 +178,15 @@ export async function openFullTransactionForm(page: Page): Promise<Locator> {
 }
 
 /**
+ * Opens a three-dots menu (a sheet's, a row's, the selection's) and presses one of its items. The menu is
+ * drawn on the body, so the item is not found inside what holds the button.
+ */
+export async function pressInMenu(menu: Locator, item: string): Promise<void> {
+  await menu.click()
+  await menu.page().getByTestId(item).click()
+}
+
+/**
  * Trigger a page's add action by its test id (e.g. `add-account-btn`, `add-bill-btn`). Uses the
  * header fallback button if visible, routes `add-transaction-btn` through the full transaction
  * form, and otherwise opens the OrbitAdd fan and clicks the chip matching `testId`.
