@@ -204,7 +204,7 @@ describe('a new transaction', () => {
     expect(waiting()).toEqual(['Tags', 'Note', 'Receipt', 'Currency', 'Beneficiary', 'Reconciled'])
     expect(q('tx-drawer-more')).toBeNull()
     expect(q('tx-cancel-btn')!.textContent).toBe('Cancel')
-    expect(q('tx-save-btn')!.textContent).toBe('Add transaction')
+    expect(q('tx-save-btn')!.textContent).toBe('Add')
   })
 
   it('asks who paid of what came in, and nobody of a transfer', () => {

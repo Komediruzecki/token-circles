@@ -105,8 +105,8 @@ export default function RecurringDialog(props: {
         closeLabel={RECURRING_DIALOG.close}
         steady
         onClose={props.form.close}
-        submit={editing() ? WORDS.save : RECURRING_DIALOG.submit}
-        savingLabel={editing() ? undefined : RECURRING_DIALOG.adding}
+        submit={editing() ? WORDS.save : WORDS.add}
+        savingLabel={editing() ? undefined : WORDS.adding}
         submitTestId="recurring-form-submit"
       >
         <KindTrack

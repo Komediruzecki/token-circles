@@ -14,6 +14,7 @@ import {
 } from '../../components/lineForm'
 import { getLocalCurrency } from '../../core/api'
 import { formatShortCurrency } from '../../core/shortCurrency'
+import { WORDS } from '../../core/words.messages'
 import { GOAL_DIALOGS } from './goalDialogs.messages'
 import { monthlyPace } from './goalsMath'
 import type { JSX } from 'solid-js'
@@ -53,8 +54,8 @@ export default function AddFundsDialog(props: {
       closeLabel={GOAL_DIALOGS.closeAdd}
       cancelTestId="goal-contribute-cancel"
       onClose={props.onClose}
-      submit={GOAL_DIALOGS.submit}
-      savingLabel={GOAL_DIALOGS.adding}
+      submit={WORDS.add}
+      savingLabel={WORDS.adding}
       submitTestId="goal-contribute-submit"
     >
       <LineForm>

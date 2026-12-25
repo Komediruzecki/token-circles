@@ -229,8 +229,8 @@ export default function CategoryDialog(props: {
         </Show>
       }
       onClose={props.onClose}
-      submit={props.editing ? WORDS.save : CATEGORY_DIALOG.submit}
-      savingLabel={props.editing ? undefined : CATEGORY_DIALOG.adding}
+      submit={props.editing ? WORDS.save : WORDS.add}
+      savingLabel={props.editing ? undefined : WORDS.adding}
       submitTestId="category-form-submit"
     >
       <KindTrack

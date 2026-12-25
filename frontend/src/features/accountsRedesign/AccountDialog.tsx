@@ -202,8 +202,8 @@ export default function AccountDialog(props: {
       noticeTestId="account-form-notice"
       closeLabel={ACCOUNT_DIALOG.close}
       onClose={props.onClose}
-      submit={props.editing ? WORDS.save : ACCOUNT_DIALOG.submit}
-      savingLabel={props.editing ? undefined : ACCOUNT_DIALOG.adding}
+      submit={props.editing ? WORDS.save : WORDS.add}
+      savingLabel={props.editing ? undefined : WORDS.adding}
       submitTestId="account-form-submit"
     >
       <LineForm more={more()}>

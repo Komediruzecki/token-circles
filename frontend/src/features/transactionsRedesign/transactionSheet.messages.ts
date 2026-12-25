@@ -3,7 +3,6 @@ import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
   add: 'Add transaction',
-  adding: 'Adding…',
   copy: 'Duplicate transaction',
   edit: 'Edit transaction',
   details: 'Transaction details',

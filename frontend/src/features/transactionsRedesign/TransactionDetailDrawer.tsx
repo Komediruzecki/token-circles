@@ -544,8 +544,8 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
         locked={locked()}
         onClose={props.onClose}
         returnTo={() => props.returnFocusTo?.() ?? document.getElementById(ORBIT_ADD_BUTTON_ID)}
-        submit={saved() ? WORDS.save : TX_SHEET.add}
-        savingLabel={saved() ? undefined : TX_SHEET.adding}
+        submit={saved() ? WORDS.save : WORDS.add}
+        savingLabel={saved() ? undefined : WORDS.adding}
         submitTestId="tx-save-btn"
         menu={
           <SheetMenu

@@ -22,8 +22,8 @@ export default function TagDialog(props: { form: TagForm }): JSX.Element {
       onClose={() => {
         props.form.close()
       }}
-      submit={editing() ? WORDS.save : TAG_DIALOG.submit}
-      savingLabel={editing() ? undefined : TAG_DIALOG.adding}
+      submit={editing() ? WORDS.save : WORDS.add}
+      savingLabel={editing() ? undefined : WORDS.adding}
       submitTestId="tag-form-submit"
     >
       <LineForm>

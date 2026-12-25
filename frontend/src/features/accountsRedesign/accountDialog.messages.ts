@@ -5,8 +5,6 @@ const EN = {
   add: 'Add account',
   edit: 'Edit account',
   close: 'Close account dialog',
-  submit: 'Add',
-  adding: 'Adding…',
   name: 'Account name',
   type: 'Account type',
   balance: 'Balance',
