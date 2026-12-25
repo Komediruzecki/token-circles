@@ -12,7 +12,7 @@ const EN = {
   alreadyTracked: 'Already tracked',
 
   // One find.
-  regular: 'Regular payment',
+  regular: 'Regular',
   lastCharge: 'Last charge {day}',
   last: 'last {day}',
   likely: 'Likely',

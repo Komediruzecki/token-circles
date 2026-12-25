@@ -424,8 +424,8 @@ describe('regular payments it has no name for', () => {
     const label = (name: string) =>
       host.querySelector(`[data-name="${name}"] [data-test-id="sub-scan-row-checkbox"]`)
         ?.parentElement?.textContent ?? ''
-    expect(label(GYM)).toContain(`${GYM}Regular payment`)
-    expect(label(LANDLORD)).toContain(`${LANDLORD}Regular payment`)
+    expect(label(GYM)).toContain(`${GYM}Regular`)
+    expect(label(LANDLORD)).toContain(`${LANDLORD}Regular`)
     expect(
       [...host.querySelectorAll('[data-name]')].map((row) => row.getAttribute('data-name'))
     ).toEqual([LANDLORD, GYM])
@@ -727,7 +727,7 @@ describe("a row's name", () => {
   it('names a Revolut transfer by its payee, without the "To "', async () => {
     await mountRows()
     expect(nameOf('Example Landlord')).toBe('Example Landlord')
-    expect(kindOf('Example Landlord')).toBe('Regular payment')
+    expect(kindOf('Example Landlord')).toBe('Regular')
   })
 })
 

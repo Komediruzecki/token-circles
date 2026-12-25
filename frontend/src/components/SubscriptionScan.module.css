@@ -99,8 +99,9 @@
   flex: none;
 }
 
-/* Nothing to choose on what is tracked already. */
-.row-tracked .check {
+/* Nothing to choose on what is tracked already. Said with the box's own attribute: the app's look
+   for a tick (styles/controls.css) gives it a display of its own. */
+.row-tracked .row-main .check[type='checkbox'] {
   display: none;
 }
 
@@ -165,6 +166,16 @@
   margin-inline: 5px;
 }
 
+/* On two lines the dot ends the first one: a line that begins with a dot reads as a list. */
+.row-open .meta > * + *::before {
+  content: none;
+}
+
+.row-open .meta > *:not(:last-child)::after {
+  content: '·';
+  margin-inline: 5px;
+}
+
 .row-open .meta,
 .row-open .meta-kind {
   flex-wrap: wrap;
@@ -181,13 +192,6 @@
 
 .meta-part {
   flex: 0 0 auto;
-}
-
-/* "Tracked as" takes a bill's name, which can be long: the last part, so it is cut at its end. */
-.row-tracked .meta-part:last-child {
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* The menu's button, in the corner: its dots end where the text below them does. */

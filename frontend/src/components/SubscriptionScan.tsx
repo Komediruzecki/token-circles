@@ -4,7 +4,7 @@
  * "Google One", "Claude", ...) and proposes them as subscriptions with the
  * detected price and cadence, each row editable and individually selectable.
  * Regular payments to a payee with no such name (features/recurringPayments.ts) are proposed under
- * the payee's name, with "Regular payment" under it, and added in the category their charges are
+ * the payee's name, with "Regular" under it, and added in the category their charges are
  * filed under: as a bill for a home, a loan or a child, else as a subscription.
  *
  * A row is a tick, the name on one line, the price, the period and how many charges are behind it
@@ -831,13 +831,14 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       d.paysLoan && normalizeMerchantText(d.paysLoan) !== normalizeMerchantText(d.name)
         ? d.paysLoan
         : undefined
-    /** What the line under the name ends with: whose it is, or how sure the scan is when it is not. */
-    const standing = () => {
-      if (isTracked()) {
-        const name = trackedAs()?.name ?? loan
-        return name === undefined ? undefined : SCAN.trackedAs({ name })
-      }
-      if (d.confidence === 'high') return undefined
+    /** "Tracked as Car Loan": the name it goes by here, when that is not the row's own. */
+    const trackedUnder = () => {
+      const name = isTracked() ? (trackedAs()?.name ?? loan) : undefined
+      return name === undefined ? undefined : SCAN.trackedAs({ name })
+    }
+    /** How sure the scan is of a find, where it is not. */
+    const doubt = () => {
+      if (isTracked() || d.confidence === 'high') return undefined
       return d.confidence === 'medium' ? SCAN.likely : SCAN.possible
     }
     /** What kind of charge it is: its plan, the statement's own name for it, or no known brand. */
@@ -953,24 +954,28 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             <span class={styles.name} title={d.name} data-test-id="sub-scan-name">
               {d.name}
             </span>
-            {/* "Example Gym · last 18 Dec · Likely": the first part gives way on a narrow row. */}
+            {/* "Example Gym · last 18 Dec · Likely", "Tracked as Car Loan · last 1 Dec": the first
+                part gives way on a narrow row. */}
             <span class={styles.meta} data-test-id="sub-scan-meta">
               <Show
-                when={kind()}
+                when={trackedUnder() ?? kind()}
                 fallback={
                   <span class={styles.metaPart}>
                     {SCAN.lastCharge({ day: dayText(d.lastDate) })}
                   </span>
                 }
               >
-                <span class={styles.metaKind} data-test-id="sub-scan-kind">
-                  {kind()}
+                <span
+                  class={styles.metaKind}
+                  data-test-id={trackedUnder() ? 'sub-scan-tracked-as' : 'sub-scan-kind'}
+                >
+                  {trackedUnder() ?? kind()}
                 </span>
                 <span class={styles.metaPart}>{SCAN.last({ day: dayText(d.lastDate) })}</span>
               </Show>
-              <Show when={standing()}>
+              <Show when={doubt()}>
                 <span class={styles.metaPart} data-test-id="sub-scan-standing">
-                  {standing()}
+                  {doubt()}
                 </span>
               </Show>
             </span>
