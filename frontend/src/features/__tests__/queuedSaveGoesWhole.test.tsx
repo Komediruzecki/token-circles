@@ -14,6 +14,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bodyFingerprint } from '../../../../shared/bodyFingerprint'
+import { choicesOf, give } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -276,10 +277,12 @@ describe('a Save queued behind an edit the connection holds', () => {
 
     // Save 2, form still open: the reconciled mark, a tag and a receipt.
     byTestId('tx-reconciled-switch')!.click()
+    byTestId('line-add-tags')!.click()
     await vi.waitFor(() => {
-      expect(host.querySelector('[aria-label="Add tag Sample trip"]')).not.toBeNull()
+      expect(choicesOf(byTestId('tx-tags')!)).toEqual([{ value: '41', label: 'Sample trip' }])
     })
-    host.querySelector<HTMLButtonElement>('[aria-label="Add tag Sample trip"]')!.click()
+    give(byTestId('tx-tags')!, '41')
+    byTestId('line-add-receipt')!.click()
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
     Object.defineProperty(input, 'files', {
       configurable: true,
