@@ -29,6 +29,7 @@ import {
 } from '../../features/dashboardRedesign/activityStore'
 import { dashboardBills } from '../../features/dashboardRedesign/dashboardBills'
 import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
+import { openOver } from '../../utils/openSheet'
 import { railMode } from '../OrbitRail/railState'
 import { UTILITY } from './globalUtility.messages'
 import styles from './GlobalUtilityHost.module.css'
@@ -72,6 +73,7 @@ function GlobalPanelFrame(props: {
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (panelRef && openOver(panelRef)) return
         if (props.kind === 'search') {
           const active = document.activeElement
           if (

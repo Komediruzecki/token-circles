@@ -25,6 +25,11 @@ export function newsWaits(): boolean {
   return openSheets().length > 0 || document.querySelector('[data-holds-news]') !== null
 }
 
+/** Whether something open over `panel` shuts before it does: a menu of one of its rows, or a sheet. */
+export function openOver(panel: HTMLElement): boolean {
+  return panel.querySelector('[role="menu"]') !== null || openSheets().length > 0
+}
+
 /** Runs `look` each time a sheet may have opened or shut, until what it returns is called. */
 export function watchSheets(look: () => void): () => void {
   const changes = new MutationObserver(look)

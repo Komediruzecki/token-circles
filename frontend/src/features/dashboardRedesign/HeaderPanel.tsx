@@ -10,6 +10,7 @@ import {
 } from 'solid-js'
 import { ALL_WIDGET_IDS, DEFAULT_VISIBLE } from '../../core/dashboardWidgets'
 import { EASE } from '../../core/motion'
+import { openOver } from '../../utils/openSheet'
 import { widgetTitle } from '../dashboardWidgetTitles'
 import ActivityPanel from './ActivityPanel'
 import styles from './HeaderPanel.module.css'
@@ -80,6 +81,7 @@ export default function HeaderPanel(props: HeaderPanelProps) {
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (panelRef && openOver(panelRef)) return
         if (props.kind === 'search') {
           const active = document.activeElement
           if (

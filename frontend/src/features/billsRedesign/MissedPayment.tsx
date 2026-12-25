@@ -11,23 +11,30 @@
  *   (the bill is paused, as its own Pause does), Link a transaction and Still paying (this date's
  *   question is answered, on this device, with no payment written).
  *
+ * In Activity (`compact`) the row says the question, and the buttons take one row: a bill's Link a
+ * transaction, a subscription's two answers, and three dots with the rest.
+ *
  * Every write goes to the bill's own profile. A profile shared as View only or Totals only shows
  * the question with no write buttons (rowIsReadOnly), as the Bills page does.
  */
-import { createSignal, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
   isSubscription,
   missedQuestion,
   standingOrderAdvice,
 } from '../../../../shared/billMissedCopy'
+import { menuIcon } from '../../components/menuIcon'
+import OverflowMenu from '../../components/OverflowMenu'
 import { apiPut, errorStatus, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
 import { markBillPaid } from '../billPayment'
+import { ACTIVITY } from '../dashboardRedesign/activity.messages'
 import { answerStillPaying } from '../dashboardRedesign/activityStore'
 import MarkPaidSheet from './MarkPaidSheet'
 import styles from './MissedPayment.module.css'
+import type { JSX } from 'solid-js'
 import type { MissedPayment as Missed } from '../../../../shared/billMissed'
 import type { MarkPaidBody } from '../billPayment'
 import type { PaidBill } from './MarkPaidSheet'
@@ -48,8 +55,18 @@ export interface MissedPaymentProps {
   onChanged?: () => void
   /** Optional deterministic today, for tests. */
   today?: string
-  /** Hides the question when the surface already shows it (Activity's detail line). */
-  hideQuestion?: boolean
+  /** In Activity's row: it says the question itself, and the buttons take one row. */
+  compact?: boolean
+}
+
+/** One of the things the prompt offers, as a button or in its menu. */
+interface Action {
+  testId: string
+  label: string
+  icon: () => JSX.Element
+  onSelect: () => void
+  /** Sends something, so it waits while an answer is on its way. */
+  sends: boolean
 }
 
 export default function MissedPaymentPrompt(props: MissedPaymentProps) {
@@ -108,89 +125,117 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
     props.onChanged?.()
   }
 
-  const linkButton = () => (
-    <button
-      type="button"
-      class={styles.action}
-      data-test-id="missed-link"
-      disabled={busy()}
-      onClick={() => setLinking(true)}
-    >
-      Link a transaction
-    </button>
-  )
+  let adviceText: HTMLParagraphElement | undefined
+  const link: Action = {
+    testId: 'missed-link',
+    label: 'Link a transaction',
+    icon: menuIcon(
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    ),
+    onSelect: () => setLinking(true),
+    sends: true,
+  }
+  const outside: Action = {
+    testId: 'missed-paid-outside',
+    label: 'Paid outside the app',
+    icon: menuIcon(<path d="M5 12.5l4.5 4.5L19 7.5" />),
+    onSelect: () => void pay({ kind: 'outside', occurrence: missed().occurrence }),
+    sends: true,
+  }
+  const order: Action = {
+    testId: 'missed-standing-order',
+    label: 'Set up a standing order',
+    icon: menuIcon(<path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4" />),
+    onSelect: () => {
+      setAdvising(!advising())
+      // Out of the menu nothing says that the advice has come: the focus goes to it.
+      if (props.compact) adviceText?.focus()
+    },
+    sends: false,
+  }
+  const stop: Action = {
+    testId: 'missed-stop-tracking',
+    label: 'Stop tracking',
+    icon: menuIcon(<path d="M9 5v14M15 5v14" />),
+    onSelect: () => void stopTracking(),
+    sends: true,
+  }
+  const still: Action = {
+    testId: 'missed-still-paying',
+    label: 'Still paying',
+    icon: menuIcon(<path d="M5 12.5l4.5 4.5L19 7.5" />),
+    onSelect: stillPaying,
+    sends: true,
+  }
+
+  /** What stands as a button, and what is behind the three dots. */
+  const actions = createMemo((): { inSight: Action[]; inMenu: Action[] } => {
+    const advises = advice() ? [order] : []
+    if (readOnly()) return { inSight: subscription() ? [] : advises, inMenu: [] }
+    if (subscription())
+      return props.compact
+        ? { inSight: [stop, still], inMenu: [link] }
+        : { inSight: [stop, link, still], inMenu: [] }
+    return props.compact
+      ? { inSight: [link], inMenu: [outside, ...advises] }
+      : { inSight: [link, outside, ...advises], inMenu: [] }
+  })
+  let buttons: HTMLDivElement | undefined
 
   return (
     <div
       class={styles.prompt}
+      classList={{ [styles.compact]: props.compact }}
       data-test-id="missed-payment"
       data-bill-id={props.bill.id}
       onClick={(e) => {
         e.stopPropagation()
       }}
     >
-      <Show when={!props.hideQuestion}>
+      <Show when={!props.compact}>
         <p class={styles.question} data-test-id="missed-question">
           {question()}
         </p>
       </Show>
       <Show when={advising() && advice()}>
-        <p class={styles.advice} data-test-id="missed-standing-order-advice">
+        <p
+          ref={adviceText}
+          class={styles.advice}
+          tabIndex={props.compact ? -1 : undefined}
+          data-test-id="missed-standing-order-advice"
+        >
           {advice()}
         </p>
       </Show>
-      <div class={styles.actions}>
-        <Show
-          when={subscription()}
-          fallback={
-            <>
-              <Show when={!readOnly()}>
-                {linkButton()}
-                <button
-                  type="button"
-                  class={styles.action}
-                  data-test-id="missed-paid-outside"
-                  disabled={busy()}
-                  onClick={() => void pay({ kind: 'outside', occurrence: missed().occurrence })}
-                >
-                  Paid outside the app
-                </button>
-              </Show>
-              <Show when={advice()}>
-                <button
-                  type="button"
-                  class={styles.action}
-                  data-test-id="missed-standing-order"
-                  aria-expanded={advising()}
-                  onClick={() => setAdvising(!advising())}
-                >
-                  Set up a standing order
-                </button>
-              </Show>
-            </>
-          }
-        >
-          <Show when={!readOnly()}>
+      <div ref={buttons} class={styles.actions}>
+        <For each={actions().inSight}>
+          {(action) => (
             <button
               type="button"
               class={styles.action}
-              data-test-id="missed-stop-tracking"
-              disabled={busy()}
-              onClick={() => void stopTracking()}
+              data-test-id={action.testId}
+              disabled={action.sends && busy()}
+              aria-expanded={action === order ? advising() : undefined}
+              onClick={() => {
+                action.onSelect()
+              }}
             >
-              Stop tracking
+              {action.label}
             </button>
-            {linkButton()}
-            <button
-              type="button"
-              class={styles.action}
-              data-test-id="missed-still-paying"
-              disabled={busy()}
-              onClick={stillPaying}
-            >
-              Still paying
-            </button>
-          </Show>
+          )}
+        </For>
+        <Show when={actions().inMenu.length > 0}>
+          <OverflowMenu
+            label={ACTIVITY.more({ entry: props.bill.name })}
+            testId="missed-more"
+            menuTestId="missed-more-list"
+            class={styles.more}
+            items={actions().inMenu.map(({ sends, ...item }) => ({
+              ...item,
+              disabled: sends && busy(),
+            }))}
+            mount={() => buttons?.closest<HTMLElement>('[role="dialog"]') ?? undefined}
+          />
         </Show>
       </div>
 

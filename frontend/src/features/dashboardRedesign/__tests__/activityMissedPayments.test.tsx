@@ -230,7 +230,8 @@ describe('the Activity panel', () => {
     )
     // Its question is the item's own line, not said twice.
     expect(item.querySelector('[data-test-id="missed-question"]')).toBeNull()
-    item.querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!.click()
+    item.querySelector<HTMLButtonElement>('[data-test-id="missed-more"]')!.click()
+    document.querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!.click()
     await vi.waitFor(() => {
       expect(mockApiPost).toHaveBeenCalledWith(
         '/api/bills/7/mark-paid',

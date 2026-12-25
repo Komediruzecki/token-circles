@@ -2,7 +2,8 @@
  * Missed payments on screen (MissedPayment.tsx, shared/billMissedCopy.ts): the question a bill or
  * loan payment asks and the one a subscription asks, the standing-order advice, and what each
  * action sends, always to the bill's own profile. A View only or Totals only profile sees the
- * question with no write buttons. Invented names and amounts.
+ * question with no write buttons. In Activity's row the buttons take one row, and the rest is behind
+ * three dots. Invented names and amounts.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -308,6 +309,80 @@ describe('a subscription', () => {
         })
       )
     ).toBe(true)
+  })
+})
+
+describe("in Activity's row", () => {
+  /** Drawn as in Activity: in a panel that is a dialog, where the menu opens too. */
+  function mountCompact(bill: MissedBill, onChanged = vi.fn()) {
+    dispose = render(
+      () => (
+        <div role="dialog" aria-label="Activity">
+          <MissedPaymentPrompt bill={bill} today="2027-01-18" onChanged={onChanged} compact />
+        </div>
+      ),
+      host
+    )
+    return onChanged
+  }
+  const said = (query: string) =>
+    [...host.querySelectorAll<HTMLElement>(query)].map(
+      (el) => el.getAttribute('aria-label') ?? el.textContent
+    )
+  const inSight = () => said('[data-test-id="missed-payment"] button')
+  const dots = () => testId('missed-more')!
+  const items = () => said('[role="dialog"] [role="menuitem"]')
+
+  it('keeps one answer of a bill in sight, and the other two behind three dots', () => {
+    mountCompact(loan())
+    // The row says the question itself.
+    expect(testId('missed-question')).toBeNull()
+    expect(inSight()).toEqual(['Link a transaction', 'More for Example Home Loan'])
+    dots().click()
+    expect(items()).toEqual(['Paid outside the app', 'Set up a standing order'])
+  })
+
+  it('pays the missed date from the menu as its button does', async () => {
+    const changed = mountCompact(loan())
+    dots().click()
+    testId('missed-paid-outside')!.click()
+    await flush()
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { kind: 'outside', occurrence: '2027-01-10' },
+      { profileId: 3 }
+    )
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it('shows the standing-order advice from the menu, where the focus goes to read it', () => {
+    mountCompact(loan())
+    dots().click()
+    testId('missed-standing-order')!.click()
+    const advice = testId('missed-standing-order-advice')
+    expect(advice?.textContent).toContain('Ask your bank for a standing order on the 8th')
+    expect(document.activeElement).toBe(advice)
+    expect(mockApiPost).not.toHaveBeenCalled()
+    dots().click()
+    testId('missed-standing-order')!.click()
+    expect(testId('missed-standing-order-advice')).toBeNull()
+  })
+
+  it('keeps both answers of a subscription in sight, and links behind the dots', async () => {
+    mountCompact(streaming())
+    expect(inSight()).toEqual(['Stop tracking', 'Still paying', 'More for Example Streaming'])
+    dots().click()
+    expect(items()).toEqual(['Link a transaction'])
+    testId('missed-link')!.click()
+    await flush()
+    expect(document.querySelector('#mark-paid-heading')?.textContent).toBe('Link a transaction')
+  })
+
+  it('has no dots with nothing behind them', () => {
+    readOnlyProfiles = new Set([3])
+    mountCompact(loan())
+    expect(inSight()).toEqual(['Set up a standing order'])
+    expect(testId('missed-more')).toBeNull()
   })
 })
 

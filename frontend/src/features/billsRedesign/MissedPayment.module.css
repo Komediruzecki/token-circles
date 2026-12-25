@@ -1,5 +1,6 @@
 /* A missed payment's question and actions (MissedPayment.tsx). Inside a Bills row's grid it takes
-   the row's whole width, under the bill. Every action is a 44 px touch target. */
+   the row's whole width, under the bill. Every action is a 44 px touch target. In Activity (.compact)
+   the buttons take one row, with three dots at its end. */
 .prompt {
   grid-column: 1 / -1;
   display: flex;
@@ -66,4 +67,38 @@
 .action:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+.advice:focus {
+  outline: none;
+}
+
+/* Text as the row's own, with no box: Activity is a list of lines. */
+.compact .advice {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-secondary);
+}
+
+.compact .actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.compact .action {
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions .more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  margin-right: -14px;
+  border-radius: 50%;
+  color: var(--text-secondary);
 }
