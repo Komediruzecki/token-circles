@@ -224,9 +224,6 @@ describe('a chip', () => {
 const OWN_CHOICE: Record<string, string> = {
   'features/transactionsRedesign/TransactionsRedesign.module.css .filterBtnActive':
     'opens a list of filters and says that some are set: not a choice itself',
-  'components/SubscriptionCatalogModal.module.css .tok.on':
-    "a service, in the service's own colour",
-  'components/SubscriptionCatalogModal.module.css .pillOn': "its plan, in the service's own colour",
   'components/guidance/NextStepCard.module.css .cells i.on': 'a cell of a gauge',
   'components/Profile.module.css .profileDropdownItem.active': 'a row of a menu',
   'components/Layout.module.css .sidebar-nav a.active': 'a link of the side bar',

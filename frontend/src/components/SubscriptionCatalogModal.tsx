@@ -1,29 +1,26 @@
 /**
- * SubscriptionCatalogModal — direction B of the entry system: pick your
- * subscriptions from a shelf instead of filling a form ten times. Multi-select
- * tokens from the seed catalog, quick-pick a plan tier or type a custom price,
- * and add them all in one batch. Each token reuses the app's brand marks via
- * `matchBrand`, so a subscription arrives looking the way it will in the list.
+ * SubscriptionCatalogModal: the subscriptions most people have, to tick instead of filling in a form
+ * for each. One row per service: a tick, its mark (`matchBrand`, so it looks here as it will in the
+ * list), its name and what it costs. A ticked one has its price in a field, and its plans on one track
+ * under the name; a plan is a price to start from, so the one lit is the one the price stands at. All
+ * of them are added in one go.
  *
- * Prices are held as raw text while editing (so "0", an empty field, and
- * trailing decimals all type cleanly), then checked when the checkmark or the
- * batch-add button commits them.
+ * A price is held as raw text while it is typed (so "0", an empty field and trailing decimals all type
+ * cleanly), and written as money when the field is left.
  *
- * The shelf is a form-kit form (components/form): each chosen subscription's price is a field,
- * named by the subscription, and checked by the rules both runtimes run for a bill
- * (shared/billSchema.ts). A price they refuse is said under its token, in their words, and focus
- * goes to it; one the runtime refuses is marked there too, and the rest of the batch is added. A
- * refusal no price can fix (another profile's category, being offline) is said in the notice,
- * naming the subscription. Price mistakes used to be a toast, "Fix the highlighted subscription
- * prices", and a refusal from the runtime a toast too, after the shelf had closed.
+ * The list is a form-kit form (components/form): each ticked subscription's price is a field, named by
+ * the subscription, and checked by the rules both runtimes run for a bill (shared/billSchema.ts). A
+ * price they refuse is said under its row, in their words, and focus goes to it; one the runtime
+ * refuses is marked there too, and the rest are added. A refusal no price can fix (another profile's
+ * category, being offline) is said in the notice, naming the subscription. Price mistakes used to be a
+ * toast, "Fix the highlighted subscription prices", and a refusal from the runtime a toast too, after
+ * the dialog had closed.
  */
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
 import { checkBillCreate } from '../../../shared/billSchema'
-import { currencySymbol } from '../../../shared/i18n/format'
 import { apiPost, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { ApiError } from '../core/apiError'
-import { paletteColor } from '../core/brandPalette'
-import { readAmount, typedAmount, writeAmount } from '../core/typedNumber'
+import { typedAmount, writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import BrandGlyph from '../features/BrandGlyph'
@@ -37,7 +34,7 @@ import { CATALOG } from './SubscriptionCatalogModal.messages'
 import styles from './SubscriptionCatalogModal.module.css'
 import type { JSX } from 'solid-js'
 import type { FieldErrors } from '../../../shared/refusal'
-import type { CatalogItem } from '../features/subscriptionCatalog'
+import type { CatalogItem, CatalogPlan } from '../features/subscriptionCatalog'
 import type { RefusedSubscription } from './refusedSubscriptions'
 
 /** Minimal category shape the catalog needs to resolve a category_id. */
@@ -54,19 +51,16 @@ export interface SubscriptionCatalogModalProps {
 }
 
 const todayIso = () => localToday()
-const priceOf = (text: string): number => {
-  return readAmount(text) ?? 0
-}
 
 /**
- * The amount a token's price text stands for: the catalog price when it is blank, a number when it
+ * The amount a row's price text stands for: the catalog's price when it is blank, a number when it
  * reads as one, and the text itself when it does not, so the bill rules say what is wrong with it.
  */
 function amountOf(item: CatalogItem, text: string | undefined): number | string {
   return typedAmount(text ?? '') ?? item.price
 }
 
-/** What the bill rules say about a token's price, or undefined when it can be added. */
+/** What the bill rules say about a row's price, or undefined when it can be added. */
 function priceProblem(item: CatalogItem, text: string | undefined): string | undefined {
   const checked = checkBillCreate({
     name: item.name,
@@ -78,52 +72,61 @@ function priceProblem(item: CatalogItem, text: string | undefined): string | und
   return checked.ok ? undefined : checked.fields.amount
 }
 
+/** The plan an amount is the price of. */
+const planAt = (item: CatalogItem, amount: number | string): CatalogPlan | undefined =>
+  item.plans?.find((plan) => Math.abs(plan.price - Number(amount)) < 0.005)
+
+const itemNamed = (name: string) => CATALOG_ITEMS.find((candidate) => candidate.name === name)
+
 export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
   const [search, setSearch] = createSignal('')
-  // `selected` holds each chosen subscription's committed price, in the order they were chosen;
-  // the form holds exactly what is in each price input until the checkmark (or Add) applies it.
-  const [selected, setSelected] = createSignal<Record<string, string>>({})
+  /** The services ticked, in the order they were. The form holds what stands in each price field. */
+  const [chosen, setChosen] = createSignal<readonly string[]>([])
+  const isChosen = (name: string) => chosen().includes(name)
+  const drop = (name: string) => {
+    setChosen((names) => names.filter((other) => other !== name))
+  }
 
-  const itemNamed = (name: string) => CATALOG_ITEMS.find((candidate) => candidate.name === name)
+  const groups = createMemo(() => {
+    const q = search().trim().toLowerCase()
+    if (!q) return SUBSCRIPTION_CATALOG
+    return SUBSCRIPTION_CATALOG.map((g) => ({
+      id: g.id,
+      items: g.items.filter((i) => i.name.toLowerCase().includes(q)),
+    })).filter((g) => g.items.length > 0)
+  })
 
-  const isSelected = (name: string) => Object.prototype.hasOwnProperty.call(selected(), name)
-  const unselect = (name: string) => {
-    setSelected((prev) => {
-      const next = { ...prev }
-      delete next[name]
-      return next
-    })
+  /** A price to put right may stand on a row the search leaves out, where nobody sees what is said. */
+  const bringBack = (names: readonly string[]) => {
+    const listed = groups().flatMap((g) => g.items)
+    if (names.some((name) => !listed.some((item) => item.name === name))) setSearch('')
+  }
+
+  /** Each ticked row's price that cannot be added as it stands, and why. */
+  const wrongPrices = (values: Record<string, string>): FieldErrors => {
+    const fields: FieldErrors = {}
+    for (const name of chosen()) {
+      const item = itemNamed(name)
+      const problem = item ? priceProblem(item, values[name]) : undefined
+      if (problem) fields[name] = problem
+    }
+    return fields
   }
 
   const form = createForm<Record<string, string>, number>({
     initial: {},
-    check: (values) => {
-      const fields: FieldErrors = {}
-      for (const name of Object.keys(selected())) {
-        const item = itemNamed(name)
-        const problem = item ? priceProblem(item, values[name]) : undefined
-        if (problem) fields[name] = problem
-      }
-      return fields
-    },
+    check: wrongPrices,
     send: async (values) => {
-      const pending: Array<{ item: CatalogItem; amount: number }> = []
-      for (const name of Object.keys(selected())) {
-        const item = itemNamed(name)
-        const amount = item ? amountOf(item, values[name]) : null
-        if (item && typeof amount === 'number') pending.push({ item, amount })
-      }
-      // Clicking Add is also an explicit commit, so a valid draft is never ignored merely because
-      // the user skipped the per-row checkmark.
-      for (const { item, amount } of pending) commit(item, writeAmount(amount))
-
       const due = todayIso()
       let ok = 0
       const refused: Array<RefusedSubscription & { fields: FieldErrors }> = []
-      for (const { item, amount } of pending) {
+      for (const name of chosen()) {
+        const item = itemNamed(name)
+        const amount = item ? amountOf(item, values[name]) : null
+        if (!item || typeof amount !== 'number') continue
         try {
           await apiPost('/api/bills', {
-            name: item.name,
+            name,
             amount,
             dueDate: due,
             category_id: resolveCategoryId(item),
@@ -131,22 +134,16 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
             type: 'subscription',
           })
           ok += 1
-          unselect(item.name)
+          drop(name)
         } catch (err) {
-          console.error('Failed to add subscription', item.name, err)
-          refused.push({
-            name: item.name,
-            error: err,
-            fields: err instanceof ApiError ? err.fields : {},
-          })
+          console.error('Failed to add subscription', name, err)
+          refused.push({ name, error: err, fields: err instanceof ApiError ? err.fields : {} })
         }
       }
-      if (ok > 0) {
-        showToast(`${ok} subscription${ok === 1 ? '' : 's'} added`, 'success')
-      }
+      if (ok > 0) showToast(CATALOG.added(ok), 'success')
       if (refused.length === 0) return ok
 
-      // A price the runtime refused is marked under its token; anything else goes in the notice,
+      // A price the runtime refused is marked under its row; anything else goes in the notice,
       // under a name no field has, naming the subscriptions it is about.
       const marks: FieldErrors = {}
       const elsewhere: RefusedSubscription[] = []
@@ -154,76 +151,66 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
         if (fields.amount) marks[name] = fields.amount
         else elsewhere.push({ name, error })
       }
+      bringBack(Object.keys(marks))
       refusedMessages(elsewhere).forEach((message, index) => {
         marks[`refused:${String(index)}`] = message
       })
       throw new ApiError(400, Object.values(marks).join(' '), marks)
     },
     saved: () => {
-      setSelected({})
+      setChosen([])
       form.reset({})
       props.onClose()
     },
-    failure: "Couldn't add the subscriptions. Try again.",
+    failure: () => CATALOG.addFailed,
   })
 
-  /** Make `price` the committed price of `item`, and what its input shows. */
-  const commit = (item: CatalogItem, price: string) => {
-    setSelected((prev) => ({ ...prev, [item.name]: price }))
-    form.set(item.name, price)
-  }
-
-  const priceText = (name: string) => form.values[name] ?? selected()[name] ?? ''
-
-  const toggle = (item: CatalogItem) => {
-    if (isSelected(item.name)) {
-      unselect(item.name)
+  /** Ticked again, a service has the price that was typed for it. */
+  const tick = (item: CatalogItem) => {
+    if (isChosen(item.name)) {
+      drop(item.name)
       form.mark(item.name, undefined)
       return
     }
-    commit(item, writeAmount(item.price))
+    if (form.values[item.name] === undefined) form.set(item.name, writeAmount(item.price))
+    setChosen((names) => [...names, item.name])
   }
-  const setPriceText = (name: string, raw: string) => {
-    // Preserve the exact text so Solid never rewrites the input under the caret. Checking and
-    // normalizing happen only when the value is applied or submitted.
-    form.set(name, raw)
-  }
-  const pickPlan = (item: CatalogItem, price: number) => {
-    commit(item, writeAmount(price))
+
+  const takePlan = (item: CatalogItem, plan: CatalogPlan) => {
+    form.set(item.name, writeAmount(plan.price))
     form.mark(item.name, undefined)
-  }
-  const applyPrice = (item: CatalogItem): boolean => {
-    if (!isSelected(item.name)) return false
-    const problem = priceProblem(item, priceText(item.name))
-    form.mark(item.name, problem)
-    if (problem) return false
-    const amount = amountOf(item, priceText(item.name))
-    commit(item, typeof amount === 'number' ? writeAmount(amount) : amount)
-    return true
   }
 
   /**
-   * A chosen token's price input, registered with the form while it is on the page, as a `Field`
+   * Writes a typed price as money, "17,49" as 17.49 and a blank one as the catalog's own, or answers
+   * what is wrong with it. Never while it is typed: that would rewrite the field under the caret.
+   */
+  const writePrice = (item: CatalogItem): string | undefined => {
+    const text = form.values[item.name]
+    const problem = priceProblem(item, text)
+    if (!problem) form.set(item.name, writeAmount(Number(amountOf(item, text))))
+    return problem
+  }
+
+  /**
+   * A ticked row's price input, registered with the form while it is on the page, as a `Field`
    * registers its control: the form moves focus to it and keeps its words out of the notice. A
-   * `Field` would put its own label and message inside the token's row.
+   * `Field` would put its own label and message inside the row.
    */
   const Registered = (p: { name: string; id: string; children: JSX.Element }) => {
-    // A token's name and input are fixed while it is chosen, so it registers once.
+    // A row's name and input are fixed while it is ticked, so it registers once.
     onCleanup(form.register(p.name, p.id))
     return p.children
   }
 
-  const groups = createMemo(() => {
-    const q = search().trim().toLowerCase()
-    if (!q) return SUBSCRIPTION_CATALOG
-    return SUBSCRIPTION_CATALOG.map((g) => ({
-      label: g.label,
-      items: g.items.filter((i) => i.name.toLowerCase().includes(q)),
-    })).filter((g) => g.items.length > 0)
-  })
-
-  const chosen = createMemo(() => Object.keys(selected()))
-  const total = createMemo(() => chosen().reduce((sum, name) => sum + priceOf(selected()[name]), 0))
+  /** What the ticked ones come to a month. A price that is no number yet adds nothing. */
+  const total = createMemo(() =>
+    chosen().reduce((sum, name) => {
+      const item = itemNamed(name)
+      const amount = item ? amountOf(item, form.values[name]) : 0
+      return sum + (typeof amount === 'number' ? amount : 0)
+    }, 0)
+  )
 
   // Catalog prices are in the user's currency, and a bill added from here is saved in it.
   const money = (n: number) => formatCurrency(n)
@@ -239,150 +226,131 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
     return undefined
   }
 
-  const token = (item: CatalogItem) => {
+  /** A row's plans, once it is ticked. A price of its own leaves none of them lit. */
+  const plansOf = (item: CatalogItem, plans: readonly CatalogPlan[]) => {
+    const now = () => planAt(item, amountOf(item, form.values[item.name]))
+    return (
+      <div class={styles.plans}>
+        <div
+          class={styles.track}
+          role="group"
+          aria-label={CATALOG.plans({ name: item.name })}
+          data-test-id="catalog-plans"
+        >
+          <For each={plans}>
+            {(plan) => {
+              const said = () => CATALOG.planPrice({ plan: plan.label, price: money(plan.price) })
+              return (
+                <button
+                  type="button"
+                  class={styles.segment}
+                  aria-label={said()}
+                  title={said()}
+                  aria-pressed={now() === plan}
+                  aria-disabled={form.submitting() ? 'true' : undefined}
+                  onClick={() => {
+                    if (!form.submitting()) takePlan(item, plan)
+                  }}
+                >
+                  {plan.label}
+                </button>
+              )
+            }}
+          </For>
+        </div>
+      </div>
+    )
+  }
+
+  const row = (item: CatalogItem) => {
     const brand = matchBrand(item.name)
     const known = brand.displayName !== ''
-    const idx = CATALOG_ITEMS.findIndex((i) => i.name === item.name)
-    const tint = known ? brand.color : paletteColor(idx < 0 ? 0 : idx)
-    const priceDirty = () => isSelected(item.name) && priceText(item.name) !== selected()[item.name]
     const priceId = `catalog-price-${createUniqueId()}`
     const errorId = `${priceId}-error`
-    const problem = () => (isSelected(item.name) ? form.error(item.name) : undefined)
-    // Tier label follows the committed plan; a custom draft becomes active only
-    // after the checkmark (or Add) validates it.
-    const activeTier = () => {
-      if (!isSelected(item.name)) return item.tier
-      const p = priceOf(selected()[item.name])
-      const hit = item.plans?.find((pl) => Math.abs(pl.price - p) < 0.005)
-      return hit?.label ?? item.tier
-    }
+    const problem = () => (isChosen(item.name) ? form.error(item.name) : undefined)
+    /** What the catalog's price is for, "Standard" beside Netflix, until the track says it. */
+    const listed = planAt(item, item.price)?.label ?? item.tier
+    const tier = () => (isChosen(item.name) && item.plans ? undefined : listed)
     return (
-      <div
-        class={styles.tok}
-        classList={{ [styles.on]: isSelected(item.name) }}
-        style={{ '--tc': tint }}
-      >
-        <div
-          class={styles.tokRow}
-          role="button"
-          tabindex="0"
-          aria-pressed={isSelected(item.name)}
-          onClick={() => {
-            toggle(item)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+      <div class={styles.row} data-test-id="catalog-row" data-name={item.name}>
+        <label class={styles.main}>
+          <input
+            type="checkbox"
+            class={styles.check}
+            data-test-id="catalog-tick"
+            checked={isChosen(item.name)}
+            aria-disabled={form.submitting() ? 'true' : undefined}
+            onClick={(e) => {
+              // The add took the rows it was pressed on.
+              if (form.submitting()) e.preventDefault()
+            }}
+            onKeyDown={(e) => {
+              // Enter ticks, as Space does. On its own it would add the batch.
+              if (e.key !== 'Enter') return
               e.preventDefault()
-              toggle(item)
-            }
-          }}
-        >
+              e.currentTarget.click()
+            }}
+            onChange={() => {
+              tick(item)
+            }}
+          />
           <span
             class={styles.badge}
-            style={{ color: tint, background: `color-mix(in oklab, ${tint} 16%, transparent)` }}
+            aria-hidden="true"
+            style={{
+              color: brand.color,
+              background: `color-mix(in oklab, ${brand.color} 14%, transparent)`,
+            }}
           >
             <Show when={known} fallback={<b>{item.name.charAt(0)}</b>}>
               <BrandGlyph brand={brand} />
             </Show>
-          </span>
-          <span class={styles.info}>
-            <span class={styles.name}>{item.name}</span>
-            <Show when={activeTier()}>
-              <span class={styles.tier}>{activeTier()}</span>
-            </Show>
-          </span>
-          <Show
-            when={isSelected(item.name)}
-            fallback={<span class={styles.price}>{money(item.price)}</span>}
-          >
-            <Registered name={item.name} id={priceId}>
-              <span
-                class={styles.priceEdit}
-                classList={{ [styles.priceEditError]: Boolean(problem()) }}
-                onClick={(e) => {
-                  e.stopPropagation()
+          </span>{' '}
+          <span class={styles.name}>{item.name}</span> <span class={styles.tier}>{tier()}</span>{' '}
+          <Show when={!isChosen(item.name)}>
+            <span class={styles.listed}>{money(item.price)}</span>
+          </Show>
+        </label>
+        <Show when={isChosen(item.name)}>
+          <Registered name={item.name} id={priceId}>
+            <span
+              class={styles.priceWrap}
+              classList={{ [styles.priceWrapError]: Boolean(problem()) }}
+            >
+              <input
+                id={priceId}
+                class={styles.price}
+                type="text"
+                inputmode="decimal"
+                data-test-id="catalog-price"
+                value={form.values[item.name] ?? ''}
+                onInput={(e) => {
+                  form.set(item.name, e.currentTarget.value)
                 }}
                 onKeyDown={(e) => {
-                  e.stopPropagation()
+                  // Enter writes this price; it does not add the batch.
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  const wrong = writePrice(item)
+                  form.mark(item.name, wrong)
+                  if (!wrong) e.currentTarget.blur()
                 }}
-              >
-                <span class={styles.cur}>{currencySymbol(getLocalCurrency())}</span>
-                <input
-                  id={priceId}
-                  class={styles.priceInput}
-                  type="text"
-                  inputmode="decimal"
-                  value={priceText(item.name)}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                  }}
-                  onKeyDown={(e) => {
-                    e.stopPropagation()
-                    if (e.key !== 'Enter') return
-                    // Enter applies this price; it does not add the batch.
-                    e.preventDefault()
-                    if (applyPrice(item)) e.currentTarget.blur()
-                  }}
-                  onInput={(e) => {
-                    setPriceText(item.name, e.currentTarget.value)
-                  }}
-                  aria-label={`${item.name} price`}
-                  aria-invalid={problem() ? 'true' : undefined}
-                  aria-describedby={problem() ? errorId : undefined}
-                />
-              </span>
-            </Registered>
+                onBlur={() => {
+                  if (isChosen(item.name)) writePrice(item)
+                }}
+                aria-label={CATALOG.price({ name: item.name })}
+                aria-invalid={problem() ? 'true' : undefined}
+                aria-describedby={problem() ? errorId : undefined}
+              />
+              <span class={styles.cur}>{getLocalCurrency()}</span>
+            </span>
+          </Registered>
+          <Show when={problem()}>
+            <p id={errorId} class={styles.priceError}>
+              {problem()}
+            </p>
           </Show>
-          <button
-            type="button"
-            class={styles.check}
-            classList={{
-              [styles.checkDirty]: priceDirty(),
-              [styles.checkApplied]: isSelected(item.name) && !priceDirty(),
-            }}
-            tabindex={isSelected(item.name) ? 0 : -1}
-            aria-label={isSelected(item.name) ? `Apply ${item.name} price` : `Add ${item.name}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!isSelected(item.name)) toggle(item)
-              else if (!applyPrice(item)) document.getElementById(priceId)?.focus()
-            }}
-          >
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="m3 8.2 3.1 3.1L13 4.7" fill="none" stroke="currentColor" stroke-width="2" />
-            </svg>
-          </button>
-        </div>
-        <Show when={problem()}>
-          <p id={errorId} class={styles.priceError}>
-            {problem()}
-          </p>
-        </Show>
-
-        <Show when={item.plans && item.plans.length > 0}>
-          <div class={styles.plans}>
-            <For each={item.plans}>
-              {(pl) => {
-                const active = () =>
-                  isSelected(item.name) &&
-                  Math.abs(priceOf(selected()[item.name]) - pl.price) < 0.005
-                return (
-                  <button
-                    type="button"
-                    class={styles.pill}
-                    classList={{ [styles.pillOn]: active() }}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      pickPlan(item, pl.price)
-                    }}
-                  >
-                    {pl.label}
-                    <span class={styles.pillPrice}>{money(pl.price)}</span>
-                  </button>
-                )
-              }}
-            </For>
-          </div>
+          <Show when={item.plans}>{(plans) => plansOf(item, plans())}</Show>
         </Show>
       </div>
     )
@@ -391,6 +359,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
   // Stays on the page while shut, faded out: focus goes in each time it opens and back each time
   // it shuts.
   let modalRef: HTMLDivElement | undefined
+  let searchRef: HTMLInputElement | undefined
   useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => modalRef, {
     onEscape: () => {
@@ -438,58 +407,101 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
           </button>
         </div>
 
-        <form class={styles.form} {...form.attrs} data-test-id="catalog-form">
-          <div class={styles.searchRow}>
+        <form
+          class={styles.form}
+          {...form.attrs}
+          onSubmit={(e) => {
+            bringBack(Object.keys(wrongPrices(form.values)))
+            return form.submit(e)
+          }}
+          data-test-id="catalog-form"
+        >
+          <div class={styles.search}>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="m20 20-4.8-4.8" />
+            </svg>
             <input
-              class={styles.search}
+              ref={searchRef}
+              class={styles.searchInput}
               type="text"
-              placeholder="Search services…"
+              placeholder={CATALOG.search}
               value={search()}
               onInput={(e) => setSearch(e.currentTarget.value)}
               onKeyDown={(e) => {
                 // Enter searches; it does not add the batch.
                 if (e.key === 'Enter') e.preventDefault()
               }}
-              aria-label="Search the catalog"
+              aria-label={CATALOG.searchLabel}
             />
+            <Show when={search() !== ''}>
+              <button
+                type="button"
+                class={styles.searchClear}
+                aria-label={CATALOG.clearSearch}
+                onClick={() => {
+                  setSearch('')
+                  searchRef?.focus()
+                }}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 18 18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </Show>
           </div>
 
-          <div class={styles.body}>
+          <div class={styles.scroll}>
             <For each={groups()}>
               {(g) => (
-                <section class={styles.group}>
-                  <h3 class={styles.groupLabel}>{g.label}</h3>
-                  <div class={styles.tokens}>
-                    <For each={g.items}>{(item) => token(item)}</For>
-                  </div>
+                <section>
+                  <h3 class={styles.groupLabel}>{CATALOG.group(g.id)}</h3>
+                  <For each={g.items}>{row}</For>
                 </section>
               )}
             </For>
             <Show when={groups().length === 0}>
-              <p class={styles.empty}>
-                No services match “{search()}”. You can still add it from the form.
-              </p>
+              <p class={styles.empty}>{CATALOG.noMatch({ search: search() })}</p>
             </Show>
           </div>
 
-          <div class={styles.noticeRow}>
-            <FormNotice form={form} testId="catalog-notice" />
-          </div>
-
           <div class={styles.footer}>
-            <span class={styles.tot}>
-              <Show when={chosen().length > 0} fallback="Nothing selected yet">
-                {chosen().length} selected · <b>{money(total())}</b>/mo
-              </Show>
-            </span>
-            <SubmitButton
-              class={styles.add}
-              busy={form.submitting()}
-              savingLabel="Adding…"
-              unchanged={chosen().length === 0}
-            >
-              {`Add ${chosen().length || ''}`.trim()}
-            </SubmitButton>
+            <FormNotice form={form} testId="catalog-notice" class={styles.footerNotice} />
+            <div class={styles.footerRow}>
+              <span class={styles.total} data-test-id="catalog-total">
+                <Show when={chosen().length > 0} fallback={CATALOG.noneSelected}>
+                  <b>{CATALOG.aMonth({ amount: money(total()) })}</b>
+                  <span>{CATALOG.selected(chosen().length)}</span>
+                </Show>
+              </span>
+              <SubmitButton
+                class={styles.add}
+                data-test-id="catalog-add"
+                busy={form.submitting()}
+                savingLabel={CATALOG.adding}
+                unchanged={chosen().length === 0}
+              >
+                {chosen().length > 0 ? CATALOG.addSome({ n: chosen().length }) : CATALOG.add}
+              </SubmitButton>
+            </div>
           </div>
         </form>
       </div>

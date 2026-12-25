@@ -88,11 +88,11 @@ function todaysHeatmapCell(page: Page): Locator {
   return page.locator(`[data-tour="analytics-heatmap"] button[data-date="${localIso()}"]`)
 }
 
-/** The catalog's price field for a picked service, and the currency shown before it. */
-function catalogPrefix(catalog: Locator, service: string): Locator {
+/** The currency shown after a picked service's price in the catalog. */
+function catalogCurrency(catalog: Locator, service: string): Locator {
   return catalog
     .getByRole('textbox', { name: `${service} price`, exact: true })
-    .locator('xpath=preceding-sibling::span[1]')
+    .locator('xpath=following-sibling::span[1]')
 }
 
 /** Bills > Subscriptions > Catalog. */
@@ -109,12 +109,14 @@ async function openCatalog(page: Page): Promise<Locator> {
 async function pickServices(catalog: Locator, n: number): Promise<string[]> {
   const picked: string[] = []
   for (let i = 0; i < n; i++) {
-    // A service's row toggles it; its check button only shows once the row is picked.
-    const row = catalog.locator('[role="button"][aria-pressed="false"]').first()
-    const label =
-      (await row.getByRole('button', { name: /^Add / }).getAttribute('aria-label')) ?? ''
-    await row.click()
-    const service = label.replace(/^Add /, '')
+    const row = catalog
+      .locator('[data-test-id="catalog-row"]:has(input[type="checkbox"]:not(:checked))')
+      .first()
+    const service = (await row.getAttribute('data-name')) ?? ''
+    await catalog
+      .locator(`[data-test-id="catalog-row"][data-name="${service}"]`)
+      .getByTestId('catalog-tick')
+      .check()
     await expect(
       catalog.getByRole('textbox', { name: `${service} price`, exact: true })
     ).toBeVisible()
@@ -218,8 +220,9 @@ for (const [pass, test] of both) {
       await emptyBooksIn(m, 'GBP')
       const catalog = await openCatalog(page)
       const picked = await pickServices(catalog, 2)
-      for (const service of picked) await expect(catalogPrefix(catalog, service)).toHaveText('£')
-      await expect(catalog).toContainText(/2 selected · £[\d.,]+\/mo/)
+      for (const service of picked)
+        await expect(catalogCurrency(catalog, service)).toHaveText('GBP')
+      await expect(catalog.getByTestId('catalog-total')).toHaveText(/^£[\d.,]+ a month2 selected$/)
       await catalog.getByRole('button', { name: 'Close' }).click()
       // Closed, the catalog stays in the page, transparent and click-through.
       await expect(catalog.locator('xpath=..')).not.toHaveClass(/open/)
@@ -230,8 +233,10 @@ for (const [pass, test] of both) {
       // switch are still picked: 11.4b reads their fields.)
       const again = await openCatalog(page)
       const [service] = await pickServices(again, 1)
-      await expect(catalogPrefix(again, service)).toHaveText('CHF')
-      await expect(again).toContainText(/3 selected · CHF\s?[\d.,]+\/mo/)
+      await expect(catalogCurrency(again, service)).toHaveText('CHF')
+      await expect(again.getByTestId('catalog-total')).toHaveText(
+        /^CHF\s?[\d.,]+ a month3 selected$/
+      )
     })
 
     test('11.4b price fields picked before a switch to CHF read CHF after it @release', async ({
@@ -241,15 +246,18 @@ for (const [pass, test] of both) {
       await emptyBooksIn(m, 'GBP')
       const catalog = await openCatalog(page)
       const picked = await pickServices(catalog, 2)
-      for (const service of picked) await expect(catalogPrefix(catalog, service)).toHaveText('£')
+      for (const service of picked)
+        await expect(catalogCurrency(catalog, service)).toHaveText('GBP')
       await catalog.getByRole('button', { name: 'Close' }).click()
       await expect(catalog.locator('xpath=..')).not.toHaveClass(/open/)
 
       await setBaseCurrency(page, 'CHF')
       const again = await openCatalog(page)
       // The same two, still picked: the catalog keeps its picks when it closes.
-      for (const service of picked) await expect(catalogPrefix(again, service)).toHaveText('CHF')
-      await expect(again).toContainText(/2 selected · CHF\s?[\d.,]+\/mo/)
+      for (const service of picked) await expect(catalogCurrency(again, service)).toHaveText('CHF')
+      await expect(again.getByTestId('catalog-total')).toHaveText(
+        /^CHF\s?[\d.,]+ a month2 selected$/
+      )
     })
 
     test('11.5 auto-categorize shows pounds on a row with no currency, euros on a EUR row @release', async ({

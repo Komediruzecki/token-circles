@@ -78,6 +78,7 @@ const MOVED = [
   'components/ScanCharges.tsx',
   'components/SignedInDevices.tsx',
   'components/signInForm.ts',
+  'components/SubscriptionCatalogModal.tsx',
   'components/SubscriptionScan.tsx',
   'components/SupportContact.tsx',
   'components/ToastContainer.tsx',
