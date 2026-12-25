@@ -5952,6 +5952,20 @@ async function writeExamplePlan(
   for (const holding of plan.holdings) {
     write(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))
   }
+  for (const { pattern, category } of plan.learned) {
+    const category_id = catOf(category)
+    if (category_id === null) continue
+    write(
+      t.objectStore('categoryMappings').add({
+        profile_id: profileId,
+        pattern,
+        category_id,
+        confidence: 0.9,
+        use_count: 1,
+        created_at: seededAt,
+      })
+    )
+  }
   write(
     t.objectStore('settings').put({
       key: emergencyFundConfigKey(profileId),
