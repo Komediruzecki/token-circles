@@ -16,7 +16,7 @@ import { drawStrings, onFirstSeen, pluckStrings } from './stringMotion'
 import type { JSX } from 'solid-js'
 
 export interface IncomeExpenseMonth {
-  /** Under the axis: "Aug", or "Aug 25" where the months are of more than one year. */
+  /** Under the axis: "Aug", or "Aug 2025" where the year is not said elsewhere. */
   label: string
   /** In the month's menu and above the figures: "August 2026". */
   name: string
@@ -33,6 +33,8 @@ export interface IncomeExpenseChartProps {
   /** The month in hand while the pointer is elsewhere, for a page that shows it elsewhere too. */
   selected?: number
   onSelect?: (index: number) => void
+  /** What income less expenses is called on the page. */
+  netName?: 'Kept' | 'Net'
   testId?: string
   selectTestId?: string
 }
@@ -78,12 +80,15 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
   let svg: SVGSVGElement | undefined
   const box = createChartBox({ width: 620, height: 228 })
   const [pointed, setPointed] = createSignal<number | null>(null)
+  const netName = () => props.netName ?? 'Kept'
   const last = () => props.months.length - 1
   /** The month taken here, until the months are others. */
   const [taken, setTaken] = createSignal<number | null>(null)
+  /** The same months read again are the same: a memo, so that only other ones count as a change. */
+  const which = createMemo(() => props.months.map((m) => m.name).join('|'))
   createEffect(
     on(
-      () => props.months,
+      which,
       () => {
         setPointed(null)
         setTaken(null)
@@ -155,6 +160,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
     return Math.max(0, Math.min(last(), Math.floor((x - plot().left) / plot().step)))
   }
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const to = {
       ArrowRight: active() + 1,
       ArrowUp: active() + 1,
@@ -182,7 +188,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
       ? [
           `${m.name}: Income ${formatAxisAmount(m.income)}`,
           `Expenses ${formatAxisAmount(m.expense)}`,
-          `Kept ${formatAxisAmount(m.income - m.expense)}`,
+          `${netName()} ${formatAxisAmount(m.income - m.expense)}`,
           ...(moved() ? [`Transfers ${formatAxisAmount(m.transfer ?? 0)}`] : []),
         ].join(', ')
       : ''
@@ -215,7 +221,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
               <Figure name="Income" amount={m().income} mark={MARKS.income} />
               <Figure name="Expenses" amount={m().expense} mark={MARKS.expense} />
               <Figure
-                name="Kept"
+                name={netName()}
                 amount={m().income - m().expense}
                 mark={m().income < m().expense ? MARKS.short : MARKS.kept}
                 tone={m().income < m().expense ? styles.readShort : styles.readKept}
@@ -252,7 +258,8 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
             onClick={(e) => {
               take(under(e))
             }}
-            onKeyDown={onKeyDown}
+            // Not delegated to the document, where the app's own arrow keys change the page's period.
+            on:keydown={onKeyDown}
           >
             <svg
               ref={svg}

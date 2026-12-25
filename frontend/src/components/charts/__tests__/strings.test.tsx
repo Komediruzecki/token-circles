@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { colour, contrast, over, ratio, THEMED } from '../../../__tests__/themeCss'
 import { BarChart, IncomeExpenseChart, LineChart } from '../index'
 import { stringsBetween, stringsOfBar, stringsOfOne, stringsOfTwo } from '../stringLayout'
-import { drawStrings, pluckStrings } from '../stringMotion'
+import { drawStrings, onFirstSeen, pluckStrings } from '../stringMotion'
 
 const XS = [0, 100, 200]
 const lengths = (strings: ReturnType<typeof stringsOfTwo>, kind: string, index: number) =>
@@ -151,6 +151,25 @@ describe('the income and expenses chart', () => {
     )
   })
 
+  it("keeps its arrow keys from the page, whose own change the period, and leaves the browser's", () => {
+    const picked: number[] = []
+    const host = chart((i) => picked.push(i))
+    const heard: string[] = []
+    const page = (e: KeyboardEvent) => heard.push(e.key)
+    document.addEventListener('keydown', page)
+    const press = (init: KeyboardEventInit) => {
+      const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      slider(host).dispatchEvent(e)
+      return e.defaultPrevented
+    }
+    expect(press({ key: 'ArrowRight' })).toBe(true)
+    expect(heard).toEqual([])
+    // Alt and the left arrow is Back.
+    expect(press({ key: 'ArrowLeft', altKey: true })).toBe(false)
+    document.removeEventListener('keydown', page)
+    expect(picked).toEqual([1])
+  })
+
   it('leaves the other months readable, and one month in hand', () => {
     const host = chart()
     const back = [...host.querySelectorAll('[data-point]')].filter((g) =>
@@ -169,6 +188,9 @@ describe('the income and expenses chart on a page of its own', () => {
     host
       .querySelector('[role="slider"]')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    expect(name()).toBe('January 2026')
+    // The same months, read again.
+    setMonths(YEAR.map((m) => ({ ...m })))
     expect(name()).toBe('January 2026')
     setMonths(YEAR.slice(0, 2))
     expect(name()).toBe('February 2026')
@@ -196,7 +218,10 @@ describe('the income and expenses chart on a page of its own', () => {
 describe('how strings move', () => {
   const still = (reduce: boolean) => {
     vi.stubGlobal('matchMedia', () => ({ matches: reduce }))
-    const animate = vi.fn(() => ({ onfinish: null, oncancel: null }))
+    const animate = vi.fn((): { onfinish: (() => void) | null; oncancel: null } => ({
+      onfinish: null,
+      oncancel: null,
+    }))
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'g'))
     ;(svg.firstChild as SVGElement).setAttribute('data-string', '0.5')
@@ -218,6 +243,54 @@ describe('how strings move', () => {
     )
     pluckStrings(svg, strings, 5)
     expect(animate).toHaveBeenCalledTimes(1 + svg.querySelectorAll('path').length)
+  })
+
+  it('leaves nothing behind once a pluck or the light on the line is over', () => {
+    const { svg, animate } = still(false)
+    const runs: { onfinish: (() => void) | null; oncancel: null }[] = []
+    animate.mockImplementation(() => {
+      const run = { onfinish: null, oncancel: null }
+      runs.push(run)
+      return run
+    })
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    line.setAttribute('data-string-line', '')
+    Object.assign(line, { getTotalLength: () => 100, getPointAtLength: () => ({ x: 0, y: 0 }) })
+    svg.append(line)
+    const before = svg.childNodes.length
+    drawStrings(svg)
+    pluckStrings(svg, strings, 0)
+    expect(svg.childNodes.length).toBeGreaterThan(before + 1)
+    for (const run of runs) run.onfinish?.()
+    expect(svg.childNodes.length).toBe(before)
+  })
+
+  it('draws a chart once, the first time it is on screen', () => {
+    let seen: ((on: boolean) => void) | undefined
+    const stopped = vi.fn()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(tell: (entries: { isIntersecting: boolean }[]) => void) {
+          seen = (on) => {
+            tell([{ isIntersecting: on }])
+          }
+        }
+        observe() {}
+        disconnect = stopped
+      }
+    )
+    const draw = vi.fn()
+    mount(() => {
+      const el = document.createElement('div')
+      onFirstSeen(() => el, draw)
+      return el
+    })
+    seen!(false)
+    expect(draw).not.toHaveBeenCalled()
+    seen!(true)
+    expect(draw).toHaveBeenCalledTimes(1)
+    expect(stopped).toHaveBeenCalled()
   })
 
   it('does neither under reduced motion', () => {

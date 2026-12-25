@@ -92,13 +92,24 @@ export function choiceOnAccount<K extends 'look' | 'badges', T extends string>(s
       spec.use(choice)
       const signedIn = accountStateOwner()
       if (isServerAccount(signedIn)) {
-        keepUnsent(signedIn, choice)
-        void send(signedIn)
+        let kept = true
+        try {
+          keepUnsent(signedIn, choice)
+        } catch {
+          // Storage full or blocked: it is sent once, straight away.
+          kept = false
+        }
+        if (kept) void send(signedIn)
+        else void writeAccountState(spec.key, spec.body(choice)).catch(() => undefined)
         return
       }
       // Opened on trust while nothing answers: it waits for the account last signed in here.
       const trusted = entryQueueOwner()
-      if (trusted) keepUnsent(trusted, choice)
+      try {
+        if (trusted) keepUnsent(trusted, choice)
+      } catch {
+        // Storage full or blocked: it holds on this page only.
+      }
     },
     sent: () => sending ?? Promise.resolve(),
     async follow() {

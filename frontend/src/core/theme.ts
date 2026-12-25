@@ -77,38 +77,6 @@ export class ThemeStore {
       this.applyTheme(this.resolveTheme())
     })
   }
-
-  /**
-   * Get chart colors based on current theme. Colors come from the active
-   * theme's CSS tokens so charts always match the surface they sit on.
-   */
-  getChartColors() {
-    const cs = window.getComputedStyle(document.documentElement)
-    const token = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback
-    const alpha = (hex: string, a: number) => {
-      const m = /^#([0-9a-f]{6})$/i.exec(hex)
-      if (!m) return hex
-      const n = parseInt(m[1], 16)
-      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
-    }
-    const primary = token('--primary', '#6e9bff')
-    const income = token('--income', '#7dffb0')
-    const expense = token('--expense', '#ff9d9d')
-    return {
-      income,
-      expense,
-      transfer: token('--transfer', '#93b4ff'),
-      primary,
-      incomeBg: alpha(income, 0.12),
-      expenseBg: alpha(expense, 0.12),
-      primaryBg: token('--chart-primary-bg', 'rgba(110,155,255,.12)'),
-      grid: token('--chart-grid', this.isDark() ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)'),
-      text: token('--text', '#eaf0ff'),
-      textSecondary: token('--text-secondary', '#9fb0d6'),
-      border: token('--border', '#26324f'),
-      legend: token('--text', '#eaf0ff'),
-    }
-  }
 }
 
 // Export singleton instance

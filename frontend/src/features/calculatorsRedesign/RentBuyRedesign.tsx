@@ -51,6 +51,7 @@ import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
 import { readRentBuy, saveRentBuy } from './rentBuySaved'
 import SliderNumberField from './SliderNumberField'
+import StringKey, { drawn } from './StringKey'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
 import type { NumberKind } from '../../core/typedNumber'
 import type * as Models from '../../types/models'
@@ -1217,20 +1218,8 @@ export default function RentBuyRedesign(props: Props) {
                 <span class={styles.legendSwatchDashed} />
                 {seriesMeta().rentLegend}
               </span>
-              <For each={LEADS.filter(({ kind }) => paths().strings.some((s) => s.kind === kind))}>
-                {(lead) => (
-                  <span class={styles.legendItem}>
-                    <svg
-                      class={styles.legendStrings}
-                      classList={{ [styles.legendStringsDashed]: lead.kind === 'below' }}
-                      viewBox="0 0 14 10"
-                      aria-hidden="true"
-                    >
-                      <path d="M1.5 0V10M5.2 0V10M8.8 0V10M12.5 0V10" />
-                    </svg>
-                    {lead.name}
-                  </span>
-                )}
+              <For each={LEADS.filter(({ kind }) => drawn(paths().strings, kind))}>
+                {(lead) => <StringKey kind={lead.kind}>{lead.name}</StringKey>}
               </For>
               <Show when={chartView() === 'net'}>
                 <span class={styles.legendItem}>

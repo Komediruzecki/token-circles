@@ -127,7 +127,8 @@ what became of the money: `--kept` is kept or finished, `--spent` is spent or st
 `--kept-text` and `--spent-text` for the same in words. Each theme has its own pair, the first cool and
 the second warm: azure and amber in Dark, lilac and peach in Dusk, verdigris and copper in the
 Patinas. Colour-blind eyes tell them apart (`moneyMarks.test.ts`). They stand in for income green and
-expense red there, never beside them.
+expense red there, never beside them. The one exception is a chart drawn with strings (section 9), where
+`--kept` is a solid string and `--expense` a dashed one: the line says it, and the colour only repeats it.
 
 **The One Warm Touch Rule.** `--accent-warm` appears once per view and means time-sensitive: a bill
 due, a budget about to run over. The logo's satellite is its one fixed place. Target, phase two:
@@ -533,7 +534,7 @@ One set for the whole app. What a thing does says which one it takes, never wher
 | `--move-after`    | 40 ms                                                     | between one circle and the next, where several come out                              |
 | `--motion-fast`   | 120 ms                                                    | hover feedback, opacity changes                                                      |
 | `--motion-base`   | 200 ms                                                    | popovers, flyouts, a figure under a moving ring                                      |
-| `--motion-slow`   | 320 ms                                                    | the moon moving between tokens; a chart's first draw                                 |
+| `--motion-slow`   | 320 ms                                                    | the moon moving between tokens                                                       |
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)`                              | entering and moving, with a `--motion-*` duration                                    |
 | `--ease-exit`     | `cubic-bezier(0.3, 0, 1, 1)`                              | leaving                                                                              |
 | `--ease-travel`   | `cubic-bezier(0.55, 0, 0.25, 1)`                          | crossing the screen, watched on the way                                              |
@@ -646,7 +647,7 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
   - Income over expenses: a string is as long as the larger of the two. Its lit part, `--kept`, is what was
     left; a dashed one in `--expense` is what was missing. Growth over what was paid in is the same drawing.
   - One line: they hang from it and fade before the axis, so nothing looks filled down to an axis that doesn't
-    start at zero. Where the axis crosses zero they stand on zero, dashed in ink below it.
+    start at zero. Where the axis crosses zero they stop there, and below it they hang from zero, dashed in ink.
   - Two lines that compete: they are the lead, lit for the first and dashed for the second.
   - A bar is a bundle of three or more under a line at its amount.
   - One point is in hand. The others stand at 74% and still read at 3:1 or more.
@@ -820,4 +821,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-25 | The calendar's icons stand on a lighter tile in one ink, and a day answers with a light round its edge               | The owner: "a tad lighter, so they pop out more", or a flash on the day. The tiles were 1.1:1 off the day                                                                                        |
 | 2026-12-25 | A badge wears a drawing of what it stands for, never a number                                                        | The owner: a number such as 120 is "not beautiful and also confusing". The glyph is larger now that it has the seal to itself                                                                    |
 | 2026-12-25 | Badges are Special or Classic, chosen in Settings, Appearance                                                        | The owner kept the old badges as a choice, "at least for now". Special, the seal, is the standard; both wear the same drawings                                                                   |
-| 2026-12-25 | Lines and bars are drawn with strings, in every chart but the flow, the heat map and the ranked lists                | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |
+| 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |

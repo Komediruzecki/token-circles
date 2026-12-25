@@ -110,7 +110,7 @@ All notable changes to Token Circles are documented here. The format is based on
   Dashboard's own copy of that, which measured every tab, is gone. Specs that read the drawn box
   measure where a finger lands now (`tests/hit-area.ts`). A strip of tabs that goes on past the edge
   fades out there.
-- **One switch** (`Toggle`, `SwitchFace`) for the whole app, in two sizes, made of the logo's own numbers
+- **One switch** (`Toggle`, `SwitchFace`) for the whole app, in one size, made of the logo's own numbers
   (`MARK` in `Logo.tsx`): off, an empty ring; on, it has crossed, turned and opened, with the mark's core and
   satellite in it. `OrbitalToggle` and three hand-made copies went into it.
 - **Fewer colours on one screen.** Categories shows each category's colour once, in its icon on a plain tile,
@@ -189,7 +189,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   expenses card on Analytics is `IncomeExpenseChart`: its figures stand above it in place of a tooltip, end
   labels and twelve tab stops, and it is one slider for the keyboard. `LineChart` (whose `fillArea` is gone),
   `BarChart` and the three calculators use the same strings (`strings.test.tsx`).
-- **Tags** draws its months with the same chart, transfers as a dotted line. It was the last page on Chart.js, so
+- **Tags** draws its months with the same chart, transfers as a dotted line, and every month between the first and
+  the last. A tag whose money goes one way has one bar a month. It was the last page on Chart.js, so
   `Chart.tsx`, `chartHygiene`, `chartFontDefaults` and `chartFloatingTooltip` are gone, and only PDF reports
   load the library.
 - **The strip of figures** (`tc-figure` in `materials.css`) has no upright hairlines. Each figure stands under a

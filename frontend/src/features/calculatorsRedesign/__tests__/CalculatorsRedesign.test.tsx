@@ -118,6 +118,22 @@ describe('Wave-3c Calculators Redesign', () => {
       expect(realBalance).not.toBe(balance30y)
     })
 
+    it('names in the key only the strings that are drawn', () => {
+      dispose = render(() => <CompoundRedesign />, host)
+      const key = () =>
+        [...host.querySelectorAll('[class*="legendItem"]')].map((e) => e.textContent?.trim())
+      expect(key()).toContain('Interest earned')
+      expect(key()).not.toContain('Loss')
+
+      const rate = host.querySelector<HTMLInputElement>('#ci-rate-num')!
+      rate.value = '-5'
+      rate.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      rate.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(host.querySelector('[data-kind="short"]')).not.toBeNull()
+      expect(key()).toContain('Loss')
+      expect(key()).not.toContain('Interest earned')
+    })
+
     it('a negative return shows a loss, not +$0 interest', () => {
       localStorage.setItem('localCurrency', 'USD')
       dispose = render(() => <CompoundRedesign />, host)

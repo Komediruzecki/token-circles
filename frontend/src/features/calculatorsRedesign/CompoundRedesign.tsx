@@ -50,6 +50,7 @@ import {
 } from './compoundMath'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
+import StringKey, { drawn } from './StringKey'
 import type { LabelRequest, Segment, TooltipEntry } from '../../components/charts'
 import type { CompoundingFrequency, CompoundPoint } from './compoundMath'
 
@@ -74,6 +75,12 @@ function CheckMark() {
     </svg>
   )
 }
+
+/** What the strings above the contributions are; the key names those that are drawn. */
+const INTEREST = [
+  { kind: 'kept', name: 'Interest earned' },
+  { kind: 'short', name: 'Loss' },
+] as const
 
 export default function CompoundRedesign() {
   const currency = useBaseCurrency('compound')
@@ -988,12 +995,9 @@ export default function CompoundRedesign() {
                 <span class={styles.legendSwatchContrib} />
                 Contributions
               </span>
-              <span class={styles.legendItem}>
-                <svg class={styles.legendStrings} viewBox="0 0 14 10" aria-hidden="true">
-                  <path d="M1.5 0V10M5.2 0V10M8.8 0V10M12.5 0V10" />
-                </svg>
-                Interest earned
-              </span>
+              <For each={INTEREST.filter(({ kind }) => drawn(chartPaths().strings, kind))}>
+                {(part) => <StringKey kind={part.kind}>{part.name}</StringKey>}
+              </For>
               <Show when={showBands()}>
                 <span class={styles.legendItem}>
                   <span class={styles.legendSwatchDashed} />

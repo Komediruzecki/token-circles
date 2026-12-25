@@ -25,7 +25,9 @@ const tag = (id: number, name: string, rule_count = 0) => ({
 let serverTags = [tag(1, 'Company'), tag(2, 'Travel')]
 
 const updateTag = vi.fn(async () => ({ ok: true }))
-const getTagSummary = vi.fn(async () => ({ monthly: [], categories: [], totals: null }))
+/** The answer leaves out a month without an entry. */
+let monthly: { month: string; income: number; expense: number; transfer: number }[] = []
+const getTagSummary = vi.fn(async () => ({ monthly, categories: [], totals: null }))
 const deleteTag = vi.fn(async (id: number) => {
   serverTags = serverTags.filter((t) => t.id !== id)
   return { ok: true }
@@ -43,6 +45,8 @@ vi.mock('../../core/api', () => ({
     deleteTag,
   },
   formatCurrency: (n: number) => String(n),
+  formatWholeCurrency: (n: number) => String(n),
+  getLocalCurrency: () => 'EUR',
   showToast: vi.fn(),
 }))
 
@@ -59,6 +63,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
   serverTags = [tag(1, 'Company'), tag(2, 'Travel')]
+  monthly = []
   for (const spy of [updateTag, deleteTag, getTagSummary]) spy.mockClear()
   // jsdom implements neither of these. The page scrolls the rules section into view after
   // opening it, and OrbitalDivider asks about prefers-reduced-motion on mount.
@@ -96,6 +101,48 @@ const byText = (root: HTMLElement, text: string) =>
 
 const nameInput = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>('[data-test-id="tag-name-input"]')
+
+describe("a tag's months", () => {
+  const months = (root: HTMLElement) => {
+    const chart = root.querySelector('[data-test-id="tag-flow-chart"]')!
+    return {
+      bars: [...chart.querySelectorAll('[data-test-id^="svg-bar-"][aria-label]')].map((b) =>
+        b.getAttribute('aria-label')
+      ),
+      choices: [...root.querySelectorAll('[aria-label="Inspect month"] option')].map((o) =>
+        o.textContent?.trim()
+      ),
+      text: root.querySelector('dl')?.textContent ?? '',
+    }
+  }
+  const open = async () => {
+    serverTags = [tag(1, 'Company')]
+    const root = await mountTags()
+    await flush()
+    return root
+  }
+
+  it('leave no month out between the first and the last, and are called Net as on the card', async () => {
+    monthly = [
+      { month: '2026-07', income: 1200, expense: 300, transfer: 0 },
+      { month: '2026-10', income: 0, expense: 900, transfer: 0 },
+    ]
+    const { choices, text } = months(await open())
+    expect(choices).toEqual(['July 2026', 'August 2026', 'September 2026', 'October 2026'])
+    expect(text).toContain('Net')
+    expect(text).not.toContain('Kept')
+  })
+
+  it('are one bar each when the money only goes out: nothing was missing', async () => {
+    monthly = [
+      { month: '2026-07', income: 0, expense: 300, transfer: 0 },
+      { month: '2026-09', income: 0, expense: 900, transfer: 0 },
+    ]
+    const root = await open()
+    expect(months(root).bars).toHaveLength(3)
+    expect(root.querySelector('[data-kind="short"]')).toBeNull()
+  })
+})
 
 describe('the tag edit form', () => {
   it('closes after a successful save, revealing the renamed card', async () => {

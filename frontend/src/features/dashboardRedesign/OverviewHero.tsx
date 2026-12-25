@@ -153,7 +153,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
     return props.metric === 'networth' ? netWorthPoints().length === 0 : monthlyBars().length === 0
   }
 
-  // Hero chart draws once when it first receives real data in a visit (320 ms).
+  // Hero chart draws once when it first receives real data in a visit.
   createEffect(() => {
     if (props.loading || isEmpty()) return
     if (!heroDrawnOnce) {

@@ -135,6 +135,29 @@ describe('signed in, the view chosen', () => {
     expect(worker.rows.look).toBeNull()
   })
 
+  it('reaches the account when this device can keep nothing', async () => {
+    await start('account-5')
+    const real = globalThis.localStorage
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => {
+        real.removeItem(key)
+      },
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    })
+    try {
+      chooseBadges('classic')
+      expect(badgeView()).toBe('classic')
+      await vi.waitFor(() => {
+        expect(worker.writes).toEqual(['badges {"view":"classic"}'])
+      })
+    } finally {
+      vi.stubGlobal('localStorage', real)
+    }
+  })
+
   it('is in use on another browser from its next start', async () => {
     worker.rows.badges = '{"view":"classic"}'
     await start('account-5')

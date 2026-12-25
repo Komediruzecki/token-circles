@@ -682,6 +682,10 @@
   stroke-dasharray: 3 2.5;
 }
 
+.legendStringsShort {
+  stroke: var(--expense);
+}
+
 .legendSwatchDashed {
   width: 14px;
   height: 0;

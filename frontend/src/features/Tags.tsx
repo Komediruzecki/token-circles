@@ -14,6 +14,7 @@
  */
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
+import { monthsSpanned } from '../../../shared/dateWindow'
 import { formatNumber } from '../../../shared/i18n/format'
 import {
   describeTagRuleCriteria,
@@ -23,7 +24,7 @@ import {
 } from '../../../shared/tagRules'
 import { defaultTagColor } from '../../../shared/tagSchema'
 import CategoryDot from '../components/CategoryDot'
-import { IncomeExpenseChart } from '../components/charts'
+import { BarChart, IncomeExpenseChart } from '../components/charts'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure, readState } from '../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../components/form'
@@ -81,6 +82,13 @@ interface RuleDraft {
 function newDraft(tagId: number): RuleDraft {
   return { id: null, tagId, name: '', autoApply: true, criteria: { ...EMPTY_TAG_RULE_CRITERIA } }
 }
+
+/** What a tag's entries can be, and how each is drawn when it is the only one. */
+const FLOWS = [
+  { key: 'income', name: 'Income', tone: 'income' },
+  { key: 'expense', name: 'Expenses', tone: 'expense' },
+  { key: 'transfer', name: 'Transfers', tone: 'ink' },
+] as const
 
 export default function Tags() {
   const state = useAppState()
@@ -443,15 +451,27 @@ export default function Tags() {
 
   // ── Chart data ─────────────────────────────────────────────────────────────
 
-  const flowMonths = createMemo(() =>
-    (tagDetail()?.monthly ?? []).map((m) => ({
-      label: formatDate(m.month, 'month'),
-      name: formatDate(m.month, 'monthLong'),
-      income: m.income,
-      expense: m.expense,
-      transfer: m.transfer,
+  /** Every month from the tag's first to its last: the answer leaves out those without an entry. */
+  const flowMonths = createMemo(() => {
+    const read = tagDetail()?.monthly ?? []
+    const first = read[0]?.month
+    const last = read[read.length - 1]?.month
+    if (!first || !last) return []
+    const byMonth = new Map(read.map((m) => [m.month, m]))
+    return monthsSpanned(first, last).map((month) => ({
+      label: formatDate(month, 'month'),
+      name: formatDate(month, 'monthLong'),
+      income: byMonth.get(month)?.income ?? 0,
+      expense: byMonth.get(month)?.expense ?? 0,
+      transfer: byMonth.get(month)?.transfer ?? 0,
     }))
-  )
+  })
+
+  /** Most tags hold money that goes one way: then there is nothing to compare, and it is one bar a month. */
+  const onlyFlow = createMemo(() => {
+    const used = FLOWS.filter(({ key }) => flowMonths().some((m) => m[key] !== 0))
+    return used.length === 1 ? used[0] : undefined
+  })
 
   const hasChartData = createMemo(() => (tagDetail()?.monthly.length ?? 0) > 0)
 
@@ -787,11 +807,31 @@ export default function Tags() {
                     }
                   >
                     <div class={styles.chartBox}>
-                      <IncomeExpenseChart
-                        sentence={`Income and expenses tagged ${tag().name}, by month`}
-                        months={flowMonths()}
-                        testId="tag-flow-chart"
-                      />
+                      <Show
+                        when={onlyFlow()}
+                        fallback={
+                          <IncomeExpenseChart
+                            sentence={`Income and expenses tagged ${tag().name}, by month`}
+                            months={flowMonths()}
+                            netName="Net"
+                            testId="tag-flow-chart"
+                          />
+                        }
+                      >
+                        {(flow) => (
+                          <BarChart
+                            sentence={`${flow().name} tagged ${tag().name}, by month`}
+                            seriesLabel={flow().name}
+                            bars={flowMonths().map((m) => ({
+                              label: m.label,
+                              value: m[flow().key],
+                              tooltipTitle: m.name,
+                            }))}
+                            tone={flow().tone}
+                            testId="tag-flow-chart"
+                          />
+                        )}
+                      </Show>
                     </div>
                   </Show>
                 </div>
