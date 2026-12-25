@@ -11,6 +11,8 @@ export default function FactLine(
   props: Pick<AskedLine, 'icon' | 'info' | 'infoTestId' | 'testId'> & {
     name: string
     children: JSX.Element
+    /** What it is, beside it as beside any answer: "Loan". */
+    label?: string
     /** What can be done about it, a word: "Mark unpaid". */
     action?: { label: string; testId?: string; busy?: boolean; disabled?: boolean; run: () => void }
     /** Why that did not work. */
@@ -37,6 +39,9 @@ export default function FactLine(
     >
       <div class={`${styles.row} ${styles.fact}`} data-test-id={props.testId}>
         <span class={styles.value}>{props.children}</span>
+        <Show when={props.label}>
+          <span class={styles.label}>{props.label}</span>
+        </Show>
         <Show when={props.action}>
           {(action) => (
             <button

@@ -13,7 +13,7 @@ export interface KindTrackProps<T extends FormValues, K extends string> {
   name: FieldName<T>
   /** What is chosen here, for a screen reader: "Type". */
   label: string
-  kinds: readonly { value: K; label: string }[]
+  kinds: readonly { value: K; label: string; testId?: string }[]
   value: K
   onChoose: (kind: K) => void
   disabled?: boolean
@@ -55,6 +55,7 @@ export default function KindTrack<T extends FormValues, K extends string>(
             tabindex={kind.value === props.value ? 0 : -1}
             disabled={props.disabled}
             data-value={kind.value}
+            data-test-id={kind.testId}
             onClick={() => {
               props.onChoose(kind.value)
             }}

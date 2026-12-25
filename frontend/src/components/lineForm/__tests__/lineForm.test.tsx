@@ -13,11 +13,12 @@ import {
   KindTrack,
   LineForm,
   LineIcon,
+  SeveralLine,
   SwitchLine,
   TextLine,
 } from '../index'
-import { answer, answerTo, asked, saidOf, type } from '../testing'
-import type { NewChoice } from '../index'
+import { answer, answerTo, asked, choicesOf, give, saidOf, shownOf, type } from '../testing'
+import type { Choice, NewChoice } from '../index'
 
 const TODAY = '2026-12-10'
 const CATEGORIES = ['Housing', 'Groceries', 'Healthcare', 'Utilities']
@@ -103,6 +104,7 @@ function mount(options: Options = {}): void {
             name="name"
             label="Name"
             icon={<LineIcon name="name" />}
+            look="title"
             value={form.values.name}
             onInput={(value) => form.set('name', value)}
           />
@@ -111,6 +113,7 @@ function mount(options: Options = {}): void {
             name="amount"
             label="Amount"
             icon={<LineIcon name="amount" />}
+            look="amount"
             value={form.values.amount}
             onInput={(value) => form.set('amount', value)}
           />
@@ -307,7 +310,222 @@ describe('from one question to the next', () => {
   })
 })
 
+describe('a text', () => {
+  it('that names the thing is one line, however it is pasted, and Enter sends the form at its end', async () => {
+    mount({ initial: { amount: '12', due: '2026-12-15', category: 'Housing' } })
+    const name = asked(host, 'Name') as HTMLTextAreaElement
+    type(name, 'Winter clothes\n  and school supplies')
+    expect(form.values.name).toBe('Winter clothes and school supplies')
+    expect(name.value).toBe('Winter clothes and school supplies')
+    // The words that make its room are the ones in it.
+    expect(name.parentElement!.dataset.words).toBe('Winter clothes and school supplies')
+    expect(press(name, 'Enter').defaultPrevented).toBe(true)
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+  })
+
+  it('of a note keeps its lines, and Enter', () => {
+    mount({ initial: { note: 'One\nTwo' } })
+    const note = asked(host, 'Note') as HTMLTextAreaElement
+    expect(press(note, 'Enter').defaultPrevented).toBe(false)
+    type(note, 'One\nTwo\nThree')
+    expect(form.values.note).toBe('One\nTwo\nThree')
+  })
+
+  it('that is an amount shows its cents once one is done with it, and is left alone until then', () => {
+    mount({ initial: { amount: '126.1' } })
+    const amount = asked(host, 'Amount') as HTMLInputElement
+    expect(amount.value).toBe('126.10')
+    // The form holds what was typed.
+    expect(form.values.amount).toBe('126.1')
+    for (const text of ['', '4', '4.', '4.5']) {
+      type(amount, text)
+      expect(amount.value).toBe(text)
+    }
+    asked(host, 'Name').focus()
+    expect(amount.value).toBe('4.50')
+    expect(form.values.amount).toBe('4.5')
+    // Not a number yet: nothing is added to it.
+    type(amount, 'about 4.5')
+    asked(host, 'Name').focus()
+    expect(amount.value).toBe('about 4.5')
+  })
+})
+
+describe('several answers', () => {
+  const COLOURS = { trip: '#f97316', work: '#3b82f6' }
+  const mountTags = (given: { choices?: readonly Choice[]; add?: NewChoice }) => {
+    const [chosen, setChosen] = createSignal<readonly string[]>([])
+    const [choices, setChoices] = createSignal(
+      given.choices ?? [
+        { value: '5', label: 'Trip', dot: COLOURS.trip },
+        { value: '6', label: 'Work', dot: COLOURS.work },
+      ]
+    )
+    dispose = render(
+      () => (
+        <LineForm>
+          <SeveralLine
+            name="tags"
+            label="Tags"
+            icon={<LineIcon name="tags" />}
+            optional
+            choices={choices()}
+            add={given.add}
+            chosen={chosen()}
+            onInput={setChosen}
+            testId="tags"
+          />
+        </LineForm>
+      ),
+      host
+    )
+    return { chosen, setChoices }
+  }
+
+  it('are put on and taken off in their list, which stays open', () => {
+    const { chosen } = mountTags({})
+    give(asked(host, 'Tags'), '6')
+    give(asked(host, 'Tags'), '5')
+    landed()
+    expect(chosen()).toEqual(['6', '5'])
+    expect(shownOf(asked(host, 'Tags'))).toBe('WorkTrip')
+    expect(open()).toBe('tags')
+    expect(options().map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'true',
+    ])
+    give(asked(host, 'Tags'), '6')
+    expect(chosen()).toEqual(['5'])
+  })
+
+  it('come back to their list with a new one put on, and say why one was refused', async () => {
+    const make = vi.fn(async (name: string) =>
+      name === 'Trip' ? { refused: 'You already have a tag called "Trip".' } : { value: '7' }
+    )
+    const { chosen, setChoices } = mountTags({
+      add: { ask: 'Name of the tag', make, testId: 'new' },
+    })
+    const made = (id: string) => host.querySelector<HTMLInputElement>(`[data-test-id="${id}"]`)!
+    asked(host, 'Tags').click()
+    made('new').click()
+    type(made('new-name'), 'Trip')
+    press(made('new-name'), 'Enter')
+    await vi.waitFor(() => {
+      expect(saidOf(made('new-name'))).toBe('You already have a tag called "Trip".')
+    })
+    type(made('new-name'), 'Garden')
+    setChoices((list) => [...list, { value: '7', label: 'Garden' }])
+    press(made('new-name'), 'Enter')
+    // A key held down is one press.
+    press(made('new-name'), 'Enter', { repeat: true })
+    await vi.waitFor(() => {
+      expect(chosen()).toEqual(['7'])
+    })
+    expect(make).toHaveBeenCalledTimes(2)
+    expect(choicesOf(asked(host, 'Tags')).map((choice) => choice.label)).toEqual([
+      'Trip',
+      'Work',
+      'Garden',
+    ])
+    // The next one is a press away.
+    expect(focused()).toBe(made('new'))
+  })
+
+  it('ask for the first one by its name when there is nothing to choose from', () => {
+    mountTags({ choices: [], add: { ask: 'Name of the tag', make: vi.fn(), testId: 'new' } })
+    asked(host, 'Tags').click()
+    expect(focused()).toBe(host.querySelector('[data-test-id="new-name"]'))
+    press(focused(), 'Escape')
+    expect(focused()).toBe(host.querySelector('[data-test-id="new"]'))
+  })
+})
+
 describe('choices', () => {
+  it('have their figures at the end of the rows, or under the words when one of them has no room', () => {
+    const mountRows = (figure: string) => {
+      dispose?.()
+      dispose = render(() => {
+        form = makeForm({})
+        return (
+          <LineForm>
+            <ChoiceLine
+              form={form}
+              name="category"
+              label="Account"
+              icon={<LineIcon name="account" />}
+              look="rows"
+              choices={[{ value: 'a', label: 'Investment Account', figure }]}
+              value={form.values.category}
+              onInput={(value) => form.set('category', value)}
+            />
+          </LineForm>
+        )
+      }, host)
+      asked(host, 'Account').click()
+      return host.querySelector<HTMLElement>('[role="listbox"]')!.parentElement!
+    }
+    // As the browser would measure them: seven pixels a letter, in a room of 200.
+    const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return (this.textContent?.length ?? 0) * 7
+    })
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    try {
+      expect(mountRows('Savings').hasAttribute('data-stacked')).toBe(false)
+      expect(mountRows('Investment / Brokerage').hasAttribute('data-stacked')).toBe(true)
+    } finally {
+      wide.mockRestore()
+      room.mockRestore()
+    }
+  })
+
+  it('say what stands in their place, and give the focus to their row when what is under it goes', () => {
+    const [read, setRead] = createSignal<'waiting' | 'failed'>('waiting')
+    dispose = render(() => {
+      form = makeForm({})
+      return (
+        <LineForm>
+          <ChoiceLine
+            form={form}
+            name="category"
+            label="Category"
+            icon={<LineIcon name="category" />}
+            choices={[]}
+            add={{ ask: 'Name of the category', make: vi.fn() }}
+            empty={read() === 'waiting' ? <b>Loading…</b> : undefined}
+            foot={(row) => (
+              <Show when={read() === 'failed'}>
+                <button
+                  onClick={() => {
+                    setRead('waiting')
+                    row().focus()
+                  }}
+                >
+                  Try again
+                </button>
+              </Show>
+            )}
+            value={form.values.category}
+            onInput={(value) => form.set('category', value)}
+          />
+        </LineForm>
+      )
+    }, host)
+    asked(host, 'Category').click()
+    // While they are on their way nobody is asked to make one.
+    expect(host.querySelector('b')!.textContent).toBe('Loading…')
+    expect(host.querySelector('input')).toBeNull()
+    setRead('failed')
+    const again = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!
+    again.focus()
+    again.click()
+    expect(again.isConnected).toBe(false)
+    expect(focused()).toBe(asked(host, 'Category'))
+  })
+
   it('keep the focus when the page makes its list anew on every read', () => {
     mount({ initial: { name: 'a', amount: '1', due: '2026-12-15', category: 'Housing' } })
     asked(host, 'Repeats').click()

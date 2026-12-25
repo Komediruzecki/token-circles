@@ -4,7 +4,10 @@
  * keyboard. Drawn while it is open: the page puts it in a `<Show>`.
  *
  * Its head and its foot stay where they are; only the questions scroll.
+ *
+ * With `side` it stands at the right edge on a PC, as high as the window, beside the list it belongs to.
  */
+import { Show } from 'solid-js'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -21,9 +24,12 @@ export interface FormDialogProps<T extends FormValues> {
   titleId: string
   titleTestId?: string
   testId?: string
+  overlayTestId?: string
   noticeTestId?: string
   /** What the cross is called: "Close bill dialog". */
   closeLabel: string
+  closeTestId?: string
+  cancelTestId?: string
   onClose: () => void
   /** What the button at its foot says, and while it saves. */
   submit: string
@@ -35,10 +41,16 @@ export interface FormDialogProps<T extends FormValues> {
   menu?: JSX.Element
   /** Its questions open something under them: it keeps one height while they do. */
   steady?: boolean
+  /** Beside the list it belongs to on a PC, not over the middle of it. */
+  side?: boolean
+  /** Nothing in it can be changed: its foot has Close, and nothing to send. */
+  locked?: boolean
   /** What names the dialog, when that is not its title. */
   labelledBy?: string
   /** What Escape does, when that is not to close it. */
   onEscape?: () => void
+  /** Where the focus goes as it shuts, when what opened it has gone. */
+  returnTo?: () => HTMLElement | null | undefined
   ref?: (el: HTMLDivElement) => void
   /** Draws the sheet's own content into something else: the alternatives that take its place. */
   within?: (content: () => JSX.Element) => JSX.Element
@@ -60,6 +72,7 @@ export default function FormDialog<T extends FormValues>(props: FormDialogProps<
             type="button"
             class={styles.close}
             aria-label={props.closeLabel}
+            data-test-id={props.closeTestId}
             onClick={() => {
               props.onClose()
             }}
@@ -83,26 +96,31 @@ export default function FormDialog<T extends FormValues>(props: FormDialogProps<
         <button
           type="button"
           class={styles.cancel}
+          data-test-id={props.cancelTestId}
           onClick={() => {
             props.onClose()
           }}
         >
-          {WORDS.cancel}
+          {props.locked ? WORDS.close : WORDS.cancel}
         </button>
-        <SubmitButton
-          class={styles.submit}
-          data-test-id={props.submitTestId}
-          busy={props.form.submitting()}
-          savingLabel={props.savingLabel}
-        >
-          {props.submit}
-        </SubmitButton>
+        <Show when={!props.locked}>
+          <SubmitButton
+            class={styles.submit}
+            data-test-id={props.submitTestId}
+            busy={props.form.submitting()}
+            savingLabel={props.savingLabel}
+          >
+            {props.submit}
+          </SubmitButton>
+        </Show>
       </div>
     </form>
   )
   return (
     <div
       class={styles.overlay}
+      classList={{ [styles.side]: props.side === true }}
+      data-test-id={props.overlayTestId}
       onClick={(event) => {
         if (event.target === event.currentTarget) props.onClose()
       }}
@@ -115,10 +133,13 @@ export default function FormDialog<T extends FormValues>(props: FormDialogProps<
               if (props.onEscape) props.onEscape()
               else props.onClose()
             },
+            returnTo: () => props.returnTo?.(),
           })
         }}
         class={styles.dialog}
         classList={{ [styles.steady]: props.steady === true }}
+        // A message stands clear of a sheet at the side (Toast.module.css).
+        data-side-sheet={props.side ? '' : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={props.labelledBy ?? props.titleId}

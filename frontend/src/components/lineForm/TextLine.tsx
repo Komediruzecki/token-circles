@@ -1,8 +1,12 @@
 /**
  * A question answered by typing: a name, an amount, a note. Enter goes on to the next question without an
  * answer, and saves the form when there is none.
+ *
+ * The name of the thing and a note take as many lines as their words need. An amount shows its cents once
+ * one is done with it, 126.5 is 126.50, and a long one is set smaller, so it is never cut off.
  */
-import { Show } from 'solid-js'
+import { createEffect, Show } from 'solid-js'
+import { readAmount } from '../../core/typedNumber'
 import { fieldParts } from '../form/fieldParts'
 import Line, { Asked } from './Line'
 import styles from './lineForm.module.css'
@@ -23,7 +27,7 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   sign?: string
   /** Stands after it: "%", "months". */
   unit?: string
-  /** A text of several lines, where Enter starts the next. */
+  /** A text of several paragraphs, where Enter starts the next line. */
   several?: boolean
   type?: 'text' | 'url' | 'email'
   inputmode?: JSX.InputHTMLAttributes<HTMLInputElement>['inputmode']
@@ -35,11 +39,29 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   id?: string
 }
 
+/** An amount as it is read, with both its cents. */
+const withCents = (text: string) =>
+  /[.,]\d$/.test(text) && readAmount(text) !== null ? `${text}0` : text
+
 export default function TextLine<T extends FormValues>(props: TextLineProps<T>): JSX.Element {
   const lines = useLines()
   const parts = fieldParts(props)
   let control!: HTMLInputElement | HTMLTextAreaElement
   const last = () => lines.next(props.name) === undefined
+  const onEnter = (
+    event: KeyboardEvent & { currentTarget: HTMLInputElement | HTMLTextAreaElement }
+  ) => {
+    if (event.key !== 'Enter' || event.isComposing) return
+    const next = lines.next(props.name)
+    if (next !== undefined) {
+      event.preventDefault()
+      lines.go(next)
+    } else if (props.look === 'title') {
+      // An <input> sends its form by itself; the name stands in a field of several lines.
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+    }
+  }
   const common = {
     get id() {
       return parts.controlId
@@ -53,7 +75,94 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
     get required() {
       return props.required ?? props.optional !== true
     },
+    get disabled() {
+      return props.disabled
+    },
+    get maxlength() {
+      return props.maxlength
+    },
+    get spellcheck() {
+      return props.spellcheck
+    },
+    get autocapitalize() {
+      return props.autocapitalize
+    },
+    // Its letters are 17 px and more: the rule that keeps a phone from zooming in lets it be.
+    'data-allow-large-font': '',
+    get 'data-test-id'() {
+      return props.testId
+    },
   }
+  const Amount = () => {
+    // Written while nobody types in it, and left alone while they do.
+    createEffect(() => {
+      const text = props.value
+      if (control.value !== text) control.value = withCents(text)
+    })
+    return (
+      <span class={styles.sum} data-words={withCents(props.value)}>
+        <input
+          {...common}
+          ref={(el) => {
+            control = el
+          }}
+          class={`tc-bare ${styles.field}`}
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          enterkeyhint={last() ? 'done' : 'next'}
+          onInput={(event) => {
+            props.onInput(event.currentTarget.value)
+          }}
+          onBlur={(event) => {
+            event.currentTarget.value = withCents(props.value)
+          }}
+          onKeyDown={onEnter}
+        />
+      </span>
+    )
+  }
+  const Words = () => (
+    <span class={styles.grow} data-words={props.value}>
+      <textarea
+        {...common}
+        ref={(el) => {
+          control = el
+        }}
+        class={`tc-bare ${styles.field}`}
+        rows={1}
+        autocomplete={props.autocomplete ?? 'off'}
+        enterkeyhint={props.several ? undefined : last() ? 'done' : 'next'}
+        value={props.value}
+        onInput={(event) => {
+          const text = event.currentTarget.value
+          // A name pasted with its line breaks is one line.
+          props.onInput(props.several ? text : text.replace(/\s*\n\s*/g, ' '))
+        }}
+        onKeyDown={(event) => {
+          if (!props.several) onEnter(event)
+        }}
+      />
+    </span>
+  )
+  const Plain = () => (
+    <input
+      {...common}
+      ref={(el) => {
+        control = el
+      }}
+      class={`tc-bare ${styles.field}`}
+      type={props.type ?? 'text'}
+      inputmode={props.inputmode}
+      autocomplete={props.autocomplete ?? 'off'}
+      enterkeyhint={last() ? 'done' : 'next'}
+      value={props.value}
+      onInput={(event) => {
+        props.onInput(event.currentTarget.value)
+      }}
+      onKeyDown={onEnter}
+    />
+  )
   return (
     <Line
       name={props.name}
@@ -69,7 +178,16 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         control.focus({ preventScroll: true })
       }}
     >
-      <label class={styles.row} for={parts.controlId}>
+      <label
+        class={styles.row}
+        for={parts.controlId}
+        style={{
+          '--signs':
+            props.look === 'amount'
+              ? withCents(props.value).length + (props.sign ?? '').length || 1
+              : undefined,
+        }}
+      >
         <Show when={props.sign}>
           <span class={styles.sign} aria-hidden="true">
             {props.sign}
@@ -77,56 +195,14 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         </Show>
         <Asked id={parts.labelId}>{props.label}</Asked>
         <Show
-          when={props.several}
+          when={props.several || props.look === 'title'}
           fallback={
-            <input
-              {...common}
-              ref={(el) => {
-                control = el
-              }}
-              class={`tc-bare ${styles.field}`}
-              // Its letters are 17 px and more: the rule that keeps a phone from zooming in lets it be.
-              data-allow-large-font=""
-              type={props.type ?? 'text'}
-              inputmode={props.inputmode ?? (props.look === 'amount' ? 'decimal' : undefined)}
-              autocomplete={props.autocomplete ?? 'off'}
-              autocapitalize={props.autocapitalize}
-              maxlength={props.maxlength}
-              spellcheck={props.spellcheck}
-              disabled={props.disabled}
-              enterkeyhint={last() ? 'done' : 'next'}
-              data-test-id={props.testId}
-              value={props.value}
-              onInput={(event) => {
-                props.onInput(event.currentTarget.value)
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || event.isComposing) return
-                const next = lines.next(props.name)
-                if (next === undefined) return
-                event.preventDefault()
-                lines.go(next)
-              }}
-            />
+            <Show when={props.look === 'amount'} fallback={<Plain />}>
+              <Amount />
+            </Show>
           }
         >
-          <textarea
-            {...common}
-            ref={(el) => {
-              control = el
-            }}
-            class={`tc-bare ${styles.field}`}
-            data-allow-large-font=""
-            rows={1}
-            maxlength={props.maxlength}
-            spellcheck={props.spellcheck}
-            disabled={props.disabled}
-            data-test-id={props.testId}
-            value={props.value}
-            onInput={(event) => {
-              props.onInput(event.currentTarget.value)
-            }}
-          />
+          <Words />
         </Show>
         <Show when={props.unit}>
           <span class={styles.unit} aria-hidden="true">
