@@ -809,7 +809,7 @@ shown, never what the Worker accepts.
   answer that does not say) says so, in the kit's words, and Try again checks the link again.
 - **The same status and words for an address with an account and one without.** A wrong address
   or password is one message for the whole form and marks neither field, whatever the answer
-  carries (`forTheWholeForm`). The Worker's answers to signing in with a wrong password, asking for
+  carries (`components/signInForm.ts`). The Worker's answers to signing in with a wrong password, asking for
   a reset link, asking for a sign-in code and creating an account are the same status, headers
   (every one but Date, the sign-in code's cookie without its value) and body for both, and so is
   each route's answer once its limit on one address is reached, the wait it names aside

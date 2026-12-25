@@ -6,9 +6,12 @@
  * What was put together from pieces reads as it did, each outcome has the words that are its own, and
  * in the test language no plain word is left.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CONFIRM_LINK_SIGN_IN } from '../../../../shared/confirmLinkSignIn'
 import { REAUTH_MINUTES } from '../../../../shared/reauth'
+import { REAUTH_WORDS } from '../../../../shared/reauth.messages'
 import {
   PASSWORD_MIN_LENGTH,
   SIGN_IN_MESSAGES,
@@ -1139,6 +1142,111 @@ it('names the numbers the code works with', async () => {
   const { REAUTH } = await import('../reauth.messages')
   expect(REAUTH.why).toContain(`lasts ${REAUTH_MINUTES} minutes`)
   expect(CONFIRM_LINK_SIGN_IN.seconds).toBe(3600)
+  // Read, not imported: the app's type check knows none of the Worker's own types.
+  const codes = readFileSync(
+    join(import.meta.dirname, '../../../../worker/src/login-codes.ts'),
+    'utf8'
+  )
+  const [, minutes] = /LOGIN_CODE_TTL_MINUTES = (\d+);/.exec(codes)!
+  const { SIGN_IN } = await import('../signIn.messages')
+  expect(SIGN_IN.emailCodeSent({ email: EMAIL })).toContain(`expires in ${minutes} minutes`)
+})
+
+it('never says which of two proofs was the wrong one', () => {
+  expect(REAUTH_WORDS.passwordAndCode).toBe(
+    "That password and code didn't match. Check both and try again."
+  )
+  expect(REAUTH_WORDS.bothCodes).toBe("Those two codes didn't match. Check both and try again.")
+})
+
+describe('nothing one state said stays for the next', () => {
+  const OPTIONS_LOGIN = 'POST /api/auth/passkeys/login/options'
+  const said = () => stage().textContent
+  const field = (id: string) => byId(id) as HTMLInputElement
+
+  it('a passkey that failed, on the other form', async () => {
+    await play('the sign-in form, with a passkey that does not work')
+    expect(lines('[data-test-id="passkey-error"]')).not.toEqual([''])
+    await otherForm()
+    await otherForm()
+    expect(lines('[data-test-id="passkey-error"]')).toEqual([''])
+  })
+
+  it.each([
+    ['the next passkey', () => press('passkey-signin')],
+    ['a password sent', () => fillIn()],
+  ])('a passkey that failed, with %s', async (_next, act) => {
+    await play('the sign-in form, with a passkey that does not work')
+    serverNowSays({ [OPTIONS_LOGIN]: 'waits', [LOGIN]: 'waits' })
+    await act()
+    expect(lines('[data-test-id="passkey-error"]')).toEqual([''])
+  })
+
+  it.each([
+    ['on the other form', otherForm],
+    ['once a password is sent', () => fillIn()],
+  ])('what the sign-in screen said as it opened, %s', async (_where, act) => {
+    await play('the sign-in form, after a reset that removed something')
+    const words = 'Resetting your password'
+    expect(said()).toContain(words)
+    serverNowSays({ [LOGIN]: 'waits' })
+    await act()
+    expect(said()).not.toContain(words)
+  })
+
+  it('a link that was sent again, while the next one is', async () => {
+    await checkInbox()
+    await press('check-inbox-resend')
+    expect(byId('check-inbox-sent')).not.toBeNull()
+    serverNowSays({ [RESEND]: 'waits' })
+    await press('check-inbox-resend')
+    expect(byId('check-inbox-sent')).toBeNull()
+  })
+
+  it('a code by email, once another is asked for, and the address it names', async () => {
+    serverNowSays({ [CODE]: 401 })
+    await codeSent('123456')
+    await press('emailcode-resend')
+    await type('[data-test-id="emailcode-email"]', 'kim@example.com')
+    await send()
+    expect(field('emailcode-code').value).toBe('')
+    expect(said()).toContain('If kim@example.com has an account')
+  })
+
+  it('a code from the app, on the way to a recovery code', async () => {
+    serverSays({ [SECOND]: 401 })
+    await secondFactor('app', '123456')
+    await press('twofa-use-recovery')
+    expect(field('twofa-code').value).toBe('')
+    expect(byId('twofa-error')?.textContent ?? '').toBe('')
+  })
+
+  it.each([
+    ['passkey', 'is it you: a passkey that cannot be asked for', OPTIONS, 'reauth-passkey'],
+    ['email', 'is it you: a code by email, asked for: breaks', MAIL_CODE, 'reauth-email-send'],
+  ])('why a proof by %s failed, while it is tried again', async (_way, scene, request, button) => {
+    await play(scene)
+    expect(lines('[data-test-id="reauth-problem"]')).not.toEqual([''])
+    serverNowSays({ [request]: 'waits' })
+    await press(button)
+    expect(lines('[data-test-id="reauth-problem"]')).toEqual([''])
+  })
+
+  it('why the billing page did not open, while it is opened again', async () => {
+    await play('an address to confirm, the billing page: 500')
+    serverNowSays({ [PORTAL]: 'waits' })
+    await press('confirm-email-billing')
+    expect(byId('confirm-email-billing-problem')).toBeNull()
+  })
+})
+
+it('says that the billing page did not open when the answer has no words for it', async () => {
+  serverSays({ [PORTAL]: { error: '' } })
+  await confirmEmail()
+  await press('confirm-email-billing')
+  expect(byId('confirm-email-billing-problem').textContent).toBe(
+    "Couldn't open the billing page. Try again in a moment."
+  )
 })
 
 noPlainWordIsLeft(SCENES, THEIRS)

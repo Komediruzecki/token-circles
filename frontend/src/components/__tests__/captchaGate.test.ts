@@ -162,6 +162,16 @@ describe('what a refused send says', () => {
     await openLanguage('en-XA')
     expect(refused.says()).not.toBe(english)
   })
+
+  it('stays that the connection was gone, once it is back', async () => {
+    const { gate, answer, captchaStatusMessage } = await makeGate()
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    gate.onStatus('unreachable')
+    const refused = gate.explain(answer(403), undefined) as { says: () => string }
+    online.mockRestore()
+    expect(refused.says()).toBe(captchaStatusMessage('unreachable', true))
+    expect(refused.says()).not.toBe(captchaStatusMessage('unreachable', false))
+  })
 })
 
 describe('one send holds at a time', () => {

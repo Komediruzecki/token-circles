@@ -95,7 +95,8 @@ export default function ConfirmEmailScreen(props: {
       }
       const { error } = body
       setPortalProblem(
-        () => () => (typeof error === 'string' ? error : CONFIRM_EMAIL.billingNotOpened)
+        () => () =>
+          typeof error === 'string' && error !== '' ? error : CONFIRM_EMAIL.billingNotOpened
       )
     } catch {
       setPortalProblem(() => () => CONFIRM_EMAIL.billingNotOpened)

@@ -145,10 +145,12 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
   /** The widget handed over a token and it went out with a send: a new check is due. */
   const lastTokenSpent = () => token() === '' && status() === 'solved'
 
+  /** Why it was refused, as things were then: only its language can change while it is shown. */
   const refusal = () => {
     const now = status()
+    const offline = !window.navigator.onLine
     return new ApiError(403, () =>
-      captchaIsStuck(now) ? captchaStatusMessage(now) : CAPTCHA.refused
+      captchaIsStuck(now) ? captchaStatusMessage(now, offline) : CAPTCHA.refused
     )
   }
 
