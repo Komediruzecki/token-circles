@@ -346,6 +346,7 @@ function Listed(props: ChoicesProps & { back: boolean; onAsk: () => void }) {
                     <span class={styles.word}>{choice().label}</span>
                     <Show when={props.look === 'rows'}>
                       <Show when={choice().figure}>
+                        {/* A word apart from the label, for who hears the two. */}{' '}
                         <span class={styles.figure}>{choice().figure}</span>
                       </Show>
                       <span class={styles.tick} aria-hidden="true">

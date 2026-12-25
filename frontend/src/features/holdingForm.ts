@@ -1,15 +1,16 @@
 /**
- * The Portfolio page's "Add Holding" and "Edit Holding" form, written down once: its values, the
+ * The Portfolio page's form for a holding, a new one or an edit, written down once: its values, the
  * check it runs before sending, the calls, and the toast that says it worked.
+ * portfolioRedesign/HoldingDialog.tsx draws it.
  *
  * The check is the one both runtimes run (shared/holdingSchema.ts), so a blank ticker, shares of
- * zero or a price that is not a number is said under its field, in the same words, before anything
- * is sent. A refused save used to say "Please fill all required fields" or "Failed to save holding"
- * in a toast, with nothing in the dialog marked.
+ * zero or a price that is not a number is said at its question, in the same words, before anything
+ * is sent.
  *
- * A buy of a ticker already held can be merged into that holding at the average price. The merged
- * shares and price are worked out here, rounded (toHoldingPrecision), and the runtime checks them
- * as an edit of that holding: a refusal of the merge is marked at the field it names.
+ * A buy of a ticker already held can be merged into that holding at the average price: the form asks
+ * (`with_held`) as soon as the ticker names one. The merged shares and price are worked out here,
+ * rounded (toHoldingPrecision), and the runtime checks them as an edit of that holding: a refusal of
+ * the merge is marked at the field it names.
  *
  * Shares and the price are quantities (core/typedNumber.ts): "1,5" and "1.500" are one and a
  * half, and "1.250.000" is grouped. An edit opens with them to fifteen significant digits, written out: a
@@ -23,11 +24,11 @@ import {
   toHoldingPrecision,
 } from '../../../shared/holdingSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
-import { createForm, NOT_SENT } from '../components/form'
+import { createForm } from '../components/form'
 import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
 import { activeProfileId } from '../core/apiProfileScope'
-import { showChoice } from '../core/confirmStore'
-import { typedQuantity, writeHolding } from '../core/typedNumber'
+import { readQuantity, typedQuantity, writeHolding } from '../core/typedNumber'
+import { HOLDING_FORM } from './holdingForm.messages'
 import type { HoldingInput } from '../../../shared/holdingSchema'
 import type { Form } from '../components/form'
 import type { PortfolioHolding } from '../types/models'
@@ -38,6 +39,8 @@ export interface HoldingFormValues {
   purchase_price: string
   purchase_date: string
   notes: string
+  /** What becomes of a buy of a ticker one holds already: 'merge' or 'separate'. '' while it isn't said. */
+  with_held: string
 }
 
 /** A holding as the page lists it, to open it for editing or merge a buy into it. */
@@ -57,7 +60,15 @@ export type HoldingForm = Form<HoldingFormValues> & {
   openEdit: (holding: HeldHolding) => void
   /** Close it, sending nothing. */
   close: () => void
+  /** The holding of the ticker typed that the buy can be merged into. None in an edit. */
+  held: () => HeldHolding | undefined
+  /** What the shares typed cost at the price typed, or null while one of the two can't be read. */
+  cost: () => number | null
+  /** What the buy and `held` make together, or null while there is nothing to work out. */
+  together: () => Merged | null
 }
+
+type Merged = Pick<HoldingInput, 'shares' | 'purchase_price' | 'purchase_date'>
 
 export interface HoldingFormOptions {
   /**
@@ -74,6 +85,7 @@ const BLANK: HoldingFormValues = {
   purchase_price: '',
   purchase_date: '',
   notes: '',
+  with_held: '',
 }
 
 /** The body the dialog sends. */
@@ -88,10 +100,7 @@ export function holdingBody(values: HoldingFormValues): Record<string, unknown> 
 }
 
 /** What merging `buy` into `held` makes of it: the shares added up, at the average price paid. */
-export function mergedHolding(
-  held: HeldHolding,
-  buy: HoldingInput
-): Pick<HoldingInput, 'shares' | 'purchase_price' | 'purchase_date'> {
+export function mergedHolding(held: HeldHolding, buy: Merged): Merged {
   const shares = held.shares + buy.shares
   const cost = held.purchase_price * held.shares + buy.purchase_price * buy.shares
   return {
@@ -109,26 +118,14 @@ export function createHoldingForm(options: HoldingFormOptions): HoldingForm {
   const [editing, setEditing] = createSignal<HeldHolding | null>(null)
   const [isOpen, setOpen] = createSignal(false)
 
-  /**
-   * Offer to merge `buy` into `held`: true when it was merged, false to add it as a holding of its
-   * own. Cancel, Escape and a click outside save nothing and leave the form as it was typed
-   * (NOT_SENT).
-   */
-  const merge = async (held: HeldHolding, buy: HoldingInput): Promise<boolean> => {
-    const merged = mergedHolding(held, buy)
-    const was = toHoldingPrecision(held.shares)
-    const choice = await showChoice(
-      `You already hold ${was} share${was === 1 ? '' : 's'} of ${buy.ticker} at an average of ${formatCurrency(held.purchase_price)}. Merge this buy in? New position: ${merged.shares} shares at an average of ${formatCurrency(merged.purchase_price)}. Add separately keeps it as a holding of its own.`,
-      { confirmText: 'Merge', alternativeText: 'Add separately', cancelText: 'Cancel' }
-    )
-    if (choice === 'cancel') throw NOT_SENT
-    if (choice === 'alternative') return false
-    await apiPut(`/api/portfolio/holdings/${held.id}`, merged)
-    showToast(
-      `Merged the buy into "${buy.ticker}": ${merged.shares} shares at an average of ${formatCurrency(merged.purchase_price)}.`,
-      'success'
-    )
-    return true
+  const heldOf = (values: HoldingFormValues): HeldHolding | undefined => {
+    const ticker = values.ticker.trim().toUpperCase()
+    const profile = activeProfileId()
+    return editing() || ticker === ''
+      ? undefined
+      : options
+          .holdings()
+          .find((one) => one.profile_id === profile && one.ticker.toUpperCase() === ticker)
   }
 
   const form = createForm<HoldingFormValues>({
@@ -136,32 +133,56 @@ export function createHoldingForm(options: HoldingFormOptions): HoldingForm {
     check: (values) => {
       const stored = editing()
       const body = holdingBody(values)
-      return fieldErrorsOf(stored ? checkHoldingEdit(body, stored) : checkHoldingCreate(body))
+      const wrong = fieldErrorsOf(
+        stored ? checkHoldingEdit(body, stored) : checkHoldingCreate(body)
+      )
+      if (heldOf(values) && values.with_held === '') wrong.with_held = HOLDING_FORM.choose
+      return wrong
     },
     send: async (values) => {
       const body = holdingBody(values)
+      const ticker = String(body.ticker)
       const stored = editing()
       if (stored) {
         await apiPut(`/api/portfolio/holdings/${stored.id}`, body)
-        showToast(`Saved your changes to "${String(body.ticker)}".`, 'success')
+        showToast(HOLDING_FORM.saved({ ticker }), 'success')
         return
       }
       const buy = checkHoldingCreate(body)
-      const profile = activeProfileId()
-      const held = buy.ok
-        ? options
-            .holdings()
-            .find((h) => h.profile_id === profile && h.ticker.toUpperCase() === buy.value.ticker)
-        : undefined
-      if (buy.ok && held && (await merge(held, buy.value))) return
+      const held = heldOf(values)
+      if (buy.ok && held && values.with_held === 'merge') {
+        const merged = mergedHolding(held, buy.value)
+        await apiPut(`/api/portfolio/holdings/${held.id}`, merged)
+        const price = formatCurrency(merged.purchase_price)
+        showToast(HOLDING_FORM.merged(merged.shares, { ticker, price }), 'success')
+        return
+      }
       await apiPost('/api/portfolio/holdings', body)
-      showToast(`Added "${String(body.ticker)}" to your portfolio.`, 'success')
+      showToast(HOLDING_FORM.added({ ticker }), 'success')
     },
     saved: () => {
       close()
     },
-    failure: "Couldn't save the holding. Try again.",
+    failure: () => HOLDING_FORM.failure,
   })
+
+  /** The shares and the price typed, once both can be read. */
+  const typed = () => {
+    const shares = readQuantity(form.values.shares) ?? 0
+    const purchase_price = readQuantity(form.values.purchase_price) ?? 0
+    return shares > 0 && purchase_price > 0
+      ? { shares, purchase_price, purchase_date: form.values.purchase_date }
+      : null
+  }
+  const held = () => heldOf(form.values)
+  const cost = () => {
+    const buy = typed()
+    return buy && buy.shares * buy.purchase_price
+  }
+  const together = () => {
+    const [buy, into] = [typed(), held()]
+    return buy && into ? mergedHolding(into, buy) : null
+  }
 
   const openNew = () => {
     setEditing(null)
@@ -176,6 +197,7 @@ export function createHoldingForm(options: HoldingFormOptions): HoldingForm {
       purchase_price: writeHolding(holding.purchase_price),
       purchase_date: holding.purchase_date,
       notes: holding.notes || '',
+      with_held: '',
     })
     setOpen(true)
   }
@@ -185,5 +207,5 @@ export function createHoldingForm(options: HoldingFormOptions): HoldingForm {
     form.reset(BLANK)
   }
 
-  return Object.assign(form, { editing, isOpen, openNew, openEdit, close })
+  return Object.assign(form, { editing, isOpen, openNew, openEdit, close, held, cost, together })
 }

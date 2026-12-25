@@ -185,6 +185,17 @@ export function quantityAtRest(text: string): string {
   return quantity === null ? text : writeQuantity(quantity)
 }
 
+/** The same for a price per share: "1250.5" is "1,250.50", and "101.2537" keeps every decimal typed. */
+export function unitPriceAtRest(text: string): string {
+  const price = readQuantity(text)
+  if (price === null) return text
+  const decimals = plain(price).split('.')[1]?.length ?? 0
+  return formatInField(price, {
+    minimumFractionDigits: decimals === 0 ? 0 : 2,
+    maximumFractionDigits: Math.min(Math.max(decimals, 2), 20),
+  })
+}
+
 /** A stored quantity as a form writes it into its field: every decimal it has, no exponent. */
 export const writeQuantity = (value: number): string => marked(plain(value || 0))
 

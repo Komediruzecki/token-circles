@@ -77,17 +77,6 @@ const NOT_READ = [
   'frontend/src/features/import/',
 ]
 
-/** The form of a holding, until it is rewritten as well. */
-const FORMS: Record<string, readonly string[]> = {
-  'frontend/src/features/portfolioRedesign/PortfolioRedesign.tsx': [
-    'Edit Holding',
-    'Add Holding',
-    'Ticker Symbol',
-    'Purchase Price ({})',
-    'Purchase Date',
-  ],
-}
-
 const CAPITAL = /^\p{Lu}[\p{Ll}'’]+$/u
 const SMALL = /^\p{Ll}{1,3}$/u
 
@@ -137,7 +126,7 @@ describe('titles, labels, buttons and menus', () => {
       expect.arrayContaining(['Savings goals', 'Delete all transactions'])
     )
     const old = texts
-      .filter(({ file, text }) => titleCase(text) !== null && !FORMS[file]?.includes(text))
+      .filter(({ text }) => titleCase(text) !== null)
       .map(({ file, text }) => `${file}: ${text}`)
     expect(old, 'one capital, like "Add transaction"; a name goes into NAMES').toEqual([])
   })

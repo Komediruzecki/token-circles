@@ -17,6 +17,7 @@ import {
   turnedAmount,
   typedAmount,
   typedQuantity,
+  unitPriceAtRest,
   writeAmount,
   writeHolding,
   writeNumber,
@@ -335,6 +336,21 @@ describe('a rate or a count once nobody types in it', () => {
   ])('%j is %j', (typed, shown) => {
     expect(quantityAtRest(typed)).toBe(shown)
     expect(readQuantity(shown)).toBe(readQuantity(typed))
+  })
+})
+
+describe("a price per share's text once nobody types in it", () => {
+  it.each([
+    ['101', '101'],
+    ['1250,5', '1,250.50'],
+    // One and fifteen hundredths: a price of one share is read as a quantity.
+    ['1.150', '1.15'],
+    ['101.2537', '101.2537'],
+    ['0.000000123456789', '0.000000123456789'],
+    ['', ''],
+    ['high', 'high'],
+  ])('%j is %j', (typed, shown) => {
+    expect(unitPriceAtRest(typed)).toBe(shown)
   })
 })
 

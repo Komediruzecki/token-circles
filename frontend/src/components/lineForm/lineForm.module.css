@@ -274,6 +274,10 @@
   white-space: pre-wrap;
   resize: none;
 }
+.capitals::after,
+.capitals > .field {
+  text-transform: uppercase;
+}
 .row:has(.grow) {
   align-items: flex-start;
 }

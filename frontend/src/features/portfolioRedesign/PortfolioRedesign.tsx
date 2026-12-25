@@ -13,7 +13,6 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
 import { Figure, FigureLine, readState } from '../../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { Writable } from '../../components/WriteGate'
@@ -36,12 +35,11 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { createViewChoice } from '../../core/viewChoice'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { createHoldingForm } from '../holdingForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import HoldingDetailDrawer from './HoldingDetailDrawer'
+import HoldingDialog from './HoldingDialog'
 import {
   dynamicClassFilters,
   enrichHoldings,
@@ -80,7 +78,6 @@ export default function PortfolioRedesign() {
   const [drawerHoldingId, setDrawerHoldingId] = createSignal<number | null>(null)
 
   const holdingForm = createHoldingForm({ holdings })
-  useSheetViewport(() => holdingForm.isOpen())
 
   let loadSeq = 0
   const loadData = async () => {
@@ -755,185 +752,8 @@ export default function PortfolioRedesign() {
         )}
       </Show>
 
-      {/* Add Holding Modal (reuses createHoldingForm + merge-buy choice dialog) */}
       <Show when={holdingForm.isOpen()}>
-        <div
-          data-test-id="portfolio-modal-overlay"
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) holdingForm.close()
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, {
-                onEscape: () => {
-                  holdingForm.close()
-                },
-              })
-            }}
-            data-test-id="portfolio-modal"
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="portfolio-modal-heading"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={shell.modalHeader}>
-              <h2
-                id="portfolio-modal-heading"
-                data-test-id="portfolio-modal-title"
-                class={shell.modalTitle}
-              >
-                {holdingForm.editing() ? 'Edit Holding' : 'Add Holding'}
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close holding dialog"
-                onClick={() => {
-                  holdingForm.close()
-                }}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-            <form class={shell.formGrid} {...holdingForm.attrs} data-test-id="portfolio-form">
-              <FormNotice form={holdingForm} testId="portfolio-form-notice" />
-              <Field
-                form={holdingForm}
-                name="ticker"
-                label="Ticker Symbol"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="e.g., VWCE, AAPL, MSFT"
-                    data-test-id="portfolio-form-ticker"
-                    value={holdingForm.values.ticker}
-                    onInput={(e) => holdingForm.set('ticker', e.currentTarget.value.toUpperCase())}
-                    required
-                  />
-                )}
-              </Field>
-              <div class={shell.formTwoCol}>
-                <Field
-                  form={holdingForm}
-                  name="shares"
-                  label="Shares"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder="Number of shares"
-                      data-test-id="portfolio-form-shares"
-                      value={holdingForm.values.shares}
-                      onInput={(e) => holdingForm.set('shares', e.currentTarget.value)}
-                      required
-                    />
-                  )}
-                </Field>
-                <Field
-                  form={holdingForm}
-                  name="purchase_price"
-                  label={`Purchase Price (${getLocalCurrency()})`}
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      placeholder="0.00"
-                      data-test-id="portfolio-form-price"
-                      value={holdingForm.values.purchase_price}
-                      onInput={(e) => holdingForm.set('purchase_price', e.currentTarget.value)}
-                      required
-                    />
-                  )}
-                </Field>
-              </div>
-              <Field
-                form={holdingForm}
-                name="purchase_date"
-                label="Purchase Date"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={shell.textInput}
-                    data-test-id="portfolio-form-date"
-                    value={holdingForm.values.purchase_date}
-                    onInput={(e) => holdingForm.set('purchase_date', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                form={holdingForm}
-                name="notes"
-                label="Notes"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="Optional notes"
-                    data-test-id="portfolio-form-notes"
-                    value={holdingForm.values.notes}
-                    onInput={(e) => holdingForm.set('notes', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <div class={shell.modalFooter}>
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  onClick={() => {
-                    holdingForm.close()
-                  }}
-                >
-                  Cancel
-                </button>
-                <SubmitButton
-                  data-test-id="portfolio-modal-submit"
-                  class={shell.btnPrimary}
-                  busy={holdingForm.submitting()}
-                  savingLabel={holdingForm.editing() ? 'Saving...' : 'Adding...'}
-                >
-                  {holdingForm.editing() ? 'Update' : 'Add'} Holding
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
+        <HoldingDialog form={holdingForm} />
       </Show>
     </div>
   )
