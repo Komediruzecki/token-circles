@@ -4,6 +4,7 @@
  * balanceCheck.test.tsx and waitingQuestion.test.tsx.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ANCHOR_MESSAGES } from '../../../../shared/balanceAnchors'
 import {
   byId,
   draw,
@@ -206,6 +207,7 @@ const CHECKS: readonly Scene[] = [
       check(1, { drift: -7, drift_at_save: 2, holds: 25, available: 75 }),
     ])
   ),
+  scene('a check that is over', report([{ ...OFF, computed: 87.6, drift: 12.4 }])),
   scene('a check that is off', report([OFF])),
   scene(
     'checks that are off, one after a day and one with no start',
@@ -236,6 +238,19 @@ const CHECKS: readonly Scene[] = [
   scene('an opening', WORKS_BACK, { opening: true }),
   scene('an opening, no day', WORKS_BACK, { opening: true, act: sendOpening }),
   scene('an opening, no number', WORKS_BACK, { opening: true, act: then(opened, sendOpening) }),
+  scene('an opening, too late', WORKS_BACK, {
+    opening: true,
+    act: then(write('balance-check-opening-day', '2026-11-30'), openedWith, sendOpening),
+  }),
+  scene('an opening, its balance too late', WORKS_BACK, {
+    opening: true,
+    act: then(
+      opened,
+      openedWith,
+      write('balance-check-opening-balance-day', '2026-12-01'),
+      sendOpening
+    ),
+  }),
   scene('an opening, sent', WORKS_BACK, {
     says: { [OPENING]: 'waits' },
     opening: true,
@@ -360,6 +375,10 @@ const SCENES: readonly Scene[] = [...CHECKS, ...ROWS, ...OUTCOMES]
 
 /** Names and rows from the account, longer ones first. */
 const THEIRS = [
+  // The schema's own sentences, which are shared with the server.
+  ANCHOR_MESSAGES.balance,
+  ANCHOR_MESSAGES.openingDay,
+  ANCHOR_MESSAGES.openingBalanceDay,
   'THE-QUESTION',
   'ANOTHER-WHY',
   'Checking',
@@ -379,6 +398,11 @@ afterEach(() => {
 
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 const part = (id: string) => words(byId(id))
+/** An open form, and the two buttons at the foot that are its own. */
+const form = (id: string) => [
+  ...part(id),
+  ...words(one('[data-test-id="balance-check"] > :last-child')),
+]
 const notices = () => toasts().map(({ type: kind, message }) => [kind, plain(message)])
 
 describe('the checks, word for word', () => {
@@ -413,13 +437,22 @@ describe('the checks, word for word', () => {
     expect(part('balance-check')).toEqual([
       ...['Balance check', 'Checking', 'Close'],
       ...['Balance now', '€100.00', 'Your 30 Nov 2026 check plus every row after it.'],
-      "Enter today's balance",
       'Checks',
       ...['30 Nov 2026', 'You entered', '€100.00'],
-      ...['The app counted', '€112.40', 'Your balance', '€100.00', 'Difference', '-€12.40'],
-      ...['Allowed', '€5.00', 'Period', '15 Oct to 30 Nov 2026, 23 rows'],
+      '€12.40 less than the app counted.',
+      ...['The app counted', '€112.40', 'Allowed', '€5.00'],
+      ...['Period', '15 Oct to 30 Nov 2026, 23 rows'],
       ...['Accept the difference on 30 Nov 2026', 'Accept'],
       'Add the rows the app is missing and the difference shrinks. Accept it, and it stays on record on this check.',
+      "Enter today's balance",
+    ])
+  })
+
+  it('a check that is over', async () => {
+    await play(SCENES, 'a check that is over')
+    expect(part('balance-check-reset').slice(0, 3)).toEqual([
+      '€12.40 more than the app counted.',
+      ...['The app counted', '€87.60'],
     ])
   })
 
@@ -436,10 +469,9 @@ describe('the checks, word for word', () => {
     await play(SCENES, 'no checks')
     expect(part('balance-check').slice(3)).toEqual([
       ...['Balance now', '€100.00', 'Your opening balance plus every row.'],
-      "Enter today's balance",
       'Drift checks are off for this account, so its checks are never flagged.',
-      'Checks',
       "No checks yet. Enter today's balance and the app compares it with its count.",
+      "Enter today's balance",
     ])
   })
 
@@ -474,13 +506,14 @@ describe('the checks, word for word', () => {
 
 describe("today's balance and the opening one, word for word", () => {
   it.each([
-    ['today', [], 'Save'],
-    ['today, no number', ['Enter the balance as a number, like 1250.00.'], 'Save'],
-    ['today, sent', [], 'Saving…'],
-    ['today not saved', ["Couldn't save the balance."], 'Save'],
-  ])('%s', async (scene, error, save) => {
+    ['today', [], [], 'Save'],
+    ['today, no number', [], ['Enter the balance as a number, like 1250.00.'], 'Save'],
+    ['today, sent', [], [], 'Saving…'],
+    ['today not saved', ["Couldn't save the balance."], [], 'Save'],
+  ])('%s', async (scene, notice, error, save) => {
     await play(SCENES, scene)
-    expect(part('balance-check-today-form')).toEqual([
+    expect(form('balance-check-today-form')).toEqual([
+      ...notice,
       ...["Your bank's balance now", '1250.00'],
       ...error,
       ...['Cancel', save],
@@ -498,20 +531,44 @@ describe("today's balance and the opening one, word for word", () => {
   })
 
   it.each([
-    ['an opening', [], 'Save'],
-    ['an opening, no day', ['Enter the day the account opened.'], 'Save'],
-    ['an opening, no number', ['Enter the balance as a number, like 1250.00.'], 'Save'],
-    ['an opening, sent', [], 'Saving…'],
-    ['an opening not saved', ["Couldn't save the opening balance."], 'Save'],
-  ])('%s', async (scene, error, save) => {
-    await play(SCENES, scene)
-    expect(part('balance-check-opening-form')).toEqual([
-      ...['Opened on', 'Balance', '1250.00', 'Balance on'],
-      'Leave it empty if the balance is from the opening day. A later day works too, up to 30 Nov 2026.',
-      ...error,
-      ...['Cancel', save],
-    ])
-  })
+    ['an opening', {}, 'Save'],
+    [
+      'an opening, no day',
+      {
+        day: 'Enter the day the account opened.',
+        balance: 'Enter the balance as a number, like 1250.00.',
+      },
+      'Save',
+    ],
+    ['an opening, no number', { balance: 'Enter the balance as a number, like 1250.00.' }, 'Save'],
+    [
+      'an opening, too late',
+      { day: 'The account has to open before its first balance check.' },
+      'Save',
+    ],
+    [
+      'an opening, its balance too late',
+      {
+        on: 'Give the balance for the opening day or a later one, up to its first balance check.',
+      },
+      'Save',
+    ],
+    ['an opening, sent', {}, 'Saving…'],
+    ['an opening not saved', { notice: "Couldn't save the opening balance." }, 'Save'],
+  ] as [string, { notice?: string; day?: string; balance?: string; on?: string }, string][])(
+    '%s',
+    async (scene, { notice, day, balance, on }, save) => {
+      await play(SCENES, scene)
+      const said = (text?: string) => (text === undefined ? [] : [text])
+      expect(form('balance-check-opening-form')).toEqual([
+        ...said(notice),
+        ...['Opened on', ...said(day), 'Balance', '1250.00', ...said(balance), 'Balance on'],
+        'Leave it empty if the balance is from the opening day. A later day works too, up to 30 Nov 2026.',
+        ...said(on),
+        ...['Cancel', save],
+      ])
+    }
+  )
 })
 
 describe('the waiting rows, word for word', () => {
