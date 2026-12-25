@@ -327,6 +327,24 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
+### What a reading of the sheets found
+
+- **The arrows leave the period alone behind an open sheet** (`App.tsx` asks `dialogOpen`). They changed the month
+  under a figure's drawer, which is of the period it was opened from.
+- **A menu in a sheet** (`OverflowMenu.tsx`, `SheetMenu.tsx`). A press beside the sheet shuts the menu alone: the click
+  it ends in is taken, and it had shut the sheet too. Items that come and go keep the buttons of the others, and the
+  keyboard stays in the sheet when Duplicate takes the dots away, where it was left on `<body>`.
+- **Mark paid** (`billCharges.ts`, `MarkPaidSheet.tsx`). Of two charges at one amount it chooses the one the bill's
+  saved payee words find before one that shares a word of its name. Until something is chosen its button says
+  "Choose what paid it"; it was only dimmed, and a hidden text said why.
+- **A figure on Analytics is worked out while its drawer is open** (`AnalyticsRedesign.tsx`): opened while other days
+  were being read, it kept €0.00.
+- **Two profiles' categories of one name** are one chip in Transactions and one name under "Not counted".
+- **No text under 12 px**: 37 rules in 19 stylesheets had 9 to 11.5. `typeV2.test.ts` fails on a new one, and lets the
+  one letter in a profile's 16 px disc be.
+- **At 320 px** a missed payment in Activity keeps both its words, on two lines where they need them, and the focus ring
+  of a suggestion in Auto-categorize is drawn inside its row, which cut it.
+
 ### Eight dialogs, the third look
 
 - **People** (`features/people`). `RecordMoneySheet.tsx` is one form where there were four (lend, borrow, repay each

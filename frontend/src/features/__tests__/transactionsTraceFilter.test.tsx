@@ -213,6 +213,15 @@ describe('Transactions trace deep-link banner and filter reset', () => {
       )
       expect(listed.sort()).toEqual(['Grocery Basket', 'Market Hall'])
     })
+
+    // One chip for the name, and it takes both profiles' categories out.
+    const chips = () =>
+      host.querySelectorAll<HTMLElement>('[aria-label="Remove Category: Groceries"]')
+    expect(chips()).toHaveLength(1)
+    chips()[0]!.click()
+    await vi.waitFor(() => {
+      expect(chips()).toHaveLength(0)
+    })
   })
 
   it("keeps a figure's entries without a category to its type and its days", async () => {

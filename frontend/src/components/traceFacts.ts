@@ -17,7 +17,8 @@ export const isOfOneCategory = (filter: TransactionFilterParams | undefined): bo
 
 /**
  * The page's tag, and the categories that stay out of totals: left out of the figure, or in it while
- * the page counts them. One category's figure leaves no other out, so it does not name them.
+ * the page counts them. One category's figure leaves no other out, so it does not name them. Two
+ * profiles' categories of one name are named once.
  */
 export function scopeFacts(
   filter: TransactionFilterParams | undefined,
@@ -30,7 +31,7 @@ export function scopeFacts(
   if (outside.length > 0 && !isOfOneCategory(filter)) {
     facts.push({
       label: scope?.includeExcluded ? TRACE.alsoCounted : TRACE.notCounted,
-      value: outside.map((category) => category.name).join(', '),
+      value: [...new Set(outside.map((category) => category.name))].join(', '),
     })
   }
   return facts

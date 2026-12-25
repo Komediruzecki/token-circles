@@ -200,10 +200,10 @@ describe('Mark paid, with charges that do not fit the bill', () => {
     const link = find('mark-paid-link') as HTMLButtonElement
     expect(link.disabled).toBe(false)
     expect(link.getAttribute('aria-disabled')).toBe('true')
-    const why = () => document.getElementById(link.getAttribute('aria-describedby') ?? 'none')
-    expect(why()?.textContent).toBe('Choose what paid it first.')
+    expect(link.textContent).toBe('Choose what paid it')
     radio(1).click()
-    expect(why()).toBeNull()
+    expect(link.textContent).toBe('Link this charge')
+    expect(link.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('chooses the only one at the amount of the bill', async () => {

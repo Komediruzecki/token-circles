@@ -10,18 +10,9 @@
  *
  * The sheet has one button, for the answer chosen. With no charge to choose from it is "Paid outside
  * the app" itself. With some, nothing is chosen until a charge fits the bill (likelyCharge) or the
- * person says, and the button waits for it.
+ * person says, and the button says that it waits for it.
  */
-import {
-  createMemo,
-  createResource,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js'
+import { createMemo, createResource, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { keptPattern } from '../../../../shared/payeeWords'
 import { answered } from '../../core/answered'
@@ -121,7 +112,6 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
     return failed() || (read !== null && read !== undefined && read.occurrence !== null)
   }
   const billAmount = () => formatCurrency(props.bill.amount, getLocalCurrency())
-  const whyId = `mark-paid-why-${createUniqueId()}`
   let chargeRows: HTMLFieldSetElement | undefined
 
   const press = () => {
@@ -303,22 +293,19 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
               </button>
             }
           >
-            <Show when={chosen() === null}>
-              <span id={whyId} hidden>
-                {MARK_PAID.chooseFirst}
-              </span>
-            </Show>
             <button
               type="button"
               class={`${shell.btnPrimary} ${styles.payPress}`}
               data-test-id={chosen() === 'outside' ? 'mark-paid-outside' : 'mark-paid-link'}
               aria-disabled={chosen() === null ? 'true' : undefined}
-              aria-describedby={chosen() === null ? whyId : undefined}
               onClick={press}
             >
-              <Show when={chosen() === 'outside'} fallback={MARK_PAID.link}>
-                {listed().length === 0 ? MARK_PAID.outside : MARK_PAID.markPaid}
-              </Show>
+              <Switch fallback={MARK_PAID.link}>
+                <Match when={chosen() === null}>{MARK_PAID.choose}</Match>
+                <Match when={chosen() === 'outside'}>
+                  {listed().length === 0 ? MARK_PAID.outside : MARK_PAID.markPaid}
+                </Match>
+              </Switch>
             </button>
           </Show>
         </div>

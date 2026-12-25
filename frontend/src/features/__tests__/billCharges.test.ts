@@ -89,6 +89,12 @@ describe('likelyCharge', () => {
     expect(likely([grocer, dearer])).toBe(2)
   })
 
+  it('is the one the words the bill has saved find, before one that shares a word of its name', () => {
+    const rent = { name: 'Rent', amount: 700, payee_pattern: 'example lettings' }
+    expect(likely([at(1, 'Car rent Split', 700), at(2, 'Example Lettings', 700)], rent)).toBe(2)
+    expect(likely([at(1, 'Car rent Split', 640), at(2, 'Example Lettings', 990)], rent)).toBe(2)
+  })
+
   it('is none that shares only a word with the bill, at an amount that is nowhere near', () => {
     // The catalogue reads both as Amazon, and "insurance" and "pass" are what is paid for.
     const no = [
