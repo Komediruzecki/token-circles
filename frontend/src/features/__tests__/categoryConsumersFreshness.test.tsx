@@ -18,6 +18,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type } from '../../components/lineForm/testing'
 import { apiPost } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import {
@@ -206,18 +207,17 @@ describe('Bills creates a category from its own form', () => {
       .find((a) => a.testId === 'add-bill-btn')!
       .run()
     await settle()
-    Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
-      .find((b) => b.textContent?.trim() === '+ Add category')!
-      .click()
-    await settle()
-    const label = Array.from(root.querySelectorAll('label')).find(
-      (l) => l.textContent?.trim() === 'Category Name'
-    )!
-    const name = document.getElementById(label.htmlFor) as HTMLInputElement
-    name.value = 'Utilities'
-    name.dispatchEvent(new Event('input', { bubbles: true }))
+    const press = (id: string) => {
+      root.querySelector<HTMLButtonElement>(`[data-test-id="bill-form-category${id}"]`)!.click()
+    }
+    press('')
+    press('-new')
+    type(
+      root.querySelector<HTMLElement>('[data-test-id="bill-form-category-new-name"]')!,
+      'Utilities'
+    )
     nextWriteInvalidates(apiPost, 'POST', { id: 2 })
-    name.closest('form')!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    press('-new-save')
     await settle()
     await settle()
 

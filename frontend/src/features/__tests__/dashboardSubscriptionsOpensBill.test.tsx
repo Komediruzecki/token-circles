@@ -152,10 +152,10 @@ describe("the Dashboard's subscriptions line opens the bill", () => {
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
     })
-    expect(editor()?.textContent).toContain('Edit Bill')
+    expect(editor()?.textContent).toContain('Edit bill')
     expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
     expect(field('bill-form-amount')?.value).toBe('61.5')
-    expect(field('bill-form-date')?.value).toBe(dayAhead(5))
+    expect(field('bill-form-date')?.dataset.value).toBe(dayAhead(5))
     // One tap opens the editor: no day list in between.
     expect(host.querySelector('[data-test-id="subs-cluster-detail"]')).toBeNull()
   })
@@ -168,7 +168,7 @@ describe("the Dashboard's subscriptions line opens the bill", () => {
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
     })
-    expect(editor()?.textContent).toContain('Edit Subscription')
+    expect(editor()?.textContent).toContain('Edit subscription')
     expect(field('bill-form-amount')?.value).toBe('13.99')
   })
 
@@ -248,7 +248,7 @@ describe('the Recurring items table opens the bill', () => {
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
     })
-    expect(editor()?.textContent).toContain('Edit Subscription')
+    expect(editor()?.textContent).toContain('Edit subscription')
   })
 
   it('leaves a recurring rule plain, and every row on a View only profile', async () => {

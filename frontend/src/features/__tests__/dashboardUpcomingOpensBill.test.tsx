@@ -170,13 +170,13 @@ async function mountDashboard(): Promise<void> {
 
 /** The editor's fields hold the Water bill as it was saved. */
 function expectWaterBillInEditor(): void {
-  expect(editor()?.textContent).toContain('Edit Bill')
+  expect(editor()?.textContent).toContain('Edit bill')
   expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
   expect(field('bill-form-amount')?.value).toBe('61.5')
-  expect(field('bill-form-date')?.value).toBe(dayAhead(5))
-  expect(field('bill-form-category')?.value).toBe(String(categoryId))
-  expect(field('bill-form-frequency')?.value).toBe('monthly')
-  expect(field('bill-form-type')?.value).toBe('bill')
+  expect(field('bill-form-date')?.dataset.value).toBe(dayAhead(5))
+  expect(field('bill-form-category')?.dataset.value).toBe(String(categoryId))
+  expect(field('bill-form-frequency')?.dataset.value).toBe('monthly')
+  expect(field('bill-form-type')?.dataset.value).toBe('bill')
 }
 
 describe("the Dashboard's Upcoming rows open the bill", () => {
@@ -219,8 +219,8 @@ describe("the Dashboard's Upcoming rows open the bill", () => {
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
     })
-    expect(editor()?.textContent).toContain('Edit Subscription')
-    expect(field('bill-form-type')?.value).toBe('subscription')
+    expect(editor()?.textContent).toContain('Edit subscription')
+    expect(field('bill-form-type')?.dataset.value).toBe('subscription')
     expect(field('bill-form-amount')?.value).toBe('9.99')
   })
 

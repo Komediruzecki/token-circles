@@ -8,10 +8,7 @@
  * stores what the person chose and nothing else, and reopening shows what was saved. An edit sends
  * a kind or a choice only when the person changed it.
  *
- * Runs the Categories page that ships (categoriesRedesign/CategoriesRedesign.tsx). The legacy
- * Budgets page had a category dialog of its own; the Budgets page that ships has none, so the
- * dialog that holds neither field is now the "+ Add category" one inside the Bills form
- * (billsRedesign/BillsRedesign.tsx).
+ * Runs the Categories page that ships (categoriesRedesign/CategoriesRedesign.tsx).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +30,6 @@ beforeAll(async () => {
   // Paid here: the page and the router are heavy imports for a loaded machine.
   await Promise.all([
     import('../categoriesRedesign/CategoriesRedesign'),
-    import('../billsRedesign/BillsRedesign'),
     import('../../core/storage/localApiRouter'),
   ])
 }, 120_000)
@@ -83,7 +79,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mount(page: 'categories' | 'bills', module: string): Promise<void> {
+async function mount(page: 'categories', module: string): Promise<void> {
   setPage(page)
   const { default: Page } = (await import(/* @vite-ignore */ module)) as { default: Component }
   dispose = render(() => <Page />, host)
@@ -458,30 +454,6 @@ describe('an edit', () => {
         kind: 'pets',
         essential: 1,
       })
-    })
-  })
-})
-
-describe('the category dialog inside the Bills form', () => {
-  it('shows neither, and sends neither', async () => {
-    await mount('bills', '../billsRedesign/BillsRedesign')
-    await vi.waitFor(() => {
-      expect(pageAdds('bills').some((a) => a.testId === 'add-bill-btn')).toBe(true)
-    })
-    pageAdds('bills')
-      .find((a) => a.testId === 'add-bill-btn')!
-      .run()
-    await clickWhenThere(() =>
-      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-        (b) => b.textContent?.trim() === '+ Add category'
-      )
-    )
-    expect(kindField()).toBeNull()
-    expect(neededBox()).toBeNull()
-    type(labelled('Category Name') as HTMLInputElement, 'Restaurant')
-    save()
-    await vi.waitFor(async () => {
-      expect(await choice('Restaurant')).toEqual({ kind: null, essential: null })
     })
   })
 })

@@ -8,7 +8,7 @@
  *   Regular bills) collapsing to a 2x2 hairline grid on <= 768px phones.
  * - 2-tier clustered Recurring Orbit (c7) + Interactive Monthly Calendar (c5) height-aligned
  *   on desktop, synced bidirectionally with the unified Subscriptions & Bills list below (c12).
- * - Reuses createBillForm, createCategoryForm, SubscriptionScanModal, and SubscriptionCatalogModal.
+ * - Reuses createBillForm, SubscriptionScanModal, and SubscriptionCatalogModal.
  * - Full WriteGate / activeIsReadOnly() gating and OrbitAdd page registration.
  * - With several profiles selected the list holds each one's bills: a row says whose it is
  *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
@@ -70,7 +70,6 @@ import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
 import { markBillPaid } from '../billPayment'
-import { createCategoryForm } from '../categoryForm'
 import { missedStillAsks } from '../dashboardRedesign/activityStore'
 import { LoanIcon } from '../loans/LoanIcon'
 import { LOAN_PAYMENT } from '../loans/loanPayment.messages'
@@ -136,7 +135,6 @@ export default function BillsRedesign() {
   const [showAddModal, setShowAddModal] = createSignal(false)
   const [showCatalog, setShowCatalog] = createSignal(false)
   const [showScan, setShowScan] = createSignal(false)
-  const [showCategoryModal, setShowCategoryModal] = createSignal(false)
   const [editingBill, setEditingBill] = createSignal<RecurringRecord | null>(null)
   const [markingPaid, setMarkingPaid] = createSignal<Set<number>>(new Set())
   /** The bill the Mark paid sheet is open for. */
@@ -226,7 +224,7 @@ export default function BillsRedesign() {
   })
 
   // A bill takes a category of its own profile only (both runtimes refuse another's at the field),
-  // so an edit offers that profile's categories, and "+ Add category" adds one there. A new bill
+  // so an edit offers that profile's categories, and a new one goes there. A new bill
   // goes to the active profile, and takes the active profile's.
   const editingProfile = () => editingBill()?.profile_id ?? activeProfileId()
   const categoryOptions = createMemo(() => {
@@ -239,18 +237,6 @@ export default function BillsRedesign() {
     if (!id || list.some((c) => c.id === id)) return list
     return [...list, { id, name: bill?.category_name ?? "This bill's category" }]
   })
-
-  const categoryForm = createCategoryForm({
-    color: DEFAULT_CATEGORY_COLOR,
-    onSaved: () => setShowCategoryModal(false),
-    profileId: () => editingBill()?.profile_id,
-  })
-
-  const openCategoryModal = () => {
-    if (editingBill() ? rowIsReadOnly(editingBill()?.profile_id) : activeIsReadOnly()) return
-    categoryForm.open()
-    setShowCategoryModal(true)
-  }
 
   // Handle #bills?scan=1 deep link from Getting Started / Welcome mail.
   const openScanFromLink = () => {
@@ -268,13 +254,7 @@ export default function BillsRedesign() {
   onMount(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (
-        drawerItemId() !== null ||
-        showAddModal() ||
-        showCategoryModal() ||
-        showScan() ||
-        showCatalog()
-      ) {
+      if (drawerItemId() !== null || showAddModal() || showScan() || showCatalog()) {
         return
       }
       if (painting()) setPainting(false)
@@ -1311,10 +1291,6 @@ export default function BillsRedesign() {
         showOwner={multiProfile()}
         categories={categoryOptions()}
         onClose={closeBillModal}
-        categoryForm={categoryForm}
-        categoryOpen={showCategoryModal()}
-        onAddCategory={openCategoryModal}
-        onCloseCategory={() => setShowCategoryModal(false)}
       />
 
       <Writable>

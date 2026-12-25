@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPut, showToast } from '../../../core/api'
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
 import { createBillForm } from '../../billForm'
-import { createCategoryForm } from '../../categoryForm'
 import BillEditorDialog from '../BillEditorDialog'
 
 vi.mock('../../../core/api', async (importOriginal) => ({
@@ -88,10 +87,6 @@ function mountEditor() {
         editing
         categories={[]}
         onClose={() => {}}
-        categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
-        categoryOpen={false}
-        onAddCategory={() => {}}
-        onCloseCategory={() => {}}
         billId={61}
         profileId={OWNER}
       />
@@ -101,14 +96,24 @@ function mountEditor() {
   return form
 }
 
+/** Opens the three dots, which are loaded on demand, and waits for one of their items. */
+async function fromMenu(item: string): Promise<HTMLElement> {
+  await vi.waitFor(() => {
+    expect(q('bill-editor-more')).not.toBeNull()
+  })
+  q('bill-editor-more')!.click()
+  await settle()
+  const found = document.querySelector<HTMLElement>(`[data-test-id="${item}"]`)
+  if (!found) throw new Error(`no ${item} in the menu`)
+  return found
+}
+
 describe('the bill editor', () => {
   it('offers "This is a loan payment" and converts the bill in its own profile', async () => {
     const form = mountEditor()
-    // The row is loaded on demand.
-    await vi.waitFor(() => {
-      expect(q('bill-editor-loan-payment')?.textContent).toBe('This is a loan payment')
-    })
-    q('bill-editor-loan-payment')!.click()
+    const item = await fromMenu('bill-editor-loan-payment')
+    expect(item.textContent).toBe('This is a loan payment')
+    item.click()
     await settle()
 
     expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/api/loans', 'active', { profileId: OWNER })
@@ -125,23 +130,20 @@ describe('the bill editor', () => {
     expect(form.values.type).toBe('bill')
   })
 
-  it('says a bill that pays a loan is a loan payment, and offers nothing more', async () => {
+  it('says a bill that pays a loan is a loan payment, and does not offer it again', async () => {
     stored = { ...stored, loan_id: 3, type: 'bill' }
     mountEditor()
     await vi.waitFor(() => {
       expect(q('bill-editor-loan-badge')?.textContent).toBe('A loan payment')
     })
-    expect(q('bill-editor-loan-payment')).toBeNull()
+    await fromMenu('bill-editor-unbind')
+    expect(document.querySelector('[data-test-id="bill-editor-loan-payment"]')).toBeNull()
   })
 
   it('"Not a loan payment" takes the bill off its loan, in its own profile', async () => {
     stored = { ...stored, loan_id: 3, type: 'bill' }
     mountEditor()
-    const button = await vi.waitFor(() => {
-      const found = q('bill-editor-unbind')
-      expect(found).not.toBeNull()
-      return found!
-    })
+    const button = await fromMenu('bill-editor-unbind')
     expect(button.textContent).toBe('Not a loan payment')
     button.click()
     await settle()

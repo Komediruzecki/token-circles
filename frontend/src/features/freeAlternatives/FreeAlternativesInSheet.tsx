@@ -12,6 +12,8 @@ export default function FreeAlternativesInSheet(props: {
   alternatives: FreeAlternativesOfSheet
   name: string
   onClose: () => void
+  /** For a sheet that does not scroll itself: the class of the box the list scrolls in. */
+  listClass?: string
   children: JSX.Element
 }) {
   return (
@@ -21,14 +23,16 @@ export default function FreeAlternativesInSheet(props: {
       </div>
       <Show when={props.alternatives.shown() && props.alternatives.answers()}>
         {(answers) => (
-          <Dynamic
-            component={props.alternatives.List()}
-            name={props.name}
-            answers={answers()}
-            yearly={props.alternatives.yearly()}
-            onBack={props.alternatives.back}
-            onClose={props.onClose}
-          />
+          <div class={props.listClass ?? styles.own}>
+            <Dynamic
+              component={props.alternatives.List()}
+              name={props.name}
+              answers={answers()}
+              yearly={props.alternatives.yearly()}
+              onBack={props.alternatives.back}
+              onClose={props.onClose}
+            />
+          </div>
         )}
       </Show>
     </>

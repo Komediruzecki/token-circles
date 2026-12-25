@@ -18,6 +18,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BILL_MESSAGES as M } from '../../../../shared/billSchema'
+import { answer, answerTo, asked, saidOf, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -158,33 +159,11 @@ async function openEdit(name: string): Promise<void> {
   })
 }
 
-/** The control the dialog's label `text` names, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
-  )
-  if (!label) throw new Error(`no ${text} field in the dialog`)
-  const control = document.getElementById(label.htmlFor)
-  if (!control) throw new Error(`the ${text} label names no control`)
-  return control as HTMLInputElement
-}
-
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
+const field = (label: string) => asked(dialog()!, label) as HTMLInputElement
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -212,9 +191,9 @@ describe('adding a bill', () => {
     await settle()
 
     expect(field('Name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Name'))).toBe(M.name)
-    expect(describedBy(field('Amount'))).toBe(M.amount)
-    expect(describedBy(field('Due Date'))).toBe(M.dueDate)
+    expect(saidOf(field('Name'))).toBe(M.name)
+    expect(saidOf(field('Amount'))).toBe(M.amount)
+    expect(saidOf(field('Due date'))).toBe(M.dueDate)
     expect(document.activeElement).toBe(field('Name'))
     expect(await bills()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
@@ -224,17 +203,17 @@ describe('adding a bill', () => {
     await mountPage()
     await openAdd()
     type(field('Name'), 'Sample Water')
-    type(field('Due Date'), '2026-11-15')
+    type(field('Due date'), '2026-11-15')
     type(field('Amount'), '0')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Amount'))).toBe(M.amountPositive)
+    expect(saidOf(field('Amount'))).toBe(M.amountPositive)
     expect(document.activeElement).toBe(field('Amount'))
 
     type(field('Amount'), 'twelve')
-    expect(describedBy(field('Amount'))).toBe(M.amountNumber)
+    expect(saidOf(field('Amount'))).toBe(M.amountNumber)
     expect(await bills()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
   })
@@ -244,8 +223,8 @@ describe('adding a bill', () => {
     await openAdd()
     type(field('Name'), 'Sample Power')
     type(field('Amount'), '60')
-    type(field('Due Date'), '2026-11-20')
-    type(field('Category'), String(UTILITIES))
+    type(field('Due date'), '2026-11-20')
+    answer(dialog()!, 'Category', String(UTILITIES))
 
     submit()
 
@@ -261,7 +240,7 @@ describe('adding a bill', () => {
     await openAdd()
     type(field('Name'), 'Sample Water')
     type(field('Amount'), '42,50')
-    type(field('Due Date'), '2026-11-15')
+    type(field('Due date'), '2026-11-15')
 
     submit()
 
@@ -300,7 +279,7 @@ describe('adding a bill', () => {
     await openAdd()
 
     expect(field('Name').value).toBe('')
-    expect(field('Frequency').value).toBe('monthly')
+    expect(answerTo(dialog()!, 'Repeats')).toBe('monthly')
     expect(dialog()!.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
   })
 
@@ -308,10 +287,10 @@ describe('adding a bill', () => {
     await mountPage()
     host.querySelector<HTMLButtonElement>('[data-test-id="bills-tab-subscriptions"]')!.click()
     await openAdd('subscription')
-    expect(field('Type').value).toBe('subscription')
+    expect(answerTo(dialog()!, 'Type')).toBe('subscription')
     type(field('Name'), 'Sample Music')
     type(field('Amount'), '9.99')
-    type(field('Due Date'), '2026-11-03')
+    type(field('Due date'), '2026-11-03')
 
     submit()
 
@@ -328,15 +307,15 @@ describe('adding a bill', () => {
     await openAdd()
     type(field('Name'), 'Sample Power')
     type(field('Amount'), '60')
-    type(field('Due Date'), '2026-11-20')
-    type(field('Category'), String(UTILITIES))
+    type(field('Due date'), '2026-11-20')
+    answer(dialog()!, 'Category', String(UTILITIES))
     // Deleted in another tab: this page still offers it.
     await (await getDB()).delete('categories', UTILITIES)
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Category'))).toBe(M.category)
+      expect(saidOf(field('Category'))).toBe(M.category)
     })
     expect(dialog()).not.toBeNull()
     expect(await bills()).toHaveLength(1)
@@ -367,7 +346,7 @@ describe('editing a bill', () => {
   it("opens on the bill's own category, and keeps it when the amount changes", async () => {
     await mountPage()
     await openEdit('Sample Rent')
-    expect(field('Category').value).toBe(String(HOUSING))
+    expect(answerTo(dialog()!, 'Category')).toBe(String(HOUSING))
     type(field('Amount'), '950')
 
     submit()
@@ -393,7 +372,7 @@ describe('editing a bill', () => {
     await db.put('bills', { ...(await rent()), category_id: 13 })
     await mountPage()
     await openEdit('Sample Rent')
-    expect(field('Category').value).toBe('13')
+    expect(answerTo(dialog()!, 'Category')).toBe('13')
     type(field('Amount'), '950')
 
     submit()
@@ -408,15 +387,14 @@ describe('editing a bill', () => {
     await mountPage()
     await openEdit('Sample Rent')
 
-    const category = field('Category') as unknown as HTMLSelectElement
-    expect(category.value).toBe('99')
-    expect(category.selectedOptions[0]?.textContent?.trim()).toBe("This bill's category")
+    expect(answerTo(dialog()!, 'Category')).toBe('99')
+    expect(field('Category').textContent).toContain("This bill's category")
   })
 
-  it('takes the category off when No category is chosen', async () => {
+  it('takes the category off when None is chosen', async () => {
     await mountPage()
     await openEdit('Sample Rent')
-    type(field('Category'), '')
+    answer(dialog()!, 'Category', '')
 
     submit()
 
@@ -433,7 +411,7 @@ describe('editing a bill', () => {
     submit()
     await settle()
 
-    expect(describedBy(field('Amount'))).toBe(M.amount)
+    expect(saidOf(field('Amount'))).toBe(M.amount)
     expect((await rent()).amount).toBe(900)
     expect(failureToasts()).toEqual([])
   })
@@ -455,6 +433,76 @@ describe('editing a bill', () => {
       })
     })
     expect(failureToasts()).toEqual([])
+  })
+})
+
+describe('a category made from the bill form', () => {
+  const NEW = 'bill-form-category-new'
+  const part = (id: string) => dialog()!.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+  const nameOfNew = () => part(`${NEW}-name`)
+  const names = async () =>
+    ((await (await getDB()).getAll('categories')) as { name: string }[]).map((c) => c.name).sort()
+  const ours = ['Sample Housing', 'Sample Utilities']
+
+  /** Opens the bill form, its categories, and the name of a new one. */
+  async function openNew(): Promise<void> {
+    await mountPage()
+    await openAdd()
+    await vi.waitFor(() => {
+      if (field('Category').getAttribute('aria-expanded') !== 'true') field('Category').click()
+      expect(dialog()!.querySelectorAll('[role="option"]').length).toBeGreaterThan(1)
+    })
+    part(NEW)!.click()
+    expect(document.activeElement).toBe(nameOfNew())
+  }
+
+  it('is made of its name alone, and the bill has it', async () => {
+    await openNew()
+    type(nameOfNew()!, 'Sample Garden')
+    part(`${NEW}-save`)!.click()
+
+    await vi.waitFor(async () => {
+      expect(await names()).toEqual(['Sample Garden', ...ours])
+    })
+    const made = ((await (await getDB()).getAll('categories')) as Row[]).find(
+      (c) => c.name === 'Sample Garden'
+    )!
+    expect(made).toMatchObject({ type: 'expense', icon: 'tag', profile_id: 1 })
+    await vi.waitFor(() => {
+      expect(answerTo(dialog()!, 'Category')).toBe(String(made.id))
+    })
+    expect(field('Category').textContent).toContain('Sample Garden')
+  })
+
+  it('says under its field what is wrong with the name, and stops saying it as one types', async () => {
+    await openNew()
+    part(`${NEW}-save`)!.click()
+    await vi.waitFor(() => {
+      expect(saidOf(nameOfNew()!)).toBe('Give the category a name.')
+    })
+    expect(nameOfNew()!.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(nameOfNew())
+
+    type(nameOfNew()!, ' sample housing ')
+    expect(nameOfNew()!.getAttribute('aria-invalid')).toBeNull()
+    part(`${NEW}-save`)!.click()
+    await vi.waitFor(() => {
+      expect(saidOf(nameOfNew()!)).toBe(
+        'You already have a category called "Sample Housing". Choose another name.'
+      )
+    })
+    expect(await names()).toEqual(ours)
+    expect(failureToasts()).toEqual([])
+  })
+
+  it('goes back to the choices on Escape, with the dialog still open', async () => {
+    await openNew()
+    nameOfNew()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    )
+    expect(nameOfNew()).toBeNull()
+    expect(document.activeElement).toBe(part(NEW))
+    expect(dialog()).not.toBeNull()
   })
 })
 
