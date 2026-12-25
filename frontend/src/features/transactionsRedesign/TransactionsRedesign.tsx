@@ -3423,7 +3423,7 @@ export default function TransactionsRedesign() {
         {(label) => (
           <div class={styles.statusBanner} data-test-id="transactions-trace-banner" role="status">
             <span>
-              {withSlots(TOOLS.showing(slots('figure')), {
+              {withSlots(TOOLS.openedFrom(slots('figure')), {
                 figure: () => <strong>{label()}</strong>,
               })}
             </span>
