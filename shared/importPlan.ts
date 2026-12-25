@@ -126,7 +126,6 @@ import { storedLinkCandidates, storedPairDecisions } from './transferReviews';
 import {
   bookedWithinPending,
   DEFAULT_SOURCE_CONNECTION,
-  DELETED_ROWS_LIST,
   PENDING_BOOKING_DAYS,
   rawCellsOf,
   rawFingerprint,
@@ -142,6 +141,7 @@ import {
   storedSourceState,
   TOMBSTONE_CLEARED,
 } from './transactionSources';
+import { DELETED_ROWS } from './transactionSources.messages';
 import { checkChangeRefusal, checkOfEffect, rowEffects } from './balanceAnchors';
 import {
   extractLoanPersonName,
@@ -1233,7 +1233,7 @@ export function importIssueMessage(
       // Deleted one at a time or with a selection: the sources stay, marked deleted, and Import
       // again on the Import page (restore_deleted_sources on the MCP server) is the way back that
       // keeps the rest of the import. Delete all transactions keeps none, so its rows come back.
-      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, choose Import again under ${DELETED_ROWS_LIST} on the Import page (restore_deleted_sources on the MCP server), or delete the import ${one ? 'it' : 'they'} came from under Recent imports, then import again.`;
+      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, choose Import again under ${DELETED_ROWS.list} on the Import page (restore_deleted_sources on the MCP server), or delete the import ${one ? 'it' : 'they'} came from under Recent imports, then import again.`;
     case 'look_alike': {
       const what = `${n} ${one ? 'looks like a transaction' : 'look like transactions'} you already ${preview ? 'have' : 'had'}${names.length > 0 ? ` (${list})` : ''}: same account and amount, at most ${LOOK_ALIKE_DAYS} days apart.`;
       const twice = `${one ? 'it counts' : 'they count'} twice`;

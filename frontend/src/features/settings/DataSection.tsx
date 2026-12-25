@@ -6,10 +6,10 @@ import { Show } from 'solid-js'
 import DangerZone from '../../components/DangerZone'
 import Toggle from '../../components/Toggle'
 import { SwitchToOwnProfile } from '../../components/TotalsOnlyPage'
-import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { PAGES } from '../../core/pages.messages'
 import { activeIsTotalsOnly, isOwn } from '../../core/profileAccess'
 import { isViewVisible } from '../../core/settingsStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { saveChartExportSettings } from '../../utils/chartExportSettings'
 import styles from '../SettingsPage.module.css'
@@ -125,7 +125,7 @@ export function DataSection(props: { state: SettingsState }) {
             // keeps with its owner: the reason and the way back instead.
             <div class={styles.actionsRow} data-test-id="export-totals-only">
               <span style="font-size: 13px; color: var(--text-secondary);">
-                {TOTALS_ONLY_REASON}
+                {SHARED_PROFILE.totalsOnly}
               </span>
               <SwitchToOwnProfile class={styles.btnSecondary} testId="export-totals-only-switch" />
             </div>

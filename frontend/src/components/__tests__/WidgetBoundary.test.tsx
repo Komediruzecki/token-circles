@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { ApiError } from '../../core/apiError'
 import { bumpProfileVersion } from '../../core/appStore'
-import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { rethrow, TotalsOnlyNote, WidgetBoundary } from '../WidgetBoundary'
 
 let host: HTMLDivElement
@@ -114,7 +114,7 @@ describe('a widget that throws', () => {
       host
     )
     expect(failureBox()?.dataset.widgetFailure).toBe('totals-only')
-    expect(host.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(host.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(host.textContent).not.toContain('Summary-only')
     expect(host.querySelector('[data-test-id="widget-retry-sample"]')).toBeNull()
   })
@@ -182,7 +182,7 @@ describe('TotalsOnlyNote', () => {
     dispose = render(() => <TotalsOnlyNote id="sample" title="Recent transactions" />, host)
     const note = host.querySelector<HTMLElement>('[data-widget-note="totals-only"]')!
     expect(note.textContent).toContain('Recent transactions')
-    expect(note.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(note.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(host.querySelector('button')).toBeNull()
   })
 })

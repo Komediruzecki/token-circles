@@ -21,6 +21,8 @@
 import { canInstall, needsAndroidInstallHint, needsIosInstallHint, promptInstall } from '@pwa-kit'
 import { createSignal, Match, Show, Switch } from 'solid-js'
 import { toast } from '../core/api'
+import { slots, withSlots } from '../core/richText'
+import { INSTALL } from './installApp.messages'
 import styles from './InstallAppButton.module.css'
 import type { Component } from 'solid-js'
 
@@ -101,7 +103,7 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
       .then((outcome) => {
         // 'dismissed' needs no message — the user just closed a sheet they opened.
         if (outcome === 'unavailable') {
-          toast('Your browser did not offer the install sheet', 'error')
+          toast(INSTALL.noSheet, 'error')
         }
       })
       .finally(() => {
@@ -117,7 +119,7 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
         <Switch>
           <Match when={canInstall()}>
             <div class={styles.copy}>
-              <div class={styles.title}>Install Token Circles</div>
+              <div class={styles.title}>{INSTALL.title}</div>
             </div>
             <button
               type="button"
@@ -127,7 +129,7 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
               data-testid="install-app-button"
             >
               <InstallIcon />
-              {busy() ? 'Opening...' : 'Install'}
+              {busy() ? INSTALL.opening : INSTALL.install}
             </button>
           </Match>
           <Match when={needsIosInstallHint() && props.onBackup}>
@@ -137,7 +139,7 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
                   <span class={styles.stepNumber} aria-hidden="true">
                     1
                   </span>
-                  <span class={styles.stepText}>Back up your data.</span>
+                  <span class={styles.stepText}>{INSTALL.backUpFirst}</span>
                   <button
                     type="button"
                     class={`${styles.button} ${styles.stepButton}`}
@@ -146,7 +148,7 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
                     }}
                     data-testid="install-app-ios-backup"
                   >
-                    Back up
+                    {INSTALL.backUp}
                   </button>
                 </li>
                 <li class={styles.step}>
@@ -154,11 +156,14 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
                     2
                   </span>
                   <span class={styles.stepText}>
-                    Open the Share menu{' '}
-                    <span class={styles.inlineIcon}>
-                      <ShareIcon />
-                    </span>{' '}
-                    and choose <strong>Add to Home Screen</strong>.
+                    {withSlots(INSTALL.shareMenuStep(slots('icon', 'option')), {
+                      icon: () => (
+                        <span class={styles.inlineIcon}>
+                          <ShareIcon />
+                        </span>
+                      ),
+                      option: () => <strong>{INSTALL.addToHomeScreen}</strong>,
+                    })}
                   </span>
                 </li>
                 <li class={styles.step}>
@@ -166,8 +171,9 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
                     3
                   </span>
                   <span class={styles.stepText}>
-                    Open Token Circles from the Home Screen and restore the backup in{' '}
-                    <strong>Settings, Data</strong>.
+                    {withSlots(INSTALL.restoreStep(slots('place')), {
+                      place: () => <strong>{INSTALL.settingsData}</strong>,
+                    })}
                   </span>
                 </li>
               </ol>
@@ -178,8 +184,9 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
               <span class={styles.icon}>
                 <ShareIcon />
               </span>
-              To install on iPhone or iPad, open the Share menu and choose{' '}
-              <strong>Add to Home Screen</strong>.
+              {withSlots(INSTALL.iosHint(slots('option')), {
+                option: () => <strong>{INSTALL.addToHomeScreen}</strong>,
+              })}
             </p>
           </Match>
           <Match when={needsAndroidInstallHint()}>
@@ -187,8 +194,10 @@ export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
               <span class={styles.icon}>
                 <BrowserMenuIcon />
               </span>
-              To install on this device, open your browser&apos;s menu and choose{' '}
-              <strong>Add to Home screen</strong> or <strong>Install app</strong>.
+              {withSlots(INSTALL.androidHint(slots('add', 'install')), {
+                add: () => <strong>{INSTALL.androidAdd}</strong>,
+                install: () => <strong>{INSTALL.androidInstall}</strong>,
+              })}
             </p>
           </Match>
         </Switch>

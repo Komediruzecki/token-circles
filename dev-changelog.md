@@ -222,16 +222,24 @@ none` as a declaration without a value, so in the build every date row kept its 
 
 ### The English of the app moves to messages files, a part at a time
 
-- **What a person reads stays the same, letter for letter.** This is step 3 of
+- **What a person reads stays the same, but for one word.** This is step 3 of
   [the languages plan](docs/plans/languages.md), which lists the parts that have moved. How to write a
   text: [docs/languages.md](docs/languages.md).
 - **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
   The names of currencies are the browser's own (`currencyName`), the same in English.
+- **Why something failed** is read when it is shown: an `ApiError` takes a function for a text of the
+  app's own (`core/failures.messages.ts`), and `describeFailure` gives one, so a page that stays on the
+  screen with its failure follows the language. Its `message` stays the plain sentence of the moment it was
+  made, for the console and the log; `says()` reads it again. A missing connection is an `OfflineError`,
+  where `describeFailure` compared a sentence, and the crash details and the log call it that. One wording
+  changed: a wait of one second says "1 second", where a page, a card and the boot screen's line for a
+  screen reader said "1 seconds".
 - **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
   (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
 - **A plan's card names the tier below from the list the API sends**, not from a table of its own.
 - **The plans and a message to support name the page's language** (`X-Language`). They are asked for
   without `apiFetch`, which names it for every other request.
+- **The household's card keeps which error a transfer met**, not its words, so they follow the language.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

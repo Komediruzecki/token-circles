@@ -15,9 +15,6 @@ import { newKey } from './newKey'
 /** How long after a lost answer an equal create is taken for the same one. */
 export const SAME_CREATE_MS = 10 * 60_000
 
-/** What a screen says after the second send of a create that had landed. */
-export const COUNTED_ONCE = 'The first one had already been saved, so this counted once.'
-
 const unheard = new Map<string, { key: string; since: number }>()
 
 export interface OnceKey {

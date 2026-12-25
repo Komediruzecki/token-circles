@@ -31,7 +31,7 @@ import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
 import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
-import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { isTotalsOnlyRefusal } from '../../core/loadFailure'
 import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
@@ -41,6 +41,7 @@ import {
   setSettingsTab,
   settingsTab,
 } from '../../core/settingsStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { noteBaseCurrency, openProfileCurrency } from '../../core/shownCurrency'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { forgetProfileLocalKeys } from '../../core/storage/exampleProfiles'
@@ -570,10 +571,11 @@ export function createSettingsState() {
   // "Send me reminders again": the one way to lift an unsubscribe by link. The Worker refuses it
   // while the saved switches would send nothing, and that refusal shows in the line.
   const [resubscribeBusy, setResubscribeBusy] = createSignal(false)
-  const [resubscribeError, setResubscribeError] = createSignal<string | null>(null)
+  const [resubscribeProblem, setResubscribeProblem] = createSignal<(() => string) | null>(null)
+  const resubscribeError = () => resubscribeProblem()?.() ?? null
   const resubscribe = async () => {
     setResubscribeBusy(true)
-    setResubscribeError(null)
+    setResubscribeProblem(null)
     try {
       const res = await apiFetch('/api/notifications/resubscribe', {
         method: 'POST',
@@ -583,7 +585,7 @@ export function createSettingsState() {
       setNotif((n) => (n ? { ...n, unsubscribed: false } : n))
       toast(GENERAL.remindersBack, 'success')
     } catch (e) {
-      setResubscribeError(plainMessage(e, GENERAL.remindersNotBack))
+      setResubscribeProblem(() => () => plainMessage(e, GENERAL.remindersNotBack))
     } finally {
       setResubscribeBusy(false)
     }
@@ -883,7 +885,7 @@ export function createSettingsState() {
       saveFile(blob, `${type}-${profileFileLabel()}-${localToday()}.${fmt}`)
     } catch (error) {
       // A selection that takes in a profile shared as totals only: say why, not just that it failed.
-      if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
+      if (isTotalsOnlyRefusal(error)) toast(SHARED_PROFILE.totalsOnly, 'info')
       else toast(DATA.notExported(type), 'error')
     } finally {
       setCsvExporting(null)
@@ -1213,7 +1215,6 @@ export function createSettingsState() {
     resubscribeBusy,
     setResubscribeBusy,
     resubscribeError,
-    setResubscribeError,
     resubscribe,
     cancelEmailChange,
     sendTestEmail,

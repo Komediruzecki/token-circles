@@ -20,9 +20,11 @@
  */
 import { catchError, createEffect, createMemo, createSignal, on, Show, untrack } from 'solid-js'
 import { getProfileVersion } from '../core/appStore'
-import { describeFailure, TOTALS_ONLY_REASON } from '../core/loadFailure'
+import { describeFailure } from '../core/loadFailure'
 import { logger } from '../core/logger'
 import { activeIsTotalsOnly } from '../core/profileAccess'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
+import { WORDS } from '../core/words.messages'
 import styles from './WidgetBoundary.module.css'
 import type { JSX } from 'solid-js'
 
@@ -130,7 +132,7 @@ export function WidgetFailure(props: WidgetFailureProps): JSX.Element {
           data-test-id={`widget-retry-${props.id}`}
           onClick={() => props.onRetry?.()}
         >
-          Try again
+          {WORDS.tryAgain}
         </button>
       </Show>
     </section>
@@ -150,7 +152,7 @@ export function TotalsOnlyNote(props: { id: string; title: string; class?: strin
       role="note"
     >
       <h3 class={styles.title}>{props.title}</h3>
-      <p class={styles.message}>{TOTALS_ONLY_REASON}</p>
+      <p class={styles.message}>{SHARED_PROFILE.totalsOnly}</p>
     </section>
   )
 }

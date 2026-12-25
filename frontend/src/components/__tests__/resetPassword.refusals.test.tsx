@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_ERROR } from '../../../../shared/genericError'
 import { refusalOf } from '../../../../shared/refusal'
 import { SIGN_IN_MESSAGES as SAY } from '../../../../shared/signInSchema'
-import { UNREACHABLE } from '../../core/apiError'
+import { FAILURE } from '../../core/failures.messages'
 
 interface Sent {
   method: string
@@ -226,7 +226,7 @@ describe('checking the link', () => {
       answer: () => {
         throw new TypeError('Failed to fetch')
       },
-      says: async () => UNREACHABLE,
+      says: async () => FAILURE.unreachable,
     },
     {
       what: 'an answer that does not say',

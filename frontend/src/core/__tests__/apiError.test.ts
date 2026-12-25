@@ -10,8 +10,18 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, apiDelete, apiGet, apiPost, apiPut, errorStatus } from '../api'
-import { ApiError, plainMessage } from '../apiError'
+import {
+  ApiError,
+  apiErrorFrom,
+  networkError,
+  plainMessage,
+  WriteUnconfirmedError,
+} from '../apiError'
 import { apiFetch } from '../apiFetch'
+import { FAILURE } from '../failures.messages'
+import { openLanguage } from '../language'
+import { describeFailure } from '../loadFailure'
+import { StorageBlockedError } from '../storage/storageTrouble'
 import type * as ApiFetchModule from '../apiFetch'
 
 vi.mock('../apiFetch', () => ({ apiFetch: vi.fn() }))
@@ -228,6 +238,44 @@ describe('plainMessage', () => {
     )
     expect(plainMessage(new TypeError('x is undefined'), 'Fallback.')).toBe('Fallback.')
     expect(plainMessage('nope', 'Fallback.')).toBe('Fallback.')
+  })
+})
+
+describe('an error that says a text of ours', () => {
+  afterEach(() => openLanguage('en'))
+
+  // A browser's console prints an error without any words when its `message` is a getter:
+  // "Failed to load goals: ApiError", and no reason (tests/network-noise.spec.ts).
+  it('has them as its message, where a log finds them', () => {
+    expect(Object.getOwnPropertyDescriptor(networkError(), 'message')?.value).toBe(
+      FAILURE.unreachable
+    )
+  })
+
+  it.each([
+    ['no answer', () => networkError()],
+    ['a write nobody confirmed', () => new WriteUnconfirmedError()],
+    ['data that would not open', () => new StorageBlockedError('blocked')],
+  ])(
+    '%s: a screen says them in the language of the moment, a log as they were',
+    async (_, make) => {
+      const error = make()
+      const asItWas = error.message
+      await openLanguage('en-XA')
+      const now = make().message
+      expect(now).not.toBe(asItWas)
+      expect(plainMessage(error, '')).toBe(now)
+      expect(describeFailure(error).message).toBe(now)
+      expect(error.message).toBe(asItWas)
+    }
+  )
+
+  it('an answer that brought no words of its own is one of them', async () => {
+    const error = await apiErrorFrom(new Response('<html></html>', { status: 503 }))
+    expect(plainMessage(error, '')).toBe(FAILURE.notAnswering)
+    await openLanguage('en-XA')
+    expect(plainMessage(error, '')).toBe(FAILURE.notAnswering)
+    expect(plainMessage(error, '')).not.toBe(error.message)
   })
 })
 

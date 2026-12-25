@@ -4,10 +4,11 @@
  * of its own: they read as they did when the page put them together from pieces. And drawn in the test
  * language, no word of a section is left outside the brackets.
  *
- * The parts Settings takes from other folders have not moved yet, so they are left out here.
+ * The questions of About this space have not moved yet, so they are left out here.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { unmovedTexts } from '../../__tests__/unmovedTexts'
 import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { openLanguage } from '../../core/language'
@@ -15,8 +16,6 @@ import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
 import type * as appVersion from '../../core/appVersion'
 
-vi.mock('../../components/DangerZone', () => ({ default: () => null }))
-vi.mock('../../components/HouseholdManager', () => ({ default: () => null }))
 vi.mock('../../components/guidance/AboutThisSpace', () => ({ AboutThisSpace: () => null }))
 
 const server = vi.hoisted(() => ({
@@ -26,7 +25,7 @@ const server = vi.hoisted(() => ({
   /** The version the server runs, once it has a newer one than this page. */
   newer: null as string | null,
   /** What an export answers: its status, and how many receipt files it had to leave out. */
-  exports: { status: 200, skipped: 0 },
+  exports: { status: 200, skipped: 0, refusal: {} },
 }))
 
 vi.mock('../../core/appVersion', async (original) => ({
@@ -49,7 +48,7 @@ vi.mock('../../core/apiFetch', () => ({
     if (url === '/api/account/api-tokens')
       return reply({ tokens: Array.from({ length: server.tokens }, (_, id) => ({ id })) })
     if (url.startsWith('/api/export'))
-      return reply({}, server.exports.status, {
+      return reply(server.exports.refusal, server.exports.status, {
         'X-Backup-Skipped-Receipts': String(server.exports.skipped),
       })
     if (url === '/api/profiles')
@@ -74,7 +73,7 @@ beforeEach(() => {
   server.notifications = { email: 'me@example.com', pendingEmail: null, emailNotifications: true }
   server.tokens = 0
   server.newer = null
-  server.exports = { status: 200, skipped: 0 }
+  server.exports = { status: 200, skipped: 0, refusal: {} }
   for (const toast of toasts()) removeToast(toast.id)
   localStorage.clear()
   // Plan & billing and API access keep themselves in the address.
@@ -235,7 +234,7 @@ describe('what Settings, Data says', () => {
     [1, 'without 1 receipt file whose'],
     [2, 'without 2 receipt files whose'],
   ])('about a backup that had to leave out %i receipts', async (skipped, words) => {
-    server.exports = { status: 200, skipped }
+    server.exports = { status: 200, skipped, refusal: {} }
     await open('data')
     button('Export full backup (JSON)')!.click()
     await settle()
@@ -247,13 +246,23 @@ describe('what Settings, Data says', () => {
   it.each(['Transactions', 'Categories', 'Budgets', 'Accounts', 'Loans', 'Recurring'])(
     'about an export of %s that failed',
     async (kind) => {
-      server.exports = { status: 500, skipped: 0 }
+      server.exports = { status: 500, skipped: 0, refusal: {} }
       await open('data')
       button(`${kind} (CSV)`)!.click()
       await settle()
       expect(lastToast()).toBe(`Failed to export ${kind.toLowerCase()}`)
     }
   )
+
+  it('about an export that takes in a profile shared as Totals only', async () => {
+    server.exports = { status: 403, skipped: 0, refusal: { error: SUMMARY_ONLY_REFUSAL } }
+    await open('data')
+    button('Transactions (CSV)')!.click()
+    await settle()
+    expect(lastToast()).toBe(
+      'The owner shares totals only for this profile, so single transactions stay with them.'
+    )
+  })
 
   it.each([
     ['serverless', 'Switch to Local Mode', 'browser storage'],

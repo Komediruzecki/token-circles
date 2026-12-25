@@ -11,7 +11,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refusalOf } from '../../../../shared/refusal'
 import { SIGN_IN_MESSAGES as SAY } from '../../../../shared/signInSchema'
-import { UNREACHABLE } from '../../core/apiError'
+import { FAILURE } from '../../core/failures.messages'
 import type * as TurnstileModule from '../Turnstile'
 import type { TurnstileStatus } from '../Turnstile'
 
@@ -199,7 +199,7 @@ describe('what the Worker answers', () => {
     await open()
     await send('name@example.com', 'I cannot sign in.')
 
-    expect(notice()).toBe(UNREACHABLE)
+    expect(notice()).toBe(FAILURE.unreachable)
     expect(marked(address())).toBe(false)
     expect(marked(message())).toBe(false)
   })

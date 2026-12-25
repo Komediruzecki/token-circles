@@ -14,15 +14,18 @@ import { entityVersion } from '../core/dataVersions'
 import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
+import { slots, withSlots } from '../core/richText'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
 import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
 import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { FigureBar } from './Figure'
+import { SHARING } from './householdManager.messages'
 import styles from './HouseholdManager.module.css'
 import InfoTip from './InfoTip'
 import type {
@@ -84,37 +87,12 @@ export interface HouseholdManagerProps {
   onProfilesChanged?: () => void
 }
 
-/**
- * The four sharing levels, in the order the picker lists them (PROFILE_VISIBILITIES): each opens
- * the profile a step further to the household. The Worker holds them in worker/src/profile.ts.
- */
-const VISIBILITY_LEVELS: Record<ProfileVisibility, { label: string; help: string }> = {
-  private: { label: 'Private', help: 'Only you see it.' },
-  household_summary: {
-    label: 'Totals only',
-    help: 'The household sees its totals and charts, never a single transaction, account or bill.',
-  },
-  household_view: {
-    label: 'View only',
-    help: 'The household sees every record and changes none.',
-  },
-  household_shared: {
-    label: 'View and edit',
-    help: 'The household sees and changes every record. Renaming, emptying, deleting and sharing it stay with you.',
-  },
-}
+/** What a cross-profile transfer can be, in the order the picker lists it. */
+const PICKER_KINDS: readonly CrossProfileTransferRole[] = ['borrowed', 'reimbursement', 'standard']
 
-const ROLE_LABELS: Record<CrossProfileTransferRole, string> = {
-  borrowed: 'Borrowed (creates IOU)',
-  reimbursement: 'Reimbursement (settles IOU)',
-  standard: 'Standard transfer (no IOU)',
-}
-
-const HISTORY_ROLE_LABELS: Record<string, string> = {
-  borrowed: 'Borrowed',
-  reimbursement: 'Reimbursement',
-  standard: 'Standard transfer',
-}
+/** A member's role in words, or as the API sent it when it is one this build doesn't know. */
+const roleName = (role: string): string =>
+  role === 'owner' || role === 'admin' || role === 'member' ? SHARING.role(role) : role
 
 function SelectChevron() {
   return (
@@ -200,8 +178,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [date, setDate] = createSignal(localToday())
   const [role, setRole] = createSignal<CrossProfileTransferRole>('borrowed')
   const [description, setDescription] = createSignal('')
-  const [amountError, setAmountError] = createSignal<string | null>(null)
-  const [transferError, setTransferError] = createSignal<string | null>(null)
+  const [noAmount, setNoAmount] = createSignal(false)
+  /** Why the transfer was not recorded, read where it is drawn. */
+  const [transferError, setTransferError] = createSignal<(() => string) | null>(null)
 
   const householdReads = inTurn()
   const inviteReads = inTurn()
@@ -335,8 +314,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const householdOptionLabel = (h: HouseholdSummary): string => {
     const others = h.members
       .filter((m) => !m.is_self)
-      .map((m) => m.email || m.username || `User #${m.user_id}`)
-    return others.length > 0 ? `${h.name} (with ${others.join(', ')})` : `${h.name} (only you)`
+      .map((m) => m.email || m.username || SHARING.userNumber({ id: m.user_id }))
+    return others.length > 0
+      ? SHARING.householdWith({ household: h.name, people: others.join(', ') })
+      : SHARING.householdOnlyYou({ household: h.name })
   }
 
   const ownedProfiles = createMemo(() =>
@@ -377,7 +358,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     setDate(localToday())
     setRole('borrowed')
     setDescription('')
-    setAmountError(null)
+    setNoAmount(false)
     setTransferError(null)
     setShowTransferModal(true)
   }
@@ -403,12 +384,12 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not create household', 'error')
+        toast(data.error || SHARING.notCreated, 'error')
         if (res.status === 409) void loadHouseholds()
         return
       }
       setNewHouseholdName('')
-      toast(`Household "${name}" created`, 'success')
+      toast(SHARING.created({ name }), 'success')
       await loadHouseholds()
     } finally {
       setBusy(false)
@@ -434,18 +415,15 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         email_sent?: boolean
       }
       if (!res.ok) {
-        toast(data.error || 'Could not send invite', 'error')
+        toast(data.error || SHARING.inviteNotSent, 'error')
         return
       }
       setInviteEmailFor(householdId, '')
       const targetEmail = data.invited_email || email
       if (data.email_sent) {
-        toast(`Invite emailed to ${targetEmail}`, 'success')
+        toast(SHARING.inviteEmailed({ email: targetEmail }), 'success')
       } else {
-        toast(
-          `Invite saved for ${targetEmail}, but the email could not be sent right now. Let them know they can accept it after signing in.`,
-          'warning'
-        )
+        toast(SHARING.inviteSaved({ email: targetEmail }), 'warning')
       }
       await loadHouseholds()
     } finally {
@@ -466,13 +444,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || `Could not ${decision} invite`, 'error')
+        toast(
+          data.error || (decision === 'accept' ? SHARING.notAccepted : SHARING.notDeclined),
+          'error'
+        )
         return
       }
       toast(
         decision === 'accept'
-          ? `Joined "${invite.household_name}"`
-          : `Declined invite to "${invite.household_name}"`,
+          ? SHARING.joined({ name: invite.household_name })
+          : SHARING.declined({ name: invite.household_name }),
         'success'
       )
       await loadHouseholds()
@@ -493,10 +474,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   ) => {
     if (busy()) return
     const confirmed = await showConfirm(
-      `Revoke the pending invite for ${invite.invited_email} to join "${householdName}"?`,
+      SHARING.revokeSure({ email: invite.invited_email, name: householdName }),
       {
         danger: true,
-        confirmText: 'Revoke',
+        confirmText: SHARING.revoke,
       }
     )
     if (!confirmed) return
@@ -509,10 +490,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not revoke invite', 'error')
+        toast(data.error || SHARING.inviteNotRevoked, 'error')
         return
       }
-      toast(`Revoked invite for ${invite.invited_email}`, 'success')
+      toast(SHARING.inviteRevoked({ email: invite.invited_email }), 'success')
       await loadHouseholds()
     } finally {
       setBusy(false)
@@ -528,11 +509,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   ) => {
     const confirmed = await showConfirm(
       isSelf
-        ? `Leave household "${householdName}"? Your shared profiles in this household will become private.`
-        : `Remove ${memberLabel} from "${householdName}"? They will lose access to shared household profiles.`,
+        ? SHARING.leaveSure({ name: householdName })
+        : SHARING.removeSure({ member: memberLabel, name: householdName }),
       {
         danger: true,
-        confirmText: isSelf ? 'Leave' : 'Remove',
+        confirmText: isSelf ? SHARING.leave : SHARING.remove,
       }
     )
     if (!confirmed) return
@@ -544,10 +525,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not remove member', 'error')
+        toast(data.error || SHARING.memberNotRemoved, 'error')
         return
       }
-      toast('Household membership updated', 'success')
+      toast(SHARING.membersUpdated, 'success')
       await loadHouseholds()
       props.onProfilesChanged?.()
       bumpProfileVersion()
@@ -576,10 +557,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         if (selectEl && previousValue !== undefined) {
           selectEl.value = previousValue
         }
-        toast(data.error || 'Could not update profile visibility', 'error')
+        toast(data.error || SHARING.visibilityNotUpdated, 'error')
         return
       }
-      toast('Profile visibility updated', 'success')
+      toast(SHARING.visibilityUpdated, 'success')
       await loadHouseholds()
       props.onProfilesChanged?.()
       bumpProfileVersion()
@@ -590,11 +571,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleSubmitTransfer = async (e: Event) => {
     e.preventDefault()
-    setAmountError(null)
+    setNoAmount(false)
     setTransferError(null)
     const numericAmount = readAmount(amount()) ?? Number.NaN
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setAmountError('Enter an amount greater than 0.')
+      setNoAmount(true)
       return
     }
     setBusy(true)
@@ -616,17 +597,17 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        setTransferError(data.error || 'Could not record cross-profile transfer.')
+        setTransferError(() => () => data.error || SHARING.transferNotRecorded)
         return
       }
       setShowTransferModal(false)
-      toast('Cross-profile transfer recorded', 'success')
+      toast(SHARING.transferRecorded, 'success')
       await loadBalances()
       bumpProfileVersion()
     } catch (error) {
       // No answer: it may have gone through (core/apiFetch.ts), so the form says to check, and the
       // balances are read again before anything is sent twice.
-      setTransferError(plainMessage(error, 'Could not record cross-profile transfer.'))
+      setTransferError(() => () => plainMessage(error, SHARING.transferNotRecorded))
       void loadBalances()
     } finally {
       setBusy(false)
@@ -635,10 +616,15 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleDeleteTransfer = async (group: CrossProfileTransferGroupSummary) => {
     const confirmed = await showConfirm(
-      `Reverse "${group.description}" (${money(group.amount, group.currency)} from ${group.fromProfileName} to ${group.toProfileName})? Both transfer legs and account balance changes will be undone.`,
+      SHARING.reverseSure({
+        description: group.description,
+        amount: money(group.amount, group.currency),
+        from: group.fromProfileName,
+        to: group.toProfileName,
+      }),
       {
         danger: true,
-        confirmText: 'Reverse transfer',
+        confirmText: SHARING.reverseTransfer,
       }
     )
     if (!confirmed) return
@@ -653,14 +639,14 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       )
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not reverse cross-profile transfer', 'error')
+        toast(data.error || SHARING.transferNotReversed, 'error')
         return
       }
-      toast('Cross-profile transfer reversed', 'success')
+      toast(SHARING.transferReversed, 'success')
       await loadBalances()
       bumpProfileVersion()
     } catch (error) {
-      toast(plainMessage(error, 'Could not reverse cross-profile transfer'), 'error')
+      toast(plainMessage(error, SHARING.transferNotReversed), 'error')
       void loadBalances()
     } finally {
       setBusy(false)
@@ -675,16 +661,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             buttons. */}
         <CardHead
           icon={<IconSwap />}
-          title="Who owes whom"
+          title={SHARING.whoOwesWhom}
           info={{
-            text: 'Track Borrowed and Reimbursements transfers between profiles. Combined household views net internal pairs to zero.',
+            text: SHARING.whoOwesWhomInfo,
             testId: 'household-who-owes-whom-info',
           }}
         />
         <div class={styles.headerRow}>
           <div class={styles.inlineForm}>
             <a href="#people" class={styles.btnSecondary} data-test-id="household-open-people-link">
-              Open Who owes whom
+              {SHARING.openWhoOwesWhom}
             </a>
             <Show when={transferProfiles().length >= 2}>
               <button
@@ -693,7 +679,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 data-test-id="open-cross-transfer-btn"
                 onClick={() => void openTransferModal()}
               >
-                Record cross-profile transfer
+                {SHARING.recordTransfer}
               </button>
             </Show>
           </div>
@@ -707,7 +693,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               when={balancesRead() !== 'failed'}
               fallback={
                 <DidNotLoad testId="who-owes-whom" onRetry={() => void loadBalances()}>
-                  Who owes whom didn't load.
+                  {SHARING.balancesNotLoaded}
                 </DidNotLoad>
               }
             >
@@ -716,9 +702,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                   when={balancesRead() === 'ready' && props.profiles.length > 0}
                   fallback={<FigureBar chars={28} />}
                 >
-                  {props.profiles.length < 2
-                    ? 'Add or join a second profile to track cross-profile transfers and balances.'
-                    : 'All settled between profiles.'}
+                  {props.profiles.length < 2 ? SHARING.needsTwoProfiles : SHARING.allSettled}
                 </Show>
               </p>
             </Show>
@@ -729,8 +713,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               {(entry) => (
                 <div class={styles.balanceCard} data-test-id="who-owes-whom-row">
                   <span>
-                    <strong>{entry.debtorProfileName}</strong> owes{' '}
-                    <strong>{entry.creditorProfileName}</strong>
+                    {withSlots(SHARING.owes(slots('debtor', 'creditor')), {
+                      debtor: () => <strong>{entry.debtorProfileName}</strong>,
+                      creditor: () => <strong>{entry.creditorProfileName}</strong>,
+                    })}
                   </span>
                   <span class={styles.balanceAmount}>{money(entry.amount)}</span>
                 </div>
@@ -740,7 +726,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         </Show>
 
         <Show when={groups().length > 0}>
-          <div class={styles.subHeading}>Recent cross-profile transfers</div>
+          <div class={styles.subHeading}>{SHARING.recentTransfers}</div>
           <div class={styles.list}>
             <For each={transferRows.keys()}>
               {(key) => {
@@ -753,7 +739,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                         {g().toProfileName}
                       </div>
                       <div class={styles.muted}>
-                        {formatDate(g().date)} · {HISTORY_ROLE_LABELS[g().role] ?? g().role} ·{' '}
+                        {formatDate(g().date)} · {SHARING.kind(g().role)} ·{' '}
                         {money(g().amount, g().currency)}
                       </div>
                     </div>
@@ -761,7 +747,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       when={canChange(g().fromProfileId) && canChange(g().toProfileId)}
                       fallback={
                         <span class={styles.muted} data-test-id="cross-transfer-reverse-locked">
-                          Reversing it needs View and edit on both profiles.
+                          {SHARING.reverseNeedsEdit}
                         </span>
                       }
                     >
@@ -769,10 +755,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                         type="button"
                         class={styles.btnDanger}
                         disabled={busy()}
-                        aria-label={`Reverse transfer ${g().description}`}
+                        aria-label={SHARING.reverseThis({ description: g().description })}
                         onClick={() => void handleDeleteTransfer(g())}
                       >
-                        Reverse
+                        {SHARING.reverse}
                       </button>
                     </Show>
                   </div>
@@ -788,16 +774,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         <div class={styles.sectionCard} data-test-id="household-sharing-explainer">
           <div class={styles.headerRow}>
             <div>
-              <h3 class={styles.title}>Share a profile with your household</h3>
-              <p class={styles.desc}>Sharing needs an account.</p>
+              <h3 class={styles.title}>{SHARING.shareTitle}</h3>
+              <p class={styles.desc}>{SHARING.needsAccount}</p>
             </div>
           </div>
           <dl class={styles.levels}>
             <For each={PROFILE_VISIBILITIES}>
               {(level) => (
                 <div class={styles.level}>
-                  <dt>{VISIBILITY_LEVELS[level].label}</dt>
-                  <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                  <dt>{SHARING.level(level)}</dt>
+                  <dd>{SHARING.levelMeans(level)}</dd>
                 </div>
               )}
             </For>
@@ -811,7 +797,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 leaveExamplesForAccount()
               }}
             >
-              Create account
+              {SHARING.createAccount}
             </button>
           </div>
         </div>
@@ -820,11 +806,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       {/* ── Cloud Multi-User Households & Profile Visibility ── */}
       <Show when={isCloud()}>
         <div class={styles.sectionCard} data-test-id="cloud-households-card">
-          <CardHead icon={<IconUsers />} title="Multi-user households & sharing" />
+          <CardHead icon={<IconUsers />} title={SHARING.title} />
 
           <Show when={incomingInvites().length > 0}>
             <div class={styles.incomingBlock}>
-              <div class={styles.subHeading}>Pending invitations</div>
+              <div class={styles.subHeading}>{SHARING.pendingInvitations}</div>
               <div class={styles.list} data-test-id="household-incoming-invites">
                 <For each={incomingRows.keys()}>
                   {(key) => {
@@ -837,11 +823,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                         <div>
                           <div>
                             <strong>{inv().household_name}</strong>{' '}
-                            <span class={styles.roleBadge}>{inv().role}</span>
+                            <span class={styles.roleBadge}>{roleName(inv().role)}</span>
                           </div>
                           <div class={styles.muted}>
-                            Invited by {inv().invited_by_label} · Expires{' '}
-                            {formatMoment(inv().expires_at)}
+                            {SHARING.invitedBy({
+                              person: inv().invited_by_label,
+                              date: formatMoment(inv().expires_at),
+                            })}
                           </div>
                         </div>
                         <div class={styles.inlineForm}>
@@ -849,21 +837,21 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             type="button"
                             class={styles.btnPrimary}
                             disabled={busy()}
-                            aria-label={`Accept invite to ${inv().household_name}`}
+                            aria-label={SHARING.acceptInvite({ name: inv().household_name })}
                             data-test-id={`household-incoming-accept-${inv().id}`}
                             onClick={() => void handleRespondIncomingInvite(inv(), 'accept')}
                           >
-                            Accept
+                            {SHARING.accept}
                           </button>
                           <button
                             type="button"
                             class={styles.btnSecondary}
                             disabled={busy()}
-                            aria-label={`Decline invite to ${inv().household_name}`}
+                            aria-label={SHARING.declineInvite({ name: inv().household_name })}
                             data-test-id={`household-incoming-decline-${inv().id}`}
                             onClick={() => void handleRespondIncomingInvite(inv(), 'decline')}
                           >
-                            Decline
+                            {SHARING.decline}
                           </button>
                         </div>
                       </div>
@@ -879,10 +867,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               <input
                 type="text"
                 class={`${styles.input} ${styles.inputGrow}`}
-                aria-label="New household name"
+                aria-label={SHARING.newName}
                 aria-invalid={duplicateHouseholdName() ? 'true' : undefined}
                 aria-describedby={duplicateHouseholdName() ? 'household-create-error' : undefined}
-                placeholder="New household name (e.g. Home)"
+                placeholder={SHARING.newNameExample}
                 value={newHouseholdName()}
                 onInput={(e) => setNewHouseholdName(e.currentTarget.value)}
                 data-test-id="household-create-name"
@@ -893,7 +881,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 disabled={busy() || !newHouseholdName().trim() || duplicateHouseholdName()}
                 data-test-id="household-create-submit"
               >
-                Create household
+                {SHARING.create}
               </button>
             </form>
             <Show when={duplicateHouseholdName()}>
@@ -903,14 +891,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 role="alert"
                 data-test-id="household-create-duplicate-error"
               >
-                You already belong to a household named &ldquo;{newHouseholdName().trim()}&rdquo;.
-                Choose a different name.
+                {SHARING.nameTaken({ name: newHouseholdName().trim() })}
               </div>
             </Show>
           </div>
 
           <Show when={households().length > 0}>
-            <div class={styles.subHeading}>Your households</div>
+            <div class={styles.subHeading}>{SHARING.yourHouseholds}</div>
             <div class={styles.householdList}>
               <For each={householdRows.keys()}>
                 {(household) => {
@@ -929,11 +916,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       data-test-id={`household-box-${h().id}`}
                       tabIndex={-1}
                       role="group"
-                      aria-label={`${h().name} household`}
+                      aria-label={SHARING.householdNamed({ name: h().name })}
                     >
                       <div class={styles.householdHeader}>
                         <span class={styles.householdName}>{h().name}</span>
-                        <span class={styles.roleBadge}>{h().role}</span>
+                        <span class={styles.roleBadge}>{roleName(h().role)}</span>
                       </div>
 
                       <div class={styles.list}>
@@ -941,11 +928,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                           {(member) => {
                             const m = memberRows.row(member)
                             const memberLabel = () =>
-                              m().email || m().username || `User #${m().user_id}`
+                              m().email || m().username || SHARING.userNumber({ id: m().user_id })
                             return (
                               <div class={styles.listRow}>
                                 <span>
-                                  {memberLabel()} ({m().role})
+                                  {memberLabel()} ({roleName(m().role)})
                                 </span>
                                 <Show
                                   when={
@@ -960,8 +947,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                     disabled={busy()}
                                     aria-label={
                                       m().is_self
-                                        ? `Leave ${h().name}`
-                                        : `Remove ${memberLabel()} from ${h().name}`
+                                        ? SHARING.leaveThis({ name: h().name })
+                                        : SHARING.removeThis({
+                                            member: memberLabel(),
+                                            name: h().name,
+                                          })
                                     }
                                     onClick={() =>
                                       void handleRemoveMember(
@@ -973,7 +963,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                       )
                                     }
                                   >
-                                    {m().is_self ? 'Leave' : 'Remove'}
+                                    {m().is_self ? SHARING.leave : SHARING.remove}
                                   </button>
                                 </Show>
                               </div>
@@ -991,11 +981,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}
                           >
                             <div class={styles.subHeading} style={{ margin: 0 }}>
-                              Invite member
+                              {SHARING.inviteMember}
                             </div>
                             <InfoTip
-                              text="We email them a notification with no secret link. They sign in with this email address to accept inside Token Circles."
-                              label="About Invite member"
+                              text={SHARING.inviteMemberInfo}
+                              label={SHARING.aboutInviteMember}
                               testId={`household-invite-info-${h().id}`}
                               overhang
                             />
@@ -1007,7 +997,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             <input
                               type="email"
                               class={`${styles.input} ${styles.inputGrow}`}
-                              aria-label={`Invite email for ${h().name}`}
+                              aria-label={SHARING.inviteEmailFor({ name: h().name })}
                               placeholder="partner@example.com"
                               value={inviteEmailFor(h().id)}
                               onInput={(e) => setInviteEmailFor(h().id, e.currentTarget.value)}
@@ -1016,7 +1006,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             <span class={styles.selectWrap}>
                               <select
                                 class={styles.select}
-                                aria-label={`Invite role for ${h().name}`}
+                                aria-label={SHARING.inviteRoleFor({ name: h().name })}
                                 value={inviteRoleFor(h().id)}
                                 onChange={(e) =>
                                   setInviteRoleFor(
@@ -1025,8 +1015,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                   )
                                 }
                               >
-                                <option value="member">Member</option>
-                                <option value="admin">Admin</option>
+                                <option value="member">{SHARING.roleToGive('member')}</option>
+                                <option value="admin">{SHARING.roleToGive('admin')}</option>
                               </select>
                               <SelectChevron />
                             </span>
@@ -1036,14 +1026,14 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               disabled={busy() || !inviteEmailFor(h().id).trim()}
                               data-test-id="household-invite-submit"
                             >
-                              Send invite
+                              {SHARING.sendInvite}
                             </button>
                           </form>
                         </div>
 
                         <Show when={h().pending_invites.length > 0}>
                           <div class={styles.householdSubSection}>
-                            <div class={styles.subHeading}>Pending invites</div>
+                            <div class={styles.subHeading}>{SHARING.pendingInvites}</div>
                             <div
                               class={styles.list}
                               data-test-id={`household-pending-invites-${h().id}`}
@@ -1059,23 +1049,29 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                       <div>
                                         <div>
                                           <strong>{inv().invited_email}</strong>{' '}
-                                          <span class={styles.roleBadge}>{inv().role}</span>
+                                          <span class={styles.roleBadge}>
+                                            {roleName(inv().role)}
+                                          </span>
                                         </div>
                                         <div class={styles.muted}>
-                                          Expires {formatMoment(inv().expires_at)}
+                                          {SHARING.expires({
+                                            date: formatMoment(inv().expires_at),
+                                          })}
                                         </div>
                                       </div>
                                       <button
                                         type="button"
                                         class={styles.btnDanger}
                                         disabled={busy()}
-                                        aria-label={`Revoke invite for ${inv().invited_email}`}
+                                        aria-label={SHARING.revokeInvite({
+                                          email: inv().invited_email,
+                                        })}
                                         data-test-id={`household-revoke-invite-${inv().id}`}
                                         onClick={() =>
                                           void handleRevokeInvite(h().id, h().name, inv())
                                         }
                                       >
-                                        Revoke
+                                        {SHARING.revoke}
                                       </button>
                                     </div>
                                   )
@@ -1097,11 +1093,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                     overhangs into the section's 16 px top padding and the row's 10 px margin. */}
                 <div style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}>
                   <div class={styles.subHeading} style={{ margin: 0 }}>
-                    Profile visibility
+                    {SHARING.visibility}
                   </div>
                   <InfoTip
-                    text="What each level lets the household see:"
-                    label="About Profile visibility"
+                    text={SHARING.visibilityInfo}
+                    label={SHARING.aboutVisibility}
                     testId="household-visibility-info"
                     overhang
                   >
@@ -1113,8 +1109,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       <For each={PROFILE_VISIBILITIES}>
                         {(level) => (
                           <div class={styles.level}>
-                            <dt>{VISIBILITY_LEVELS[level].label}</dt>
-                            <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                            <dt>{SHARING.level(level)}</dt>
+                            <dd>{SHARING.levelMeans(level)}</dd>
                           </div>
                         )}
                       </For>
@@ -1143,7 +1139,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             <span class={styles.selectWrap}>
                               <select
                                 class={styles.select}
-                                aria-label={`Visibility for ${prof().name}`}
+                                aria-label={SHARING.visibilityFor({ name: prof().name })}
                                 value={currentVis()}
                                 disabled={busy()}
                                 onChange={(e) => {
@@ -1162,7 +1158,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               >
                                 {PROFILE_VISIBILITIES.map((v) => (
                                   <option value={v} selected={v === currentVis()}>
-                                    {VISIBILITY_LEVELS[v].label}
+                                    {SHARING.level(v)}
                                   </option>
                                 ))}
                               </select>
@@ -1172,7 +1168,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               <span class={styles.selectWrap}>
                                 <select
                                   class={styles.select}
-                                  aria-label={`Household for ${prof().name}`}
+                                  aria-label={SHARING.householdFor({ name: prof().name })}
                                   value={String(defaultHouseholdId() ?? '')}
                                   disabled={busy()}
                                   onChange={(e) => {
@@ -1241,27 +1237,27 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           >
             <div class={styles.modalHeader}>
               <h3 id="cross-transfer-heading" class={styles.modalTitle}>
-                Record cross-profile transfer
+                {SHARING.recordTransfer}
               </h3>
               <button
                 type="button"
                 class={styles.btnSecondary}
                 onClick={() => setShowTransferModal(false)}
-                aria-label="Close"
+                aria-label={WORDS.close}
               >
-                Close
+                {WORDS.close}
               </button>
             </div>
 
             <form class={styles.formGrid} novalidate onSubmit={(e) => void handleSubmitTransfer(e)}>
               <Show when={transferError()}>
                 <div class={styles.inlineError} role="alert" data-test-id="cross-transfer-error">
-                  {transferError()}
+                  {transferError()?.()}
                 </div>
               </Show>
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>From profile</span>
+                  <span class={styles.fieldLabel}>{SHARING.fromProfile}</span>
                   <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
                     <select
                       class={styles.select}
@@ -1286,7 +1282,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 </label>
 
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>From account</span>
+                  <span class={styles.fieldLabel}>{SHARING.fromAccount}</span>
                   <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
                     <select
                       class={styles.select}
@@ -1308,7 +1304,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>To profile</span>
+                  <span class={styles.fieldLabel}>{SHARING.toProfile}</span>
                   <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
                     <select
                       class={styles.select}
@@ -1333,7 +1329,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 </label>
 
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>To account</span>
+                  <span class={styles.fieldLabel}>{SHARING.toAccount}</span>
                   <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
                     <select
                       class={styles.select}
@@ -1355,34 +1351,34 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>Amount</span>
+                  <span class={styles.fieldLabel}>{SHARING.amount}</span>
                   <input
                     type="text"
                     inputmode="decimal"
                     autocomplete="off"
                     class={styles.input}
                     value={amount()}
-                    aria-invalid={amountError() ? 'true' : undefined}
+                    aria-invalid={noAmount() ? 'true' : undefined}
                     onInput={(e) => {
                       setAmount(e.currentTarget.value)
-                      if (amountError()) setAmountError(null)
+                      setNoAmount(false)
                     }}
                     required
                     data-test-id="cross-transfer-amount"
                   />
-                  <Show when={amountError()}>
+                  <Show when={noAmount()}>
                     <span
                       class={styles.fieldError}
                       role="alert"
                       data-test-id="cross-transfer-amount-error"
                     >
-                      {amountError()}
+                      {SHARING.amountNeeded}
                     </span>
                   </Show>
                 </label>
 
                 <label class={styles.field}>
-                  <span class={styles.fieldLabel}>Date</span>
+                  <span class={styles.fieldLabel}>{SHARING.date}</span>
                   <input
                     type="date"
                     class={styles.input}
@@ -1394,7 +1390,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               </div>
 
               <label class={styles.field}>
-                <span class={styles.fieldLabel}>Transfer type</span>
+                <span class={styles.fieldLabel}>{SHARING.transferType}</span>
                 <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
                   <select
                     class={styles.select}
@@ -1402,9 +1398,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                     onChange={(e) => setRole(e.currentTarget.value as CrossProfileTransferRole)}
                     data-test-id="cross-transfer-role"
                   >
-                    {(Object.keys(ROLE_LABELS) as CrossProfileTransferRole[]).map((r) => (
+                    {PICKER_KINDS.map((r) => (
                       <option value={r} selected={r === role()}>
-                        {ROLE_LABELS[r]}
+                        {SHARING.kindToPick(r)}
                       </option>
                     ))}
                   </select>
@@ -1413,11 +1409,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               </label>
 
               <label class={styles.field}>
-                <span class={styles.fieldLabel}>Description</span>
+                <span class={styles.fieldLabel}>{SHARING.description}</span>
                 <input
                   type="text"
                   class={styles.input}
-                  placeholder="e.g. Shared rent advance"
+                  placeholder={SHARING.descriptionExample}
                   value={description()}
                   onInput={(e) => setDescription(e.currentTarget.value)}
                   data-test-id="cross-transfer-description"
@@ -1430,7 +1426,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                   class={styles.cancel}
                   onClick={() => setShowTransferModal(false)}
                 >
-                  Cancel
+                  {WORDS.cancel}
                 </button>
                 <button
                   type="submit"
@@ -1438,7 +1434,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                   disabled={busy() || !fromAccountId() || !toAccountId()}
                   data-test-id="cross-transfer-submit"
                 >
-                  Save transfer
+                  {SHARING.saveTransfer}
                 </button>
               </div>
             </form>

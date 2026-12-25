@@ -11,6 +11,7 @@ import { logger } from '../core/logger'
 import { localToday } from '../utils/period'
 import { saveFile } from '../utils/saveFile'
 import ConfirmButton from './ConfirmButton'
+import { LOGS } from './logViewer.messages'
 import css from './LogViewer.module.css'
 import type { LogEntry, LogLevel } from '../core/logger'
 
@@ -25,10 +26,10 @@ export function LogViewer() {
   const [expandCount, setExpandCount] = createSignal(10)
 
   const levels = [
-    { value: 'error' as LogLevel, label: 'Error', color: '#ef4444' },
-    { value: 'warn' as LogLevel, label: 'Warning', color: '#f59e0b' },
-    { value: 'info' as LogLevel, label: 'Info', color: '#3b82f6' },
-    { value: 'debug' as LogLevel, label: 'Debug', color: '#6b7280' },
+    { value: 'error' as LogLevel, color: '#ef4444' },
+    { value: 'warn' as LogLevel, color: '#f59e0b' },
+    { value: 'info' as LogLevel, color: '#3b82f6' },
+    { value: 'debug' as LogLevel, color: '#6b7280' },
   ] as const
 
   const refreshLogs = () => {
@@ -66,7 +67,7 @@ export function LogViewer() {
     const text = formatLogs()
     try {
       await window.navigator.clipboard.writeText(text)
-      toast('Logs copied to clipboard', 'success')
+      toast(LOGS.copied, 'success')
       return
     } catch {
       /* fall through to the legacy path — iOS Safari and non-secure contexts block the
@@ -85,7 +86,7 @@ export function LogViewer() {
       const ok = document.execCommand('copy')
       document.body.removeChild(ta)
       if (ok) {
-        toast('Logs copied to clipboard', 'success')
+        toast(LOGS.copied, 'success')
         return
       }
     } catch {
@@ -93,7 +94,7 @@ export function LogViewer() {
     }
     // Last resort: the clipboard is fully blocked — hand the logs over as a file instead.
     exportLogs()
-    toast('The clipboard is blocked, so the logs were downloaded as a file.', 'info')
+    toast(LOGS.downloadedInstead, 'info')
   }
 
   const getFilteredLogs = () => {
@@ -144,7 +145,7 @@ export function LogViewer() {
   return (
     <div class={css.container}>
       <div class={css.header}>
-        <h2>Log Viewer</h2>
+        <h2>{LOGS.title}</h2>
         <div class={css.actions}>
           <button class={css.btn} onclick={refreshLogs}>
             <svg
@@ -158,7 +159,7 @@ export function LogViewer() {
               <path d="M23 4v6h-6M1 20v-6h6" />
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
             </svg>
-            Refresh
+            {LOGS.refresh}
           </button>
           <button class={css.btn} onclick={exportLogs}>
             <svg
@@ -173,7 +174,7 @@ export function LogViewer() {
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            Export
+            {LOGS.export}
           </button>
           <button class={css.btn} onclick={() => void copyLogs()}>
             <svg
@@ -187,14 +188,14 @@ export function LogViewer() {
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
             </svg>
-            Copy
+            {LOGS.copy}
           </button>
           <ConfirmButton
             class={css.btn}
             onConfirm={clearLogs}
-            message="Clear all debug logs?"
-            confirmText="Clear"
-            aria-label="Clear logs"
+            message={LOGS.clearSure}
+            confirmText={LOGS.clear}
+            aria-label={LOGS.clearLogs}
             label={
               <>
                 <svg
@@ -208,7 +209,7 @@ export function LogViewer() {
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                 </svg>
-                Clear
+                {LOGS.clear}
               </>
             }
           />
@@ -217,34 +218,34 @@ export function LogViewer() {
             onclick={toggleDebugMode}
             style={{ color: debugMode() ? 'var(--primary)' : undefined }}
           >
-            {debugMode() ? 'Debug: ON' : 'Debug: OFF'}
+            {debugMode() ? LOGS.debugOn : LOGS.debugOff}
           </button>
         </div>
       </div>
 
       <div class={css.stats}>
         <div class={css.stat}>
-          <span class={css.statLabel}>Total</span>
+          <span class={css.statLabel}>{LOGS.total}</span>
           <span class={css.statValue}>{stats().total}</span>
         </div>
         <div class={css.stat}>
-          <span class={css.statLabel}>Errors</span>
+          <span class={css.statLabel}>{LOGS.errors}</span>
           <span class={css.statValue} style={{ color: '#ef4444' }}>
             {stats().errors}
           </span>
         </div>
         <div class={css.stat}>
-          <span class={css.statLabel}>Warnings</span>
+          <span class={css.statLabel}>{LOGS.warnings}</span>
           <span class={css.statValue} style={{ color: '#f59e0b' }}>
             {stats().warnings}
           </span>
         </div>
         <div class={css.stat}>
-          <span class={css.statLabel}>Last 24h</span>
+          <span class={css.statLabel}>{LOGS.lastDay}</span>
           <span class={css.statValue}>{stats().last24h}</span>
         </div>
         <div class={css.stat}>
-          <span class={css.statLabel}>Last 7d</span>
+          <span class={css.statLabel}>{LOGS.lastWeek}</span>
           <span class={css.statValue}>{stats().last7d}</span>
         </div>
       </div>
@@ -253,7 +254,7 @@ export function LogViewer() {
         <input
           type="text"
           class={css.searchInput}
-          placeholder="Search logs..."
+          placeholder={LOGS.search}
           value={searchTerm()}
           oninput={(e) => setSearchTerm(e.target.value)}
         />
@@ -262,7 +263,7 @@ export function LogViewer() {
           value={componentFilter()}
           onchange={(e) => setComponentFilter(e.target.value)}
         >
-          <option value="">All Components</option>
+          <option value="">{LOGS.allComponents}</option>
           <For each={allComponents()}>{(comp) => <option value={comp}>{comp}</option>}</For>
         </select>
       </div>
@@ -290,7 +291,7 @@ export function LogViewer() {
                   } as Record<string, string>
                 }
               />
-              {level.label}
+              {LOGS.level(level.value)}
               {levelFilter().includes(level.value) &&
                 `(${fullFiltered().filter((l) => l.level === level.value).length})`}
             </button>
@@ -301,10 +302,10 @@ export function LogViewer() {
       <div class={css.logContainer}>
         <div class={css.table}>
           <div class={css.tableHeader}>
-            <div class={css.colTime}>Time</div>
-            <div class={css.colLevel}>Level</div>
-            <div class={css.colComponent}>Component</div>
-            <div class={css.colMessage}>Message</div>
+            <div class={css.colTime}>{LOGS.time}</div>
+            <div class={css.colLevel}>{LOGS.levelHead}</div>
+            <div class={css.colComponent}>{LOGS.component}</div>
+            <div class={css.colMessage}>{LOGS.message}</div>
             <div class={css.colAction}></div>
           </div>
           <div class={css.tableBody}>
@@ -340,7 +341,7 @@ export function LogViewer() {
                         setShowDetails(!showDetails())
                       }}
                     >
-                      {showDetails() ? 'Hide' : 'Details'}
+                      {showDetails() ? LOGS.hide : LOGS.details}
                     </button>
                   </div>
                 </div>
@@ -360,7 +361,7 @@ export function LogViewer() {
                   <circle cx="11" cy="11" r="8" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <p>No logs found</p>
+                <p>{LOGS.none}</p>
               </div>
             </Show>
           </div>
@@ -369,10 +370,10 @@ export function LogViewer() {
 
       <div class={css.footer}>
         <span class={css.count}>
-          Showing {filtered().length} of {fullFiltered().length} logs
+          {LOGS.showing(fullFiltered().length, { shown: filtered().length })}
         </span>
         <button class={css.btnSecondary} onclick={() => setExpandCount((c) => c + 10)}>
-          Show more
+          {LOGS.showMore}
         </button>
       </div>
     </div>

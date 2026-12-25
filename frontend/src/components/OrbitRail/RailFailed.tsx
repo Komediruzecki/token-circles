@@ -11,6 +11,8 @@
  */
 import { createSignal, Match, Show, Switch } from 'solid-js'
 import { reloadWhenOnline } from '../../core/reloadWhenOnline'
+import { WORDS } from '../../core/words.messages'
+import { CRASH } from '../crash.messages'
 import layoutStyles from '../Layout.module.css'
 import { LogoMark } from '../Logo'
 import { drawerState } from './RailDrawer'
@@ -18,13 +20,10 @@ import styles from './RailFailed.module.css'
 import { RailIcon, RELOAD } from './RailIcon'
 import { railMode } from './railState'
 
-const LINE = 'The menu did not load.'
-/** While Reload waits for the connection: offline, a reload would come back without the menu. */
-const WAITING_LINE = "You're offline. The menu loads once you're back online."
-
 export function RailFailed() {
   const [waiting, setWaiting] = createSignal(false)
-  const line = () => (waiting() ? WAITING_LINE : LINE)
+  // While Reload waits for the connection: offline, a reload would come back without the menu.
+  const line = () => (waiting() ? CRASH.menuOffline : CRASH.menu)
   // Back to the build the origin serves, as the crash screen's Reload does: a plain reload could
   // land on a worker's copy of a build whose chunks are gone. Offline it waits for the connection.
   const reload = () => {
@@ -61,21 +60,21 @@ export function RailFailed() {
             onClick={reload}
           >
             {disc()}
-            <span class={styles.railReloadLabel}>Reload</span>
+            <span class={styles.railReloadLabel}>{WORDS.reload}</span>
           </button>
         </Match>
         {/* The captioned rail carries its labels, as every token there does. */}
         <Match when={railMode() === 'captioned'}>
           <button type="button" class={styles.railReload} title={line()} onClick={reload}>
             {disc()}
-            <span class={styles.railReloadLabel}>Reload</span>
+            <span class={styles.railReloadLabel}>{WORDS.reload}</span>
           </button>
         </Match>
         <Match when={true}>
           <button
             type="button"
             class={styles.railReload}
-            aria-label="Reload"
+            aria-label={WORDS.reload}
             title={line()}
             onClick={reload}
           >

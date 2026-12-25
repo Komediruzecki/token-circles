@@ -89,20 +89,20 @@ export function PasteCodeButton(props: {
   input: () => HTMLInputElement | undefined
   testId?: string
 }) {
-  const [note, setNote] = createSignal('')
+  const [note, setNote] = createSignal<'blocked' | 'noCode' | null>(null)
   const paste = async () => {
-    setNote('')
+    setNote(null)
     let text: string
     try {
       text = await window.navigator.clipboard.readText()
     } catch {
-      setNote(CODE_ENTRY.blocked)
+      setNote('blocked')
       props.input()?.focus()
       return
     }
     const code = normalizeCode(text, props.kind)
     if (code === '') {
-      setNote(CODE_ENTRY.noCode)
+      setNote('noCode')
       props.input()?.focus()
       return
     }
@@ -140,9 +140,11 @@ export function PasteCodeButton(props: {
         {CODE_ENTRY.paste}
       </button>
       <Show when={note()}>
-        <p class={styles.note} role="status">
-          {note()}
-        </p>
+        {(why) => (
+          <p class={styles.note} role="status">
+            {CODE_ENTRY[why()]}
+          </p>
+        )}
       </Show>
     </Show>
   )

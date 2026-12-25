@@ -7,8 +7,10 @@
  * page each get their own sentence. The technical detail is kept for a Details toggle at most.
  */
 import { SUMMARY_ONLY_REFUSAL } from '../../../shared/householdAccess'
-import { ApiError, OFFLINE, statusMessage, UNREACHABLE } from './apiError'
+import { ApiError, statusMessage } from './apiError'
 import { isChunkLoadError } from './bootRecovery'
+import { FAILURE } from './failures.messages'
+import { SHARED_PROFILE } from './sharedProfile.messages'
 
 export type FailureKind =
   | 'totals-only'
@@ -28,8 +30,8 @@ export type FailureKind =
 
 export interface Failure {
   kind: FailureKind
-  /** The sentence to show in place of what did not load. */
-  message: string
+  /** The sentence to show in place of what did not load, in the language it is read in. */
+  readonly message: string
   /** Whether trying again can help. */
   retry: boolean
   /** The technical detail: for a Details toggle, never the main text. */
@@ -40,15 +42,6 @@ export interface Failure {
 
 /** How long to wait after a 429 that named no wait. */
 export const DEFAULT_RETRY_AFTER_S = 30
-
-/** "42 seconds", "about 2 minutes": a wait, in words. */
-function waitWords(seconds: number): string {
-  return seconds <= 90 ? `${seconds} seconds` : `about ${Math.round(seconds / 60)} minutes`
-}
-
-/** Why a profile shared as totals only shows no single records. */
-export const TOTALS_ONLY_REASON =
-  'The owner shares totals only for this profile, so single transactions stay with them.'
 
 /** How long a dashboard card waits for its data before it says so. */
 export const WIDGET_TIMEOUT_MS = 20_000
@@ -124,17 +117,22 @@ function technicalDetail(error: unknown): string {
 
 export function describeFailure(error: unknown): Failure {
   const detail = technicalDetail(error)
-  const failure = (kind: FailureKind, message: string, retry: boolean): Failure => ({
+  const failure = (kind: FailureKind, message: () => string, retry: boolean): Failure => ({
     kind,
-    message,
+    get message() {
+      return message()
+    },
     retry,
     detail,
   })
+  const offline = () => failure('offline', () => FAILURE.offline, true)
+  const unreachable = () => failure('unreachable', () => FAILURE.unreachable, true)
+  const broken = () => failure('broken', () => FAILURE.loadBroke, true)
   if (
     error instanceof LoadTimeoutError ||
     (error instanceof ApiError && error.name === 'RequestTimeoutError')
   ) {
-    return failure('timeout', 'This took too long to load. Try again.', true)
+    return failure('timeout', () => FAILURE.loadTooLong, true)
   }
   if (error instanceof ApiError) {
     // The data on this device would not open: its own words say why and what to do
@@ -142,54 +140,38 @@ export function describeFailure(error: unknown): Failure {
     if (error.name === 'StorageBlockedError') {
       // `released`: a newer build moved the data on, and only a reload gets that build.
       const { reason } = error as { reason?: unknown }
-      return failure('storage', error.message, reason !== 'released')
+      return failure('storage', error.says, reason !== 'released')
     }
     // A write with no answer may have landed: its own words, and no Try again that sends it twice.
-    if (error.name === 'WriteUnconfirmedError') return failure('unconfirmed', error.message, false)
-    if (isTotalsOnlyRefusal(error)) return failure('totals-only', TOTALS_ONLY_REASON, false)
+    if (error.name === 'WriteUnconfirmedError') {
+      return failure('unconfirmed', error.says, false)
+    }
+    if (isTotalsOnlyRefusal(error)) {
+      return failure('totals-only', () => SHARED_PROFILE.totalsOnly, false)
+    }
     if (error.status === 429) {
       const seconds = error.retryAfter ?? DEFAULT_RETRY_AFTER_S
-      return {
-        ...failure(
-          'rate-limited',
-          `Too many requests just now. Try again in ${waitWords(seconds)}.`,
-          true
-        ),
-        retryAfterMs: seconds * 1000,
-      }
+      const wait = () =>
+        seconds <= 90
+          ? FAILURE.loadTooManySeconds(seconds)
+          : FAILURE.loadTooManyMinutes(Math.round(seconds / 60))
+      return Object.assign(failure('rate-limited', wait, true), { retryAfterMs: seconds * 1000 })
     }
-    if (error.status === 0) {
-      return error.message === OFFLINE
-        ? failure('offline', OFFLINE, true)
-        : failure('unreachable', UNREACHABLE, true)
-    }
-    if (error.status === 401) {
-      return failure('signed-out', 'Your session has ended. Sign in again to see this.', false)
-    }
-    if (error.status === 403) return failure('no-access', "You don't have access to this.", false)
-    if (error.status === 404) return failure('not-found', "This isn't available.", false)
-    if (error.status >= 500) {
-      return failure('server', "This didn't load. Try again in a moment.", true)
-    }
-    return failure('refused', statusMessage(error.status), error.status !== 400)
+    if (error.name === 'OfflineError') return offline()
+    if (error.status === 0) return unreachable()
+    if (error.status === 401) return failure('signed-out', () => FAILURE.loadSignedOut, false)
+    if (error.status === 403) return failure('no-access', () => FAILURE.loadNoAccess, false)
+    if (error.status === 404) return failure('not-found', () => FAILURE.loadNotFound, false)
+    if (error.status >= 500) return failure('server', () => FAILURE.loadFailed, true)
+    return failure('refused', () => statusMessage(error.status), error.status !== 400)
   }
   // A part of the page whose file did not load: offline, the connection; online, the page's own
   // failure (a deploy replaced the file), whatever words the browser chose for it. Chrome's own,
   // "Failed to fetch dynamically imported module", would otherwise read as no answer below.
-  if (isChunkLoadError(error)) {
-    return browserOffline()
-      ? failure('offline', OFFLINE, true)
-      : failure('broken', 'Something went wrong showing this. Try again.', true)
-  }
-  if (isNoAnswer(error)) {
-    return browserOffline()
-      ? failure('offline', OFFLINE, true)
-      : failure('unreachable', UNREACHABLE, true)
-  }
-  if (isBadAnswer(error)) {
-    return failure('bad-answer', "The answer for this couldn't be read. Try again.", true)
-  }
-  return failure('broken', 'Something went wrong showing this. Try again.', true)
+  if (isChunkLoadError(error)) return browserOffline() ? offline() : broken()
+  if (isNoAnswer(error)) return browserOffline() ? offline() : unreachable()
+  if (isBadAnswer(error)) return failure('bad-answer', () => FAILURE.loadUnreadable, true)
+  return broken()
 }
 
 /**
@@ -200,20 +182,17 @@ export function describeFailure(error: unknown): Failure {
 export function failureFollowUp(failure: Pick<Failure, 'kind' | 'message'>): string {
   switch (failure.kind) {
     case 'server':
-      return 'Try again in a moment.'
+      return FAILURE.thenInAMoment
     case 'timeout':
-      return 'It took too long. Try again.'
+      return FAILURE.thenTooLong
     case 'bad-answer':
-      return "The answer couldn't be read. Try again."
+      return FAILURE.thenUnreadable
     case 'broken':
-      return 'Try again.'
+      return FAILURE.thenAgain
     default:
       return failure.message
   }
 }
-
-/** What a card says by default when its data did not load. */
-export const CARD_FAILURE = "Couldn't load this. Try again."
 
 /**
  * A card's words for a load that failed: the connection's when that is why ("You're offline.
@@ -222,7 +201,7 @@ export const CARD_FAILURE = "Couldn't load this. Try again."
  * what to close); otherwise the card's own `fallback`. It loads again by itself once the
  * connection is back (dataRevalidation).
  */
-export function cardFailure(error: unknown, fallback: string = CARD_FAILURE): string {
+export function cardFailure(error: unknown, fallback: string = FAILURE.card): string {
   const failure = describeFailure(error)
   return ['offline', 'unreachable', 'rate-limited', 'storage'].includes(failure.kind)
     ? failure.message

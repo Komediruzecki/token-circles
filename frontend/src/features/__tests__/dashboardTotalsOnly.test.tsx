@@ -24,8 +24,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
-import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { setPeriod } from '../../core/periodStore'
+import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
 import { answerFor, RAW_TEXTS, urlOf } from './dashboardFixtures'
 import type { Profile } from '../../types/models'
 
@@ -217,7 +217,7 @@ describe('the Dashboard of a profile shared as totals only', () => {
       await mountDashboard(focus)
       const found = notes(id)
       expect(found.length, `${id} shows the note`).toBeGreaterThan(0)
-      for (const note of found) expect(note.textContent).toContain(TOTALS_ONLY_REASON)
+      for (const note of found) expect(note.textContent).toContain(SHARED_PROFILE.totalsOnly)
     }
   )
 

@@ -12,6 +12,7 @@ import { For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
 import { removeToast, toasts } from '../core/toastStore'
 import styles from './Toast.module.css'
+import { TOASTS } from './toasts.messages'
 import type { Component } from 'solid-js'
 import type { ToastItem } from '../core/toastStore'
 
@@ -107,7 +108,7 @@ export default function ToastContainer() {
       class={styles.toastContainer}
       classList={{ [styles.underDrawer]: !getSidebarCollapsed() }}
       role="region"
-      aria-label="Notifications"
+      aria-label={TOASTS.region}
     >
       <For each={toasts()}>
         {(toast) => (
@@ -146,7 +147,7 @@ export default function ToastContainer() {
                 onClick={() => {
                   removeToast(toast.id)
                 }}
-                aria-label="Dismiss notification"
+                aria-label={TOASTS.dismiss}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path

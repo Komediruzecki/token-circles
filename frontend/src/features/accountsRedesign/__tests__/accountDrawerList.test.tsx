@@ -5,6 +5,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { confirmRequests, resolveConfirm } from '../../../core/confirmStore'
 import AccountDetailDrawer from '../AccountDetailDrawer'
 import type * as ApiModule from '../../../core/api'
 import type { AccountTransaction, RedesignedAccount } from '../AccountDetailDrawer'
@@ -90,6 +91,19 @@ function open() {
     host
   )
 }
+
+it('says what stands in the way of deleting the account, and what stays deleted', () => {
+  open()
+  byTestId('account-delete-btn')!.click()
+  expect(confirmRequests()).toMatchObject([
+    {
+      title: 'Delete this account?',
+      message:
+        'Only an account with no transactions can be deleted, so move or delete its transactions first. Imported rows you deleted from it stay skipped on the next import; Import again on the Import page lets them back in.',
+    },
+  ])
+  resolveConfirm(confirmRequests()[0].id, false)
+})
 
 describe("an account's transactions in its drawer", () => {
   it('are loading until the read answers, and then there are none', async () => {

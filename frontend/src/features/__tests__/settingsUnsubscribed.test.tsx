@@ -9,7 +9,9 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { unmovedTexts } from '../../__tests__/unmovedTexts'
 import { setCurrentPlan } from '../../core/billingStore'
+import { openLanguage } from '../../core/language'
 import { setSettingsTab } from '../../core/settingsStore'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -34,6 +36,7 @@ vi.mock('../../core/apiFetch', () => ({
     // A save never lifts the unsubscribe; only the button's request does.
     if (url === '/api/notifications/settings' && method === 'PUT') return reply({ ok: true })
     if (url === '/api/notifications/resubscribe' && method === 'POST') {
+      if (server.resubscribeStatus === 0) throw new Error('no answer')
       if (server.resubscribeStatus === 400) {
         return reply(
           { error: 'Turn on email notifications and at least one reminder, save, then try again.' },
@@ -171,6 +174,22 @@ describe('the unsubscribed line in Email reminders', () => {
     expect(line()).not.toBeNull()
     expect(line()!.querySelector('[role="alert"]')!.textContent).toContain('at least one reminder')
     expect(resubscribeButton()).not.toBeNull()
+  })
+
+  it('says that it did not work in the language of the moment', async () => {
+    server.unsubscribed = true
+    server.resubscribeStatus = 0
+    await openSettings()
+    resubscribeButton()!.click()
+    await settle()
+    const problem = () => line()!.querySelector<HTMLElement>('[role="alert"]')!
+    const english = problem().textContent
+
+    await openLanguage('en-XA')
+    expect(problem().textContent).not.toBe(english)
+    expect(unmovedTexts(problem())).toEqual([])
+    await openLanguage('en')
+    expect(problem().textContent).toBe(english)
   })
 
   it('is not shown on a plan without email reminders, which cannot use the button', async () => {

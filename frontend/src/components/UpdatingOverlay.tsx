@@ -8,13 +8,16 @@
 import { Match, Show, Switch } from 'solid-js'
 import { serverVersion } from '../core/appVersion'
 import { dismissUpdateFailure, startUpdateReload, updatePhase } from '../core/updateReload'
+import { UPDATING } from '../core/updating.messages'
+import { WORDS } from '../core/words.messages'
 import { OrbitSpinner } from './OrbitSpinner'
 import styles from './UpdatingOverlay.module.css'
 
 export default function UpdatingOverlay() {
-  const target = () => {
+  /** A sentence about the new version: by its number, once the server has said it. */
+  const about = (sentence: 'switching' | 'offline' | 'stuck') => {
     const version = serverVersion()
-    return version ? `v${version}` : 'the new version'
+    return UPDATING[sentence](version ? 'named' : 'unnamed', { version: version ?? '' })
   }
   const slow = () => {
     const phase = updatePhase()
@@ -36,17 +39,12 @@ export default function UpdatingOverlay() {
               aria-labelledby="update-progress-title"
               aria-describedby="update-progress-detail"
             >
-              <OrbitSpinner label="Updating" />
+              <OrbitSpinner label={UPDATING.label} />
               <h2 id="update-progress-title" class={styles.title}>
-                Updating Token Circles…
+                {UPDATING.title}
               </h2>
               <p id="update-progress-detail" class={styles.detail} aria-live="polite">
-                <Show
-                  when={slow()}
-                  fallback={<>Switching to {target()}. This takes a few seconds.</>}
-                >
-                  Still on it. A slow connection can take a little longer.
-                </Show>
+                {slow() ? UPDATING.slow : about('switching')}
               </p>
             </div>
           </Match>
@@ -77,26 +75,24 @@ export default function UpdatingOverlay() {
               <Switch>
                 <Match when={reason() === 'offline'}>
                   <h2 id="update-failed-title" class={styles.title}>
-                    You're offline
+                    {UPDATING.offlineTitle}
                   </h2>
                   <p id="update-failed-detail" class={styles.detail}>
-                    Token Circles needs a connection to fetch {target()}. It carries on by itself
-                    once you're back online.
+                    {about('offline')}
                   </p>
                 </Match>
                 <Match when={reason() === 'stuck'}>
                   <h2 id="update-failed-title" class={styles.title}>
-                    The update didn't finish
+                    {UPDATING.stuckTitle}
                   </h2>
                   <p id="update-failed-detail" class={styles.detail}>
-                    Close every Token Circles tab or the installed app, then open it again. It
-                    starts on {target()}.
+                    {about('stuck')}
                   </p>
                 </Match>
               </Switch>
               <div class={styles.actions}>
                 <button type="button" class={styles.secondary} onClick={dismissUpdateFailure}>
-                  Not now
+                  {UPDATING.notNow}
                 </button>
                 <button
                   type="button"
@@ -111,7 +107,7 @@ export default function UpdatingOverlay() {
                     startUpdateReload()
                   }}
                 >
-                  Try again
+                  {WORDS.tryAgain}
                 </button>
               </div>
             </div>

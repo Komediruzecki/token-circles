@@ -7,9 +7,11 @@
  * surface it uses and whichever storage mode it runs in (docs/plans/2026-10-07-form-errors.md).
  *
  * It extends Error, so code that reads `.message` keeps working, and `.message` is always a
- * sentence a person can act on: the answer's own `error`, or one written here for its status.
+ * sentence a person can act on: the answer's own `error`, or one of ours for its status
+ * (failures.messages.ts). It is the sentence as it was when the error was made, as a log wants it.
+ * What stays on a screen asks `says()` (plainMessage), which reads it in the language of the moment.
  */
-import { GENERIC_ERROR } from '../../../shared/genericError'
+import { FAILURE } from './failures.messages'
 import type { FieldErrors } from '../../../shared/refusal'
 
 export class ApiError extends Error {
@@ -47,8 +49,25 @@ export class ApiError extends Error {
   /** Logged or deliberately not logged already, so `request()` does not log it again. */
   __handled?: boolean
 
-  constructor(status: number, message: string, fields: FieldErrors = {}, cause?: unknown) {
-    super(message, cause === undefined ? undefined : { cause })
+  /**
+   * The sentence, in the language of the moment when it is one of ours. Beside `message` and not a
+   * getter in its place: a browser's console prints an error whose `message` is read each time
+   * without any words, and every "Failed to load goals: ApiError: ..." would lose its reason.
+   */
+  readonly says: () => string
+
+  /** @param message the sentence, or what reads it when it is one of ours */
+  constructor(
+    status: number,
+    message: string | (() => string),
+    fields: FieldErrors = {},
+    cause?: unknown
+  ) {
+    super(
+      typeof message === 'string' ? message : message(),
+      cause === undefined ? undefined : { cause }
+    )
+    this.says = typeof message === 'string' ? () => message : message
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
@@ -65,23 +84,24 @@ export function isCancelled(error: unknown): boolean {
 
 /** What to say for an answer that brought no words of its own. */
 export function statusMessage(status: number): string {
-  if (status === 401) return 'Your session has ended. Sign in again to carry on.'
-  if (status === 403) return "You don't have access to that."
-  if (status === 404) return "That isn't there anymore. It may have been deleted."
-  if (status === 409)
-    return 'That changed somewhere else. Reload to see the latest, then try again.'
-  if (status === 413) return "That's too large to send."
-  if (status === 429) return "That's a lot of requests in a row. Wait a moment and try again."
-  if (status === 502 || status === 503 || status === 504) {
-    return "Token Circles isn't answering right now. Try again in a moment."
-  }
-  // The Worker's words for a failure nobody wrote words for (shared/genericError.ts).
-  if (status >= 500) return GENERIC_ERROR
-  return "That didn't work. Try again."
+  if (status === 401) return FAILURE.signedOut
+  if (status === 403) return FAILURE.noAccess
+  if (status === 404) return FAILURE.gone
+  if (status === 409) return FAILURE.changed
+  if (status === 413) return FAILURE.tooLarge
+  if (status === 429) return FAILURE.tooMany
+  if (status === 502 || status === 503 || status === 504) return FAILURE.notAnswering
+  if (status >= 500) return FAILURE.onOurSide
+  return FAILURE.didNotWork
 }
 
-export const OFFLINE = "You're offline. Reconnect and try again."
-export const UNREACHABLE = "Couldn't reach Token Circles. Check your connection and try again."
+/** A request the device had no connection for. Status 0; describeFailure tells it apart by its name. */
+export class OfflineError extends ApiError {
+  constructor(cause?: unknown) {
+    super(0, () => FAILURE.offline, {}, cause)
+    this.name = 'OfflineError'
+  }
+}
 
 /**
  * A request that got no answer within its deadline (core/apiFetch.ts). Status 0, as no answer at
@@ -90,7 +110,7 @@ export const UNREACHABLE = "Couldn't reach Token Circles. Check your connection 
  */
 export class RequestTimeoutError extends ApiError {
   constructor(cause?: unknown) {
-    super(0, 'Token Circles took too long to answer. Try again.', {}, cause)
+    super(0, () => FAILURE.tooLong, {}, cause)
     this.name = 'RequestTimeoutError'
   }
 }
@@ -106,14 +126,7 @@ export class RequestTimeoutError extends ApiError {
  */
 export class WriteUnconfirmedError extends ApiError {
   constructor(cause?: unknown, countsOnce = false) {
-    super(
-      0,
-      countsOnce
-        ? "Token Circles hasn't confirmed this. Try again without changing anything: it counts only once."
-        : "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again.",
-      {},
-      cause
-    )
+    super(0, () => (countsOnce ? FAILURE.unconfirmedOnce : FAILURE.unconfirmed), {}, cause)
     this.name = 'WriteUnconfirmedError'
   }
 }
@@ -189,7 +202,7 @@ export async function apiErrorFrom(response: Response): Promise<ApiError> {
   const error = new ApiError(
     response.status,
     said === undefined || onlyTheStatus(response.status, said)
-      ? statusMessage(response.status)
+      ? () => statusMessage(response.status)
       : said,
     readFields(data.fields)
   )
@@ -228,7 +241,7 @@ export function isAnswerLost(answer: unknown): boolean {
 /** The ApiError for a request that got no answer: the network, not the server. */
 export function networkError(cause?: unknown): ApiError {
   const offline = typeof window !== 'undefined' && !window.navigator.onLine
-  return new ApiError(0, offline ? OFFLINE : UNREACHABLE, {}, cause)
+  return offline ? new OfflineError(cause) : new ApiError(0, () => FAILURE.unreachable, {}, cause)
 }
 
 /**
@@ -237,5 +250,5 @@ export function networkError(cause?: unknown): ApiError {
  * a toast. Every failure toast goes through here (src/__tests__/toastErrorMessages.test.ts).
  */
 export function plainMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback
+  return error instanceof ApiError ? error.says() : fallback
 }

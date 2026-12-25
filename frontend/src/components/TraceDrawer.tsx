@@ -22,7 +22,8 @@ import {
 import { householdProfileIds } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { txBaseValue } from '../core/currency'
-import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
+import { isTotalsOnlyRefusal } from '../core/loadFailure'
+import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './TraceDrawer.module.css'
@@ -274,7 +275,9 @@ export default function TraceDrawer(props: TraceDrawerProps) {
         setTotalEntries(null)
         setLoadingTx(false)
         // On a profile shared as totals only, the transactions behind a figure stay with its owner.
-        setTxError(isTotalsOnlyRefusal(error) ? TOTALS_ONLY_REASON : "Couldn't load the entries.")
+        setTxError(
+          isTotalsOnlyRefusal(error) ? SHARED_PROFILE.totalsOnly : "Couldn't load the entries."
+        )
       })
   })
 

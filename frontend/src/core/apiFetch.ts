@@ -11,8 +11,9 @@ import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiE
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateEntity, invalidateForRequest } from './dataVersions'
+import { FAILURE } from './failures.messages'
 import { withinTime } from './loadFailure'
-import { COUNTED_ONCE, onceKeyFor } from './onceKeys'
+import { onceKeyFor } from './onceKeys'
 import { pageIsLeaving } from './pageLeaving'
 import { isReadSentAsPost } from './readsSentAsPost'
 import { askWhoItIs, cancelledByPerson } from './reauth'
@@ -536,15 +537,6 @@ async function readAnswer(
   throw error
 }
 
-/** A write its caller stopped waiting for, which went through after all. */
-const LATE_SAVED = "A change Token Circles hadn't confirmed went through."
-/** The same for a write that a second press adds again (core/onceKeys.ts has the others). */
-const LATE_SAVED_MAYBE_TWICE = `${LATE_SAVED} If you made it again, check for a copy.`
-
-/** A write its caller stopped waiting for, which Token Circles then refused or failed. */
-export const LATE_REFUSED =
-  "A change Token Circles hadn't confirmed didn't save. Make it again if you still want it."
-
 /**
  * A late refusal said, unless it is an older send of an entry a newer send already saved with the
  * person's latest values (CLIENT_KEY_REUSED): that one changed nothing they still want.
@@ -552,7 +544,7 @@ export const LATE_REFUSED =
 async function lateRefusal(answer: Response): Promise<void> {
   const body = (await answer.json().catch(() => null)) as { code?: unknown } | null
   if (body?.code === CLIENT_KEY_REUSED) return
-  addToast(LATE_REFUSED, 'warning', { durationMs: 12_000 })
+  addToast(FAILURE.lateRefused, 'warning', { durationMs: 12_000 })
 }
 
 /**
@@ -580,7 +572,8 @@ async function writeAnswer(
       // Its caller was told it may still go through: how it ended is said, and what it touches is
       // read again either way.
       announceWrite(apiPath, init, true)
-      const saved = once === null ? LATE_SAVED_MAYBE_TWICE : LATE_SAVED
+      // Without a key that counts it once, a second press has added it again (core/onceKeys.ts).
+      const saved = once === null ? FAILURE.lateSavedMaybeTwice : FAILURE.lateSaved
       if (answer.ok) addToast(saved, 'info', { durationMs: 12_000 })
       else if (answer.status === 401) window.dispatchEvent(new Event('auth:required'))
       else void lateRefusal(answer)
@@ -593,7 +586,8 @@ async function writeAnswer(
   if ('answer' in outcome) {
     once?.heard(outcome.answer)
     // A browser can send a request twice by itself: that one is nobody's second press.
-    if (once?.again && outcome.answer.headers.has(REPLAYED_HEADER)) addToast(COUNTED_ONCE, 'info')
+    if (once?.again && outcome.answer.headers.has(REPLAYED_HEADER))
+      addToast(FAILURE.countedOnce, 'info')
     return outcome.answer
   }
   once?.lost()

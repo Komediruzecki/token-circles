@@ -1,17 +1,15 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
-import { formatNumber } from '../../../shared/i18n/format'
+import { formatList, formatNumber } from '../../../shared/i18n/format'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { activeProfileId } from '../core/apiProfileScope'
-import {
-  CLEAR_PROFILE_LINE,
-  DELETE_ALL_LINE,
-  DELETE_PROFILE_LINE,
-  RESET_ALL_LINE,
-} from '../core/deleteDisclosure'
+import { DELETE_LINES } from '../core/deleteDisclosure.messages'
 import { isOwn } from '../core/profileAccess'
+import { slots, withSlots } from '../core/richText'
 import { getStorageMode } from '../core/storage/storageFactory'
+import { WORDS } from '../core/words.messages'
+import { DANGER } from './dangerZone.messages'
 import styles from './DangerZone.module.css'
 import type { ExampleResetPreview, ExampleResetProfile } from '../core/storage/idb'
 
@@ -20,20 +18,13 @@ const localDb = () => import('../core/storage/idb')
 
 /** "Example Mid Income, made 1 Jun 2026, 2,431 transactions": enough to tell one of them apart. */
 function profileDetails(p: ExampleResetProfile): string {
+  const { name, transaction_count: count } = p
+  const n = formatNumber(count)
   // The day it was made where this browser is, as every date in the app is written.
   const made = p.created_at ? new Date(p.created_at) : null
-  const day =
-    made && Number.isFinite(made.getTime()) ? `made ${formatDate(made)}` : 'date not recorded'
-  const count = `${formatNumber(p.transaction_count)} ${
-    p.transaction_count === 1 ? 'transaction' : 'transactions'
-  }`
-  return `${p.name}, ${day}, ${count}`
-}
-
-/** "a", "a and b", "a, b and c". */
-function listed(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+  return made && Number.isFinite(made.getTime())
+    ? DANGER.example(count, { name, date: formatDate(made), n })
+    : DANGER.exampleNoDate(count, { name, n })
 }
 
 export interface DangerZoneProps {
@@ -67,7 +58,7 @@ export default function DangerZone(props: DangerZoneProps) {
           if (confirming() === 'reseed-demo') setReseedPreview(preview)
         })
         .catch(() => {
-          toast("Couldn't read the profiles in this browser. Try again.", 'error')
+          toast(DANGER.profilesNotRead, 'error')
           setConfirming(null)
         })
     })
@@ -86,7 +77,7 @@ export default function DangerZone(props: DangerZoneProps) {
 
   const selectedProfileName = () => {
     const p = ownedProfiles().find((prof) => prof.id === selectedProfileId())
-    return p ? p.name : 'Selected Profile'
+    return p ? p.name : DANGER.selectedProfile
   }
 
   // Both runtimes delete any profile but the last owned one.
@@ -136,32 +127,28 @@ export default function DangerZone(props: DangerZoneProps) {
     const preview = reseedPreview()
     if (!preview) return []
     if (!reseedHasWork()) {
-      return [
-        'There are no example profiles to reseed, and none can come back: your own profiles have their names. Nothing changes.',
-      ]
+      return [DANGER.nothingToReseed]
     }
     const touched = new Set([...reseedResets(), ...reseedRemoves()].map((p) => p.id))
     const keptExamples = preview.examples.filter((p) => !touched.has(p.id))
     const lines: string[] = []
     if (reseedsAll() && preview.restores.length > 0) {
-      lines.push(`Brings back ${listed(preview.restores)}.`)
+      lines.push(DANGER.bringsBack({ names: formatList(preview.restores) }))
     }
     if (reseedsAll() && preview.blocked.length > 0) {
-      lines.push(
-        `${listed(preview.blocked)} ${preview.blocked.length === 1 ? 'stays' : 'stay'} out: one of your profiles has that name.`
-      )
+      lines.push(DANGER.staysOut(preview.blocked.length, { names: formatList(preview.blocked) }))
     }
     if (keptExamples.length > 0) {
       lines.push(
-        `Leaves ${listed(keptExamples.map((p) => p.name))} as ${keptExamples.length === 1 ? 'it is' : 'they are'}.`
+        DANGER.leaves(keptExamples.length, { names: formatList(keptExamples.map((p) => p.name)) })
       )
     }
     lines.push(
       preview.own.length > 0
-        ? `Keeps your own profiles as they are: ${listed(preview.own.map((p) => p.name))}.`
-        : 'You have no profiles of your own yet, so nothing of yours is touched.'
+        ? DANGER.keepsOwn({ names: formatList(preview.own.map((p) => p.name)) })
+        : DANGER.noneOfYours
     )
-    lines.push("This can't be undone.")
+    lines.push(DANGER.cannotUndo)
     return lines
   }
 
@@ -181,12 +168,7 @@ export default function DangerZone(props: DangerZoneProps) {
       if (!res.ok) {
         // A reset still running in another tab, or a tab that has to be reloaded, says so.
         const refused = (await res.json().catch(() => null)) as { error?: unknown } | null
-        toast(
-          typeof refused?.error === 'string'
-            ? refused.error
-            : "Couldn't reseed the demo data. Nothing changed. Try again.",
-          'error'
-        )
+        toast(typeof refused?.error === 'string' ? refused.error : DANGER.notReseeded, 'error')
         return
       }
       const done = (await res.json().catch(() => null)) as {
@@ -202,16 +184,13 @@ export default function DangerZone(props: DangerZoneProps) {
           (list) => Array.isArray(list) && list.length > 0
         )
       if (!changed) {
-        toast('There were no example profiles to reseed. Nothing changed.', 'info')
+        toast(DANGER.nothingReseeded, 'info')
         return
       }
-      toast(
-        one ? `${one.name} has fresh sample data` : 'The example profiles have fresh sample data',
-        'success'
-      )
+      toast(one ? DANGER.oneReseeded({ name: one.name }) : DANGER.allReseeded, 'success')
       window.location.reload()
     } catch {
-      toast("Couldn't reseed the demo data. Nothing changed. Try again.", 'error')
+      toast(DANGER.notReseeded, 'error')
     } finally {
       setLoading(false)
       setConfirming(null)
@@ -239,13 +218,13 @@ export default function DangerZone(props: DangerZoneProps) {
           typeof (body as { error?: unknown }).error === 'string'
             ? (body as { error: string }).error
             : ''
-        toast(reason || 'Failed to complete the operation', 'error')
+        toast(reason || DANGER.failed, 'error')
         return
       }
       toast(successMsg, 'success')
       window.location.reload()
     } catch {
-      toast('Failed to complete the operation', 'error')
+      toast(DANGER.failed, 'error')
     } finally {
       setLoading(false)
       setConfirming(null)
@@ -263,14 +242,14 @@ export default function DangerZone(props: DangerZoneProps) {
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
         </svg>
-        Danger Zone
+        {DANGER.title}
       </div>
 
       {/* Target Profile Selector */}
       <div class={styles['danger-zone-selector-card']}>
         <div class={styles['danger-zone-selector-header']}>
           <label class={styles['danger-zone-selector-label']} for="danger-profile-select">
-            Profile
+            {DANGER.profile}
           </label>
         </div>
         <div class={styles['select-wrapper']}>
@@ -301,33 +280,33 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
                   <div class={styles['danger-confirm-title']}>
-                    Delete all transactions for "{selectedProfileName()}"?
+                    {DANGER.deleteAllSure({ name: selectedProfileName() })}
                   </div>
                   <div class={styles['danger-confirm-desc']} data-test-id="danger-delete-all-line">
-                    {DELETE_ALL_LINE}
+                    {DELETE_LINES.allTransactions}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
                   <button class={styles['danger-zone-cancel']} onClick={() => setConfirming(null)}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     class={styles['danger-zone-confirm-button']}
-                    onClick={() => executeDelete('/api/transactions', 'All transactions deleted')}
+                    onClick={() => executeDelete('/api/transactions', DANGER.allDeleted)}
                     disabled={loading() || hasNoOwnedProfiles()}
                   >
-                    {loading() ? 'Deleting...' : 'Yes, Delete Transactions'}
+                    {loading() ? DANGER.deleting : DANGER.deleteAllYes}
                   </button>
                 </div>
               </div>
             }
           >
             <div class={styles['danger-zone-item-content']}>
-              <div class={styles['danger-zone-item-title']}>Delete All Transactions</div>
+              <div class={styles['danger-zone-item-title']}>{DANGER.deleteAll}</div>
               <div class={styles['danger-zone-item-desc']}>
-                Permanently delete every transaction in the profile{' '}
-                <strong>{selectedProfileName()}</strong>. The next import brings imported rows back.
-                Budgets, categories and accounts stay.
+                {withSlots(DANGER.deleteAllMeans(slots('name')), {
+                  name: () => <strong>{selectedProfileName()}</strong>,
+                })}
               </div>
             </div>
             <button
@@ -335,7 +314,7 @@ export default function DangerZone(props: DangerZoneProps) {
               onClick={() => setConfirming('transactions')}
               disabled={loading() || hasNoOwnedProfiles()}
             >
-              Delete Transactions
+              {DANGER.deleteTransactions}
             </button>
           </Show>
         </div>
@@ -348,35 +327,31 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
                   <div class={styles['danger-confirm-title']}>
-                    Reset all categories for "{selectedProfileName()}"?
+                    {DANGER.resetCategoriesSure({ name: selectedProfileName() })}
                   </div>
-                  <div class={styles['danger-confirm-desc']}>
-                    This will replace all categories with defaults. Custom categories will be lost.
-                    Food becomes Groceries and keeps its entries and budgets. A Groceries you
-                    already have becomes part of it, and budgets for the same period are added
-                    together.
-                  </div>
+                  <div class={styles['danger-confirm-desc']}>{DANGER.resetCategoriesWarning}</div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
                   <button class={styles['danger-zone-cancel']} onClick={() => setConfirming(null)}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     class={styles['danger-zone-confirm-button']}
-                    onClick={() => executeDelete('/api/categories', 'Categories reset to defaults')}
+                    onClick={() => executeDelete('/api/categories', DANGER.categoriesReset)}
                     disabled={loading() || hasNoOwnedProfiles()}
                   >
-                    {loading() ? 'Resetting...' : 'Yes, Reset Categories'}
+                    {loading() ? DANGER.resetting : DANGER.resetCategoriesYes}
                   </button>
                 </div>
               </div>
             }
           >
             <div class={styles['danger-zone-item-content']}>
-              <div class={styles['danger-zone-item-title']}>Reset Categories</div>
+              <div class={styles['danger-zone-item-title']}>{DANGER.resetCategories}</div>
               <div class={styles['danger-zone-item-desc']}>
-                Remove your own categories and bring back the defaults for the profile{' '}
-                <strong>{selectedProfileName()}</strong>. Transactions will be preserved.
+                {withSlots(DANGER.resetCategoriesMeans(slots('name')), {
+                  name: () => <strong>{selectedProfileName()}</strong>,
+                })}
               </div>
             </div>
             <button
@@ -384,7 +359,7 @@ export default function DangerZone(props: DangerZoneProps) {
               onClick={() => setConfirming('categories')}
               disabled={loading() || hasNoOwnedProfiles()}
             >
-              Reset Categories
+              {DANGER.resetCategories}
             </button>
           </Show>
         </div>
@@ -397,32 +372,33 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
                   <div class={styles['danger-confirm-title']}>
-                    Clear all data for "{selectedProfileName()}"?
+                    {DANGER.clearSure({ name: selectedProfileName() })}
                   </div>
                   <div class={styles['danger-confirm-desc']} data-test-id="danger-clear-line">
-                    {CLEAR_PROFILE_LINE}
+                    {DELETE_LINES.clearProfile}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
                   <button class={styles['danger-zone-cancel']} onClick={() => setConfirming(null)}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     class={styles['danger-zone-confirm-button']}
-                    onClick={() => executeDelete('/api/profile/data', 'Profile data cleared')}
+                    onClick={() => executeDelete('/api/profile/data', DANGER.cleared)}
                     disabled={loading() || hasNoOwnedProfiles()}
                   >
-                    {loading() ? 'Clearing...' : 'Yes, Clear Profile Data'}
+                    {loading() ? DANGER.clearing : DANGER.clearYes}
                   </button>
                 </div>
               </div>
             }
           >
             <div class={styles['danger-zone-item-content']}>
-              <div class={styles['danger-zone-item-title']}>Clear Profile Data</div>
+              <div class={styles['danger-zone-item-title']}>{DANGER.clear}</div>
               <div class={styles['danger-zone-item-desc']}>
-                Delete all transactions, budgets, loans, and categories for the profile{' '}
-                <strong>{selectedProfileName()}</strong>. The profile itself will be kept.
+                {withSlots(DANGER.clearMeans(slots('name')), {
+                  name: () => <strong>{selectedProfileName()}</strong>,
+                })}
               </div>
             </div>
             <button
@@ -430,7 +406,7 @@ export default function DangerZone(props: DangerZoneProps) {
               onClick={() => setConfirming('profile')}
               disabled={loading() || hasNoOwnedProfiles()}
             >
-              Clear Profile Data
+              {DANGER.clear}
             </button>
           </Show>
         </div>
@@ -443,18 +419,18 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
                   <div class={styles['danger-confirm-title']}>
-                    Delete profile "{selectedProfileName()}"?
+                    {DANGER.deleteProfileSure({ name: selectedProfileName() })}
                   </div>
                   <div
                     class={styles['danger-confirm-desc']}
                     data-test-id="danger-delete-profile-line"
                   >
-                    {DELETE_PROFILE_LINE}
+                    {DELETE_LINES.profile}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
                   <button class={styles['danger-zone-cancel']} onClick={() => setConfirming(null)}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     class={styles['danger-zone-confirm-button']}
@@ -465,22 +441,20 @@ export default function DangerZone(props: DangerZoneProps) {
                     }}
                     disabled={loading() || isDeleteProfileDisabled()}
                   >
-                    {loading() ? 'Deleting...' : 'Yes, Delete Profile'}
+                    {loading() ? DANGER.deleting : DANGER.deleteProfileYes}
                   </button>
                 </div>
               </div>
             }
           >
             <div class={styles['danger-zone-item-content']}>
-              <div class={styles['danger-zone-item-title']}>Delete Profile</div>
+              <div class={styles['danger-zone-item-title']}>{DANGER.deleteProfile}</div>
               <div class={styles['danger-zone-item-desc']}>
-                Permanently delete the profile <strong>{selectedProfileName()}</strong> and all its
-                data. You will be switched to another profile if one exists.
+                {withSlots(DANGER.deleteProfileMeans(slots('name')), {
+                  name: () => <strong>{selectedProfileName()}</strong>,
+                })}
                 <Show when={isDeleteProfileDisabled()}>
-                  <span class={styles['danger-zone-note']}>
-                    {' '}
-                    (Cannot delete the last remaining profile)
-                  </span>
+                  <span class={styles['danger-zone-note']}> {DANGER.lastProfile}</span>
                 </Show>
               </div>
             </div>
@@ -489,7 +463,7 @@ export default function DangerZone(props: DangerZoneProps) {
               onClick={() => setConfirming('profile-delete')}
               disabled={loading() || isDeleteProfileDisabled()}
             >
-              Delete Profile
+              {DANGER.deleteProfile}
             </button>
           </Show>
         </div>
@@ -502,14 +476,13 @@ export default function DangerZone(props: DangerZoneProps) {
               fallback={
                 <div class={styles['danger-confirm-box']} data-test-id="danger-reseed-confirm">
                   <div class={styles['danger-confirm-info']}>
-                    <div class={styles['danger-confirm-title']}>Reseed demo data?</div>
+                    <div class={styles['danger-confirm-title']}>{DANGER.reseedSure}</div>
                     <Show
                       when={reseedTarget()}
                       fallback={
                         <Show when={reseedPreview()}>
                           <div class={styles['danger-confirm-desc']}>
-                            "{selectedProfileName()}" is your own profile, so this reseeds the
-                            example profiles and keeps yours.
+                            {DANGER.reseedKeepsYours({ name: selectedProfileName() })}
                           </div>
                         </Show>
                       }
@@ -520,7 +493,7 @@ export default function DangerZone(props: DangerZoneProps) {
                           data-test-id="danger-reseed-scope"
                         >
                           <legend class={styles['danger-reseed-legend']}>
-                            Which example profiles to reseed
+                            {DANGER.whichExamples}
                           </legend>
                           <label class={styles['danger-reseed-choice']}>
                             <input
@@ -531,7 +504,7 @@ export default function DangerZone(props: DangerZoneProps) {
                               checked={reseedScope() === 'profile'}
                               onChange={() => setReseedScope('profile')}
                             />
-                            Only {target().name}
+                            {DANGER.onlyThis({ name: target().name })}
                           </label>
                           <label class={styles['danger-reseed-choice']}>
                             <input
@@ -542,15 +515,14 @@ export default function DangerZone(props: DangerZoneProps) {
                               checked={reseedScope() === 'all'}
                               onChange={() => setReseedScope('all')}
                             />
-                            All example profiles
+                            {DANGER.allExamples}
                           </label>
                         </fieldset>
                       )}
                     </Show>
                     <Show when={reseedResets().length > 0}>
                       <div class={styles['danger-confirm-desc']}>
-                        Deletes everything in {reseedResets().length === 1 ? 'it' : 'them'} and
-                        fills {reseedResets().length === 1 ? 'it' : 'them'} with fresh sample data:
+                        {DANGER.refills(reseedResets().length)}
                       </div>
                       <ul class={styles['danger-reseed-lines']} data-test-id="danger-reseed-resets">
                         <For each={reseedResets()}>{(p) => <li>{profileDetails(p)}</li>}</For>
@@ -558,11 +530,7 @@ export default function DangerZone(props: DangerZoneProps) {
                     </Show>
                     <Show when={reseedRemoves().length > 0}>
                       <div class={styles['danger-confirm-desc']}>
-                        Deletes{' '}
-                        {reseedRemoves().length === 1 ? 'this second copy' : 'these second copies'}{' '}
-                        of an example, with everything in{' '}
-                        {reseedRemoves().length === 1 ? 'it' : 'them'}. Only "All example profiles"
-                        does this:
+                        {DANGER.secondCopies(reseedRemoves().length)}
                       </div>
                       <ul
                         class={styles['danger-reseed-lines']}
@@ -580,7 +548,7 @@ export default function DangerZone(props: DangerZoneProps) {
                       class={styles['danger-zone-cancel']}
                       onClick={() => setConfirming(null)}
                     >
-                      Cancel
+                      {WORDS.cancel}
                     </button>
                     <button
                       class={styles['danger-zone-confirm-button']}
@@ -588,18 +556,15 @@ export default function DangerZone(props: DangerZoneProps) {
                       onClick={() => void executeReseed()}
                       disabled={loading() || !reseedPreview() || !reseedHasWork()}
                     >
-                      {loading() ? 'Reseeding...' : 'Yes, Reseed Demo Data'}
+                      {loading() ? DANGER.reseeding : DANGER.reseedYes}
                     </button>
                   </div>
                 </div>
               }
             >
               <div class={styles['danger-zone-item-content']}>
-                <div class={styles['danger-zone-item-title']}>Reseed Demo Data</div>
-                <div class={styles['danger-zone-item-desc']}>
-                  Start the example profiles (Example Low, Mid and High Income) over with fresh
-                  sample data, one of them or all three. Profiles you made stay as they are.
-                </div>
+                <div class={styles['danger-zone-item-title']}>{DANGER.reseed}</div>
+                <div class={styles['danger-zone-item-desc']}>{DANGER.reseedMeans}</div>
               </div>
               <button
                 class={styles['danger-zone-button']}
@@ -610,7 +575,7 @@ export default function DangerZone(props: DangerZoneProps) {
                 }}
                 disabled={loading()}
               >
-                Reseed Demo Data
+                {DANGER.reseed}
               </button>
             </Show>
           </div>
@@ -623,39 +588,36 @@ export default function DangerZone(props: DangerZoneProps) {
             fallback={
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
-                  <div class={styles['danger-confirm-title']}>Are you absolutely sure?</div>
+                  <div class={styles['danger-confirm-title']}>{DANGER.resetAllSure}</div>
                   <div class={styles['danger-confirm-desc']} data-test-id="danger-reset-line">
-                    {RESET_ALL_LINE}
+                    {DELETE_LINES.everything}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
                   <button class={styles['danger-zone-cancel']} onClick={() => setConfirming(null)}>
-                    Cancel
+                    {WORDS.cancel}
                   </button>
                   <button
                     class={styles['danger-zone-confirm-button']}
                     onClick={handleReset}
                     disabled={loading()}
                   >
-                    Yes, Delete Everything
+                    {DANGER.resetAllYes}
                   </button>
                 </div>
               </div>
             }
           >
             <div class={styles['danger-zone-item-content']}>
-              <div class={styles['danger-zone-item-title']}>Reset All Data</div>
-              <div class={styles['danger-zone-item-desc']}>
-                Permanently delete all transactions, budgets, goals, loans, bills, housing expenses,
-                and accounts across all profiles. This action cannot be undone.
-              </div>
+              <div class={styles['danger-zone-item-title']}>{DANGER.resetAll}</div>
+              <div class={styles['danger-zone-item-desc']}>{DANGER.resetAllMeans}</div>
             </div>
             <button
               class={styles['danger-zone-button']}
               onClick={() => setConfirming('reset')}
               disabled={loading()}
             >
-              Reset All Data
+              {DANGER.resetAll}
             </button>
           </Show>
         </div>

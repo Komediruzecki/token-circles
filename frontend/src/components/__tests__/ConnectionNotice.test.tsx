@@ -9,7 +9,8 @@ import {
   installConnectivity,
 } from '../../core/connectivity'
 import * as queue from '../../core/entryQueue'
-import ConnectionNotice, { BACK_ONLINE, BACK_ONLINE_MS, connectionWords } from '../ConnectionNotice'
+import ConnectionNotice, { BACK_ONLINE_MS, connectionWords } from '../ConnectionNotice'
+import { CONNECTION } from '../connectionNotice.messages'
 import type { NoticeContext } from '../ConnectionNotice'
 
 let online = true
@@ -97,7 +98,7 @@ describe('ConnectionNotice', () => {
     online = true
     window.dispatchEvent(new Event('online'))
     await vi.advanceTimersByTimeAsync(0)
-    expect(notice()?.textContent).toBe(BACK_ONLINE)
+    expect(notice()?.textContent).toBe(CONNECTION.backOnline)
 
     await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
     expect(notice()).toBeNull()

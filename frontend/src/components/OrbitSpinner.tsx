@@ -10,6 +10,8 @@ import { reloadToLatest } from '@pwa-kit'
 import { createSignal, onCleanup, Show } from 'solid-js'
 import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT } from '../core/apiError'
 import { describeFailure } from '../core/loadFailure'
+import { WORDS } from '../core/words.messages'
+import { BOOT } from './boot.messages'
 import LoadingOrbit from './LoadingOrbit'
 import { LogoMark } from './Logo'
 import styles from './OrbitSpinner.module.css'
@@ -25,7 +27,12 @@ export interface OrbitSpinnerProps {
 
 export function OrbitSpinner(props: OrbitSpinnerProps) {
   return (
-    <div class={styles.wrap} role="status" aria-live="polite" aria-label={props.label ?? 'Loading'}>
+    <div
+      class={styles.wrap}
+      role="status"
+      aria-live="polite"
+      aria-label={props.label ?? BOOT.loading}
+    >
       <LoadingOrbit size={props.size ?? 64} />
       <Show when={props.label}>
         <span class={styles.label}>{props.label}</span>
@@ -108,7 +115,7 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
   const slow = stillLoading()
   return (
     <BootFrame test="boot-loader">
-      <LoadingOrbit size={64} label={props.label ?? 'Preparing your orbit…'} />
+      <LoadingOrbit size={64} label={props.label ?? BOOT.preparing} />
       {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
       <Show when={props.now || slow()}>
         <p
@@ -118,7 +125,7 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
         >
           {props.now
             ? props.waiting
-            : `Still loading. ${props.waiting ?? 'This is taking longer than usual.'}`}
+            : BOOT.stillLoading({ waiting: props.waiting ?? BOOT.waiting('unknown') })}
         </p>
       </Show>
     </BootFrame>
@@ -131,7 +138,7 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
  * show their failed reads as empty lists; this says why and asks for a reload instead.
  */
 export function ReleasedNotice() {
-  const [released, setReleased] = createSignal<string | null>(null)
+  const [released, setReleased] = createSignal<'reset' | 'upgrade' | null>(null)
   const onReleased = (event: Event) => {
     // It says so itself: idb.ts then raises no notice beside it.
     event.preventDefault()
@@ -146,12 +153,8 @@ export function ReleasedNotice() {
       {(why) => (
         <BootFrame test="storage-released">
           <div class={styles.bootFailure} role="alert">
-            <h1 class={styles.bootTitle}>
-              {why() === 'reset'
-                ? 'Your data was reset in another tab'
-                : 'A newer Token Circles is open in another tab'}
-            </h1>
-            <p class={styles.bootNote}>Reload this tab to keep working with your data.</p>
+            <h1 class={styles.bootTitle}>{BOOT.released(why())}</h1>
+            <p class={styles.bootNote}>{BOOT.releasedWhat}</p>
             <div class={styles.bootActions}>
               <button
                 type="button"
@@ -159,7 +162,7 @@ export function ReleasedNotice() {
                 data-test-id="storage-released-reload"
                 onClick={() => void reloadToLatest()}
               >
-                Reload
+                {WORDS.reload}
               </button>
             </div>
           </div>
@@ -169,22 +172,23 @@ export function ReleasedNotice() {
   )
 }
 
-/** The boot failure's heading and sentence for the reasons it names; the rest use describeFailure's. */
-const BOOT_WORDS: Partial<Record<FailureKind, [string, string]>> = {
-  timeout: [
-    'Token Circles is taking too long',
-    "No answer in time. That's usually a slow or patchy connection. Try again.",
-  ],
-  unreachable: [
-    "Can't reach Token Circles",
-    "This device says it's online, but Token Circles isn't answering. Try again, or try another network.",
-  ],
-  server: [
-    'Token Circles hit a problem',
-    'Something failed on the server, not on this device. Try again in a minute.',
-  ],
-  'rate-limited': ['Too many requests', ''],
-  storage: ["Can't open your data on this device", ''],
+/** The boot failure's heading for the reasons that have one of their own. */
+function bootTitle(kind: FailureKind): string {
+  switch (kind) {
+    case 'timeout':
+    case 'unreachable':
+    case 'server':
+    case 'rate-limited':
+    case 'storage':
+      return BOOT.title(kind)
+    default:
+      return BOOT.title('other')
+  }
+}
+
+/** Its sentence for the reasons it has one for; the rest use describeFailure's. */
+function bootReason(kind: FailureKind): string | null {
+  return kind === 'timeout' || kind === 'unreachable' || kind === 'server' ? BOOT.why(kind) : null
 }
 
 /**
@@ -202,7 +206,6 @@ export function BootFailure(props: {
   onOpenAnyway?: () => void
 }) {
   const failure = describeFailure(props.error)
-  const [title, sentence] = BOOT_WORDS[failure.kind] ?? ["Token Circles didn't load", '']
   const waitSeconds = Math.ceil((failure.retryAfterMs ?? 0) / 1000)
   const [left, setLeft] = createSignal(waitSeconds)
   if (failure.kind === 'rate-limited') {
@@ -229,9 +232,8 @@ export function BootFailure(props: {
   /** Not for data a newer build has moved on: this one cannot open it again. */
   const canRetry = failure.kind !== 'storage' || failure.retry
   const words = () => {
-    if (failure.kind !== 'rate-limited') return sentence || failure.message
-    if (left() <= 0) return 'Trying again…'
-    return `Token Circles asked to wait. Trying again in ${left()} ${left() === 1 ? 'second' : 'seconds'}.`
+    if (failure.kind !== 'rate-limited') return bootReason(failure.kind) ?? failure.message
+    return left() <= 0 ? BOOT.tryingAgain : BOOT.tryingAgainIn(left())
   }
   return (
     <BootFrame test="boot-loader">
@@ -241,7 +243,7 @@ export function BootFailure(props: {
         data-test-id="boot-failure"
         data-kind={failure.kind}
       >
-        <h1 class={styles.bootTitle}>{title}</h1>
+        <h1 class={styles.bootTitle}>{bootTitle(failure.kind)}</h1>
         {/* An alert reads out whole on every change: the count down is shown, and a screen reader
             hears the wait once, from the line under it. */}
         <p
@@ -251,9 +253,7 @@ export function BootFailure(props: {
           {words()}
         </p>
         <Show when={failure.kind === 'rate-limited'}>
-          <p class={styles.bootHidden}>
-            Token Circles asked to wait. It tries again by itself in {waitSeconds} seconds.
-          </p>
+          <p class={styles.bootHidden}>{BOOT.triesAgainIn(waitSeconds)}</p>
         </Show>
         <div class={styles.bootActions}>
           <Show when={canRetry}>
@@ -265,7 +265,7 @@ export function BootFailure(props: {
                 props.onRetry()
               }}
             >
-              Try again
+              {WORDS.tryAgain}
             </button>
           </Show>
           <button
@@ -274,7 +274,7 @@ export function BootFailure(props: {
             data-test-id="boot-failure-reload"
             onClick={() => void reloadToLatest()}
           >
-            Reload
+            {WORDS.reload}
           </button>
           <Show when={props.onOpenAnyway}>
             {(open) => (
@@ -286,7 +286,7 @@ export function BootFailure(props: {
                   open()()
                 }}
               >
-                Open anyway
+                {BOOT.openAnyway}
               </button>
             )}
           </Show>
@@ -300,7 +300,7 @@ export function BootFailure(props: {
                   signOut()()
                 }}
               >
-                Sign out
+                {BOOT.signOut}
               </button>
             )}
           </Show>

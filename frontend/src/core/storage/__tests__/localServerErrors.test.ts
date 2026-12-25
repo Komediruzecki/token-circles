@@ -9,6 +9,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GENERIC_ERROR } from '../../../../../shared/genericError'
+import { unmovedTexts } from '../../../__tests__/unmovedTexts'
+import { openLanguage } from '../../language'
 import { routeApiRequest } from '../localApiRouter'
 import * as handlers from '../localHandlers'
 
@@ -36,6 +38,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+  return openLanguage('en')
 })
 
 /** Every console.error call, its arguments as one line. */
@@ -79,6 +82,17 @@ describe('a failure nobody wrote words for, in local-first', () => {
 
     expect(res.status).toBe(502)
     expect(await res.json()).toEqual({ error: GENERIC_ERROR })
+  })
+
+  it('says it in the language the app is in', async () => {
+    goalsDeleteDoes(() => Promise.reject(new TypeError(IDB_CLOSING)))
+    await openLanguage('en-XA')
+
+    const { error } = (await (await deleteGoal()).json()) as { error: string }
+
+    expect(
+      unmovedTexts(Object.assign(document.createElement('p'), { textContent: error }))
+    ).toEqual([])
   })
 
   it('a refusal meant for a person passes as it is, and is not logged', async () => {
