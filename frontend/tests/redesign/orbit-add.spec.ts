@@ -98,7 +98,7 @@ for (const { name, viewport } of SIZES) {
       await expect(chip(page, 'Add transaction')).toBeFocused()
       await page.keyboard.press('ArrowRight')
       await page.keyboard.press('Enter')
-      await expect(page.getByTestId('bill-modal-title')).toHaveText('Add Subscription')
+      await expect(page.getByTestId('bill-modal-title')).toHaveText('Add subscription')
       await expect(fan(page)).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('bill-modal')).toHaveCount(0)
@@ -106,7 +106,7 @@ for (const { name, viewport } of SIZES) {
 
       await button.click()
       await chip(page, 'Add bill').click()
-      await expect(page.getByTestId('bill-modal-title')).toHaveText('Add Bill')
+      await expect(page.getByTestId('bill-modal-title')).toHaveText('Add bill')
       await page.keyboard.press('Escape')
       await expect(button).toBeFocused()
 

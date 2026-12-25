@@ -42,7 +42,7 @@ test.describe('Edge Cases & Error Handling', () => {
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     await modal
-      .locator('button[type="submit"]')
+      .getByTestId('account-form-submit')
       .click()
       .catch(() => {})
     // Required-field validation should keep the modal open rather than submit.
@@ -54,7 +54,7 @@ test.describe('Edge Cases & Error Handling', () => {
     await openPageAdd(page, 'add-allocation-btn')
     const modal = page.getByTestId('budgets-allocate-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
-    const submit = modal.locator('button[type="submit"]')
+    const submit = modal.getByTestId('budget-form-submit')
     for (let i = 0; i < 3; i++) {
       // Short per-click timeout: the submit may be disabled (empty form), and a bare click()
       // would otherwise block on actionability until the whole test times out.
@@ -86,7 +86,7 @@ test.describe('Edge Cases & Error Handling', () => {
     await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
-    const nameInput = modal.locator('input[type="text"]').first()
+    const nameInput = modal.getByTestId('account-form-name')
     await nameInput.fill('Account <test>&"\'')
     await expect(nameInput).toHaveValue('Account <test>&"\'')
   })
@@ -96,11 +96,10 @@ test.describe('Edge Cases & Error Handling', () => {
     await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
-    const numberInput = modal.locator('input[type="number"]').first()
-    if (await numberInput.isVisible().catch(() => false)) {
-      await numberInput.fill('-500.00')
-      await expect(numberInput).toHaveValue('-500.00')
-    }
+    // The balance is an amount on a line: what is typed is what the form holds.
+    const balance = modal.getByTestId('account-form-balance')
+    await balance.fill('-500.00')
+    await expect(balance).toHaveAttribute('data-value', '-500.00')
   })
 
   test('should adjust between desktop and mobile viewports', async ({ page }) => {
@@ -134,7 +133,7 @@ test.describe('Edge Cases & Error Handling', () => {
     await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
-    await modal.locator('input[type="text"]').first().fill('Test Account')
+    await modal.getByTestId('account-form-name').fill('Test Account')
     const cancel = modal.getByRole('button', { name: /cancel/i })
     if (await cancel.isVisible().catch(() => false)) {
       await cancel.click()

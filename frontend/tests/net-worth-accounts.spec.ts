@@ -9,6 +9,7 @@
 import { expect, test } from '@playwright/test'
 import { aSpaceOnly, go } from './circles-fixture'
 import { viaApp } from './form-errors-helpers'
+import { choicesOf, choose, setAmount } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Page } from '@playwright/test'
 
@@ -182,15 +183,18 @@ test.describe('net worth with loans and a home on Accounts', () => {
     if (BEFORE) return
     await openPageAdd(page, 'add-account-btn')
     const dialog = page.getByTestId('add-account-modal')
-    await dialog.getByLabel('Account Type').selectOption('property')
-    await expect(dialog.getByLabel(/^Worth/)).toBeVisible()
-    await expect(dialog.getByLabel('On')).not.toHaveValue('')
-    await expect(dialog.getByLabel(/Bank/)).toHaveCount(0)
-    await expect(dialog.getByLabel(/Current Balance/)).toHaveCount(0)
-    await dialog.getByLabel('Account Name').fill('Sample Cottage')
-    await dialog.getByLabel(/^Worth/).fill('120000')
+    await choose(dialog, 'account-form-type', { value: 'property' })
+    await expect(dialog.getByTestId('account-form-worth')).toBeVisible()
+    await expect(dialog.getByTestId('account-form-worth')).toHaveAccessibleName('Worth')
+    await expect(dialog.getByTestId('account-form-date')).toHaveAccessibleName('Valued on')
+    await expect(dialog.getByTestId('account-form-date')).not.toHaveAttribute('data-value', '')
+    await expect(dialog.getByTestId('account-form-bank')).toHaveCount(0)
+    await expect(dialog.getByTestId('line-add-bank_name')).toHaveCount(0)
+    await expect(dialog.getByTestId('account-form-balance')).toHaveCount(0)
+    await dialog.getByTestId('account-form-name').fill('Sample Cottage')
+    await setAmount(dialog.getByTestId('account-form-worth'), '120000')
     await shootWidths(page, 'add-property')
-    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await dialog.getByTestId('account-form-submit').click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('summary-net-worth')).toContainText('€165,756')
   })
@@ -250,10 +254,10 @@ test.describe('net worth with loans and a home on Accounts', () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByTestId('net-worth-ask-home').click()
     const dialog = page.getByTestId('add-account-modal')
-    await expect(dialog.getByLabel('Account Type')).toHaveValue('property')
-    await dialog.getByLabel('Account Name').fill('Sample Flat')
-    await dialog.getByLabel(/^Worth/).fill('230000')
-    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await expect(dialog.getByTestId('account-form-type')).toHaveAttribute('data-value', 'property')
+    await dialog.getByTestId('account-form-name').fill('Sample Flat')
+    await setAmount(dialog.getByTestId('account-form-worth'), '230000')
+    await dialog.getByTestId('account-form-submit').click()
     await expect(dialog).toHaveCount(0)
     await expect
       .poll(
@@ -318,14 +322,15 @@ test.describe('net worth with loans and a home on Accounts', () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByTestId('net-worth-ask-home').click()
     const dialog = page.getByTestId('add-account-modal')
-    const row = dialog.getByTestId('account-home-loan')
-    await expect(dialog.getByTestId('account-home-loans')).toContainText('Loan on this property')
+    // The loans on it are a question of several answers: the one asked about is chosen.
+    const row = dialog.getByTestId('account-home-loans')
+    await expect(row).toContainText('Loan on this property')
     await expect(row).toContainText('Sample Home Loan')
-    await expect(row.locator('input')).toBeChecked()
-    await dialog.getByLabel('Account Name').fill('Sample Flat')
-    await dialog.getByLabel(/^Worth/).fill('230000')
+    await expect(row).toHaveAttribute('data-value', String(loan))
+    await dialog.getByTestId('account-form-name').fill('Sample Flat')
+    await setAmount(dialog.getByTestId('account-form-worth'), '230000')
     await shootWidths(page, 'add-home-loan')
-    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await dialog.getByTestId('account-form-submit').click()
     await expect(dialog).toHaveCount(0)
     await expect
       .poll(async () => {
@@ -344,19 +349,21 @@ test.describe('net worth with loans and a home on Accounts', () => {
     page,
   }) => {
     await seed(page, false)
-    await viaApp(page, 'POST', '/api/loans', owing('Sample Home Loan', 170009.75))
+    const loan = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/loans', owing('Sample Home Loan', 170009.75))
+    ).id
     if (BEFORE) return
     await openAccounts(page)
     await openPageAdd(page, 'add-account-btn')
     const dialog = page.getByTestId('add-account-modal')
-    await dialog.getByLabel('Account Type').selectOption('property')
-    await expect(dialog.getByTestId('account-home-loan').locator('input')).not.toBeChecked()
-    await expect(dialog.getByLabel('Account Name')).toHaveAttribute(
-      'placeholder',
-      'e.g., Home, Car'
-    )
-    await dialog.getByLabel('Account Name').fill('Sample Car')
-    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await choose(dialog, 'account-form-type', { value: 'property' })
+    const loans = dialog.getByTestId('account-home-loans')
+    await expect(loans).toHaveAttribute('data-value', '')
+    expect((await choicesOf(dialog, 'account-home-loans')).map((c) => c.value)).toEqual([
+      String(loan),
+    ])
+    await dialog.getByTestId('account-form-name').fill('Sample Car')
+    await dialog.getByTestId('account-form-submit').click()
     await expect(dialog).toContainText("Enter what it's worth, like 230000.")
   })
 

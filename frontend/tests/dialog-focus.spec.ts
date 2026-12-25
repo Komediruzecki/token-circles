@@ -7,6 +7,7 @@ import {
   pickTool,
   pressInMenu,
 } from './test-helpers'
+import { askNew, listOf, openChoices } from './line-form'
 
 /**
  * Every dialog takes focus when it opens and gives it back when it shuts (utils/dialogFocus.ts).
@@ -54,10 +55,6 @@ async function roundTrip(page: Page, trip: Trip) {
   await openAndShut(page, trip, trip.shut)
   if (trip.shut !== 'Escape') await openAndShut(page, trip, 'Escape')
 }
-
-/** A form's Cancel, found by a field only that form has. */
-const cancelBeside = (page: Page, field: Locator) =>
-  page.locator('form').filter({ has: field }).getByRole('button', { name: 'Cancel' })
 
 test.describe('every dialog takes focus and gives it back @smoke', () => {
   test.beforeEach(async ({ page }) => {
@@ -139,7 +136,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
   })
 
-  test('Bills: Add bill and its Add Category, the calendar, the scan and the catalog', async ({
+  test('Bills: Add bill and the new category in it, the calendar, the scan and the catalog', async ({
     page,
   }) => {
     await navigateToRoute(page, 'bills')
@@ -152,28 +149,21 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: bill.getByRole('button', { name: 'Cancel' }),
     })
 
-    // Add Category opens over Add bill, and gives focus back into it.
+    // A new category is asked for in the place of the bill's categories, not in a dialog over it:
+    // its name field takes focus, and Escape goes back a step at a time. To the categories, with
+    // focus on New; then the categories shut, with focus still in the bill; then the bill.
     await openPageAdd(page, 'add-bill-btn')
     await expect.poll(() => holdsFocus(bill)).toBe(true)
-    const categoryName = page.getByPlaceholder('e.g., Utilities, Entertainment')
-    const addCategory = bill.getByRole('button', { name: /Add Category/i })
-    await roundTrip(page, {
-      opener: addCategory,
-      inside: categoryName,
-      shut: cancelBeside(page, categoryName),
-    })
-    await bill.getByRole('button', { name: 'Cancel' }).click()
-    await expect(orbitAdd).toBeFocused()
-
-    // Escape shuts only the dialog on top: Add Category, then Add bill.
-    await openPageAdd(page, 'add-bill-btn')
-    await expect.poll(() => holdsFocus(bill)).toBe(true)
-    await addCategory.click()
-    await expect.poll(() => holdsFocus(categoryName)).toBe(true)
+    const categories = await openChoices(bill, 'bill-form-category')
+    const categoryName = await askNew(bill, categories, 'bill-form-category-new')
+    await expect(categoryName).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(categoryName).toBeHidden()
+    await expect(categories.getByTestId('bill-form-category-new')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(categories).toBeHidden()
     await expect(bill).toBeVisible()
-    await expect(addCategory).toBeFocused()
+    await expect.poll(() => holdsFocus(bill)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(bill).toBeHidden()
     await expect(orbitAdd).toBeFocused()
@@ -214,7 +204,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
   })
 
-  test('Goals: New Goal and Add money', async ({ page }) => {
+  test('Goals: Add savings goal and Add funds', async ({ page }) => {
     await navigateToRoute(page, 'goals')
     const orbitAdd = page.getByTestId('orbit-add-btn')
     const goal = page.getByTestId('goals-modal')
@@ -225,12 +215,11 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: page.getByTestId('goals-modal-cancel'),
     })
 
-    // Add money opens in place of its button, and the button is made again when it shuts.
+    // Add funds is a dialog of its own, and gives focus back to the card's button.
     await roundTrip(page, {
       opener: page.getByTestId('goal-contribute-btn').first(),
       inside: page.getByTestId('goal-contribute-form'),
-      shut: 'Escape',
-      back: page.getByTestId('goal-contribute-btn').first(),
+      shut: page.getByTestId('goal-contribute-cancel'),
     })
   })
 
@@ -272,20 +261,24 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
   })
 
-  test('Categories and Budgets: Add Category, the icon gallery, and Add Allocation', async ({
-    page,
-  }) => {
+  test('Categories and Budgets: Add category, its icons, and Set a budget', async ({ page }) => {
     const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'categories')
     const category = page.getByTestId('category-modal-overlay')
     await openPageAdd(page, 'add-category-btn')
     await expect.poll(() => holdsFocus(category)).toBe(true)
-    // The icon gallery opens over Add Category, and gives focus back into it.
-    await roundTrip(page, {
-      opener: page.getByTestId('category-icon-browse'),
-      inside: page.getByTestId('icon-picker-overlay'),
-      shut: 'Escape',
-    })
+    // The icons open under their question, not over the dialog. From the keyboard focus goes into
+    // them (a press with the mouse leaves it on the question), and Escape shuts them and leaves
+    // focus in the dialog, which stays open.
+    await category.getByTestId('category-form-icon').focus()
+    await page.keyboard.press('ArrowDown')
+    const icons = listOf(category, 'category-form-icon')
+    await expect(icons).toBeVisible()
+    await expect.poll(() => holdsFocus(icons)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(icons).toBeHidden()
+    await expect(category).toBeVisible()
+    await expect.poll(() => holdsFocus(category)).toBe(true)
     await category.getByRole('button', { name: 'Cancel' }).click()
     await expect(category).toBeHidden()
     await expect(orbitAdd).toBeFocused()
@@ -298,12 +291,23 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
 
     await navigateToRoute(page, 'budgets')
     const allocate = page.getByTestId('budgets-allocate-modal')
-    await roundTrip(page, {
+    const setBudget: Parameters<typeof openAndShut>[1] = {
       opener: orbitAdd,
       open: () => openPageAdd(page, 'add-allocation-btn'),
       inside: allocate,
       shut: allocate.getByRole('button', { name: 'Cancel' }),
-    })
+    }
+    await openAndShut(page, setBudget, setBudget.shut)
+    // It opens at its categories: the first Escape shuts them, the next the dialog.
+    await setBudget.open!()
+    await expect(listOf(allocate, 'budget-form-category')).toBeVisible()
+    await expect.poll(() => holdsFocus(allocate)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(listOf(allocate, 'budget-form-category')).toBeHidden()
+    await expect(allocate).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(allocate).toBeHidden()
+    await expect(orbitAdd).toBeFocused()
   })
 
   test('Loans: Add a loan, and the Delete confirmation from a card menu', async ({ page }) => {

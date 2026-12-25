@@ -183,8 +183,8 @@ for (const mode of MODES) {
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
       // And each label names its field.
-      await expect(dialog(page).getByLabel('Goal name', { exact: true })).toHaveValue('Bike')
-      await expect(dialog(page).getByLabel('Target amount', { exact: true })).toBeFocused()
+      await expect(nameField(page)).toHaveAccessibleName('Goal name')
+      await expect(targetField(page)).toHaveAccessibleName('Target amount')
     })
 
     test(`a goal is added, funded, renamed and deleted, and each step names it${cloudSmoke}`, async ({
@@ -222,7 +222,7 @@ for (const mode of MODES) {
         await expect(amount).toBeFocused()
       }
       expect(writes).toEqual([])
-      await expect(funds.getByLabel('Amount to add', { exact: true })).toBeFocused()
+      await expect(amount).toHaveAccessibleName('Amount to add')
 
       await setAmount(amount, '50,25')
       await funds.getByTestId('goal-contribute-submit').click()
