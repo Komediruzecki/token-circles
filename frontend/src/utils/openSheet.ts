@@ -7,13 +7,16 @@
 /** How often `watchSheets` looks by itself: a sheet hidden with its page changes nothing it hears. */
 const LOOK_AGAIN_MS = 500
 
+/** What `selector` finds that is on screen: a page that is not shown stays in the document. */
+const onScreen = (selector: string): HTMLElement[] =>
+  [...document.querySelectorAll<HTMLElement>(selector)].filter(
+    (el) =>
+      typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true })
+  )
+
 /** The sheets on screen, in the order they stand in the page. */
 export function openSheets(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]')].filter(
-    (sheet) =>
-      typeof sheet.checkVisibility !== 'function' ||
-      sheet.checkVisibility({ visibilityProperty: true })
-  )
+  return onScreen('[aria-modal="true"], dialog[open]')
 }
 
 /**
@@ -22,7 +25,7 @@ export function openSheets(): HTMLElement[] {
  * on a phone.
  */
 export function newsWaits(): boolean {
-  return openSheets().length > 0 || document.querySelector('[data-holds-news]') !== null
+  return openSheets().length > 0 || onScreen('[data-holds-news]').length > 0
 }
 
 /** Whether something open over `panel` shuts before it does: a menu of one of its rows, or a sheet. */
