@@ -113,18 +113,18 @@ describe('toYYYYMM', () => {
   it('month mode', () => {
     expect(toYYYYMM({ mode: 'month', year: 2026, month: 6 })).toBe('2026-07')
   })
-  it('range mode uses the start month', () => {
-    expect(toYYYYMM({ mode: 'range', year: 2026, from: '2026-05-04', to: '2026-06-01' })).toBe(
-      '2026-05'
+  it('a range is the month in it that is today, and its last month once it is over', () => {
+    expect(toYYYYMM(fromPill('ytd', NOW), NOW)).toBe('2026-07')
+    expect(toYYYYMM(fromPill('last90', NOW), NOW)).toBe('2026-07')
+    expect(toYYYYMM({ mode: 'range', year: 2026, from: '2026-05-04', to: '2026-06-01' }, NOW)).toBe(
+      '2026-06'
     )
   })
-  it('All time is the month it reaches: its 1970-01-01 start stands in for everything', () => {
-    expect(toYYYYMM(fromPill('all', NOW), NOW)).toBe('2026-07')
+  it('a year is its last month once it is over', () => {
+    expect(toYYYYMM(yearPeriod(2025), NOW)).toBe('2025-12')
   })
-  it('a year and the other range pills keep their start month', () => {
-    expect(toYYYYMM(yearPeriod(2025))).toBe('2025-01')
-    expect(toYYYYMM(fromPill('ytd', NOW), NOW)).toBe('2026-01')
-    expect(toYYYYMM(fromPill('last90', NOW), NOW)).toBe('2026-04')
+  it('All time is this month: its 1970-01-01 start stands in for everything', () => {
+    expect(toYYYYMM(fromPill('all', NOW), NOW)).toBe('2026-07')
   })
 })
 
