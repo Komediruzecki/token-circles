@@ -214,18 +214,18 @@ describe('every form field wears the field outline', () => {
 })
 
 describe('the field outline can be seen on every ground, in every theme', () => {
-  // A block that sets --card-bg gives the page its grounds: a theme, or one of the two looks of the
-  // public cards. Each sets an outline of its own. A dialog's is measured below.
+  // A block that sets --card-bg gives the page its grounds (each of the four app themes, shared by
+  // the public cards too). Each sets an outline of its own. A dialog's is measured below.
   const grounded = cssFiles()
     .flatMap(themeRules)
     .filter((r) => r.decls.has('--card-bg') && r.selector !== '.tc-dialog')
     .map((r) => [r.selector, r.decls] as const)
 
-  it('finds a block for every theme and the public cards', () => {
+  it('finds a block for every theme', () => {
     for (const { id } of THEMED) {
       expect(grounded.map(([selector]) => selector)).toContain(`[data-theme='${id}']`)
     }
-    expect(grounded.length).toBeGreaterThanOrEqual(THEMED.length + 2)
+    expect(grounded.length).toBeGreaterThanOrEqual(THEMED.length)
   })
 
   it.each(grounded)('%s', (_selector, decls) => {
