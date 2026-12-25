@@ -90,7 +90,17 @@ async function checkSheet(page: Page, sheet: Locator, name: string, phone: boole
     await expect(shut).toHaveCount(left - 1)
   }
   expect(await sideways(page)).toBeLessThanOrEqual(0)
-  expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  // Nothing in the sheet scrolls sideways. The sheet's own box is no measure of that: the layer it is
+  // painted on stands a pixel out under its edge (formDialog.module.css, .ground), and its questions
+  // scroll in a part of their own.
+  expect(
+    await sheet.evaluate((el) =>
+      [el, ...el.querySelectorAll<HTMLElement>('*')]
+        .filter((part) => ['auto', 'scroll'].includes(getComputedStyle(part).overflowX))
+        .filter((part) => part.scrollWidth - part.clientWidth > 0)
+        .map((part) => `${part.tagName.toLowerCase()}.${part.getAttribute('class') ?? ''}`)
+    )
+  ).toEqual([])
   if (phone) expect(await phoneFloors(page, [LIST], 44)).toEqual({ targets: [], text: [] })
 
   await page.addScriptTag({ content: axe.source })
