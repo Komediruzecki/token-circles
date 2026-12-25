@@ -202,7 +202,12 @@ export default function AnalyticsRedesign() {
     false
   )
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
-  const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+  /** What the open drawer shows. One of the page's own figures is worked out as the drawer is drawn, so it
+   * follows the page while other days are read. */
+  const [trace, setTrace] = createSignal<(() => CalcTrace) | null>(null)
+  const openTrace = (read: () => CalcTrace) => {
+    setTrace(() => read)
+  }
 
   // Heatmap day drill-down modal state
   const [dayModalDate, setDayModalDate] = createSignal<string | null>(null)
@@ -572,7 +577,7 @@ export default function AnalyticsRedesign() {
     }))
   }
 
-  const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
+  const metricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate'): CalcTrace => {
     const days = periodText()
     const inc = totalIncome()
     const exp = totalExpenses()
@@ -591,31 +596,29 @@ export default function AnalyticsRedesign() {
         ...countedFacts(),
       ]
     }
-    const map: Record<typeof metric, () => CalcTrace> = {
-      income: () => ({
+    if (metric === 'income') {
+      return {
         title: TRACE.income,
         days,
         total: exact(inc),
         facts: averaged(inc),
         breakdown: incomeParts(),
         filter: countedEntries({ type: 'income' }),
-      }),
-      expense: () => {
+      }
+    }
+    if (metric === 'expense') {
+      return {
+        title: TRACE.expenses,
+        days,
+        total: exact(exp),
+        facts: averaged(exp),
         // While other days are read, the ranking on the page is the last ones'.
-        const ranked = expenseCatsRes.loading ? [] : topCategories()
-        return {
-          title: TRACE.expenses,
-          days,
-          total: exact(exp),
-          facts: averaged(exp),
-          // Read as the drawer is drawn: the cash flow chart's list may come in after the figure.
-          get breakdown() {
-            return expenseParts(exp, ranked)
-          },
-          filter: countedEntries({ type: 'expense' }),
-        }
-      },
-      kept: () => ({
+        breakdown: expenseParts(exp, expenseCatsRes.loading ? [] : topCategories()),
+        filter: countedEntries({ type: 'expense' }),
+      }
+    }
+    if (metric === 'kept') {
+      return {
         title: TRACE.kept,
         days,
         total: exact(kept),
@@ -633,38 +636,41 @@ export default function AnalyticsRedesign() {
           },
         ],
         filter: countedEntries(),
-      }),
-      rate: () => ({
-        title: TRACE.savingsRate,
-        days,
-        total: formatPercent(savingsRate(), {
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }),
-        made: TRACE.keptByIncome,
-        facts: countedFacts(),
-        breakdown: [
-          { label: TRACE.kept, value: exact(kept) },
-          { label: TRACE.income, value: exact(inc) },
-        ],
-        filter: countedEntries(),
-      }),
+      }
     }
-    setTrace(map[metric]())
+    return {
+      title: TRACE.savingsRate,
+      days,
+      total: formatPercent(savingsRate(), {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }),
+      made: TRACE.keptByIncome,
+      facts: countedFacts(),
+      breakdown: [
+        { label: TRACE.kept, value: exact(kept) },
+        { label: TRACE.income, value: exact(inc) },
+      ],
+      filter: countedEntries(),
+    }
+  }
+  const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
+    openTrace(() => metricTrace(metric))
   }
 
   const openCategoryTrace = (item: RankedBarItem) => {
-    setTrace({
+    const pressed: CalcTrace = {
       title: item.label,
       days: periodText(),
       total: exact(item.amount),
       facts: countedFacts(),
       filter: countedEntries({ type: 'expense', category: item.label }),
-    })
+    }
+    openTrace(() => pressed)
   }
 
   const activeTrace = createMemo<CalcTrace | null>(() => {
-    const raw = trace()
+    const raw = trace()?.()
     if (!raw) return null
     const tag = activeTag()
     // The heatmap's answer names every category left out: on this device the ranking's has only the
@@ -783,7 +789,7 @@ export default function AnalyticsRedesign() {
       openMetricTrace('kept')
       return
     }
-    setTrace({
+    const pressed: CalcTrace = {
       title: item.name,
       days: periodText(),
       total: exact(item.amount),
@@ -792,7 +798,8 @@ export default function AnalyticsRedesign() {
         type: side === 'left' ? 'income' : 'expense',
         ...(item.kind === 'uncategorised' ? { uncategorised: true } : { category: item.name }),
       }),
-    })
+    }
+    openTrace(() => pressed)
   }
 
   return (

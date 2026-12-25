@@ -24,8 +24,8 @@ const EN = {
   later: "If your bank's charge arrives later, it takes this one's place.",
   link: 'Link this charge',
   markPaid: 'Mark paid',
-  /** Why the button waits, for a screen reader. */
-  chooseFirst: 'Choose what paid it first.',
+  /** The button's words until something is chosen, which is why it waits. */
+  choose: 'Choose what paid it',
 } as const
 
 export type MarkPaidMessages = typeof EN

@@ -45,12 +45,14 @@ export interface ChargedBill {
  * at its amount, else the nearest that names it and may well be its payment at another, else the only
  * one at its amount. Of two other names at the amount it takes neither. Both are the rules charges are
  * linked and asked about by (shared/billMatcher.ts amountFits and mayBeTheBills): "Amazon Prime" of
- * 8.99 was one press from being paid by 126.10 of shopping, whose charge says Amazon as well.
+ * 8.99 was one press from being paid by 126.10 of shopping, whose charge says Amazon as well. The payee
+ * words the bill has saved come before a word of its name: they were learned from what paid it.
  * `charges` come nearest the date first.
  */
 export function likelyCharge(bill: ChargedBill, charges: readonly BillCharge[]): BillCharge | null {
   const atAmount = charges.filter((charge) => amountFits(bill, baseAmountOf(charge)))
-  const both = atAmount.find((charge) => namesBill(bill, charge))
+  const named = (list: readonly BillCharge[]) =>
+    list.find((charge) => payeeFits(bill, charge)) ?? list.find((charge) => namesBill(bill, charge))
   // The payee words a bill has saved speak for a charge they found, and for no other: one that only
   // a word of its name or the catalogue finds is asked as if it had none.
   const mayBe = (charge: BillCharge) =>
@@ -59,7 +61,7 @@ export function likelyCharge(bill: ChargedBill, charges: readonly BillCharge[]):
       charge,
       baseAmountOf(charge)
     )
-  const found = both ?? charges.find((charge) => namesBill(bill, charge) && mayBe(charge))
+  const found = named(atAmount) ?? named(charges.filter(mayBe))
   return found ?? (atAmount.length === 1 ? atAmount[0]! : null)
 }
 

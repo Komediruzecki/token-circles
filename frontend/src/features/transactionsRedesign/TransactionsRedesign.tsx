@@ -2563,13 +2563,16 @@ export default function TransactionsRedesign() {
 
   const activeFilterChips = createMemo(() => {
     const chips: Array<{ key: string; label: string; remove: () => void }> = []
+    // Two profiles' categories of one name are one chip: a figure opens the entries of both.
+    const nameOfCategory = (id: number) => categoryById().get(id)?.name ?? `Category #${id}`
     for (const catId of selectedCategories()) {
-      const name = categoryById().get(catId)?.name ?? `Category #${catId}`
+      const name = nameOfCategory(catId)
+      if (chips.some((chip) => chip.label === `Category: ${name}`)) continue
       chips.push({
         key: `cat-${catId}`,
         label: `Category: ${name}`,
         remove: () => {
-          setSelectedCategories((prev) => prev.filter((id) => id !== catId))
+          setSelectedCategories((prev) => prev.filter((id) => nameOfCategory(id) !== name))
         },
       })
     }

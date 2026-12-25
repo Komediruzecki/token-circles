@@ -34,6 +34,7 @@ const holdBack = (...paths: string[]): (() => void) => {
 }
 const CASH_FLOW = '/api/analytics/cash-flow'
 const RANKING = '/api/analytics/category-trends'
+const MONTHS = '/api/stats/monthly'
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<typeof Api>()
   return {
@@ -385,6 +386,28 @@ describe('the figures on Analytics', () => {
     })
   }, 60_000)
 
+  it('goes on with the page when it was opened while other days were read', async () => {
+    await entry(73, 500, { type: 'income', category_id: 30, date: '2025-11-10' })
+    // Its spending is read first, and the figures' row is there while the months are not.
+    await entry(74, 20, { category_id: 2, date: '2025-11-10' })
+    await analytics()
+    await openFigure('analytics-monthly-income', '€2,000')
+    shut()
+    const answer = holdBack(MONTHS)
+    setPeriod(yearPeriod(2025))
+    await vi.waitFor(() => {
+      expect(textOf(el('analytics-monthly-income'))).toContain('Income (2025)')
+    })
+    el('analytics-monthly-income')!.click()
+    expect(textOf(el('trace-drawer-days'))).toBe('2025')
+    expect(textOf(el('trace-drawer-total'))).not.toBe('€500.00')
+    answer()
+    await vi.waitFor(() => {
+      expect(textOf(el('analytics-monthly-income'))).toContain('€500')
+    })
+    expect(textOf(el('trace-drawer-total'))).toBe('€500.00')
+  }, 60_000)
+
   it("lists a year's income by month, and each month opens its own", async () => {
     setPeriod(yearPeriod(2026))
     await analytics()
@@ -414,6 +437,8 @@ describe('the figures on Analytics', () => {
   it('names every category that stays out of totals, over income as over expenses', async () => {
     await category(21, 'Lent to friends', { exclude_from_totals: true })
     await category(22, 'Borrowed', { type: 'income', exclude_from_totals: true })
+    // Another profile's of the same name reads as this one.
+    await category(23, 'Borrowed', { type: 'income', exclude_from_totals: true })
     await analytics()
     await openFigure('analytics-monthly-income', '€2,000')
     await vi.waitFor(() => {
