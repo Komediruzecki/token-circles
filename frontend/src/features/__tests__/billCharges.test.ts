@@ -98,6 +98,21 @@ describe('likelyCharge', () => {
     ] as const
     for (const [name, amount, text, charged] of no)
       expect(likely([at(1, text, charged)], { name, amount }), name).toBeNull()
+    // Nor for a bill that has saved the words its own payee is found by.
+    const saved = [
+      ['Amazon Prime', 8.99, 'amazon prime', 'AMAZON EU SARL', 126.1],
+      ['Contents insurance', 12, 'example insurer', 'Health insurance', 80],
+      ['City Gym', 30, 'city gym', 'City Bakery', 126.1],
+      ['Rent', 700, 'example lettings', 'Car rent Split', 60],
+      ['Transport pass', 49, 'example transit', 'Xbox Game Pass', 12.99],
+    ] as const
+    for (const [name, amount, payee_pattern, text, charged] of saved)
+      expect(likely([at(1, text, charged)], { name, amount, payee_pattern }), name).toBeNull()
+    const prime = { name: 'Amazon Prime', amount: 8.99, payee_pattern: 'amazon prime' }
+    expect(likely([at(1, 'AMAZON EU SARL', 126.1), at(2, 'AMAZON PRIME*2K4', 9.99)], prime)).toBe(2)
+    // The words found it, so it is the bill's at any amount.
+    const rent = { name: 'Rent', amount: 700, payee_pattern: 'example lettings' }
+    expect(likely([at(1, 'Example Lettings', 990)], rent)).toBe(1)
     // Its price went up a little: still its own.
     expect(likely([at(1, 'AMAZON PRIME', 9.99)], { name: 'Amazon Prime', amount: 8.99 })).toBe(1)
     expect(likely([at(1, 'CITY POWER CO', 95)], { name: 'City Power', amount: 60 })).toBe(1)
