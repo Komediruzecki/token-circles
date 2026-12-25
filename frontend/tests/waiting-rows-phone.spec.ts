@@ -8,7 +8,7 @@
  * written straight into this browser's store, and made-up rows pasted on the Import page.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerlessZeroState } from './test-helpers'
+import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
@@ -102,6 +102,7 @@ async function expectFits(root: Locator): Promise<void> {
 
 /** Every button in `root`, as a tap meets it, is 44 px or more both ways. */
 async function expectFingertips(root: Locator, atLeast: number): Promise<void> {
+  await atRest(root.page())
   const buttons = await root.locator('button').evaluateAll((all) =>
     all.map((button) => {
       const box = button.getBoundingClientRect()

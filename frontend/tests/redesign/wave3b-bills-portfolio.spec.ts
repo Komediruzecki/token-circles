@@ -1,18 +1,18 @@
 import { expect, test } from '@playwright/test'
-import { colourOf, openGate, orbitAdd, sameColour, waitForApp } from './orbit-add-helpers'
+import { atRest } from '../test-helpers'
+import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
  * Wave-3b Bills & Subscriptions + Portfolio Redesign acceptance checks:
  * 1. Zero horizontal overflow & >= 16px touch inputs at 360x740, 390x844, and 1440x900.
- * 2. Orbit Dark & Dawn Light theme verification across both pages.
+ * 2. A dark and a light theme verified across both pages.
  * 3. Brand icon WCAG 4.5:1 contrast across monochrome (Apple, GitHub, Resend, Vercel, Notion)
- *    and chromatic (Spotify, Claude, Netflix) tiles in BOTH Orbit Dark and Dawn Light.
+ *    and chromatic (Spotify, Claude, Netflix) tiles in both.
  * 4. Bills & Subscriptions: unified Overview tab default (zero empty void), 2-tier Recurring
  *    Orbit cluster spoke expansion + dynamic center readout + synced list filter, height-aligned
  *    Orbit + Calendar cards on desktop, CalendarDayDrawer, RecurringDetailDrawer, mobile breakdown tray.
- * 5. Portfolio: drops black .instrument-deck override in favor of standard Orbit Dark / Dawn Light
- *    tokens, dynamic class filter pills, RankedBars Allocation with Holding | Class toggle,
+ * 5. Portfolio: the theme's own card, dynamic class filter pills, RankedBars Allocation with Holding | Class toggle,
  *    HoldingDetailDrawer with solid --card-bg, 16px mobile inputs, and ConfirmButton delete.
  */
 
@@ -423,36 +423,36 @@ test.describe('Wave-3b Bills & Subscriptions desktop + theme brand contrast', ()
       })
       expect(lowContrast, `${theme} brand icon tiles contrast < 4.5:1`).toEqual([])
 
-      // Clicking Developer cluster fans out radial satellites, updates center ring, and filters list
+      // A category brings its own bills out, names itself in the middle and filters the list
       await page.getByTestId('orbit-cluster-developer').click()
-      await expect(page.getByTestId('orbit-satellites')).toBeVisible()
       await expect(page.getByTestId('orbit-satellite-9002')).toBeVisible()
-      await expect(page.getByTestId('orbit-core-label')).toHaveText('DEVELOPER')
+      await expect(page.getByTestId('orbit-core-label')).toHaveText('Developer')
       await expect(page.getByTestId('recurring-row')).toHaveCount(3)
 
-      // Zero SVG text clipped outside the Recurring Orbit SVG bounds
-      const svgClipped = await page.evaluate(() => {
-        const svg = document.querySelector<SVGSVGElement>('[data-test-id="recurring-orbit-svg"]')
-        if (!svg) return ['missing svg']
-        const box = svg.getBoundingClientRect()
-        const bad: string[] = []
-        for (const t of svg.querySelectorAll('text')) {
-          const style = window.getComputedStyle(t)
-          if (parseFloat(style.opacity) === 0) continue
-          const r = t.getBoundingClientRect()
-          if (r.width === 0 || r.height === 0) continue
-          if (
-            r.left < box.left - 2 ||
-            r.right > box.right + 2 ||
-            r.top < box.top - 2 ||
-            r.bottom > box.bottom + 2
-          ) {
-            bad.push(`${t.textContent?.trim()}: [${Math.round(r.left)}..${Math.round(r.right)}]`)
-          }
+      // Every name and every amount on the wheel stays inside it
+      await atRest(page)
+      const cutOff = await page.getByTestId('orbit-wheel').evaluate((wheel) => {
+        const box = wheel.getBoundingClientRect()
+        const words = document.createTreeWalker(wheel, NodeFilter.SHOW_TEXT)
+        const out: string[] = []
+        for (let word = words.nextNode(); word; word = words.nextNode()) {
+          if (!word.textContent?.trim()) continue
+          if (!word.parentElement!.checkVisibility({ opacityProperty: true })) continue
+          const range = document.createRange()
+          range.selectNodeContents(word)
+          const at = range.getBoundingClientRect()
+          const past = [
+            box.left - at.left,
+            at.right - box.right,
+            box.top - at.top,
+            at.bottom - box.bottom,
+          ]
+          if (Math.max(...past) > 2)
+            out.push(`${word.textContent.trim()}: ${Math.round(Math.max(...past))} px`)
         }
-        return bad
+        return out
       })
-      expect(svgClipped, `${theme} clipped SVG orbit text`).toEqual([])
+      expect(cutOff, `${theme} words past the wheel`).toEqual([])
 
       // Clicking a calendar day opens CalendarDayDrawer
       await page.getByTestId('cal-day-18').click()
@@ -476,7 +476,7 @@ test.describe('Wave-3b Bills & Subscriptions desktop + theme brand contrast', ()
 
 test.describe('Wave-3b Portfolio desktop + standard theme tokens + drawer', () => {
   for (const theme of ['dark', 'light'] as const) {
-    test(`drops .instrument-deck, uses standard ${theme} tokens, dynamic filters, RankedBars, and HoldingDetailDrawer at 1440x900`, async ({
+    test(`draws the ${theme} theme's card, dynamic filters, RankedBars, and HoldingDetailDrawer at 1440x900`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
@@ -492,19 +492,16 @@ test.describe('Wave-3b Portfolio desktop + standard theme tokens + drawer', () =
       await expect(page.locator('main [data-test-id="add-holding-btn"]')).toHaveCount(0)
       await expect(page.getByTestId('refresh-prices-btn')).toBeVisible()
 
-      // Zero .instrument-deck black background override
-      await expect(page.locator('.instrument-deck')).toHaveCount(0)
-
-      // Verify computed card background matches standard Orbit Dark (#131c39) or Dawn Light (#ffffff)
-      const cardBgCss = await page
-        .getByTestId('portfolio-holdings-card')
-        .evaluate((el) => window.getComputedStyle(el).backgroundColor)
-      const cardBg = await colourOf(page, cardBgCss)
-      const expectedCard = await colourOf(page, theme === 'dark' ? '#131c39' : '#ffffff')
-      expect(
-        sameColour(cardBg, expectedCard, 4),
-        `${theme} portfolio card bg ${cardBgCss} should match standard theme card surface`
-      ).toBe(true)
+      // The card is the theme's own surface.
+      const card = await page.getByTestId('portfolio-holdings-card').evaluate((el) => {
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--card-bg)'
+        document.body.append(probe)
+        const surface = window.getComputedStyle(probe).color
+        probe.remove()
+        return { surface, paint: window.getComputedStyle(el).backgroundImage }
+      })
+      expect(card.paint, `${theme} portfolio card`).toContain(card.surface)
 
       // Dynamic class filter pills (seeded VWCE -> ETFs, AAPL & MSFT -> Equities)
       const totalRows = await page.getByTestId('portfolio-holding-row').count()
@@ -555,7 +552,7 @@ test.describe('Wave-3b mobile viewports (390x844 and 360x740)', () => {
     test.describe(vp.name, () => {
       test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true })
 
-      test('Bills & Subscriptions renders with zero overflow, mobile cluster tray, and 16px touch modals', async ({
+      test('Bills & Subscriptions renders with zero overflow, the wheel open, and 16px touch modals', async ({
         page,
       }) => {
         await mockRichBillsAndCalendar(page)
@@ -566,10 +563,12 @@ test.describe('Wave-3b mobile viewports (390x844 and 360x740)', () => {
         await expect(page.getByTestId('recurring-row').first()).toBeVisible()
         await assertZeroOverflowAnd16pxInputs(page, `Bills ${vp.name}`, true)
 
-        // Tapping a cluster chip reveals the mobile-only 44px breakdown tray
-        await page.getByTestId('orbit-chip-developer').click()
-        await expect(page.getByTestId('expanded-cluster-tray')).toBeVisible()
-        await assertZeroOverflowAnd16pxInputs(page, `Bills tray ${vp.name}`, true)
+        // Tapping a category turns it to the bottom, and its bills come out under it
+        await page.getByTestId('orbit-cluster-developer').click()
+        await expect(page.getByTestId('orbit-core-label')).toHaveText('Developer')
+        await expect(page.getByTestId('orbit-satellite-9002')).toBeVisible()
+        await atRest(page)
+        await assertZeroOverflowAnd16pxInputs(page, `Bills wheel ${vp.name}`, true)
 
         // Tapping row opens bottom sheet drawer without auto-focusing inputs
         await page.getByTestId('recurring-row').first().click()

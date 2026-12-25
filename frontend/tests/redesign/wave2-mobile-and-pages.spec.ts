@@ -166,7 +166,7 @@ test.describe('Wave-2 Budgets category allocation input alignment across resolut
 })
 
 test.describe('Wave-2 Accounts whole-unit circles, Categories, and Smart Search jump', () => {
-  test('renders whole-unit net worth inside AccountCircles core ring and opens AccountDetailDrawer', async ({
+  test('renders whole-unit net worth clear of the account circles and opens AccountDetailDrawer', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -177,23 +177,26 @@ test.describe('Wave-2 Accounts whole-unit circles, Categories, and Smart Search 
     const ringFit = await page.evaluate(() => {
       const text = document.querySelector('[data-test-id="account-circles-total"]')
       const svg = text?.closest('svg')
-      const circles = svg ? [...svg.querySelectorAll('circle')] : []
-      // The core ring has r="68".
-      const core = circles.find((c) => c.getAttribute('r') === '68')
-      if (!text || !core) return null
+      const nodes = svg ? [...svg.querySelectorAll('[data-test-id^="account-circle-node-"]')] : []
+      if (!text || nodes.length === 0) return null
       const tb = text.getBoundingClientRect()
-      const cb = core.getBoundingClientRect()
       return {
         label: text.textContent ?? '',
-        leftMargin: tb.left - cb.left,
-        rightMargin: cb.right - tb.right,
+        over: nodes.filter((node) => {
+          const box = node.getBoundingClientRect()
+          return (
+            box.right > tb.left - 4 &&
+            box.left < tb.right + 4 &&
+            box.bottom > tb.top &&
+            box.top < tb.bottom
+          )
+        }).length,
       }
     })
 
     expect(ringFit).not.toBeNull()
     expect(ringFit!.label).not.toMatch(/[.,]\d{2}$/)
-    expect(ringFit!.leftMargin).toBeGreaterThan(4)
-    expect(ringFit!.rightMargin).toBeGreaterThan(4)
+    expect(ringFit!.over).toBe(0)
 
     // Clicking an account opens AccountDetailDrawer with exact balance & recent transactions.
     await page.getByTestId('account-name').first().click()

@@ -8,6 +8,7 @@
  * src/features/loans/__tests__/loansPage.test.tsx.
  */
 import { expect, test } from '@playwright/test'
+import { THEMES } from '../src/core/themes'
 import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -353,6 +354,8 @@ test.describe('the chart under a loan card', () => {
         (el) =>
           el
             .getAnimations({ subtree: true })
+            // The light on its edge comes on under the pointer, as on every card.
+            .filter((a) => (a as CSSTransition).transitionProperty !== '--card-lit')
             .filter((animation) => animation.playState === 'running').length
       )
     await toggle(page, 'zz-chart-a').click()
@@ -415,13 +418,17 @@ test.describe('the chart under a loan card', () => {
 
   // A floating surface draws its own edge: the menu opens over a card of the same colour as its
   // own used to be, and its shadow does not show on a dark page.
-  test('the card menu stands apart from the card under it, in either theme @smoke', async ({
+  test('the card menu stands apart from the card under it, in every theme @smoke', async ({
     page,
   }) => {
-    for (const theme of ['light', 'dark']) {
-      await page.evaluate((t) => {
-        document.documentElement.setAttribute('data-theme', t)
-      }, theme)
+    for (const { id: theme, scheme } of THEMES) {
+      await page.evaluate(
+        ([id, dark]) => {
+          document.documentElement.setAttribute('data-theme', id)
+          document.documentElement.setAttribute('data-scheme', dark)
+        },
+        [theme, scheme]
+      )
       const trigger = card(page, 'zz-chart-a').getByTestId('loans-item-menu')
       await trigger.focus()
       await page.keyboard.press('Enter')

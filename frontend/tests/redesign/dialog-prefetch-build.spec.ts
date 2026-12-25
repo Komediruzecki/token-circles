@@ -79,6 +79,14 @@ test('the dialogs a click opens are fetched once the first screen is up, before 
       .toBe(true)
   }
 
+  // The badges are worked out a moment after the first screen, and fetch their rules then
+  // (evaluateSoon in achievementsStore.ts): not the dialog's.
+  for (const chunk of [/\/assets\/badgeRules-/, /\/assets\/billLinks-/]) {
+    await expect
+      .poll(() => fetched.some((path) => chunk.test(path)), { message: String(chunk) })
+      .toBe(true)
+  }
+
   // Create Profile opens with nothing more to fetch.
   const before = scripts(fetched).length
   await page.getByTestId('strip-profile-btn').click()

@@ -5,15 +5,16 @@ import {
   accountsAddStep,
   centreInside,
   colourOf,
+  contrastOf,
   fanSettled,
   openGate,
   orbitAdd,
+  pixelsAt,
   sameColour,
-  shadowsOf,
   tourHighlight,
   waitForApp,
 } from './orbit-add-helpers'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import type { Rgba } from './orbit-add-helpers'
 
 /**
@@ -148,29 +149,20 @@ for (const { name, viewport } of SIZES) {
       await fanSettled(page)
       const parts = await fan(page).evaluate((menu) =>
         [...menu.querySelectorAll('[role="menuitem"]')].map((item) => {
-          const pill = item.querySelector('[data-pill]')!.getBoundingClientRect()
-          const disc = item.lastElementChild!.getBoundingClientRect()
-          return {
-            pill: { left: pill.left, top: pill.top, bottom: pill.bottom, right: pill.right },
-            disc: {
-              x: disc.left + disc.width / 2,
-              y: disc.top + disc.height / 2,
-              r: disc.width / 2,
-            },
-          }
+          const { left, top, right, bottom } = item.getBoundingClientRect()
+          return { left, top, right, bottom }
         })
       )
       expect(parts).toHaveLength(3)
-      const touch = viewport.width <= 768
       for (const [i, part] of parts.entries()) {
-        expect(part.disc.r * 2).toBe(touch ? 48 : 40)
-        expect(part.pill.left, `chip ${i} stays 12 px inside the screen`).toBeGreaterThanOrEqual(12)
+        expect(part.left, `choice ${i} stays 12 px inside the screen`).toBeGreaterThanOrEqual(12)
+        expect(part.top).toBeGreaterThanOrEqual(12)
+        expect(part.right).toBeLessThanOrEqual(viewport.width)
         const next = parts[i + 1]
-        if (next) {
-          // The next disc sits lower and further left; the pill above it keeps 8 px.
-          const gap = next.disc.y - next.disc.r - part.pill.bottom
-          expect(gap, `chip ${i} to the next disc`).toBeGreaterThanOrEqual(8)
-        }
+        if (!next) continue
+        // The next one stands further left and lower.
+        const apart = Math.max(part.left - next.right, next.top - part.bottom)
+        expect(apart, `choice ${i} to the next`).toBeGreaterThanOrEqual(-0.5)
       }
     })
 
@@ -196,73 +188,62 @@ for (const { name, viewport } of SIZES) {
 test.describe('the add button, wherever the screen', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
-  test('stays in the rail navy in the light theme', async ({ page }) => {
-    await openGate(page, { theme: 'light' })
-    await waitForApp(page, 'bills')
-    const button = orbitAdd(page)
-    const rest = await button.evaluate((el) => {
-      const style = window.getComputedStyle(el)
-      const root = window.getComputedStyle(document.documentElement)
-      return {
-        theme: document.documentElement.getAttribute('data-theme'),
-        background: style.backgroundColor,
-        accent: root.getPropertyValue('--sidebar-accent').trim(),
-        navy: root.getPropertyValue('--sidebar-bg').trim(),
-        raise: root.getPropertyValue('--sidebar-raise').trim(),
-        shadow: style.boxShadow,
-      }
-    })
-    expect(rest.theme).toBe('light')
-    // The rail's lit token: the accent, ringed in 2 px of the rail's navy.
-    const accent = await colourOf(page, rest.accent)
-    const navy = await colourOf(page, rest.navy)
-    expect(accent).toEqual([110, 155, 255, 1])
-    expect(navy).toEqual([10, 14, 28, 1])
-    expect(sameColour(await colourOf(page, rest.background), accent)).toBe(true)
-    const ring = shadowsOf(rest.shadow).find((s) => s.rest === '0px 0px 0px 2px')
-    expect(ring).toBeDefined()
-    expect(sameColour(await colourOf(page, ring!.colour), navy)).toBe(true)
+  for (const theme of ['dark', 'dusk', 'patina', 'light'] as const) {
+    test(`is one flat disc with a plus that reads on it, ${theme}`, async ({ page }) => {
+      await openGate(page, { theme })
+      await waitForApp(page, 'bills')
+      const button = orbitAdd(page)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
-    // Opened from the keyboard, so the pointer is not resting on the button and its hover look.
-    await button.focus()
-    await page.keyboard.press('Enter')
-    await expect(fan(page)).toBeVisible()
-    // The open button and the pills on the rail's raise (once the button's colour has turned).
-    // The dimming, in the rail's ground, is measured in orbit-add-backdrop.spec.ts.
-    const raise = await colourOf(page, rest.raise)
-    expect(raise).toEqual([16, 26, 56, 1])
-    const backgroundOf = async (el: Locator) =>
-      colourOf(page, await el.evaluate((e) => window.getComputedStyle(e).backgroundColor))
-    await expect.poll(async () => sameColour(await backgroundOf(button), raise)).toBe(true)
-    await expect
-      .poll(async () =>
-        sameColour(await backgroundOf(fan(page).locator('[data-pill]').first()), raise)
+      // The plus reads on the disc, along both its strokes, and the disc is one colour to its edge.
+      const box = (await button.boundingBox())!
+      const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2]
+      const ink = await colourOf(
+        page,
+        await button.locator('svg').evaluate((el) => window.getComputedStyle(el).stroke)
       )
-      .toBe(true)
-    // Open, the accent ring inside and the accent's glow under it, as drawn: the same azure as
-    // the resting button, never a deeper blue.
-    const openLook = async () => {
-      const shadows = shadowsOf(
-        await button.evaluate((el) => window.getComputedStyle(el).boxShadow)
-      )
-      return Promise.all(
-        shadows.map(async ({ colour, rest }) => ({ colour: await colourOf(page, colour), rest }))
-      )
-    }
-    await expect
-      .poll(async () => {
-        const look = await openLook()
-        const ring = look.find((s) => s.rest.endsWith('inset'))
-        const glow = look.find((s) => !s.rest.endsWith('inset'))
-        return [
-          ring?.rest,
-          ring && sameColour(ring.colour, [accent[0], accent[1], accent[2], 1]),
-          glow?.rest,
-          glow && sameColour(glow.colour, [accent[0], accent[1], accent[2], 0.6]),
-        ]
+      const bare = await page.addStyleTag({
+        content: '[data-test-id="orbit-add-btn"] svg { opacity: 0 }',
       })
-      .toEqual(['0px 0px 0px 1.5px inset', true, '0px 10px 26px -8px', true])
-  })
+      const strokes = [-8, -4, 0, 4, 8].flatMap((d) => [
+        [cx + d, cy],
+        [cx, cy + d],
+      ])
+      const [disc] = await pixelsAt(page, [[cx, cy]])
+      for (const behind of await pixelsAt(page, [...strokes, [box.x + box.width - 4, cy]])) {
+        expect(contrastOf(ink, behind), `the plus on ${behind}`).toBeGreaterThanOrEqual(4.5)
+        expect(sameColour(behind, disc, 2), `one fill: ${behind}, ${disc}`).toBe(true)
+      }
+      await bare.evaluate((el) => {
+        ;(el as HTMLStyleElement).remove()
+      })
+
+      // Open, the plus is turned into a close, and the menu is the same disc, grown. What stands on it
+      // is measured in orbit-add-menu.spec.ts.
+      const turned = () =>
+        button.evaluate((el) => {
+          const { a, b } = new DOMMatrix(
+            window.getComputedStyle(el.querySelector('svg')!).transform
+          )
+          return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+        })
+      expect(await turned()).toBe(0)
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await expect(fan(page)).toBeVisible()
+      await expect.poll(turned).toBe(45)
+      const [menu, token] = await page.getByTestId('orbit-add-disc').evaluate((el) => {
+        const root = window.getComputedStyle(document.documentElement)
+        return [
+          window.getComputedStyle(el).backgroundColor,
+          root.getPropertyValue('--action').trim(),
+        ] as const
+      })
+      const light = await colourOf(page, token)
+      expect(sameColour(await colourOf(page, menu), light)).toBe(true)
+      expect(sameColour(disc, light, 2), `the button is ${disc}`).toBe(true)
+    })
+  }
 
   test('leaves the period alone while the fan has the arrow keys', async ({ page }) => {
     await openGate(page)
@@ -408,52 +389,24 @@ test.describe('the add button on a phone with a home indicator (a 34 px bottom i
         const r = el.getBoundingClientRect()
         return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom }
       }
-      const style = window.getComputedStyle(root)
-      const soft = root.querySelector('[data-test-id="orbit-add-soft-focus"]')
       return {
-        r: parseFloat(style.getPropertyValue('--r')),
-        fy: parseFloat(style.getPropertyValue('--fy')),
         menu: box(root.querySelector('[data-test-id="orbit-add-menu"]')!),
-        // The orbit's ring: the one part drawn with no test id of its own.
-        line: box(root.querySelector(':scope > div:not([data-test-id])')!),
-        discs: [...root.querySelectorAll('[role="menuitem"]')].map((item) =>
-          box(item.lastElementChild!)
-        ),
-        soft: soft
-          ? {
-              ...box(soft),
-              right: soft.getBoundingClientRect().right,
-              mask: window.getComputedStyle(soft).maskImage,
-            }
-          : null,
+        disc: box(root.querySelector('[data-test-id="orbit-add-disc"]')!),
+        choices: [...root.querySelectorAll('[role="menuitem"]')].map(box),
       }
     })
     // Every part of the open fan is centred on the button, the inset counted as the button counts it.
     for (const [name, part] of [
       ['the menu', parts.menu],
-      ['the orbit line', parts.line],
+      ['its disc', parts.disc],
     ] as const) {
       expect(part.x, `${name} across`).toBeCloseTo(centre.x, 0)
       expect(part.y, `${name} down`).toBeCloseTo(centre.y, 0)
     }
-    expect(parts.discs).toHaveLength(3)
-    for (const [i, disc] of parts.discs.entries()) {
-      expect(
-        Math.hypot(disc.x - centre.x, disc.y - centre.y),
-        `disc ${i} on the orbit`
-      ).toBeCloseTo(parts.r, 0)
-    }
-    // The soft focus reaches from the bottom of the screen to --fy above the button's centre, and
-    // its mask is centred on the button.
-    const soft = parts.soft
-    if (soft) {
-      expect(soft.bottom).toBeCloseTo(844, 0)
-      expect(soft.top).toBeCloseTo(Math.max(0, centre.y - parts.fy), 0)
-      const at = /at calc\(100% - ([\d.]+)px\) calc\(100% - ([\d.]+)px\)/.exec(soft.mask)
-      expect(at, `the mask's centre in ${soft.mask.slice(0, 120)}`).not.toBeNull()
-      expect(soft.right - Number(at![1]), 'the mask across').toBeCloseTo(centre.x, 0)
-      expect(soft.bottom - Number(at![2]), 'the mask down').toBeCloseTo(centre.y, 0)
-    }
+    expect(parts.choices).toHaveLength(3)
+    // The choices stand round it, all as far away.
+    const far = parts.choices.map(({ x, y }) => Math.hypot(x - centre.x, y - centre.y))
+    for (const one of far) expect(one).toBeCloseTo(far[0], 0)
   })
 
   for (const theme of ['light', 'dark'] as const) {
@@ -511,11 +464,15 @@ test.describe('the add button on a phone with a home indicator (a 34 px bottom i
       // Open: the inset is dimmed with the page, and runs on into the ground below it with no band.
       const [top, below] = await drawnAt([10, 50])
       expect(apart(top, below), `open: ${top} against ${below}`).toBeLessThanOrEqual(2)
-      expect(sameColour([...top, 1] as Rgba, ground), 'open: dimmed').toBe(false)
+      // The strip's own flat ground is away: what is seen there is the page, dimmed.
+      const strip = () =>
+        page.evaluate(() => Number(window.getComputedStyle(document.body, '::before').opacity))
+      expect(await strip(), "open: the strip's ground").toBe(0)
 
       // Shut from the button and held half way: the fades paused there (the strip's own among
       // them), and the timer that ends the fade held back until the shot is taken. The inset is
-      // still under the dimming, and shows no more of a band than it does at rest.
+      // still under the dimming, and shows no more of a band than it does at rest (each of the two
+      // is rounded to a step of its own).
       await orbitAdd(page).evaluate((el) => {
         const realTimeout = window.setTimeout.bind(window)
         window.setTimeout = (() => 0) as unknown as typeof window.setTimeout
@@ -525,6 +482,8 @@ test.describe('the add button on a phone with a home indicator (a 34 px bottom i
           window.setTimeout = realTimeout
         }
         for (const animation of document.getAnimations()) {
+          // The fade at the end of a strip of tabs goes by the strip's scroll, not by time.
+          if (animation.timeline !== document.timeline) continue
           const duration = Number(animation.effect?.getComputedTiming().duration ?? 0)
           animation.pause()
           animation.currentTime = duration / 2
@@ -532,11 +491,11 @@ test.describe('the add button on a phone with a home indicator (a 34 px bottom i
       })
       await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
       const [halfTop, halfBelow] = await drawnAt([10, 50])
-      expect(sameColour([...halfTop, 1] as Rgba, ground), 'shutting: still dimmed').toBe(false)
+      expect(await strip(), "shutting: the strip's ground is on its way back").toBeLessThan(1)
       expect(
         apart(halfTop, halfBelow),
         `shutting: ${halfTop} against ${halfBelow}`
-      ).toBeLessThanOrEqual(restBand)
+      ).toBeLessThanOrEqual(restBand + 1)
     })
   }
 })
@@ -607,12 +566,10 @@ test.describe('the add button on a phone, with toasts up', () => {
             const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
             return at !== null && item.contains(at)
           }
-          const pill = item.querySelector('[data-pill]')!
-          const disc = item.lastElementChild!
           return {
             name: item.textContent?.trim() ?? '',
-            parts: [box(pill), box(disc)],
-            shown: shown(pill) && shown(disc),
+            parts: [box(item)],
+            shown: shown(item) && shown(item.querySelector('[data-label]')!),
           }
         }),
       }

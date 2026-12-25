@@ -13,6 +13,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { monthDay } from './loan-review-flow'
+import { paintedContrast } from './painted-contrast'
 import { E2E_BASE, firstProfileId } from './test-helpers'
 import type { APIRequestContext, Page } from '@playwright/test'
 
@@ -176,21 +177,6 @@ async function faults(page: Page, width: number): Promise<string[]> {
         }
       }
     }
-    const lum = (c: string) => {
-      const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0]
-      const [r, g, b] = m.slice(0, 3).map((v) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      })
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-    }
-    const backgroundOf = (el: Element | null): string => {
-      for (let at = el; at; at = at.parentElement) {
-        const bg = getComputedStyle(at).backgroundColor
-        if (bg && !bg.startsWith('rgba(0, 0, 0, 0)') && bg !== 'transparent') return bg
-      }
-      return getComputedStyle(document.body).backgroundColor
-    }
     const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim()
@@ -200,15 +186,21 @@ async function faults(page: Page, width: number): Promise<string[]> {
       if (style.visibility === 'hidden' || el.getBoundingClientRect().width === 0) continue
       const size = parseFloat(style.fontSize)
       if (size < 11) out.push(`"${text}" is ${String(size)} px`)
-      const [a, b] = [lum(style.color), lum(backgroundOf(el))]
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-      if (ratio < 4.5) out.push(`"${text}" is ${ratio.toFixed(2)}:1`)
       if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') {
         if (style.overflow === 'hidden') out.push(`"${text}" is cut`)
       }
     }
     return [...new Set(out)]
   }, width)
+}
+
+/** The review's words too faint on what is painted behind them, read in a window that holds it all. */
+async function faint(page: Page, width: number, height: number): Promise<string[]> {
+  await page.setViewportSize({ width, height: 3000 })
+  const lines = await paintedContrast(page, { root: '[data-test-id="loan-review"]' })
+  await page.setViewportSize({ width, height })
+  expect(lines.length, 'words measured').toBeGreaterThan(5)
+  return lines.filter((l) => l.ratio < l.need).map((l) => `"${l.what}" is ${l.ratio}:1`)
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -223,9 +215,11 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
     await expect(page.getByTestId('loan-review-question')).toHaveCount(3)
     for (const width of [390, 360, 320, 768, 1280]) {
-      await page.setViewportSize({ width, height: width < 700 ? 844 : 900 })
+      const height = width < 700 ? 844 : 900
+      await page.setViewportSize({ width, height })
       await page.getByTestId('loan-review-card').scrollIntoViewIfNeeded()
       expect(await faults(page, width), `at ${String(width)} px, ${theme}`).toEqual([])
+      expect(await faint(page, width, height), `at ${String(width)} px, ${theme}`).toEqual([])
       if (EVIDENCE_DIR) {
         await shoot(page, {
           path: `${EVIDENCE_DIR}/loan-review-${String(width)}-${theme}.png`,

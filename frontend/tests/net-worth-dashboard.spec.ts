@@ -310,8 +310,15 @@ test.describe('net worth with loans and a home on the Dashboard', () => {
         await page.setViewportSize({ width, height: 800 })
         if (SHOTS) await inTheme(page, theme)
         expect(await sideways(page), `${width} px`).toBe(0)
-        const line = (await page.getByTestId('summary-networth-parts').boundingBox())!
-        const row = (await page.getByTestId('dashboard-metric-networth').boundingBox())!
+        // Both at one moment: a card that arrives above them moves the two together.
+        const { line, row } = await page.getByTestId('dashboard-metric-networth').evaluate((el) => {
+          const parts = el.querySelector('[data-test-id="summary-networth-parts"]')!
+          const read = ({ y, height }: DOMRect) => ({ y, height })
+          return {
+            line: read(parts.getBoundingClientRect()),
+            row: read(el.getBoundingClientRect()),
+          }
+        })
         // A piece is never split: "€105,000 not counted" stays on one line.
         const pieces = page.getByTestId('summary-networth-parts').locator('span')
         for (const piece of await pieces.all()) {

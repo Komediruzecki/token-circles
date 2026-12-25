@@ -3,6 +3,7 @@
  * its own for the thing a case reads. Each says what it leans on (a heading, a title attribute,
  * the element order) so a markup change that breaks one is quick to find.
  */
+import { CATEGORY_COLORS } from '../../../shared/categoryColors'
 import { openFullTransactionForm } from '../test-helpers'
 import { parseMoney, shownPage } from './follow-helpers'
 import { expect } from './release-fixtures'
@@ -126,11 +127,6 @@ export function dotBeside(name: Locator): Locator {
   return name.locator('xpath=preceding-sibling::span[1]')
 }
 
-/** The colour dot of a list item whose name sits one level down (recurring card, Housing). */
-export function dotAbove(name: Locator): Locator {
-  return name.locator('xpath=../preceding-sibling::span[1]')
-}
-
 /** What a quick add ends with: it is in, at once or after an answer that took over 3 s. */
 export const ENTRY_IS_IN = /Entry added|The entry that was waiting is in your account now/
 
@@ -155,7 +151,11 @@ export async function commandBarExpense(page: Page, text: string, category: stri
   ).toBeVisible({ timeout: 15_000 })
 }
 
-/** Categories: rename a category, and pick another colour swatch when given, in its edit form. */
+/** A colour the category form offers, by the name on its swatch, as it is stored. */
+export const colourNamed = (name: string): string =>
+  CATEGORY_COLORS.find((offered) => offered.name === name)!.color
+
+/** Categories: rename a category, and pick another of the form's colours when given, in its edit form. */
 export async function renameCategory(
   page: Page,
   oldName: string,
@@ -168,7 +168,8 @@ export async function renameCategory(
   await expect(modal).toBeVisible()
   await modal.getByPlaceholder('e.g., Food, Rent').fill(newName)
   if (color !== undefined) {
-    await modal.locator(`[data-test-id="category-color-swatch"][title="${color}"]`).click()
+    const swatch = CATEGORY_COLORS.find((offered) => offered.color === color)!.name
+    await modal.locator(`[data-test-id="category-color-swatch"][title="${swatch}"]`).click()
   }
   await modal.getByRole('button', { name: 'Update Category' }).click()
   await expect(modal).toBeHidden({ timeout: 15_000 })

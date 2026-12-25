@@ -10,7 +10,10 @@ import type { Page } from '@playwright/test'
  * Reset sidebar pinning for the first document of this page, and pick a theme. A reload keeps what
  * the page itself stored.
  */
-export async function openGate(page: Page, options: { theme?: 'light' | 'dark' } = {}) {
+export async function openGate(
+  page: Page,
+  options: { theme?: 'light' | 'dark' | 'dusk' | 'patina' } = {}
+) {
   await page.addInitScript((theme) => {
     try {
       if (sessionStorage.getItem('orbit-add-spec') === '1') return
@@ -87,14 +90,38 @@ export function colourOf(page: Page, css: string): Promise<Rgba> {
   }, css)
 }
 
-/** Each shadow of a computed `box-shadow`: its colour, and the rest (lengths and `inset`). */
-export function shadowsOf(boxShadow: string): { colour: string; rest: string }[] {
-  if (boxShadow === 'none') return []
-  return boxShadow.split(/,(?![^(]*\))/).map((part) => {
-    const shadow = part.trim()
-    const end = shadow.startsWith('#') ? shadow.indexOf(' ') : shadow.indexOf(')') + 1
-    return { colour: shadow.slice(0, end), rest: shadow.slice(end).trim() }
+/** What the screen paints at each point, in CSS pixels. */
+export async function pixelsAt(page: Page, points: number[][]): Promise<Rgba[]> {
+  const png = (await page.screenshot({ scale: 'css' })).toString('base64')
+  return page.evaluate(
+    async ({ png, points }) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${png}`
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(img, 0, 0)
+      return points.map(([x, y]) => {
+        const [r, g, b, a] = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data
+        return [r, g, b, a / 255] as [number, number, number, number]
+      })
+    },
+    { png, points }
+  )
+}
+
+/** The contrast of two solid colours, as WCAG counts it. */
+export function contrastOf(a: Rgba, b: Rgba): number {
+  const [x, y] = [a, b].map(([r, g, b]) => {
+    const [lr, lg, lb] = [r, g, b].map((v) => {
+      const s = v / 255
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
   })
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
 /** Whether two colours are the same, give or take `tolerance` on each channel (alpha in 1/255). */

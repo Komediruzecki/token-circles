@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { atRest } from '../test-helpers'
 import { openGate, PORTRAIT_INSETS, railBox, shell, toggle } from './rail-phone-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -170,6 +171,26 @@ for (const viewport of PHONES) {
       await expect(stripName(page)).not.toHaveAttribute('data-shown')
     })
 
+    test('gives the page name the room up to the icons, and never runs under them', async ({
+      page,
+    }) => {
+      await openGate(page, { insets: PORTRAIT_INSETS, hash: 'emergency' })
+      await expect(title(page)).toBeVisible({ timeout: 30000 })
+      const icons = strip(page).getByRole('button')
+      const firstIcon = async () =>
+        Math.min(
+          ...(await Promise.all((await icons.all()).map((icon) => box(icon)))).map(({ x }) => x)
+        )
+      // Longer than any page's name, so it is cut wherever the icons begin.
+      await stripName(page).evaluate((el) => {
+        el.textContent = 'A page with a very long name of its own, longer than any phone is wide'
+      })
+      const name = await box(stripName(page))
+      const end = name.x + name.width
+      expect(end).toBeLessThanOrEqual(await firstIcon())
+      expect(end).toBeGreaterThan((await firstIcon()) - 6)
+    })
+
     test('names a page with no title of its own all the time: one that failed to load', async ({
       page,
     }) => {
@@ -247,6 +268,8 @@ test.describe('the top strip and what pins or lands under it', () => {
     expect(
       await page.evaluate(() => window.getComputedStyle(document.documentElement).scrollPaddingTop)
     ).toBe(`${edge}px`)
+    // The page rises into its place as it opens.
+    await atRest(page)
     const last = page.locator('main h2').filter({ visible: true }).last()
     await last.evaluate((el) => {
       el.scrollIntoView({ block: 'start', behavior: 'instant' })

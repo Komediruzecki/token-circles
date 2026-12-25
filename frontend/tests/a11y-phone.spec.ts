@@ -20,108 +20,42 @@
  *
  * A target is measured by its hit area, not its box: the pixels across its middle where a tap
  * lands on it (elementFromPoint), so a ring drawn by ::before counts and a neighbour on top does
- * not. Contrast is the element's colour, through its opacity, over the backgrounds behind it.
+ * not. Contrast is the element's colour over the pixels painted behind it.
  */
 import { expect, test } from '@playwright/test'
 import { bootApp, openSignIn } from './boot'
 import { E2E_BASE } from './e2e-constants'
-import { gotoServerless } from './test-helpers'
+import { hitArea } from './hit-area'
+import { paintedContrast } from './painted-contrast'
+import { atRest, gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 const PHONE = { width: 390, height: 844 }
 
 test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
 
-/**
- * The width and height of the area a tap lands on `target`: its box, grown by a `::before` ring
- * drawn outside it, when a tap a pixel inside each edge of that area, across its middle, lands on
- * the target. When one does not (a neighbour on top, an ancestor clipping the ring), it is 0 that
- * way, so a covered or clipped target fails.
- */
-async function hitArea(target: Locator): Promise<{ w: number; h: number }> {
-  return target.evaluate((el) => {
-    el.scrollIntoView({ block: 'center', inline: 'center' })
-    const r = el.getBoundingClientRect()
-    let [top, right, bottom, left] = [r.top, r.right, r.bottom, r.left]
-    const ring = getComputedStyle(el, '::before')
-    if (ring.content !== 'none' && ring.position === 'absolute') {
-      const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : 0)
-      top = Math.min(top, r.top + px(ring.top))
-      left = Math.min(left, r.left + px(ring.left))
-      bottom = Math.max(bottom, r.bottom - px(ring.bottom))
-      right = Math.max(right, r.right - px(ring.right))
-    }
-    const cx = r.left + r.width / 2
-    const cy = r.top + r.height / 2
-    const lands = (x: number, y: number) => {
-      const at = document.elementFromPoint(x, y)
-      return at !== null && (at === el || el.contains(at))
-    }
-    const across = lands(left + 1, cy) && lands(right - 1, cy) && lands(cx, cy)
-    const down = lands(cx, top + 1) && lands(cx, bottom - 1)
-    const round = (v: number) => Math.round(v * 10) / 10
-    return { w: across ? round(right - left) : 0, h: down ? round(bottom - top) : 0 }
-  })
-}
-
 async function expectFingertip(target: Locator, name: string) {
   await expect(target, name).toBeVisible()
+  await atRest(target.page())
   const { w, h } = await hitArea(target)
   expect(h, `${name}: hit area ${w}x${h}`).toBeGreaterThanOrEqual(44)
   expect(w, `${name}: hit area ${w}x${h}`).toBeGreaterThanOrEqual(44)
 }
 
-/** Contrast of the element's text over what is behind it; `size` is its font size in px. */
-async function contrastOf(target: Locator): Promise<{ ratio: number; size: number }> {
-  return target.evaluate((el) => {
-    type C = { r: number; g: number; b: number; a: number }
-    const parse = (s: string): C | null => {
-      const m = /rgba?\(([^)]+)\)/.exec(s)
-      if (!m) return null
-      const p = m[1]
-        .split(/[ ,/]+/)
-        .filter(Boolean)
-        .map(Number)
-      return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }
-    }
-    const over = (top: C, under: C): C => ({
-      r: top.r * top.a + under.r * (1 - top.a),
-      g: top.g * top.a + under.g * (1 - top.a),
-      b: top.b * top.a + under.b * (1 - top.a),
-      a: 1,
-    })
-    const lum = (c: C) => {
-      const f = (v: number) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-    }
-    const layers: C[] = []
-    for (let e: Element | null = el; e; e = e.parentElement) {
-      const c = parse(getComputedStyle(e).backgroundColor)
-      if (c && c.a > 0) {
-        layers.push(c)
-        if (c.a >= 1) break
-      }
-    }
-    let ground: C = { r: 255, g: 255, b: 255, a: 1 }
-    for (const layer of layers.reverse()) ground = over(layer, ground)
-    let opacity = 1
-    for (let e: Element | null = el; e; e = e.parentElement)
-      opacity *= Number(getComputedStyle(e).opacity)
-    const ink = parse(getComputedStyle(el).color)!
-    const text = over({ ...ink, a: ink.a * opacity }, ground)
-    const [hi, lo] = [lum(text), lum(ground)].sort((a, b) => b - a)
-    return {
-      ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100,
-      size: parseFloat(getComputedStyle(el).fontSize),
-    }
-  })
-}
-
+/** The element's words read at 4.5:1 or more on what the screen paints behind them. */
 async function expectReadable(target: Locator, name: string) {
-  const { ratio } = await contrastOf(target)
+  const page = target.page()
+  await target.scrollIntoViewIfNeeded()
+  await atRest(page)
+  await target.evaluate((el) => {
+    el.setAttribute('data-read-here', '')
+  })
+  const lines = await paintedContrast(page, { root: '[data-read-here]' })
+  await target.evaluate((el) => {
+    el.removeAttribute('data-read-here')
+  })
+  expect(lines, `${name}: words on screen`).not.toEqual([])
+  const ratio = Math.min(...lines.map((line) => line.ratio))
   expect(ratio, `${name}: ${ratio}:1`).toBeGreaterThanOrEqual(4.5)
 }
 
@@ -208,11 +142,6 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.getByTestId('dashboard-views').click()
     const refreshBtn = page.getByTestId('dashboard-refresh')
     await expect(refreshBtn).toBeVisible()
-    // HeaderPanel opens with a 200ms clip-path reveal; wait until settled before measuring hit area.
-    await refreshBtn.evaluate(async (el) => {
-      const dialog = el.closest('[role="dialog"]')
-      if (dialog) await Promise.all(dialog.getAnimations().map((a) => a.finished.catch(() => {})))
-    })
     await expectFingertip(refreshBtn, 'Refresh')
     await page.keyboard.press('Escape')
 
@@ -256,11 +185,6 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.getByTestId('dashboard-views').click()
     const refreshBtn = page.getByTestId('dashboard-refresh')
     await expect(refreshBtn).toBeVisible()
-    // Read at rest: HeaderPanel fades in over 120ms, so measuring mid-fade reports 1:1.
-    await refreshBtn.evaluate(async (el) => {
-      const dialog = el.closest('[role="dialog"]')
-      if (dialog) await Promise.all(dialog.getAnimations().map((a) => a.finished.catch(() => {})))
-    })
     await expectReadable(refreshBtn, 'Refresh')
     await page.keyboard.press('Escape')
 
@@ -275,12 +199,6 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.getByTestId('profile-dropdown-btn').click()
     const primary = page.getByText('primary', { exact: true })
     await expect(primary).toBeVisible()
-    // Read at rest: the menu fades in, and a word read mid-fade reads faint.
-    await primary.evaluate(async (el) => {
-      const menu = el.closest('[role="dialog"]')
-      const ends = (menu?.getAnimations({ subtree: true }) ?? []).map((a) => a.finished)
-      await Promise.all(ends)
-    })
     expect(await fontSize(primary), '"primary"').toBeGreaterThanOrEqual(12)
     await expectReadable(primary, '"primary"')
   })
@@ -318,16 +236,6 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.keyboard.press('Control+k')
     const bar = page.getByRole('textbox', { name: 'Quick entry' })
     await expect(bar).toBeVisible()
-    // The bar scales in from 0.99; measure it once it has landed.
-    await bar.evaluate((el) =>
-      Promise.all(
-        el
-          .closest('[role="dialog"]')!
-          .getAnimations({ subtree: true })
-          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-          .map((a) => a.finished)
-      )
-    )
     await expectFingertip(bar, 'the bar')
     for (const name of ['Category', 'Account'])
       await expectFingertip(page.getByRole('combobox', { name }), `the bar's ${name}`)
@@ -422,7 +330,10 @@ test.describe('the phone Import columns view @smoke', () => {
       const clipped = await cell.evaluate((td) => td.scrollWidth > td.clientWidth + 1)
       expect(clipped, `"${await cell.innerText()}" fits its cell`).toBe(false)
     }
-    await expectReadable(page.locator('[role="tab"][aria-selected="true"]').first(), 'tab')
+    await expectReadable(
+      page.locator('[role="tab"][aria-selected="true"]').filter({ visible: true }).first(),
+      'tab'
+    )
 
     await page.getByTestId('import-tab-paste-csv').click()
     await page.getByTestId('import-paste-textarea').fill(PASTED_CSV)

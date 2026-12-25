@@ -4,7 +4,7 @@
  * zero horizontal overflow and 44 px tap targets, and both Orbit Dark and Dawn Light themes.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerless } from '../test-helpers'
+import { atRest, gotoServerless } from '../test-helpers'
 import type { Page } from '@playwright/test'
 
 async function openToursModal(page: Page) {
@@ -18,6 +18,7 @@ async function openToursModal(page: Page) {
   await btn.scrollIntoViewIfNeeded()
   await btn.click()
   await expect(page.getByTestId('tour-selection-modal')).toBeVisible({ timeout: 10_000 })
+  await atRest(page)
 }
 
 test.describe('Guided Path & Money Basics tours modal', () => {

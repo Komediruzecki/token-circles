@@ -259,3 +259,25 @@ export async function wordsOnScreen(part: Locator): Promise<string> {
     return words
   })
 }
+
+/**
+ * Wait until what moves into its place stands there: a dialog grows out of the tap that opened it and
+ * a card rises as its page opens, so a size or a colour read before that is not the one a person gets.
+ * A mark that turns while something loads never stops, and is not waited for.
+ */
+export async function atRest(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) =>
+                (a.playState === 'running' || a.pending) &&
+                Number.isFinite(Number(a.effect?.getComputedTiming().endTime))
+            ).length
+      )
+    )
+    .toBe(0)
+}
