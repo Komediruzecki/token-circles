@@ -21,13 +21,14 @@ import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import { followOpenProfile, getProfileVersion, setPage } from './appStore'
+import { BADGE_NEWS } from './badgeNews.messages'
 import { entityVersion } from './dataVersions'
 import { onboardingOpen } from './onboardingStore'
 import { shelfOf } from './prints/windows'
 import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
 import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
-import { addToast, hasToastOnChannel, removeToastsByChannel } from './toastStore'
+import { addToast, hasToastOnChannel, removeToastsByChannel, waitsForSheet } from './toastStore'
 import type { PaidBy } from '../features/billLinks'
 import type { Account, Bill, TransactionEssential } from '../types/models'
 import type * as BadgeRules from './achievements/badgeRules'
@@ -529,7 +530,7 @@ createRoot(() => {
       const newly = waiting.flatMap((batch) => batch.newly)
       const firstRun = waiting.some((batch) => batch.firstRun)
       shown = { profileId: activeProfileId(), newly, firstRun }
-      announceNow(newly, firstRun)
+      announceNow(shown, waiting.length > 1)
     })
   )
 })
@@ -539,8 +540,17 @@ function announce(profileId: number, newly: UnlockRecord[], firstRun: boolean): 
     held.push({ profileId, newly, firstRun })
     return
   }
-  shown = { profileId, newly, firstRun }
-  announceNow(newly, firstRun)
+  // The one before still waits for a sheet to be shut: said together, as one channel shows one.
+  const before =
+    shown?.profileId === profileId && waitsForSheet(CHANNEL)
+      ? shown
+      : { newly: [], firstRun: false }
+  shown = {
+    profileId,
+    newly: [...before.newly, ...newly],
+    firstRun: before.firstRun || firstRun,
+  }
+  announceNow(shown, before.newly.length > 0)
 }
 
 /**
@@ -555,12 +565,18 @@ const PRINT_BADGES = new Set<string>([
   'ten-years',
 ])
 
-function announceNow(newly: UnlockRecord[], firstRun: boolean): void {
+/** `together`: earned at several moments behind a sheet or setup, and said in one message. */
+function announceNow(
+  { profileId, newly, firstRun }: { profileId: number; newly: UnlockRecord[]; firstRun: boolean },
+  together: boolean
+): void {
   const toast = (text: string, label: string, onClick: () => void) => {
     addToast(text, 'success', {
       channel: CHANNEL,
       durationMs: 9000,
       action: { label, onClick },
+      // News: it waits for an open sheet, and is not said on another profile.
+      waits: () => activeProfileId() === profileId,
     })
   }
   const toBadges = () => {
@@ -582,6 +598,17 @@ function announceNow(newly: UnlockRecord[], firstRun: boolean): void {
         'See my prints',
         openPrints
       )
+    }
+    return
+  }
+  if (together) {
+    const n = newly.length
+    if (newly.some((rec) => rec.id === 'a-year')) {
+      toast(BADGE_NEWS.severalFirstPrint(n), 'See my print', openPrints)
+    } else if (newly.some((rec) => PRINT_BADGES.has(rec.id))) {
+      toast(BADGE_NEWS.severalNewPrint(n), 'See my print', openPrints)
+    } else {
+      toast(BADGE_NEWS.several(n), 'See badges', toBadges)
     }
     return
   }

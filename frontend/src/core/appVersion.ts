@@ -210,6 +210,8 @@ function announceUpdate(): void {
     title: UPDATING.notice,
     channel: UPDATE_TOAST_CHANNEL,
     durationMs: UPDATE_TOAST_DURATION_MS,
+    // Reload would lose what is typed in an open sheet.
+    waits: true,
     action: {
       // `startUpdateReload` raises the "Updating" overlay at once and then runs the kit's
       // `reloadToLatest` (see reloadForUpdate for why not `location.reload()`). A user click

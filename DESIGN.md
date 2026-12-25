@@ -239,7 +239,8 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
   Back, is a word beside it (`tc-word`). On a phone it comes up from the foot of the screen and has its corners
   and its edge along the top only; a drawer at the right edge has its corners on the inner side. `oneSet.test.ts` finds a dialog that has its own.
 - **A message** after a save is in the page's ink, with its action as an underlined word. Only a warning and an
-  error have a colour. While a drawer is open it stands beside it, clear of its name and its cross.
+  error have a colour. While a drawer is open it stands beside it, clear of its name and its cross, and under the
+  title of a sheet that reaches up to it. News (a badge, a print, a new version) waits until the sheet is shut.
 - **A chip is small** (`tc-pill`): what is picked from many or opens a budget is drawn 32 px tall on a touch
   screen, inside a box of a finger's 44 px whose rest is clear. A button that does something is 44 px drawn.
 - **An icon needs no box** where it stands in a row of its own kind: search, filter, edit, a page's views. Its
@@ -513,7 +514,8 @@ beside the Holdings heading.
   edge where the page's content ends (92 px in); in the top right corner while the add fan or a
   dialog is open. Below 1,100 px they stand over Transactions' Back to top while it shows.
 - **Phone toasts** sit at the bottom, full width above the quick add button, at rest; across the
-  top while quick add or a dialog is open, under the phone strip when there is one; under an open
+  top while quick add or a dialog is open, under the phone strip when there is one, and just under the
+  title of a dialog that reaches up there; under an open
   drawer, so none lies over its rows or the toggle. A dialog opened from the drawer closes the
   drawer first, so focus returns to the toggle afterwards and no toast ever sits over a drawer row.
 
@@ -845,3 +847,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-25 | Badges are Special or Classic, chosen in Settings, Appearance                                                        | The owner kept the old badges as a choice, "at least for now". Special, the seal, is the standard; both wear the same drawings                                                                   |
 | 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |
 | 2026-12-25 | Cards have a dialog's three shades, one step under it, and small things in a card have no outline                    | The owner found a form's ground richer than the app's. The cards were 19 to 24% darker than the dialogs with up to 40% less colour, and boxes cut both up                                        |
+| 2026-12-25 | With a dialog open, news waits until it is shut; other messages stand clear of its title and its cross               | On a phone a message covered the name and the cross of a tall sheet; at the bottom it covered the buttons                                                                                        |

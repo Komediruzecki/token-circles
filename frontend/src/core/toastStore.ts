@@ -6,8 +6,14 @@
  * toast first evicts the previous one on that channel, so a category can never stack up the
  * screen. `action` puts one button in the toast for the rare message that asks for a decision
  * ("Reload"); clicking it always dismisses the toast as well.
+ *
+ * The rule while a sheet is open: news that nobody in the sheet asked for (a badge, a print, a new
+ * version) waits until the last sheet is shut, and everything else, what answers a press, a save or
+ * a failure, comes at once, clear of the sheet's title and its cross. A caller says that its message
+ * is news with `waits`; where the others stand is ToastContainer's.
  */
-import { createRoot, createSignal } from 'solid-js'
+import { createEffect, createMemo, createRoot, createSignal, onCleanup } from 'solid-js'
+import { openSheets, watchSheets } from '../utils/openSheet'
 
 export interface ToastAction {
   label: string
@@ -37,6 +43,10 @@ export type ToastOptions = Pick<ToastItem, 'title' | 'action' | 'also' | 'channe
   /** Override how long the toast stays visible. Non-finite or non-positive values fall back
    *  to the type's default — there is deliberately no "sticky" toast. */
   durationMs?: number
+  /** News that can wait: while a sheet is open it is held back, and it comes when the last one is
+   *  shut, for its whole time. Given a function, only if that still says true then: its subject
+   *  may have gone. */
+  waits?: true | (() => boolean)
 }
 
 /** Warnings and errors linger longer: important feedback should not be missable. */
@@ -52,15 +62,51 @@ const MAX_TOASTS = 4
 
 let nextId = 0
 
-const { toasts, setToasts } = createRoot(() => {
+/** A message that can wait, and what it takes to show it again. */
+interface News {
+  item: ToastItem
+  duration: number
+  still: () => boolean
+}
+
+/** The news on screen, by id: it is held back too when a sheet opens over it. */
+const news = new Map<number, News>()
+
+const { toasts, setToasts, held, setHeld } = createRoot(() => {
   const [toasts, setToasts] = createSignal<ToastItem[]>([])
-  return { toasts, setToasts }
+  /** The news that waits for the sheets to be shut, oldest first. */
+  const [held, setHeld] = createSignal<News[]>([])
+  // The page is looked at only while there is news, on screen or waiting.
+  const anyNews = createMemo(() => held().length > 0 || toasts().some(({ id }) => news.has(id)))
+  createEffect(() => {
+    if (anyNews()) onCleanup(watchSheets(keepNewsOffSheets))
+  })
+  return { toasts, setToasts, held, setHeld }
 })
 
 export { toasts }
 
 /** Pending auto-dismiss timers, so eviction and manual dismissal cancel them. */
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
+
+/** Takes the news off the screen when a sheet has opened, and shows it when the last is shut. */
+function keepNewsOffSheets(): void {
+  if (openSheets().length > 0) {
+    const covering = toasts().flatMap(({ id }) => news.get(id) ?? [])
+    if (covering.length === 0) return
+    setHeld((before) => [...before, ...covering])
+    for (const { item } of covering) removeToast(item.id)
+    return
+  }
+  const waited = held()
+  if (waited.length === 0) return
+  setHeld([])
+  for (const one of waited) {
+    if (!one.still()) continue
+    news.set(one.item.id, one)
+    show(one.item, one.duration)
+  }
+}
 
 export function addToast(
   message: string,
@@ -80,6 +126,24 @@ export function addToast(
     also: opts?.also,
     channel: opts?.channel,
   }
+  const requested = opts?.durationMs
+  const duration =
+    typeof requested === 'number' && Number.isFinite(requested) && requested > 0
+      ? requested
+      : DEFAULT_DURATION_MS[type]
+  const waits = opts?.waits
+  if (waits !== undefined) {
+    const one: News = { item, duration, still: waits === true ? () => true : waits }
+    if (openSheets().length > 0) {
+      setHeld((before) => [...before, one])
+      return
+    }
+    news.set(id, one)
+  }
+  show(item, duration)
+}
+
+function show(item: ToastItem, duration: number): void {
   const dropped: ToastItem[] = []
   setToasts((prev) => {
     const next = [...prev, item]
@@ -87,15 +151,10 @@ export function addToast(
     return next.slice(-MAX_TOASTS)
   })
   for (const toast of dropped) removeToast(toast.id)
-  const requested = opts?.durationMs
-  const duration =
-    typeof requested === 'number' && Number.isFinite(requested) && requested > 0
-      ? requested
-      : DEFAULT_DURATION_MS[type]
   timers.set(
-    id,
+    item.id,
     setTimeout(() => {
-      removeToast(id)
+      removeToast(item.id)
     }, duration)
   )
 }
@@ -113,16 +172,24 @@ export function hasToastOnChannel(channel: string): boolean {
   return toasts().some((t) => t.channel === channel)
 }
 
+/** True while news on this channel waits for a sheet to be shut. */
+export function waitsForSheet(channel: string): boolean {
+  return held().some(({ item }) => item.channel === channel)
+}
+
 /** Remove a toast immediately — the close button, or an action that was taken. */
 export function removeToast(id: number): void {
   const timer = timers.get(id)
   if (timer !== undefined) clearTimeout(timer)
   timers.delete(id)
+  news.delete(id)
   setToasts((prev) => prev.filter((t) => t.id !== id))
 }
 
-/** Remove every toast on a channel — for a state that stood down before the user acted. */
+/** Remove every toast on a channel, one that waits too — for a state that stood down before the
+ *  user acted. */
 export function removeToastsByChannel(channel: string): void {
+  if (waitsForSheet(channel)) setHeld((all) => all.filter(({ item }) => item.channel !== channel))
   for (const t of toasts()) {
     if (t.channel === channel) removeToast(t.id)
   }

@@ -339,6 +339,14 @@ describe('the notice waits for the new service worker', () => {
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
   })
 
+  it('the notice waits for an open sheet, whose fields a reload would empty', async () => {
+    const mod = await freshModule()
+    const { toast } = await import('../api')
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+    await mod.checkForUpdate()
+    expect(vi.mocked(toast).mock.calls[0][2]).toMatchObject({ waits: true })
+  })
+
   it("the notice's Reload raises the updating overlay at once", async () => {
     const mod = await freshModule()
     const { toast } = await import('../api')
