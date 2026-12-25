@@ -12,6 +12,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 
+### Fixed
+
+- **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now.
+
 ## [6.1.0] — 2026-12-25
 
 ### Added

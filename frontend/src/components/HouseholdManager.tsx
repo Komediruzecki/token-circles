@@ -6,12 +6,13 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
-import { plainMessage } from '../core/apiError'
+import { plainMessage, WriteUnconfirmedError } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion, useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
-import { entityVersion } from '../core/dataVersions'
+import { entityVersion, invalidateForRequest } from '../core/dataVersions'
 import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
+import { FAILURE } from '../core/failures.messages'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
 import { slots, withSlots } from '../core/richText'
@@ -74,6 +75,9 @@ interface ProfileRow {
   household_name?: string | null
 }
 
+/** How long a notice stays that has a transfer to tell apart, as for any late answer (core/apiFetch.ts). */
+const LONG = { durationMs: 12_000 }
+
 interface AccountRow {
   id: number
   name: string
@@ -134,6 +138,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const appState = useAppState()
   /** Browsing an example profile in local-first: sharing is shown, as it needs an account. */
   const onExample = () => !isCloud() && isExampleProfileName(appState.currentProfile?.name)
+  const nameOf = (profileId: number) => props.profiles.find((p) => p.id === profileId)?.name ?? ''
   const money = (amount: number, currency?: string) =>
     formatCurrency(amount, currency || getLocalCurrency())
 
@@ -181,6 +186,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [noAmount, setNoAmount] = createSignal(false)
   /** Why the transfer was not recorded, read where it is drawn. */
   const [transferError, setTransferError] = createSignal<(() => string) | null>(null)
+  /** Counts the times the form was opened: it can be closed, and opened anew, while one is sent. */
+  let transferForm = 0
+  /** The page left with the form open. */
+  let pageGone = false
+  onCleanup(() => {
+    pageGone = true
+  })
 
   const householdReads = inTurn()
   const inviteReads = inTurn()
@@ -360,6 +372,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     setDescription('')
     setNoAmount(false)
     setTransferError(null)
+    transferForm += 1
     setShowTransferModal(true)
   }
 
@@ -578,6 +591,30 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       setNoAmount(true)
       return
     }
+    const sentFrom = transferForm
+    const stillOpen = () => !pageGone && showTransferModal() && transferForm === sentFrom
+    /** Which one it was, for a notice: the form by then may hold another, or the same one again. */
+    const that = {
+      amount: money(
+        numericAmount,
+        allAccounts().find((account) => account.id === fromAccountId())?.currency
+      ),
+      from: nameOf(fromProfileId()),
+      to: nameOf(toProfileId()),
+    }
+    /** In the form that sent it; in a notice once that one is gone. `why` is '' when none was given. */
+    const notRecorded = (why: () => string) => {
+      if (stillOpen()) setTransferError(() => () => why() || SHARING.transferNotRecorded)
+      else toast(`${SHARING.thatNotRecorded(that)} ${why()}`.trim(), 'error', LONG)
+    }
+    /**
+     * It may have gone through. The same press again counts once (core/onceKeys.ts), so the form
+     * says `why`; a form that is gone can't be pressed again, and one typed anew counts anew.
+     */
+    const unconfirmed = (why: () => string) => {
+      if (stillOpen()) setTransferError(() => why)
+      else toast(SHARING.thatUnconfirmed(that), 'warning', LONG)
+    }
     setBusy(true)
     try {
       const res = await apiFetch('/api/transfers/cross-profile', {
@@ -597,17 +634,26 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        setTransferError(() => () => data.error || SHARING.transferNotRecorded)
+        // Neither says that nothing was saved. A 5xx can come after the save, from the gateway or from
+        // the database; a 409 is about an earlier send of the same transfer, still on its way or lost
+        // (worker/src/once.ts). What shows it is read again, as after no answer.
+        if (isCloud() && (res.status >= 500 || res.status === 409)) {
+          invalidateForRequest('/api/transfers/cross-profile', 'POST', true)
+          unconfirmed(() => data.error || FAILURE.unconfirmedOnce)
+        } else notRecorded(() => data.error ?? '')
         return
       }
-      setShowTransferModal(false)
-      toast(SHARING.transferRecorded, 'success')
+      if (stillOpen()) {
+        setShowTransferModal(false)
+        toast(SHARING.transferRecorded, 'success')
+      } else toast(SHARING.thatRecorded(that), 'success', LONG)
       await loadBalances()
       bumpProfileVersion()
     } catch (error) {
-      // No answer: it may have gone through (core/apiFetch.ts), so the form says to check, and the
-      // balances are read again before anything is sent twice.
-      setTransferError(() => () => plainMessage(error, SHARING.transferNotRecorded))
+      const why = () => plainMessage(error, '')
+      // No answer: it may have gone through (core/apiFetch.ts).
+      if (error instanceof WriteUnconfirmedError) unconfirmed(why)
+      else notRecorded(why)
       void loadBalances()
     } finally {
       setBusy(false)
