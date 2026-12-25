@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 
 /**
  * Wave-3c Calculators Redesign acceptance checks:
- * - Compound Interest, Rent vs. Buy, and Emergency Fund at 1440x900, 390x844, and 360x740
+ * - Compound interest, Rent vs buy, and Emergency fund at 1440x900, 390x844, and 360x740
  *   across Orbit Dark and Dawn Light.
  * - Live slider/input reactivity without network spinner flash.
  * - Native SVG charts with zero Chart.js <canvas>.
@@ -81,7 +81,7 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
     }) => {
       await openGate(page, { theme })
 
-      // 1) Compound Interest: live preset + slider + Advanced + bands toggle
+      // 1) Compound interest: live preset + slider + Advanced + bands toggle
       await waitForApp(page, 'compound', 'compound-header')
       await expect(page.getByTestId('compound-chart-svg')).toBeVisible()
       await auditLayout(page, `1440 ${theme} compound`, false)
@@ -94,7 +94,7 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
       await page.getByTestId('compound-toggle-real').click()
       await expect(page.getByTestId('compound-header-meta')).toContainText('Real')
 
-      // 2) Rent vs. Buy: live input + ownership disclosure + chart view toggles + rent-buy contracts
+      // 2) Rent vs buy: live input + ownership disclosure + chart view toggles + rent-buy contracts
       await waitForApp(page, 'rentBuy', 'rent-buy-header')
       await expect(page.getByTestId('rent-buy-chart-svg')).toBeVisible()
       await auditLayout(page, `1440 ${theme} rentBuy`, false)
@@ -109,8 +109,8 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
       await page.getByTestId('rent-monthly-input').fill('1600')
       await expect(page.getByTestId('total-rent-paid')).not.toHaveText(rentBefore ?? '')
       await page.getByTestId('horizon-input').fill('25')
-      await expect(page.getByTestId('rent-scenario-card')).toContainText('Rent Scenario (25 years)')
-      await expect(page.getByTestId('buy-scenario-card')).toContainText('Buy Scenario (25 years)')
+      await expect(page.getByTestId('rent-scenario-card')).toContainText('Rent scenario (25 years)')
+      await expect(page.getByTestId('buy-scenario-card')).toContainText('Buy scenario (25 years)')
       await page.getByTestId('rent-buy-ownership-toggle').click()
       await expect(page.getByTestId('hoa-input')).toBeVisible()
       await expect(page.getByTestId('rent-buy-ownership-panel')).toContainText('Monthly HOA')
@@ -119,7 +119,7 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
         'Home value minus loan owed'
       )
 
-      // 3) Emergency Fund: live baseline + what-if simulation + Profile baseline restore
+      // 3) Emergency fund: live baseline + what-if simulation + Profile baseline restore
       await waitForApp(page, 'emergency', 'emergency-header')
       await expect(page.getByTestId('emergency-gauge-svg')).toBeVisible()
       await expect(page.getByTestId('emergency-trajectory-svg')).toBeVisible()

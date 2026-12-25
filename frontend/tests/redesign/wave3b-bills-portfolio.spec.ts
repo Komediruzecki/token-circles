@@ -4,12 +4,12 @@ import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * Wave-3b Bills & Subscriptions + Portfolio Redesign acceptance checks:
+ * Wave-3b Bills & subscriptions + Portfolio Redesign acceptance checks:
  * 1. Zero horizontal overflow & >= 16px touch inputs at 360x740, 390x844, and 1440x900.
  * 2. A dark and a light theme verified across both pages.
  * 3. Brand icon WCAG 4.5:1 contrast across monochrome (Apple, GitHub, Resend, Vercel, Notion)
  *    and chromatic (Spotify, Claude, Netflix) tiles in both.
- * 4. Bills & Subscriptions: unified Overview tab default (zero empty void), 2-tier Recurring
+ * 4. Bills & subscriptions: unified Overview tab default (zero empty void), 2-tier Recurring
  *    Orbit cluster spoke expansion + dynamic center readout + synced list filter, height-aligned
  *    Orbit + Calendar cards on desktop, CalendarDayDrawer, RecurringDetailDrawer, mobile breakdown tray.
  * 5. Portfolio: the theme's own card, dynamic class filter pills, RankedBars Allocation with Holding | Class toggle,
@@ -351,7 +351,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-test.describe('Wave-3b Bills & Subscriptions desktop + theme brand contrast', () => {
+test.describe('Wave-3b Bills & subscriptions desktop + theme brand contrast', () => {
   for (const theme of ['dark', 'light'] as const) {
     test(`renders Orbit, height-aligned Calendar, spoke expansion, drawer, and >= 4.5:1 brand tiles in ${theme} theme at 1440x900`, async ({
       page,
@@ -361,7 +361,7 @@ test.describe('Wave-3b Bills & Subscriptions desktop + theme brand contrast', ()
       await openGate(page, { theme })
       await waitForApp(page, 'bills', 'bills-header')
 
-      await expect(page.getByTestId('bills-header')).toHaveText('Bills & Subscriptions')
+      await expect(page.getByTestId('bills-header')).toHaveText('Bills & subscriptions')
       await expect(page.getByTestId('bills-tab-overview')).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByTestId('recurring-orbit')).toBeVisible()
       await expect(page.getByTestId('bills-calendar-card')).toBeVisible()
@@ -562,7 +562,7 @@ test.describe('Wave-3b mobile viewports (390x844 and 360x740)', () => {
     test.describe(vp.name, () => {
       test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true })
 
-      test('Bills & Subscriptions renders with zero overflow, the wheel open, and 16px touch modals', async ({
+      test('Bills & subscriptions renders with zero overflow, the wheel open, and 16px touch modals', async ({
         page,
       }) => {
         await mockRichBillsAndCalendar(page)

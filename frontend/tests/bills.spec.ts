@@ -90,7 +90,7 @@ function tabStrip(page: Page, active: string) {
   }, active)
 }
 
-// Review of 19 Nov, round 4: at 390 px "Regular Bills" took two lines in the tab strip.
+// Review of 19 Nov, round 4: at 390 px "Regular bills" took two lines in the tab strip.
 test.describe('the tab strip @smoke', () => {
   test('keeps each tab on one line, scrolls sideways where they do not fit, and shows the tab chosen', async ({
     page,

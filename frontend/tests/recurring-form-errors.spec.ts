@@ -40,7 +40,7 @@ const submit = (page: Page) => page.getByTestId('recurring-form-submit').click()
 /** Open the Recurring section on Transactions and click its Add row. */
 async function openAddRecurring(page: Page): Promise<void> {
   const strip = page.getByTestId('recurring-strip')
-  const toggle = strip.getByRole('button', { name: 'Recurring Transactions' })
+  const toggle = strip.getByRole('button', { name: 'Recurring transactions' })
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
     await toggle.click()
   }

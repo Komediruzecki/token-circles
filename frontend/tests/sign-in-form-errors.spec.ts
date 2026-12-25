@@ -9,7 +9,7 @@
  * Asking for a reset link gets the same status, body and words for both. A field left empty, or
  * filled in a way the Worker would refuse, is marked with its message as its accessible
  * description, and nothing is sent: on the sign-in, account, email-code and support forms, and on
- * the new-password screen a reset link opens. Manage Account, signed in, opens Settings, Account:
+ * the new-password screen a reset link opens. Manage account, signed in, opens Settings, Account:
  * the sign-in dialog it used to open asked an account already signed in to sign in, and is gone.
  *
  * Each case signs up an account made for the run (an example.com address) and deletes it at the
@@ -303,7 +303,7 @@ for (const boot of BOOTS) {
       expect(codeRequests).toEqual([])
       expect(supportMessages).toEqual([])
 
-      // ── Manage Account, once signed in: Settings, Account, never a sign-in ───────────────────
+      // ── Manage account, once signed in: Settings, Account, never a sign-in ───────────────────
       const account = await signUp(request)
       try {
         // A new account meets the setup wizard on its first sign-in, whatever its profile holds.
@@ -313,7 +313,7 @@ for (const boot of BOOTS) {
         await signInWithPassword(page, account, PASSWORD)
         const sent = signIns.length
         await page.getByTestId('profile-dropdown-btn').click()
-        await page.getByText('Manage Account', { exact: true }).click()
+        await page.getByText('Manage account', { exact: true }).click()
         await expect(page).toHaveURL(/#settings/)
         await expect(page.getByTestId('settings-email-sign-in')).toBeVisible({ timeout: 30_000 })
         await expect(page.locator('#login-modal-email')).toHaveCount(0)

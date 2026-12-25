@@ -489,7 +489,7 @@ test.describe('the setup wizard on the account @smoke', () => {
         'ready',
         { timeout: 30_000 }
       )
-      // Only the card is asked about, with Credit Card chosen.
+      // Only the card is asked about, with Credit card chosen.
       await expect(page.getByTestId('onboarding-import-type-name')).toHaveText(['Test Card'])
       await expect(page.getByTestId('onboarding-import-type')).toHaveValue('credit')
       await page.getByTestId('onboarding-import-selected').click()

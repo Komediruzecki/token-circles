@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { login, navigateToRoute, getByTestId } from './test-helpers'
 
-test.describe('Rent vs Buy Calculator', () => {
+test.describe('Rent vs buy Calculator', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'rentBuy')
@@ -133,7 +133,7 @@ test.describe('Rent vs Buy Calculator', () => {
     await expect(getByTestId(page, 'break-even-value')).toBeVisible({ timeout: 10000 })
   })
 
-  test('should show Rent Scenario and Buy Scenario summary cards with dynamic horizon', async ({
+  test('should show Rent scenario and Buy scenario summary cards with dynamic horizon', async ({
     page,
   }) => {
     await getByTestId(page, 'horizon-input').fill('25')
@@ -141,12 +141,12 @@ test.describe('Rent vs Buy Calculator', () => {
     // The horizon value flows into the card titles, so the copy itself is under test here —
     // scope it to each card's test-id rather than searching the whole page.
     await expect(getByTestId(page, 'rent-scenario-card')).toContainText(
-      'Rent Scenario (25 years)',
+      'Rent scenario (25 years)',
       {
         timeout: 10000,
       }
     )
-    await expect(getByTestId(page, 'buy-scenario-card')).toContainText('Buy Scenario (25 years)', {
+    await expect(getByTestId(page, 'buy-scenario-card')).toContainText('Buy scenario (25 years)', {
       timeout: 10000,
     })
   })

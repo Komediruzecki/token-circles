@@ -378,7 +378,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     expect(foot.fade).toBe('0')
 
     // Where main starts and how wide it is, which is what the rail could move. Its height follows
-    // the page's own content, which arrives in stages: Compound Interest grows from 720 to 1643 px
+    // the page's own content, which arrives in stages: Compound interest grows from 720 to 1643 px
     // about 400 ms after its heading shows, and later still on a slow runner, so it is left out.
     const main = page.locator('main')
     const frame = async () => {
@@ -666,7 +666,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     expect(await menu.locator(':focus-visible').count()).toBe(0)
     expect(await menu.locator('[data-profile-id]').count()).toBeGreaterThan(0)
     await expect(menu.getByTestId('profile-create-item')).toBeVisible()
-    await expect(menu.getByRole('button', { name: 'Manage Account' })).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Manage account' })).toBeVisible()
     await expect(menu.getByRole('button', { name: 'Logout' })).toBeVisible()
     // 292 px wide, 8 px off the rail, inside the window, its foot level with the chip's, once it
     // has finished rising into place.
@@ -1677,8 +1677,8 @@ test.describe('the drawn rail at 1280 x 720', () => {
     )
   })
 
-  // Manage Account opens Settings, Account: a signed-in account is never asked to sign in.
-  test('closes the household panel before Manage Account opens Settings on Account', async ({
+  // Manage account opens Settings, Account: a signed-in account is never asked to sign in.
+  test('closes the household panel before Manage account opens Settings on Account', async ({
     page,
   }) => {
     await openRail(page)
@@ -1706,11 +1706,11 @@ test.describe('the drawn rail at 1280 x 720', () => {
         }
       }).observe(document.body, { childList: true, subtree: true })
     })
-    await popover(page).getByRole('button', { name: 'Manage Account' }).click()
+    await popover(page).getByRole('button', { name: 'Manage account' }).click()
     await expect(page.getByTestId('settings-email-sign-in')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('settings-section-account')).toBeVisible()
     await expect(popover(page)).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Sign In' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toHaveCount(0)
     expect(
       await page.evaluate(() => (window as unknown as { railOrder: string[] }).railOrder)
     ).toEqual(['panel closed', 'account opened'])
@@ -1877,14 +1877,14 @@ test.describe('the captioned rail on a tablet', () => {
 
 /**
  * The household without a server account: local-first mode has no account session. The chip stays
- * visible and opens straight to a quiet status caption and one-click Sign In, never showing Logout
- * or Manage Account. (The Login token takes its place only when there is no profile at all, which
+ * visible and opens straight to a quiet status caption and one-click Sign in, never showing Logout
+ * or Manage account. (The Login token takes its place only when there is no profile at all, which
  * local-first never shows: it makes a profile before the first page.)
  */
 test.describe('the household in local-first mode', () => {
   test.use({ viewport: { width: 1280, height: 720 }, storageState: { cookies: [], origins: [] } })
 
-  test('shows the chip, never Login beside it, and offers Sign In without Logout or Manage Account @smoke', async ({
+  test('shows the chip, never Login beside it, and offers Sign in without Logout or Manage account @smoke', async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless' } })
@@ -1892,10 +1892,10 @@ test.describe('the household in local-first mode', () => {
     await expect(login).toHaveCount(0)
     await chipOf(page).click()
     await expect(popover(page).getByTestId('household-auth-status')).toHaveText('Example data')
-    await expect(popover(page).getByRole('button', { name: 'Sign In' })).toBeVisible()
-    await expect(popover(page).getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
+    await expect(popover(page).getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await expect(popover(page).getByRole('button', { name: 'Manage account' })).toHaveCount(0)
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
-    await popover(page).getByRole('button', { name: 'Sign In' }).click()
+    await popover(page).getByRole('button', { name: 'Sign in' }).click()
     await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
     expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
       'self-hosted'

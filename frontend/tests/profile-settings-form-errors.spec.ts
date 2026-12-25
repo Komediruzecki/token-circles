@@ -1,10 +1,10 @@
 /**
  * Profiles and Settings, in both storage modes: a profile is created from the profile menu,
- * renamed in Settings' household view and deleted from the Danger Zone, and the base currency is
+ * renamed in Settings' household view and deleted from the Danger zone, and the base currency is
  * changed. A name or a currency the form or the runtime refuses is marked under its field, in its
  * own words, with no toast of an error.
  *
- * The Create Profile dialog put the runtime's sentence in a box above its buttons, Settings' rename
+ * The Create profile dialog put the runtime's sentence in a box above its buttons, Settings' rename
  * reloaded the page, and the base currency said it was locked, in a toast, whatever went wrong. Now
  * each checks with the rules both runtimes run (shared/profileSchema.ts, shared/settingsSchema.ts),
  * marks the field, focuses it and sends nothing. What only the runtime can tell, a name another
@@ -218,7 +218,7 @@ for (const mode of MODES) {
       const name = `zz-profile-${stamp}`
 
       const modal = page.getByTestId('profile-modal')
-      const nameField = modal.getByLabel('Profile Name', { exact: true })
+      const nameField = modal.getByLabel('Profile name', { exact: true })
       const openCreate = async () => {
         await page.getByTestId('profile-dropdown-btn').click()
         await page.getByTestId('profile-create-item').click()
@@ -304,7 +304,7 @@ for (const mode of MODES) {
       await expect(row).toContainText(`${name}-renamed`)
       await expect(page.getByTestId('profile-dropdown-btn')).toContainText(`${name}-renamed`)
 
-      // Deleted from the Danger Zone, in Data, which reloads the app on another profile. What this
+      // Deleted from the Danger zone, in Data, which reloads the app on another profile. What this
       // device remembered of it goes as well, and the other profile's stays.
       await page.evaluate(
         ([gone, stays]) => {
@@ -318,8 +318,8 @@ for (const mode of MODES) {
       )
       await page.getByTestId('settings-tab-data').click()
       await page.locator('#danger-profile-select').selectOption(String(created.id))
-      await page.getByRole('button', { name: 'Delete Profile', exact: true }).click()
-      await page.getByRole('button', { name: 'Yes, Delete Profile' }).click()
+      await page.getByRole('button', { name: 'Delete profile', exact: true }).click()
+      await page.getByRole('button', { name: 'Yes, delete profile' }).click()
 
       await expect
         .poll(async () => (await listedProfiles(page))?.map((profile) => profile.id), {

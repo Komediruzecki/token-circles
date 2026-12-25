@@ -201,7 +201,7 @@ test.describe('The line beside a section heading', () => {
     // Each page waits for its last heading.
     const pages = [
       { hash: 'tags', last: 'Your tags' },
-      { hash: 'housing', last: 'Subscription Tracker' },
+      { hash: 'housing', last: 'Subscription tracker' },
     ]
     for (const width of [360, 320]) {
       await page.setViewportSize({ width, height: 844 })

@@ -3,12 +3,12 @@
  *
  * Covers:
  * 1. Entering via "Continue with no account" from the sign-in screen shows the slim Example data
- *    banner with a single Create account CTA, shows Example data + Sign In (never Logout or
- *    Manage Account) in the profile menu, and clicking Create account goes straight to LoginScreen
+ *    banner with a single Create account CTA, shows Example data + Sign in (never Logout or
+ *    Manage account) in the profile menu, and clicking Create account goes straight to LoginScreen
  *    in one click.
- * 2. Clicking Sign In in the profile menu goes straight to LoginScreen in one click.
+ * 2. Clicking Sign in, in the profile menu, goes straight to LoginScreen in one click.
  * 3. Creating and switching to a non-example local profile hides the Example data banner (and
- *    persists across reload), while keeping Sign In and "This browser only" (never Logout) in the
+ *    persists across reload), while keeping Sign in and "This browser only" (never Logout) in the
  *    profile menu. Switching back to an Example profile restores the banner.
  * 4. Mobile 360x740 / 390x844 touch clearance, >= 44 px CTA target, and zero sideways overflow
  *    including at 200% zoom (640x360 @ 2x).
@@ -68,11 +68,11 @@ test.describe('local-first auth state and Example data banner', () => {
     // Never shows Logout outside the menu either.
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
 
-    // Profile menu shows quiet Example data status + Sign In, never Logout or Manage Account.
+    // Profile menu shows quiet Example data status + Sign in, never Logout or Manage account.
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByTestId('household-auth-status')).toHaveText('Example data')
-    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
 
     // Dismiss menu, then click Create account on the strip -> straight to LoginScreen in 1 click.
@@ -84,7 +84,7 @@ test.describe('local-first auth state and Example data banner', () => {
     )
   })
 
-  test('Sign In in the profile menu reaches LoginScreen in one click @smoke', async ({
+  test('Sign in, in the profile menu, reaches LoginScreen in one click @smoke', async ({
     page,
     context,
   }) => {
@@ -99,8 +99,8 @@ test.describe('local-first auth state and Example data banner', () => {
 
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
     await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
     expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
@@ -108,7 +108,7 @@ test.describe('local-first auth state and Example data banner', () => {
     )
   })
 
-  test('switching to an own local profile hides Example data banner across reload, keeping Sign In without Logout @smoke', async ({
+  test('switching to an own local profile hides Example data banner across reload, keeping Sign in without Logout @smoke', async ({
     page,
     context,
   }) => {
@@ -130,12 +130,12 @@ test.describe('local-first auth state and Example data banner', () => {
     // Banner disappears on own local profile.
     await expect(page.getByTestId('example-data-banner')).toHaveCount(0)
 
-    // Profile popover shows "This browser only" + Sign In, never Logout or Manage Account.
+    // Profile popover shows "This browser only" + Sign in, never Logout or Manage account.
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByTestId('household-auth-status')).toHaveText('This browser only')
-    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     // Reloading preserves the own local profile and keeps the banner hidden.

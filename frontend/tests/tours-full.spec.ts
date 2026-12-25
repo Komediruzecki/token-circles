@@ -2,7 +2,7 @@
  * Smart Guided Tour E2E Suite:
  * 1. Full Tour (all 59 steps) on the seeded account:
  *    - Auto-switches Dashboard focus back to Overview and Settings tab back to General,
- *      and switches Analytics to Flow & Heatmap for the Sankey step.
+ *      and switches Analytics to Flow & heatmap for the Sankey step.
  *    - Resets scroll cleanly to the top on cross-page switches.
  *    - Every step highlights a visible element (>= 14x14px) with zero targetMissing notices.
  * 2. Transactions tour on mobile (390x844):
@@ -335,7 +335,7 @@ test.describe('Smart Guided Tours', () => {
       expect(portfolio.elapsedMs).toBeLessThan(5000)
 
       // Goals, Transactions, Budgets, Accounts, Analytics all succeed with 0 missing banners.
-      const goals = await walkEmptyTour('Savings Goals')
+      const goals = await walkEmptyTour('Savings goals')
       expect(goals.steps.map((s) => s.title)).toEqual(['Savings goals', 'Add a goal', 'Your goals'])
       expect(goals.steps[2]!.description).toContain('Add your first savings goal')
 

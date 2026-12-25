@@ -75,7 +75,7 @@ async function askToMove(page: Page, where: 'serverless' | 'self-hosted') {
   const card = page.locator('[data-tour="settings-storage"]')
   await card.locator('select').selectOption(where)
   await card.getByRole('switch').click()
-  await card.getByRole('button', { name: 'Migrate & Switch' }).click()
+  await card.getByRole('button', { name: 'Migrate & switch' }).click()
   const question = page
     .getByRole('alertdialog')
     .or(page.getByRole('dialog'))
@@ -281,7 +281,7 @@ test.describe('the account in Settings, Data', () => {
     await expect(toBrowser).toBeHidden()
     await page
       .locator('[data-tour="settings-storage"]')
-      .getByRole('button', { name: 'Migrate & Switch' })
+      .getByRole('button', { name: 'Migrate & switch' })
       .click()
     await expect(toBrowser).toBeVisible()
     await page.keyboard.press('Escape')

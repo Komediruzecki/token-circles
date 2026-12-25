@@ -363,7 +363,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await listOver(page.getByTestId('tx-modal'), page.getByTestId('tx-cancel-btn'))
   })
 
-  test('The shell: Tours, Create Profile, the period and Quick add', async ({ page }) => {
+  test('The shell: Tours, Create profile, the period and Quick add', async ({ page }) => {
     await navigateToRoute(page, 'dashboard')
 
     const tour = page.getByRole('dialog', { name: 'Tours' })
@@ -373,7 +373,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: tour.getByRole('button', { name: 'Close' }),
     })
 
-    // Create Profile is an item in the profile menu, which is gone by the time it shuts: focus goes
+    // Create profile is an item in the profile menu, which is gone by the time it shuts: focus goes
     // back to the menu's button.
     const profileButton = page.getByTestId('profile-dropdown-btn')
     await roundTrip(page, {
@@ -410,7 +410,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await page.getByTestId('settings-tab-about').click()
     const changelog = page.getByRole('dialog', { name: 'Changelog' })
     await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'View Changelog' }),
+      opener: page.getByRole('button', { name: 'View changelog' }),
       inside: changelog,
       shut: changelog.getByRole('button', { name: 'Close changelog' }),
     })
