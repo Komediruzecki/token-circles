@@ -124,8 +124,10 @@ const MOVED = [
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
   'features/import/BankImportSummary.tsx',
+  'features/import/BankRulesEditor.tsx',
   'features/import/bankSummary.ts',
   'features/import/changeText.ts',
+  'features/import/ConnectedSources.tsx',
   'features/import/DeletedRows.tsx',
   'features/import/ExpectedColumns.tsx',
   'features/import/filingRows.ts',
@@ -141,11 +143,13 @@ const MOVED = [
   'features/import/importResult.ts',
   'features/import/importSourceName.ts',
   'features/import/JoinPairs.tsx',
+  'features/import/keepSheet.ts',
   'features/import/pasteForm.ts',
   'features/import/PreviewCategories.tsx',
   'features/import/RowEdits.tsx',
   'features/import/SetupStrip.tsx',
   'features/import/sheetLinkForm.ts',
+  'features/import/sheetSourceForm.ts',
   'features/import/TaughtRows.tsx',
   'features/import/uploadForm.ts',
   'features/Import.tsx',
@@ -172,6 +176,7 @@ const MOVED = [
   '../../shared/balanceAnchors.ts',
   '../../shared/bankImport/parse.ts',
   '../../shared/bankImport/process.ts',
+  '../../shared/bankImport/rulesSpec.ts',
   '../../shared/checkedPeriod.ts',
   '../../shared/guidance/circles.ts',
   '../../shared/guidance/circleView.ts',
@@ -258,6 +263,8 @@ const STAYS: Record<string, readonly string[]> = {
   'core/reauth.ts': ['Nothing changed.'],
   // What a client is set up with, and a token as code writes it.
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
+  // The two columns of a file of rules.
+  'features/import/BankRulesEditor.tsx': ['category,keyword'],
   // A type as a sheet has it.
   'features/import/ExpectedColumns.tsx': ['expense / income / transfer'],
   // A row as it is pasted, the kind of a drop that carries files, and the names of three kinds of file.
@@ -268,6 +275,9 @@ const STAYS: Record<string, readonly string[]> = {
     'XLSX',
     'XLS',
   ],
+  // The name a sheet is saved under when neither the person nor the sheet gives one.
+  'features/import/keepSheet.ts': ['Google Sheet'],
+  'features/import/sheetSourceForm.ts': ['Google Sheet'],
   // The names two kinds of sheet are kept under, which Map columns knows them by.
   'features/import/importFlow.ts': ['Pasted', 'Bank Import'],
   // The names an import is kept under in the history, which it is shown by in the words of the page.
@@ -317,6 +327,7 @@ const STAYS: Record<string, readonly string[]> = {
     'button, a, input, [tabindex]',
   ],
   // The name of a category, which it is found by.
+  '../../shared/bankImport/rulesSpec.ts': ['Other'],
   '../../shared/importPlan.ts': ['Other'],
   '../../shared/peopleLedger.ts': ['Borrowed', 'Loans', 'Loans (household)', 'Loans ({})'],
   // What the API says a plan was filled in from, and the names of parts no page shows.

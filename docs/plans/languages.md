@@ -88,10 +88,11 @@ In the way:
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
    `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
    Settings, where their answers are, and what is wrong with a profile's name
-   (`shared/profileSchema.ts`). And setup itself, but for why an account is refused
-   (`shared/accountSchema.ts`), which it shows of another part. Getting started has moved with its
-   steps (`shared/orientation.ts`), which the day-7 mail reads in English (`inMailLanguage`); the
-   articles' names have not. And the smaller parts of the app's frame: the profiles menu, the buttons at
+   (`shared/profileSchema.ts`). And setup itself, but for the review of the categories
+   (`features/categoryReview/`) and why an account is refused (`shared/accountSchema.ts`), which it shows
+   of other parts. Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
+   mail reads in English (`inMailLanguage`); the articles' names have not. And the smaller parts
+   of the app's frame: the profiles menu, the buttons at
    the top right with the panels they open, the entries that wait on the device, and the note over the
    example data. And parts that several pages draw: the menu of accounts, the gallery of icons (an
    icon's name is its key, and stays), the entries without a category, the tip on what a figure counts,
@@ -112,13 +113,16 @@ In the way:
    An import's log keeps what it said in the language the import ran in.
    And what an import says while it reads and once it ran, the button that starts it, and
    the summary a bank's statement opens on. The history keeps the name an import was given in English.
-   And the Import page, but for its saved sheets, the editor of its rules, and the review of the
-   categories that the preview draws (`features/categoryReview/`): the ways in, Map columns,
-   the preview with what the import found, the card it leaves, and the imports and deleted rows so far.
+   And the Import page, but for the review of the categories that the preview draws
+   (`features/categoryReview/`): the ways in, Map columns, the preview with what the import found, the
+   card it leaves, the imports and deleted rows so far, the saved sheets, and the editor of the bank
+   rules with why a set of them is refused (`shared/bankImport/rulesSpec.ts`).
    And the seven circles with their checks, their numbers and Your next step, on Progress and in
    Dashboard's Your next step. Dashboard's own card of the circles moves with Dashboard; the cards that
    compare, the badges, the years and the articles' titles still have to move.
-   Any other refusal the API words itself is in English until its own texts move.
+   Any other refusal the API words itself is in English until its own texts move. What a refused
+   or failed send says at a field keeps the language it was said in, until the field is changed or the form
+   is sent again.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.
@@ -145,8 +149,6 @@ In the way:
      (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too
      (`shared/billSchema.ts`), and `DashboardCard.tsx` "no reason of its own" by the one that says so.
    - `loanPaymentLater.ts` tells a deleted loan from an older server by the refusal "Loan not found".
-   - `sheetSourceForm.ts` makes a new `ApiError` out of another's `message`, which keeps the language of
-     that moment: it passes its `says` on when the saved sheets move.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its

@@ -19,6 +19,7 @@ import { ApiError } from '../../core/apiError'
 import { autoDetectMapping, mappingToHeaderNames } from '../../core/importMapping'
 import { createImportSource } from '../../core/importSources'
 import { addToast } from '../../core/toastStore'
+import { SOURCES } from './connectedSources.messages'
 import type { FieldErrors } from '../../../../shared/refusal'
 import type { Form } from '../../components/form'
 import type { ImportSource } from '../../core/importSources'
@@ -101,12 +102,12 @@ export function createSheetSourceForm(options: {
             addToast(flow.headed(SAVED_NOT_SHOWN.sheet), 'warning')
             return null
           }
-          const syncIt = flow.leftBehind() === null ? ' Sync it from here whenever you like.' : ''
-          addToast(flow.headed(`Saved "${created.label}".${syncIt}`), 'success')
+          const says = flow.leftBehind() === null ? SOURCES.saved : SOURCES.savedElsewhere
+          addToast(flow.headed(says({ name: created.label })), 'success')
           return created
         } catch (error) {
           if (error instanceof ApiError) {
-            throw new ApiError(error.status, error.message, asFormFields(error.fields))
+            throw new ApiError(error.status, error.says, asFormFields(error.fields))
           }
           throw error
         }
@@ -114,6 +115,6 @@ export function createSheetSourceForm(options: {
     saved: (created) => {
       if (created !== null) options.onSaved(created)
     },
-    failure: "Couldn't save the sheet. Try again.",
+    failure: () => SOURCES.notSaved,
   })
 }

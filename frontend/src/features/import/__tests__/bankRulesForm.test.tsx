@@ -22,7 +22,7 @@ import {
 import croatian671 from '../../../core/bankImport/__tests__/fixtures/built-in-rules-croatian-671.json'
 import croatian5173 from '../../../core/bankImport/__tests__/fixtures/built-in-rules-croatian-v5.17.3.json'
 import worldwide5173 from '../../../core/bankImport/__tests__/fixtures/built-in-rules-worldwide-v5.17.3.json'
-import { BANK_RULE_MESSAGES as M } from '../../../core/bankImport/rulesCheck'
+import { BANK_RULE_MESSAGES as M } from '../../../core/bankImport/rulesCheck.messages'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
 import type { ImportFlow } from '../importFlow'

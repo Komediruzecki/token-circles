@@ -100,6 +100,9 @@ import type { PreviewFilter, PreviewRowSets } from './previewFilter'
 
 /** A sentence kept on the page: it is asked for as it is drawn, so it follows the language. */
 type Says = () => string
+
+/** How a change to the bank rules went; one that failed keeps what says why. */
+type RulesOutcome = { ok: true } | { ok: false; says: Says }
 /** What an error says, or `otherwise` for what is none. */
 const wordsOf = (error: unknown, otherwise: Says): Says =>
   error instanceof ApiError ? error.says : error instanceof Error ? () => error.message : otherwise
@@ -840,9 +843,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const rulesSyncError = () => rulesUnsynced()?.() ?? null
   const setRulesSyncError = (says: Says | null) => setRulesUnsynced(() => says)
   /** What went wrong with the rules, on the page and to the caller. */
-  const rulesRefused = (says: Says): { ok: false; error: string } => {
+  const rulesRefused = (says: Says): { ok: false; says: Says } => {
     setRulesSyncError(says)
-    return { ok: false, error: says() }
+    return { ok: false, says }
   }
   const [rulesConflict, setRulesConflict] = createSignal<{
     serverData: ApiBankImportRulesResponse
@@ -2303,7 +2306,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const persistBankRulesFromDraft = (): {
     categoryRules: CategoryRuleSet
     transferRules: TransferRuleSet
-    sync: Promise<{ ok: true } | { ok: false; error: string }>
+    sync: Promise<RulesOutcome>
   } => {
     // A rule keeps the names it gave before (CategoryRule.formerly) unless it is saved with
     // another category than it was loaded with (savedFormerNames). Rules saved unchanged equal the
@@ -2346,12 +2349,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     categoryRules: CategoryRuleSet,
     transferRules: TransferRuleSet,
     group: string
-  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+  ): Promise<RulesOutcome> => {
     const spec = buildPersonalRulesSpec(categoryRules, transferRules, group)
     const checked = checkBankImportRulesSpec(spec)
     if (!checked.ok) {
       localRulesDirty = true
-      return rulesRefused(() => Object.values(checked.fields)[0] || IMPORT_FLOW.rulesUnchecked)
+      return rulesRefused(() => {
+        const again = checkBankImportRulesSpec(spec)
+        return (!again.ok && Object.values(again.fields)[0]) || IMPORT_FLOW.rulesUnchecked
+      })
     }
     // What is sent replaces the stored rules whole, so they are read right before. Rules nobody
     // here has seen would go: a phone whose read of them failed would send the built-in ones over
@@ -2359,7 +2365,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // Those ask which to keep, as any other difference does.
     const scope = rulesScope()
     const stored = await readStoredRules()
-    if (rulesScope() !== scope) return { ok: false, error: IMPORT_FLOW.rulesKeptHere }
+    if (rulesScope() !== scope) return { ok: false, says: () => IMPORT_FLOW.rulesKeptHere }
     const seen =
       stored !== null &&
       storedRulesSeenFor === scope &&
@@ -2425,13 +2431,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * full screen above the click and was simply never seen. The editor confirms inline, beside
    * the button that was pressed.
    */
-  const saveBankRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const saveBankRules = async (): Promise<RulesOutcome> => {
     const { sync } = persistBankRulesFromDraft()
     loadBankRules()
     return sync
   }
 
-  const resetBankRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const resetBankRules = async (): Promise<RulesOutcome> => {
     resetBankImportRules()
     loadBankRules()
     setHasLegacyLocalRules(false)
@@ -2485,7 +2491,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     void persistSyncedBankRules(rulesForGroup(id), loadTransferRules(), id)
   }
 
-  const syncLegacyLocalRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const syncLegacyLocalRules = async (): Promise<RulesOutcome> => {
     const group = loadRuleGroup()
     const categoryRules = loadCategoryRules()
     const transferRules = loadTransferRules()
@@ -2507,15 +2513,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     applyServerRulesLocally(conflict.serverData)
   }
 
-  const mergeLocalRulesIntoServer = async (): Promise<
-    { ok: true } | { ok: false; error: string }
-  > => {
+  const mergeLocalRulesIntoServer = async (): Promise<RulesOutcome> => {
     const group = loadRuleGroup()
     const spec = buildPersonalRulesSpec(loadCategoryRules(), loadTransferRules(), group)
     const outcome = await sendRulesImport(JSON.stringify(spec), 'local-rules.json', 'merge', false)
     if (!outcome.ok) {
-      setRulesSyncError(() => outcome.error)
-      return { ok: false, error: outcome.error }
+      setRulesSyncError(outcome.says)
+      return outcome
     }
     setRulesConflict(null)
     setRulesSyncError(null)
@@ -2523,18 +2527,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return { ok: true }
   }
 
-  const exportBankRules = async (
-    format: 'json' | 'csv'
-  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const exportBankRules = async (format: 'json' | 'csv'): Promise<RulesOutcome> => {
     try {
       const qs = format === 'csv' ? '?format=csv' : ''
       const res = await apiFetch(`/api/import-rules/export${qs}`, { headers: profileHeaders() })
       if (!res.ok) {
         const errData = (await res.json().catch(() => null)) as { error?: string } | null
-        return {
-          ok: false,
-          error: errData?.error || IMPORT_FLOW.rulesNotExported,
-        }
+        return { ok: false, says: () => errData?.error || IMPORT_FLOW.rulesNotExported }
       }
       const text = await res.text()
       const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
@@ -2542,10 +2541,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       saveFile(new Blob([text], { type: mime }), filename)
       return { ok: true }
     } catch (err) {
-      return {
-        ok: false,
-        error: wordsOf(err, () => IMPORT_FLOW.rulesNotExported)(),
-      }
+      return { ok: false, says: wordsOf(err, () => IMPORT_FLOW.rulesNotExported) }
     }
   }
 
@@ -2554,7 +2550,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     filename: string,
     strategy: BankImportRulesStrategy,
     dryRun: boolean
-  ): Promise<{ ok: true; data: BankRulesImportPreview } | { ok: false; error: string }> => {
+  ): Promise<{ ok: true; data: BankRulesImportPreview } | { ok: false; says: Says }> => {
     const isCsv = filename.toLowerCase().endsWith('.csv') || !rawText.trim().startsWith('{')
     let payload: Record<string, unknown>
     if (isCsv) {
@@ -2564,7 +2560,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const parsed = JSON.parse(rawText) as unknown
         payload = { spec: parsed, strategy, dryRun }
       } catch {
-        return { ok: false, error: IMPORT_FLOW.rulesNotJson }
+        return { ok: false, says: () => IMPORT_FLOW.rulesNotJson }
       }
     }
     try {
@@ -2579,25 +2575,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // words say they went in (a preview is a read, and a broken one fails as before).
       if (res.ok && data === null && !dryRun) {
         await syncBankRulesFromApi()
-        return { ok: false, error: IMPORT_FLOW.rulesNotSentBack }
+        return { ok: false, says: () => IMPORT_FLOW.rulesNotSentBack }
       }
       if (!res.ok || !data || !('rules' in data)) {
-        return {
-          ok: false,
-          error:
-            (data && 'error' in data && typeof data.error === 'string' && data.error) ||
-            IMPORT_FLOW.rulesNotImported,
-        }
+        const said = data && 'error' in data && typeof data.error === 'string' && data.error
+        return { ok: false, says: () => said || IMPORT_FLOW.rulesNotImported }
       }
       if (!dryRun) {
         applySyncedRulesPayload(data.rules, true)
       }
       return { ok: true, data }
     } catch (err) {
-      return {
-        ok: false,
-        error: wordsOf(err, () => IMPORT_FLOW.rulesNotImportedNow)(),
-      }
+      return { ok: false, says: wordsOf(err, () => IMPORT_FLOW.rulesNotImportedNow) }
     }
   }
 
@@ -2685,8 +2674,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setError(error.says)
       return false
     }
-    const link = readSheetUrl(sheetUrl())
-    if ('error' in link) return fail(new ApiError(400, link.error, { url: link.error }))
+    const typed = sheetUrl()
+    const link = readSheetUrl(typed)
+    if ('error' in link) {
+      const says = () => {
+        const again = readSheetUrl(typed)
+        return 'error' in again ? again.error : ''
+      }
+      return fail(new ApiError(400, says, { url: link.error }))
+    }
 
     setLoading(true)
     setError(null)

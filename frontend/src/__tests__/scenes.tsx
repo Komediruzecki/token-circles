@@ -107,11 +107,15 @@ export function keep(selector?: string) {
 /** Everything a scene has said: the page, with each tip opened, every message and every file. */
 export async function said(): Promise<HTMLElement> {
   for (const tip of document.body.querySelectorAll<HTMLElement>(
-    '[data-test-id$="-info"], [data-test-id*="-info-"], button[data-test-id$="-tip"]'
+    '[data-info-tip], [data-test-id$="-info"], [data-test-id*="-info-"], button[data-test-id$="-tip"]'
   )) {
+    // One a scene has opened is on the page as it is.
+    if (tip.getAttribute('aria-expanded') === 'true') continue
     tip.click()
     await settle()
-    host.append(document.querySelector('[role="tooltip"]')!.cloneNode(true))
+    const panel = tip.getAttribute('aria-controls') ?? tip.getAttribute('aria-describedby')
+    const says = panel === null ? one('[role="tooltip"]') : document.getElementById(panel)!
+    host.append(says.cloneNode(true))
   }
   for (const { message, action } of toasts())
     for (const textContent of [message, action?.label ?? ''])

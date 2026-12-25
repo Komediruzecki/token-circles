@@ -120,23 +120,24 @@ const addKeyword = (flow: ImportFlow, keyword: string) => {
   )
 }
 
+const whyNot = (outcome: Awaited<ReturnType<ImportFlow['saveBankRules']>>) =>
+  outcome.ok ? null : outcome.says()
+
 describe('a device that could not read the stored rules', () => {
   it('sends nothing over them, and asks once it has read them', async () => {
     outage.reads = true
     const flow = await openFlow()
     addKeyword(flow, 'test own keyword')
 
-    expect(await flow.saveBankRules()).toEqual({
-      ok: false,
-      error: 'Rules were saved locally, but syncing failed. Try again.',
-    })
+    expect(whyNot(await flow.saveBankRules())).toBe(
+      'Rules were saved locally, but syncing failed. Try again.'
+    )
     expect(outage.writes).toEqual([])
 
     outage.reads = false
-    expect(await flow.saveBankRules()).toEqual({
-      ok: false,
-      error: 'Other rules are stored for this profile. Choose above which to keep.',
-    })
+    expect(whyNot(await flow.saveBankRules())).toBe(
+      'Other rules are stored for this profile. Choose above which to keep.'
+    )
     expect(flow.rulesConflict()).not.toBeNull()
     expect(outage.writes).toEqual([])
     expect(await storedKeywords()).toContain('test corner shop')
