@@ -1472,6 +1472,20 @@ describe('in English', () => {
     expect(byId(button).title).toBe('Change')
   })
 
+  // Cancel goes with the change: left alone, the focus fell to the page's body.
+  it.each([
+    ['policy', 1, 'Add policy'],
+    ['fee', 0, 'Add fee'],
+  ])('leaves a %s as it was, and gives the focus back', async (what, row, add) => {
+    await play(SCENES, 'a loan with its costs')
+    await press(`loans-${what}-change`, row)
+    byId(`loans-${what}-cancel`).focus()
+    await press(`loans-${what}-cancel`)
+    const openers = document.querySelectorAll(`[data-test-id="loans-${what}-change"]`)
+    expect(document.activeElement).toBe(openers[row])
+    expect(byId(`loans-${what}-save`).textContent).toBe(add)
+  })
+
   it('links back to every loan from the page of one', async () => {
     expect((await says('a loan'))[0]).toBe('All loans')
   })

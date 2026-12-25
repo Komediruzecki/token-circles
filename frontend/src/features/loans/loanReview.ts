@@ -481,7 +481,8 @@ export function paidCsv(cell: PaidCell | undefined): [string, string] {
     const total = cell.amounts.reduce((n, a) => n + cents(a), 0) / 100
     return [total.toFixed(2), cell.day]
   }
-  if (cell.kind === 'outside') return [LOAN_REVIEW.otherWay, '']
+  // English, as the columns are.
+  if (cell.kind === 'outside') return ['Another way', '']
   return ['', '']
 }
 

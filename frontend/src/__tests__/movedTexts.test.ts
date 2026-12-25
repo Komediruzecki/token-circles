@@ -199,6 +199,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/loans/loanPaymentBinding.ts': ['The loan is of another profile.', 'Loan'],
   // The same, and what the server says of a loan that is gone, which is compared with.
   'features/loans/loanPaymentLater.ts': ['Loan not found', 'The loan is of another profile.'],
+  // What a month paid another way says in that file, English as its columns are.
+  'features/loans/loanReview.ts': ['Another way'],
   // A style.
   'features/retirementRedesign/RetirementRedesign.tsx': ['display: none'],
   // The names of the two kinds of file.

@@ -20,6 +20,7 @@ import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { writeAmount } from '../../core/typedNumber'
 import { WORDS } from '../../core/words.messages'
+import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createFeeForm, createPolicyForm } from './costForms'
 import {
   rateCopy,
@@ -33,7 +34,7 @@ import { LOAN_COSTS_TAB } from './loanCostsTab.messages'
 import LoanEventTip from './LoanEventTip'
 import styles from './Loans.module.css'
 import type { LoanInput } from '../../../../shared/loanSchedule'
-import type { SavedFee, SavedPolicy } from './costForms'
+import type { CostForm, PolicyValues, SavedFee, SavedPolicy } from './costForms'
 import type { Formats } from './loanCopy'
 
 interface Props {
@@ -107,6 +108,17 @@ export default function LoanCosts(props: Props) {
   }
   const policyForm = createPolicyForm(options)
   const feeForm = createFeeForm(options)
+  let page: HTMLDivElement | undefined
+  /** Cancel goes with the change, so the focus goes back to the button that opened it. */
+  const stopChanging = (
+    form: Pick<CostForm<PolicyValues, SavedPolicy | SavedFee>, 'editing' | 'start'>,
+    opener: string
+  ) => {
+    const saved = form.editing()
+    form.start()
+    if (saved === null || isTouchPrimary()) return
+    page?.querySelector<HTMLElement>(`[data-test-id="${opener}"][data-ref="${saved.id}"]`)?.focus()
+  }
   // "Add to the plan" from the review: the fee form holds its day and amount, and waits for Add.
   let feeAmount: HTMLInputElement | undefined
   const fillFrom = (item: Props['prefill']) => {
@@ -137,7 +149,7 @@ export default function LoanCosts(props: Props) {
   }
 
   return (
-    <div class={styles.panel} data-test-id="loans-costs">
+    <div class={styles.panel} data-test-id="loans-costs" ref={page}>
       <section class={styles.section} aria-labelledby="loan-costs-title">
         <h2 class={styles.sectionTitle} id="loan-costs-title">
           {LOAN_COSTS_TAB.title}
@@ -330,6 +342,7 @@ export default function LoanCosts(props: Props) {
                         type="button"
                         class={`${styles.buttonQuiet} ${styles.touchTarget}`}
                         data-test-id="loans-policy-change"
+                        data-ref={policy.id}
                         aria-label={LOAN_COSTS_TAB.changePolicy({ name: policy.name })}
                         title={LOAN_COSTS_TAB.change}
                         onClick={() => {
@@ -452,8 +465,9 @@ export default function LoanCosts(props: Props) {
                   <button
                     type="button"
                     class={`${styles.button} ${styles.touchTarget}`}
+                    data-test-id="loans-policy-cancel"
                     onClick={() => {
-                      policyForm.start()
+                      stopChanging(policyForm, 'loans-policy-change')
                     }}
                   >
                     {WORDS.cancel}
@@ -487,6 +501,7 @@ export default function LoanCosts(props: Props) {
                         type="button"
                         class={`${styles.buttonQuiet} ${styles.touchTarget}`}
                         data-test-id="loans-fee-change"
+                        data-ref={fee.id}
                         aria-label={LOAN_COSTS_TAB.changeFee(feeSaid(fee))}
                         title={LOAN_COSTS_TAB.change}
                         onClick={() => {
@@ -574,8 +589,9 @@ export default function LoanCosts(props: Props) {
                   <button
                     type="button"
                     class={`${styles.button} ${styles.touchTarget}`}
+                    data-test-id="loans-fee-cancel"
                     onClick={() => {
-                      feeForm.start()
+                      stopChanging(feeForm, 'loans-fee-change')
                     }}
                   >
                     {WORDS.cancel}
