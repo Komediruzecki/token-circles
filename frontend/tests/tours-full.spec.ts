@@ -150,7 +150,7 @@ test.describe('Smart Guided Tours', () => {
     await page.evaluate(() => window.scrollTo(0, 600))
 
     await openTourModal(page)
-    await page.getByRole('button', { name: /Take Full Tour/ }).click()
+    await page.getByTestId('tour-full-btn').click()
 
     const seenTitles: string[] = []
     let prevHash = ''
@@ -228,6 +228,7 @@ test.describe('Smart Guided Tours', () => {
       .filter({ has: page.locator('[class*="tourLabel"]:text-is("Transactions")') })
       .first()
       .click()
+    await page.getByTestId('tour-continue-btn').click()
 
     const first = await waitForStepSettled(page, 1)
     expect(first.status).toBe('found')
@@ -251,6 +252,7 @@ test.describe('Smart Guided Tours', () => {
       .filter({ has: page.locator('[class*="tourLabel"]:text-is("Transactions")') })
       .first()
       .click()
+    await page.getByTestId('tour-continue-btn').click()
 
     const titles: string[] = []
     for (let stepNum = 1; stepNum <= 4; stepNum++) {
@@ -301,6 +303,7 @@ test.describe('Smart Guided Tours', () => {
           .filter({ has: page.locator(`[class*="tourLabel"]:text-is("${label}")`) })
           .first()
           .click()
+        await page.getByTestId('tour-continue-btn').click()
 
         const steps: Array<{ title: string; description: string }> = []
         for (let stepNum = 1; stepNum <= 10; stepNum++) {

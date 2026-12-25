@@ -1,17 +1,15 @@
 /**
- * TourSelectionModal — Token Circles Guided Path & Money Basics modal.
+ * Tours: the guided tours of the app's pages on one path, and the money basics beside them.
  *
- * Direction A layout:
- * - Header with brand mark, Tours heading, App Tours / Money Basics segmented pills,
- *   progress ring, and close button.
- * - Desktop App Tours: 4-row serpentine orbital path across all 16 spotlight tours ending
- *   at the App Master crest, paired with a bottom selected-step preview bar.
- * - Mobile App Tours: bottom sheet with Next-up card and vertical winding S-curve path.
- * - Money Basics: 6 custom geometric SVG visual guide cards wired directly to their
- *   corresponding app pages (compact icon cards on mobile).
+ * A circle on the path is a choice. The foot says what that tour shows and holds the dialog's one filled
+ * button, which starts it; the first tour not taken yet is chosen when the dialog opens. The whole round
+ * is the word beside it. What is done once in a while (setup again, starting over) is in the three dots.
+ *
+ * The path is tours/TourPath.tsx, the guides tours/MoneyBasics.tsx, and the words tours/tours.messages.ts.
  */
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { accountStateOwner, isServerAccount } from '../core/accountState'
+import { showConfirm } from '../core/confirmStore'
 import { startOnboarding } from '../core/onboardingStore'
 import {
   getCompletedCount,
@@ -28,144 +26,30 @@ import {
   tourModalRequest,
 } from '../core/spotlightStore'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
-import {
-  ArrowRightIcon,
-  BrandOrbitMark,
-  CheckMarkIcon,
-  MasterCrestIcon,
-  MoneyBasicsDiagram,
-  TourNodeIcon,
-} from './tours/TourArt'
-import {
-  buildSnakeSegments,
-  MASTER_CREST,
-  MONEY_BASICS_GUIDES,
-  moneyGuideById,
-  nextRecommendedTourId,
-  orderedPathTourIds,
-  SNAKE_VIEWBOX,
-  snakeNodePoint,
-  START_BEACON,
-  TOUR_PATH_STAGES,
-  tourNodeMeta,
-} from './tours/tourPathData'
+import { menuIcon } from './menuIcon'
+import SheetMenu from './SheetMenu'
+import MoneyBasics from './tours/MoneyBasics'
+import TourPath from './tours/TourPath'
+import { guideOfTour, moneyGuideById, nextRecommendedTourId } from './tours/tourPathData'
+import { TOURS } from './tours/tours.messages'
 import styles from './TourSelectionModal.module.css'
 import type { SpotlightTour } from '../core/spotlightStore'
-import type { MoneyBasicsGuide, MoneyGuideId } from './tours/tourPathData'
+import type { MoneyBasicsGuide, MoneyGuideId, TourId } from './tours/tourPathData'
 
 type ModalTab = 'app' | 'basics'
 
 const TOUR_BY_ID: Readonly<Record<string, SpotlightTour>> = Object.fromEntries(
   SPOTLIGHT_TOURS.map((t) => [t.id, t])
 )
-
-const SNAKE_SEGMENTS = buildSnakeSegments()
-const ORDERED_IDS = orderedPathTourIds()
-
-/** Key milestones that surface a quick "Guide: ..." chip on the compact mobile path. */
-const MOBILE_GUIDE_CHIPS: Readonly<Record<string, string>> = {
-  transactions: 'Budgets',
-  budgets: 'Budgets',
-  loans: 'Loans',
-  portfolio: 'Investments',
-  progress: '7 Circles',
+const tourOf = (id: TourId) => {
+  const tour = TOUR_BY_ID[id]!
+  return { label: tour.label, steps: tour.steps.length }
 }
 
-/** Gentle left -> mid-right -> right -> mid-left S-curve rhythm matching mobile mockup. */
-const MOBILE_NODE_LAYOUT = [
-  { rowClass: styles.mLeft, x: 56 },
-  { rowClass: styles.mMidRight, x: 186 },
-  { rowClass: styles.mRight, x: 266 },
-  { rowClass: styles.mMidLeft, x: 122 },
-] as const
-
-const MOBILE_STAGE_VIEWBOX = { width: 320, height: 334 } as const
-const MOBILE_ROW_Y = [38, 124, 210, 296] as const
-
-function buildMobileStageSegments(): Array<{ d: string; fromNodeIdx: number }> {
-  const segs: Array<{ d: string; fromNodeIdx: number }> = []
-  for (let i = 0; i < MOBILE_NODE_LAYOUT.length - 1; i++) {
-    const x1 = MOBILE_NODE_LAYOUT[i]!.x
-    const y1 = MOBILE_ROW_Y[i]!
-    const x2 = MOBILE_NODE_LAYOUT[i + 1]!.x
-    const y2 = MOBILE_ROW_Y[i + 1]!
-    const midY = (y1 + y2) / 2
-    segs.push({
-      d: `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`,
-      fromNodeIdx: i,
-    })
-  }
-  return segs
-}
-
-const MOBILE_STAGE_SEGMENTS = buildMobileStageSegments()
-
-const RING_RADIUS = 16
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-
-const SEVEN_CIRCLES_STEPS = [
-  {
-    number: 1,
-    name: 'Clear picture',
-    detail:
-      'Twelve months of tracked entries with at least 90% of spending sorted into categories.',
-  },
-  {
-    number: 2,
-    name: 'Paying your way',
-    detail:
-      'Your own monthly income covers your average monthly spending without relying on temporary support.',
-  },
-  {
-    number: 3,
-    name: 'Breathing room',
-    detail:
-      'One month of essential expenses saved in accessible cash or savings so payday is not a deadline.',
-  },
-  {
-    number: 4,
-    name: 'Solid ground',
-    detail:
-      'Three to six months of essentials set aside, yearly bills planned for, and no high-interest debt at 10% or more.',
-  },
-  {
-    number: 5,
-    name: 'Room to choose',
-    detail:
-      'Two years of annual spending set aside across investments and cash beyond your six-month cushion.',
-  },
-  {
-    number: 6,
-    name: 'Work optional',
-    detail:
-      'Enough invested that your planned yearly withdrawal rate could cover your regular annual spending.',
-  },
-  {
-    number: 7,
-    name: 'More than enough',
-    detail: 'Your own personal annual spending target for life beyond the basics, with no default.',
-  },
-] as const
-
-const SEVEN_CIRCLES_CONCEPTS = [
-  {
-    title: 'Emergency cushions (1, 3, and 6 months)',
-    body: 'Counts money you can reach quickly (savings, cash, and current-account floor balances) against essential monthly expenses. One month stops surprises from turning into debt; three to six months absorbs bigger shocks like a job change.',
-  },
-  {
-    title: 'High-interest debt (10% rule of thumb)',
-    body: 'Personal-finance guides generally treat debt at 10% interest or higher as urgent because it grows faster than typical long-term returns. Adding the interest rate on each credit account or loan keeps this check accurate.',
-  },
-  {
-    title: 'Employer and state pension top-ups',
-    body: 'Where an employer match or state bonus rewards voluntary pension savings, claiming that available top-up appears in Circle 4 before extra debt payoff because an immediate bonus is hard to beat.',
-  },
-  {
-    title: 'Yearly bills and Circle 7',
-    body: 'Annual bills such as insurance or taxes can disrupt a monthly budget unless you divide them by twelve and save monthly. Once you reach Circle 6, Circle 7 asks for your own annual target.',
-  },
-] as const
+const SETUP_ICON = menuIcon(<path d="M4 6h10M4 12h7M4 18h6M14 16.5l2.5 2.5 4.5-5" />)
+const OVER_ICON = menuIcon(<path d="M4 12a8 8 0 1 0 2.4-5.7M4 3.5V8h4.5" />)
 
 function useCompactModal(): () => boolean {
   const query = '(max-width: 719px)'
@@ -193,49 +77,64 @@ export default function TourSelectionModal() {
   useSheetViewport(() => true)
   const isCompact = useCompactModal()
   const [activeTab, setActiveTab] = createSignal<ModalTab>('app')
-  const [hoveredTourId, setHoveredTourId] = createSignal<string | null>(null)
-  const [highlightedGuideId, setHighlightedGuideId] = createSignal<MoneyGuideId | null>(null)
-  const [activeGuideDetail, setActiveGuideDetail] = createSignal<MoneyGuideId | null>(null)
+  const [markedGuide, setMarkedGuide] = createSignal<MoneyGuideId | null>(null)
+  const [reading, setReading] = createSignal(false)
+  /** The tour a person has chosen; until they do, the next one is. */
+  const [picked, setPicked] = createSignal<TourId | null>(null)
+
+  let body: HTMLDivElement | undefined
+  let appTab: HTMLButtonElement | undefined
+  let basicsTab: HTMLButtonElement | undefined
 
   createEffect(() => {
     const req = tourModalRequest()
     if (!req) return
     setActiveTab(req.tab)
-    if (req.guideId) setHighlightedGuideId(req.guideId)
-    setActiveGuideDetail(req.openDetail && req.guideId === 'seven-circles' ? req.guideId : null)
+    if (req.guideId) setMarkedGuide(req.guideId)
+    setReading(req.openDetail === true && req.guideId === 'seven-circles')
     setTourModalRequest(null)
   })
 
-  let appTabRef: HTMLButtonElement | undefined
-  let basicsTabRef: HTMLButtonElement | undefined
-  let readSevenCirclesBtnRef: HTMLButtonElement | undefined
-  let detailBackBtnRef: HTMLButtonElement | undefined
-
-  const completedMap = createMemo(() => loadCompletedTours())
+  const completed = createMemo(() => loadCompletedTours())
   const completedCount = createMemo(() => getCompletedCount())
-  const totalCount = createMemo(() => getTotalTourCount())
-  const allComplete = createMemo(() => totalCount() > 0 && completedCount() >= totalCount())
-  const progressOffset = createMemo(() => {
-    const ratio = totalCount() > 0 ? Math.min(1, completedCount() / totalCount()) : 0
-    return RING_CIRCUMFERENCE * (1 - ratio)
-  })
-  const nextTourId = createMemo(() => nextRecommendedTourId(completedMap()))
-  const nextTour = createMemo(() => TOUR_BY_ID[nextTourId()] ?? SPOTLIGHT_TOURS[0]!)
-  const previewTourId = createMemo(() => hoveredTourId() ?? nextTourId())
-  const previewTour = createMemo(() => TOUR_BY_ID[previewTourId()] ?? nextTour())
-  const previewMeta = createMemo(() => tourNodeMeta(previewTour().id))
-  const previewGuide = createMemo(() =>
-    previewMeta() ? moneyGuideById(previewMeta()!.guideId) : MONEY_BASICS_GUIDES[0]!
-  )
-  const syncedToAccount = createMemo(() => isServerAccount(accountStateOwner()))
+  const allComplete = createMemo(() => completedCount() >= getTotalTourCount())
+  const next = createMemo(() => nextRecommendedTourId(completed()))
+  const chosen = () => picked() ?? next()
+  const guideId = () => guideOfTour(chosen())
 
   // Signed in, the tours finished are the account's: the badges fill in as its list arrives.
   onMount(() => void loadAccountTours())
 
+  /** What is shown next begins at its top. */
+  createEffect(
+    on([activeTab, reading], () => {
+      if (body) body.scrollTop = 0
+    })
+  )
+
+  // On a phone the path is longer than the screen: it opens where the next tour is.
+  createEffect(() => {
+    if (activeTab() !== 'app' || picked() !== null) return
+    const stop = body?.querySelector<HTMLElement>(`input[value="${next()}"]`)
+    if (!body || !stop) return
+    const [room, at] = [body.getBoundingClientRect(), stop.getBoundingClientRect()]
+    body.scrollTop += at.top - room.top - (room.height - at.height) / 2
+  })
+
   const closeModal = () => {
-    setActiveGuideDetail(null)
+    setReading(false)
     setTourModalRequest(null)
     setShowTourSelection(false)
+  }
+
+  const start = () => {
+    startTour(chosen())
+  }
+
+  const showTab = (tab: ModalTab) => {
+    setMarkedGuide(null)
+    setReading(false)
+    setActiveTab(tab)
   }
 
   const handleTabKeyDown = (e: KeyboardEvent) => {
@@ -243,7 +142,7 @@ export default function TourSelectionModal() {
       return
     }
     e.preventDefault()
-    const next: ModalTab =
+    const tab: ModalTab =
       e.key === 'Home'
         ? 'app'
         : e.key === 'End'
@@ -251,73 +150,88 @@ export default function TourSelectionModal() {
           : activeTab() === 'app'
             ? 'basics'
             : 'app'
-    setActiveGuideDetail(null)
-    setActiveTab(next)
-    ;(next === 'app' ? appTabRef : basicsTabRef)?.focus()
+    showTab(tab)
+    ;(tab === 'app' ? appTab : basicsTab)?.focus()
   }
 
-  const openGuideTab = (guideId: MoneyGuideId) => {
-    setHighlightedGuideId(guideId)
-    setActiveGuideDetail(null)
-    setActiveTab('basics')
+  const showGuide = (id: MoneyGuideId) => {
+    showTab('basics')
+    setMarkedGuide(id)
   }
 
-  const openGuideWorkspace = (guide: MoneyBasicsGuide) => {
-    setActiveGuideDetail(null)
-    setTourModalRequest(null)
-    setShowTourSelection(false)
+  const openPageOf = (guide: MoneyBasicsGuide) => {
+    closeModal()
     window.location.hash = guide.page
   }
 
-  const isSegmentLit = (afterIndex: number): boolean => {
-    if (afterIndex < 0) return true
-    const id = ORDERED_IDS[afterIndex]
-    return id ? isTourCompleted(id) : false
+  const startOver = async () => {
+    const sure = await showConfirm(
+      isServerAccount(accountStateOwner()) ? TOURS.resetOnAccount : TOURS.resetHere,
+      { title: TOURS.resetSure, confirmText: TOURS.resetAll, danger: true }
+    )
+    if (!sure) return
+    resetAllTours()
+    setPicked(null)
   }
 
-  const TabPills = () => (
-    <div
-      class={styles.tabPills}
-      role="tablist"
-      aria-label="Tours and visual guides"
-      onKeyDown={handleTabKeyDown}
-    >
+  const tools = () => [
+    {
+      label: TOURS.runSetup,
+      icon: SETUP_ICON,
+      testId: 'tour-open-onboarding',
+      onSelect: () => {
+        setShowTourSelection(false)
+        startOnboarding()
+      },
+    },
+    ...(completedCount() > 0
+      ? [
+          {
+            label: TOURS.resetAll,
+            icon: OVER_ICON,
+            danger: true,
+            testId: 'tour-reset-all',
+            onSelect: () => void startOver(),
+          },
+        ]
+      : []),
+  ]
+
+  const Tabs = () => (
+    <div class={styles.tabs} role="tablist" aria-label={TOURS.tabs} onKeyDown={handleTabKeyDown}>
       <button
-        ref={appTabRef}
+        ref={appTab}
         id="tour-tab-app"
         type="button"
         role="tab"
-        class={styles.tabPill}
-        classList={{ [styles.tabPillActive]: activeTab() === 'app' }}
+        class={styles.tab}
+        classList={{ [styles.tabActive]: activeTab() === 'app' }}
         aria-selected={activeTab() === 'app'}
         aria-controls="tour-panel-app"
         tabIndex={activeTab() === 'app' ? 0 : -1}
         data-test-id="tour-tab-app"
         onClick={() => {
-          setActiveGuideDetail(null)
-          setActiveTab('app')
+          showTab('app')
         }}
       >
-        App Tours
+        {TOURS.appTours}
       </button>
       <button
-        ref={basicsTabRef}
+        ref={basicsTab}
         id="tour-tab-basics"
         type="button"
         role="tab"
-        class={styles.tabPill}
-        classList={{ [styles.tabPillActive]: activeTab() === 'basics' }}
+        class={styles.tab}
+        classList={{ [styles.tabActive]: activeTab() === 'basics' }}
         aria-selected={activeTab() === 'basics'}
         aria-controls="tour-panel-basics"
         tabIndex={activeTab() === 'basics' ? 0 : -1}
         data-test-id="tour-tab-basics"
         onClick={() => {
-          setHighlightedGuideId(null)
-          setActiveGuideDetail(null)
-          setActiveTab('basics')
+          showTab('basics')
         }}
       >
-        Money Basics
+        {TOURS.moneyBasics}
       </button>
     </div>
   )
@@ -326,7 +240,10 @@ export default function TourSelectionModal() {
     <div class={styles.overlay} onClick={closeModal}>
       <div
         ref={(el) => {
-          dialogFocus(el, { onEscape: closeModal })
+          dialogFocus(el, {
+            onEscape: closeModal,
+            first: () => el.querySelector<HTMLElement>('input:checked'),
+          })
         }}
         class={styles.modal}
         role="dialog"
@@ -337,439 +254,60 @@ export default function TourSelectionModal() {
           e.stopPropagation()
         }}
       >
-        <div class={styles.dragHandle} aria-hidden="true" />
-
         <div class={styles.header}>
-          <div class={styles.headerLeft}>
-            <span class={styles.brandIcon}>
-              <BrandOrbitMark />
-            </span>
-            <div class={styles.titleBlock}>
-              <h2 id="tour-selection-title">Tours</h2>
-              <p class={styles.progressText}>
-                {completedCount()}/{totalCount()} tours completed
-              </p>
-            </div>
-            <Show when={!isCompact()}>
-              <TabPills />
+          <h2 id="tour-selection-title" class={styles.title}>
+            {TOURS.title}
+          </h2>
+          <Show when={!isCompact()}>
+            <Tabs />
+          </Show>
+          <span class={styles.done}>
+            <Show when={activeTab() === 'app'}>
+              {TOURS.done({ n: completedCount(), all: getTotalTourCount() })}
             </Show>
-          </div>
-
-          <div class={styles.headerRight}>
-            <Show
-              when={activeTab() === 'app'}
-              fallback={<span class={styles.guidesCountPill}>6 visual guides</span>}
+          </span>
+          <SheetMenu label={TOURS.more} testId="tours-more" items={tools()} />
+          <button
+            type="button"
+            class={styles.closeBtn}
+            aria-label={WORDS.close}
+            data-test-id="tour-modal-close"
+            onClick={closeModal}
+          >
+            <svg
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
             >
-              <div class={styles.progressRingWrap} aria-hidden="true">
-                <svg class={styles.progressRingSvg} viewBox="0 0 40 40">
-                  <circle cx="20" cy="20" r={RING_RADIUS} class={styles.progressRingTrack} />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r={RING_RADIUS}
-                    class={styles.progressRingFill}
-                    stroke-dasharray={String(RING_CIRCUMFERENCE)}
-                    stroke-dashoffset={String(progressOffset())}
-                  />
-                </svg>
-              </div>
-            </Show>
-
-            <button
-              type="button"
-              class={styles.closeBtn}
-              aria-label="Close"
-              data-test-id="tour-modal-close"
-              onClick={closeModal}
-            >
-              <svg
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
-              </svg>
-            </button>
-          </div>
+              <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
+            </svg>
+          </button>
         </div>
 
         <Show when={isCompact()}>
-          <div class={styles.mobileTabsWrap}>
-            <TabPills />
+          <div class={styles.tabsRow}>
+            <Tabs />
           </div>
         </Show>
 
-        <div class={styles.body}>
+        <div ref={body} class={styles.body}>
           <Show when={activeTab() === 'app'}>
             <div id="tour-panel-app" role="tabpanel" aria-labelledby="tour-tab-app">
-              <Show
-                when={!isCompact()}
-                fallback={
-                  /* Mobile Next-up CTA card + compact secondary shortcuts */
-                  <div class={styles.mobileActions}>
-                    <div class={styles.mobileNextCard}>
-                      <div class={styles.mobileNextCopy}>
-                        <span class={styles.mobileNextEyebrow}>
-                          {allComplete() ? 'All complete' : 'Next up'}
-                        </span>
-                        <span class={styles.mobileNextTitle}>
-                          {nextTour().label} · {nextTour().steps.length} steps
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        class={styles.primaryPill}
-                        data-test-id="tour-continue-btn"
-                        onClick={() => {
-                          startTour(nextTour().id)
-                        }}
-                      >
-                        {allComplete() ? 'Replay' : 'Start'}
-                      </button>
-                    </div>
-                    <div class={styles.mobileQuickLinks}>
-                      <button
-                        type="button"
-                        class={styles.inlineLinkBtn}
-                        data-test-id="tour-full-btn"
-                        onClick={startFullTour}
-                      >
-                        Take Full Tour (All {totalCount()} pages)
-                      </button>
-                      <span class={styles.dotSep} aria-hidden="true">
-                        ·
-                      </span>
-                      <button
-                        type="button"
-                        class={styles.inlineLinkBtn}
-                        data-test-id="tour-open-onboarding"
-                        onClick={() => {
-                          setShowTourSelection(false)
-                          startOnboarding()
-                        }}
-                      >
-                        Run setup again
-                      </button>
-                    </div>
-                  </div>
-                }
-              >
-                {/* Desktop compact action strip */}
-                <div class={styles.actionStrip}>
-                  <button
-                    type="button"
-                    class={styles.primaryPill}
-                    data-test-id="tour-continue-btn"
-                    onClick={() => {
-                      startTour(nextTour().id)
-                    }}
-                  >
-                    <span>
-                      {allComplete()
-                        ? `Replay: ${nextTour().label}`
-                        : `Continue: ${nextTour().label}`}
-                    </span>
-                    <ArrowRightIcon />
-                  </button>
-                  <button
-                    type="button"
-                    class={styles.secondaryPill}
-                    data-test-id="tour-full-btn"
-                    onClick={startFullTour}
-                  >
-                    Take Full Tour (All {totalCount()} pages)
-                  </button>
-                  <button
-                    type="button"
-                    class={styles.ghostPill}
-                    data-test-id="tour-open-onboarding"
-                    onClick={() => {
-                      setShowTourSelection(false)
-                      startOnboarding()
-                    }}
-                  >
-                    Run setup again
-                  </button>
-                </div>
-              </Show>
-
-              <Show
-                when={!isCompact()}
-                fallback={
-                  /* Mobile vertical winding S-curve orbital path */
-                  <div class={styles.mobilePath} data-test-id="tour-mobile-path">
-                    <For each={TOUR_PATH_STAGES}>
-                      {(stage) => (
-                        <div class={styles.mobileStage}>
-                          <div class={styles.mobileStageHead}>
-                            <span>{stage.label}</span>
-                          </div>
-                          <div class={styles.mobileStageNodes}>
-                            <svg
-                              class={styles.mobileStageSvg}
-                              viewBox={`0 0 ${MOBILE_STAGE_VIEWBOX.width} ${MOBILE_STAGE_VIEWBOX.height}`}
-                              preserveAspectRatio="none"
-                              aria-hidden="true"
-                            >
-                              <For each={MOBILE_STAGE_SEGMENTS}>
-                                {(seg) => {
-                                  const fromNode = stage.nodes[seg.fromNodeIdx]
-                                  const lit = () =>
-                                    fromNode ? isTourCompleted(fromNode.tourId) : false
-                                  return (
-                                    <path
-                                      d={seg.d}
-                                      class={styles.snakeTrack}
-                                      classList={{ [styles.snakeTrackLit]: lit() }}
-                                      vector-effect="non-scaling-stroke"
-                                    />
-                                  )
-                                }}
-                              </For>
-                            </svg>
-                            <For each={stage.nodes}>
-                              {(node, nodeIdx) => {
-                                const tour = TOUR_BY_ID[node.tourId]
-                                if (!tour) return null
-                                const completed = () => isTourCompleted(tour.id)
-                                const isNext = () => !allComplete() && nextTourId() === tour.id
-                                const guideChip = MOBILE_GUIDE_CHIPS[tour.id]
-                                const layout =
-                                  MOBILE_NODE_LAYOUT[nodeIdx() % MOBILE_NODE_LAYOUT.length]!
-                                return (
-                                  <div class={`${styles.mobileRow} ${layout.rowClass}`}>
-                                    <button
-                                      type="button"
-                                      class={`${styles.tourCard} ${styles.mobileNodeBtn}`}
-                                      classList={{
-                                        [styles.completed]: completed(),
-                                        [styles.nextUp]: isNext(),
-                                      }}
-                                      onClick={() => {
-                                        startTour(tour.id)
-                                      }}
-                                    >
-                                      <span class={styles.nodeRing} aria-hidden="true">
-                                        <TourNodeIcon id={tour.id} />
-                                        <Show when={completed()}>
-                                          <span class={styles.doneCheck}>
-                                            <CheckMarkIcon />
-                                          </span>
-                                        </Show>
-                                      </span>
-                                      <span class={styles.tourLabel}>{tour.label}</span>
-                                      <span class={styles.tourBadge}>
-                                        {completed()
-                                          ? 'Done'
-                                          : isNext()
-                                            ? `Next up · ${tour.steps.length} steps`
-                                            : `${tour.steps.length} steps`}
-                                      </span>
-                                    </button>
-                                    <Show when={guideChip}>
-                                      {(chip) => (
-                                        <button
-                                          type="button"
-                                          class={styles.mobileGuideChip}
-                                          onClick={() => {
-                                            openGuideTab(node.guideId)
-                                          }}
-                                        >
-                                          Guide: {chip()}
-                                        </button>
-                                      )}
-                                    </Show>
-                                  </div>
-                                )
-                              }}
-                            </For>
-                          </div>
-                        </div>
-                      )}
-                    </For>
-
-                    <div
-                      class={styles.mobileMasterCard}
-                      classList={{ [styles.masterLit]: allComplete() }}
-                    >
-                      <span class={styles.masterRing} aria-hidden="true">
-                        <MasterCrestIcon />
-                      </span>
-                      <div class={styles.mobileMasterCopy}>
-                        <span class={styles.masterTitle}>App Master</span>
-                        <span class={styles.masterSub}>
-                          {allComplete()
-                            ? 'Every guided tour completed.'
-                            : `${totalCount() - completedCount()} tours left along the path.`}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                }
-              >
-                {/* Desktop 4-row serpentine orbital path */}
-                <div class={styles.snakeBoard} data-test-id="tour-snake-path">
-                  <svg
-                    class={styles.snakeSvg}
-                    viewBox={`0 0 ${SNAKE_VIEWBOX.width} ${SNAKE_VIEWBOX.height}`}
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <For each={SNAKE_SEGMENTS}>
-                      {(seg) => (
-                        <path
-                          d={seg.d}
-                          class={styles.snakeTrack}
-                          classList={{ [styles.snakeTrackLit]: isSegmentLit(seg.afterIndex) }}
-                          vector-effect="non-scaling-stroke"
-                        />
-                      )}
-                    </For>
-                  </svg>
-
-                  {/* Start beacon */}
-                  <div
-                    class={styles.startBeacon}
-                    style={{
-                      left: `${(START_BEACON.x / SNAKE_VIEWBOX.width) * 100}%`,
-                      top: `${START_BEACON.y}px`,
-                    }}
-                    aria-hidden="true"
-                  >
-                    <span class={styles.startDot} />
-                    <span class={styles.chapterTag}>Start here</span>
-                  </div>
-
-                  {/* Outer chapter tags */}
-                  <span class={`${styles.chapterTag} ${styles.chapterDaily}`} aria-hidden="true">
-                    Daily control
-                  </span>
-                  <span class={`${styles.chapterTag} ${styles.chapterGrow}`} aria-hidden="true">
-                    Build &amp; grow
-                  </span>
-                  <span class={`${styles.chapterTag} ${styles.chapterMastery}`} aria-hidden="true">
-                    Mastery
-                  </span>
-
-                  {/* 16 Tour circle nodes */}
-                  <For each={TOUR_PATH_STAGES}>
-                    {(stage, stageIdx) => (
-                      <For each={stage.nodes}>
-                        {(node, nodeIdx) => {
-                          const tour = TOUR_BY_ID[node.tourId]
-                          if (!tour) return null
-                          const pt = snakeNodePoint(stageIdx(), nodeIdx())
-                          const completed = () => isTourCompleted(tour.id)
-                          const isNext = () => !allComplete() && nextTourId() === tour.id
-                          const isSelected = () => previewTour().id === tour.id
-                          return (
-                            <button
-                              type="button"
-                              class={`${styles.tourCard} ${styles.snakeNode}`}
-                              classList={{
-                                [styles.completed]: completed(),
-                                [styles.nextUp]: isNext(),
-                                [styles.selected]: isSelected(),
-                              }}
-                              style={{
-                                left: `${(pt.x / SNAKE_VIEWBOX.width) * 100}%`,
-                                top: `${pt.y}px`,
-                              }}
-                              onMouseEnter={() => {
-                                setHoveredTourId(tour.id)
-                              }}
-                              onFocus={() => {
-                                setHoveredTourId(tour.id)
-                              }}
-                              onClick={() => {
-                                startTour(tour.id)
-                              }}
-                            >
-                              <span class={styles.nodeRing} aria-hidden="true">
-                                <TourNodeIcon id={tour.id} />
-                                <Show when={completed()}>
-                                  <span class={styles.doneCheck}>
-                                    <CheckMarkIcon />
-                                  </span>
-                                </Show>
-                              </span>
-                              <span class={styles.tourLabel}>{tour.label}</span>
-                              <span class={styles.tourBadge}>
-                                {completed()
-                                  ? 'Done'
-                                  : isNext()
-                                    ? 'Next up'
-                                    : `${tour.steps.length} steps`}
-                              </span>
-                            </button>
-                          )
-                        }}
-                      </For>
-                    )}
-                  </For>
-
-                  {/* App Master crest */}
-                  <div
-                    class={styles.masterNode}
-                    classList={{ [styles.masterLit]: allComplete() }}
-                    style={{
-                      left: `${(MASTER_CREST.x / SNAKE_VIEWBOX.width) * 100}%`,
-                      top: `${MASTER_CREST.y}px`,
-                    }}
-                    data-test-id="tour-master-crest"
-                  >
-                    <span class={styles.masterRing} aria-hidden="true">
-                      <MasterCrestIcon />
-                    </span>
-                    <span class={styles.masterLabel}>App Master</span>
-                  </div>
-                </div>
-
-                {/* Selected tour preview bar */}
-                <div class={styles.previewBar} data-test-id="tour-preview-bar">
-                  <div class={styles.previewCopy}>
-                    <div class={styles.previewTitleRow}>
-                      <span class={styles.previewTitle}>{previewTour().label}</span>
-                      <span class={styles.previewMeta}>
-                        {isTourCompleted(previewTour().id)
-                          ? `Done · ${previewTour().steps.length} steps`
-                          : `${previewTour().steps.length} steps`}
-                      </span>
-                    </div>
-                    <p class={styles.previewSummary}>
-                      {previewMeta()?.summary ?? previewTour().steps[0]?.description}
-                    </p>
-                  </div>
-                  <div class={styles.previewActions}>
-                    <button
-                      type="button"
-                      class={styles.guideLinkChip}
-                      onClick={() => {
-                        openGuideTab(previewGuide().id)
-                      }}
-                    >
-                      Guide: {previewGuide().title}
-                    </button>
-                    <button
-                      type="button"
-                      class={styles.primaryPill}
-                      onClick={() => {
-                        startTour(previewTour().id)
-                      }}
-                    >
-                      <span>Start tour</span>
-                      <ArrowRightIcon />
-                    </button>
-                  </div>
-                </div>
-              </Show>
+              <TourPath
+                compact={isCompact()}
+                tour={tourOf}
+                done={isTourCompleted}
+                next={allComplete() ? null : next()}
+                chosen={chosen()}
+                onChoose={setPicked}
+                onStart={start}
+              />
             </div>
           </Show>
-
           <Show when={activeTab() === 'basics'}>
             <div
               id="tour-panel-basics"
@@ -777,216 +315,89 @@ export default function TourSelectionModal() {
               aria-labelledby="tour-tab-basics"
               data-test-id="tour-basics-panel"
             >
-              <Show
-                when={activeGuideDetail() === 'seven-circles'}
-                fallback={
-                  <>
-                    <div
-                      class={styles.basicsGrid}
-                      classList={{ [styles.basicsGridCompact]: isCompact() }}
-                    >
-                      <For each={MONEY_BASICS_GUIDES}>
-                        {(guide) => {
-                          const isHighlighted = () => highlightedGuideId() === guide.id
-                          return (
-                            <article
-                              class={styles.guideCard}
-                              classList={{
-                                [styles.guideCardCompact]: isCompact(),
-                                [styles.guideCardHighlighted]: isHighlighted(),
-                              }}
-                              data-test-id={`money-guide-${guide.id}`}
-                            >
-                              <div
-                                class={styles.guideDiagram}
-                                classList={{ [styles.guideDiagramCompact]: isCompact() }}
-                              >
-                                <MoneyBasicsDiagram id={guide.id} compact={isCompact()} />
-                              </div>
-                              <div class={styles.guideBody}>
-                                <h3 class={styles.guideTitle}>{guide.title}</h3>
-                                <p class={styles.guideSummary}>{guide.summary}</p>
-                                <div class={styles.guideFooter}>
-                                  <span class={styles.guideTime}>{guide.readTime}</span>
-                                  <div class={styles.guideFooterActions}>
-                                    <Show when={guide.id === 'seven-circles'}>
-                                      <button
-                                        ref={readSevenCirclesBtnRef}
-                                        type="button"
-                                        class={styles.guideReadBtn}
-                                        data-test-id="money-guide-read-seven-circles"
-                                        onClick={() => {
-                                          setHighlightedGuideId('seven-circles')
-                                          setActiveGuideDetail('seven-circles')
-                                          detailBackBtnRef?.focus({ preventScroll: true })
-                                        }}
-                                      >
-                                        Read guide
-                                      </button>
-                                    </Show>
-                                    <button
-                                      type="button"
-                                      class={styles.guideOpenBtn}
-                                      data-test-id={`money-guide-open-${guide.id}`}
-                                      onClick={() => {
-                                        openGuideWorkspace(guide)
-                                      }}
-                                    >
-                                      <span>{guide.actionLabel}</span>
-                                      <ArrowRightIcon />
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            </article>
-                          )
-                        }}
-                      </For>
-                    </div>
-                  </>
-                }
-              >
-                <div class={styles.detailPanel} data-test-id="money-guide-detail-seven-circles">
-                  <div class={styles.detailTopBar}>
-                    <button
-                      ref={detailBackBtnRef}
-                      type="button"
-                      class={styles.detailBackBtn}
-                      data-test-id="money-guide-back"
-                      onClick={() => {
-                        setActiveGuideDetail(null)
-                        readSevenCirclesBtnRef?.focus({ preventScroll: true })
-                      }}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M10 3.5 5.5 8l4.5 4.5" />
-                      </svg>
-                      Back to Money Basics
-                    </button>
-                  </div>
-
-                  <div class={styles.detailHero}>
-                    <div class={styles.detailHeroArt} aria-hidden="true">
-                      <MoneyBasicsDiagram id="seven-circles" compact />
-                    </div>
-                    <div class={styles.detailHeroCopy}>
-                      <h3 class={styles.detailTitle}>How the seven circles work</h3>
-                      <p class={styles.detailLead}>
-                        The seven circles are milestones worked out privately on your device from
-                        your own accounts, entries, loans, and bills. Each circle builds on the one
-                        before it so Your next step matches where you stand right now.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class={styles.detailSection}>
-                    <h4 class={styles.detailSectionTitle}>The seven circles in order</h4>
-                    <ol class={styles.detailCircleList}>
-                      <For each={SEVEN_CIRCLES_STEPS}>
-                        {(item) => (
-                          <li class={styles.detailCircleItem}>
-                            <span class={styles.detailCircleNum} aria-hidden="true">
-                              {item.number}
-                            </span>
-                            <div class={styles.detailCircleBody}>
-                              <span class={styles.detailCircleName}>{item.name}</span>
-                              <p class={styles.detailCircleDesc}>{item.detail}</p>
-                            </div>
-                          </li>
-                        )}
-                      </For>
-                    </ol>
-                  </div>
-
-                  <div class={styles.detailSection}>
-                    <h4 class={styles.detailSectionTitle}>Key ideas behind the checks</h4>
-                    <div class={styles.detailConceptsGrid}>
-                      <For each={SEVEN_CIRCLES_CONCEPTS}>
-                        {(concept) => (
-                          <div class={styles.detailConceptCard}>
-                            <h5 class={styles.detailConceptTitle}>{concept.title}</h5>
-                            <p class={styles.detailConceptBody}>{concept.body}</p>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </div>
-
-                  <div class={styles.detailActions}>
-                    <button
-                      type="button"
-                      class={styles.primaryPill}
-                      data-test-id="money-guide-detail-open-progress"
-                      onClick={() => {
-                        openGuideWorkspace(moneyGuideById('seven-circles'))
-                      }}
-                    >
-                      <span>Open Progress</span>
-                      <ArrowRightIcon />
-                    </button>
-                    <button
-                      type="button"
-                      class={styles.secondaryPill}
-                      data-test-id="money-guide-detail-start-tour"
-                      onClick={() => {
-                        startTour('progress')
-                      }}
-                    >
-                      Start Progress tour
-                    </button>
-                  </div>
-                </div>
-              </Show>
+              <MoneyBasics
+                compact={isCompact()}
+                marked={markedGuide()}
+                reading={reading()}
+                onRead={() => {
+                  setMarkedGuide(null)
+                  setReading(true)
+                }}
+                onBack={() => {
+                  setReading(false)
+                }}
+                onOpen={openPageOf}
+              />
             </div>
           </Show>
         </div>
 
-        <div class={styles.footer}>
-          <span class={styles.footerNote}>
-            {activeTab() === 'basics'
-              ? 'New to personal finance? Start with Net Worth Explained.'
-              : syncedToAccount()
-                ? 'Progress syncs with your account'
-                : 'Progress saved in this browser'}
-          </span>
-
-          <Show
-            when={activeTab() === 'app'}
-            fallback={
-              <button
-                type="button"
-                class={styles.secondaryPillSmall}
-                onClick={() => {
-                  setActiveGuideDetail(null)
-                  setActiveTab('app')
-                }}
-              >
-                Switch to App Tours
-              </button>
-            }
-          >
+        <Show when={activeTab() === 'app'}>
+          <div class={styles.foot}>
+            <div id="tour-chosen" class={styles.chosen} data-test-id="tour-preview-bar">
+              <p class={styles.name}>
+                <span class={styles.label}>{tourOf(chosen()).label}</span>
+                <span class={styles.steps}>{TOURS.steps(tourOf(chosen()).steps)}</span>
+              </p>
+              <p class={styles.about}>{TOURS.about(chosen())}</p>
+            </div>
             <button
               type="button"
-              class={styles.resetBtn}
+              class={styles.guide}
+              data-test-id="tour-guide-link"
               onClick={() => {
-                resetAllTours()
-                setShowTourSelection(false)
+                showGuide(guideId())
               }}
             >
-              Reset All Tours
+              {TOURS.guideOf({ guide: TOURS.guideTitle(guideId()) })}
             </button>
-          </Show>
-        </div>
+            <div class={styles.actions}>
+              <button
+                type="button"
+                class={styles.word}
+                data-test-id="tour-full-btn"
+                onClick={startFullTour}
+              >
+                {TOURS.full}
+              </button>
+              <button
+                type="button"
+                class={styles.start}
+                aria-describedby="tour-chosen"
+                data-test-id="tour-continue-btn"
+                onClick={start}
+              >
+                {TOURS.start}
+              </button>
+            </div>
+          </div>
+        </Show>
+        <Show when={activeTab() === 'basics' && reading()}>
+          <div class={styles.foot}>
+            <div class={styles.actions}>
+              <button
+                type="button"
+                class={styles.word}
+                data-test-id="money-guide-detail-start-tour"
+                onClick={() => {
+                  startTour('progress')
+                }}
+              >
+                {TOURS.progressTour}
+              </button>
+              <button
+                type="button"
+                class={styles.start}
+                data-test-id="money-guide-detail-open-progress"
+                onClick={() => {
+                  openPageOf(moneyGuideById('seven-circles'))
+                }}
+              >
+                {TOURS.guideOpens('seven-circles')}
+              </button>
+            </div>
+          </div>
+        </Show>
       </div>
     </div>
   )

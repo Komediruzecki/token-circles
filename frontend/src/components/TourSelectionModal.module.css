@@ -1,147 +1,73 @@
-/* TourSelectionModal — Token Circles Guided Path & Money Basics modal (Direction A) */
+/* Tours (TourSelectionModal.tsx): the title's line, what scrolls, and a foot that says what is chosen and
+   starts it. The path and the money basics have their own (tours/). */
 
 .overlay {
   composes: tc-scrim from global;
   position: fixed;
   inset: 0;
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10000;
-  padding: 16px;
   box-sizing: border-box;
+  padding: 16px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+/* As tall for the guides as for the path, so that it stays where it is from one to the other. */
 .modal {
   composes: tc-dialog from global;
-  border-radius: var(--radius-dialog);
-  width: min(880px, 100%);
-  max-width: 100%;
-  max-height: calc(var(--vvh, 100dvh) - 2rem);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  width: min(880px, 100%);
+  max-width: 100%;
+  height: min(680px, calc(var(--vvh, 100dvh) - 32px));
   margin: auto;
+  border-radius: var(--radius-dialog);
   overflow: hidden;
 }
 
-.dragHandle {
-  display: none;
-}
-
-/* ── Header ─────────────────────────────────────────────────────────────── */
+/* ---- The title's line ---- */
 
 .header {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 22px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+  gap: 16px;
+  padding: 18px 22px 14px;
 }
 
-.headerLeft {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.brandIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.titleBlock {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.titleBlock h2 {
+.title {
+  margin: 0;
+  color: var(--text);
   font: var(--dialog-title);
   word-spacing: var(--font-display-word-spacing);
-  color: var(--text);
-  margin: 0;
 }
 
-.progressText {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin: 2px 0 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.headerRight {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-/* The app's tours and the money basics */
-.tabPills {
+.tabs {
   composes: tc-track from global;
 }
 
-.tabPill {
+.tab {
   composes: tc-segment from global;
 }
 
-.tabPillActive {
+.tabActive {
   composes: tc-chosen from global;
-  font-weight: 600;
 }
 
-/* Progress ring */
-.progressRingWrap {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.progressRingSvg {
-  width: 40px;
-  height: 40px;
-  transform: rotate(-90deg);
-}
-
-.progressRingTrack {
-  fill: none;
-  stroke: var(--ring-track, var(--border));
-  stroke-width: 2.5;
-}
-
-.progressRingFill {
-  fill: none;
-  stroke: var(--primary);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 280ms var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.guidesCountPill {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
+.done {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -149,1182 +75,135 @@
   composes: tc-close from global;
 }
 
-/* ── Body & Action Strip ────────────────────────────────────────────────── */
+/* ---- What scrolls ---- */
 
 .body {
-  padding: 18px 22px 20px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 22px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  flex: 1;
-  min-height: 0;
 }
 
-.actionStrip {
-  display: flex;
+/* ---- What is chosen, and the button that starts it ---- */
+
+.foot {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
+  gap: 0 20px;
+  padding: 14px 22px 16px;
+  border-top: 1px solid var(--border);
 }
 
-.primaryPill {
-  composes: tc-primary from global;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 15px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.primaryPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.secondaryPill,
-.secondaryPillSmall {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.secondaryPillSmall {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 12px;
-}
-
-.secondaryPill:hover,
-.secondaryPillSmall:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-floating);
-}
-
-.secondaryPill:focus-visible,
-.secondaryPillSmall:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.ghostPill {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color 120ms ease,
-    background-color 120ms ease;
-}
-
-.ghostPill:hover {
-  color: var(--text);
-  background: var(--btn-ghost-hover);
-}
-
-.ghostPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* ── Desktop 4-Row Serpentine Orbital Path ──────────────────────────────── */
-
-.snakeBoard {
-  position: relative;
-  width: 100%;
-  height: 448px;
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  margin-bottom: 14px;
-}
-
-.snakeSvg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.snakeTrack {
-  fill: none;
-  stroke: var(--ring-track, var(--border));
-  stroke-width: 1.75;
-  stroke-dasharray: 5 5;
-  stroke-linecap: round;
-  transition: stroke 220ms ease;
-}
-
-.snakeTrackLit {
-  stroke: var(--primary);
-  stroke-width: 2;
-  stroke-dasharray: none;
-}
-
-.startBeacon {
-  position: absolute;
-  transform: translate(-50%, -10px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  pointer-events: none;
-}
-
-.startDot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 0 0 0 5px var(--primary-bg);
-}
-
-.chapterTag {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* The route breaks behind a chapter's name: the board's own colour, fading out at both ends. */
-.chapterDaily,
-.chapterGrow,
-.chapterMastery {
-  margin: -6px -8px;
-  padding: 6px 8px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--bg-secondary) 8px calc(100% - 8px),
-    transparent
-  );
-}
-
-.chapterDaily {
-  position: absolute;
-  right: 16px;
-  top: 102px;
-}
-
-.chapterGrow {
-  position: absolute;
-  left: 16px;
-  top: 210px;
-}
-
-.chapterMastery {
-  position: absolute;
-  right: 16px;
-  top: 318px;
-}
-
-/* Base tourCard styles shared by desktop snakeNode & mobileNodeBtn */
-.tourCard {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  font-family: inherit;
-  color: var(--text);
-  transition: transform 140ms var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.tourCard:focus-visible {
-  outline: none;
-}
-
-.tourCard:focus-visible .nodeRing {
-  outline: 2px solid var(--primary);
-  outline-offset: 4px;
-}
-
-.snakeNode {
-  position: absolute;
-  transform: translate(-50%, -25px);
-  width: 126px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 5px;
-}
-
-.snakeNode:hover {
-  transform: translate(-50%, -27px);
-}
-
-.nodeRing {
-  position: relative;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: var(--card-bg);
-  border: 1.5px solid var(--border-floating);
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    background-color 150ms ease,
-    color 150ms ease;
-}
-
-.tourCard:hover .nodeRing,
-.selected .nodeRing {
-  border-color: var(--primary);
-  color: var(--text);
-  box-shadow: 0 0 0 4px var(--primary-bg);
-}
-
-.completed .nodeRing {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, var(--card-bg));
-  color: var(--primary-text);
-}
-
-.nextUp .nodeRing {
-  border-color: var(--primary);
-  border-width: 2px;
-  background: color-mix(in srgb, var(--primary) 16%, var(--card-bg));
-  color: var(--primary-text);
-  box-shadow:
-    0 0 0 4px var(--primary-bg),
-    0 0 18px color-mix(in srgb, var(--primary) 35%, transparent);
-}
-
-.doneCheck {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--success-fill);
-  color: var(--on-fill);
-  border: 2px solid var(--bg-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tourLabel {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.tourBadge {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--text-secondary);
-}
-
-.completed .tourBadge {
-  color: var(--success-text);
-  font-weight: 600;
-}
-
-.nextUp .tourBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--primary-bg);
-  color: var(--primary-text);
-  font-weight: 600;
-}
-
-/* App Master medallion */
-.masterNode {
-  position: absolute;
-  transform: translate(-50%, -26px);
-  width: 96px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  text-align: center;
-}
-
-.masterRing {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--card-bg);
-  border: 1.5px solid color-mix(in srgb, var(--accent-warm) 55%, var(--border));
-  color: var(--warning-text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition:
-    box-shadow 220ms ease,
-    border-color 220ms ease,
-    background-color 220ms ease;
-}
-
-.masterLit .masterRing {
-  border-color: var(--accent-warm);
-  border-width: 2px;
-  background: color-mix(in srgb, var(--accent-warm) 18%, var(--card-bg));
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-warm) 18%, transparent);
-}
-
-.masterLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-/* ── Desktop Selected-Step Preview Bar ──────────────────────────────────── */
-
-.previewBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-}
-
-.previewCopy {
+.chosen {
+  grid-column: 1;
   min-width: 0;
-  flex: 1;
 }
 
-.previewTitleRow {
+.name {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.previewTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.previewMeta {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.previewSummary {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.previewActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.guideLinkChip {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.guideLinkChip:hover {
-  border-color: var(--primary);
-  background: var(--surface-hover);
-}
-
-.guideLinkChip:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* ── Money Basics Tab ───────────────────────────────────────────────────── */
-
-.basicsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.guideCard {
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  overflow: hidden;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.guideCard:hover {
-  border-color: var(--border-floating);
-}
-
-.guideCardHighlighted {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-bg);
-}
-
-.guideDiagram {
-  margin: 10px 10px 0;
-  border-radius: 10px;
-  background: var(--bg);
-  border: 1px solid color-mix(in srgb, var(--border-floating) 35%, var(--border));
-  padding: 6px 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.guideBody {
-  padding: 12px 14px 14px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.guideTitle {
   margin: 0;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
   font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.25;
 }
 
-.guideSummary {
-  margin: 6px 0 12px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  line-height: 1.45;
-  flex: 1;
-}
-
-.guideFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.guideFooterActions {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.guideTime {
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.guideReadBtn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    color 120ms ease,
-    background-color 120ms ease;
-}
-
-.guideReadBtn:hover {
-  border-color: var(--border-floating);
-  color: var(--text);
-  background: var(--surface-hover);
-}
-
-.guideReadBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.guideOpenBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.guideOpenBtn:hover {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-}
-
-.guideOpenBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* ── Inline Money Basics Detail Walkthrough (Seven Circles) ─────────────── */
-
-.detailPanel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.detailTopBar {
-  display: flex;
-  align-items: center;
-}
-
-.detailBackBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.detailBackBtn:hover {
-  border-color: var(--primary);
-  background: var(--surface-hover);
-}
-
-.detailBackBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.detailHero {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
-  background: var(--bg-secondary);
-}
-
-.detailHeroArt {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.detailHeroCopy {
+.label {
   min-width: 0;
-  flex: 1;
-}
-
-.detailTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.25;
+  overflow: hidden;
   color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.detailLead {
-  margin: 6px 0 0;
+.steps {
+  flex: none;
+  color: var(--text-secondary);
   font-size: 13px;
-  line-height: 1.5;
+}
+
+.about {
+  margin: 2px 0 0;
   color: var(--text-secondary);
-}
-
-.detailSection {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.detailSectionTitle {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
-.detailCircleList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.detailCircleItem {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-}
-
-.detailCircleNum {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--primary-bg);
-  color: var(--primary-text);
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.detailCircleBody {
-  min-width: 0;
-  flex: 1;
-}
-
-.detailCircleName {
-  display: block;
   font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.3;
-}
-
-.detailCircleDesc {
-  margin: 3px 0 0;
-  font-size: 12.5px;
   line-height: 1.45;
-  color: var(--text-secondary);
 }
 
-.detailConceptsGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.detailConceptCard {
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-}
-
-.detailConceptTitle {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.3;
-}
-
-.detailConceptBody {
-  margin: 5px 0 0;
-  font-size: 12.5px;
-  line-height: 1.48;
-  color: var(--text-secondary);
-}
-
-.detailActions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 2px;
-}
-
-/* ── Footer ─────────────────────────────────────────────────────────────── */
-
-.footer {
-  padding: 12px 22px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.footerNote {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.resetBtn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 6px 12px;
-  border-radius: var(--radius-button);
-  white-space: nowrap;
-  transition:
-    color 120ms ease,
-    border-color 120ms ease,
-    background-color 120ms ease;
-}
-
-.resetBtn:hover {
-  color: var(--danger-text);
-  border-color: var(--danger-outline);
-  background: var(--danger-bg);
-}
-
-.resetBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* ── Mobile Bottom Sheet & Vertical S-Curve Path (<= 719px) ─────────────── */
-
-.mobileTabsWrap {
-  padding: 0 16px 12px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.mobileTabsWrap .tabPills {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.mobileTabsWrap .tabPill {
-  text-align: center;
-}
-
-.mobileActions {
-  margin-bottom: 16px;
-}
-
-.mobileNextCard {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-}
-
-.mobileNextCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.mobileNextEyebrow {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.mobileNextTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.mobileQuickLinks {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.inlineLinkBtn {
-  background: transparent;
+.guide {
+  grid-column: 1;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 32px;
+  margin-bottom: -6px;
+  padding: 0;
+  overflow: hidden;
   border: 0;
-  padding: 6px 2px;
-  min-height: 36px;
-  color: var(--text-secondary);
+  background: none;
+  color: var(--primary-text);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.inlineLinkBtn:hover {
-  color: var(--text);
+.guide:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 
-.inlineLinkBtn:focus-visible {
+@media (hover: hover) {
+  .guide:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.actions {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.word,
+.start {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.word {
+  composes: tc-word from global;
+  border: 0;
+  border-radius: var(--radius-button);
+  font-family: inherit;
+}
+
+.start {
+  composes: tc-primary from global;
+  padding: 0 20px;
+  font-size: 15px;
+}
+
+.word:focus-visible,
+.start:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.dotSep {
-  color: var(--text-secondary);
-}
-
-.mobilePath {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.mobileStage {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.mobileStageHead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-
-.mobileStageHead::before,
-.mobileStageHead::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.mobileStageNodes {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.mobileStageSvg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.mobileRow {
-  position: relative;
-  z-index: 1;
-  height: 76px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-}
-
-.mobileNodeBtn {
-  width: 100%;
-  min-height: 52px;
-  padding: 4px 8px;
-  border-radius: 14px;
-  display: grid;
-  column-gap: 12px;
-  row-gap: 2px;
-  align-items: center;
-}
-
-.mobileNodeBtn .nodeRing {
-  grid-row: 1 / span 2;
-  width: 48px;
-  height: 48px;
-}
-
-.mobileNodeBtn .tourLabel {
-  font-size: 14px;
-  align-self: end;
-}
-
-.mobileNodeBtn .tourBadge {
-  font-size: 12px;
-  align-self: start;
-}
-
-/* Node 0: circle on left, label to its right */
-.mLeft .mobileNodeBtn {
-  padding-left: calc(17.5% - 24px);
-  grid-template-columns: 48px minmax(0, 1fr);
-  text-align: left;
-}
-
-.mLeft .mobileNodeBtn .tourBadge {
-  justify-self: start;
-}
-
-.mLeft .mobileGuideChip {
-  align-self: flex-start;
-  margin-left: calc(17.5% + 36px);
-}
-
-/* Node 1: label on left, circle at center-right */
-.mMidRight .mobileNodeBtn {
-  padding-right: calc(41.9% - 24px);
-  grid-template-columns: minmax(0, 1fr) 48px;
-  text-align: right;
-}
-
-.mMidRight .mobileNodeBtn .nodeRing {
-  grid-column: 2;
-}
-
-.mMidRight .mobileNodeBtn .tourLabel,
-.mMidRight .mobileNodeBtn .tourBadge {
-  grid-column: 1;
-  justify-self: end;
-}
-
-.mMidRight .mobileGuideChip {
-  align-self: flex-end;
-  margin-right: calc(41.9% + 36px);
-}
-
-/* Node 2: label on left, circle on right */
-.mRight .mobileNodeBtn {
-  padding-right: calc(16.9% - 24px);
-  grid-template-columns: minmax(0, 1fr) 48px;
-  text-align: right;
-}
-
-.mRight .mobileNodeBtn .nodeRing {
-  grid-column: 2;
-}
-
-.mRight .mobileNodeBtn .tourLabel,
-.mRight .mobileNodeBtn .tourBadge {
-  grid-column: 1;
-  justify-self: end;
-}
-
-.mRight .mobileGuideChip {
-  align-self: flex-end;
-  margin-right: calc(16.9% + 36px);
-}
-
-/* Node 3: circle at center-left, label to its right */
-.mMidLeft .mobileNodeBtn {
-  padding-left: calc(38.1% - 24px);
-  grid-template-columns: 48px minmax(0, 1fr);
-  text-align: left;
-}
-
-.mMidLeft .mobileNodeBtn .tourBadge {
-  justify-self: start;
-}
-
-.mMidLeft .mobileGuideChip {
-  align-self: flex-start;
-  margin-left: calc(38.1% + 36px);
-}
-
-.mobileGuideChip {
-  padding: 2px 9px;
-  min-height: 22px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.mobileGuideChip:hover {
-  border-color: var(--primary);
-  color: var(--text);
-}
-
-.mobileMasterCard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--accent-warm) 40%, var(--border));
-  background: var(--bg-secondary);
-}
-
-.mobileMasterCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.masterTitle {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.masterSub {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-/* Compact mobile Money Basics cards */
-.basicsGridCompact {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.guideCardCompact {
-  flex-direction: row;
-  align-items: flex-start;
-  padding: 12px;
-  gap: 12px;
-}
-
-.guideDiagramCompact {
-  width: 48px;
-  height: 48px;
-  margin: 0;
-  padding: 0;
-  background: var(--bg);
-  border: 1px solid color-mix(in srgb, var(--border-floating) 35%, var(--border));
-  border-radius: 12px;
-  flex-shrink: 0;
-}
-
-.guideCardCompact .guideBody {
-  padding: 0;
-}
-
-.guideCardCompact .guideTitle {
-  font-size: 14px;
-}
-
-.guideCardCompact .guideSummary {
-  margin: 3px 0 8px;
-  font-size: 12px;
-}
-
-@media (max-width: 840px) {
-  .basicsGrid:not(.basicsGridCompact) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .previewBar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .previewActions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-}
+/* ---- A phone: a sheet from the bottom ---- */
 
 @media (max-width: 719px) {
   .overlay {
@@ -1336,107 +215,72 @@
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+    height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
+    border-bottom-width: 0;
     border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
     --dialog-rim: var(--sheet-rim);
-    border-bottom-width: 0;
-  }
-
-  .dragHandle {
-    display: block;
-    width: 36px;
-    height: 4px;
-    border-radius: 999px;
-    background: var(--border-floating);
-    margin: 10px auto 0;
-    opacity: 0.65;
-    flex-shrink: 0;
   }
 
   .header {
-    padding: 12px 16px;
-    border-bottom: 0;
+    gap: 12px;
+    padding: 18px 16px 10px;
+  }
+
+  .done {
+    align-self: baseline;
+    text-align: left;
+  }
+
+  .header .title {
+    align-self: baseline;
+  }
+
+  .tabsRow {
+    flex: none;
+    padding: 6px 16px 14px;
+  }
+
+  .tabsRow .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
   }
 
   .body {
-    padding: 14px 16px 18px;
+    padding: 14px 16px 20px;
   }
 
-  /* Phone targets are 44 px both ways (compact-ui CUI-TAP-01). */
-  .primaryPill,
-  .secondaryPill,
-  .secondaryPillSmall,
-  .ghostPill,
-  .guideLinkChip {
-    height: auto;
+  .foot {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Two lines, also for a sentence of one: the path above stays where it is from one tour to the next. */
+  .about {
+    min-height: 2lh;
+  }
+
+  .guide {
     min-height: 44px;
+    margin: -4px 0 0;
   }
 
-  .mobileGuideChip,
-  .inlineLinkBtn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+  .actions {
+    grid-row: auto;
+    grid-column: 1;
   }
 
-  .detailBackBtn,
-  .guideReadBtn,
-  .guideOpenBtn {
-    min-height: 44px;
-  }
-
-  .detailCircleList,
-  .detailConceptsGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .footer {
-    padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .resetBtn {
+  .word,
+  .start {
     min-height: 44px;
   }
 }
 
 @media (pointer: coarse) {
-  .detailBackBtn,
-  .guideReadBtn,
-  .guideOpenBtn {
+  .guide,
+  .word,
+  .start {
     min-height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .progressRingFill,
-  .snakeTrack,
-  .tourCard,
-  .nodeRing,
-  .masterRing {
-    transition: none;
-  }
-}
-
-/* On a tablet with a finger each button takes 44 px, in an area that draws nothing. */
-@media (min-width: 769px) and (pointer: coarse) {
-  .primaryPill,
-  .secondaryPill,
-  .secondaryPillSmall,
-  .ghostPill,
-  .guideLinkChip,
-  .resetBtn {
-    position: relative;
-  }
-
-  .primaryPill::after,
-  .secondaryPill::after,
-  .secondaryPillSmall::after,
-  .ghostPill::after,
-  .guideLinkChip::after,
-  .resetBtn::after {
-    position: absolute;
-    inset: min(0px, calc(50% - 22px));
-    content: '';
   }
 }

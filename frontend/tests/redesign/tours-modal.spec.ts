@@ -1,7 +1,7 @@
 /**
- * Guided Path & Money Basics Tours modal (Direction A).
- * Verifies desktop serpentine path, Money Basics tab wiring, mobile bottom sheet with
- * zero horizontal overflow and 44 px tap targets, and both Orbit Dark and Dawn Light themes.
+ * Tours: the path of tours across a desk and down a phone, the money basics beside it, and that nothing
+ * in it scrolls sideways or is too small for a finger. A circle on the path is a choice; the button at
+ * the foot starts it.
  */
 import { expect, test } from '@playwright/test'
 import { atRest, gotoServerless } from '../test-helpers'
@@ -21,8 +21,15 @@ async function openToursModal(page: Page) {
   await atRest(page)
 }
 
-test.describe('Guided Path & Money Basics tours modal', () => {
-  test('renders desktop serpentine path, preview bar, and Money Basics navigation @smoke', async ({
+/** The choice of a tour on the path, by its name. */
+const stop = (page: Page, name: string) =>
+  page
+    .getByTestId('tour-selection-modal')
+    .locator('[class*="tourCard"]')
+    .filter({ has: page.locator(`[class*="tourLabel"]:text-is("${name}")`) })
+
+test.describe('Tours', () => {
+  test('across a desk: the path, the tour chosen, and the way to the money basics @smoke', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -40,8 +47,11 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     await expect(modal.getByTestId('tour-snake-path')).toBeVisible()
     await expect(modal.locator('[class*="tourCard"]')).toHaveCount(16)
     await expect(modal.getByTestId('tour-master-crest')).toBeVisible()
-    await expect(modal.getByTestId('tour-continue-btn')).toContainText('Continue: Transactions')
+    await expect(modal).toContainText('2 of 16 done')
+    // The next tour is chosen, and the one filled button starts what is chosen.
+    await expect(modal.getByRole('radio', { name: /^Transactions/ })).toBeChecked()
     await expect(modal.getByTestId('tour-preview-bar')).toContainText('Transactions')
+    await expect(modal.getByTestId('tour-continue-btn')).toHaveText('Start tour')
 
     // Zero sideways overflow in modal and viewport.
     const overflow = await modal.evaluate((el) => ({
@@ -51,15 +61,15 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     expect(overflow.modal).toBeLessThanOrEqual(1)
     expect(overflow.page).toBeLessThanOrEqual(1)
 
-    // Hovering Loans updates the preview bar and linked guide chip.
-    const loansNode = modal.locator('[class*="tourCard"]').filter({ hasText: 'Loans' }).first()
-    await loansNode.hover()
+    // Another circle pressed is the one chosen; its guide is a link under it.
+    await stop(page, 'Loans').click()
+    await expect(modal.getByRole('radio', { name: /^Loans/ })).toBeChecked()
     await expect(modal.getByTestId('tour-preview-bar')).toContainText('Loans')
-    await modal.getByRole('button', { name: /Guide: Loans & Amortization/i }).click()
+    await modal.getByRole('button', { name: 'Guide: Loans and amortization' }).click()
 
     await expect(modal.getByTestId('tour-basics-panel')).toBeVisible()
     await expect(modal.getByTestId('tour-tab-basics')).toHaveAttribute('aria-selected', 'true')
-    await expect(modal.getByTestId('money-guide-loans')).toBeVisible()
+    await expect(modal.getByTestId('money-guide-loans')).toBeFocused()
 
     // Clicking Open Budgets navigates straight to Budgets and closes the modal.
     await modal.getByTestId('money-guide-open-budgets').click()
@@ -67,7 +77,7 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('budgets')
   })
 
-  test('renders mobile bottom sheet S-curve path and compact Money Basics without overflow @smoke', async ({
+  test('down a phone: a sheet from the bottom, with nothing sideways in it @smoke', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -90,7 +100,12 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     expect(closeBox!.width).toBeGreaterThanOrEqual(44)
     expect(closeBox!.height).toBeGreaterThanOrEqual(44)
 
-    // Zero sideways overflow on App Tours tab.
+    // The sheet stands on the bottom edge and opens at the next tour.
+    const sheet = (await modal.boundingBox())!
+    expect(Math.round(sheet.y + sheet.height)).toBe(844)
+    await expect(stop(page, 'Transactions')).toBeInViewport()
+
+    // Zero sideways overflow on App tours.
     const appOverflow = await modal.evaluate((el) => ({
       modal: el.scrollWidth - el.clientWidth,
       page: document.documentElement.scrollWidth - window.innerWidth,
@@ -98,7 +113,7 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     expect(appOverflow.modal).toBeLessThanOrEqual(1)
     expect(appOverflow.page).toBeLessThanOrEqual(1)
 
-    // Switch to Money Basics: compact icon cards with zero sideways overflow.
+    // Money basics: rows with small pictures, nothing sideways there either.
     await modal.getByTestId('tour-tab-basics').click()
     await expect(modal.getByTestId('tour-basics-panel')).toBeVisible()
     await expect(modal.getByTestId('tour-tab-basics')).toHaveAttribute('aria-selected', 'true')
@@ -113,5 +128,29 @@ test.describe('Guided Path & Money Basics tours modal', () => {
     await modal.getByTestId('money-guide-open-net-worth').click()
     await expect(modal).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('accounts')
+  })
+
+  test('starting over is in the three dots, asks first and leaves Tours open', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await gotoServerless(page, 'dashboard', 'dashboard-header')
+    await page.evaluate(() => {
+      localStorage.setItem(
+        'finance_spotlight_tours',
+        JSON.stringify({ dashboard: true, accounts: true })
+      )
+    })
+    await openToursModal(page)
+    const modal = page.getByTestId('tour-selection-modal')
+    await expect(modal).toContainText('2 of 16 done')
+
+    await modal.getByTestId('tours-more').click()
+    await page.getByTestId('tour-reset-all').click()
+    await page.getByTestId('confirm-accept').click()
+    await expect(modal).toContainText('0 of 16 done')
+    await expect(modal.getByRole('radio', { name: /^Dashboard/ })).toBeChecked()
+
+    await modal.getByTestId('tours-more').click()
+    await expect(page.getByTestId('tour-open-onboarding')).toBeVisible()
+    await expect(page.getByTestId('tour-reset-all')).toHaveCount(0)
   })
 })

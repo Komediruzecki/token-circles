@@ -1,0 +1,356 @@
+/* The tours on one line (TourPath.tsx). It stands on the dialog itself: each circle is a choice, and the
+   chosen one wears the main action's colour, as the button at the foot that starts it does. */
+
+/* ---- Across a desk: four rows, there and back ---- */
+
+.snake {
+  position: relative;
+  height: 448px;
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.track {
+  fill: none;
+  stroke: var(--ring-track);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+  transition: stroke 220ms ease;
+}
+
+.trackLit {
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.startDot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+/* A chapter's name stands where the line comes to it: under its start, then beside each turn. */
+.chapter {
+  position: absolute;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.chapterStart {
+  top: 62px;
+  left: 7%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* The turns on the right reach 88.5% of the way across, and the one on the left begins at 12.5%. */
+.chapterDaily,
+.chapterMastery {
+  right: 0;
+  left: calc(88.5% + 8px);
+}
+
+.chapterGrow {
+  right: calc(87.5% + 8px);
+  left: 0;
+}
+
+.chapterDaily {
+  top: 90px;
+}
+
+.chapterGrow {
+  top: 198px;
+}
+
+.chapterMastery {
+  top: 306px;
+}
+
+/* ---- A circle, its name and how it stands ---- */
+
+.tourCard {
+  position: relative;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* The choice itself, unseen over the whole of it. */
+.radio {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.snakeNode {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 126px;
+  transform: translate(-50%, -25px);
+  text-align: center;
+}
+
+.nodeRing {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  box-sizing: border-box;
+  border: var(--line-circle, 1.5px) solid var(--border-floating);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.tourLabel {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tourBadge {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+@media (hover: hover) {
+  .tourCard:hover .nodeRing {
+    border-color: var(--primary);
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+.completed .nodeRing {
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.completed .tourBadge,
+.masterLit .tourBadge {
+  color: var(--success-text);
+}
+
+.nextUp .nodeRing {
+  border-color: var(--primary);
+}
+
+.nextUp .tourBadge {
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.tourCard.chosen .nodeRing {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.chosen .tourLabel {
+  font-weight: 700;
+}
+
+.tourCard:has(:focus-visible) .nodeRing {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.doneCheck {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  box-sizing: border-box;
+  border: 2px solid var(--card-bg);
+  border-radius: 50%;
+  background: var(--success-fill);
+  color: var(--on-fill);
+}
+
+/* ---- The crest at the end, lit once every tour is done ---- */
+
+.masterNode {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  transform: translate(-50%, -26px);
+  text-align: center;
+}
+
+.masterRing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--accent-warm) 55%, var(--border));
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--warning-text);
+}
+
+.masterLit .masterRing {
+  border-color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 18%, var(--card-bg));
+}
+
+.masterWords {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.masterLabel {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.masterLit .masterLabel {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---- Down a phone ---- */
+
+.winding {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.chapterHead {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  word-spacing: normal;
+}
+
+.stops {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The whole row is the press, whichever side its circle is on. */
+.windingNode {
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 1px;
+  height: 76px;
+}
+
+.windingNode .nodeRing {
+  grid-row: 1 / span 2;
+  width: 48px;
+  height: 48px;
+}
+
+.windingNode .tourLabel {
+  align-self: end;
+  font-size: 15px;
+}
+
+.windingNode .tourBadge {
+  align-self: start;
+  font-size: 13px;
+}
+
+/* Each circle's middle is on the line: 17.5%, 58.1%, 83.1% and 38.1% of the way across. */
+.mLeft {
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding-left: calc(17.5% - 24px);
+}
+
+.mMidLeft {
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding-left: calc(38.1% - 24px);
+}
+
+.mMidRight {
+  grid-template-columns: minmax(0, 1fr) 48px;
+  padding-right: calc(41.9% - 24px);
+}
+
+.mRight {
+  grid-template-columns: minmax(0, 1fr) 48px;
+  padding-right: calc(16.9% - 24px);
+}
+
+.mMidRight .nodeRing,
+.mRight .nodeRing {
+  grid-column: 2;
+}
+
+.mMidRight .tourLabel,
+.mMidRight .tourBadge,
+.mRight .tourLabel,
+.mRight .tourBadge {
+  grid-column: 1;
+  justify-self: end;
+}
+
+.masterRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: calc(17.5% - 26px);
+}
+
+.masterRow .masterLabel {
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .nodeRing {
+    transition: none;
+  }
+}
