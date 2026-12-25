@@ -30,11 +30,13 @@ import { leftThisMonth } from '../../../../shared/billsDue'
 import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { monthName } from '../../../../shared/dateFormat'
 import { compareText } from '../../../../shared/i18n/format'
+import { CatalogIcon } from '../../components/CatalogIcon'
 import { Figure, FigureLine, readState } from '../../components/Figure'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
+import { ScanIcon } from '../../components/ScanIcon'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
 import { Writable } from '../../components/WriteGate'
@@ -543,56 +545,41 @@ export default function BillsRedesign() {
     tabRefs[next]?.focus()
   }
 
+  /** "Scan" and "Catalog": an icon and a word each, side by side wherever they stand. */
+  const toolButtons = (testIds: { scan: string; catalog: string }) => (
+    <>
+      <button
+        type="button"
+        class={shell.ctrlBtn}
+        data-test-id={testIds.scan}
+        onClick={() => setShowScan(true)}
+      >
+        <ScanIcon />
+        {BILLS.scan}
+      </button>
+      <button
+        type="button"
+        class={shell.ctrlBtn}
+        data-test-id={testIds.catalog}
+        onClick={() => setShowCatalog(true)}
+      >
+        <CatalogIcon />
+        {BILLS.catalog}
+      </button>
+    </>
+  )
+
   const renderToolButtons = (variant: 'subscriptions' | 'overview') => (
     <Writable>
       <div
         class={variant === 'subscriptions' ? styles.subTools : styles.listTools}
         data-test-id={variant === 'subscriptions' ? 'subscription-tools' : undefined}
       >
-        <button
-          type="button"
-          class={shell.ctrlBtn}
-          data-test-id={
-            variant === 'subscriptions' ? 'scan-subscriptions-btn' : 'overview-scan-btn'
-          }
-          onClick={() => setShowScan(true)}
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 12l5-5" />
-            <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-          </svg>
-          Scan transactions
-        </button>
-        <button
-          type="button"
-          class={shell.ctrlBtn}
-          data-test-id={variant === 'subscriptions' ? 'browse-catalog-btn' : 'overview-catalog-btn'}
-          onClick={() => setShowCatalog(true)}
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-          Browse catalog
-        </button>
+        {toolButtons(
+          variant === 'subscriptions'
+            ? { scan: 'scan-subscriptions-btn', catalog: 'browse-catalog-btn' }
+            : { scan: 'overview-scan-btn', catalog: 'overview-catalog-btn' }
+        )}
       </div>
     </Writable>
   )
@@ -1073,22 +1060,12 @@ export default function BillsRedesign() {
                           >
                             Add subscription
                           </button>
-                          <button
-                            type="button"
-                            class={shell.ctrlBtn}
-                            data-test-id="scan-subscriptions-btn"
-                            onClick={() => setShowScan(true)}
-                          >
-                            Scan transactions
-                          </button>
-                          <button
-                            type="button"
-                            class={shell.ctrlBtn}
-                            data-test-id="browse-catalog-btn"
-                            onClick={() => setShowCatalog(true)}
-                          >
-                            Browse catalog
-                          </button>
+                          <div class={styles.listTools}>
+                            {toolButtons({
+                              scan: 'scan-subscriptions-btn',
+                              catalog: 'browse-catalog-btn',
+                            })}
+                          </div>
                         </div>
                       </Writable>
                     </section>

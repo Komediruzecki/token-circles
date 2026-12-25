@@ -37,6 +37,11 @@ interface OverflowMenuProps {
   testId?: string
   /** The open menu's data-test-id. */
   menuTestId?: string
+  /**
+   * Where the menu is put, for one opened inside a dialog: the dialog. On the page, a menu of a
+   * dialog is drawn under it, and a screen reader, which keeps to the dialog, does not find it.
+   */
+  mount?: () => HTMLElement | undefined
 }
 
 /** Room kept between the menu and the edge of the window. */
@@ -187,7 +192,7 @@ export default function OverflowMenu(props: OverflowMenuProps) {
         </svg>
       </button>
       <Show when={open()}>
-        <Portal>
+        <Portal mount={props.mount?.()}>
           <div
             ref={menuEl}
             id={menuId}

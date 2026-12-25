@@ -1,11 +1,15 @@
 /**
- * SubscriptionScan — review UI over the subscription auto-detection engine.
+ * SubscriptionScan: review UI over the subscription auto-detection engine.
  * Scans the profile's transactions for catalogue/brand charges ("Netflix",
  * "Google One", "Claude", ...) and proposes them as subscriptions with the
  * detected price and cadence, each row editable and individually selectable.
- * Regular payments to a payee with no such name (features/recurringPayments.ts) are proposed as
- * "Regular payment to {payee}", and added under the payee's name, in the category their charges
- * are filed under: as a bill for a home, a loan or a child, else as a subscription.
+ * Regular payments to a payee with no such name (features/recurringPayments.ts) are proposed under
+ * the payee's name, with "Regular payment" under it, and added in the category their charges are
+ * filed under: as a bill for a home, a loan or a child, else as a subscription.
+ *
+ * A row is a tick, the name on one line, the price, the period and how many charges are behind it
+ * (ScanCharges.tsx). What is done to a find once in a while ("This is a loan payment", "Link to a
+ * bill", "Not Rent") is in the menu in its corner.
  *
  * Two faces of the same panel:
  *   - `SubscriptionScanPanel`: embeddable (onboarding wizard step, modal body).
@@ -20,7 +24,7 @@
  *
  * While it adds, the form is busy (`aria-busy`) and nothing on it is disabled: a disabled control
  * drops the focus to the page, and Enter in a price used to leave a keyboard user there. A tick or
- * a Rescan is `aria-disabled` and does nothing until the add is done, as the Add button does.
+ * a new scan is `aria-disabled` and does nothing until the add is done, as the Add button does.
  */
 import {
   createEffect,
@@ -58,10 +62,12 @@ import { moneyAccounts } from '../core/moneyAccounts'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { typedAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { linksOf } from '../features/billLinks'
 import BrandGlyph from '../features/BrandGlyph'
 import { parseDay } from '../features/chargePatterns'
-import { LoanPaymentAction } from '../features/loans/LoanPaymentAction'
+import { LoanIcon } from '../features/loans/LoanIcon'
+import { LoanPaymentPick } from '../features/loans/LoanPaymentAction'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   anchorChargeForRow,
@@ -76,9 +82,13 @@ import { dayText } from '../utils/dayText'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { createForm, FormNotice, SubmitButton } from './form'
+import { menuIcon } from './menuIcon'
 import { OrbitSpinner } from './OrbitSpinner'
+import OverflowMenu from './OverflowMenu'
 import { refusedMessages } from './refusedSubscriptions'
-import { ScanEvidence } from './ScanEvidence'
+import { ChargesToggle, ScanCharges } from './ScanCharges'
+import { ScanIcon } from './ScanIcon'
+import { SCAN } from './SubscriptionScan.messages'
 import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
@@ -92,6 +102,7 @@ import type {
   DetectedSubscription,
   ExistingBillLike,
 } from '../features/subscriptionDetection'
+import type { OverflowMenuItem } from './OverflowMenu'
 import type { RefusedSubscription } from './refusedSubscriptions'
 
 /** Under a bill whose answer was lost and could not be found again: its charge waits for a link. */
@@ -163,15 +174,13 @@ export interface SubscriptionScanPanelProps {
     addSelected: () => Promise<number>
     /** How many the scan found, once it has run: null before then and while it runs. */
     found: () => number | null
-    /** How many rows on show have a price and period to change: none while it scans. */
-    adjustable: () => number
   }) => void
   /** Hide the panel's own Add button (the host renders the action itself). */
   hideAddButton?: boolean
   /** Hide Rescan: the setup wizard scans once, right after an import. */
   hideRescan?: boolean
   /**
-   * Given, each charge under a row's "Show the charges" links to its day on the Transactions page,
+   * Given, each charge shown under a row links to its day on the Transactions page,
    * and this runs as the link is followed so the host can close. The setup wizard leaves it out:
    * following a link would leave the wizard.
    */
@@ -188,9 +197,6 @@ interface RowState {
   /** The row's billing period, or null for a find with one charge until the person chooses. */
   frequency: DetectedFrequency | null
 }
-
-/** What a row with one charge asks, and says again when it is added without an answer. */
-const ONE_CHARGE = 'One charge so far. Monthly or yearly?'
 
 /** What a row says when linking it to the bill it looks like failed with no words of the server's. */
 const LINK_FAILED = "Couldn't link it. Try again."
@@ -242,6 +248,7 @@ function insteadOf(fields: FieldErrors): RefusedSubscription['instead'] {
 }
 
 export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
+  let panelEl: HTMLFormElement | undefined
   const [scanning, setScanning] = createSignal(false)
   const [scanned, setScanned] = createSignal(false)
   /** The last scan read no transactions at all, as opposed to none that recur. */
@@ -714,7 +721,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         const checked = checkBillCreate(billOf(d, values[d.key]))
         if (!checked.ok && checked.fields.amount) fields[d.key] = checked.fields.amount
         // A blank period is saved as monthly: a row with one charge is not, until it is chosen.
-        if (row(d.key).frequency === null) fields[periodKey(d.key)] = ONE_CHARGE
+        if (row(d.key).frequency === null) fields[periodKey(d.key)] = SCAN.oneCharge
       }
       return fields
     },
@@ -795,14 +802,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     submitting: form.submitting,
     addSelected,
     found: () => (scanned() && !scanning() ? detected().length : null),
-    adjustable: () => (scanning() ? 0 : selectable().length),
   })
-
-  const confidenceLabel: Record<DetectedSubscription['confidence'], string> = {
-    high: 'High confidence',
-    medium: 'Likely',
-    low: 'Possible',
-  }
 
   /**
    * A row's price input, registered with the form while it is on the page, as a `Field` registers
@@ -831,11 +831,18 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       d.paysLoan && normalizeMerchantText(d.paysLoan) !== normalizeMerchantText(d.name)
         ? d.paysLoan
         : undefined
-    /** "Tracked as Rent" for a bill or a loan of another name than the row's, else "Already tracked". */
-    const trackedText = () => {
-      const name = trackedAs()?.name ?? loan
-      return name === undefined ? 'Already tracked' : `Tracked as ${name}`
+    /** What the line under the name ends with: whose it is, or how sure the scan is when it is not. */
+    const standing = () => {
+      if (isTracked()) {
+        const name = trackedAs()?.name ?? loan
+        return name === undefined ? undefined : SCAN.trackedAs({ name })
+      }
+      if (d.confidence === 'high') return undefined
+      return d.confidence === 'medium' ? SCAN.likely : SCAN.possible
     }
+    /** What kind of charge it is: its plan, the statement's own name for it, or no known brand. */
+    const kind = () =>
+      d.statementName ?? d.matchedPlan?.label ?? (recurring ? SCAN.regular : undefined)
     /**
      * The bill "Not <bill>" takes the row off: one of another name that tracked it when the scan
      * read it, by a link or by its payee words, and not by its own name (a bill named for the row
@@ -846,37 +853,71 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       if (!by || (d.nameTrackedBy?.length ?? 0) > 0 || d.key in linkedTo()) return undefined
       return d.trackedHow !== undefined ? d.trackedBy : undefined
     }
-    /** The other bills the row could be, while "Link to a bill" shows them. */
-    const pickable = () =>
-      !isTracked() && d.payeePattern && picking().has(d.key)
+    /** The other bills the row could be: ones it shares no word with. */
+    const couldBe = () =>
+      !isTracked() && d.payeePattern
         ? (d.couldBe ?? []).filter((bill) => !linkedBills().has(bill.id))
         : []
-    /** Whether the row offers "Link to a bill": it could be a bill it shares no word with. */
-    const canPick = () =>
-      !isTracked() &&
-      Boolean(d.payeePattern) &&
-      (d.couldBe ?? []).some((bill) => !linkedBills().has(bill.id))
     /** The bill the row offers to link to, while it is not tracked and no row linked that bill. */
     const suggestion = () =>
       !isTracked() && d.looksLike && d.payeePattern && !linkedBills().has(d.looksLike.id)
         ? d.looksLike
         : undefined
+    const [open, setOpen] = createSignal(false)
+    /** The payment asked about in "Which loan does it pay?", while that is open. */
+    const [loanPick, setLoanPick] = createSignal<ChargesPick | null>(null)
+    const loanSource = createMemo(() => (isTracked() ? null : loanSourceOf(d)))
+    /** What is done to a find once in a while, in the menu in its corner. */
+    const menuItems = createMemo<OverflowMenuItem[]>(() => {
+      const items: OverflowMenuItem[] = []
+      const by = correctable()
+      if (by) {
+        items.push({
+          label: SCAN.notBill({ name: by.name }),
+          testId: 'sub-scan-not-bill',
+          icon: menuIcon(
+            <path d="M9 15l6-6M8 8l-2.5 2.5a4 4 0 0 0 5.7 5.7M16 16l2.5-2.5a4 4 0 0 0-5.7-5.7" />
+          ),
+          onSelect: () => {
+            void notThatBill(d, by)
+          },
+        })
+      }
+      if (loanSource()) {
+        items.push({
+          label: SCAN.loanPayment,
+          testId: 'sub-scan-loan-payment',
+          icon: () => <LoanIcon size={16} />,
+          onSelect: () => setLoanPick(loanSource()),
+        })
+      }
+      if (!suggestion() && couldBe().length > 0) {
+        items.push({
+          label: SCAN.linkToABill,
+          testId: 'sub-scan-pick-open',
+          icon: menuIcon(
+            <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+          ),
+          onSelect: () => setPicking((prev) => new Set(prev).add(d.key)),
+        })
+      }
+      return items
+    })
     const priceId = `sub-scan-price-${createUniqueId()}`
     const errorId = `${priceId}-error`
     const periodId = `${priceId}-period`
     const askId = `${priceId}-ask`
+    const chargesId = `${priceId}-charges`
     // A row left out is not added, so what was wrong with its price is not said.
     const problem = () => (!isTracked() && row(d.key).included ? form.error(d.key) : undefined)
     const asking = () => !isTracked() && row(d.key).frequency === null
     const periodProblem = () =>
       asking() && row(d.key).included ? form.error(periodKey(d.key)) : undefined
+    const busy = () => linking().has(d.key) || form.submitting()
     return (
       <div
         class={styles.row}
-        classList={{
-          [styles.rowOn]: !isTracked() && row(d.key).included,
-          [styles.rowTracked]: isTracked(),
-        }}
+        classList={{ [styles.rowTracked]: isTracked(), [styles.rowOpen]: open() }}
         data-test-id="sub-scan-row"
         data-name={d.name}
       >
@@ -908,50 +949,35 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             </Show>
           </span>
           <span class={styles.info}>
-            <span class={styles.name} data-test-id="sub-scan-name">
-              {recurring ? `Regular payment to ${d.name}` : d.name}
-              {/* The statement's own name for a catalogue match: "Gym membership (Example Gym)". */}
-              <Show when={d.statementName}>
-                {' '}
-                <span class={styles.statementName} data-test-id="sub-scan-statement-name">
-                  ({d.statementName})
+            {/* One line, cut off where it is longer: opening the charges shows all of it. */}
+            <span class={styles.name} title={d.name} data-test-id="sub-scan-name">
+              {d.name}
+            </span>
+            {/* "Example Gym · last 18 Dec · Likely": the first part gives way on a narrow row. */}
+            <span class={styles.meta} data-test-id="sub-scan-meta">
+              <Show
+                when={kind()}
+                fallback={
+                  <span class={styles.metaPart}>
+                    {SCAN.lastCharge({ day: dayText(d.lastDate) })}
+                  </span>
+                }
+              >
+                <span class={styles.metaKind} data-test-id="sub-scan-kind">
+                  {kind()}
+                </span>
+                <span class={styles.metaPart}>{SCAN.last({ day: dayText(d.lastDate) })}</span>
+              </Show>
+              <Show when={standing()}>
+                <span class={styles.metaPart} data-test-id="sub-scan-standing">
+                  {standing()}
                 </span>
               </Show>
-              <Show when={d.matchedPlan}>
-                <span class={styles.plan}>{d.matchedPlan!.label}</span>
-              </Show>
-            </span>
-            {/* "3 charges, last 15 Oct": a day as the import step before writes one. Each part
-                keeps its words together, so a narrow row breaks between them. */}
-            <span class={styles.meta} data-test-id="sub-scan-meta">
-              <span class={styles.metaPart}>
-                {d.occurrences} charge{d.occurrences === 1 ? '' : 's'},
-              </span>{' '}
-              <span class={styles.metaPart}>last {dayText(d.lastDate)}</span>
-              {' · '}
-              <span class={styles.metaPart}>
-                {isTracked() ? trackedText() : confidenceLabel[d.confidence]}
-              </span>
             </span>
           </span>
         </label>
-        <Show when={correctable()}>
-          {(by) => (
-            <button
-              type="button"
-              class={styles.link}
-              data-test-id="sub-scan-not-bill"
-              aria-disabled={untracking().has(d.key) || form.submitting() ? 'true' : undefined}
-              onClick={() => {
-                void notThatBill(d, by())
-              }}
-            >
-              {`Not ${by().name}`}
-            </button>
-          )}
-        </Show>
-        <Show when={!isTracked()}>
-          <span class={styles.controls}>
+        <span class={styles.controls}>
+          <Show when={!isTracked()}>
             <Registered name={d.key} id={priceId}>
               <span
                 class={styles.priceWrap}
@@ -967,7 +993,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                   onInput={(e) => {
                     form.set(d.key, e.currentTarget.value)
                   }}
-                  aria-label={`${d.name} price`}
+                  aria-label={SCAN.price({ name: d.name })}
                   aria-invalid={problem() ? 'true' : undefined}
                   aria-describedby={problem() ? errorId : undefined}
                 />
@@ -983,21 +1009,39 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                 onChange={(e) => {
                   patchRow(d.key, { frequency: e.currentTarget.value as DetectedFrequency })
                 }}
-                aria-label={`${d.name} billing period`}
+                aria-label={SCAN.period({ name: d.name })}
                 aria-invalid={periodProblem() ? 'true' : undefined}
                 aria-describedby={asking() ? askId : undefined}
               >
                 <Show when={row(d.key).frequency === null}>
                   <option value="" disabled>
-                    Choose
+                    {SCAN.choose}
                   </option>
                 </Show>
-                <option value="weekly">Weekly</option>
-                <option value="biweekly">Biweekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <option value="weekly">{SCAN.weekly}</option>
+                <option value="biweekly">{SCAN.biweekly}</option>
+                <option value="monthly">{SCAN.monthly}</option>
+                <option value="yearly">{SCAN.yearly}</option>
               </select>
             </Registered>
+          </Show>
+          <ChargesToggle
+            found={d}
+            open={open()}
+            regionId={chargesId}
+            onToggle={() => setOpen((was) => !was)}
+          />
+        </span>
+        <Show when={menuItems().length > 0}>
+          <span class={styles.corner}>
+            <OverflowMenu
+              label={SCAN.more({ name: d.name })}
+              testId="sub-scan-more"
+              menuTestId="sub-scan-menu"
+              class={styles.more}
+              items={menuItems()}
+              mount={() => panelEl?.closest<HTMLElement>('[role="dialog"]') ?? undefined}
+            />
           </span>
         </Show>
         <Show when={asking()}>
@@ -1006,7 +1050,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             class={periodProblem() ? styles.priceError : styles.ask}
             data-test-id="sub-scan-ask"
           >
-            {ONE_CHARGE}
+            {SCAN.oneCharge}
           </p>
         </Show>
         <Show when={problem()}>
@@ -1016,55 +1060,42 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         </Show>
         <Show when={suggestion()}>
           {(bill) => (
-            <div class={styles.lookalike} data-test-id="sub-scan-lookalike">
-              <span class={styles.lookalikeText}>Looks like your {bill().name} bill</span>
+            <div class={styles.asks} data-test-id="sub-scan-lookalike">
+              <span class={styles.asksText}>{SCAN.looksLike({ name: bill().name })}</span>
               <button
                 type="button"
-                class={styles.link}
+                class={styles.answer}
                 data-test-id="sub-scan-link"
-                aria-disabled={linking().has(d.key) || form.submitting() ? 'true' : undefined}
+                aria-label={SCAN.linkTo({ name: bill().name })}
+                aria-disabled={busy() ? 'true' : undefined}
                 onClick={() => {
                   void linkToBill(d)
                 }}
               >
-                {`Link to ${bill().name}`}
+                {SCAN.link}
               </button>
             </div>
           )}
         </Show>
-        <Show when={!suggestion() && canPick()}>
-          <div class={styles.lookalike} data-test-id="sub-scan-pick">
-            <Show
-              when={pickable().length > 0}
-              fallback={
+        <Show when={!suggestion() && picking().has(d.key) && couldBe().length > 0}>
+          <div class={styles.asks} data-test-id="sub-scan-pick">
+            <span class={styles.asksText}>{SCAN.whichBill}</span>
+            <For each={couldBe()}>
+              {(bill) => (
                 <button
                   type="button"
-                  class={styles.link}
-                  data-test-id="sub-scan-pick-open"
+                  class={styles.answer}
+                  data-test-id="sub-scan-pick-bill"
+                  aria-label={SCAN.linkTo({ name: bill.name })}
+                  aria-disabled={busy() ? 'true' : undefined}
                   onClick={() => {
-                    setPicking((prev) => new Set(prev).add(d.key))
+                    void linkToBill(d, bill)
                   }}
                 >
-                  Link to a bill
+                  {bill.name}
                 </button>
-              }
-            >
-              <For each={pickable()}>
-                {(bill) => (
-                  <button
-                    type="button"
-                    class={styles.link}
-                    data-test-id="sub-scan-pick-bill"
-                    aria-disabled={linking().has(d.key) || form.submitting() ? 'true' : undefined}
-                    onClick={() => {
-                      void linkToBill(d, bill)
-                    }}
-                  >
-                    {`Link to ${bill.name}`}
-                  </button>
-                )}
-              </For>
-            </Show>
+              )}
+            </For>
           </div>
         </Show>
         <Show when={addNotes()[d.key]}>
@@ -1072,49 +1103,70 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             {addNotes()[d.key]}
           </p>
         </Show>
-        <Show when={!isTracked()}>
-          <div class={styles.lookalike}>
-            <LoanPaymentAction
-              holdPlace
-              look="link"
-              testId="sub-scan-loan-payment"
-              pick={() => loanSourceOf(d)}
-              onBound={(loan, result) => {
+        <Show when={linkErrors()[d.key]}>
+          <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">
+            {linkErrors()[d.key]}
+          </p>
+        </Show>
+        <Show when={open()}>
+          <ScanCharges
+            found={d}
+            regionId={chargesId}
+            money={money}
+            accountName={(id) => (id === undefined ? undefined : accounts().get(id))}
+            onOpenTransaction={props.onOpenTransaction}
+          />
+        </Show>
+        <Show when={loanPick()} keyed>
+          {(pick) => (
+            <LoanPaymentPick
+              pick={pick}
+              onClose={() => setLoanPick(null)}
+              onBound={(boundLoan, result) => {
                 // Payments that all have to be asked about are linked from their own details.
                 if (result.linked === 0 && (result.unclear ?? 0) + (result.taken ?? 0) > 0) return
                 setLinkedTo((prev) => ({
                   ...prev,
-                  [d.key]: { id: result.billId, name: loan.name },
+                  [d.key]: { id: result.billId, name: boundLoan.name },
                 }))
               }}
               onUnbound={() => {
                 setLinkedTo(({ [d.key]: _undone, ...rest }) => rest)
               }}
             />
-          </div>
+          )}
         </Show>
-        <Show when={linkErrors()[d.key]}>
-          <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">
-            {linkErrors()[d.key]}
-          </p>
-        </Show>
-        <ScanEvidence
-          found={d}
-          money={money}
-          accountName={(id) => (id === undefined ? undefined : accounts().get(id))}
-          onOpenTransaction={props.onOpenTransaction}
-        />
       </div>
     )
   }
 
+  const emptyState = (testId: string, words: () => string) => (
+    <div class={styles.state} data-test-id={testId}>
+      <ScanIcon size={34} />
+      <p class={styles.stateTitle}>{words()}</p>
+      <Show when={props.emptyHint}>
+        <p class={styles.hint}>{props.emptyHint}</p>
+      </Show>
+      <Show when={props.onImport}>
+        <a
+          class={styles.importLink}
+          href={BANK_IMPORT_HASH}
+          onClick={() => props.onImport?.()}
+          data-test-id="sub-scan-import"
+        >
+          {SCAN.importStatement}
+        </a>
+      </Show>
+    </div>
+  )
+
   return (
-    <form class={styles.panel} {...form.attrs} data-test-id="subscription-scan">
+    <form ref={panelEl} class={styles.panel} {...form.attrs} data-test-id="subscription-scan">
       <Show
         when={!scanning()}
         fallback={
           <div class={styles.state}>
-            <OrbitSpinner size={56} label="Scanning your transactions…" />
+            <OrbitSpinner size={56} label={SCAN.scanning} />
           </div>
         }
       >
@@ -1124,31 +1176,9 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             <Show when={scanned()}>
               <Show
                 when={!nothingToScan()}
-                fallback={
-                  <div class={styles.state} data-test-id="sub-scan-nothing">
-                    <p>No transactions to scan yet.</p>
-                    <p class={styles.hint}>
-                      Import a statement and the scan finds the subscriptions in it.
-                    </p>
-                    <Show when={props.onImport}>
-                      <a
-                        class={styles.importLink}
-                        href={BANK_IMPORT_HASH}
-                        onClick={() => props.onImport?.()}
-                        data-test-id="sub-scan-import"
-                      >
-                        Import a statement
-                      </a>
-                    </Show>
-                  </div>
-                }
+                fallback={emptyState('sub-scan-nothing', () => SCAN.nothing)}
               >
-                <div class={styles.state} data-test-id="sub-scan-empty">
-                  <p>No known subscriptions found in your recent transactions.</p>
-                  <Show when={props.emptyHint}>
-                    <p class={styles.hint}>{props.emptyHint}</p>
-                  </Show>
-                </div>
+                {emptyState('sub-scan-empty', () => SCAN.none)}
               </Show>
             </Show>
           }
@@ -1160,7 +1190,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
               <For each={selectable()}>{detectedRow}</For>
             </div>
             <Show when={tracked().length > 0}>
-              <p class={styles.trackedLabel}>Already tracked</p>
+              <p class={styles.trackedLabel}>{SCAN.alreadyTracked}</p>
               <div class={styles.list}>
                 <For each={tracked()}>{detectedRow}</For>
               </div>
@@ -1171,38 +1201,52 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                 view under a long list, while the Add it answered stays pinned (review of 19 Nov). */}
             <FormNotice form={form} testId="sub-scan-notice" class={styles.footerNotice} />
             <div class={styles.footerRow}>
-              <span class={styles.total}>
-                <Show when={chosen().length > 0} fallback="Nothing selected">
-                  {chosen().length} selected · <b>{money(monthlyTotal())}</b>/mo
+              <span class={styles.total} data-test-id="sub-scan-total">
+                <Show when={chosen().length > 0} fallback={SCAN.nothingSelected}>
+                  <b>{SCAN.aMonth({ amount: money(monthlyTotal()) })}</b>
+                  <span>{SCAN.selected(chosen().length)}</span>
                 </Show>
               </span>
-              <span class={styles.footerActions}>
-                <Show when={!props.hideRescan}>
-                  <button
-                    class={styles.rescan}
-                    type="button"
-                    disabled={scanning()}
-                    aria-disabled={form.submitting() ? 'true' : undefined}
-                    onClick={() => {
-                      // A rescan resets the rows under an add still on its way.
-                      if (!form.submitting()) void scan()
-                    }}
+              <Show when={!props.hideRescan}>
+                <button
+                  class={styles.rescan}
+                  type="button"
+                  aria-label={SCAN.rescan}
+                  title={SCAN.rescan}
+                  data-test-id="sub-scan-rescan"
+                  disabled={scanning()}
+                  aria-disabled={form.submitting() ? 'true' : undefined}
+                  onClick={() => {
+                    // A rescan resets the rows under an add still on its way.
+                    if (!form.submitting()) void scan()
+                  }}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
-                    Rescan
-                  </button>
-                </Show>
-                <Show when={!props.hideAddButton}>
-                  <SubmitButton
-                    class={styles.add}
-                    data-test-id="sub-scan-add-btn"
-                    busy={form.submitting()}
-                    savingLabel="Adding…"
-                    unchanged={chosen().length === 0}
-                  >
-                    {`Add ${chosen().length || ''}`.trim()}
-                  </SubmitButton>
-                </Show>
-              </span>
+                    <path d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5V8h-4.5" />
+                  </svg>
+                </button>
+              </Show>
+              <Show when={!props.hideAddButton}>
+                <SubmitButton
+                  class={styles.add}
+                  data-test-id="sub-scan-add-btn"
+                  busy={form.submitting()}
+                  savingLabel={SCAN.adding}
+                  unchanged={chosen().length === 0}
+                >
+                  {chosen().length > 0 ? SCAN.addSome({ n: chosen().length }) : SCAN.add}
+                </SubmitButton>
+              </Show>
             </div>
           </div>
         </Show>
@@ -1218,10 +1262,6 @@ export interface SubscriptionScanModalProps {
 }
 
 export function SubscriptionScanModal(props: SubscriptionScanModalProps) {
-  // The line under the title asks to adjust a price or period, so it shows over rows that have
-  // them: not over the empty state, the spinner or rows that are all tracked already.
-  const [panel, setPanel] = createSignal<{ adjustable: () => number }>()
-
   // Stays on the page while shut, faded out: focus goes in each time it opens and back each time
   // it shuts.
   let modalRef: HTMLDivElement | undefined
@@ -1248,17 +1288,17 @@ export function SubscriptionScanModal(props: SubscriptionScanModalProps) {
         class={styles.modal}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
-        aria-label="Detected subscriptions"
+        aria-label={SCAN.title}
         data-test-id="sub-scan-modal"
       >
         <div class={styles.head}>
-          <div>
-            <h2 class={styles.title}>Detected subscriptions</h2>
-            <Show when={(panel()?.adjustable() ?? 0) > 0}>
-              <p class={styles.sub}>Recurring charges we recognized · adjust price or period</p>
-            </Show>
-          </div>
-          <button class={styles.close} onClick={props.onClose} aria-label="Close" type="button">
+          <h2 class={styles.title}>{SCAN.title}</h2>
+          <button
+            class={styles.close}
+            onClick={props.onClose}
+            aria-label={WORDS.close}
+            type="button"
+          >
             <svg
               width="22"
               height="22"
@@ -1274,9 +1314,7 @@ export function SubscriptionScanModal(props: SubscriptionScanModalProps) {
         <div class={styles.body}>
           <SubscriptionScanPanel
             active={props.isOpen}
-            expose={setPanel}
             onAdded={props.onAdded}
-            emptyHint="Import transactions or add them manually, then rescan."
             onImport={props.onClose}
             onOpenTransaction={props.onClose}
           />

@@ -255,14 +255,22 @@ test.describe('a find that could be a bill the person has', () => {
     await expect(page.getByTestId('sub-scan-modal')).toBeVisible({ timeout: 15000 })
 
     const row = page.locator('[data-name="BRAMBLE LETTINGS LTD"]')
-    await expect(row.getByTestId('sub-scan-pick-open')).toHaveText('Link to a bill', {
-      timeout: 15000,
-    })
+    await expect(row).toBeVisible({ timeout: 15000 })
     await expect(row.getByTestId('sub-scan-lookalike')).toHaveCount(0)
     await expect(row.getByTestId('sub-scan-row-checkbox')).not.toBeChecked()
-    await row.getByTestId('sub-scan-pick-open').click()
+    // In the menu in the row's corner, which opens inside the sheet and inside the screen.
+    const corner = (await row.getByTestId('sub-scan-more').boundingBox())!
+    expect(Math.round(corner.width)).toBeGreaterThanOrEqual(44)
+    expect(Math.round(corner.height)).toBeGreaterThanOrEqual(44)
+    await row.getByTestId('sub-scan-more').click()
+    const pick = page.getByTestId('sub-scan-modal').getByTestId('sub-scan-pick-open')
+    await expect(pick).toHaveText('Link to a bill')
+    const item = (await pick.boundingBox())!
+    expect(item.x).toBeGreaterThanOrEqual(0)
+    expect(item.x + item.width).toBeLessThanOrEqual(360)
+    await pick.click()
     const link = row.getByTestId('sub-scan-pick-bill')
-    await expect(link).toHaveText('Link to Rent')
+    await expect(link).toHaveAccessibleName('Link to Rent')
     const box = (await link.boundingBox())!
     // Rounded, as the other phone specs read the 44 px rule: CI laid the button out at
     // 43.9996337890625 px, a sub-pixel short of the 44 px its CSS gives it.

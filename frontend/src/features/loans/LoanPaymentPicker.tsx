@@ -14,7 +14,7 @@
  * The loans listed, the loan added and the binding are all in the payment's own profile
  * (`source.profileId`), never the active one: a household view can show another profile's charge.
  */
-import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js'
+import { createSignal, For, Match, onMount, Show, Switch, untrack } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
@@ -393,9 +393,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
 export interface LoanPaymentButtonProps {
   /** The payment, or null when there is nothing to bind (the button is not shown). */
   source: () => LoanPaymentSource | null
-  /** A plain button, or a link-styled one inside a row. */
-  look?: 'button' | 'link'
-  /** The host's own button class, in place of either look's. */
+  /** The host's own button class, in place of the plain one. */
   class?: string
   /**
    * With the host's class: a class for the words, which the host can hide where room is short
@@ -416,7 +414,7 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
         <>
           <button
             type="button"
-            class={props.class ?? (props.look === 'link' ? styles.actionLink : styles.action)}
+            class={props.class ?? styles.action}
             data-test-id={props.testId ?? 'loan-payment-action'}
             aria-label={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
             title={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
@@ -425,7 +423,7 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
               setOpen(source())
             }}
           >
-            <Show when={props.labelClass ? true : props.look !== 'link' && !props.class}>
+            <Show when={Boolean(props.labelClass) || !props.class}>
               <LoanIcon size={props.labelClass ? 14 : undefined} />
             </Show>
             <Show when={props.labelClass} fallback={LOAN_PAYMENT_ACTION}>
@@ -453,7 +451,28 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
 }
 
 /**
- * The button for charges (the drawer, the bulk bar, the scan): the source is built here, from
+ * The picker for charges with no button of its own: a menu's item opened it (the scan). On the body,
+ * as the button's is.
+ */
+export function LoanPaymentChargesPicker(
+  props: Omit<LoanPaymentPickerProps, 'source'> & { pick: ChargesPick }
+) {
+  // The payment asked about is the one it opened on, whatever the page reads again meanwhile.
+  const { charge, others, payee } = untrack(() => props.pick)
+  return (
+    <Portal>
+      <LoanPaymentPicker
+        source={chargesSource(charge, others, payee)}
+        onClose={props.onClose}
+        onBound={props.onBound}
+        onUnbound={props.onUnbound}
+      />
+    </Portal>
+  )
+}
+
+/**
+ * The button for charges (the drawer, the bulk bar): the source is built here, from
  * `pick`, so the pages offering it load the binding only with this module (LoanPaymentAction).
  */
 export function LoanPaymentChargesButton(

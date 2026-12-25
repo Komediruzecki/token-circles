@@ -20,6 +20,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.
 - **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
 - **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
+- **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together, and the charges say what they have in common once. "This is a loan payment" and the like are in a menu in its corner, and Scan and Catalog stand side by side on Bills.
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 
 ## [6.1.0] — 2026-12-25

@@ -24,6 +24,7 @@ import {
 import { formatDate } from '../../../../shared/dateFormat'
 import { formatPersonBalancePhrase } from '../../../../shared/peopleLedger'
 import LineChart from '../../components/charts/LineChart'
+import { menuIcon } from '../../components/menuIcon'
 import OverflowMenu from '../../components/OverflowMenu'
 import { Writable } from '../../components/WriteGate'
 import { api, formatCurrency, showToast } from '../../core/api'
@@ -97,22 +98,6 @@ interface Props {
 const MARGIN = 16
 /** Room kept under the panel: the add button takes the bottom of the window. */
 const BELOW = 88
-
-const menuIcon = (path: JSX.Element) => () => (
-  <svg
-    width="16"
-    height="16"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    {path}
-  </svg>
-)
 
 export default function PersonPanel(props: Props) {
   const name = () => props.person.name

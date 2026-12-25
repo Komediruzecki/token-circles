@@ -12,6 +12,10 @@ const EN = {
   severalCategories: 'Several categories',
   noCategory: 'No category yet',
   notYours: 'Shared with you',
+  /** The button that looks through the transactions for subscriptions. */
+  scan: 'Scan',
+  /** The button that opens the list of known services to pick from. */
+  catalog: 'Catalog',
 } as const
 
 export type BillsMessages = typeof EN

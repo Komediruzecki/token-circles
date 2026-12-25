@@ -110,6 +110,18 @@ function type(element: HTMLInputElement, value: string) {
   element.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+/** An item of the menu in the corner of the row for `name`, opened for it; null when it is not there. */
+function menuItem(name: string, testId: string): HTMLElement | null {
+  const corner = host.querySelector<HTMLElement>(
+    `[data-name="${name}"] [data-test-id="sub-scan-more"]`
+  )
+  if (!corner) return null
+  if (corner.getAttribute('aria-expanded') !== 'true') corner.click()
+  return document.querySelector<HTMLElement>(`[role="menu"] [data-test-id="${testId}"]`)
+}
+
+const rescanButton = () => host.querySelector<HTMLButtonElement>('[data-test-id="sub-scan-rescan"]')
+
 const errorToasts = () => apiMocks.showToast.mock.calls.filter(([, kind]) => kind === 'error')
 
 /** What the scan says when the runtime refuses the category it chose, for one or several. */
@@ -262,7 +274,7 @@ describe('adding what the scan found', () => {
     const period = host.querySelector<HTMLSelectElement>(
       '[data-name="Netflix"] [data-test-id="sub-scan-frequency"]'
     )!
-    const rescan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Rescan')!
+    const rescan = rescanButton()!
 
     // Enter in a price submits the form; jsdom has no implicit submission, so this stands for it.
     price('Netflix').focus()
@@ -412,8 +424,8 @@ describe('regular payments it has no name for', () => {
     const label = (name: string) =>
       host.querySelector(`[data-name="${name}"] [data-test-id="sub-scan-row-checkbox"]`)
         ?.parentElement?.textContent ?? ''
-    expect(label(GYM)).toContain(`Regular payment to ${GYM}`)
-    expect(label(LANDLORD)).toContain(`Regular payment to ${LANDLORD}`)
+    expect(label(GYM)).toContain(`${GYM}Regular payment`)
+    expect(label(LANDLORD)).toContain(`${LANDLORD}Regular payment`)
     expect(
       [...host.querySelectorAll('[data-name]')].map((row) => row.getAttribute('data-name'))
     ).toEqual([LANDLORD, GYM])
@@ -536,9 +548,6 @@ describe('in a household', () => {
 })
 
 describe('in the setup wizard', () => {
-  const rescan = () =>
-    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Rescan')
-
   it('adds without a toast, and still tells the wizard how many went in', async () => {
     apiMocks.apiPost.mockResolvedValue({ id: 1 })
     const onAdded = vi.fn()
@@ -548,7 +557,7 @@ describe('in the setup wizard', () => {
 
     expect(apiMocks.showToast).not.toHaveBeenCalled()
     expect(onAdded).toHaveBeenCalledWith(2)
-    expect(rescan()).toBeUndefined()
+    expect(rescanButton()).toBeNull()
   })
 
   it('keeps the toast and Rescan everywhere else', async () => {
@@ -558,7 +567,7 @@ describe('in the setup wizard', () => {
     await scan.addSelected()
 
     expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
-    expect(rescan()).toBeDefined()
+    expect(rescanButton()).not.toBeNull()
   })
 })
 
@@ -600,14 +609,30 @@ describe('what a row says', () => {
     expect(price('Spotify').value).toBe('48.10')
   })
 
-  // Review M13 and D4: "3 charges · last 2026-10-15" here, and "1 Aug to 28 Oct" on the step
-  // before. One way to write a day: "3 charges, last 15 Oct".
-  it("says the charges and the last one's day as setup's import step writes a day", async () => {
+  // Review M13 and D4: a day is written as setup's import step writes one, "15 Oct", never as ISO.
+  // The number of charges stands on the button that shows them, and how sure the scan is only where
+  // it is not: every row said "High confidence" (maff, 25 Dec).
+  it('says the last charge, how many there were, and how sure it is only when it is not', async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions'
+        ? [
+            ...[95, 65, 35, 5].map((days) => charge('NETFLIX.COM AMSTERDAM', 4.5, days)),
+            ...[35, 5].map((days) => charge('Spotify P0FF8B1C34', 10.99, days)),
+          ]
+        : []
+    )
     await mountScan()
-    const last = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10)
-    const meta = host.querySelector('[data-name="Netflix"] [data-test-id="sub-scan-meta"]')!
-    expect(meta.textContent).toBe(`4 charges, last ${dayText(last)} · High confidence`)
-    expect(meta.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}|[A-Z][a-z]{2} \d{1,2},/)
+    const last = dayText(isoDaysAgo(5))
+    const row = (name: string) => host.querySelector(`[data-name="${name}"]`)!
+    const metaOf = (name: string) => row(name).querySelector('[data-test-id="sub-scan-meta"]')!
+    expect(metaOf('Netflix').textContent).toBe(`Last charge ${last}`)
+    expect(metaOf('Netflix').textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+    expect(
+      row('Netflix').querySelector('[data-test-id="sub-scan-evidence-toggle"]')!.textContent
+    ).toBe('4 charges')
+    expect(row('Spotify').querySelector('[data-test-id="sub-scan-standing"]')!.textContent).toBe(
+      'Likely'
+    )
   })
 
   // Review D4: at 1280 the ticks were 16 x 16 and the price fields 64 x 20; a phone's rows were
@@ -624,20 +649,35 @@ describe('what a row says', () => {
       const at = css.indexOf(`\n${selector} {`)
       return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
     }
-    expect(rule('.row-main')).toMatch(/min-height:\s*44px/)
+    expect(rule('.row > .row-main')).toMatch(/min-height:\s*44px/)
     expect(rule('.price-wrap')).toMatch(/min-height:\s*44px/)
     expect(rule('.price')).toMatch(/min-height:\s*42px/)
     expect(rule('.freq')).toMatch(/min-height:\s*44px/)
   })
 
-  it('wraps the line instead of cutting it short, keeping each part whole', () => {
+  // maff, 25 Dec: a name takes one line. Whatever is cut off is there to read once the charges are open,
+  // and the day and how sure the scan is are never what gives way (at 1280 it read "High con...").
+  it('keeps a name on one line, whole once its charges are open', async () => {
     const css = readFileSync(resolve(__dirname, '../SubscriptionScan.module.css'), 'utf8').replace(
       /\/\*[\s\S]*?\*\//g,
       ''
     )
-    const meta = /\.meta\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(meta).not.toMatch(/white-space:\s*nowrap|text-overflow|overflow:\s*hidden/)
-    expect(/\.meta-part\s*\{([^}]*)\}/.exec(css)?.[1] ?? '').toMatch(/white-space:\s*nowrap/)
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`)
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+    }
+    expect(rule('.name')).toMatch(/white-space:\s*nowrap/)
+    expect(rule('.name')).toMatch(/text-overflow:\s*ellipsis/)
+    expect(rule('.row-open .name')).toMatch(/white-space:\s*normal/)
+    expect(rule('.meta-part')).toMatch(/flex:\s*0 0 auto/)
+    expect(rule('.meta-kind')).toMatch(/text-overflow:\s*ellipsis/)
+
+    await mountScan()
+    const row = host.querySelector('[data-name="Netflix"]')!
+    const closed = row.className
+    row.querySelector<HTMLElement>('[data-test-id="sub-scan-evidence-toggle"]')!.click()
+    expect(row.className).not.toBe(closed)
+    expect(row.className).toContain('row-open')
   })
 })
 
@@ -672,19 +712,22 @@ describe("a row's name", () => {
       ?.textContent?.replace(/\s+/g, ' ')
       .trim()
 
-  it("keeps the statement's name beside a catalogue name, only where it says more", async () => {
+  const kindOf = (name: string) =>
+    host.querySelector(`[data-name="${name}"] [data-test-id="sub-scan-kind"]`)?.textContent
+
+  it("says the statement's name under a catalogue name, only where it says more", async () => {
     await mountRows()
-    expect(nameOf('Gym membership')).toBe('Gym membership (Example Gym)')
-    // "NETFLIX.COM AMSTERDAM" says nothing "Netflix" does not.
-    expect(nameOf('Netflix')).toMatch(/^Netflix(?! \()/)
-    expect(
-      host.querySelector('[data-name="Netflix"] [data-test-id="sub-scan-statement-name"]')
-    ).toBeNull()
+    expect(nameOf('Gym membership')).toBe('Gym membership')
+    expect(kindOf('Gym membership')).toBe('Example Gym')
+    // "NETFLIX.COM AMSTERDAM" says nothing "Netflix" does not: its plan stands there, if anything.
+    expect(nameOf('Netflix')).toBe('Netflix')
+    expect(kindOf('Netflix') ?? '').not.toContain('AMSTERDAM')
   })
 
   it('names a Revolut transfer by its payee, without the "To "', async () => {
     await mountRows()
-    expect(nameOf('Example Landlord')).toBe('Regular payment to Example Landlord')
+    expect(nameOf('Example Landlord')).toBe('Example Landlord')
+    expect(kindOf('Example Landlord')).toBe('Regular payment')
   })
 })
 
@@ -754,68 +797,69 @@ describe('the scan in its modal', () => {
     expect(region.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  // Review of 19 Nov, round 3: "adjust price or period" sat over "No known subscriptions found".
-  it('asks to adjust a price or period only over rows that have one', async () => {
-    const subtitle = () =>
-      [...host.querySelectorAll('[data-test-id="sub-scan-modal"] p')].find((line) =>
-        line.textContent?.includes('adjust price or period')
-      ) ?? null
-    const open = async (ready: string) => {
-      dispose?.()
-      host?.remove()
+  // maff, 20 Dec: no line under a title that explains what the thing is for.
+  it('has its title and its cross at the head, and nothing under the title', async () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={() => {}} />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="sub-scan-row"]')).not.toBeNull()
+    })
+    const title = host.querySelector('[data-test-id="sub-scan-modal"] h2')!
+    expect(title.textContent).toBe('Detected subscriptions')
+    expect(title.parentElement!.textContent).toBe('Detected subscriptions')
+  })
+
+  // The menu of a row is fixed to the window. On the page it is drawn under the dialog and a screen
+  // reader does not find it; in a dialog that has a transform it is cut off at the dialog's edge.
+  it("puts a row's menu in the dialog, which holds no transform once it is open", async () => {
+    answerWithRentToo()
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={() => {}} />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="sub-scan-more"]')).not.toBeNull()
+    })
+    const row = host.querySelector('[data-test-id="sub-scan-more"]')!.closest('[data-name]')!
+    expect(menuItem(row.getAttribute('data-name')!, 'sub-scan-loan-payment')).not.toBeNull()
+    const menu = document.querySelector('[role="menu"]')!
+    expect(host.querySelector('[role="dialog"]')!.contains(menu)).toBe(true)
+    expect(rule('.overlay.open .modal')).toMatch(/transform:\s*none/)
+  })
+
+  function answerWithRentToo() {
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions'
+        ? [95, 65, 35, 5].map((days, i) => ({
+            ...charge('NETFLIX.COM AMSTERDAM', 13.99, days),
+            id: 40 + i,
+          }))
+        : []
+    )
+  }
+
+  it('offers a statement to import when it found nothing, and when there was nothing to scan', async () => {
+    for (const [rows, state] of [
+      [[charge('Corner bakery', 4.2, 3)], 'sub-scan-empty'],
+      [[], 'sub-scan-nothing'],
+    ] as const) {
+      apiMocks.apiGet.mockImplementation(async (url: string) =>
+        url === '/api/transactions' ? rows : []
+      )
       host = document.createElement('div')
       document.body.appendChild(host)
-      dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={() => {}} />, host)
-      await vi.waitFor(() => {
-        expect(host.querySelector(ready)).not.toBeNull()
+      const onClose = vi.fn()
+      dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={onClose} />, host)
+      const empty = await vi.waitFor(() => {
+        const found = host.querySelector(`[data-test-id="${state}"]`)
+        expect(found).not.toBeNull()
+        return found!
       })
+      empty.querySelector<HTMLElement>('[data-test-id="sub-scan-import"]')!.click()
+      expect(onClose).toHaveBeenCalledTimes(1)
+      dispose()
+      host.remove()
     }
-
-    await open('[data-test-id="sub-scan-row"]')
-    expect(subtitle()?.textContent).toBe('Recurring charges we recognized · adjust price or period')
-
-    // A rescan: the rows give way to the spinner, and the line goes with them until they are back.
-    const found = await apiMocks.apiGet('/api/transactions')
-    let finish: (rows: unknown) => void = () => {}
-    apiMocks.apiGet.mockImplementation((url: string) =>
-      url === '/api/transactions'
-        ? new Promise((done) => {
-            finish = done
-          })
-        : Promise.resolve([])
-    )
-    ;[...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Rescan')!.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="sub-scan-row"]')).toBeNull()
-    })
-    expect(subtitle()).toBeNull()
-    finish(found)
-    await vi.waitFor(() => {
-      expect(subtitle()).not.toBeNull()
-    })
-
-    // A charge that does not recur: the empty state, with nothing to adjust.
-    apiMocks.apiGet.mockImplementation(async (url: string) =>
-      url === '/api/transactions' ? [charge('Corner bakery', 4.2, 3)] : []
-    )
-    await open('[data-test-id="sub-scan-empty"]')
-    expect(subtitle()).toBeNull()
-
-    // No transactions at all.
-    apiMocks.apiGet.mockImplementation(async () => [])
-    await open('[data-test-id="sub-scan-nothing"]')
-    expect(subtitle()).toBeNull()
-
-    // Everything it found is tracked already: those rows have no price or period to change.
-    apiMocks.apiGet.mockImplementation(async (url: string) => {
-      if (url === '/api/transactions') {
-        return [95, 65, 35, 5].map((days) => charge('NETFLIX.COM AMSTERDAM', 13.99, days))
-      }
-      return url === '/api/bills' ? [{ name: 'Netflix' }] : []
-    })
-    await open('[data-test-id="sub-scan-row"]')
-    expect(host.querySelector('[data-test-id="sub-scan-price"]')).toBeNull()
-    expect(subtitle()).toBeNull()
   })
 
   it('caps its height on a tall screen, and scrolls only the list', () => {
@@ -910,7 +954,7 @@ describe('the charges behind a find', () => {
 
   it('opens under the row with each charge, its account, and the gaps and amounts', async () => {
     const toggle = await mountOne()
-    expect(toggle.textContent).toBe('Show the 3 charges')
+    expect(toggle.textContent).toBe('3 charges')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(host.querySelector('[data-test-id="sub-scan-evidence-body"]')).toBeNull()
 
@@ -920,14 +964,18 @@ describe('the charges behind a find', () => {
     expect(toggle.getAttribute('aria-controls')).toBe(body.id)
     const charges = [...body.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')]
     expect(charges).toHaveLength(3)
-    // Newest first, with the day, the amount in its currency, the account and the words.
+    // Newest first, with the day and the amount in its currency.
     const newest = charges[0].textContent ?? ''
-    expect(newest).toContain(dayText(gymRows()[2].date, true))
+    expect(newest).toContain(dayText(gymRows()[2].date))
     expect(newest).toMatch(/24[.,]90/)
-    expect(newest).toContain('Example Current')
-    expect(newest).toContain('EXAMPLE GYM MEMBERSHIP')
+    // What every one of them has in common is said once, over the list (maff, 25 Dec: every row
+    // repeated the same account and the same words).
+    expect(newest).not.toContain('Example Current')
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-common"]')?.textContent).toBe(
+      'Example Current · EXAMPLE GYM MEMBERSHIP'
+    )
     expect(host.querySelector('[data-test-id="sub-scan-evidence-gaps"]')?.textContent).toBe(
-      '30 days apart, 2 of 2 gaps monthly'
+      'Every 30 days'
     )
     expect(host.querySelector('[data-test-id="sub-scan-evidence-amounts"]')?.textContent).toMatch(
       /24[.,]50.* to .*24[.,]90/
@@ -937,6 +985,63 @@ describe('the charges behind a find', () => {
 
     toggle.click()
     expect(host.querySelector('[data-test-id="sub-scan-evidence-body"]')).toBeNull()
+  })
+
+  it("says on a charge what is its own: the account or the words that are not every charge's", async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url === '/api/transactions') {
+        return gymRows().map((row, i) => ({
+          ...row,
+          description: `EXAMPLE GYM MEMBERSHIP ${i + 1}`,
+          account_id: i === 2 ? 42 : 41,
+        }))
+      }
+      if (url === '/api/accounts') {
+        return [
+          { id: 41, name: 'Example Current' },
+          { id: 42, name: 'Example Joint' },
+        ]
+      }
+      return []
+    })
+    ;(await mountOne()).click()
+    const said = [...host.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')].map(
+      (row) => row.textContent ?? ''
+    )
+    expect(said[0]).toContain('Example Joint · EXAMPLE GYM MEMBERSHIP 3')
+    expect(said[1]).toContain('Example Current · EXAMPLE GYM MEMBERSHIP 2')
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-common"]')).toBeNull()
+  })
+
+  it('says when a price changed, and how many of the gaps fit when not all do', async () => {
+    const rows = [160, 130, 70, 40, 10].map((days, i) =>
+      charge('NETFLIX.COM AMSTERDAM', i < 3 ? 13.49 : 13.99, days)
+    )
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions' ? rows : []
+    )
+    ;(await mountOne()).click()
+    const said = (id: string) =>
+      host.querySelector(`[data-test-id="sub-scan-evidence-${id}"]`)?.textContent
+    expect(said('amounts')).toMatch(/13[.,]49.*, then .*13[.,]99.* since /)
+    expect(said('amounts')).toContain(dayText(isoDaysAgo(40)))
+    expect(said('gaps')).toBe('30 to 60 days apart, 3 of 4 monthly')
+  })
+
+  it('shows the newest six of many, and all of them when asked', async () => {
+    const days = Array.from({ length: 12 }, (_, i) => 5 + 30 * (11 - i))
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions' ? days.map((d) => charge('NETFLIX.COM AMSTERDAM', 13.99, d)) : []
+    )
+    ;(await mountOne()).click()
+    const shown = () => host.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')
+    expect(shown()).toHaveLength(6)
+    expect(shown()[0].textContent).toContain(dayText(isoDaysAgo(5)))
+    const all = host.querySelector<HTMLElement>('[data-test-id="sub-scan-evidence-all"]')!
+    expect(all.textContent).toBe('All 12 charges')
+    all.click()
+    expect(shown()).toHaveLength(12)
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-all"]')).toBeNull()
   })
 
   it('links each charge to its day and account on Transactions when the host can close', async () => {
@@ -1128,7 +1233,9 @@ describe('bills the person already has under another name', () => {
     expect(row.querySelector('[data-test-id="sub-scan-lookalike"]')?.textContent).toContain(
       'Looks like your Bramble flat bill'
     )
-    expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Bramble flat')
+    expect(linkButton('BRAMBLE LETTINGS LTD')?.getAttribute('aria-label')).toBe(
+      'Link to Bramble flat'
+    )
 
     linkButton('BRAMBLE LETTINGS LTD')!.click()
     await vi.waitFor(() => {
@@ -1172,7 +1279,9 @@ describe('bills the person already has under another name', () => {
     apiMocks.apiPost.mockResolvedValue({ ok: true, dropped: 1 })
     undo!.onClick()
     await vi.waitFor(() => {
-      expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Bramble flat')
+      expect(linkButton('BRAMBLE LETTINGS LTD')?.getAttribute('aria-label')).toBe(
+        'Link to Bramble flat'
+      )
     })
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills/7/forget-payee',
@@ -1245,14 +1354,14 @@ describe('bills the person already has under another name', () => {
     expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
     expect(row.querySelector('[data-test-id="sub-scan-pick-bill"]')).toBeNull()
 
-    row.querySelector<HTMLButtonElement>('[data-test-id="sub-scan-pick-open"]')!.click()
+    menuItem('BRAMBLE LETTINGS LTD', 'sub-scan-pick-open')!.click()
     const picks = () => [
       ...rowOf('BRAMBLE LETTINGS LTD').querySelectorAll<HTMLButtonElement>(
         '[data-test-id="sub-scan-pick-bill"]'
       ),
     ]
     await vi.waitFor(() => {
-      expect(picks().map((b) => b.textContent)).toEqual(['Link to Rent'])
+      expect(picks().map((b) => b.getAttribute('aria-label'))).toEqual(['Link to Rent'])
     })
     picks()[0]!.click()
     await vi.waitFor(() => {
@@ -1274,9 +1383,7 @@ describe('bills the person already has under another name', () => {
     const scan = await mount('BRAMBLE LETTINGS LTD')
     expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Apple')
     expect(scan.chosenCount()).toBe(0)
-    const not = rowOf('BRAMBLE LETTINGS LTD').querySelector<HTMLButtonElement>(
-      '[data-test-id="sub-scan-not-bill"]'
-    )
+    const not = menuItem('BRAMBLE LETTINGS LTD', 'sub-scan-not-bill')
     expect(not?.textContent).toBe('Not Apple')
 
     not!.click()
@@ -1310,9 +1417,7 @@ describe('bills the person already has under another name', () => {
       return { ok: true }
     })
     await mount('BRAMBLE LETTINGS LTD')
-    rowOf('BRAMBLE LETTINGS LTD')
-      .querySelector<HTMLButtonElement>('[data-test-id="sub-scan-not-bill"]')!
-      .click()
+    menuItem('BRAMBLE LETTINGS LTD', 'sub-scan-not-bill')!.click()
     await vi.waitFor(() => {
       expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
     })
@@ -1330,9 +1435,7 @@ describe('bills the person already has under another name', () => {
     })
     apiMocks.apiPost.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await mount('BRAMBLE LETTINGS LTD')
-    rowOf('BRAMBLE LETTINGS LTD')
-      .querySelector<HTMLButtonElement>('[data-test-id="sub-scan-not-bill"]')!
-      .click()
+    menuItem('BRAMBLE LETTINGS LTD', 'sub-scan-not-bill')!.click()
     await vi.waitFor(() => {
       expect(
         rowOf('BRAMBLE LETTINGS LTD').querySelector('[data-test-id="sub-scan-link-error"]')
@@ -1584,12 +1687,18 @@ describe('a find that pays a loan', () => {
     localStorage.removeItem('currentProfileId')
   })
 
+  /** "This is a loan payment" in the menu of the one find, which is opened for it. */
+  const loanItem = () => {
+    const name = host.querySelector('[data-name]')?.getAttribute('data-name')
+    return name ? menuItem(name, 'sub-scan-loan-payment') : null
+  }
+
   it('offers "This is a loan payment", and links every charge the scan found to the loan picked', async () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     dispose = render(() => <SubscriptionScanPanel active={() => true} />, host)
     const button = await vi.waitFor(() => {
-      const found = host.querySelector<HTMLElement>('[data-test-id="sub-scan-loan-payment"]')
+      const found = loanItem()
       expect(found).not.toBeNull()
       return found!
     })
@@ -1632,7 +1741,8 @@ describe('a find that pays a loan', () => {
         expect(found).not.toBeNull()
         return found!
       })
-    ;(await find('sub-scan-loan-payment')).click()
+    await find('sub-scan-more')
+    loanItem()!.click()
     ;(await find('loan-payment-choice')).click()
     await vi.waitFor(() => {
       expect(document.querySelector('[data-test-id="loan-payment-picker"]')).toBeNull()
@@ -1685,7 +1795,7 @@ describe('a find that pays a loan', () => {
     expect(url).toBe('/api/loans/3/payments')
     expect(body.links).toHaveLength(3)
     await vi.waitFor(() => {
-      expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).toBeNull()
+      expect(loanItem()).toBeNull()
     })
     expect(panel.textContent).toContain('Car loan')
   })
@@ -1693,15 +1803,14 @@ describe('a find that pays a loan', () => {
   it('offers the find again once Undo took its months back', async () => {
     const due = [95, 65, 35, 5].map((days) => isoDaysAgo(days))
     answerWith(historyWith(due, due.slice(-1)))
-    const panel = await linkToTheLoan()
-    const action = () => panel.querySelector('[data-test-id="sub-scan-loan-payment"]')
+    await linkToTheLoan()
     await vi.waitFor(() => {
-      expect(action()).toBeNull()
+      expect(loanItem()).toBeNull()
     })
     apiMocks.apiDelete.mockResolvedValue({ ok: true })
     apiMocks.showToast.mock.calls.at(-1)![2].action.onClick()
     await vi.waitFor(() => {
-      expect(action()).not.toBeNull()
+      expect(loanItem()).not.toBeNull()
     })
   })
 
@@ -1710,7 +1819,7 @@ describe('a find that pays a loan', () => {
     answerWith(historyWith(due, due))
     const panel = await linkToTheLoan()
     expect(apiMocks.apiPost).not.toHaveBeenCalled()
-    expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).not.toBeNull()
+    expect(loanItem()).not.toBeNull()
     expect(panel.textContent).not.toContain('Car loan')
   })
 
@@ -1738,7 +1847,7 @@ describe('a find that pays a loan', () => {
       'are on another bill or loan already'
     )
     expect(apiMocks.apiPost).not.toHaveBeenCalled()
-    expect(panel.querySelector('[data-test-id="sub-scan-loan-payment"]')).not.toBeNull()
+    expect(loanItem()).not.toBeNull()
   })
 
   it("isn't offered on a find in another currency: the bill would take the foreign amount", async () => {
@@ -1761,7 +1870,7 @@ describe('a find that pays a loan', () => {
     await vi.waitFor(() => {
       expect(host.textContent).toContain('NORTHWIND BANK')
     })
-    expect(host.querySelector('[data-test-id="sub-scan-loan-payment"]')).toBeNull()
+    expect(loanItem()).toBeNull()
     localStorage.removeItem('localCurrency')
   })
 })

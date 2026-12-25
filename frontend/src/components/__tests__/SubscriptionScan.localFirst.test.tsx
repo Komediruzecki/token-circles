@@ -96,7 +96,9 @@ async function scan(): Promise<{ found: string[]; nothing: boolean; tracked: str
     found: rows.map((row) => row.dataset.name ?? ''),
     nothing: mount.querySelector('[data-test-id="sub-scan-nothing"]') !== null,
     tracked: rows
-      .filter((row) => row.textContent?.includes('Already tracked'))
+      .filter(
+        (row) => row.querySelector('[data-test-id="sub-scan-row-checkbox"]:disabled') !== null
+      )
       .map((row) => row.dataset.name ?? ''),
   }
 }

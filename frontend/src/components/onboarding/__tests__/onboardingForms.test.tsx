@@ -458,8 +458,7 @@ describe('adding the subscriptions the scan found', () => {
       byTestId('onboarding-step-subscriptions')?.querySelector('h2')?.textContent?.trim()
     ).toBe('Regular payments we spotted')
     // The wizard scans once, after its import: no Rescan, and its own Add is the footer's.
-    const buttons = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
-    expect(buttons).not.toContain('Rescan')
+    expect(byTestId('sub-scan-rescan')).toBeNull()
     expect(byTestId('sub-scan-add-btn')).toBeNull()
 
     addContinue()!.click()

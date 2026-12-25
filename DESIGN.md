@@ -236,6 +236,13 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
   screen, inside a box of a finger's 44 px whose rest is clear. A button that does something is 44 px drawn.
 - **An icon needs no box** where it stands in a row of its own kind: search, filter, edit, a page's views. Its
   face comes with the pointer, or while what it opens is open.
+- **What is done once in a while is in a menu in the corner** (`OverflowMenu`: three dots, a finger's 44 px). A
+  row shows what is read and changed each time, and no text button stands in a line of its own under it. The
+  menu of a row in a dialog opens in that dialog (`mount`).
+- **A name takes one line**, cut off at its end, and opening the row shows all of it. In the line under it the
+  first part gives way; a day and a state stay whole.
+- **Said once.** What every row of a list has in common stands over the list, and a row says what is its own.
+- **Buttons side by side on a phone are an icon and one word each**, so that they share a row: Scan, Catalog.
 - **One switch** for the whole app (`Toggle`, drawn by `SwitchFace`), in one size, made of the logo: it is built from the
   mark's own numbers (`MARK` in `Logo.tsx`), so a new logo changes it too. Off, an empty ring at the left;
   on, the ring has crossed, turned and opened, and has the mark's core and satellite in it. On shows without

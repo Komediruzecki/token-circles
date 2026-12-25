@@ -75,6 +75,7 @@ import { SpaceQuestions } from '../guidance/SpaceQuestions'
 import choiceStyles from '../guidance/SpaceQuestions.module.css'
 import { LogoMark } from '../Logo'
 import { SubscriptionScanPanel } from '../SubscriptionScan'
+import { SCAN } from '../SubscriptionScan.messages'
 import { doneLine, holdsOf } from './doneLine'
 import { counted, createFirstImport, FirstImportPanel } from './FirstImport'
 import {
@@ -1168,7 +1169,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         <SubscriptionScanPanel
           active={() => onboardingOpen() && onboardingStep() === 'subscriptions'}
           onAdded={(n) => setSubsAdded((prev) => prev + n)}
-          emptyHint="You can always scan again later: Bills → Subscriptions → Scan transactions."
+          emptyHint={SCAN.laterFromBills}
           expose={setSubScan}
           hideAddButton
           hideRescan

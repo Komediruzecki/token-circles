@@ -94,7 +94,7 @@ function catalogPrefix(catalog: Locator, service: string): Locator {
     .locator('xpath=preceding-sibling::span[1]')
 }
 
-/** Bills > Subscriptions > Browse catalog. */
+/** Bills > Subscriptions > Catalog. */
 async function openCatalog(page: Page): Promise<Locator> {
   await goPage(page, 'bills', 'bills-header')
   await page.getByTestId('bills-tab-subscriptions').click()

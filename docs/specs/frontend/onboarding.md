@@ -41,7 +41,7 @@ Three counted steps, Space, Account and Statement, then Done. The header carries
 - **REQ-ONB-030:** Matching SHALL be token-based with a bounded typo budget; bare mega-retailer tokens (e.g. `amazon`, `google`, `apple`) SHALL only produce proposals when the charge repeats with a stable amount.
 - **REQ-ONB-031:** Cadence SHALL be inferred from the median gap between charges (weekly / biweekly / monthly / yearly, defaulting to monthly), and the proposed price SHALL follow the most recent recurring amount.
 - **REQ-ONB-032:** Identities already tracked as bills/subscriptions SHALL be marked "Already tracked" and excluded from batch-add.
-- **REQ-ONB-033:** Detection SHALL also be reachable outside onboarding: Bills → Subscriptions → "Scan transactions", and the Import page's post-import prompt.
+- **REQ-ONB-033:** Detection SHALL also be reachable outside onboarding: Bills → Subscriptions → "Scan", and the Import page's post-import prompt.
 
 ## 3. Visual requirements
 

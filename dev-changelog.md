@@ -219,6 +219,20 @@ none` as a declaration without a value, so in the build every date row kept its 
   It is kept as the theme is: `finance-badges` on the device and `badges` (`{ view }`) in the account's
   state, a new key of `user_state` with no migration (`core/badgeChoice.ts`). What both share, the choice not
   sent yet and the read at start, is `core/choiceOnAccount.ts`, which `themeChoice.ts` now uses too.
+- **The scan for subscriptions** (`components/SubscriptionScan.tsx`, `ScanCharges.tsx`, was `ScanEvidence.tsx`).
+  Asked for by the owner on the preview: the loan action stood in a row of its own, names took two rows, and
+  every charge repeated the same account and bank text. A find is a tick, its name on one line, price, period
+  and "9 charges", with a hairline between finds and no box round one. Its rare actions ("This is a loan
+  payment", "Link to a bill", "Not Rent") are items of an `OverflowMenu`; the picker of loans opens from the
+  item through `LoanPaymentPick`. `OverflowMenu` takes `mount`: on the body, at 1500, it was under the dialog,
+  at 2000, and outside what `aria-modal` leaves a screen reader. The open dialog's transform is `none`, since
+  any transform would hold the fixed menu inside the dialog's box. The charges say their price, their rhythm,
+  the account and the text once, with a bead for each on a line by date, and show the newest six of nine or
+  more. "High confidence" is gone: only a find that is less than that says so. A row is laid out by its list's
+  width (a container query), so the setup wizard has the same one. What the scan finds and saves is unchanged.
+  Its words are in `SubscriptionScan.messages.ts`; the refusals and the toasts stay where they were.
+- **The copy a start screen fades out as** has no test ids, takes no focus, and is gone at once where another
+  start screen follows (`OrbitSpinner.tsx`): the failure screen's buttons were on the page twice for 200 ms.
 
 ### The English of the app moves to messages files, a part at a time
 

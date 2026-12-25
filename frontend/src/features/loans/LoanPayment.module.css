@@ -40,19 +40,6 @@
   vertical-align: middle;
 }
 
-.actionLink {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary-text, var(--primary));
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-}
-
 /* The dialog's title takes focus as its step changes; it is no control, so it draws no ring. */
 .title:focus {
   outline: none;
