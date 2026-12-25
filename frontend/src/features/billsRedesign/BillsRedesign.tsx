@@ -653,10 +653,12 @@ export default function BillsRedesign() {
   )
 
   // Focus stays with its bill. Mark paid leaves the page once the bill is paid, and the bill's row
-  // moves down the list: either way the browser drops focus to the page. The bill's name takes it.
+  // moves down the list: either way the browser drops focus to the page. The bill's name takes it, or
+  // the tab over the list once the bill has left it.
   const billNames = new Map<number, HTMLElement>()
   let focusedBill: number | null = null
   const billName = () => (focusedBill === null ? undefined : billNames.get(focusedBill))
+  const billOrTab = () => billName() ?? tabRefs[billTab()]
   const openDrawer = (id: number) => {
     focusedBill = id
     setDrawerItemId(id)
@@ -671,8 +673,12 @@ export default function BillsRedesign() {
       () => {
         queueMicrotask(() => {
           const active = document.activeElement
-          if ((active === null || active === document.body) && !dialogOpen())
-            billName()?.focus({ preventScroll: true })
+          if (
+            focusedBill !== null &&
+            (active === null || active === document.body) &&
+            !dialogOpen()
+          )
+            billOrTab()?.focus({ preventScroll: true })
         })
       },
       { defer: true }
@@ -1256,7 +1262,7 @@ export default function BillsRedesign() {
             item={drawerItem()!}
             showOwner={multiProfile()}
             markingPaid={markingPaid}
-            returnFocusTo={() => billName() ?? tabRefs[billTab()]}
+            returnFocusTo={billOrTab}
             onClose={() => setDrawerItemId(null)}
             onMarkPaid={markPaid}
             onTogglePause={togglePause}

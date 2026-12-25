@@ -13,6 +13,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import ConfirmDialog from '../../../components/ConfirmDialog'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
@@ -567,6 +568,38 @@ describe('focus stays with its bill', () => {
     escape()
     await vi.waitFor(() => {
       expect(drawer()).toBeNull()
+      expect(document.activeElement?.getAttribute('role')).toBe('tab')
+    })
+  })
+
+  it('goes to the tab when the bill was deleted', async () => {
+    dispose = render(
+      () => (
+        <>
+          <BillsRedesign />
+          <ConfirmDialog />
+        </>
+      ),
+      host
+    )
+    await vi.waitFor(() => {
+      expect(rowNames()).toHaveLength(2)
+    })
+    press(row('Sample Paper')!.querySelector<HTMLElement>('[data-test-id="recurring-row-name"]')!)
+    await vi.waitFor(() => {
+      expect(drawer()).not.toBeNull()
+    })
+    openMore()
+    press(drawerButton('Delete')!)
+    press(
+      await vi.waitFor(() => {
+        const sure = host.querySelector<HTMLElement>('[role="alertdialog"] button:last-child')
+        expect(sure).not.toBeNull()
+        return sure!
+      })
+    )
+    await vi.waitFor(() => {
+      expect(rowNames()).toEqual(['Sample Stream'])
       expect(document.activeElement?.getAttribute('role')).toBe('tab')
     })
   })
