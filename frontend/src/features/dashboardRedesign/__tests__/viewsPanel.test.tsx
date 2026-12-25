@@ -7,6 +7,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_WIDGET_IDS, DEFAULT_VISIBLE, widgetsAtDefaults } from '../../../core/dashboardWidgets'
+import { newsWaits } from '../../../utils/openSheet'
 import HeaderPanel from '../HeaderPanel'
 
 vi.mock('../SearchPanel', () => ({ default: () => null }))
@@ -102,6 +103,14 @@ describe('the cards in Views', () => {
     expect(count()).toBe(`${DEFAULT_VISIBLE.length} of ${ALL_WIDGET_IDS.length} on`)
     rows()[0]!.click()
     expect(count()).toBe(`${DEFAULT_VISIBLE.length - 1} of ${ALL_WIDGET_IDS.length} on`)
+  })
+})
+
+describe('news', () => {
+  it('waits while Views is open, whose foot it would lie on', () => {
+    expect(newsWaits()).toBe(false)
+    mount([...DEFAULT_VISIBLE])
+    expect(newsWaits()).toBe(true)
   })
 })
 
