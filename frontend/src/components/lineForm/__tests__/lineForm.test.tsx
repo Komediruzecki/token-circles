@@ -649,6 +649,22 @@ describe('a day', () => {
     expect(sent).toEqual([])
   })
 
+  it('that is a number alone is one of this month, also after words that named none', () => {
+    mount()
+    const due = asked(host, 'Due date') as HTMLInputElement
+    for (const [text, day] of [
+      ['32', '32'],
+      ['5', '2026-12-05'],
+      // The month the field holds by then.
+      ['15 jan', '2027-01-15'],
+      ['5', '2027-01-05'],
+    ] as const) {
+      type(due, text)
+      asked(host, 'Name').focus()
+      expect(answerTo(host, 'Due date')).toBe(day)
+    }
+  })
+
   it('is reached with the arrows, by weeks and by months', () => {
     mount({ initial: { due: '2026-12-31' } })
     const due = asked(host, 'Due date')

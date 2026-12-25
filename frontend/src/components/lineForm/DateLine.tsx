@@ -50,7 +50,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
     return readTypedDate(text, {
       today,
       happened: props.looks === 'behind',
-      month: props.value.slice(0, 7) || undefined,
+      month: calendarDay(props.value) ? props.value.slice(0, 7) : undefined,
       words: {
         [LINE.today.toLowerCase()]: today,
         [LINE.yesterday.toLowerCase()]: addDays(today, -1),
