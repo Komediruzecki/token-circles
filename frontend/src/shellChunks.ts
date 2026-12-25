@@ -43,9 +43,9 @@ import type { Plugin } from 'vite'
  *   rules, core/achievements/badgeRules.ts, which the store loads beside its reads.
  * - Parts a page loads on demand inside it. The bill editor's loan payment row (BillEditorLoanRow),
  *   the loan a transaction pays (ChargeLoanRow) and "This is a loan payment" (LoanPaymentPicker), both
- *   of which LoanPaymentAction loads, open from the
- *   Dashboard, a transaction's drawer and the bulk bar; without them, offline after an update,
- *   opening a bill from Upcoming took the app down. Each is drawn in features/loans/LoanLazyPart.
+ *   of which LoanPaymentAction loads, open from the Dashboard, a transaction's drawer and the bulk bar;
+ *   without them, offline after an update, opening a bill from Upcoming took the app down. Each is drawn
+ *   in features/loans/LoanLazyPart.
  */
 export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
