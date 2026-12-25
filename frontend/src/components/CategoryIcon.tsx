@@ -12,7 +12,7 @@ interface CategoryIconProps {
 export type IconDef = { path: string; viewBox?: string }
 
 const fallbackIcon: IconDef = {
-  path: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
+  path: 'M12 2a10 10 0 100 20 10 10 0 000-20zM8 12.4l2.7 2.7 5.3-5.3',
 }
 
 const iconNameMap: Record<string, IconDef> = {

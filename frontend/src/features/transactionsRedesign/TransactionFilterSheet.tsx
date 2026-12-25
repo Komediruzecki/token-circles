@@ -8,8 +8,10 @@
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { compareText } from '../../../../shared/i18n/format'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import Toggle from '../../components/Toggle'
 import { Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
+import { ownColour, tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
@@ -115,6 +117,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
           dialogFocus(el, { onEscape: props.onClose })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby="tx-filter-sheet-title"
@@ -216,11 +219,10 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                       }}
                     >
                       <span
-                        class={styles.pickerDot}
-                        style={{ background: cat.color || 'var(--primary)' }}
+                        class={styles.pickerIcon}
+                        style={{ '--own': ownColour(cat.color) ?? undefined }}
                         aria-hidden="true"
-                      />
-                      <span class={styles.pickerIcon} aria-hidden="true">
+                      >
                         {getCategorySvg(cat.name, 14, cat.icon ?? null)}
                       </span>
                       <span class={styles.pickerChipLabel}>{cat.name}</span>
@@ -408,7 +410,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                       >
                         <span
                           class={styles.pickerDot}
-                          style={{ background: tag.color || 'var(--primary)' }}
+                          style={{ background: tagColour(tag.color) }}
                           aria-hidden="true"
                         />
                         <span class={styles.pickerChipLabel}>{tag.name}</span>
@@ -427,14 +429,11 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
             <div class={styles.toggleCopy}>
               <span class={styles.toggleTitle}>Show reconciled</span>
             </div>
-            <button
-              type="button"
-              role="switch"
-              class={styles.switchBtn}
-              aria-checked={props.showReconciled}
+            <Toggle
+              checked={props.showReconciled}
               aria-label="Show reconciled transactions"
               data-test-id="filter-sheet-reconciled"
-              onClick={() => {
+              onChange={() => {
                 props.onToggleReconciled()
               }}
             />

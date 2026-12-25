@@ -84,6 +84,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
           dialogFocus(el, { onEscape: props.onClose })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby="cp-drawer-title"

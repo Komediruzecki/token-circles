@@ -7,7 +7,6 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { AboutThisSpace } from '../../components/guidance/AboutThisSpace'
 import InfoTip from '../../components/InfoTip'
 import { canOfferInstall, InstallAppButton } from '../../components/InstallAppButton'
-import OrbitalToggle from '../../components/OrbitalToggle'
 import Toggle from '../../components/Toggle'
 import { SwitchToOwnProfile } from '../../components/TotalsOnlyPage'
 import { emailAlertsLocked } from '../../core/billingStore'
@@ -15,7 +14,6 @@ import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { activeIsTotalsOnly, activeIsViewOnly } from '../../core/profileAccess'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { getStorageMode } from '../../core/storage/storageFactory'
-import { theme } from '../../core/theme'
 import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
 import styles from '../SettingsPage.module.css'
 import WeekOneMails from '../WeekOneMails'
@@ -32,13 +30,12 @@ import {
   IconSend,
   IconSun,
 } from './settingsUi'
+import ThemePicker from './ThemePicker'
 import type { SettingsState } from './settingsState'
 
 export function GeneralSection(props: { state: SettingsState }) {
   const {
     currencyForm,
-    darkMode,
-    setDarkMode,
     storageMode,
     notif,
     setNotif,
@@ -69,23 +66,7 @@ export function GeneralSection(props: { state: SettingsState }) {
       </Show>
       <div class={styles.card} data-tour="settings-theme">
         <CardHead icon={<IconSun />} title={APPEARANCE.title} />
-        <div class={styles.row}>
-          <span class={styles.rowLabel}>{APPEARANCE.theme}</span>
-          <span class={styles.segmented}>
-            <span>{APPEARANCE.light}</span>
-            {/* The celestial brand switch — sun rides the orbit into a starry night. */}
-            <OrbitalToggle
-              id="setting-dark-mode"
-              checked={darkMode}
-              onChange={(v) => {
-                setDarkMode(v)
-                theme.setTheme(v ? 'dark' : 'light')
-              }}
-              aria-label={APPEARANCE.darkMode}
-            />
-            <span>{APPEARANCE.dark}</span>
-          </span>
-        </div>
+        <ThemePicker />
         <div class={styles.row}>
           <span class={styles.rowLabelInfo}>
             <span class={styles.rowLabel}>{APPEARANCE.periodBar}</span>
@@ -96,7 +77,7 @@ export function GeneralSection(props: { state: SettingsState }) {
               overhang
             />
           </span>
-          <OrbitalToggle
+          <Toggle
             id="setting-sticky-period"
             checked={stickyPeriodBar}
             onChange={setStickyPeriodBar}
@@ -113,7 +94,7 @@ export function GeneralSection(props: { state: SettingsState }) {
               overhang
             />
           </span>
-          <OrbitalToggle
+          <Toggle
             id="setting-single-keys"
             checked={singleKeyShortcuts}
             onChange={setSingleKeyShortcuts}

@@ -3,7 +3,7 @@
  * whenever the page or the window comes back into view (a sleeping device runs no timers).
  */
 import { createEffect, createSignal, onCleanup } from 'solid-js'
-import { localToday } from '../../utils/period'
+import { localToday } from './period'
 import type { Accessor } from 'solid-js'
 
 export function useLocalDay(active: Accessor<boolean>): Accessor<string> {

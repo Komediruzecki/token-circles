@@ -131,7 +131,7 @@ describe('the display face word spacing', () => {
           .matchAll(/--font-display-word-spacing\s*:\s*([^;]+);/g),
       ].map(([, value]) => `${relative(SRC, file)}: ${value.trim()}`)
     )
-    expect(declared.sort()).toEqual([`${join('styles', 'themes', 'dawn-light.css')}: 0em`])
+    expect(declared.sort()).toEqual([`${join('styles', 'themes', 'shared.css')}: 0em`])
   })
 
   it('is given back by an h1 or h2 that a class sets in another face', () => {

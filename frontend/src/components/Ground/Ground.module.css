@@ -1,0 +1,25 @@
+/* The drawn ground: behind everything, over the stylesheet's picture it was matched to
+   (styles/ground.css). */
+.ground {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100lvh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms linear;
+}
+.shown {
+  opacity: 1;
+}
+/* Of the two canvases only the front one shows; the next theme's place is drawn on the other. */
+.ground:not(.front) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ground {
+    transition-duration: 120ms;
+  }
+}

@@ -17,7 +17,7 @@
   color: var(--brand-light, var(--text-primary, var(--text)));
 }
 
-:global([data-theme='dark']) .tileColor {
+:global([data-scheme='dark']) .tileColor {
   color: var(--brand-dark, var(--text-primary, var(--text)));
 }
 
@@ -25,7 +25,7 @@
   color: var(--brand-light, var(--text-primary, var(--text)));
 }
 
-:global([data-theme='dark']) .glyphColor {
+:global([data-scheme='dark']) .glyphColor {
   color: var(--brand-dark, var(--text-primary, var(--text)));
 }
 

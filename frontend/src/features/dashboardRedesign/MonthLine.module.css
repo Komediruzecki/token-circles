@@ -1,0 +1,173 @@
+/* The month line. Its arc is the section line's (dividerMotion.ts): y(t) = 15 - 36·t(1-t). */
+.month {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  /* The stage: open ground above the line, where the theme's light stands. */
+  margin: 0 0 22px;
+  padding-top: 64px;
+}
+
+.label {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--text);
+  font: 600 16px/1.25 var(--font-inter);
+  white-space: nowrap;
+}
+
+.line {
+  /* A hair of the page's ground round a mark, so it reads on the light as on the dark of it. */
+  --mark-casing: 0 0 0 1px color-mix(in oklab, var(--bg) 60%, transparent);
+
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 24px;
+  margin-bottom: 10px;
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  clip-path: inset(-6px 0 -6px 0);
+  transition: clip-path 640ms var(--ease-standard);
+}
+.month[data-state='pre'] .arc {
+  clip-path: inset(-6px 100% -6px 0);
+}
+.groove,
+.base,
+.lit {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+.groove {
+  stroke: var(--line-groove);
+  stroke-width: 3px;
+  transform: translateY(-0.75px);
+}
+.base {
+  stroke: var(--line-via);
+  stroke-width: 1.5px;
+}
+.lit {
+  stroke: var(--line-to);
+  stroke-width: 2.25px;
+}
+
+.litWrap {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
+}
+.month[data-state='pre'] .litWrap {
+  clip-path: inset(-6px 100% -6px 0);
+}
+
+/* The marks draw with the line: one clip for all of them, no motion of their own. */
+.marks {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-20px 0 -10px 0);
+  transition: clip-path 640ms var(--ease-standard);
+}
+.month[data-state='pre'] .marks {
+  clip-path: inset(-20px 100% -10px 0);
+}
+
+/* Everything on the line stands at its own place along it, on the arc (components/dividerMotion.ts). */
+.tick,
+.due,
+.today,
+.dayNum {
+  --y: calc(15px - 36px * var(--t) * (1 - var(--t)));
+}
+
+/* Weeks: small marks hanging under the line. */
+.tick {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(var(--y) + 4px);
+  width: 1px;
+  height: 4px;
+  margin-left: -0.5px;
+  background: color-mix(in oklab, var(--text-secondary) 55%, transparent);
+}
+
+/* A bill's day: a mark standing on the line, taller for each more bill that day. */
+.due {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(var(--y) - 3px - (4px + var(--n) * 3px));
+  width: 2px;
+  height: calc(4px + var(--n) * 3px);
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text-secondary);
+  box-shadow: var(--mark-casing);
+}
+/* A day gone by steps back into the ground, never see-through. */
+.duePast {
+  background: color-mix(in oklab, var(--text-secondary) 50%, var(--bg));
+}
+
+/* Today: a dot on the line (monthDot.ts moves it), and the day under it. */
+.today {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: var(--y);
+  width: 0;
+  height: 0;
+}
+.dot {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--runner-glint);
+  box-shadow: var(--mark-casing);
+  transition: opacity 160ms ease;
+}
+.dayNum {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(var(--y) + 11px);
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  font: 600 12px/1 var(--font-inter);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 200ms ease;
+}
+.month[data-state='pre'] .dot {
+  opacity: 0;
+}
+.month:is([data-state='pre'], [data-state='drawn']) .dayNum {
+  opacity: 0;
+}
+
+@media (max-width: 600px) {
+  .month {
+    gap: 14px;
+    margin: 4px 0 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arc,
+  .marks,
+  .dot,
+  .dayNum {
+    transition: none;
+  }
+}
+
+/* The undrawn state is set at once; only drawing animates. */
+.month[data-state='pre'] :is(.arc, .marks, .dot, .dayNum) {
+  transition: none;
+}

@@ -21,6 +21,7 @@ import {
 } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { setPage } from '../../core/appStore'
+import { categoryColour } from '../../core/categoryColour'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { toRange, toYYYYMM } from '../../utils/period'
@@ -29,7 +30,7 @@ import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
-import type { AchievementId, Band } from '../../core/achievements/definitions'
+import type { AchievementId } from '../../core/achievements/definitions'
 import type * as Models from '../../types/models'
 import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
@@ -101,7 +102,6 @@ interface SearchRecord {
   /** An expense category Budgets has a row for: one kept out of totals has none. */
   takesBudget?: boolean
   badgeId?: AchievementId
-  badgeBand?: Band
   badgeLit?: boolean
   fields: SearchField[]
   /** Selecting it opens a dialog (a bill in the editor). */
@@ -155,15 +155,9 @@ function renderHighlighted(query: string, text: string) {
 }
 
 function renderResultIcon(rec: SearchRecord) {
-  if (rec.iconKind === 'badge' && rec.badgeId && rec.badgeBand) {
+  if (rec.iconKind === 'badge' && rec.badgeId) {
     return (
-      <BadgeMedallion
-        id={rec.badgeId}
-        band={rec.badgeBand}
-        size={26}
-        lit={Boolean(rec.badgeLit)}
-        label={rec.title}
-      />
+      <BadgeMedallion id={rec.badgeId} size={26} lit={Boolean(rec.badgeLit)} label={rec.title} />
     )
   }
   if (rec.iconKind === 'brand') {
@@ -709,7 +703,6 @@ export default function SearchPanel(props: SearchPanelProps) {
         subtitle: earnedOn ? `Earned ${formatDate(earnedOn)} · ${def.rule}` : def.rule,
         iconKind: 'badge',
         badgeId: def.id,
-        badgeBand: def.band,
         badgeLit: Boolean(earnedOn),
         fields: [
           { text: def.name, weight: 1.25 },
@@ -1321,7 +1314,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                                 class={styles.categoryIconCircle}
                                 style={
                                   rec.categoryColor
-                                    ? { '--cat-accent': rec.categoryColor }
+                                    ? { '--cat-accent': categoryColour(rec.categoryColor) }
                                     : undefined
                                 }
                                 aria-hidden="true"

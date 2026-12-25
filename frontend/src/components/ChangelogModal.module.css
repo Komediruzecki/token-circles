@@ -1,7 +1,7 @@
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,15 +14,13 @@
 }
 
 .modal {
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 12px;
+  composes: tc-dialog from global;
+  border-radius: var(--radius-dialog);
   width: min(600px, 100%);
   max-width: 100%;
   max-height: calc(var(--vvh, 100dvh) - 2rem);
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-lg);
   box-sizing: border-box;
   margin: auto;
   overflow: hidden;
@@ -38,24 +36,13 @@
 }
 
 .header h2 {
-  font-size: 18px;
-  font-weight: 700;
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0;
 }
 
 .closeBtn {
-  display: inline-flex;
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-}
-
-.closeBtn:hover {
-  background: var(--bg);
-  color: var(--text);
+  composes: tc-close from global;
 }
 
 .body {
@@ -234,19 +221,13 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
   }
 
   .body {
     padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .closeBtn {
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 

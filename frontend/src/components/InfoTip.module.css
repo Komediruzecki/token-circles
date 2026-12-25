@@ -110,7 +110,7 @@
   z-index: 10001;
   max-width: min(300px, calc(100vw - 16px));
   padding: 10px 12px;
-  border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border-floating));
+  border: 1px solid var(--border-floating);
   border-radius: 10px;
   background: var(--surface-floating);
   box-shadow: var(--shadow-lg);
@@ -128,9 +128,6 @@
   white-space: normal;
   text-align: left;
   pointer-events: none;
-  /* Clips the accent hairline below to the panel's rounded corners. Without it the bar
-     runs straight past where the corner curves away and overhangs the edge. */
-  overflow: hidden;
 }
 
 .panelInteractive {
@@ -142,20 +139,6 @@
    on whatever lies under the panel. Opened by hover it stays out of the pointer's way. */
 .panel[data-pinned='true'] {
   pointer-events: auto;
-}
-
-/* A hairline of the accent along the top edge, so the panel reads as part of the app
-   rather than a browser tooltip. */
-.panel::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    var(--primary),
-    color-mix(in oklab, var(--primary) 20%, transparent)
-  );
 }
 
 @media (prefers-reduced-motion: no-preference) {

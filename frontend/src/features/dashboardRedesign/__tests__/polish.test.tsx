@@ -165,7 +165,6 @@ describe('Dashboard redesign polish (PR 7)', () => {
     expect(headerCss).toMatch(/\.header\s*\{[^}]*background:\s*transparent;/s)
     expect(headerCss).toMatch(/\.headerStuck\s*\{[^}]*linear-gradient\(/s)
     expect(headerCss).toMatch(/\.focusPill\s*\{[^}]*font-weight:\s*500;/s)
-    expect(headerCss).toMatch(/\.focusLitItem\s*\{[^}]*font-weight:\s*500;/s)
 
     const cardCss = readFileSync(join(featureDir, 'DashboardCard.module.css'), 'utf8')
     expect(cardCss).toMatch(/\.card\s*\{[^}]*height:\s*100%;/s)

@@ -395,7 +395,7 @@ export interface LoanPaymentButtonProps {
   source: () => LoanPaymentSource | null
   /** A plain button, or a link-styled one inside a row. */
   look?: 'button' | 'link'
-  /** The host's own button class, in place of the look's. */
+  /** The host's own button class, in place of either look's. */
   class?: string
   /**
    * With the host's class: a class for the words, which the host can hide where room is short

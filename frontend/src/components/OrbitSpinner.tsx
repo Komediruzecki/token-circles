@@ -1,70 +1,32 @@
 /**
- * OrbitSpinner — the app's loading mark: a luminous core with a binary pair of
- * planets circling it (and a slow warm satellite drifting the outer ring), in
- * the same orbital language as the logo and the onboarding backdrop. Use it
- * anywhere something takes a moment: file parsing, imports, the boot gate.
+ * OrbitSpinner: the app's loading mark with a caption under it, for anything that takes a moment (a
+ * file being read, an import, a delete). The mark is the logo in motion (LoadingOrbit.tsx).
  *
- * `OrbitBootScreen` wraps it as the full-screen branded variant for the app's
- * loading gate and Suspense fallbacks. After STILL_LOADING_MS it says it is still loading and what
- * it waits for; `BootFailure` takes its place when the load failed, saying why.
+ * `OrbitBootScreen` is the whole screen of it, for the app's loading gate and its Suspense
+ * fallbacks. After STILL_LOADING_MS it says it is still loading and what it waits for;
+ * `BootFailure` takes its place when the load failed, saying why.
  */
 import { reloadToLatest } from '@pwa-kit'
 import { createSignal, onCleanup, Show } from 'solid-js'
 import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT } from '../core/apiError'
 import { describeFailure } from '../core/loadFailure'
+import LoadingOrbit from './LoadingOrbit'
 import { LogoMark } from './Logo'
 import styles from './OrbitSpinner.module.css'
 import type { JSX } from 'solid-js'
 import type { FailureKind } from '../core/loadFailure'
 
 export interface OrbitSpinnerProps {
-  /** Outer diameter in px (default 64). */
+  /** The mark's diameter in px (default 64). */
   size?: number
-  /** Optional caption under the spinner. */
+  /** Optional caption under the mark. */
   label?: string
 }
 
 export function OrbitSpinner(props: OrbitSpinnerProps) {
-  const size = () => props.size ?? 64
   return (
     <div class={styles.wrap} role="status" aria-live="polite" aria-label={props.label ?? 'Loading'}>
-      <svg
-        class={styles.spinner}
-        width={size()}
-        height={size()}
-        viewBox="0 0 100 100"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="orb-sp-planet" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#93b4ff" />
-            <stop offset="1" stop-color="#3b6fe0" />
-          </linearGradient>
-          <radialGradient id="orb-sp-core" cx="0.35" cy="0.35" r="0.75">
-            <stop offset="0" stop-color="#93b4ff" />
-            <stop offset="1" stop-color="#3b6fe0" />
-          </radialGradient>
-        </defs>
-
-        {/* dotted orbit tracks */}
-        <circle class={styles.track} cx="50" cy="50" r="44" stroke-dasharray="0.5 5" />
-        <circle class={styles.track} cx="50" cy="50" r="28" stroke-dasharray="0.5 4" />
-
-        {/* luminous core */}
-        <circle class={styles.core} cx="50" cy="50" r="9" fill="url(#orb-sp-core)" />
-
-        {/* binary pair on the inner orbit — a planet and its smaller partner
-            opposite it, circling each other around the core */}
-        <g class={styles.orbitInner}>
-          <circle class={styles.planet} cx="50" cy="22" r="6" fill="url(#orb-sp-planet)" />
-          <circle class={styles.partner} cx="50" cy="78" r="3.6" fill="url(#orb-sp-planet)" />
-        </g>
-
-        {/* slow warm satellite on the outer ring, drifting the other way */}
-        <g class={styles.orbitOuter}>
-          <circle class={styles.satellite} cx="50" cy="6" r="2.6" />
-        </g>
-      </svg>
+      <LoadingOrbit size={props.size ?? 64} />
       <Show when={props.label}>
         <span class={styles.label}>{props.label}</span>
       </Show>
@@ -85,11 +47,48 @@ export function stillLoading(): () => boolean {
   return slow
 }
 
-/** The boot screen's ground and wordmark, around a spinner or a failure. */
+/**
+ * Leaves a copy of a boot screen that goes, at the same place and size, to fade out over the page
+ * that comes in under it.
+ */
+function fadeAway(frame: HTMLElement): void {
+  if (typeof frame.animate !== 'function') return
+  // Another boot screen follows, at the same place: nothing to fade over.
+  if (document.querySelectorAll('[data-boot-frame]').length > 1) return
+  const copy = frame.cloneNode(true) as HTMLElement
+  copy.setAttribute('aria-hidden', 'true')
+  copy.removeAttribute('data-test-id')
+  copy.style.pointerEvents = 'none'
+  // Its own fade-in would start again from nothing and bring the mark and the name back as a ghost.
+  copy.querySelector<HTMLElement>('[data-boot-inner]')?.style.setProperty('animation', 'none')
+  const turning = (el: HTMLElement) => el.querySelector('[data-turning]')?.getAnimations()[0]
+  const started = turning(frame)?.startTime ?? null
+  document.body.appendChild(copy)
+  // The satellite carries on where it was: the same start on the same clock. Given only its current
+  // time, the copy would wait for the next frame to start, and it skipped a quarter turn.
+  const satellite = turning(copy)
+  if (satellite && started !== null) satellite.startTime = started
+  const gone = () => {
+    copy.remove()
+  }
+  copy
+    .animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 200,
+      easing: 'ease-out',
+      fill: 'forwards',
+    })
+    .finished.then(gone, gone)
+}
+
+/** The boot screen's frame: the page's own ground, the wordmark, and the loading mark or a failure. */
 function BootFrame(props: { test: string; children: JSX.Element }) {
+  let frame!: HTMLDivElement
+  onCleanup(() => {
+    fadeAway(frame)
+  })
   return (
-    <div class={styles.boot} data-test-id={props.test}>
-      <div class={styles.bootInner}>
+    <div class={styles.boot} data-test-id={props.test} data-boot-frame="" ref={frame}>
+      <div class={styles.bootInner} data-boot-inner="">
         <span class={styles.bootBrand}>
           <LogoMark size={34} />
           <span class={styles.bootName}>Token Circles</span>
@@ -101,18 +100,22 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
 }
 
 /**
- * Full-screen branded loading gate: night-sky ground, wordmark, spinner.
- * Used for the app boot gate and the shell Suspense fallback. `waiting` says what it waits for,
- * once it has waited STILL_LOADING_MS.
+ * The full-screen loading gate: the wordmark over the page's ground, and the mark. Used for the app's
+ * boot gate and the shell's Suspense fallback. `waiting` says what it waits for, once it has waited
+ * STILL_LOADING_MS.
  */
 export function OrbitBootScreen(props: { label?: string; waiting?: string; now?: boolean }) {
   const slow = stillLoading()
   return (
     <BootFrame test="boot-loader">
-      <OrbitSpinner size={172} label={props.label ?? 'Preparing your orbit…'} />
+      <LoadingOrbit size={64} label={props.label ?? 'Preparing your orbit…'} />
       {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
       <Show when={props.now || slow()}>
-        <p class={styles.bootNote} role="status" data-test-id="boot-still-loading">
+        <p
+          class={`${styles.bootNote} ${styles.bootLate}`}
+          role="status"
+          data-test-id="boot-still-loading"
+        >
           {props.now
             ? props.waiting
             : `Still loading. ${props.waiting ?? 'This is taking longer than usual.'}`}

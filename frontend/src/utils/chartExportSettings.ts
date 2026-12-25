@@ -2,6 +2,7 @@
  * Chart Export Settings
  * Persistent preferences for chart export (background, format)
  */
+import { theme } from '../core/theme'
 
 export interface ChartExportSettings {
   /** Background color for exported charts: 'transparent' | 'white' | 'dark' | 'theme' */
@@ -40,9 +41,7 @@ export function resolveBackgroundColor(setting: ChartExportSettings['background'
       return '#ffffff'
     case 'dark':
       return '#1a1a2e'
-    case 'theme': {
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
-      return isDark ? '#1a1a2e' : '#ffffff'
-    }
+    case 'theme':
+      return theme.isDark() ? '#1a1a2e' : '#ffffff'
   }
 }

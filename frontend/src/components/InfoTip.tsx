@@ -15,8 +15,7 @@
  * backdrop-filter, a transform or a filter makes "fixed" mean fixed to that ancestor: on
  * Dashboard's metric cards, which blur what is behind them, the panel opened about 430 px
  * below its icon, off the bottom of the window, and was clipped by the card. At the end of
- * the page no ancestor can move or clip it. It carries the theme scope its icon sits in
- * (THEME_SCOPES), so a tip in the Analytics deck still paints the deck's colours.
+ * the page no ancestor can move or clip it.
  *
  * Out there it also outlives its page unless it is told. Every visited page stays mounted and is
  * hidden with display: none, so a tip pinned open and then left without a press (Back, a link, a
@@ -35,7 +34,6 @@
  */
 import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { THEME_SCOPES } from '../core/theme'
 import styles from './InfoTip.module.css'
 import type { JSX } from 'solid-js'
 
@@ -108,8 +106,6 @@ export default function InfoTip(props: InfoTipProps) {
   const panelId = createUniqueId()
   const [open, setOpen] = createSignal(false)
   const [pos, setPos] = createSignal({ top: 0, left: 0 })
-  // The theme scopes the icon sits in, worn by the panel at the end of the page.
-  const [scope, setScope] = createSignal('')
   // A click pins the panel; hovering away then leaves it alone. Without this, reading a
   // tip on a touch-and-mouse laptop means keeping the pointer perfectly still. Pinned, the panel
   // also takes presses itself: one that went through it pressed whatever lay under the text.
@@ -171,7 +167,6 @@ export default function InfoTip(props: InfoTipProps) {
 
   const show = () => {
     cancelCloseTimer()
-    setScope(THEME_SCOPES.filter((name) => trigger.closest(`.${name}`)).join(' '))
     setOpen(true)
     // Place once from the fallback size so the panel never paints at the origin, then
     // again next frame once it exists and can be measured for real.
@@ -352,51 +347,47 @@ export default function InfoTip(props: InfoTipProps) {
       </button>
       <Show when={open()}>
         <Portal>
-          {/* Carries the scope's tokens only: `display: contents` draws no box of its own. */}
-          <div class={scope() || undefined} style={{ display: 'contents' }}>
-            <div
-              ref={panel}
-              id={panelId}
-              role={props.interactive ? 'region' : 'tooltip'}
-              aria-label={props.interactive ? (props.label ?? props.text) : undefined}
-              class={styles.panel}
-              classList={{ [styles.panelInteractive]: Boolean(props.interactive) }}
-              data-pinned={pinned() ? 'true' : undefined}
-              data-test-id={props.testId ? `${props.testId}-panel` : undefined}
-              style={{ top: `${pos().top}px`, left: `${pos().left}px` }}
-              onPointerEnter={() => {
-                if (props.interactive) cancelCloseTimer()
-              }}
-              onPointerLeave={(e) => {
-                if (props.interactive && e.pointerType === 'mouse' && !pinned())
-                  scheduleHoverClose()
-              }}
-              onKeyDown={(e) => {
-                if (!props.interactive || e.key !== 'Tab') return
-                const targets = focusablesIn(panel)
-                if (targets.length === 0) return
-                const active = document.activeElement
-                if (e.shiftKey && active === targets[0]) {
-                  e.preventDefault()
-                  returnFocusToTrigger()
-                } else if (!e.shiftKey && active === targets[targets.length - 1]) {
-                  e.preventDefault()
-                  returnFocusToTrigger()
-                }
-              }}
-              onFocusOut={(e) => {
-                if (!props.interactive) return
-                const next = e.relatedTarget as Node | null
-                if (next && (panel?.contains(next) || trigger.contains(next))) return
-                hide()
-              }}
-              onClick={(e) => {
-                if (props.interactive) e.stopPropagation()
-              }}
-            >
-              <div>{props.text}</div>
-              {props.children}
-            </div>
+          <div
+            ref={panel}
+            id={panelId}
+            role={props.interactive ? 'region' : 'tooltip'}
+            aria-label={props.interactive ? (props.label ?? props.text) : undefined}
+            class={styles.panel}
+            classList={{ [styles.panelInteractive]: Boolean(props.interactive) }}
+            data-pinned={pinned() ? 'true' : undefined}
+            data-test-id={props.testId ? `${props.testId}-panel` : undefined}
+            style={{ top: `${pos().top}px`, left: `${pos().left}px` }}
+            onPointerEnter={() => {
+              if (props.interactive) cancelCloseTimer()
+            }}
+            onPointerLeave={(e) => {
+              if (props.interactive && e.pointerType === 'mouse' && !pinned()) scheduleHoverClose()
+            }}
+            onKeyDown={(e) => {
+              if (!props.interactive || e.key !== 'Tab') return
+              const targets = focusablesIn(panel)
+              if (targets.length === 0) return
+              const active = document.activeElement
+              if (e.shiftKey && active === targets[0]) {
+                e.preventDefault()
+                returnFocusToTrigger()
+              } else if (!e.shiftKey && active === targets[targets.length - 1]) {
+                e.preventDefault()
+                returnFocusToTrigger()
+              }
+            }}
+            onFocusOut={(e) => {
+              if (!props.interactive) return
+              const next = e.relatedTarget as Node | null
+              if (next && (panel?.contains(next) || trigger.contains(next))) return
+              hide()
+            }}
+            onClick={(e) => {
+              if (props.interactive) e.stopPropagation()
+            }}
+          >
+            <div>{props.text}</div>
+            {props.children}
           </div>
         </Portal>
       </Show>

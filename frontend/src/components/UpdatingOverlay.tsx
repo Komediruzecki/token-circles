@@ -36,7 +36,7 @@ export default function UpdatingOverlay() {
               aria-labelledby="update-progress-title"
               aria-describedby="update-progress-detail"
             >
-              <OrbitSpinner size={72} label="Updating" />
+              <OrbitSpinner label="Updating" />
               <h2 id="update-progress-title" class={styles.title}>
                 Updating Token Circles…
               </h2>

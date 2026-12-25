@@ -4,6 +4,7 @@
  */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -14,9 +15,6 @@
   box-sizing: border-box;
   overflow: hidden;
   overscroll-behavior: contain;
-  background: color-mix(in oklab, #05070f 60%, transparent);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease;
@@ -24,6 +22,7 @@
 .overlay.open {
   opacity: 1;
   pointer-events: auto;
+  transition: none;
 }
 @media (min-width: 620px) {
   .overlay {
@@ -33,59 +32,71 @@
 }
 
 .sheet {
+  composes: tc-dialog from global;
+  /* One height through its steps, with the buttons at its foot in each, also where a long amount has
+     made the ring larger. */
+  --steps: calc(467px + env(safe-area-inset-bottom, 0px));
+  --most: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+
   position: relative;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: 100%;
   max-width: min(460px, 100%);
-  max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
+  min-height: min(calc(var(--steps) + var(--ring)), var(--most));
+  max-height: var(--most);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border-dialog));
-  border-radius: 22px 22px 0 0;
-  box-shadow: 0 -20px 60px -30px rgba(0, 0, 0, 0.7);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  --dialog-rim: var(--sheet-rim);
   padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translateY(16px);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-base) var(--ease-standard);
 }
 .overlay.open .sheet {
   transform: translateY(0);
 }
 @media (min-width: 620px) {
   .sheet {
-    border-radius: 20px;
-    box-shadow: 0 30px 70px -34px rgba(0, 0, 0, 0.7);
+    --steps: 478px;
+    --most: calc(var(--vvh, 100dvh) - 48px);
+
+    border-radius: var(--radius-dialog);
+    --dialog-rim: initial;
     transform: translateY(8px) scale(0.99);
   }
   .overlay.open .sheet {
     transform: translateY(0) scale(1);
   }
 }
+/* In a window too low for it the sheet scrolls: nothing in it gives way, or the keys would lie over the
+   buttons under them. */
+.sheet > * {
+  flex: none;
+}
+.sheet > .nav {
+  margin-top: auto;
+  padding-top: 16px;
+}
 
-.heading {
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0 0 8px;
-  padding-right: 32px; /* clear the absolute close button */
-  font-family: var(--font-display, inherit);
+}
+.heading {
+  font: var(--dialog-title);
+  margin: 0;
   word-spacing: var(--font-display-word-spacing);
-  font-size: 16px;
-  font-weight: 700;
   color: var(--text);
 }
 
 .close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  background: none;
-  border: 0;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
-}
-.close:hover {
-  color: var(--text);
+  composes: tc-close from global;
 }
 
 .ringWrap {
@@ -93,8 +104,11 @@
   /* The size is GuidedOrbit's: 132 px, or larger when the text needs it (orbFit.ts). */
   margin: 4px auto 14px;
 }
+.ringRest {
+  stroke-width: var(--line-orbit);
+}
 .ringArc {
-  transition: stroke-dasharray 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: stroke-dasharray var(--move-turn);
 }
 .ringCore {
   position: absolute;
@@ -125,114 +139,237 @@
 }
 .ringStep {
   display: block;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 400;
   line-height: 1.25;
-  letter-spacing: 0.1em;
   white-space: nowrap;
   color: var(--text-secondary);
+  text-transform: lowercase;
+}
+.ringStep::first-letter {
+  text-transform: uppercase;
+}
+
+/* Saved, in one ring: it closes in from outside, and the tick is there. */
+.coreGone {
+  opacity: 0;
+}
+.done {
+  position: absolute;
+  inset: 21px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--on-action);
+  animation: savedDisc var(--motion-fast) var(--ease-standard) both;
+}
+.done::before {
+  position: absolute;
+  inset: 0;
+  border: var(--line-circle) solid var(--action);
+  border-radius: 50%;
+  content: '';
+  animation: savedRing var(--move-open) both;
+}
+.done svg {
+  width: 52px;
+  height: 52px;
+  stroke-width: var(--line-mark);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.done path {
+  stroke-dasharray: 1 2;
+  animation: savedTick var(--move-slide) 140ms both;
+}
+@keyframes savedDisc {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes savedRing {
+  from {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+@keyframes savedTick {
+  from {
+    stroke-dashoffset: 1.05;
+  }
 }
 
 .body {
   min-height: 232px;
 }
+/* The next question comes in from the right, the last one from the left. */
+.sheet[data-way] {
+  --from: 16px;
+}
+.sheet[data-way='back'] {
+  --from: -16px;
+}
+.sheet[data-way] .body {
+  animation:
+    stepIn var(--move-slide),
+    stepShow var(--motion-base) var(--ease-standard);
+}
+@keyframes stepIn {
+  from {
+    transform: translateX(var(--from));
+  }
+}
+@keyframes stepShow {
+  from {
+    opacity: 0;
+  }
+}
 
-/* type toggle */
+/* Expense and Income: two equal halves, so the pair stands centred under the ring. */
 .typeToggle {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
+  composes: tc-track from global;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 228px;
+  margin: 0 auto 14px;
 }
-.typeToggle button {
-  flex: 1;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  padding: 9px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition:
-    background 0.14s,
-    color 0.14s,
-    border-color 0.14s;
+.typeBtn {
+  composes: tc-segment from global;
+  font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 17px;
+  font-weight: 500;
 }
-.typeToggle button.tOn {
-  background: color-mix(in oklab, var(--primary) 16%, transparent);
-  color: var(--primary-text);
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+.tOn {
+  composes: tc-chosen from global;
 }
 
 /* keypad */
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 4px;
 }
+/* A number and nothing round it. */
 .key {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
   height: 52px;
-  border: 1px solid var(--border);
-  background: var(--budget-bar-bg, rgba(255, 255, 255, 0.03));
+  border: 0;
+  background: transparent;
   color: var(--text);
-  border-radius: 12px;
-  font-family: var(--font-mono, monospace);
-  font-size: 20px;
-  font-weight: 600;
+  border-radius: 999px;
+  font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 400;
   cursor: pointer;
+}
+/* A finger's print under the number, there while it is pressed. */
+.key::before {
+  position: absolute;
+  z-index: -1;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--raise) 16%, transparent);
+  opacity: 0;
+  transform: scale(0.6);
   transition:
-    background 0.12s,
-    transform 0.06s;
+    opacity 0.35s,
+    transform 0.35s var(--ease-standard);
+  content: '';
 }
-.key:hover {
-  background: color-mix(in oklab, var(--primary) 10%, var(--card-bg));
+.key:active::before {
+  opacity: 1;
+  transform: none;
+  transition-duration: 50ms;
 }
-.key:active {
-  transform: scale(0.96);
-  background: color-mix(in oklab, var(--primary) 18%, var(--card-bg));
+@media (hover: hover) and (pointer: fine) {
+  .key:hover::before {
+    opacity: 0.45;
+    transform: none;
+  }
+  .key:active::before {
+    opacity: 1;
+  }
+}
+/* A tapped key's ring on its way to the progress ring (GuidedOrbit). */
+.feed {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--line-orbit) solid var(--action);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 /* category grid */
 .catGrid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  max-height: 260px;
+  gap: 0 8px;
+  /* Six rows of a finger's 44 px. */
+  max-height: 264px;
   overflow-y: auto;
 }
+/* Where it goes on below its edge it fades out. A list that fits has no scroll to follow, and stays whole. */
+@supports (animation-timeline: scroll()) {
+  .catGrid {
+    mask-image: linear-gradient(180deg, #000 calc(100% - var(--fade-end)), transparent);
+    animation: listFade linear;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes listFade {
+  0%,
+  88% {
+    --fade-end: 28px;
+  }
+  100% {
+    --fade-end: 0px;
+  }
+}
+/* A word and nothing round it, as the digits are. */
 .catChip {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 13px;
-  border: 1px solid var(--border);
-  background: var(--budget-bar-bg, rgba(255, 255, 255, 0.03));
-  border-radius: 12px;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: clamp(17px, 4.9vw, 19px);
+  font-weight: 400;
   cursor: pointer;
-  text-align: left;
-  transition:
-    border-color 0.14s,
-    background 0.14s;
+  transition: color var(--motion-fast) var(--ease-standard);
 }
-.catChip:hover {
-  border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+.catChip:active,
+.catOn {
+  color: var(--text);
 }
-.catChip.catOn {
-  border-color: var(--primary);
-  background: color-mix(in oklab, var(--primary) 10%, var(--card-bg));
+.catOn {
+  font-weight: 500;
 }
-.catDot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  flex: none;
+@media (hover: hover) and (pointer: fine) {
+  .catChip:hover {
+    color: var(--text);
+  }
 }
 .catName {
-  font-size: 14px;
-  color: var(--text);
-  white-space: nowrap;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .empty {
   grid-column: 1 / -1;
@@ -246,10 +383,7 @@
 .summary {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
-  margin-bottom: 16px;
+  gap: 6px;
 }
 .sumRow {
   display: flex;
@@ -258,19 +392,14 @@
   gap: 12px;
   min-width: 0;
   box-sizing: border-box;
-  padding: 13px 15px;
-  border-bottom: 1px solid var(--border);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
   background: transparent;
-  border-left: 0;
-  border-right: 0;
-  border-top: 0;
   width: 100%;
   font: inherit;
   text-align: left;
   color: var(--text);
-}
-.sumRow:last-child {
-  border-bottom: 0;
 }
 button.sumRow {
   cursor: pointer;
@@ -280,73 +409,68 @@ button.sumRow[aria-disabled='true'] {
   cursor: default;
 }
 .sumK {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--text-secondary);
   flex: none;
+}
+/* What was answered, in one column, the date and the note too: the row is their box. */
+.sumV,
+.noteInput {
+  color: var(--text);
+  font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 18px;
+  font-weight: 400;
 }
 .sumV {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  color: var(--text);
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
-.tapHint {
-  font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  color: var(--primary-text);
-  opacity: 0.8;
+.oneOf {
+  flex: none;
+  color: var(--text-secondary);
+  stroke-width: var(--line-mark);
 }
-.dateInput,
+.dateRow {
+  position: relative;
+  cursor: pointer;
+}
+.dateInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.dateInput::-webkit-calendar-picker-indicator {
+  display: none;
+}
 .noteInput {
-  background: transparent;
-  border: 0;
-  outline: 0;
-  color: var(--text);
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  text-align: right;
-  color-scheme: dark light;
+  composes: tc-bare from global;
+  flex: 1;
+  box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
-  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  outline: 0;
+  background: transparent;
+  text-align: right;
 }
-.noteInput {
-  font-family: inherit;
-  flex: 1;
+.dateRow:has(.dateInput:focus-visible),
+.noteInput:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
 }
 .noteInput::placeholder {
   color: var(--text-secondary);
-}
-
-.addBtn {
-  width: 100%;
-  border: 0;
-  border-radius: 12px;
-  padding: 14px;
-  font-family: var(--font-mono, monospace);
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--on-primary);
-  background: var(--primary);
-  cursor: pointer;
-  transition:
-    filter 0.14s,
-    transform 0.08s;
-}
-.addBtn:hover {
-  filter: brightness(1.08);
-}
-.addBtn:active {
-  transform: translateY(1px);
-}
-.addBtn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* nav */
@@ -358,40 +482,31 @@ button.sumRow[aria-disabled='true'] {
   margin-top: 16px;
 }
 .navBack {
-  background: none;
+  padding: 8px 12px 8px 0;
   border: 0;
+  background: none;
   color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 15px;
+  text-align: left;
   cursor: pointer;
-  padding: 8px 4px;
 }
 .navBack:hover {
   color: var(--text);
 }
 .navNext {
-  border: 0;
-  border-radius: 10px;
-  padding: 10px 22px;
-  font-family: var(--font-mono, monospace);
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--on-primary);
-  background: var(--primary);
+  composes: tc-primary from global;
+  box-sizing: border-box;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 24px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition:
-    filter 0.14s,
-    transform 0.08s;
-}
-.navNext:hover {
-  filter: brightness(1.08);
-}
-.navNext:active {
-  transform: translateY(1px);
 }
 .navNext:disabled {
-  background: var(--budget-bar-bg, var(--border));
-  color: var(--text-secondary);
   cursor: not-allowed;
 }
 
@@ -399,10 +514,12 @@ button.sumRow[aria-disabled='true'] {
   .overlay,
   .sheet,
   .ringArc,
-  .key,
-  .addBtn,
+  .key::before,
   .navNext {
     transition: none;
+  }
+  .sheet[data-way] .body {
+    animation: stepShow var(--motion-fast) linear;
   }
 }
 
@@ -413,7 +530,7 @@ button.sumRow[aria-disabled='true'] {
   min-height: 40px;
   padding: 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--primary-text);
   font: inherit;
@@ -424,30 +541,10 @@ button.sumRow[aria-disabled='true'] {
   border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
 }
 
-/* A fingertip needs 44px. The row holding a date or note field gives its
-   padding to the field, so the row keeps its height and the whole row takes
-   the tap. */
+/* A fingertip needs 44px. */
 @media (max-width: 768px), (pointer: coarse) {
-  .close {
-    min-width: 44px;
-    min-height: 44px;
-    top: 6px;
-    right: 6px;
-  }
-  .typeToggle button,
-  .navNext {
-    min-height: 44px;
-  }
   .navBack {
     min-width: 44px;
     min-height: 44px;
-  }
-  .sumRow:has(> .dateInput, > .noteInput) {
-    padding-block: 0;
-  }
-  .dateInput,
-  .noteInput {
-    font-size: 16px;
-    min-height: 46px;
   }
 }

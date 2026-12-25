@@ -4,12 +4,11 @@
    loop, stopped under reduced motion), 120 ms landing fade kept under reduced motion. */
 
 .card {
+  composes: tc-card from global;
   display: flex;
   flex-direction: column;
   height: 100%;
   box-sizing: border-box;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   /* One padding from the border to the text at every width (--card-padding). */
   padding: var(--card-padding, 16px);
@@ -147,18 +146,13 @@
 }
 
 .retryBtn {
+  composes: tc-primary from global;
   margin-top: 4px;
   min-height: 36px;
   padding: 6px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .retryBtn:active {

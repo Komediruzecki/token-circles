@@ -30,10 +30,6 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%239fb0d6' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 9px center;
   max-width: 100%;
 }
 
@@ -53,10 +49,6 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%239fb0d6' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
   max-width: 100%;
 }
 
@@ -90,6 +82,7 @@
 }
 
 .searchInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   border: 0;
@@ -239,7 +232,7 @@
 
 .meridianHead {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) 74px;
+  grid-template-columns: clamp(118px, 37cqi, 200px) minmax(0, 1fr) 74px;
   align-items: center;
   gap: 10px;
   padding-bottom: 8px;
@@ -288,7 +281,7 @@
 
 .meridianRow {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) 74px;
+  grid-template-columns: clamp(118px, 37cqi, 200px) minmax(0, 1fr) 74px;
   align-items: center;
   gap: 10px;
   height: 38px;
@@ -410,7 +403,6 @@
 }
 
 .meridianVal {
-  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -499,8 +491,9 @@
   gap: 2px;
 }
 
+/* People and back: money that moves both ways has a colour beside earned and spent. */
 .groupMixSegPeople {
-  background: var(--primary);
+  background: var(--transfer);
   min-width: 4px;
 }
 
@@ -510,7 +503,7 @@
 }
 
 .groupMixSegShops {
-  background: var(--ring-track);
+  background: var(--spent);
   min-width: 4px;
 }
 
@@ -577,7 +570,6 @@
 }
 
 .groupMixVal {
-  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -623,9 +615,7 @@
 }
 
 .thresholdToggleActive {
-  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
-  background: var(--primary-bg);
-  color: var(--primary-text);
+  composes: tc-chosen from global;
 }
 
 .groupSection + .groupSection {
@@ -663,7 +653,6 @@
 }
 
 .groupHeadTotal {
-  font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -798,7 +787,6 @@
 }
 
 .cpNet {
-  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -863,7 +851,7 @@
   min-height: 34px;
   padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--primary-text);
   font-family: inherit;
@@ -912,16 +900,18 @@
 /* Counterparty Detail Drawer (420px right slide-over / mobile bottom sheet)
    Uses .overlay + .sheet matching AccountDetailDrawer and TransactionDetailDrawer 1:1. */
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
   justify-content: flex-end;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   box-sizing: border-box;
+  border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
   width: min(420px, 100%);
   max-width: 100%;
   height: 100%;
@@ -931,10 +921,6 @@
   display: flex;
   flex-direction: column;
   padding: 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
 }
 
 .sheetHandle {
@@ -973,34 +959,7 @@
 }
 
 .drawerClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.drawerClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 18%, var(--card-bg));
-}
-
-.drawerClose:active {
-  transform: scale(0.94);
-}
-
-.drawerClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .drawerHero {
@@ -1035,7 +994,6 @@
 }
 
 .miniStatVal {
-  font-family: var(--font-mono);
   font-size: 13.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1077,7 +1035,7 @@
   position: relative;
   height: 32px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
@@ -1104,14 +1062,8 @@
 }
 
 .groupPickBtnActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.groupPickBtnActive:hover:not(:disabled) {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .readOnlyGroupBadge {
@@ -1194,7 +1146,6 @@
 }
 
 .drawerTxAmt {
-  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1274,9 +1225,6 @@
   }
 
   .cpTabWrap button {
-    min-height: 44px;
-    height: 44px;
-    line-height: 1;
     padding: 0 8px;
     font-size: 13px;
   }
@@ -1398,7 +1346,8 @@
     border-left: 0;
     border-right: 0;
     border-bottom: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     padding: 10px 16px calc(22px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -1409,11 +1358,6 @@
     margin: 0 auto 12px;
     border-radius: 999px;
     background: color-mix(in oklab, var(--text-secondary) 40%, transparent);
-  }
-
-  .drawerClose {
-    width: 44px;
-    height: 44px;
   }
 
   .groupPickBtn {
@@ -1520,8 +1464,7 @@
   .searchField,
   .meridianRow,
   .thresholdToggle,
-  .cpRow,
-  .drawerClose {
+  .cpRow {
     transition: none;
   }
 }
@@ -1529,16 +1472,6 @@
 /* On a tablet with a finger: the drawer's close button takes 44 px, and a kind 44 px tall, over
    the bar's edge. */
 @media (min-width: 769px) and (pointer: coarse) {
-  .drawerClose {
-    position: relative;
-  }
-
-  .drawerClose::after {
-    position: absolute;
-    inset: min(0px, calc(50% - 22px));
-    content: '';
-  }
-
   .groupPickBtn::after {
     inset: min(-4px, calc(50% - 22px)) 0;
   }

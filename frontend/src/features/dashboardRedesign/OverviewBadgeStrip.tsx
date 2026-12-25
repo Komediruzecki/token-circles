@@ -135,7 +135,6 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
                 >
                   <BadgeMedallion
                     id={def.id}
-                    band={def.band}
                     size={48}
                     interactive
                     label={`${def.name}: ${def.rule}`}

@@ -5,8 +5,8 @@
  *
  * Deliberately plain: the icon, the message, and a border tinted by severity are what carry
  * information. A `title` renders as a coloured prefix on the message (not a heading above it),
- * an `action` is one bordered button (`also` a second before it), and every toast can be dismissed
- * by hand.
+ * an `action` is one underlined word or two (`also` a second before it), and every toast can be
+ * dismissed by hand.
  */
 import { For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
@@ -28,7 +28,7 @@ const ToastIcon: Component<{ type: ToastItem['type'] }> = (props) => (
         aria-hidden="true"
       >
         <circle cx="12" cy="12" r="9" />
-        <path d="M8.5 12.5l2.5 2.5 4.5-5" />
+        <path pathLength="1" d="M8.5 12.5l2.5 2.5 4.5-5" />
       </svg>
     </Match>
     <Match when={props.type === 'warning'}>

@@ -1,7 +1,7 @@
 /**
  * The gross as a roll of a hundred coins, and the three parts that leave it. First pillar, second
  * pillar and tax fall out of the roll to their own lines, in the order the law takes them, and
- * what is left turns from copper to blue.
+ * what is left turns from copper to the colour of what is kept.
  *
  * The coins are decoration: each line says its name and amount in words, and the answer is on the
  * page before anything moves. Every slice is the whole roll cut with clip-path, so a slice lies
@@ -9,8 +9,9 @@
  */
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import InfoTip from '../../components/InfoTip'
+import { EASE } from '../../core/motion'
 import { theme } from '../../core/theme'
-import { drawRoll } from './coinRoll'
+import { COPPER, drawRoll, metalOf } from './coinRoll'
 import styles from './GrossNet.module.css'
 import { euro } from './payForm'
 import { isHalved, pillarTip, taxTip } from './payWords'
@@ -36,7 +37,6 @@ interface Line {
 
 const WAIT_MS = 160
 const FALL_MS = 320
-const EASING = 'cubic-bezier(0.2, 0, 0, 1)'
 
 const cut = (from: number, to: number) =>
   `inset(0 ${((1 - to) * 100).toFixed(3)}% 0 ${(from * 100).toFixed(3)}%)`
@@ -119,7 +119,7 @@ export default function PaySlip(props: Props) {
     if (!props.answer.month || typeof roll.animate !== 'function') return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const top = roll.getBoundingClientRect().top
-    const timing = { duration: FALL_MS, easing: EASING, fill: 'backwards' as const }
+    const timing = { duration: FALL_MS, easing: EASE.standard, fill: 'backwards' as const }
     let delay = WAIT_MS
     for (const { id, amount } of lines()) {
       const coins = rows[id]?.querySelector<HTMLElement>('[data-coins]')
@@ -146,14 +146,15 @@ export default function PaySlip(props: Props) {
   let size = { width: 0, height: 0 }
   const draw = () => {
     const { width, height } = size
-    const dark = theme.isDark()
-    const copper = drawRoll(width, height, 'copper', dark)
-    const blue = drawRoll(width, height, 'blue', dark)
-    if (!copper || !blue) return
+    const metal = COPPER[theme.isDark() ? 'dark' : 'light']
+    const copper = drawRoll(width, height, metal)
+    const own = metalOf(window.getComputedStyle(slip).getPropertyValue('--kept'))
+    const left = drawRoll(width, height, own ?? metal)
+    if (!copper || !left) return
     for (const canvas of slip.querySelectorAll('canvas')) {
       canvas.width = copper.width
       canvas.height = copper.height
-      canvas.getContext('2d')?.drawImage(canvas === keptCoins ? blue : copper, 0, 0)
+      canvas.getContext('2d')?.drawImage(canvas === keptCoins ? left : copper, 0, 0)
     }
     setDrawn(true)
   }
@@ -170,7 +171,7 @@ export default function PaySlip(props: Props) {
         size = { width, height }
         fit()
       }
-      const next = `${Math.round(size.width)} ${theme.isDark()}`
+      const next = `${Math.round(size.width)} ${document.documentElement.dataset.theme ?? ''}`
       if (size.width === 0 || next === last) return
       const first = last === ''
       last = next

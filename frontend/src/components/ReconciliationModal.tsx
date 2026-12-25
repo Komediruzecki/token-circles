@@ -110,10 +110,10 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
       }}
     >
       <div
+        class="tc-scrim"
         style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.5)',
           'z-index': 1000,
           display: 'flex',
           'align-items': 'center',
@@ -132,9 +132,8 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
           role="dialog"
           aria-modal={props.isOpen() ? 'true' : undefined}
           aria-labelledby="reconciliation-heading"
+          class="tc-dialog"
           style={{
-            background: 'var(--card-bg)',
-            border: '1px solid var(--border-dialog)',
             'border-radius': 'var(--radius)',
             padding: '24px',
             width: '100%',
@@ -144,7 +143,6 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
             'overflow-x': 'hidden',
             'overflow-y': 'auto',
             'overscroll-behavior': 'contain',
-            'box-shadow': '0 20px 60px rgba(0,0,0,0.3)',
           }}
           onClick={(e) => {
             e.stopPropagation()
@@ -265,14 +263,9 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
             <button
               onClick={reconcileSelected}
               disabled={props.selectedTransactionIds.length === 0 || isReconciling()}
+              class="tc-primary"
               style={{
                 padding: '10px 16px',
-                background:
-                  props.selectedTransactionIds.length > 0
-                    ? 'var(--primary)'
-                    : 'var(--bg-secondary)',
-                color: props.selectedTransactionIds.length > 0 ? '#fff' : 'var(--text-secondary)',
-                border: 'none',
                 'border-radius': 'var(--radius)',
                 cursor: props.selectedTransactionIds.length > 0 ? 'pointer' : 'not-allowed',
                 'font-size': '14px',

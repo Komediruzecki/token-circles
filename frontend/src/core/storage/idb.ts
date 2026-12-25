@@ -130,6 +130,7 @@ import {
 import { DB_VERSION } from './dbVersion'
 import { EXAMPLE_TIERS, exampleProfilesAmong, forgetProfileLocalKeys } from './exampleProfiles'
 import {
+  EXAMPLE_CATEGORY_COLORS,
   EXAMPLE_SEED_VERSION,
   EXAMPLE_TIER_NAMES,
   LOAN_CATEGORIES,
@@ -5768,7 +5769,11 @@ async function writeExamplePlan(
   }
   const categories = await catStore.index('by_profile').getAll(profileId)
   const categoryId = new Map<string, number>()
-  for (const c of categories) categoryId.set(String(c.name), c.id as number)
+  for (const c of categories) {
+    categoryId.set(String(c.name), c.id as number)
+    const picked = EXAMPLE_CATEGORY_COLORS[String(c.name)]
+    if (picked) await catStore.put({ ...c, color: picked })
+  }
   const accountId = new Map<AccountKey, number>()
   for (const account of plan.accounts) {
     const { key, ...row } = account

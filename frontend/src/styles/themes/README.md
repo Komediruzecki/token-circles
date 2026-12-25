@@ -1,88 +1,85 @@
 # Token Circles theme system
 
-Each theme is one CSS file that sets the **full token contract** on a
-`[data-theme='<id>']` selector (the light theme also binds `:root` as the
-no-JS fallback). Components never hardcode colors — they consume tokens only,
-so adding a theme means adding one file here, importing it from
-`../index.css`, and registering the id in `src/core/theme.ts` (`THEMES`).
+A theme is one CSS file that sets **every token** on `[data-theme='<id>']`. Components read tokens and
+take the shared materials; none of them names a theme or a colour. [DESIGN.md](../../../../DESIGN.md)
+says what the themes are for and the rules they keep.
 
-## Themes
+| id       | name in Settings | scheme | place                                                         |
+| -------- | ---------------- | ------ | ------------------------------------------------------------- |
+| `dark`   | Dark             | dark   | deep navy under an eclipse at the top right (the standard)    |
+| `dusk`   | Dusk             | dark   | indigo over the last light on a horizon                       |
+| `patina` | Patina           | dark   | warm black under a raking light, copper with verdigris        |
+| `light`  | Patina light     | light  | warm paper in daylight, dark ink on it; also bound to `:root` |
 
-| id      | file             | ground                                                  |
-| ------- | ---------------- | ------------------------------------------------------- |
-| `dark`  | `orbit-dark.css` | "Orbital Observatory" deep night indigo (brand default) |
-| `light` | `dawn-light.css` | "Dawn" paper-blue daylight                              |
+`src/core/themes.ts` is the registry. `data-scheme` (`dark` or `light`) stands beside `data-theme` for a
+rule that means every dark theme.
 
-`instrument-deck.css` is **not a theme** — it's a scoped variant
-(`.instrument-deck` on a page container, dark theme only) that re-grounds
-analytics/portfolio surfaces in graphite terminal colors.
+## Which theme a page opens in
 
-**Pages without cards.** Progress, Car Costs and Gross to Net are drawn straight on the ground, with
-hairlines and space between their parts. While one is on screen `App.tsx` puts `data-flat-ground` on
-`<html>`: the ground is one colour there, without the dark theme's night sky, because a ring's gap or
-a row that stays put is painted in `--bg`. On a phone their words stand `--page-gutter` from the
-screen's edge, title included (20 px, 16 under 360 px wide): the page takes back the app's gutter with
-`margin-inline: calc(-1 * var(--main-gutter))` and pads with this one.
+1. The one chosen in Settings, Appearance. It is kept in `finance-theme` on the device, which the
+   first paint reads, and in the account's state under `look`, so it is in use on the next device
+   from its next start (`src/core/themeChoice.ts`).
+2. **Signed out is dark** (the brand's choice: keep it), unless this browser stored a theme.
+3. Otherwise the device decides: `light` on a light one, `dark` on every other.
 
-**Signed out is dark.** The sign-in screens (sign-in, Confirm your email, the password-reset
-link) stay dark whatever the system theme (the brand's choice: keep it), unless this browser
-stored `finance-theme`; the app behind sign-in follows the system. One rule decides both,
-`themeFor` in `src/core/screenTheme.ts`: `public/theme-init.js` stamps its answer before first
-paint, reading the screen App recorded last time (`finance-screen`, or with none yet whether a
-`currentProfileId` is kept), and App applies it again once
-it knows who is signed in, so the screen does not change theme after it paints.
-`src/__tests__/themeFirstPaint.test.ts` holds the script to the rule.
+`themeFor` in `src/core/screenTheme.ts` is that rule. `public/theme-init.js` stamps its answer before
+first paint, reading the screen App recorded last time (`finance-screen`, or with none yet whether a
+`currentProfileId` is kept), and App applies it again once it knows who is signed in.
+`themeFirstPaint.test.ts` holds the script to the rule and its literal colours to the stylesheets.
 
-## Token contract
+## The files
 
-Grounds: `--bg --bg-secondary --surface --surface-hover --card-bg --stat-bg
---table-header-bg --table-hover --sidebar-bg --sidebar-active-bg` …
-Ink: `--text --text-primary --text-secondary` … Action: `--primary
---primary-hover --primary-bg` … Semantic money (never decorative):
-`--income --expense --transfer --text-positive --text-negative` …
-What became of money, on the pages without cards: `--kept --kept-text` (blue: kept, or finished) and
-`--spent --spent-text` (orange: spent, or still being made), each a mark at 3:1 and the same in text at
-4.5:1 (`src/__tests__/moneyMarks.test.ts`), and `--faint` for a line or ring still to come.
-Brand: `--accent-warm` (the one warm touch per view), `--font-display`
-(headings), `--glow-primary` (button/focus glow). Type, shared and declared once
-on `:root` in `dawn-light.css`: `--font-inter` (text, IBM Plex Sans),
-`--font-display` (headings, titles, the wordmark and card totals, Jost 600 with
-IBM Plex Sans behind it), `--font-display-word-spacing` (`0em`, since Jost's own
-space is already wider than Plex's) and `--font-mono` (JetBrains Mono). The
-token names stay stable (`src/__tests__/typeV2.test.ts`). Floating: `--surface-floating
---border-floating`, painted by every menu, dropdown, popover, tooltip and toast; a
-theme sets them where it sets its grounds, with an edge of 2:1 against them in a
-light theme and 3:1 in a dark one (`src/__tests__/floatingEdges.test.ts`). Text on a
-floating surface reads 4.5:1 on it in every theme, so status text there takes the text
-tokens, `--success-text --danger-text --warning-text`, which each theme sets beside its
-status colours; the status colours themselves are for marks and edges.
-Dialog: `--border-dialog`, the edge of every dialog, and `--border-dialog-sidebar`,
-the edge of the two painted in the sidebar's navy (sign-in and Create Profile); a
-theme sets them where it sets its grounds and the deck sets its own
-`--border-dialog`. The edge measures at least 3:1 in a dark theme and 2:1 in a
-light one against the page a dialog's backdrop dims, and at least 2:1 and 1.2:1
-on the dialog's own surface (`src/__tests__/dialogEdges.test.ts`).
-Sidebar: the navigation rail is navy in both themes. Beside `--sidebar-bg
---sidebar-active-bg --sidebar-text --sidebar-active-text`, each theme sets the
-Orbit rail's tokens:
-`--sidebar-raise` (pills, flyouts and the popover over the rail),
-`--sidebar-edge` (their edge, 3:1 on a dark theme's page grounds and 2:1 on a
-light one's, as every floating edge), `--sidebar-line --sidebar-line-strong`
-(hairlines and token rings, 2:1 on the rail bare or on a disc),
-`--sidebar-token` (a token's resting disc), `--sidebar-hover`, `--sidebar-mute`
-(captions), `--sidebar-focus` (the 2 px focus ring) and `--sidebar-accent` (the
-arc of a group's flyout, its nodes and the active token's ring, 3:1 on the rail
-and on `--sidebar-raise`; the rail never strokes in `--primary`). The warm
-accent appears on the rail only in the logo's satellite.
-Motion, shared and declared once on `:root` in `dawn-light.css`: `--motion-fast`
-(120ms, a reveal or a fade), `--motion-base` (200ms, a surface that opens),
-`--motion-slow` (320ms, one thing travelling across the view),
-`--ease-standard` (in and settle) and `--ease-exit` (away). Animate transform,
-opacity and clip-path, never width. Under `prefers-reduced-motion: reduce` a
-component drops its transitions to 0ms and keeps only opacity fades of
-`--motion-fast` or less. Both sets are guarded by
-`src/__tests__/redesignTokens.test.ts`.
+- `shared.css`: what is the same in every theme: the type families, the motion tokens, the radius.
+- `dark.css`, `dusk.css`, `patina.css`, `light.css`: the themes. All four set the same tokens
+  (`themeTokens.test.ts`).
+- `../materials.css`, `../controls.css`: card, dialog, scrim, the main action, delete, what is chosen, a
+  switcher, a badge's seal, the browser's own controls. Written once, drawn from the tokens.
+- `../lines.css`: the section line and what runs along it.
+- `../ground.css`: the still picture of the place, until `components/Ground/` draws it.
 
-The legacy component-specific tokens (`--loan-stat-bg`, `--amort-th-bg`, …)
-remain part of the contract until their call sites are migrated to the
-generic tokens.
+A module takes a material with `composes: tc-card from global;` and keeps its own size, padding and
+layout. The two weigh the same and the module loads later, so a background, an edge colour or a
+shadow left in the module would win over the material: `materials.test.ts` lists the exceptions.
+
+## What the tokens have to reach
+
+| Tokens                                                             | Held to                                                                                   | Test                                       |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------ |
+| text and status text on every ground                               | 4.5:1                                                                                     | `successTextContrast`, `brandTextContrast` |
+| `--on-primary`, `--on-danger`, `--on-fill` on their fills          | 4.5:1 on every shade of the fill                                                          | `onPrimaryContrast`, `brandTextContrast`   |
+| `--on-action` on `--action`, and `--action` on a card and a dialog | 7:1                                                                                       | `onPrimaryContrast`                        |
+| `--night`, the track of a switch that is on                        | 4.5:1 off the card, by its edge or its track                                              | `onPrimaryContrast`                        |
+| `--disc-l`, how light a stored colour is drawn                     | 3:1 off a card and a dialog, whatever colour was picked                                   | `categoryColour`                           |
+| the text on what is chosen, on a card and in a dialog              | 4.5:1, and 1.3:1 off the surface                                                          | `onPrimaryContrast`                        |
+| `--on-heat`                                                        | 4.5:1 on the heat map's third step                                                        | `onPrimaryContrast`                        |
+| `--border-field`                                                   | 3:1 on every ground a field stands on                                                     | `fieldEdges`                               |
+| `--surface-floating`, `--border-floating`                          | an edge of 3:1 in a dark theme, 2:1 in a light one; every text on it 4.5:1                | `floatingEdges`                            |
+| `--dialog-face`, `--dialog-edge`, `--dialog-edge-lit`              | solid; the edge 3:1 on the dimmed page in a dark theme; the face 2:1 on it in a light one | `dialogEdges`                              |
+| `--kept`, `--spent` and their `-text`                              | 3:1 as a mark, 4.5:1 as text                                                              | `moneyMarks`                               |
+| `--chart-lifestyle-1` to `-4`                                      | 4.5:1 as text, none the same as `--primary`                                               | `chartLifestyleContrast`                   |
+| `--seal-*`                                                         | the seal readable on its sheet                                                            | `sealContrast`                             |
+| `--sidebar-*`                                                      | the rail is dark in every theme: labels 4.5:1, focus ring and accent 3:1, hairlines 2:1   | `redesignTokens`                           |
+| the grounds brand marks stand on                                   | every registered brand 4.5:1; a changed ground also goes into `features/brandInk.ts`      | `brandMarks`                               |
+
+`--raise` is the ink a step is taken of: what is chosen, a seal, a tile, an action not ready yet. The
+text's own colour, but a warm brown in Patina light, where the text's step is a cold grey on paper.
+
+Money colours (`--income --expense --transfer`) are never decoration. `--accent-warm` is the one warm
+touch in a view. Animate transform, opacity and clip-path, never width; under
+`prefers-reduced-motion: reduce` only opacity fades of `--motion-fast` or less are left.
+
+## Pages without cards
+
+Progress, Car Costs and Gross to Net are drawn straight on the ground, with hairlines and space
+between their parts. On a phone their words stand `--page-gutter` from the screen's edge, title
+included (20 px, 16 under 360 px wide): the page takes back the app's gutter with `margin-inline:
+calc(-1 * var(--main-gutter))` and pads with this one.
+
+## Adding a theme
+
+1. Copy the nearest theme's file, change its id and its values, and import it in `../index.css`.
+2. Add the id and its scheme to `src/core/themes.ts`, the id to `THEME_CHOICES` in
+   `shared/accountStateKeys.ts`, and the name to `features/settings/appearance.messages.ts`.
+3. Add its scheme and top colour to `public/theme-init.js`, and its place to `Ground/groundShader.ts` and
+   `drawGround.ts`.
+4. Run the tests above: they take the themes from the registry, so a new one is measured at once.

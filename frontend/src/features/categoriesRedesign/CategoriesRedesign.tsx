@@ -25,6 +25,8 @@ import {
   Show,
   Suspense,
 } from 'solid-js'
+import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
+import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { isExcludedCategory } from '../../../../shared/dataScope'
 import {
   categoryLookup,
@@ -57,7 +59,7 @@ import {
 import { plainMessage } from '../../core/apiError'
 import { profileReadScope } from '../../core/apiProfileScope'
 import { setPage, useAppState } from '../../core/appStore'
-import { CATEGORY_PALETTE } from '../../core/brandPalette'
+import { categoryColour, ownColour } from '../../core/categoryColour'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashParam } from '../../core/hashRoute'
 import { headerAddsShown } from '../../core/orbitAdd'
@@ -97,8 +99,8 @@ const CATEGORY_TABS: readonly { id: CategoryFilter; label: string }[] = [
   { id: 'all', label: 'All' },
 ]
 
-const COLOR_CHOICES = CATEGORY_PALETTE
-const DEFAULT_COLOR = CATEGORY_PALETTE[0]
+/** Every category has the same ink until one of these is picked for it (shared/categoryColors.ts). */
+const COLOR_CHOICES = [{ name: 'No color', color: DEFAULT_CATEGORY_COLOR }, ...CATEGORY_COLORS]
 
 interface Category {
   id: number
@@ -279,8 +281,16 @@ export default function CategoriesRedesign() {
     setEditingCategory(null)
   }
 
+  /** The colours to pick from, and the category's present one when it is another (picked before). */
+  const colorChoices = createMemo(() => {
+    const now = editingCategory()?.color?.toLowerCase()
+    return now && ownColour(now) !== null && !COLOR_CHOICES.some(({ color }) => color === now)
+      ? [...COLOR_CHOICES, { name: 'Current color', color: now }]
+      : COLOR_CHOICES
+  })
+
   const categoryForm = createCategoryForm({
-    color: DEFAULT_COLOR,
+    color: DEFAULT_CATEGORY_COLOR,
     editing: editingCategory,
     onSaved: () => {
       const savedType = categoryForm.values.type
@@ -761,17 +771,13 @@ export default function CategoriesRedesign() {
                         const takesBudget = () => cat.type === 'expense' && !isExcludedCategory(cat)
                         const hasBudget = () => takesBudget() && allocated() > 0
                         const isOver = () => hasBudget() && spent() > allocated()
-                        const swatchColor = () => cat.color || DEFAULT_COLOR
 
                         return (
                           <div class={styles.catRow} data-test-id="category-card">
                             <span
                               class={styles.catColorIcon}
                               data-test-id="category-color"
-                              style={{
-                                background: `color-mix(in oklab, ${swatchColor()} 18%, transparent)`,
-                                color: swatchColor(),
-                              }}
+                              style={{ color: categoryColour(cat.color) }}
                               aria-hidden="true"
                             >
                               {getCategorySvg(cat.name, 16, cat.icon)}
@@ -788,14 +794,7 @@ export default function CategoriesRedesign() {
                                     class={styles.catOwner}
                                   />
                                 </Show>
-                                <span class={styles.kindLabel}>
-                                  <span
-                                    class={styles.colorDot}
-                                    style={{ background: swatchColor() }}
-                                    aria-hidden="true"
-                                  />
-                                  <span>{categorySubtitle(cat)}</span>
-                                </span>
+                                <span class={styles.kindLabel}>{categorySubtitle(cat)}</span>
                                 <Show when={spent() > 0}>
                                   <span class={styles.metaSpend} data-test-id="category-spending">
                                     {formatCompactMoney(spent())} spent
@@ -989,7 +988,7 @@ export default function CategoriesRedesign() {
                 {(control) => (
                   <select
                     {...control}
-                    class={`${shell.ctrlSelect} ${styles.fullSelect}`}
+                    class={shell.ctrlSelect}
                     value={categoryForm.values.type}
                     onInput={(e) => {
                       categoryForm.set('type', e.currentTarget.value as CategoryFormValues['type'])
@@ -1018,7 +1017,7 @@ export default function CategoriesRedesign() {
                   {(control) => (
                     <select
                       {...control}
-                      class={`${shell.ctrlSelect} ${styles.fullSelect}`}
+                      class={shell.ctrlSelect}
                       data-test-id="category-kind"
                       value={categoryForm.values.kind}
                       onInput={(e) => {
@@ -1153,38 +1152,43 @@ export default function CategoriesRedesign() {
               >
                 {(control) => (
                   <div {...control} class={styles.colorPicker}>
-                    <For each={COLOR_CHOICES}>
-                      {(color) => (
-                        <button
-                          type="button"
-                          data-test-id="category-color-swatch"
-                          aria-label={`Choose color ${color}`}
-                          aria-pressed={categoryForm.values.color === color}
-                          class={styles.colorSwatch}
-                          classList={{
-                            [styles.colorSwatchActive]: categoryForm.values.color === color,
-                          }}
-                          style={{ background: color }}
-                          onClick={() => {
-                            categoryForm.set('color', color)
-                          }}
-                          title={color}
-                        >
-                          <Show when={categoryForm.values.color === color}>
-                            <svg
-                              width="14"
-                              height="14"
-                              fill="none"
-                              stroke="white"
-                              stroke-width="3"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <path d="M20 6L9 17l-5-5" />
-                            </svg>
-                          </Show>
-                        </button>
-                      )}
+                    <For each={colorChoices()}>
+                      {(choice) => {
+                        const picked = () =>
+                          ownColour(choice.color) === null
+                            ? ownColour(categoryForm.values.color) === null
+                            : categoryForm.values.color.toLowerCase() === choice.color
+                        return (
+                          <button
+                            type="button"
+                            data-test-id="category-color-swatch"
+                            aria-label={choice.name}
+                            aria-pressed={picked()}
+                            class={styles.colorSwatch}
+                            style={{ '--own': ownColour(choice.color) ?? undefined }}
+                            onClick={() => {
+                              categoryForm.set('color', choice.color)
+                            }}
+                            title={choice.name}
+                          >
+                            <Show when={picked()}>
+                              <svg
+                                width="16"
+                                height="16"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path d="m5 12.5 4.5 4.5L19 7.5" />
+                              </svg>
+                            </Show>
+                          </button>
+                        )
+                      }}
                     </For>
                   </div>
                 )}
@@ -1212,7 +1216,7 @@ export default function CategoriesRedesign() {
                       <span class={styles.dangerTitle}>Delete category</span>
                     </div>
                     <ConfirmButton
-                      class={styles.btnDangerGhost}
+                      class={styles.dangerBtn}
                       data-test-id="delete-category-btn"
                       aria-label={`Delete the ${editing().name} category`}
                       message="Delete this category? This can't be undone."

@@ -1,8 +1,7 @@
 /**
  * Redesigned Portfolio page (Wave-3b).
  *
- * - Drops the black graphite .instrument-deck override completely: inherits standard
- *   Orbit Dark indigo-blue and Dawn Light tokens from RedesignShell.
+ * - Takes the theme's own tokens and materials, from RedesignShell.
  * - Sticky header with Portfolio title (no legacy subtitle), dynamic asset-class pill filter
  *   derived from actual holdings, Refresh prices action, and OrbitAdd page registration.
  * - Unified 4-cell flat hairline KPI strip (Portfolio value, Cost basis, Total return, Day change).

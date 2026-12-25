@@ -9,9 +9,9 @@
  * WHEN: They select a different currency option
  * THEN: The new currency is saved and displayed throughout the application
  *
- * GIVEN: A user wants to toggle dark mode
- * WHEN: They click the dark mode toggle
- * THEN: The theme switches between light and dark modes
+ * GIVEN: A user wants another theme
+ * WHEN: They pick one of the four in Appearance, or Match device
+ * THEN: It opens over the page, and the device and the account keep it
  *
  * GIVEN: A user changes the storage mode
  * WHEN: They select between serverless and self-hosted storage

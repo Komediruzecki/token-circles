@@ -10,6 +10,7 @@ import { registerPageAdds } from '../../../core/pageAddsRegistry'
 import { lockDocumentScroll } from '../../../core/scrollLock'
 import { resetSingleKeySwitch, setSingleKeyShortcuts } from '../../../core/singleKeySwitch'
 import { setTourSteps, SPOTLIGHT_TOURS, tourSteps } from '../../../core/spotlightStore'
+import { getCategorySvg } from '../../CategoryIcon'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
 import type { Mock } from 'vitest'
 import type { PageName } from '../../../types/models'
@@ -53,11 +54,14 @@ function setup(start: PageName) {
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
 const chips = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-/** A chip's words, without the key beside them (hidden from its name). */
+/** What it is called: its text without what is hidden from a screen reader. */
 const label = (chip: HTMLElement) =>
-  Array.from(chip.querySelectorAll('[data-pill] > :not([aria-hidden])'))
-    .map((el) => el.textContent)
+  [...chip.children]
+    .filter((part) => part.getAttribute('aria-hidden') !== 'true')
+    .map((part) => part.textContent)
     .join('')
+/** What stands under its icon. */
+const word = (chip: HTMLElement) => chip.querySelector('[data-label]')?.textContent
 const click = (el: Element) => {
   el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 }
@@ -68,13 +72,12 @@ const key = (key: string, init: KeyboardEventInit = {}) => {
 }
 
 describe('on a page with adds of its own', () => {
-  it('is "Add", a menu button for the fan, with one satellite per chip', () => {
+  it('is "Add", a menu button for the fan', () => {
     const { button } = setup('bills')
     expect(button.getAttribute('aria-label')).toBe('Add')
     expect(button.getAttribute('aria-haspopup')).toBe('menu')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(button.getAttribute('aria-controls')).toBe(ORBIT_ADD_MENU_ID)
-    expect(button.querySelectorAll('[data-sat]')).toHaveLength(3)
     expect(menu()).toBeNull()
   })
 
@@ -85,6 +88,7 @@ describe('on a page with adds of its own', () => {
     expect(menu()!.getAttribute('aria-label')).toBe('Add')
     expect(menu()!.id).toBe(ORBIT_ADD_MENU_ID)
     expect(chips().map(label)).toEqual(['Add bill', 'Add subscription', 'Add transaction'])
+    expect(chips().map(word)).toEqual(['Bill', 'Subscription', 'Transaction'])
     expect(chips().map((chip) => chip.getAttribute('data-test-id'))).toEqual([
       'add-bill-btn',
       'add-subscription-btn',
@@ -92,6 +96,15 @@ describe('on a page with adds of its own', () => {
     ])
     expect(document.activeElement).toBe(chips()[0])
     expect(orbitAddOpen()).toBe(true)
+  })
+
+  // One arrow here and two on the wheel behind it: two signs for one thing on one screen.
+  it('draws a subscription as the category of that name is drawn', () => {
+    click(setup('bills').button)
+    const drawn = chips()[1].querySelector('svg path')?.getAttribute('d')
+    expect(drawn).toBe(
+      (getCategorySvg('Subscriptions') as SVGElement).querySelector('path')?.getAttribute('d')
+    )
   })
 
   it('walks the chips with the arrows, Home and End, without wrapping', () => {
@@ -213,11 +226,75 @@ describe('on a page with adds of its own', () => {
     expect(account).toHaveBeenCalledTimes(1)
   })
 
-  it('lights the first chip only', () => {
+  it('stands the choices round the button, Add transaction last, on its left', () => {
     const { button } = setup('bills')
     click(button)
-    const lit = chips().map((chip) => chip.closest('li')!.hasAttribute('data-lit'))
-    expect(lit).toEqual([true, false, false])
+    const at = (name: string) =>
+      chips().map((chip) => parseFloat(chip.closest('li')!.style.getPropertyValue(name)))
+    expect(at('--x')).toEqual([...at('--x')].sort((a, b) => b - a))
+    expect(at('--y')).toEqual([...at('--y')].sort((a, b) => a - b))
+    expect(new Set(at('--x')).size).toBe(3)
+    for (const y of at('--y')) expect(y).toBeLessThan(0)
+  })
+
+  describe('pressed and held', () => {
+    /** A finger on the button, `x` and `y` from where it came down. */
+    const finger = (button: HTMLElement, type: string, x = 0, y = 0, id = 7) =>
+      button.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: id, clientX: 340 + x, clientY: 760 + y })
+      )
+    const tapEnd = (button: HTMLElement) => {
+      finger(button, 'pointerup')
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    }
+
+    it('is open as the finger comes down, and stays open as it lifts, focus on the top one', () => {
+      const { button } = setup('bills')
+      finger(button, 'pointerdown')
+      expect(orbitAddOpen()).toBe(true)
+      button.focus()
+      tapEnd(button)
+      expect(orbitAddOpen()).toBe(true)
+      expect(document.activeElement).toBe(chips()[0])
+      // The next tap is the close.
+      finger(button, 'pointerdown')
+      expect(orbitAddOpen()).toBe(true)
+      tapEnd(button)
+      expect(orbitAddOpen()).toBe(false)
+    })
+
+    it('picks the choice it has slid to when it lets go there, once', () => {
+      const { button } = setup('bills')
+      finger(button, 'pointerdown')
+      finger(button, 'pointermove', -70, -5)
+      expect(chips().map((chip) => /near/.test(chip.className))).toEqual([false, false, true])
+      finger(button, 'pointermove', -50, -50)
+      expect(chips().map((chip) => /near/.test(chip.className))).toEqual([false, true, false])
+      finger(button, 'pointerup', -50, -50)
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      expect(subscription).toHaveBeenCalledTimes(1)
+      expect(bill).not.toHaveBeenCalled()
+      expect(addTransaction).not.toHaveBeenCalled()
+      expect(orbitAddOpen()).toBe(false)
+    })
+
+    it('picks nothing when it slides back, or away from every choice', () => {
+      const { button } = setup('bills')
+      finger(button, 'pointerdown')
+      finger(button, 'pointermove', -50, -50)
+      finger(button, 'pointermove', 5, 40)
+      finger(button, 'pointerup', 5, 40)
+      for (const run of [bill, subscription, addTransaction]) expect(run).not.toHaveBeenCalled()
+      expect(orbitAddOpen()).toBe(true)
+    })
+
+    it('leaves the key its press after a finger the system took away', () => {
+      const { button } = setup('bills')
+      finger(button, 'pointerdown')
+      finger(button, 'pointercancel')
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+      expect(orbitAddOpen()).toBe(false)
+    })
   })
 
   it("shuts when the page's adds go away while it is open, and stays shut when they are back", () => {
@@ -264,7 +341,6 @@ describe('on a page without adds of its own', () => {
     expect(button.hasAttribute('aria-haspopup')).toBe(false)
     expect(button.hasAttribute('aria-expanded')).toBe(false)
     expect(button.hasAttribute('aria-controls')).toBe(false)
-    expect(button.querySelectorAll('[data-sat]')).toHaveLength(0)
     click(button)
     expect(addTransaction).toHaveBeenCalledTimes(1)
     expect(menu()).toBeNull()

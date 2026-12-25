@@ -103,7 +103,7 @@
   min-width: 44px;
   min-height: 44px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -242,15 +242,8 @@
 }
 
 .primary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  border: var(--btn-primary-border, none);
-  box-shadow: var(--btn-primary-shadow, none);
+  composes: tc-primary from global;
   font-weight: 600;
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--btn-primary-bg-hover, var(--btn-primary-bg));
 }
 
 /* A narrow card: each row's buttons take the row's width, side by side. A row with Skip alone

@@ -22,9 +22,8 @@ export const paletteColor = (i: number) => CATEGORY_PALETTE[i % CATEGORY_PALETTE
 // ── PDF report theme ─────────────────────────────────────────────────────────
 // The generated PDFs (clientPdfReports.ts + chartWorker.ts) can't read the CSS
 // custom properties — jsPDF draws to its own canvas and the chart worker runs
-// off-DOM. So the "Orbital Observatory" (dark) and "Dawn" (light) grounds are
-// resolved to concrete values here, mirroring styles/themes/orbit-dark.css and
-// dawn-light.css. Keep these in sync with those files.
+// off-DOM. And what leaves the app wears the brand's own blue, whatever theme the
+// app is in: a night and a paper of its own, resolved to concrete values here.
 
 export type RGB = [number, number, number]
 
@@ -92,40 +91,39 @@ export interface PdfReportTheme {
 const DARK = {
   bg: '#0a0e1c',
   surface: '#131c39',
-  surfaceElev: '#0e1430', // --table-header-bg
+  surfaceElev: '#0e1430',
   border: '#26324f',
-  zebra: '#172443', // --table-hover
+  zebra: '#172443',
   textPrimary: '#eaf0ff',
   textSecondary: '#9fb0d6',
-  // grid: --chart-grid is rgba(159,176,214,0.08) on screen; nudged up so it
-  // still reads at PDF scale.
+  // Stronger than a chart's grid on screen, so it still reads at PDF scale.
   grid: 'rgba(159, 176, 214, 0.14)',
-  track: '#1e2949', // --budget-bar-bg
+  track: '#1e2949',
   income: '#7dffb0',
   expense: '#ff9d9d',
   transfer: '#93b4ff',
-  net: '#6e9bff', // --primary
+  net: '#6e9bff',
   accentWarm: '#f0a860',
 } as const
 
 const LIGHT = {
   bg: '#f7f9ff',
   surface: '#ffffff',
-  surfaceElev: '#f2f5fd', // --table-header-bg
+  surfaceElev: '#f2f5fd',
   border: '#dde4f5',
-  zebra: '#f7f9ff', // --table-hover
+  zebra: '#f7f9ff',
   textPrimary: '#101830',
   textSecondary: '#5a6788',
   grid: 'rgba(16, 24, 48, 0.10)',
-  track: '#e4eaf8', // --budget-bar-bg
+  track: '#e4eaf8',
   income: '#14985a',
   expense: '#d64550',
   transfer: '#5468d4',
-  net: '#3b6fe0', // --primary-strong (deep azure for contrast on light)
+  net: '#3b6fe0', // a deep azure, for contrast on light
   accentWarm: '#d97f2e',
 } as const
 
-/** Resolve the orbit (dark) or dawn (light) palette for a PDF report. */
+/** The night or the paper palette for a PDF report. */
 export function pdfReportTheme(dark: boolean): PdfReportTheme {
   const c = dark ? DARK : LIGHT
   return {

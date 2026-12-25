@@ -9,7 +9,7 @@ import { ledgerRows, ledgerStatus } from '../../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../../shared/guidance/nextStep'
 import { facts, words } from '../../../core/__tests__/guidanceFixtures'
 import { setCurrentProfile } from '../../../core/appStore'
-import { keepRoom, USUAL_NEXT_STEP } from '../../../core/cardRoom'
+import { keepRoom, usualNextStep } from '../../../core/cardRoom'
 import { takeAnswers } from '../../../core/guidance'
 import { saveAnswers } from '../../../core/guidanceAnswers'
 import {
@@ -532,7 +532,7 @@ describe('its place while neither is known', () => {
 
   it('is held at the usual height, and the card takes it', async () => {
     const c = await mount(null)
-    expect(place(c)?.style.height).toBe(`${USUAL_NEXT_STEP}px`)
+    expect(place(c)?.style.height).toBe(`${usualNextStep()}px`)
     expect(place(c)?.getAttribute('aria-hidden')).toBe('true')
     expect(shows(c)).toEqual(NOTHING)
     setView(viewOf(YEAR))

@@ -335,10 +335,11 @@ export default function EmergencyFundRedesign() {
         h: 22,
         priority: 80,
         anchor: { x: crossing.cx, y: crossing.cy },
+        // The line climbs to the right: to the left of the crossing and above it, the tag is clear of it.
         candidates: [
+          { x: crossing.cx - crossing.tagW - 10, y: crossing.cy - 30 },
           { x: crossing.bx, y: crossing.cy - 34 },
           { x: crossing.bx, y: crossing.cy + 12 },
-          { x: crossing.cx - crossing.tagW - 12, y: crossing.cy - 30 },
         ],
         slide: { step: 6, max: 48 },
       })
@@ -752,14 +753,14 @@ export default function EmergencyFundRedesign() {
                     {/* Crisp neutral target pin */}
                     <line
                       x1={gaugeGeom().tgtX.toFixed(1)}
-                      y1="15"
+                      y1="19"
                       x2={gaugeGeom().tgtX.toFixed(1)}
                       y2={gaugeGeom().barY + gaugeGeom().barH + 4}
                       class={isFunded() ? styles.gaugePinLineComplete : styles.gaugePinLine}
                     />
                     <circle
                       cx={gaugeGeom().tgtX.toFixed(1)}
-                      cy="15"
+                      cy="19"
                       r="3"
                       class={isFunded() ? styles.gaugePinDotComplete : styles.gaugePinDot}
                     />

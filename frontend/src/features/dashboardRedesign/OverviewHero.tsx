@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js'
 import { BarChart, fitChartHeight, formatAxisAmount, LineChart } from '../../components/charts'
+import { EASE } from '../../core/motion'
 import DashboardCard from './DashboardCard'
 import styles from './OverviewHero.module.css'
 import type { ReadState } from '../../components/Figure'
@@ -170,7 +171,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
         if (plotWrapRef && typeof plotWrapRef.animate === 'function') {
           plotWrapRef.animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: 120,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            easing: EASE.standard,
           })
         }
       },

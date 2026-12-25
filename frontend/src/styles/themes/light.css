@@ -1,0 +1,228 @@
+/**
+ * Theme: light, named Patina light.
+ * Warm paper in daylight from the top right, copper on it. Bound to :root as well, for a page whose
+ * script has not run.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Grounds. Paper, never white: a whole screen of white is a lamp in the face. */
+  --bg: #ece5d9;
+  --bg-secondary: #f1e8da;
+  --surface: #faf6ee;
+  --surface-hover: #f3eadc;
+  --card-bg: #faf6ee;
+  --table-header-bg: #ebe5da;
+  --table-hover: #f3eadc;
+  --sidebar-bg: #2a1a10;
+  --sidebar-active-bg: rgba(255, 248, 238, 0.12);
+
+  /* Text. */
+  --text: #231a13;
+  --text-primary: #231a13;
+  --text-secondary: #645343;
+  /* The ink a chosen thing, a seal and a tile take a step of (styles/materials.css): warmer than the
+     text, whose step is a cold grey on paper. */
+  --raise: #4a2000;
+  --text-positive: #1f6a54;
+  --text-negative: #93491b;
+
+  /* The rail. It is dark in every theme. */
+  --sidebar-text: #f0e2d4;
+  --sidebar-active-text: #ffffff;
+  --sidebar-raise: #452a1a;
+  --sidebar-edge: rgba(255, 248, 238, 0.46);
+  --sidebar-line: rgba(240, 226, 212, 0.17);
+  --sidebar-line-strong: rgba(255, 248, 238, 0.3);
+  --sidebar-token: rgba(255, 248, 238, 0.06);
+  --sidebar-hover: rgba(255, 248, 238, 0.11);
+  --sidebar-mute: #dcc7b3;
+  --sidebar-focus: #ffffff;
+  --sidebar-accent: #fff8ee;
+
+  /* Edges. */
+  --border: #e5d7c5;
+  --border-field: #8f7d6b;
+  --surface-floating: #fdf9f1;
+  --border-floating: #ab9a86;
+  --border-dialog: #d9b594;
+
+  /* Action. */
+  --primary: #2a1a10;
+  --primary-hover: #4a3324;
+  --on-primary: #fff8ee;
+  /* The main action, the add button and a dialog's choice: one plate, and the ink on it. */
+  --action: #2a1a10;
+  --on-action: #fff8ee;
+  /* A day's number on the heat map's third step, which is not yet the whole of the main colour. */
+  --on-heat: var(--on-primary);
+  --primary-bg: rgba(42, 26, 16, 0.08);
+  --primary-text: #2a1a10;
+  --primary-light: rgba(42, 26, 16, 0.07);
+  --text-muted: #645343;
+
+  /* States. */
+  --success: #2f8068;
+  --success-text: #1f6a54;
+  --danger: #a23a28;
+  --danger-outline: #a23a28;
+  --danger-bg: rgba(162, 58, 40, 0.07);
+  --danger-text: #a23a28;
+  --warning: #b0683a;
+  --warning-text: #93491b;
+  --on-fill: #ffffff;
+  --success-fill: #1f6a54;
+  --danger-fill: #a23a28;
+  --warning-fill: #93491b;
+  --info-fill: #2b1f16;
+
+  /* Money. */
+  --income: #2f8068;
+  --expense: #b0683a;
+  --transfer: #6a6558;
+  --income-text: #1f6a54;
+  --expense-text: #93491b;
+  --avatar-letter: #1f6a54;
+
+  /* Badges. */
+  --badge-income-bg: rgba(47, 128, 104, 0.14);
+  --badge-income-text: #1f6a54;
+  --badge-expense-bg: rgba(176, 104, 58, 0.14);
+  --badge-expense-text: #93491b;
+  --badge-transfer-bg: rgba(106, 101, 88, 0.14);
+  --badge-transfer-text: #6a6558;
+  --budget-bar-bg: #eadccf;
+
+  /* Buttons. */
+  --btn-ghost-hover: #f6f1e8;
+  --btn-secondary-bg: #ebe5da;
+  --btn-secondary-hover: #dfd6c8;
+  --btn-secondary-color: #231a13;
+
+  /* Charts. */
+  --chart-primary-bg: rgba(42, 26, 16, 0.08);
+  --chart-grid: rgba(95, 86, 73, 0.14);
+  --chart-text: #5f5649;
+
+  /* The warm accent, and the light an action stands in. */
+  --accent-warm: #b0683a;
+
+  /* Money drawn by what became of it (Progress, Car Costs, Gross to Net). */
+  --kept: #1f6a54;
+  --kept-text: #1f6a54;
+  --spent: #b96f3f;
+  --spent-text: #93491b;
+  --faint: #b5b0a5;
+
+  /* The seal on Progress (shared/prints/seal.ts THEME). */
+  --seal-ink: #231a13;
+  --seal-band: #1f6a54;
+  --seal-rule: #b5b0a5;
+  --seal-copper: #b96f3f;
+  --seal-hub: #faf6ee;
+
+  /* The seven circles. */
+  --ring-a: #5aa58d;
+  --ring-b: #226b56;
+  --ring-track: #eadccf;
+  --orbit: #9d948a;
+  --band: rgba(95, 86, 73, 0.16);
+  --band-mid: rgba(95, 86, 73, 0.34);
+  --circle-now: #b96f3f;
+  --circle-now-bg: color-mix(in oklab, var(--circle-now) 18%, var(--card-bg));
+  --circle-now-line: transparent;
+
+  /* Shadows, scrim and small parts. */
+  --shadow: 0 1px 3px rgba(60, 44, 28, 0.08);
+  --shadow-lg: 0 18px 40px -16px rgba(60, 44, 28, 0.28);
+  --modal-overlay: rgba(60, 44, 28, 0.5);
+  --scrollbar-thumb: #dfd6c8;
+
+  /* How light a colour that a person gave a category or a tag is drawn (core/categoryColour.ts). */
+  --disc-l: 0.46;
+
+  /* One colour per retirement lifestyle. */
+  --chart-lifestyle-1: #0a746b;
+  --chart-lifestyle-2: #6b45a6;
+  --chart-lifestyle-3: #7d6109;
+  --chart-lifestyle-4: #9a3f6f;
+
+  /* Loading placeholders. */
+  --skeleton-base: color-mix(in oklab, var(--text) 8%, transparent);
+  --skeleton-shine: color-mix(in oklab, var(--text) 17%, transparent);
+
+  /* The page's ground (styles/ground.css). */
+  --ground-base: #ebe3d5;
+  --ground-dark: linear-gradient(#ebe3d5, #ebe3d5);
+  --ground-lit:
+    radial-gradient(
+      circle calc(1.432 * var(--light-scale)) at calc(100vw + 0.6 * var(--light-scale))
+        calc(-0.6 * var(--light-scale)),
+      #e9cfae2e calc(100% - 18px),
+      #e9cfae00 calc(100% + 18px)
+    ),
+    radial-gradient(100vw 100lvh at 100% 0%, #f4eddf, #eee6d8 60%, #ebe3d4 100%);
+
+  /* The light on every surface (styles/materials.css): where it comes from, and the edge it leaves. */
+  /* The theme in small, for its picture in Settings (features/settings/ThemePicker.tsx). */
+  --picture: radial-gradient(
+    circle 84px at calc(100% + 8px) -22px,
+    #faf4e8 30%,
+    #f0dcc3 calc(100% - 2px),
+    #9b6c49 calc(100% - 1px),
+    #ebe3d5 100%
+  );
+  --light-angle: 232deg;
+  --card-edge-lit: #fffaf0;
+  --card-edge: #cdbca4;
+  --card-edge-hover: #c27c4e;
+  --card-sheen: rgba(255, 250, 240, 0.6);
+  --card-shadow:
+    -1px 2px 3px -1px rgba(96, 64, 32, 0.12), -6px 14px 30px -18px rgba(96, 64, 32, 0.34);
+
+  /* The rail as a surface. */
+  --rail-face: linear-gradient(200deg, #3b2516 0%, #26170d 40%, #1d120a 100%);
+  --rail-edge: linear-gradient(180deg, #e7a77ab0, #5a3c2650 40%, #3a261850);
+
+  /* The track of a switch that is on (components/SwitchFace.module.css). */
+  --night: #2a1a10;
+
+  /* Dialogs: solid, a clear step lighter than the cards, over a page dimmed in its own hue. */
+  --dialog-face: linear-gradient(232deg, #fefaf2 0%, #fcf7ee 45%, #f8f1e6 100%);
+  --dialog-bg: #fcf7ee;
+  /* The dialog's face along its lower edge, under buttons that stay in place there. */
+  --dialog-foot: linear-gradient(90deg, #f8f1e6, #fbf6ec);
+  --dialog-edge-lit: #fffaf0;
+  --dialog-edge: #c9b498;
+  --dialog-line: #e3d7c6;
+  --dialog-field: #8e7d6a;
+  --dialog-well: #f1e9db;
+  --scrim-near: rgba(46, 40, 34, 0.36);
+  --scrim-far: rgba(30, 26, 22, 0.58);
+  --dialog-shadow:
+    -2px 4px 10px rgba(70, 44, 20, 0.12), -10px 40px 80px -30px rgba(70, 44, 20, 0.5);
+
+  /* The browser's own controls. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23645343' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+  /* Section lines and what runs along them. In copper: a line of white light is lost on paper. */
+  --line-from: rgba(168, 95, 51, 0.2);
+  --line-via: rgba(168, 95, 51, 0.5);
+  --line-to: #a85f33;
+  --line-groove: transparent;
+  --line-fine: linear-gradient(
+    90deg,
+    rgba(181, 104, 58, 0.16),
+    rgba(181, 104, 58, 0.42) 70%,
+    rgba(181, 104, 58, 0.66)
+  );
+  --line-ground: var(--kept);
+  --line-casing: none;
+  --runner-head: #e8fff6;
+  --runner-halo: rgba(47, 128, 104, 0.7);
+  --runner-tail: rgba(47, 128, 104, 0.85);
+  --runner-length: 150px;
+  --runner-glint: #b86f40;
+}

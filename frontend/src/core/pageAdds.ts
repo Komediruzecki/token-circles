@@ -5,8 +5,8 @@
  * Plain data and pure functions, no framework and no markup, so another client (a phone app) can
  * read the same list.
  *
- * - PAGE_ADDS says which pages have adds of their own and which, in order: an id, the label the
- *   chip shows (a verb and the thing), the name of its glyph, and its test id. The page's main add
+ * - PAGE_ADDS says which pages have adds of their own and which, in order: an id, its name (a verb
+ *   and the thing), the thing alone for the menu, the name of its glyph, and its test id. The page's main add
  *   comes first. The ids are typed per page (PageAddId).
  * - What each add runs is the page's to say as it mounts: core/pageAddsRegistry.ts keeps that,
  *   and `withRuns` puts a page's list and its runs together.
@@ -38,8 +38,10 @@ export type PageAddIcon =
 export interface PageAddSpec {
   /** Unique on its page. */
   readonly id: string
-  /** What the chip says: a verb and the thing, in sentence case. */
+  /** What it is called: a verb and the thing, in sentence case. */
   readonly label: string
+  /** What the menu shows under its icon: the thing alone, since the button already says "Add". */
+  readonly thing: string
   readonly icon: PageAddIcon
   /** The chip's `data-test-id`: the one the page's header button had, where it had one. */
   readonly testId: string
@@ -56,46 +58,89 @@ export const MAX_PAGE_ADDS = 2
 /** Every page with adds of its own, and its adds in order: the main one first. */
 export const PAGE_ADDS = {
   bills: [
-    { id: 'bill', label: 'Add bill', icon: 'bills', testId: 'add-bill-btn' },
+    { id: 'bill', label: 'Add bill', thing: 'Bill', icon: 'bills', testId: 'add-bill-btn' },
     {
       id: 'subscription',
       label: 'Add subscription',
+      thing: 'Subscription',
       icon: 'subscription',
       testId: 'add-subscription-btn',
     },
   ],
-  accounts: [{ id: 'account', label: 'Add account', icon: 'accounts', testId: 'add-account-btn' }],
-  categories: [
-    { id: 'category', label: 'Add category', icon: 'categories', testId: 'add-category-btn' },
+  accounts: [
+    {
+      id: 'account',
+      label: 'Add account',
+      thing: 'Account',
+      icon: 'accounts',
+      testId: 'add-account-btn',
+    },
   ],
-  goals: [{ id: 'goal', label: 'Add goal', icon: 'goals', testId: 'add-goal-btn' }],
-  loans: [{ id: 'loan', label: 'Add loan', icon: 'loans', testId: 'add-loan-btn' }],
+  categories: [
+    {
+      id: 'category',
+      label: 'Add category',
+      thing: 'Category',
+      icon: 'categories',
+      testId: 'add-category-btn',
+    },
+  ],
+  goals: [{ id: 'goal', label: 'Add goal', thing: 'Goal', icon: 'goals', testId: 'add-goal-btn' }],
+  loans: [{ id: 'loan', label: 'Add loan', thing: 'Loan', icon: 'loans', testId: 'add-loan-btn' }],
   housing: [
-    { id: 'housing-cost', label: 'Add housing cost', icon: 'housing', testId: 'add-housing-btn' },
+    {
+      id: 'housing-cost',
+      label: 'Add housing cost',
+      thing: 'Housing cost',
+      icon: 'housing',
+      testId: 'add-housing-btn',
+    },
   ],
   portfolio: [
-    { id: 'holding', label: 'Add holding', icon: 'portfolio', testId: 'add-holding-btn' },
+    {
+      id: 'holding',
+      label: 'Add holding',
+      thing: 'Holding',
+      icon: 'portfolio',
+      testId: 'add-holding-btn',
+    },
   ],
   retirement: [
     {
       id: 'retirement-goal',
       label: 'Add retirement goal',
+      thing: 'Retirement goal',
       icon: 'retirement',
       testId: 'add-retirement-goal-btn',
     },
   ],
-  tags: [{ id: 'tag', label: 'Add tag', icon: 'tags', testId: 'add-tag-btn' }],
+  tags: [{ id: 'tag', label: 'Add tag', thing: 'Tag', icon: 'tags', testId: 'add-tag-btn' }],
   budgets: [
-    { id: 'allocation', label: 'Add allocation', icon: 'budgets', testId: 'add-allocation-btn' },
+    {
+      id: 'allocation',
+      label: 'Add allocation',
+      thing: 'Allocation',
+      icon: 'budgets',
+      testId: 'add-allocation-btn',
+    },
   ],
   // Who owes whom has no add in its header: a person is added here, or from the empty page.
-  people: [{ id: 'person', label: 'Add person', icon: 'people', testId: 'add-person-btn' }],
+  people: [
+    {
+      id: 'person',
+      label: 'Add person',
+      thing: 'Person',
+      icon: 'people',
+      testId: 'add-person-btn',
+    },
+  ],
 } as const satisfies { readonly [P in PageName]?: readonly PageAddSpec[] }
 
 /** The add on every page: last in every fan, and the button itself where a page has no adds. */
 export const ADD_TRANSACTION: PageAddSpec & { readonly key: 'T' } = {
   id: 'transaction',
   label: 'Add transaction',
+  thing: 'Transaction',
   icon: 'transactions',
   testId: 'orbit-add-transaction',
   key: 'T',

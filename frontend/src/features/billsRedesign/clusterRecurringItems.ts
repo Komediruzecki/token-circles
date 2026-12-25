@@ -4,8 +4,7 @@
  *
  * Groups all active recurring items (both regular bills and subscriptions) by category,
  * sorts by monthly equivalent descending, collapses > 5 categories into top 4 + "Other",
- * and marks at most ONE soonest unpaid item (and its parent cluster) with the single warm
- * amber touch.
+ * and finds the one bill that is due next, whose category the wheel opens on.
  */
 import { compareText } from '../../../../shared/i18n/format'
 import { monthlyEquivalent } from '../../core/subscriptionMath'
@@ -45,9 +44,10 @@ export interface RecurringCluster {
   id: string
   name: string
   shortName: string
-  colorIndex: number
-  colorVar: string
-  angleDeg: number
+  /** The colour stored for its category (core/categoryColour.ts says how it is drawn). */
+  color: string | null
+  /** Several small categories in one. */
+  folded: boolean
   monthlyTotal: number
   sharePct: number
   hasWarm: boolean
@@ -63,14 +63,6 @@ export interface RecurringOrbitModel {
   soonestItem: RecurringRecord | null
   soonestClusterId: string | null
 }
-
-export const CLUSTER_COLOR_VARS = [
-  'var(--cluster-0)',
-  'var(--cluster-1)',
-  'var(--cluster-2)',
-  'var(--cluster-3)',
-  'var(--cluster-4)',
-] as const
 
 export function isRecurringActive(item: Pick<RecurringRecord, 'is_active'>): boolean {
   return item.is_active !== 0 && item.is_active !== false
@@ -90,7 +82,7 @@ export function recurringCategoryLabel(item: RecurringRecord): string {
 
 export function shortenClusterName(name: string): string {
   const trimmed = name.trim()
-  if (trimmed.length <= 13) return trimmed
+  if (trimmed.length <= 14) return trimmed
   const firstPart = trimmed.split(/\s*[&/]\s*/)[0]?.trim()
   if (firstPart && firstPart.length >= 3 && firstPart.length <= 13) return firstPart
   return `${trimmed.slice(0, 11).trimEnd()}.`
@@ -180,7 +172,13 @@ export function clusterRecurringItems(
     })
 
   // Cap at 5 clusters: keep top 4 by monthly spend and fold 5..N into "Other".
-  let capped: Array<{ name: string; items: RecurringRecord[]; monthlyTotal: number }>
+  // Several categories folded into one group have no colour in common.
+  let capped: Array<{
+    name: string
+    items: RecurringRecord[]
+    monthlyTotal: number
+    folded?: boolean
+  }>
   if (rawGroups.length <= 5) {
     capped = rawGroups
   } else {
@@ -194,7 +192,10 @@ export function clusterRecurringItems(
       existingOther.monthlyTotal += tailMonthly
       capped = top4
     } else {
-      capped = [...top4, { name: 'Other', items: tailItems, monthlyTotal: tailMonthly }]
+      capped = [
+        ...top4,
+        { name: 'Other', items: tailItems, monthlyTotal: tailMonthly, folded: true },
+      ]
     }
   }
 
@@ -203,7 +204,7 @@ export function clusterRecurringItems(
   const seenIds = new Set<string>()
 
   let soonestClusterId: string | null = null
-  const clusters: RecurringCluster[] = capped.map((group, idx) => {
+  const clusters: RecurringCluster[] = capped.map((group) => {
     const baseId = slugifyCluster(group.name)
     let id = baseId
     let suffix = 2
@@ -217,16 +218,16 @@ export function clusterRecurringItems(
     const hasWarm = soonestItem !== null && sortedItems.some((item) => item.id === soonestItem.id)
     if (hasWarm) soonestClusterId = id
 
-    const angleDeg = -90 + (idx * 360) / capped.length
     const sharePct = totalMonthly > 0 ? Math.round((group.monthlyTotal / totalMonthly) * 100) : 0
 
     return {
       id,
       name: group.name,
       shortName: shortenClusterName(group.name),
-      colorIndex: idx % CLUSTER_COLOR_VARS.length,
-      colorVar: CLUSTER_COLOR_VARS[idx % CLUSTER_COLOR_VARS.length]!,
-      angleDeg,
+      color: group.folded
+        ? null
+        : (group.items.find((i) => i.category_color)?.category_color ?? null),
+      folded: group.folded === true,
       monthlyTotal: group.monthlyTotal,
       sharePct,
       hasWarm,

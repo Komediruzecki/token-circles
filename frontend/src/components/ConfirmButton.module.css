@@ -2,7 +2,7 @@
    step itself is the shared centered modal (ConfirmDialog), not inline. */
 .btn {
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-secondary);

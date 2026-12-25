@@ -25,8 +25,9 @@ export const pwaManifest: Partial<ManifestOptions> = {
   launch_handler: { client_mode: 'navigate-existing' },
   orientation: 'any',
   categories: ['finance', 'productivity'],
-  background_color: '#0a0e1c',
-  theme_color: '#0a0e1c',
+  // The Dark theme's, the standard one: the ground the boot page starts on, and the strip at the top.
+  background_color: '#050816',
+  theme_color: '#060b1d',
   icons: [
     // `purpose` is explicit on every entry. An icon set with no maskable member
     // is not masked by Android — Chrome shrinks the whole square into a white

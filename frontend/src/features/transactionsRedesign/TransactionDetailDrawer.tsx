@@ -8,10 +8,12 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { receiptPreview } from '../../../../shared/receiptFiles'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import Toggle from '../../components/Toggle'
 import { Writable } from '../../components/WriteGate'
 import { accountTypeBadge } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { receiptsLocked } from '../../core/billingStore'
+import { tagColour } from '../../core/categoryColour'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { readAmount } from '../../core/typedNumber'
@@ -170,6 +172,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
           })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby="tx-drawer-title"
@@ -763,7 +766,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                       <span class={styles.chip} data-test-id="tx-tag-chip">
                         <span
                           class={styles.tagDotSm}
-                          style={{ background: currentTag(tag).color || 'var(--primary)' }}
+                          style={{ background: tagColour(currentTag(tag).color) }}
                           aria-hidden="true"
                         />
                         {currentTag(tag).name}
@@ -868,15 +871,12 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 <span class={styles.toggleTitle}>Reconciled</span>
                 <span class={styles.toggleHint}>Matched against your bank statement</span>
               </div>
-              <button
-                type="button"
-                role="switch"
-                class={styles.switchBtn}
-                aria-checked={props.reconciled}
+              <Toggle
+                checked={props.reconciled}
                 aria-label="Toggle reconciled status"
                 data-test-id="tx-reconciled-switch"
                 disabled={isReadOnly()}
-                onClick={() => {
+                onChange={() => {
                   props.onToggleReconciled()
                 }}
               />

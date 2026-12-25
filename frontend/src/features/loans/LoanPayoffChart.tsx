@@ -334,8 +334,8 @@ export default function LoanPayoffChart(props: Props) {
         <desc id={`${props.id}-desc`}>{props.description}</desc>
         <defs>
           <linearGradient id={`${props.id}-fill`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="var(--primary)" stop-opacity="0.3" />
-            <stop offset="1" stop-color="var(--primary)" stop-opacity="0.03" />
+            <stop offset="0" stop-color="var(--ring-b)" stop-opacity="0.3" />
+            <stop offset="1" stop-color="var(--ring-b)" stop-opacity="0.03" />
           </linearGradient>
           <linearGradient
             id={`${props.id}-line`}

@@ -27,9 +27,8 @@
 
 .card,
 .pane {
-  border: 1px solid var(--border);
+  composes: tc-card from global;
   border-radius: var(--radius);
-  background: var(--card-bg);
 }
 
 .review ul {
@@ -141,7 +140,7 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--text);
   font: inherit;
@@ -158,9 +157,7 @@
 }
 
 .btnPrimary {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-primary from global;
   font-weight: 600;
 }
 
@@ -170,10 +167,6 @@
 
 .btnTint:hover:not(:disabled) {
   background: color-mix(in oklab, var(--primary) 22%, transparent);
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--primary-hover);
 }
 
 .btn:disabled {
@@ -189,7 +182,7 @@
   min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: none;
   color: var(--primary-text);
   font: inherit;
@@ -329,11 +322,8 @@ button.chip:hover {
   color: var(--text-secondary);
 }
 
-.chipOn,
-button.chipOn:hover {
-  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
-  background: var(--primary-bg);
-  color: var(--primary-text);
+.chipOn {
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 
@@ -464,11 +454,8 @@ button.chipOn:hover {
   background: var(--surface-hover, var(--bg-secondary));
 }
 
-.wordOptionOn,
-.wordOptionOn:hover {
-  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
-  background: var(--primary-bg);
-  color: var(--primary-text);
+.wordOptionOn {
+  composes: tc-chosen from global;
 }
 
 .wordOption:focus-visible {
@@ -663,6 +650,7 @@ button.chipOn:hover {
 /* ---- the sheet. Above setup's wizard (3000), which sorts its first statement here too; under a
    question (ConfirmDialog, 10000). */
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 3100;
@@ -671,22 +659,27 @@ button.chipOn:hover {
   justify-content: center;
   padding-top: calc(16px + var(--safe-top, 0px));
   padding-bottom: var(--vvb, 0px);
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-width: 560px;
   max-height: 100%;
-  border: 1px solid var(--border-dialog);
   border-bottom: 0;
-  border-radius: 16px 16px 0 0;
-  background: var(--surface, var(--card-bg));
-  color: var(--text);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  --dialog-rim: var(--sheet-rim);
   font-size: 14px;
   line-height: 1.45;
+}
+
+/* Narrower than the screen, it has its edge all round. */
+@media (min-width: 561px) {
+  .sheet {
+    --dialog-rim: initial;
+  }
 }
 
 .sheet .panelBody {
@@ -768,14 +761,13 @@ button.chipOn:hover {
 }
 
 .tile {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 56px;
   padding: 8px 16px;
-  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card-bg);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -817,15 +809,14 @@ button.chipOn:hover {
 }
 
 .gridItem {
+  composes: tc-card from global;
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 4px;
   min-height: 64px;
   padding: 8px 6px;
-  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card-bg);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -838,11 +829,6 @@ button.chipOn:hover {
 
 .gridItem svg {
   color: var(--text-secondary);
-}
-
-.tile:hover,
-.gridItem:hover {
-  background: var(--surface-hover, var(--bg-secondary));
 }
 
 /* Within reach whatever the length of the list above it. */

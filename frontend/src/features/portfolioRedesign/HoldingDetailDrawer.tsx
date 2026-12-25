@@ -75,6 +75,7 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
           dialogFocus(el, { onEscape: props.onClose })
         }}
         class={styles.sheet}
+        data-side-sheet=""
         role="dialog"
         aria-modal="true"
         aria-labelledby="holding-drawer-title"

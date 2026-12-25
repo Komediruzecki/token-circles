@@ -1,6 +1,7 @@
 /* The tick list of the Car Costs page: from the bottom edge on a phone, in the middle of a wide
    screen. */
 .veil {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -9,17 +10,13 @@
   justify-content: center;
   /* Over an open keyboard, not behind it (core/visualViewport.ts). */
   padding: var(--vvt, 0px) 0 var(--vvb, 0px);
-  background: rgb(0 0 0 / 0.6);
   font-size: 15px;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
 }
 
-:global([data-theme='light']) .veil {
-  background: rgb(27 26 23 / 0.42);
-}
-
 .sheet {
+  composes: tc-dialog from global;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -27,11 +24,9 @@
   max-width: 480px;
   max-height: calc(var(--vvh, 100dvh) - 24px - env(safe-area-inset-top, 0px));
   overflow: hidden;
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border-dialog);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  --dialog-rim: var(--sheet-rim);
 }
 
 .sheet:focus {
@@ -79,22 +74,12 @@
   font-family: var(--font-display);
   word-spacing: var(--font-display-word-spacing);
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 30px;
 }
 
 .shut {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -12px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  cursor: pointer;
+  composes: tc-close from global;
 }
 
 .when,
@@ -143,6 +128,7 @@
 }
 
 .box {
+  composes: tc-tick from global;
   display: grid;
   flex: none;
   place-items: center;
@@ -152,12 +138,6 @@
   border: 1.5px solid var(--text-secondary);
   border-radius: 5px;
   color: transparent;
-}
-
-.tick input:checked + .box {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 .tick input:focus-visible + .box {
@@ -303,20 +283,16 @@ li[data-off] .end b {
 }
 
 .use {
+  composes: tc-primary from global;
   width: 100%;
   min-height: 48px;
   padding: 6px 16px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
   cursor: pointer;
 }
 
-.shut:focus-visible,
 .more:focus-visible,
 .match:focus-visible,
 .use:focus-visible {
@@ -332,7 +308,8 @@ li[data-off] .end b {
 
   .sheet {
     max-height: min(720px, calc(var(--vvh, 100dvh) - 48px));
-    border-bottom: 1px solid var(--border-dialog);
-    border-radius: 20px;
+    border-bottom: 1px solid transparent;
+    border-radius: var(--radius-dialog);
+    --dialog-rim: initial;
   }
 }

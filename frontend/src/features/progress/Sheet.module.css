@@ -1,11 +1,12 @@
 /* What opens over Progress. One sheet: from the bottom on a phone, in the middle on a wide window. */
 .overlay {
-  --old: #2f5bc4;
-  --new: #6e9bff;
+  composes: tc-scrim from global;
+  --old: var(--ring-b);
+  --new: var(--ring-a);
   --here: var(--card-bg);
   --control-radius: 10px;
-  /* What is done and what is under way take the page's two colours here too (DESIGN.md, Kept Is
-     Blue). */
+  /* What is done and what is under way take the page's two colours here too (DESIGN.md, Kept And
+     Spent). */
   --success: var(--kept);
   --success-text: var(--kept-text);
   --circle-now: var(--spent);
@@ -17,17 +18,12 @@
   align-items: flex-end;
   justify-content: center;
   height: var(--vvh, 100dvh);
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
   font-size: 15px;
   line-height: 22px;
 }
 
-:global([data-theme='dark']) .overlay {
-  --old: #4a7bea;
-  --new: #93b4ff;
-}
-
 .sheet {
+  composes: tc-dialog from global;
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -36,12 +32,10 @@
   padding: 10px var(--page-gutter) calc(28px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 0.5px solid var(--border-dialog);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  --dialog-rim: var(--sheet-rim);
   outline: none;
-  background: var(--card-bg);
-  color: var(--text);
   text-align: center;
 }
 
@@ -52,8 +46,9 @@
 
   .sheet {
     padding-bottom: 32px;
-    border-bottom: 0.5px solid var(--border-dialog);
-    border-radius: 20px;
+    border-bottom: 1px solid transparent;
+    border-radius: var(--radius-dialog);
+    --dialog-rim: initial;
   }
 
   .sheet[data-kind='badges'] {
@@ -89,23 +84,12 @@
 }
 
 .shut {
+  composes: tc-close from global;
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 12px;
+  right: 12px;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.sheet .shut:focus-visible {
-  outline-offset: -4px;
+  margin: 0;
 }
 
 .state {
@@ -132,6 +116,7 @@
 }
 
 .solid {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -139,10 +124,6 @@
   height: 48px;
   margin-top: 20px;
   padding: 0 22px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -456,14 +437,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .overlay {
-    animation: veil 0.2s;
-  }
-
-  .sheet {
-    animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
   [data-opening] .print :global(.seal-petal path) {
     stroke-dasharray: 1;
     animation: draw 0.5s ease-out both;
@@ -485,13 +458,6 @@
 
 @keyframes veil {
   from {
-    opacity: 0;
-  }
-}
-
-@keyframes rise {
-  from {
-    transform: translateY(48px);
     opacity: 0;
   }
 }

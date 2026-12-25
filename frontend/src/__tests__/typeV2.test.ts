@@ -1,6 +1,6 @@
 /**
- * App typography tokens: IBM Plex Sans for text, Jost 600 for display, JetBrains Mono for mono,
- * declared once on :root in styles/themes/dawn-light.css.
+ * App typography tokens: IBM Plex Sans for text, Jost for display, JetBrains Mono for mono,
+ * declared once on :root in styles/themes/shared.css.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from src/ or
    named below, not supplied by anything outside this file. */
@@ -49,8 +49,8 @@ const FONT_TOKEN = /^--font-/
 
 describe('type v2 tokens', () => {
   it('declares Plex, Jost, zero display word-spacing, and JetBrains Mono on :root', () => {
-    const rootRules = rules(resolve(STYLES, 'themes/dawn-light.css')).filter(
-      (rule) => rule.selectors === ":root, [data-theme='light']"
+    const rootRules = rules(resolve(STYLES, 'themes/shared.css')).filter(
+      (rule) => rule.selectors === ':root'
     )
     expect(rootRules).toHaveLength(1)
     const fontDecls = declarations(rootRules[0].body).filter(([name]) => FONT_TOKEN.test(name))
@@ -70,13 +70,13 @@ describe('type v2 tokens', () => {
           .map(([name]) => `${rule.file} ${rule.selectors} ${name}`)
       )
     )
-    const dawn = join('styles', 'themes', 'dawn-light.css')
+    const shared = join('styles', 'themes', 'shared.css')
     expect(declared.sort()).toEqual(
       [
-        `${dawn} :root, [data-theme='light'] --font-inter`,
-        `${dawn} :root, [data-theme='light'] --font-display`,
-        `${dawn} :root, [data-theme='light'] --font-display-word-spacing`,
-        `${dawn} :root, [data-theme='light'] --font-mono`,
+        `${shared} :root --font-inter`,
+        `${shared} :root --font-display`,
+        `${shared} :root --font-display-word-spacing`,
+        `${shared} :root --font-mono`,
       ].sort()
     )
   })
@@ -93,6 +93,8 @@ describe('type v2 font files', () => {
     ['ibm-plex-sans', '400'],
     ['ibm-plex-sans', '500'],
     ['ibm-plex-sans', '600'],
+    ['jost', '400'],
+    ['jost', '500'],
     ['jost', '600'],
     ['jetbrains-mono', '400'],
     ['jetbrains-mono', '500'],
@@ -107,6 +109,8 @@ describe('type v2 font files', () => {
     ['ibm-plex-sans', '400'],
     ['ibm-plex-sans', '500'],
     ['ibm-plex-sans', '600'],
+    ['jost', '400'],
+    ['jost', '500'],
     ['jost', '600'],
   ])('index.css imports %s %s latin after latin-ext, so latin is asked first', (family, weight) => {
     const order = [...imports]
@@ -121,8 +125,29 @@ describe('type v2 font files', () => {
         /@fontsource\/(inter|fraunces)\//.test(path) ||
         (/@fontsource\/(ibm-plex-sans|jost)\//.test(path) &&
           !/^@fontsource\/ibm-plex-sans\/latin(-ext)?-(400|500|600)\.css$/.test(path) &&
-          !/^@fontsource\/jost\/latin(-ext)?-600\.css$/.test(path))
+          !/^@fontsource\/jost\/latin(-ext)?-(400|500|600)\.css$/.test(path))
     )
     expect(extra).toEqual([])
+  })
+
+  // The keypad asked for 400 while only 600 was there, and was drawn in 600: nothing said so.
+  it('sets the display face only in a weight there is a file for', () => {
+    const files = new Set(
+      [...imports].flatMap((path) => /jost\/latin-(\d+)/.exec(path!)?.[1] ?? [])
+    )
+    const missing = cssFiles(SRC).flatMap((file) =>
+      [...uncommented(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(
+        ([, selector, rule]) => {
+          if (!/font(?:-family)?:[^;]*var\(--font-display/.test(rule!)) return []
+          const weight =
+            /font-weight:\s*(\d+)/.exec(rule!)?.[1] ?? /font:\s*(\d+) /.exec(rule!)?.[1]
+          // Above 600 the browser takes the 600.
+          return weight && Number(weight) < 600 && !files.has(weight)
+            ? [`${relative(SRC, file)} ${selector!.trim()}: ${weight}`]
+            : []
+        }
+      )
+    )
+    expect(missing).toEqual([])
   })
 })

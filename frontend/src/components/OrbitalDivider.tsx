@@ -1,14 +1,13 @@
 /**
- * OrbitalDivider — the brand's section separator. A thin orbit arc spans the row with a
- * few small planets resting on it; the section title sits at the left like a station
- * label, and section actions dock on the right. Sections read as stops along one orbit
- * instead of cards glued together.
+ * The line that opens a section: its name, a fine arc across the row with a small dot on it, and the
+ * section's actions at the end.
  *
- * The arc draws itself in and the planets drift into place the first time the divider
- * scrolls into view (disabled under prefers-reduced-motion). Give it an `id` to make the
- * section a link target.
+ * When it first comes into view the arc draws, the dot slides to its place and a spark of the theme's
+ * light runs along the line into it (dividerMotion.ts). Under reduced motion it stands drawn.
+ * Give it an `id` to make the section a link target.
  */
-import { onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { LINE_PATH, reducedMotion, runAlong, watchLine } from './dividerMotion'
 import InfoTip from './InfoTip'
 import styles from './OrbitalDivider.module.css'
 import type { JSX } from 'solid-js'
@@ -24,61 +23,64 @@ interface OrbitalDividerProps {
   /** Right-side slot for section actions; use <OrbitalAction/> for brand styling. */
   actions?: JSX.Element
   testId?: string
+  /** The heading level of the label; h2 unless the section sits under another heading. */
+  level?: 2 | 3
+  class?: string
+}
+
+/** Where the dot is, as a share of the line. */
+const DOT_AT = 0.86
+/** The spark sets off once the line is nearly drawn. */
+const SPARK_DELAY_MS = 380
+
+/** The line alone: the arc and its dot, for a heading row that has its own name and actions. */
+export function DividerLine(props: { class?: string }) {
+  let line!: HTMLDivElement
+  // Hidden only until it is seen.
+  const [drawn, setDrawn] = createSignal(reducedMotion())
+  onMount(() => {
+    if (drawn()) return
+    onCleanup(
+      watchLine(line, {
+        reveal: () => {
+          setDrawn(true)
+          runAlong(line, DOT_AT, SPARK_DELAY_MS)
+        },
+        again: () => {
+          runAlong(line, DOT_AT)
+        },
+      })
+    )
+  })
+  return (
+    <div
+      class={`${styles.line} ${props.class ?? ''}`}
+      ref={line}
+      aria-hidden="true"
+      data-state={drawn() ? 'shown' : 'pre'}
+    >
+      <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none">
+        <path class={styles.groove} d={LINE_PATH} />
+        <path class={styles.stroke} d={LINE_PATH} />
+      </svg>
+      <span class={styles.dot} style={{ '--t': String(DOT_AT) }} />
+    </div>
+  )
 }
 
 export default function OrbitalDivider(props: OrbitalDividerProps) {
-  let rootRef: HTMLDivElement | undefined
-
-  onMount(() => {
-    const el = rootRef
-    if (!el) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.classList.add(styles.inView)
-      return
-    }
-    // Reveal once when the divider enters the viewport. Plain rect checks on scroll
-    // (capture sees inner scrollers too) instead of IntersectionObserver/rAF — those are
-    // suspended in throttled/background contexts, and the divider must never get stuck
-    // in its pre-reveal state. Dividers already on screen at mount appear settled; ones
-    // below the fold animate in when scrolled to (the class flip triggers the CSS
-    // transitions on its own — no frame staging needed).
-    let done = false
-    let heartbeat = 0
-    const stop = () => {
-      window.removeEventListener('scroll', check, true)
-      window.removeEventListener('resize', check)
-      if (heartbeat) window.clearInterval(heartbeat)
-    }
-    const check = () => {
-      if (done) return
-      const r = el.getBoundingClientRect()
-      if (r.top < window.innerHeight * 0.92 && r.bottom > 0) {
-        done = true
-        stop()
-        el.classList.add(styles.inView)
-      }
-    }
-    window.addEventListener('scroll', check, { passive: true, capture: true })
-    window.addEventListener('resize', check)
-    // Defer the first check one tick so mount-visible dividers still transition in.
-    const kickoff = window.setTimeout(check, 30)
-    // Slow heartbeat backstop: scroll events can be suppressed entirely in throttled
-    // contexts, and a divider must never stay stuck pre-reveal. Cleared once revealed.
-    heartbeat = window.setInterval(check, 900)
-    onCleanup(() => {
-      stop()
-      window.clearTimeout(kickoff)
-    })
-  })
+  const Heading = (p: { children: JSX.Element }) =>
+    props.level === 3 ? (
+      <h3 class={styles.label}>{p.children}</h3>
+    ) : (
+      <h2 class={styles.label}>{p.children}</h2>
+    )
 
   return (
-    <div id={props.id} ref={rootRef} class={styles.divider} data-test-id={props.testId}>
-      {/* The label and its orbit share one row that never wraps: the orbit takes what the label
-          leaves, and only the actions move to a row of their own. */}
+    <div id={props.id} class={`${styles.divider} ${props.class ?? ''}`} data-test-id={props.testId}>
       <div class={styles.head}>
         <div class={styles.labelWrap}>
-          <span class={styles.sun} aria-hidden="true" />
-          <h2 class={styles.label}>{props.label}</h2>
+          <Heading>{props.label}</Heading>
           <Show when={props.info}>
             <InfoTip text={props.info!} class={styles.info} />
           </Show>
@@ -86,16 +88,7 @@ export default function OrbitalDivider(props: OrbitalDividerProps) {
             <span class={styles.meta}>{props.meta}</span>
           </Show>
         </div>
-        {/* The orbit: a gently bowed arc (viewBox height is fixed, width stretches) with
-            planets absolutely positioned ON the curve — y(t) = 17 - 28·t·(1-t). */}
-        <div class={styles.orbit} aria-hidden="true">
-          <svg class={styles.arc} viewBox="0 0 100 24" preserveAspectRatio="none">
-            <path d="M0,17 Q50,3 100,17" />
-          </svg>
-          <span class={`${styles.planet} ${styles.p1}`} />
-          <span class={`${styles.planet} ${styles.p2}`} />
-          <span class={`${styles.planet} ${styles.p3}`} />
-        </div>
+        <DividerLine />
       </div>
       <Show when={props.actions}>
         <div class={styles.actions}>{props.actions}</div>
@@ -108,7 +101,7 @@ interface OrbitalActionProps {
   onClick?: () => void
   disabled?: boolean
   title?: string
-  /** primary = the section's main call to action (warm accent instead of plain blue). */
+  /** primary = the section's main call to action: a stronger outline and the text colour. */
   variant?: 'default' | 'primary'
   icon?: JSX.Element
   testId?: string
@@ -117,10 +110,7 @@ interface OrbitalActionProps {
   children: JSX.Element
 }
 
-/**
- * OrbitalAction — pill button meant to dock in an OrbitalDivider's action slot. A small
- * planet leads the label (or a passed icon); on hover it orbits once around its axis.
- */
+/** A pill button for a section line's actions, with an icon before its label where one is given. */
 export function OrbitalAction(props: OrbitalActionProps) {
   return (
     <button
@@ -132,7 +122,7 @@ export function OrbitalAction(props: OrbitalActionProps) {
       data-test-id={props.testId}
       data-tour={props.tour}
     >
-      <Show when={props.icon} fallback={<span class={styles.actionDot} aria-hidden="true" />}>
+      <Show when={props.icon}>
         <span class={styles.actionIcon} aria-hidden="true">
           {props.icon}
         </span>

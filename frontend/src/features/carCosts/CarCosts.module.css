@@ -1,7 +1,7 @@
 /*
- * Car Costs: orange (--spent) is what is paid, an open orange mark is what is lost without a
- * payment, blue (--kept) is what the person keeps. Hairlines and
- * space part the sections: no cards. An underline belongs to a page's own tabs and to links alone.
+ * Car Costs: --spent is what is paid, an open mark in it what is lost without a payment, and --kept
+ * what the person keeps. Hairlines and space part the sections: no cards. An underline belongs to a
+ * page's own tabs and to links alone.
  */
 
 .page {
@@ -232,6 +232,10 @@
   fill: none;
   stroke: color-mix(in oklab, var(--text-secondary) 12%, var(--bg));
   stroke-width: 26;
+}
+/* On paper it is as light as a card: the dashes keep 3:1 on it. */
+:global([data-scheme='light']) .tar {
+  stroke: var(--card-bg);
 }
 
 .cut {
@@ -600,6 +604,7 @@ button.row,
 }
 
 .number {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -832,13 +837,10 @@ button.row,
 }
 
 .solid {
+  composes: tc-primary from global;
   min-width: 136px;
   min-height: 48px;
   padding: 0 22px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;

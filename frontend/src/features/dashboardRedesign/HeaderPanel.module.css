@@ -4,6 +4,7 @@
    so it ends cleanly above the add button. */
 
 .dialog {
+  composes: tc-dialog from global;
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -11,12 +12,8 @@
   width: min(400px, calc(100vw - 32px));
   max-height: calc(100dvh - 188px);
   overflow-y: auto;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 14px;
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-dialog);
   padding: 16px;
-  color: var(--text-primary, var(--text));
   animation:
     panelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both,
     panelFadeIn var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
@@ -56,44 +53,14 @@
 }
 
 .panelTitle {
+  font: var(--dialog-title);
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
   color: var(--text-primary, var(--text));
   word-spacing: var(--font-display-word-spacing);
 }
 
 .closeBtn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.closeBtn:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.closeBtn:active {
-  transform: scale(0.94);
-}
-
-.closeBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .section {
@@ -143,7 +110,7 @@
   min-height: 36px;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-size: 13px;
@@ -232,11 +199,6 @@
   .select {
     font-size: 16px;
     min-height: 44px;
-  }
-
-  .closeBtn {
-    width: 44px;
-    height: 44px;
   }
 
   .secondaryBtn,

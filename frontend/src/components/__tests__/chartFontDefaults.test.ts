@@ -49,8 +49,8 @@ describe('charts on pages', () => {
     expect(REDESIGN_CHART_FAMILY.startsWith("'IBM Plex Sans',")).toBe(true)
   })
 
-  it('matches the --font-inter token declared in dawn-light.css', () => {
-    const css = read(resolve(SRC, 'styles/themes/dawn-light.css'))
+  it('matches the --font-inter token declared in shared.css', () => {
+    const css = read(resolve(SRC, 'styles/themes/shared.css'))
     const token = /--font-inter\s*:\s*([^;]+);/.exec(css)?.[1].trim()
     expect(token).toBe(REDESIGN_CHART_FAMILY)
   })

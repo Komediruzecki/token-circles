@@ -81,6 +81,7 @@
 }
 
 .yearSelect {
+  composes: tc-bare from global;
   appearance: none;
   -webkit-appearance: none;
   height: 28px;
@@ -355,9 +356,13 @@
     height: 44px;
   }
 
+  /* On the title's line, not under it: the title is 22 px tall. Positioned, so that what stands under
+     it doesn't take its lower edge where it goes to a line of its own. */
   .monthSelect {
+    position: relative;
     font-size: 16px;
     min-height: 44px;
+    margin-block: -11px -2px;
   }
 }
 

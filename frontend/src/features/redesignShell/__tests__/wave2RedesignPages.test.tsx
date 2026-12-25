@@ -126,10 +126,10 @@ describe('Wave-2 redesigned pages and smart search', () => {
     const label = wholeMoney(170264.3)
     expect(label).not.toMatch(/[.,]\d{2}$/)
     expect(label).toContain('170')
-    expect(coreFontSizeFor('€1,200')).toBe(21)
-    expect(coreFontSizeFor('€170,264')).toBe(21)
-    expect(coreFontSizeFor('€1,702,640')).toBe(18)
-    expect(coreFontSizeFor('€170,264,300')).toBe(15)
+    expect(coreFontSizeFor('€1,200')).toBe(28)
+    expect(coreFontSizeFor('€170,264')).toBe(28)
+    expect(coreFontSizeFor('€1,702,640')).toBe(24)
+    expect(coreFontSizeFor('€170,264,300')).toBe(20)
   })
 
   it('renders AccountsRedesign with whole-unit circles, unified KPI strip, single warm touch, and slide-over drawer', async () => {

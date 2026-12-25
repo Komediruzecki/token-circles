@@ -20,8 +20,9 @@ import { FACE_SRC, MARK, MARK_SIZE } from './badgeMarks'
 import { achievementById } from './definitions'
 import type { AchievementId } from './definitions'
 /**
- * The dark theme (styles/themes/orbit-dark.css) in its literal colours: a file has no stylesheet to
- * read them from. shareCard.test.ts holds the two together.
+ * The brand's own night, in literal colours: a picture that leaves the app wears it whatever theme
+ * the app is in, as the PDF reports do (core/brandPalette.ts; shareCard.test.ts holds the two
+ * together).
  */
 export const SHARED = {
   ground: '#0a0e1c',

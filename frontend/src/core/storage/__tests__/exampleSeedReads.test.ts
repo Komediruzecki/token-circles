@@ -16,6 +16,7 @@
  * The real seed on fake-indexeddb, read through the local router as the pages read it.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ownColour } from '../../categoryColour'
 import { localComputedBalance } from '../anchorStore'
 import { ANCHORS_STORE } from '../anchorStore'
 import { localDay } from '../exampleSeed'
@@ -70,6 +71,13 @@ describe.each(PROFILES)('%s, seeded today', (name) => {
     expect(summary.length).toBeGreaterThanOrEqual(6)
     expect(summary.reduce((sum, b) => sum + b.amount, 0)).toBeGreaterThan(0)
     expect(summary.some((b) => b.spent >= b.amount * 0.9)).toBe(true)
+  })
+
+  it('has a colour picked for two categories, and none for the others', async () => {
+    const categories = await rowsOf('categories', profileIds.get(name)!)
+    const picked = categories.filter((c) => ownColour(c.color) !== null)
+    expect(picked.map((c) => c.name).sort()).toEqual(['Subscriptions', 'Transportation'])
+    expect(categories.length).toBeGreaterThan(10)
   })
 
   it('has no row dated after today', async () => {

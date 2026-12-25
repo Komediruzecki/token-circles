@@ -57,7 +57,7 @@ describe('Settings > General > Appearance', () => {
       expect(found).not.toBeNull()
       return found!
     })
-    expect(card.textContent).toContain('AppearanceThemeLightDark')
+    expect(card.textContent).toContain('AppearanceThemeDarkDuskPatinaPatina light')
     expect(unmovedTexts(card)).toContain('Theme')
 
     await openLanguage('en-XA')

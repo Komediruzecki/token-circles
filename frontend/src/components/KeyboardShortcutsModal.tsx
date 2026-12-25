@@ -65,7 +65,9 @@ function Keys(props: { combos: string[][] }) {
               {(token, j) => (
                 <>
                   {j() > 0 && <span class={styles.plus}>+</span>}
-                  <kbd class={styles.kbd}>{token}</kbd>
+                  <kbd class={styles.kbd} data-arrow={/[←-↓]/.test(token) ? '' : undefined}>
+                    {token}
+                  </kbd>
                 </>
               )}
             </For>

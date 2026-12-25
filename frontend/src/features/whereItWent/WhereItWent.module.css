@@ -19,7 +19,6 @@
   --primary: #f2efe8;
   --primary-text: #f2efe8;
   --primary-hover: #dad6cc;
-  --primary-strong: #6e695f;
   --primary-bg: rgba(242, 239, 232, 0.1);
   --on-primary: #100f0d;
   --income: #6fb39a;
@@ -53,7 +52,6 @@
   --primary: #1b1a17;
   --primary-text: #1b1a17;
   --primary-hover: #35322c;
-  --primary-strong: #1b1a17;
   --primary-bg: rgba(27, 26, 23, 0.08);
   --on-primary: #faf9f6;
   --income: #2f8068;
@@ -455,7 +453,7 @@
   align-self: flex-start;
   padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--surface);
   color: var(--primary-text);
   font: inherit;
@@ -1086,7 +1084,7 @@
   min-height: 50px;
   padding: 0 20px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-button);
   background: var(--primary);
   color: var(--on-primary);
   font: inherit;

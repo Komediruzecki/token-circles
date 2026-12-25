@@ -99,7 +99,7 @@
 }
 
 .orbitInnerArcOver {
-  stroke: var(--expense);
+  stroke: var(--danger);
 }
 
 .orbitValue {
@@ -111,7 +111,7 @@
 }
 
 .orbitValueOver {
-  fill: var(--expense-text);
+  fill: var(--danger-text);
 }
 
 .orbitSub {
@@ -122,7 +122,7 @@
 
 /* Spending vs budget shared-guide stage */
 .paceStage {
-  --pace-cat-w: 112px;
+  --pace-cat-w: 118px;
   --pace-val-w: 178px;
   --pace-gap: 14px;
   position: relative;
@@ -212,7 +212,7 @@
 }
 
 .paceFillOver {
-  background: var(--expense);
+  background: var(--danger);
 }
 
 .paceVals {
@@ -272,6 +272,7 @@
 }
 
 .catSearchInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
@@ -364,15 +365,8 @@
 }
 
 .filterPillActive {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.filterPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .filterEmpty {
@@ -453,9 +447,9 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: var(--cat-accent, var(--text-secondary));
-  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 28%, var(--border));
+  /* A plain tile; the icon wears its category's colour (core/categoryColour.ts). */
+  color: var(--cat-accent, var(--text));
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
 }
 
 .allocCatCopy {
@@ -501,7 +495,7 @@
 }
 
 .slimFillOver {
-  background: var(--expense);
+  background: var(--danger);
 }
 
 .moneyCell {
@@ -543,6 +537,7 @@
 }
 
 .limitInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
@@ -584,9 +579,7 @@
 }
 
 .rolloverPillActive {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  color: var(--text-primary, var(--text));
+  composes: tc-chosen from global;
   font-weight: 600;
 }
 
@@ -685,9 +678,9 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: var(--cat-accent, var(--text-secondary));
-  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 14%, transparent);
-  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 28%, var(--border));
+  /* A plain tile; the icon wears its category's colour (core/categoryColour.ts). */
+  color: var(--cat-accent, var(--text));
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
 }
 
 .mobileCatName {
@@ -759,7 +752,7 @@
 
 .mobileOverText {
   font-weight: 600;
-  color: var(--expense-text);
+  color: var(--danger-text);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -822,7 +815,7 @@
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -974,7 +967,7 @@
 }
 
 .forecastDeltaOver {
-  color: var(--expense-text);
+  color: var(--danger-text);
 }
 
 .loadingBlock {
@@ -986,7 +979,7 @@
 
 @media (max-width: 1200px) {
   .paceStage {
-    --pace-cat-w: 100px;
+    --pace-cat-w: 118px;
     --pace-val-w: 156px;
     --pace-gap: 10px;
   }
@@ -1125,8 +1118,6 @@
   }
 
   .headerInner .headerTabPill {
-    min-height: 36px;
-    line-height: 36px;
     padding: 0 8px;
     font-size: 13px;
     text-align: center;

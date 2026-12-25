@@ -8,7 +8,7 @@
  */
 import type { Chart } from 'chart.js/auto'
 
-/** The app's text stack: the value of `--font-inter` in dawn-light.css. */
+/** The app's text stack: the value of `--font-inter` in shared.css. */
 export const REDESIGN_CHART_FAMILY = "'IBM Plex Sans', system-ui, -apple-system, sans-serif"
 
 export function setChartFontForGate(ChartJS: Pick<typeof Chart, 'defaults'>): void {

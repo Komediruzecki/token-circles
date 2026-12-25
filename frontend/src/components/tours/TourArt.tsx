@@ -559,7 +559,7 @@ export function MoneyBasicsDiagram(props: {
                 </clipPath>
                 <linearGradient id="mb-bud-needs" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--primary)" />
-                  <stop offset="100%" stop-color="var(--primary-strong)" />
+                  <stop offset="100%" stop-color="color-mix(in srgb, var(--primary) 72%, #000)" />
                 </linearGradient>
                 <linearGradient id="mb-bud-plans" x1="0" y1="0" x2="0" y2="1">
                   <stop

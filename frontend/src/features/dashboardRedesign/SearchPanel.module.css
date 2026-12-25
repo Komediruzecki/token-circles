@@ -30,6 +30,7 @@
 }
 
 .input {
+  composes: tc-bare from global;
   flex: 1 1 auto;
   min-width: 0;
   border: 0;
@@ -108,15 +109,8 @@
 }
 
 .scopeChipActive {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.scopeChipActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .scopeNote {
@@ -184,7 +178,7 @@
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -303,9 +297,9 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  color: var(--cat-accent, var(--text-secondary));
-  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 15%, transparent);
-  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 30%, var(--border));
+  /* A plain tile; the icon only leans to its category's colour. */
+  color: var(--cat-accent, var(--text));
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
   flex-shrink: 0;
 }
 
@@ -509,7 +503,7 @@
   min-height: 34px;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--primary-text);
   font-family: inherit;

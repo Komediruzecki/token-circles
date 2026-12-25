@@ -22,6 +22,7 @@ import {
   normalizeTagRuleCriteria,
 } from '../../../shared/tagRules'
 import { defaultTagColor } from '../../../shared/tagSchema'
+import CategoryDot from '../components/CategoryDot'
 import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
 import { Figure, readState } from '../components/Figure'
@@ -36,6 +37,7 @@ import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
+import { tagColour } from '../core/categoryColour'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
@@ -486,7 +488,7 @@ export default function Tags() {
         onClick={() => setSelectedTagId(selectedTagId() === tag.id ? null : tag.id)}
       >
         <span class={styles.tagHeader}>
-          <span class={styles.tagDot} style={{ background: tag.color }} />
+          <span class={styles.tagDot} style={{ background: tagColour(tag.color) }} />
           <span class={styles.tagName}>{tag.name}</span>
           <Show when={tag.rule_count > 0}>
             <span class={styles.rulePill}>
@@ -843,7 +845,10 @@ export default function Tags() {
                       <For each={tagDetail()?.categories ?? []}>
                         {(row) => (
                           <li class={styles.breakdownRow}>
-                            <span class={styles.tagDot} style={{ background: row.color }} />
+                            <span
+                              class={styles.tagDot}
+                              style={{ background: tagColour(row.color) }}
+                            />
                             <span class={styles.breakdownName}>{row.name}</span>
                             <span class={styles.breakdownType}>{row.type}</span>
                             <span
@@ -1199,7 +1204,7 @@ export default function Tags() {
                                   })
                                 }}
                               >
-                                <span class={styles.chipDot} style={{ background: cat.color }} />
+                                <CategoryDot color={cat.color} />
                                 {cat.name}
                               </button>
                             )}

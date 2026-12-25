@@ -40,8 +40,16 @@ interface MarkSize {
   glyph: number
 }
 
-/** A small badge's mark fills more of its glass, or a phone could not read it. */
-export const MARK_SIZE: Record<'small' | 'large', MarkSize> = {
+/**
+ * How large a badge is drawn: open in its sheet, in the album (76 px), on a strip (44 and 48 px), or
+ * beside a line of text (26 and 32 px), where a number would be under 12 px and the glyph stands in.
+ */
+export type MarkRoom = 'large' | 'small' | 'tiny' | 'inline'
+
+/** The smaller a badge, the more of its seal the mark fills, or a phone could not read it. */
+export const MARK_SIZE: Record<MarkRoom, MarkSize> = {
+  inline: { number: [0, 0, 0, 0], glyph: 3.6 },
+  tiny: { number: [0, 122, 116, 94], glyph: 3.3 },
   small: { number: [0, 79, 76, 64], glyph: 2.15 },
   large: { number: [0, 60, 57, 48], glyph: 1.5 },
 }

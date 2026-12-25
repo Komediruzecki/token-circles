@@ -61,7 +61,7 @@ export const PAPER: SealPalette = {
   copper: '#c46a2c',
 };
 
-/** The plate in the app: the theme's tokens (orbit-dark.css, dawn-light.css). */
+/** The plate in the app: the theme's tokens (frontend/src/styles/themes). */
 export const THEME: SealPalette = {
   ground: null,
   hub: 'var(--seal-hub)',

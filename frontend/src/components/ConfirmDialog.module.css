@@ -1,7 +1,7 @@
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -20,10 +20,9 @@
 }
 
 .dialog {
+  composes: tc-dialog from global;
   box-sizing: border-box;
-  background: var(--card-bg, #fff);
-  border: 1px solid var(--border-dialog);
-  border-radius: 12px;
+  border-radius: var(--radius-dialog);
   padding: 24px;
   width: min(400px, 100%);
   max-width: 100%;
@@ -31,16 +30,14 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
 }
 
 /* A title is the question; the lines under it say what it means. */
 .title {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0 0 8px;
   color: var(--text);
-  font-size: 17px;
-  font-weight: 650;
-  line-height: 1.3;
 }
 
 .messages {
@@ -64,35 +61,19 @@
 }
 
 .btnCancel {
+  composes: tc-word from global;
   padding: 8px 16px;
-  border-radius: 8px;
+  border: 1px solid;
   font-size: 14px;
-  font-weight: 500;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--btn-secondary-bg, #f1f5f9);
-  color: var(--btn-secondary-color, #475569);
   cursor: pointer;
-  transition: all 0.15s;
-}
-
-.btnCancel:hover {
-  background: var(--btn-secondary-hover, #e2e8f0);
 }
 
 .btnConfirm {
+  composes: tc-primary from global;
   padding: 8px 16px;
-  border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
-  border: none;
-  background: var(--primary, #2563eb);
-  color: var(--on-primary);
   cursor: pointer;
-  transition: all 0.15s;
-}
-
-.btnConfirm:hover {
-  background: var(--primary-hover, #1d4ed8);
 }
 
 /* A fingertip's height on a phone: they were 39px (review D5). */
@@ -105,11 +86,7 @@
 
 /* Destructive confirm (delete / reset). */
 .btnDanger {
-  background: var(--danger, #ef4444);
-}
-
-.btnDanger:hover {
-  background: color-mix(in oklab, var(--danger, #ef4444) 85%, #000);
+  composes: tc-danger-solid from global;
 }
 
 /* Held while the confirmed work runs: neither button may fire again, and the dialog
@@ -118,18 +95,6 @@
 .btnConfirm:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-.btnCancel:disabled:hover {
-  background: var(--btn-secondary-bg, #f1f5f9);
-}
-
-.btnConfirm:disabled:hover {
-  background: var(--primary, #2563eb);
-}
-
-.btnDanger:disabled:hover {
-  background: var(--danger, #ef4444);
 }
 
 .progress {

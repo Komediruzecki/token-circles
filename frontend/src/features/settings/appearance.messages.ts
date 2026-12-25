@@ -4,9 +4,11 @@ import { defineCopy } from '../../../../shared/i18n/copy'
 const EN = {
   title: 'Appearance',
   theme: 'Theme',
-  light: 'Light',
   dark: 'Dark',
-  darkMode: 'Dark mode',
+  dusk: 'Dusk',
+  patina: 'Patina',
+  light: 'Patina light',
+  device: 'Match device',
   periodBar: 'Keep the period bar in view',
   periodBarInfo:
     'Pins the month control to the top while a page scrolls, so you can change period without scrolling back up.',

@@ -1,9 +1,9 @@
 /* TourSelectionModal — Token Circles Guided Path & Money Basics modal (Direction A) */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: var(--modal-overlay, rgba(0, 0, 0, 0.55));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,15 +16,13 @@
 }
 
 .modal {
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 16px;
+  composes: tc-dialog from global;
+  border-radius: var(--radius-dialog);
   width: min(880px, 100%);
   max-width: 100%;
   max-height: calc(var(--vvh, 100dvh) - 2rem);
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-lg);
   box-sizing: border-box;
   margin: auto;
   overflow: hidden;
@@ -68,11 +66,8 @@
 }
 
 .titleBlock h2 {
-  font-family: var(--font-display);
+  font: var(--dialog-title);
   word-spacing: var(--font-display-word-spacing);
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.2;
   color: var(--text);
   margin: 0;
 }
@@ -91,54 +86,18 @@
   flex-shrink: 0;
 }
 
-/* Segmented pills (matches RedesignShell tabPills) */
+/* The app's tours and the money basics */
 .tabPills {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  composes: tc-track from global;
 }
 
 .tabPill {
-  height: 30px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 30px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.tabPill:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  color: var(--text);
-}
-
-.tabPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-segment from global;
 }
 
 .tabPillActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.tabPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 /* Progress ring */
@@ -195,33 +154,7 @@
 }
 
 .closeBtn {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
-}
-
-.closeBtn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-  border-color: var(--border-floating);
-}
-
-.closeBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 /* ── Body & Action Strip ────────────────────────────────────────────────── */
@@ -244,26 +177,18 @@
 }
 
 .primaryPill {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 36px;
   padding: 0 15px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: filter 120ms ease;
-}
-
-.primaryPill:hover {
-  filter: brightness(1.07);
 }
 
 .primaryPill:focus-visible {
@@ -402,6 +327,20 @@
   color: var(--text-secondary);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* The route breaks behind a chapter's name: the board's own colour, fading out at both ends. */
+.chapterDaily,
+.chapterGrow,
+.chapterMastery {
+  margin: -6px -8px;
+  padding: 6px 8px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--bg-secondary) 8px calc(100% - 8px),
+    transparent
+  );
 }
 
 .chapterDaily {
@@ -1033,7 +972,7 @@
   font-weight: 500;
   cursor: pointer;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   white-space: nowrap;
   transition:
     color 120ms ease,
@@ -1067,8 +1006,6 @@
 }
 
 .mobileTabsWrap .tabPill {
-  height: 44px;
-  line-height: 44px;
   text-align: center;
 }
 
@@ -1410,7 +1347,8 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
-    border-radius: 18px 18px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
   }
 
@@ -1434,11 +1372,6 @@
     padding: 14px 16px 18px;
   }
 
-  .closeBtn {
-    width: 44px;
-    height: 44px;
-  }
-
   /* Phone targets are 44 px both ways (compact-ui CUI-TAP-01). */
   .primaryPill,
   .secondaryPill,
@@ -1447,11 +1380,6 @@
   .guideLinkChip {
     height: auto;
     min-height: 44px;
-  }
-
-  .tabPill {
-    height: 44px;
-    line-height: 44px;
   }
 
   .mobileGuideChip,
@@ -1494,16 +1422,13 @@
   .snakeTrack,
   .tourCard,
   .nodeRing,
-  .masterRing,
-  .tabPill {
+  .masterRing {
     transition: none;
   }
 }
 
 /* On a tablet with a finger each button takes 44 px, in an area that draws nothing. */
 @media (min-width: 769px) and (pointer: coarse) {
-  .closeBtn,
-  .tabPill,
   .primaryPill,
   .secondaryPill,
   .secondaryPillSmall,
@@ -1513,8 +1438,6 @@
     position: relative;
   }
 
-  .closeBtn::after,
-  .tabPill::after,
   .primaryPill::after,
   .secondaryPill::after,
   .secondaryPillSmall::after,

@@ -32,7 +32,7 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import { keepRoom, keptRoom, USUAL_NEXT_STEP, watchRoom } from '../../core/cardRoom'
+import { keepRoom, keptRoom, usualNextStep, watchRoom } from '../../core/cardRoom'
 import {
   gettingStartedKnown,
   gettingStartedRecord,
@@ -79,7 +79,7 @@ function Spot(props: DashboardNextStepProps): JSX.Element {
     known() && gettingStartedRecord()?.hidden === false && !props.view()!.facts.firm
   const coming = () => !known() && !props.failed?.() && !(asked() && !gettingStartedKnown())
   const room = () =>
-    coming() ? (keptRoom('next_step') ?? (props.hidden?.() ? 0 : USUAL_NEXT_STEP)) : 0
+    coming() ? (keptRoom('next_step') ?? (props.hidden?.() ? 0 : usualNextStep())) : 0
 
   const drawn = children(() => (
     <Switch>

@@ -1,9 +1,9 @@
 /* The add and edit loan dialog: what remained of LoansPage.module.css after the relayout. */
 
 .modal-overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: var(--modal-overlay, rgba(0, 0, 0, 0.5));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,10 +16,8 @@
 }
 
 .modal {
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 12px;
-  box-shadow: var(--shadow-lg);
+  composes: tc-dialog from global;
+  border-radius: var(--radius-dialog);
   width: min(520px, 100%);
   max-width: 100%;
   max-height: calc(100vh - 2rem);
@@ -40,42 +38,14 @@
 }
 
 .modal-title {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
   color: var(--text);
 }
 
 .modal-close {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.modal-close:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.modal-close:active {
-  transform: scale(0.94);
-}
-
-.modal-close:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .modal-body {
@@ -94,6 +64,15 @@
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+.cancel {
+  composes: tc-word from global;
+  min-height: 36px;
+  padding: 8px 16px;
+  border: 1px solid;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 .form-group {
@@ -195,7 +174,8 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
     overflow-x: hidden;
   }
@@ -207,11 +187,6 @@
   .modal-body {
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
-
-  .modal-close {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 @media (max-width: 768px), (pointer: coarse) {
@@ -220,9 +195,8 @@
     min-height: 44px;
   }
 
-  .modal-close {
-    width: 44px;
-    height: 44px;
+  .cancel {
+    min-height: 44px;
   }
 }
 
@@ -237,12 +211,6 @@
     align-self: end;
     min-width: 44px;
     min-height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal-close {
-    transition: none;
   }
 }
 

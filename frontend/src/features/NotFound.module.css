@@ -89,15 +89,11 @@
 }
 
 .primaryBtn {
+  composes: tc-primary from global;
   padding: 0.625rem 1.5rem;
-  border: none;
-  border-radius: var(--radius, 8px);
-  background: var(--primary, #6366f1);
-  color: var(--on-primary);
   font-weight: 600;
   font-size: 0.9375rem;
   cursor: pointer;
-  transition: opacity 0.15s;
 }
 
 .primaryBtn:hover {
@@ -107,7 +103,7 @@
 .ghostBtn {
   padding: 0.625rem 1.5rem;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: var(--radius, 8px);
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text-secondary, #94a3b8);
   font-weight: 500;

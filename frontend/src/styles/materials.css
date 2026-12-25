@@ -1,0 +1,503 @@
+/*
+ * What the app is made of: cards and dialogs in the theme's light, and plain controls on them. The
+ * light comes from --light-angle, so a card's fine edge is brighter on the side that faces it, and
+ * on a card nearer to it (components/Ground/surfaceLight.ts writes --card-near and, under a mouse,
+ * --light-x and --light-y). A button, a chip or a switch takes no light: one flat fill, no rim.
+ *
+ * A module takes one with `composes: tc-card from global;` and keeps its own size, padding and
+ * layout. Its stylesheet loads after this one at equal weight, so a background, a border colour or a
+ * shadow left in the module wins over the material (src/__tests__/materials.test.ts).
+ */
+
+@property --card-near {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.5;
+}
+@property --card-lit {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --light-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -999px;
+}
+@property --light-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -999px;
+}
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* ---- Cards ------------------------------------------------------------------------------------ */
+
+.tc-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--light-angle), var(--card-sheen), transparent 46%) padding-box,
+    linear-gradient(var(--card-bg), var(--card-bg)) padding-box,
+    radial-gradient(
+        170px circle at var(--light-x) var(--light-y),
+        color-mix(in oklab, var(--card-edge-hover) calc(var(--card-lit) * 100%), transparent),
+        transparent 72%
+      )
+      border-box,
+    linear-gradient(
+        var(--light-angle),
+        color-mix(in oklab, var(--card-edge-lit) calc(48% + var(--card-near) * 52%), transparent) 0%,
+        color-mix(in oklab, var(--card-edge-lit) 22%, var(--card-edge)) 34%,
+        var(--card-edge) 70%
+      )
+      border-box;
+  box-shadow: var(--card-shadow);
+  transition:
+    --card-lit 240ms var(--ease-standard),
+    --card-near 420ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tc-card:hover {
+    --card-lit: 1;
+  }
+}
+
+/* ---- Dialogs: solid, a clear step lighter than the cards, over a page dimmed in its own hue ---- */
+
+.tc-dialog {
+  --card-bg: var(--dialog-bg);
+  --surface: var(--dialog-bg);
+  --bg-secondary: var(--dialog-well);
+  --border: var(--dialog-line);
+  /* The part of a ring that is not filled yet: the cards' is too close to a dialog's ground. */
+  --ring-track: color-mix(in oklab, var(--text-secondary) 26%, var(--dialog-bg));
+  /* A field's outline, at least 3:1 on the lightest part of the dialog and on its own well. */
+  --border-field: var(--dialog-field);
+  border: 1px solid transparent;
+  /* One that comes up from the foot of a phone has its edge along the top only: beside it and under it
+     the screen ends (--dialog-rim). */
+  --sheet-rim: linear-gradient(var(--dialog-edge-lit), var(--dialog-bg) 64px);
+  background:
+    var(--dialog-face) padding-box,
+    var(
+        --dialog-rim,
+        linear-gradient(var(--light-angle), var(--dialog-edge-lit), var(--dialog-edge) 56%)
+      )
+      border-box;
+  box-shadow: var(--dialog-shadow);
+  color: var(--text);
+}
+/* Fields inside a dialog are wells pressed into it: the shade falls on the side toward the light. One
+   that stands in a box of its own (a pill, a search row) is `tc-bare`: that box is the field. */
+.tc-dialog
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+    select,
+    textarea
+  ):not(.tc-bare) {
+  background-color: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+/* The page keeps some of its light where the dialog is (--dialog-x and -y: core/ground.ts). */
+.tc-scrim {
+  background: radial-gradient(
+    110vmax 80vmax at var(--dialog-x, 50%) var(--dialog-y, 45%),
+    var(--scrim-near),
+    var(--scrim-far) 64%
+  );
+}
+
+/* The cross that shuts it: bare, and ending where the text below it does. A finger's 44 px are round it. */
+.tc-close {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -11px -15px -11px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.tc-close svg {
+  width: 22px;
+  height: 22px;
+}
+.tc-close :is(svg, path) {
+  stroke-width: var(--line-mark);
+}
+.tc-close:active {
+  color: var(--text);
+}
+@media (hover: hover) {
+  /* Its face is a disc of 36 px in a finger's 44. */
+  .tc-close:hover {
+    background: radial-gradient(
+      closest-side,
+      color-mix(in oklab, var(--raise) 9%, transparent) 80%,
+      transparent 82%
+    );
+    color: var(--text);
+  }
+}
+.tc-close:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -4px;
+}
+
+/* ---- A badge's seal: the surface a step up, and the theme's light on the side that faces it ------ */
+
+.tc-seal {
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+        color-mix(in oklab, var(--raise) 11%, var(--card-bg)),
+        color-mix(in oklab, var(--raise) 11%, var(--card-bg))
+      )
+      padding-box,
+    linear-gradient(
+        var(--light-angle),
+        var(--primary-text) 12%,
+        color-mix(in oklab, var(--raise) 22%, var(--card-bg)) 62%
+      )
+      border-box;
+}
+
+/* ---- Buttons and choices: one flat fill each, never a rim in a second colour ------------------- */
+
+/* A button is often two classes, a base and its variant, and the base paints a plain button. The
+   fills below outweigh it and its hover: :is() weighs as much as the id in it, which no element
+   has. A button that must stay plain does not take one. */
+
+/* One shape for them all. */
+:is(.tc-primary, .tc-danger, .tc-danger-solid, #tc-none) {
+  border-radius: var(--radius-button);
+}
+
+/* The main action of a view, and the only thing on it in this colour. */
+:is(.tc-primary, #tc-none) {
+  border: 1px solid transparent;
+  background: var(--action);
+  color: var(--on-action);
+  /* In the display face, as the title and the amount are, and as tall as the words around it: its small
+     letters are drawn as high as the body face's. */
+  font-family: var(--font-display);
+  font-size-adjust: 0.516;
+  font-weight: 500;
+  word-spacing: var(--font-display-word-spacing);
+  transition:
+    transform 120ms var(--ease-standard),
+    background-color 120ms ease;
+}
+
+/* The other answer in a dialog, beside its one filled button: Cancel, or Back. A word, with the room of a
+   button round it. */
+:is(.tc-word, #tc-none) {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+@media (hover: hover) {
+  :is(.tc-word, #tc-none):hover:not(:disabled) {
+    border-color: transparent;
+    background: none;
+    color: var(--text);
+  }
+}
+
+/* Delete, beside other buttons: words and an outline in the colour of danger. */
+:is(.tc-danger, #tc-none) {
+  border: 1px solid color-mix(in oklab, var(--danger-outline) 55%, var(--border));
+  background: transparent;
+  color: var(--danger-text);
+  transition:
+    transform 120ms var(--ease-standard),
+    background-color 120ms ease;
+}
+
+/* Delete once it is the question asked: the same solid red in every theme. */
+:is(.tc-danger-solid, #tc-none) {
+  border: 1px solid transparent;
+  background: var(--danger-solid);
+  color: var(--on-danger);
+  transition:
+    transform 120ms var(--ease-standard),
+    background-color 120ms ease;
+}
+
+:is(.tc-primary, .tc-danger, .tc-danger-solid, #tc-none):active:not(:disabled) {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.tc-primary, #tc-none):hover:not(:disabled) {
+    background: color-mix(in oklab, var(--action) 88%, var(--on-action));
+  }
+  :is(.tc-danger, #tc-none):hover:not(:disabled) {
+    background: color-mix(in oklab, var(--danger) 12%, transparent);
+  }
+  :is(.tc-danger-solid, #tc-none):hover:not(:disabled) {
+    background: color-mix(in oklab, var(--danger-solid) 88%, #000);
+  }
+}
+
+/* Not yet to be pressed: the main action has no colour of its own then, and its words stay readable. */
+:is(.tc-primary, #tc-none):disabled {
+  background: color-mix(in oklab, var(--raise) 10%, var(--card-bg));
+  color: var(--text-secondary);
+  opacity: 1;
+  cursor: not-allowed;
+}
+/* A module says how faint a disabled delete is where it differs. */
+:is(.tc-danger, .tc-danger-solid):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* What is chosen: a step of the theme's ink (--raise) laid over the surface it is on, so it takes no
+   colour from the main action. A tc-choice (a chip, a segment) wears it while it is the chosen one. */
+:is(.tc-chosen, #tc-none),
+:is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], :has(:checked)) {
+  /* A second line or a count on it asks for a paler colour: on the raised tone it is the text's. */
+  --text-secondary: var(--text);
+  --text-muted: var(--text);
+  --primary-text: var(--text);
+  --pill-line: transparent;
+  border-color: transparent;
+  background: color-mix(in oklab, var(--raise) 20%, var(--card-bg));
+  color: var(--text);
+}
+/* In a dialog a choice of a few is part of the answer: there it wears the main action's plate. */
+.tc-dialog
+  .tc-track
+  :is(
+    .tc-chosen,
+    .tc-choice:is([aria-pressed='true'], [aria-checked='true'], :has(:checked)),
+    #tc-none
+  ) {
+  --text-secondary: var(--on-action);
+  --text-muted: var(--on-action);
+  --primary-text: var(--on-action);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* ---- A chip: 32 px drawn, a finger's 44 px around it --------------------------------------------- */
+
+/* On a touch screen its box is a finger's 44 px and only the middle of it is painted: clear borders above
+   and below, the face between them, and the hairline as a shadow along that face. Rows of chips stand
+   with no gap of their own, since those borders are one. */
+@media (max-width: 768px), (pointer: coarse) {
+  :root {
+    --chip-rows: 0px;
+  }
+  :is(.tc-pill, #tc-none) {
+    min-height: 44px;
+    border: solid transparent;
+    border-width: 6px 0;
+    border-radius: 16px / 22px;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--pill-line, var(--border));
+  }
+}
+/* A forced palette draws every border, so there the chip is as tall as its box. */
+@media (forced-colors: active) {
+  :is(.tc-pill, #tc-none) {
+    margin-block: 3px;
+    border-width: 1px;
+    border-radius: 999px;
+  }
+}
+
+/* ---- The mark before a category's name (components/CategoryDot.tsx) ------------------------------ */
+
+/* In the colour a person gave the category. Without one there is no mark. */
+.tc-mark {
+  box-sizing: border-box;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--own);
+}
+
+/* ---- A choice of a few: one track, and what is chosen raised on it ------------------------------ */
+
+/* As slim on a phone as on a wide screen. A finger's 44 px stand around the drawing (::after). */
+.tc-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+}
+
+/* One plate for the track: it slides from the word chosen before to the one chosen now. Where the browser
+   cannot tie one box to another, each word paints its own. */
+@supports (anchor-scope: --tc-plate) {
+  @media (forced-colors: none) {
+    .tc-track {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --tc-plate;
+    }
+    .tc-track::before {
+      position: absolute;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      z-index: -1;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--raise) 20%, var(--card-bg));
+      content: '';
+      position-anchor: --tc-plate;
+      transition: inset var(--move-slide);
+    }
+    .tc-dialog .tc-track::before {
+      background: var(--action);
+    }
+    :is(.tc-track, .tc-dialog .tc-track)
+      :is(
+        .tc-chosen,
+        .tc-choice:is([aria-pressed='true'], [aria-checked='true'], :has(:checked)),
+        #tc-none
+      ) {
+      background: transparent;
+      anchor-name: --tc-plate;
+    }
+    /* The words change colour while the plate is on its way. */
+    .tc-track .tc-segment {
+      transition-duration: 200ms;
+    }
+  }
+}
+
+/* At least 30 px, and never narrower than its words: with larger text it grows round them. */
+.tc-segment {
+  position: relative;
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 30px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard),
+    color var(--motion-fast, 120ms) var(--ease-standard);
+}
+/* A press on the track's own edge above or below a segment is a press on the segment. */
+.tc-segment::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
+}
+.tc-segment:hover:not(:disabled) {
+  color: var(--text);
+}
+.tc-segment:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A track wider than the screen scrolls sideways in this. Sideways only, and a vertical swipe on it
+   still scrolls the page (Loans.module.css .tabs says why). */
+.tc-track-row {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+}
+.tc-track-row::-webkit-scrollbar {
+  display: none;
+}
+/* Where it goes on past the edge it fades out, on the side there is more. The timeline is the row's own
+   scroll, so a row that fits has none and stays whole. */
+@supports (animation-timeline: scroll()) {
+  .tc-track-row {
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation: tc-row-fade linear;
+    animation-timeline: scroll(self inline);
+  }
+}
+@keyframes tc-row-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: 48px;
+  }
+  12%,
+  88% {
+    --fade-start: 48px;
+    --fade-end: 48px;
+  }
+  100% {
+    --fade-start: 48px;
+    --fade-end: 0px;
+  }
+}
+
+/* calc(50% - 22px) is negative while a segment is under 44 px, and min() keeps a larger one's area its
+   own size. The row clips: 3 px more of it above and below, taken back by the margin, let the whole
+   area through. */
+@media (max-width: 768px), (pointer: coarse) {
+  .tc-segment {
+    min-width: 44px;
+  }
+  .tc-segment::after {
+    inset: min(-4px, calc(50% - 22px)) 0;
+  }
+  .tc-track-row {
+    padding-block: 3px;
+    margin-block: -3px;
+  }
+}
+
+/* A forced palette takes the tone away: there the chosen one takes the system's own highlight. */
+@media (forced-colors: active) {
+  :is(.tc-chosen, #tc-none),
+  :is(.tc-choice, #tc-none):is([aria-pressed='true'], [aria-checked='true'], :has(:checked)) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-card,
+  .tc-track::before,
+  .tc-segment,
+  :is(.tc-primary, .tc-danger, .tc-danger-solid, #tc-none) {
+    transition: none;
+  }
+}

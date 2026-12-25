@@ -55,6 +55,7 @@
 }
 
 .chip {
+  composes: tc-choice from global;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -74,9 +75,6 @@
 }
 
 .chip:has(.radio:checked) {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
   font-weight: 600;
 }
 

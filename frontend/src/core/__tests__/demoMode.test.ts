@@ -71,6 +71,11 @@ describe('stripDemoParam', () => {
     expect(stripDemoParam(`${base}/?demo=high&foo=1`)).toBe('/?foo=1')
   })
 
+  it('removes the theme a demo link names, and a theme on no other link', () => {
+    expect(stripDemoParam(`${base}/?demo=mid&theme=dusk#bills`)).toBe('/#bills')
+    expect(stripDemoParam(`${base}/?theme=dusk`)).toBe('/?theme=dusk')
+  })
+
   it('keeps the page + other hash state, only dropping demo (the reported case)', () => {
     expect(stripDemoParam(`${base}/?demo=high#transactions?period=ytd`)).toBe(
       '/#transactions?period=ytd'

@@ -44,13 +44,12 @@
 }
 
 .banner {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   font-size: 13px;
   color: var(--text-secondary);
@@ -65,7 +64,7 @@
   min-height: 32px;
   padding: 4px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--primary-text);
   font-size: 13px;
@@ -170,7 +169,8 @@
 .warmUrgent {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  margin-inline-start: 4px;
   color: var(--text-primary, var(--text));
   font-weight: 600;
 }
@@ -229,6 +229,11 @@
     order: -1;
   }
 
+  /* The month line opens the page, above the summary. */
+  .monthFirst {
+    order: -2;
+  }
+
   .banner {
     flex-wrap: wrap;
   }
@@ -256,22 +261,27 @@
   max-width: 11ch;
 }
 
+/* Its tint reaches 8 px past the row on both sides; the hairline under it ends where the others do. */
 .upcomingRowOpens {
-  margin: 0 -8px;
-  padding: 8px;
-  border-radius: 6px;
   cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    box-shadow var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .upcomingRowOpens:hover,
 .upcomingRowOpens:focus-within {
-  background: var(--surface-hover, var(--bg-secondary));
+  background: var(--surface-hover);
+  box-shadow:
+    -8px 0 0 var(--surface-hover),
+    8px 0 0 var(--surface-hover);
 }
 
 .upcomingRowOpens:active {
-  background: var(--primary-bg, var(--surface-hover, var(--bg-secondary)));
+  background: var(--primary-bg);
+  box-shadow:
+    -8px 0 0 var(--primary-bg),
+    8px 0 0 var(--primary-bg);
 }
 
 .upcomingOpenBtn {
@@ -348,4 +358,12 @@
   letter-spacing: 0.3px;
   text-transform: uppercase;
   color: var(--warning-text, var(--text-secondary));
+}
+
+/* Between tablet and laptop widths the hero row's figures make it 6 px taller than its
+   loading blocks; it stands at that height from the start, so nothing under it moves. */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .heroCard {
+    min-height: 356px;
+  }
 }

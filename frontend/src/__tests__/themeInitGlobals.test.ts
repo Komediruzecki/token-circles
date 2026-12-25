@@ -58,6 +58,7 @@ const STATES: [string, Storage | 'throws', string?][] = [
   ['nothing stored', {}],
   ['a stored light theme', { 'finance-theme': 'light' }],
   ['a stored dark theme', { 'finance-theme': 'dark' }],
+  ['a stored Dusk', { 'finance-theme': 'dusk' }],
   ['the app screen recorded', { 'finance-screen': 'app' }],
   ['the signed-out screen recorded', { 'finance-screen': 'signed-out' }],
   ['no record but a current profile', { currentProfileId: '1' }],
@@ -70,7 +71,9 @@ describe('theme-init.js leaves the browser globals alone', () => {
   for (const [label, stored, hash] of STATES) {
     it(`keeps window.screen the browser's Screen with ${label}`, () => {
       const { win, screenBefore } = runInPage(stored, hash)
-      expect(win.document.documentElement.getAttribute('data-theme')).toMatch(/^(light|dark)$/)
+      expect(win.document.documentElement.getAttribute('data-theme')).toMatch(
+        /^(light|dark|dusk|patina)$/
+      )
       expect(win.screen).toBe(screenBefore)
       expect(win.screen).toBeInstanceOf(win.Screen)
       expect(typeof win.screen.width).toBe('number')

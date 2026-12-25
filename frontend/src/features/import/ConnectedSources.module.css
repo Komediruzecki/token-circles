@@ -1,5 +1,5 @@
 /* Connected Sources — saved import origins with the paired "instrument" action capsule.
-   Brand: Orbital Observatory (orbit-dark tokens). Azure action, mint = live, one warm accent.
+   The main action's fill, the theme's success colour for live, one warm accent.
    Money colors are never used decoratively here. SVG icons only (no emoji). */
 
 .section {
@@ -46,7 +46,7 @@
   color: var(--primary-text);
   background: var(--primary-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 28%, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 7px 11px;
   cursor: pointer;
   transition: background 0.16s ease;
@@ -62,12 +62,11 @@
 
 /* ── source row ─────────────────────────────────────────────── */
 .list {
+  composes: tc-card from global;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
-  background: var(--surface);
   container-type: inline-size;
 }
 
@@ -92,7 +91,7 @@
   font-size: 13.5px;
   line-height: 1.45;
   font-weight: 500;
-  /* Words on the red tint: --danger is 3.8:1 there in Dawn and 3.4:1 on Orbit's floating surface. */
+  /* Words on the red tint take the text token: --danger is for marks and edges. */
   color: var(--danger-text);
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.3);
@@ -207,10 +206,8 @@
   opacity: 0.55;
   cursor: default;
 }
-.schedulePill.on {
-  color: var(--primary-text);
-  border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
-  background: var(--primary-bg);
+.on {
+  composes: tc-chosen from global;
 }
 .schedulePill .dot {
   width: 6px;
@@ -264,21 +261,13 @@
   display: block;
 }
 
-/* Auto sync — filled azure with the brand glow */
+/* Auto sync: the primary one of the capsule. */
 .sync {
-  background: linear-gradient(180deg, var(--primary) 0%, var(--primary-strong) 100%);
-  color: var(--on-primary);
-  box-shadow: var(--glow-primary);
-}
-.sync:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.sync:active:not(:disabled) {
-  transform: translateY(1px);
+  composes: tc-primary from global;
 }
 .sync .ring {
   transform-origin: center;
-  transition: transform 0.9s cubic-bezier(0.5, 0.1, 0.2, 1);
+  transition: transform 0.9s var(--ease-travel);
 }
 .sync.spin .ring {
   animation: cs-spin 1.15s linear infinite;
@@ -322,13 +311,12 @@
 
 /* ── add-source form ────────────────────────────────────────── */
 .addForm {
+  composes: tc-card from global;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 16px 18px;
-  border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--surface);
 }
 .addRow {
   display: flex;

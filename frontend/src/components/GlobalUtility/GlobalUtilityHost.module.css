@@ -3,6 +3,7 @@
    the 44 px phone RailStrip, capped so it never overlaps the bottom-right Orbit add button. */
 
 .dialog {
+  composes: tc-dialog from global;
   position: fixed;
   top: 68px;
   right: 24px;
@@ -13,12 +14,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 14px;
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-dialog);
   padding: 16px;
-  color: var(--text-primary, var(--text));
   animation:
     globalPanelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
       both,
@@ -60,44 +57,14 @@
 }
 
 .panelTitle {
+  font: var(--dialog-title);
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
   color: var(--text-primary, var(--text));
   word-spacing: var(--font-display-word-spacing);
 }
 
 .closeBtn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.closeBtn:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.closeBtn:active {
-  transform: scale(0.94);
-}
-
-.closeBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 @media (max-width: 768px) {
@@ -110,12 +77,5 @@
       100dvh - var(--rail-strip, 44px) - env(safe-area-inset-top, 0px) - 104px -
         env(safe-area-inset-bottom, 0px)
     );
-  }
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-  .closeBtn {
-    width: 44px;
-    height: 44px;
   }
 }

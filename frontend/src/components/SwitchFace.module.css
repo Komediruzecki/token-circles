@@ -1,0 +1,118 @@
+/* A switch's picture (SwitchFace.tsx): an empty ring while off, the logo's mark on the theme's night
+   (--night) while on. On has to show without being read, so only it is filled, only it has something in
+   its ring, and it stands on the other side. Everything here moves on the shared set (DESIGN.md, 8). */
+.track {
+  --edge: var(--border-floating);
+  --mark: var(--text-secondary);
+  --spark: var(--accent-warm);
+
+  position: relative;
+  display: block;
+  flex: none;
+  width: 50px;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.on {
+  --edge: var(--action);
+  --mark: var(--action);
+}
+/* By day the filled track is the dark thing on a light card, so what is in it is light. */
+:global([data-scheme='light']) .on {
+  --edge: transparent;
+  --mark: var(--on-action);
+  --spark: color-mix(in oklab, var(--accent-warm) 40%, var(--on-action));
+}
+
+/* The night comes up under the mark. */
+.track::before {
+  position: absolute;
+  inset: 0;
+  background: var(--night);
+  content: '';
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+.on::before {
+  opacity: 1;
+}
+/* The edge lies over both, and a forced palette draws it. */
+.track::after {
+  position: absolute;
+  inset: 0;
+  border: var(--line-orbit) solid var(--edge);
+  border-radius: inherit;
+  content: '';
+  transition: border-color var(--motion-base) var(--ease-standard);
+}
+
+.track svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mark {
+  transform: translate(16px, 16px);
+  transition: transform var(--move-slide);
+}
+.on .mark {
+  transform: translate(46px, 16px);
+}
+.ring {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: var(--line-mark);
+  stroke-dasharray: var(--whole);
+  transition:
+    transform var(--move-turn),
+    stroke-dasharray var(--move-slide),
+    stroke var(--motion-base) var(--ease-standard);
+}
+.on .ring {
+  stroke-dasharray: var(--open);
+  transform: rotate(var(--turned));
+}
+.core {
+  fill: var(--mark);
+  transform: scale(0);
+  transition: transform var(--move-open);
+}
+.on .core {
+  transform: none;
+}
+.satellite {
+  fill: var(--spark);
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+/* Lit once the ring has opened for it. */
+.on .satellite {
+  opacity: 1;
+  transition-delay: 240ms;
+}
+
+@media (forced-colors: active) {
+  .ring {
+    stroke: ButtonText;
+  }
+  .on .ring {
+    stroke: Highlight;
+  }
+  .core,
+  .satellite {
+    fill: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track::before,
+  .track::after,
+  .mark,
+  .ring,
+  .core,
+  .satellite {
+    transition: none;
+  }
+}

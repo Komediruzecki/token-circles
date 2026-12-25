@@ -34,6 +34,7 @@
 }
 
 .searchInput {
+  composes: tc-bare from global;
   width: 100%;
   min-width: 0;
   border: 0;
@@ -153,6 +154,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
 }
 
 .catCopy {
@@ -189,17 +191,7 @@
 }
 
 .kindLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   min-width: 0;
-}
-
-.colorDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .metaSpend {
@@ -228,14 +220,16 @@
 }
 
 .budgetActionBtn {
+  composes: tc-pill from global;
+  --pill-line: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
+  border: 1px solid transparent;
+  background: color-mix(in oklab, var(--raise) 9%, transparent);
   color: var(--text-primary, var(--text));
   font-family: inherit;
   font-size: 12px;
@@ -249,8 +243,7 @@
 }
 
 .budgetActionBtn:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  border-color: var(--primary);
+  background: color-mix(in oklab, var(--raise) 16%, transparent);
 }
 
 .budgetActionBtn:focus-visible {
@@ -259,20 +252,13 @@
 }
 
 .budgetOver {
-  color: var(--expense-text);
-  border-color: color-mix(in oklab, var(--expense) 45%, var(--border));
+  color: var(--danger-text);
 }
 
 .setCta {
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
-  background: var(--primary-bg);
+  background: transparent;
   color: var(--primary-text);
   font-weight: 600;
-}
-
-.setCta:hover {
-  background: color-mix(in oklab, var(--primary) 16%, transparent);
-  border-color: var(--primary);
 }
 
 .typeTag {
@@ -341,14 +327,8 @@
   display: block;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-primary, var(--text));
+  color: var(--text-secondary);
   margin-bottom: 6px;
-}
-
-.fullSelect {
-  width: 100%;
-  min-height: 38px;
-  background: var(--bg-secondary);
 }
 
 /* The boxes to tick, each with its "i" on a line of 44 px: a fingertip's row, with no gap between
@@ -454,34 +434,29 @@
   padding: 2px 0;
 }
 
+/* A circle as the wheel of bills draws it: an outline without a colour, a disc with one. */
 .colorSwatch {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 2px solid transparent;
+  border: var(--line-circle) solid var(--own, var(--action));
+  background: var(--own, transparent);
+  color: var(--on-action);
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.colorSwatch:hover {
-  transform: scale(1.1);
+/* "No color" is empty inside, so its tick is in the ink of its edge. */
+.colorSwatch:not([style*='--own']) {
+  color: var(--action);
 }
 
 .colorSwatch:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--action);
   outline-offset: 3px;
-}
-
-.colorSwatchActive {
-  border-color: var(--text-primary, var(--text));
-  box-shadow:
-    0 0 0 2px var(--card-bg),
-    0 0 0 4px var(--primary);
 }
 
 .dangerSection {
@@ -507,34 +482,23 @@
   color: var(--text-primary, var(--text));
 }
 
-.btnDangerGhost {
+.dangerBtn {
+  composes: tc-danger from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 12px;
-  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 60%, var(--border));
-  border-radius: 8px;
-  background: var(--danger-bg, transparent);
-  color: var(--danger-text);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.btnDangerGhost:hover {
-  border-color: var(--danger-outline, var(--danger));
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
-}
-
-.btnDangerGhost:focus-visible {
+.dangerBtn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -615,8 +579,6 @@
   }
 
   .budgetActionBtn {
-    min-height: 44px;
-    height: auto;
     padding: 0 11px;
   }
 
@@ -648,8 +610,7 @@
     content: '';
   }
 
-  .fullSelect,
-  .btnDangerGhost {
+  .dangerBtn {
     min-height: 44px;
   }
 }
@@ -698,8 +659,7 @@
     content: '';
   }
 
-  .fullSelect,
-  .btnDangerGhost {
+  .dangerBtn {
     min-height: 44px;
   }
 }
@@ -710,7 +670,7 @@
   .rowIconBtn,
   .iconBrowseBtn,
   .colorSwatch,
-  .btnDangerGhost {
+  .dangerBtn {
     transition: none;
   }
 }

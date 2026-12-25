@@ -27,11 +27,13 @@ import {
 } from 'solid-js'
 import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { leftThisMonth } from '../../../../shared/billsDue'
+import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { monthName } from '../../../../shared/dateFormat'
 import { compareText } from '../../../../shared/i18n/format'
 import { Figure, FigureLine, readState } from '../../components/Figure'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
@@ -73,6 +75,7 @@ import { LOAN_BADGE, LOAN_PAYMENTS_HEADING } from '../loans/loanPaymentCopy'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import BillEditorDialog from './BillEditorDialog'
+import { BILLS } from './bills.messages'
 import styles from './BillsRedesign.module.css'
 import {
   clusterRecurringItems,
@@ -93,7 +96,7 @@ import RecurringOrbit, { wholeMoney } from './RecurringOrbit'
 import type { Accessor } from 'solid-js'
 import type { BillKind } from '../billForm'
 import type { MarkPaidBody } from '../billPayment'
-import type { RecurringRecord } from './clusterRecurringItems'
+import type { RecurringCluster, RecurringRecord } from './clusterRecurringItems'
 
 type BillsTab = 'overview' | 'subscriptions' | 'bills' | 'calendar'
 
@@ -102,6 +105,7 @@ interface ExpenseCategory {
   name: string
   type: 'expense' | 'income'
   color: string
+  icon?: string | null
   /** The profile that owns the category: a bill takes its own profile's only. */
   profile_id?: number | null
 }
@@ -235,7 +239,7 @@ export default function BillsRedesign() {
   })
 
   const categoryForm = createCategoryForm({
-    color: '#7182a8',
+    color: DEFAULT_CATEGORY_COLOR,
     onSaved: () => setShowCategoryModal(false),
     profileId: () => editingBill()?.profile_id,
   })
@@ -271,7 +275,8 @@ export default function BillsRedesign() {
       ) {
         return
       }
-      if (lockedClusterId() !== null) {
+      if (painting()) setPainting(false)
+      else if (lockedClusterId() !== null) {
         setLockedClusterId(null)
         setListFilter('all')
       }
@@ -326,6 +331,45 @@ export default function BillsRedesign() {
     }
     return map
   })
+
+  // The wheel's colours. A circle takes the colour of its category, and a category belongs to a profile:
+  // with several selected, the same name in each is painted in each the person may change.
+  const [painting, setPainting] = createSignal(false)
+  const paintedBy = (cluster: RecurringCluster) => {
+    const named = new Set(cluster.folded ? [] : cluster.items.map((item) => item.category_id))
+    return categories().filter((c) => named.has(c.id) && c.name.trim() === cluster.name)
+  }
+  const iconOf = (cluster: RecurringCluster) => paintedBy(cluster)[0]?.icon
+  const mayPaint = (cluster: RecurringCluster) =>
+    paintedBy(cluster).filter((c) => !rowIsReadOnly(c.profile_id ?? activeProfileId()))
+  const notPainted = (cluster: RecurringCluster) => {
+    if (cluster.folded) return BILLS.severalCategories
+    if (paintedBy(cluster).length === 0) return BILLS.noCategory
+    return mayPaint(cluster).length === 0 ? BILLS.notYours : null
+  }
+  const paintable = () => orbitModel().clusters.some((cluster) => notPainted(cluster) === null)
+  const paint = async (cluster: RecurringCluster, picked: string | null) => {
+    const color = picked ?? DEFAULT_CATEGORY_COLOR
+    const taking = mayPaint(cluster)
+    const ids = new Set(taking.map((c) => c.id))
+    // On the wheel at once; the read that follows the save brings the same.
+    mutateBills(
+      (read) =>
+        read && {
+          bills: read.bills.map((bill) =>
+            ids.has(bill.category_id ?? -1) ? { ...bill, category_color: color } : bill
+          ),
+          categories: read.categories.map((c) => (ids.has(c.id) ? { ...c, color } : c)),
+        }
+    )
+    try {
+      for (const c of taking)
+        await apiPut(`/api/categories/${c.id}`, { color }, { profileId: c.profile_id })
+    } catch (err) {
+      showToast(plainMessage(err, "Couldn't save the color. Try again."), 'error')
+      void refetchBills()
+    }
+  }
 
   const handleLockCluster = (clusterId: string | null) => {
     setLockedClusterId(clusterId)
@@ -498,12 +542,6 @@ export default function BillsRedesign() {
     setBillTab(next)
     tabRefs[next]?.focus()
   }
-
-  const lockedClusterObj = createMemo(() => {
-    const id = lockedClusterId()
-    if (!id) return null
-    return orbitModel().clusters.find((c) => c.id === id) ?? null
-  })
 
   const renderToolButtons = (variant: 'subscriptions' | 'overview') => (
     <Writable>
@@ -684,8 +722,6 @@ export default function BillsRedesign() {
     const kind = () => recurringKind(item())
     const isSoonest = () => orbitModel().soonestItem?.id === item().id
     const isYearly = () => item().frequency === 'yearly'
-    const isHighlighted = () =>
-      lockedClusterId() !== null && clusterIdByItemId().get(item().id) === lockedClusterId()
     // While the import hasn't reached the bill's date, the row waits for it instead of calling
     // the bill overdue (shared/billMissed.ts).
     const waiting = () => active() && item().missed_payment?.state === 'waiting'
@@ -696,10 +732,7 @@ export default function BillsRedesign() {
     return (
       <div
         class={styles.recurringRow}
-        classList={{
-          [styles.recurringRowHighlighted]: isHighlighted(),
-          [styles.recurringRowPaused]: !active(),
-        }}
+        classList={{ [styles.recurringRowPaused]: !active() }}
         data-test-id="recurring-row"
         data-item-id={item().id}
         onFocusIn={() => {
@@ -825,11 +858,7 @@ export default function BillsRedesign() {
   }
 
   return (
-    <div
-      class={`${shell.page} ${styles.billsPage}`}
-      data-test-id="page-bills"
-      onFocusIn={onFocusElsewhere}
-    >
+    <div class={shell.page} data-test-id="page-bills" onFocusIn={onFocusElsewhere}>
       <header
         ref={headerRef}
         class={`${shell.pageHeader} ${styles.billsHeader}`}
@@ -1136,21 +1165,51 @@ export default function BillsRedesign() {
                     }
                   >
                     {/* Overview tab: Left 2-Tier Recurring Orbit (c7) + Right Calendar (c5) */}
+                    <OrbitalDivider
+                      label={BILLS.thisMonth}
+                      class={shell.c12}
+                      testId="bills-divider-month"
+                    />
                     <section class={`${shell.card} ${shell.c7}`} data-test-id="bills-orbit-card">
                       <div class={shell.cardHead}>
                         <InfoTipRow>
                           <h2 class={shell.cardTitle}>Recurring orbit</h2>
                           <InfoTip
-                            text="Your monthly recurring total sits at the center, with items grouped by spending cluster. Tap a cluster to spread out its items."
+                            text={BILLS.wheel}
                             label="About Recurring orbit"
                             testId="bills-orbit-info"
                             overhang
                           />
                         </InfoTipRow>
-                        <Show when={lockedClusterObj()}>
-                          {(cluster) => (
-                            <span class={styles.kpiHeaderNote}>Locked: {cluster().shortName}</span>
-                          )}
+                        <Show when={paintable()}>
+                          <button
+                            type="button"
+                            class={styles.brushBtn}
+                            classList={{ [styles.brushBtnOn]: painting() }}
+                            aria-label={painting() ? BILLS.colorsDone : BILLS.categoryColors}
+                            title={painting() ? BILLS.colorsDone : BILLS.categoryColors}
+                            data-test-id="orbit-paint"
+                            onClick={() => setPainting((on) => !on)}
+                          >
+                            <svg
+                              width="22"
+                              height="22"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d={
+                                  painting()
+                                    ? 'm5 12.5 4.5 4.5L19 7.5'
+                                    : 'M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2-.6-1.4.2-2.5 1.7-2.5H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7.5 16.7 4 12 4ZM8 12.5h.01M9.8 8.3h.01M14.3 8.3h.01'
+                                }
+                              />
+                            </svg>
+                          </button>
                         </Show>
                       </div>
                       <Show
@@ -1171,6 +1230,10 @@ export default function BillsRedesign() {
                             scrollToList()
                           }}
                           today={today()}
+                          iconOf={iconOf}
+                          painting={painting()}
+                          notPainted={notPainted}
+                          onPaint={(cluster, color) => void paint(cluster, color)}
                         />
                       </Show>
                     </section>
@@ -1186,6 +1249,11 @@ export default function BillsRedesign() {
                     />
 
                     {/* Full-width unified Subscriptions & Bills list synced with Orbit */}
+                    <OrbitalDivider
+                      label={BILLS.everyPayment}
+                      class={shell.c12}
+                      testId="bills-divider-list"
+                    />
                     <section
                       ref={listSectionRef}
                       id="bills-unified-list"

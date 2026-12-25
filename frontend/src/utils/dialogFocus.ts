@@ -16,7 +16,7 @@
  * as it always does.
  *
  * The dialog on top is drawn on top as well (`drawOnTop`), whatever z-index its own stylesheet gives
- * its overlay.
+ * its overlay, and the page's light narrows toward it (`lightTop`).
  *
  * Two shapes:
  *  - `ref={dialogFocus}` on a dialog put on the page when it opens and taken off when it shuts
@@ -26,6 +26,7 @@
  *  - `dialogFocusWhile(open, () => el)` for a dialog that stays on the page and is shown by a class.
  */
 import { createEffect, on, onCleanup } from 'solid-js'
+import { lightDialog } from '../core/ground'
 import { returnFocus } from './returnFocus'
 
 export interface DialogFocusOptions {
@@ -339,6 +340,11 @@ function overPage(): OpenDialog | undefined {
   return undefined
 }
 
+/** Tells the ground which dialog its light narrows to (components/Ground/dialogLight.ts). */
+function lightTop(opening = false): void {
+  lightDialog(overPage()?.dialog() ?? null, opening)
+}
+
 /** What Tab can stop on, before the checks in `tabStops`. */
 const TABBABLE = [
   'a[href]',
@@ -521,11 +527,13 @@ export function dialogFocus(dialog: HTMLElement, options: DialogFocusOptions = {
   queueMicrotask(() => {
     oncePlaced(dialog, isOpen, () => {
       drawOnTop(entry)
+      lightTop(true)
       focusInto(dialog, options, () => dialog.isConnected)
     })
   })
   onCleanup(() => {
     shut(entry)
+    lightTop()
     giveBack(opener, dialog, options)
   })
 }
@@ -552,6 +560,7 @@ export function dialogFocusWhile(
           const el = dialog()
           if (!el) return
           if (open() && el.isConnected) ownLayer = drawOnTop(entry)
+          lightTop(true)
           // Not if it shut again in the meantime: focus would go into a shut dialog.
           focusInto(el, options, () => open() && el.isConnected)
         })
@@ -559,6 +568,7 @@ export function dialogFocusWhile(
         shut(entry)
         ownLayer()
         ownLayer = () => {}
+        lightTop()
         giveBack(opener, dialog(), options)
       }
     })
@@ -566,5 +576,6 @@ export function dialogFocusWhile(
   // Taken off the page while open (its page went): no longer on top of anything.
   onCleanup(() => {
     shut(entry)
+    lightTop()
   })
 }

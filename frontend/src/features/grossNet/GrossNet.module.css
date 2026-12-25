@@ -1,6 +1,6 @@
-/* Gross to net: orange (--spent) is what leaves the gross, blue (--kept) what is kept. Hairlines
-   and type carry the layout; there are no cards. Its widths are the page's own (container queries),
-   because the rail beside it can be 76 or 248 px. */
+/* Gross to net: --spent is what leaves the gross, --kept what is kept. Hairlines and type carry the
+   layout; there are no cards. Its widths are the page's own (container queries), because the rail
+   beside it can be 76 or 248 px. */
 
 .page {
   container-type: inline-size;
@@ -460,6 +460,7 @@
 }
 
 .action {
+  composes: tc-primary from global;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -467,10 +468,6 @@
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  border: 1px solid var(--primary);
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -618,7 +615,7 @@
   filter: grayscale(0.55);
 }
 
-:global([data-theme='light']) .ghost {
+:global([data-scheme='light']) .ghost {
   mix-blend-mode: multiply;
 }
 
@@ -739,7 +736,6 @@
 .pick button:focus-visible,
 .stepper button:focus-visible,
 .foot button:focus-visible,
-.close:focus-visible,
 .sources a:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
@@ -749,6 +745,7 @@
 /* Sheets */
 
 .veil {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -756,20 +753,18 @@
   align-items: flex-end;
   justify-content: center;
   padding-bottom: var(--vvb, 0);
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
   height: min(760px, calc(var(--vvh, 100dvh) - 32px));
-  border: 1px solid var(--border-dialog);
   border-bottom: 0;
-  border-radius: 16px 16px 0 0;
-  background: var(--card-bg);
-  color: var(--text);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  --dialog-rim: var(--sheet-rim);
   font-variant-numeric: tabular-nums;
   outline: 0;
   overflow: hidden;
@@ -788,25 +783,17 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 8px 0 16px;
+  padding: 16px 16px 4px;
 }
 
 .sheetHead h2 {
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   margin: 0;
-  font-size: 20px;
-  line-height: 1.3;
 }
 
 .close {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
+  composes: tc-close from global;
 }
 
 .find {
@@ -1005,6 +992,10 @@
     background: var(--bg);
   }
 
+  .answer[data-in-flow] {
+    background: none;
+  }
+
   .barAt {
     display: none;
   }
@@ -1074,8 +1065,9 @@
   .sheet {
     width: 460px;
     height: min(640px, 80dvh);
-    border-bottom: 1px solid var(--border-dialog);
-    border-radius: 16px;
+    border-bottom: 1px solid transparent;
+    border-radius: var(--radius-dialog);
+    --dialog-rim: initial;
   }
 }
 
@@ -1088,8 +1080,7 @@
 
   .turn:hover,
   .foot button:hover,
-  .sources a:hover,
-  .close:hover {
+  .sources a:hover {
     color: var(--text-secondary);
   }
 }

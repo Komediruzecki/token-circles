@@ -72,7 +72,6 @@ export default function BadgeRail(): JSX.Element {
                   <button type="button" class={styles.itemButton} onClick={open}>
                     <BadgeMedallion
                       id={def.id}
-                      band={def.band}
                       size={44}
                       interactive
                       label={`${def.name}: ${def.rule}`}

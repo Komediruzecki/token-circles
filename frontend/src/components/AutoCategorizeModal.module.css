@@ -3,9 +3,9 @@
    (the app toggles `data-theme` on <html>), so the modal stayed white in dark mode. */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -23,12 +23,12 @@
 .overlay.isOpen {
   opacity: 1;
   visibility: visible;
+  transition: none;
 }
 
 .modal {
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  border-radius: 16px;
+  composes: tc-dialog from global;
+  border-radius: var(--radius-dialog);
   width: min(500px, 100%);
   max-width: 100%;
   max-height: calc(100vh - 2rem);
@@ -39,7 +39,6 @@
   overscroll-behavior: contain;
   transform: scale(0.95);
   transition: transform 0.2s ease;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
   box-sizing: border-box;
   margin: auto;
 }
@@ -57,29 +56,13 @@
 }
 
 .title {
-  font-size: 1.25rem;
-  font-weight: 600;
+  font: var(--dialog-title);
+  word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
 
 .closeButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.closeButton:hover:not(:disabled) {
-  background: var(--bg);
-  color: var(--text);
+  composes: tc-close from global;
 }
 
 .closeButton:disabled {
@@ -171,7 +154,7 @@
   padding: 0;
   background: var(--card-bg);
   border: 2px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   color: var(--text-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -191,10 +174,8 @@
   cursor: not-allowed;
 }
 
-.selectBtn.selected {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+.selected {
+  composes: tc-chosen from global;
 }
 
 .spinnerIcon {
@@ -236,40 +217,23 @@
   gap: 0.75rem;
   padding: 1.25rem 1.5rem;
   border-top: 1px solid var(--border);
-  background: var(--bg);
-  border-radius: 0 0 16px 16px;
-}
-
-.cancelButton,
-.applyButton {
-  flex: 1;
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 10px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .cancelButton {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-
-.cancelButton:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-light, rgba(99, 102, 241, 0.1));
+  composes: tc-word from global;
+  flex: 1;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid;
+  font-size: 0.95rem;
+  cursor: pointer;
 }
 
 .applyButton {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.applyButton:hover:not(.disabled) {
-  filter: brightness(1.1);
+  composes: tc-primary from global;
+  flex: 1;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.95rem;
+  cursor: pointer;
 }
 
 .applyButton.disabled {
@@ -306,7 +270,8 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
   }
 
@@ -317,11 +282,6 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .closeButton {
-    width: 44px;
-    height: 44px;
-  }
-
   .categorySelect {
     font-size: max(16px, 1rem);
     min-height: 44px;

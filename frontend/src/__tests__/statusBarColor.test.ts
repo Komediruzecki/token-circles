@@ -20,39 +20,45 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { THEMES } from '../core/themes'
 
 const FRONTEND = resolve(__dirname, '../..')
 const read = (rel: string) => readFileSync(resolve(FRONTEND, rel), 'utf8')
 
-/** The `--bg` a theme file declares — the colour the page actually paints behind everything. */
-function themeBg(rel: string): string {
-  const match = /--bg:\s*(#[0-9a-fA-F]{3,8})\s*;/.exec(read(rel))
+/** The `--bg` a theme file declares: the colour of the strip at the top of a phone's page. */
+function ground(rel: string): string {
+  const match = /--bg:\s*(#[0-9a-fA-F]{6})\s*;/.exec(read(rel))
   if (!match) throw new Error(`no --bg token found in ${rel}`)
   return match[1].toLowerCase()
 }
 
 /** The literals `theme-init.js` stamps before the stylesheets exist. */
 function initColors(): Record<string, string> {
-  const src = read('public/theme-init.js')
-  const match =
-    /var BG = \{\s*dark:\s*'(#[0-9a-fA-F]{3,8})',\s*light:\s*'(#[0-9a-fA-F]{3,8})'\s*\}/.exec(src)
-  if (!match) {
+  const map = /var BG = \{([^}]*)\}/.exec(read('public/theme-init.js'))
+  if (!map) {
     throw new Error(
       'could not find the `var BG = { dark: ..., light: ... }` map in public/theme-init.js. ' +
-        'If it was renamed or reshaped, update this test to match — do not delete it.'
+        'If it was renamed or reshaped, update this test to match, do not delete it.'
     )
   }
-  return { dark: match[1].toLowerCase(), light: match[2].toLowerCase() }
+  return Object.fromEntries(
+    [...map[1].matchAll(/([\w-]+):\s*'(#[0-9a-fA-F]{6})'/g)].map(([, id, hex]) => [
+      id,
+      hex.toLowerCase(),
+    ])
+  )
 }
 
 describe('iOS status bar colour', () => {
-  it('stamps the dark theme with the same background the dark theme paints', () => {
-    expect(initColors().dark).toBe(themeBg('src/styles/themes/orbit-dark.css'))
+  it('has a colour for every theme and for nothing else', () => {
+    expect(Object.keys(initColors()).sort()).toEqual(THEMES.map((t) => t.id).sort())
   })
 
-  it('stamps the light theme with the same background the light theme paints', () => {
-    expect(initColors().light).toBe(themeBg('src/styles/themes/dawn-light.css'))
-  })
+  for (const { id } of THEMES) {
+    it(`stamps ${id} with the colour at the top of its page`, () => {
+      expect(initColors()[id]).toBe(ground(`src/styles/themes/${id}.css`))
+    })
+  }
 
   it('keeps a theme-color meta tag for those stamps to land on', () => {
     // theme-init.js and core/theme.ts both `querySelector` it; without the tag both no-op

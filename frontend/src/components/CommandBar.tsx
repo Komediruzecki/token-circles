@@ -26,6 +26,7 @@ import { useSheetViewport } from '../core/visualViewport'
 import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { returnFocus } from '../utils/returnFocus'
+import CategoryDot from './CategoryDot'
 import styles from './CommandBar.module.css'
 import type { QuickAccount, QuickCategory, QuickEntryList } from '../core/quickEntryLists'
 
@@ -125,6 +126,14 @@ export function CommandBar(props: CommandBarProps) {
   })
   const listsLoading = () =>
     props.categories.status() === 'loading' || props.accounts.status() === 'loading'
+  // A phone's line has room for one example: the second was cut through its last figure.
+  const example = createMemo<string>((shown) => {
+    if (!props.isOpen()) return shown
+    const phone =
+      typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px)').matches
+    return phone ? 'Try “coffee 4.50”' : 'Try “coffee 4.50” or “salary 3000”'
+  }, '')
+
   const categoryPrompt = () => {
     const status = props.categories.status()
     if (status === 'loading') return 'loading categories'
@@ -323,7 +332,7 @@ export function CommandBar(props: CommandBarProps) {
             value={input()}
             autocomplete="off"
             spellcheck={false}
-            placeholder="Type an entry, like “coffee 4.50”, “groceries 32 yesterday” or “salary 3000”"
+            placeholder={example()}
             onInput={(e) => setInput(e.currentTarget.value)}
             onKeyDown={onKeyDown}
             aria-label="Quick entry"
@@ -336,15 +345,19 @@ export function CommandBar(props: CommandBarProps) {
         <div class={styles.chips}>
           {/* amount */}
           <span class={styles.chip} classList={{ [styles.ghost]: (eAmount() ?? 0) <= 0 }}>
-            <span class={styles.k}>amount</span>
-            {(eAmount() ?? 0) > 0 ? money(eAmount() as number) : 'add a number'}
+            <Show when={(eAmount() ?? 0) > 0} fallback="add an amount">
+              <span class={styles.k}>amount</span>
+              {money(eAmount() as number)}
+            </Show>
           </span>
 
           {/* type toggle */}
           <span class={styles.toggle}>
             <button
               type="button"
+              class={styles.typeBtn}
               classList={{ [styles.on]: eType() === 'expense' }}
+              aria-pressed={eType() === 'expense'}
               onClick={() => {
                 setTypeOverride('expense')
                 setCategoryOverride('auto')
@@ -354,7 +367,9 @@ export function CommandBar(props: CommandBarProps) {
             </button>
             <button
               type="button"
+              class={styles.typeBtn}
               classList={{ [styles.on]: eType() === 'income' }}
+              aria-pressed={eType() === 'income'}
               onClick={() => {
                 setTypeOverride('income')
                 setCategoryOverride('auto')
@@ -366,10 +381,7 @@ export function CommandBar(props: CommandBarProps) {
 
           {/* category */}
           <span class={styles.chip} classList={{ [styles.ghost]: eCategoryId() === null }}>
-            <span
-              class={styles.swatch}
-              style={{ background: eCategory()?.color || 'var(--budget-bar-bg)' }}
-            />
+            <CategoryDot color={eCategory()?.color} />
             <select
               ref={categorySelect}
               class={styles.select}

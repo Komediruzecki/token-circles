@@ -335,6 +335,29 @@ describe('Wave-3c Calculators Redesign', () => {
       expect(ticks.some((t) => /^-\$/.test(t))).toBe(true)
     })
 
+    it('names the month the goal is met beside the line, never on it', async () => {
+      mockApiGet.mockResolvedValue({
+        avgMonthlyExpenses: 2400,
+        totalEmergencyFund: 3500,
+        monthsWithData: 6,
+      })
+      dispose = render(() => <EmergencyFundRedesign />, host)
+      const chart = '[data-test-id="emergency-trajectory-svg"]'
+      await vi.waitFor(() => {
+        expect(host.querySelector(`${chart} [data-chart-label="crossing"]`)).not.toBeNull()
+      })
+      const read = (el: Element, names: string[]) =>
+        names.map((name) => Number(el.getAttribute(name)))
+      const [x, y, width, height] = read(
+        host.querySelector(`${chart} [data-chart-label="crossing"]`)!,
+        ['x', 'y', 'width', 'height']
+      )
+      const [cx, cy] = read(host.querySelector(`${chart} [class*="warmMarkerDot"]`)!, ['cx', 'cy'])
+      // The line climbs to the right through the crossing: above it and to its left there is none.
+      expect(x! + width!).toBeLessThan(cx!)
+      expect(y! + height!).toBeLessThan(cy!)
+    })
+
     it('loads profile baseline in active currency, supports live simulation + restore, and stays read-only safe', async () => {
       localStorage.setItem('localCurrency', 'USD')
       mockApiGet.mockResolvedValue({

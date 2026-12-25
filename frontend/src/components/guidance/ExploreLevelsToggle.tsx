@@ -9,6 +9,7 @@ import {
   setExploreAllLevels,
 } from '../../core/guidanceExplore'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import Toggle from '../Toggle'
 import styles from './ExploreLevels.module.css'
 import type { JSX } from 'solid-js'
 
@@ -34,23 +35,13 @@ export function ExploreLevelsToggle(): JSX.Element {
               saving changes to your data.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={exploreAllLevels()}
+          <Toggle
+            checked={exploreAllLevels}
             aria-labelledby={titleId}
             aria-describedby={hintId}
             data-test-id="explore-all-levels-toggle"
-            class={styles.switchBtn}
-            classList={{ [styles.switchOn]: exploreAllLevels() }}
-            onClick={() => {
-              setExploreAllLevels(!exploreAllLevels())
-            }}
-          >
-            <span class={styles.switchPill} aria-hidden="true">
-              <span class={styles.switchKnob} />
-            </span>
-          </button>
+            onChange={setExploreAllLevels}
+          />
         </div>
         <Show when={exploreAllLevels()}>
           <div class={styles.settingsFoot}>

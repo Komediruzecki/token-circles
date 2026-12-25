@@ -11,6 +11,7 @@
  * categories, and the bills write it makes refreshes every reader of the bills version.
  */
 import { createMemo, createResource, createSignal } from 'solid-js'
+import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { answered } from '../../core/answered'
 import { apiHouseholdGet } from '../../core/api'
 import { activeProfileId, householdProfileIds } from '../../core/apiProfileScope'
@@ -56,7 +57,7 @@ export function createBillEditorLauncher(): BillEditorLauncher {
   const closeBillEditor = () => setEditingBill(null)
   const billForm = createBillForm({ onSaved: closeBillEditor })
   const categoryForm = createCategoryForm({
-    color: '#7182a8',
+    color: DEFAULT_CATEGORY_COLOR,
     onSaved: () => setCategoryDialogOpen(false),
     profileId: () => editingBill()?.profile_id,
   })

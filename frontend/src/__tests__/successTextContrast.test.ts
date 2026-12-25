@@ -12,75 +12,17 @@
  * on the toast's surface, was 3.7:1 in `--success` (review D1). Toast.module.css sets it in
  * `--success-text` too.
  */
-/* eslint-disable security/detect-non-literal-fs-filename -- the paths are the theme files and the
-   one stylesheet named below, not anything supplied from outside this file. */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { contrast, ruleIn, THEMED } from './themeCss'
 
-const THEMES = resolve(__dirname, '../styles/themes')
-const CIRCLE_VIEW_CSS = resolve(__dirname, '../components/guidance/CircleDetails.module.css')
-const TOAST_CSS = resolve(__dirname, '../components/Toast.module.css')
+const CIRCLE_VIEW_CSS = 'components/guidance/CircleDetails.module.css'
+const TOAST_CSS = 'components/Toast.module.css'
 
-type Tokens = Record<string, string>
-
-/** Every `--name: value;` in the file. A token declared twice would make this ambiguous, so fail. */
-function tokens(file: string): Tokens {
-  const css = readFileSync(resolve(THEMES, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  const found: Tokens = {}
-  for (const m of css.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    const [, name, value] = m
-    if (name in found) throw new Error(`${file} declares ${name} twice`)
-    found[name] = value.trim()
-  }
-  return found
-}
-
-function luminance(hex: string): number {
-  const m = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex)
-  if (!m) throw new Error(`not a hex colour: ${hex}`)
-  const full = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const v = parseInt(full.slice(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+describe.each(THEMED)('--success-text in $id', ({ tokens }) => {
+  it.each(['--card-bg', '--surface', '--bg'])('reaches 4.5:1 on %s', (ground) => {
+    expect(contrast(tokens, '--success-text', ground)).toBeGreaterThanOrEqual(4.5)
   })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-const orbitDark = tokens('orbit-dark.css')
-const dawnLight = tokens('dawn-light.css')
-// instrument-deck is a scoped variant inside the dark theme: it overrides some tokens and
-// inherits the rest from orbit-dark.
-const instrumentDeck = { ...orbitDark, ...tokens('instrument-deck.css') }
-
-const themes: [string, Tokens][] = [
-  ['orbit-dark', orbitDark],
-  ['dawn-light', dawnLight],
-  ['instrument-deck', instrumentDeck],
-]
-
-describe('--success-text', () => {
-  for (const [theme, t] of themes) {
-    for (const ground of ['--card-bg', '--surface', '--bg']) {
-      it(`reaches 4.5:1 on ${ground} in ${theme}`, () => {
-        expect(t['--success-text'], `${theme} has no --success-text`).toBeDefined()
-        expect(contrast(t['--success-text'], t[ground])).toBeGreaterThanOrEqual(4.5)
-      })
-    }
-  }
 })
-
-/** The declarations of the rule in `file` whose selector is exactly `selector`, or '' when none is. */
-function ruleIn(file: string, selector: string): string {
-  const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  const at = css.indexOf(`${selector} {`)
-  return at < 0 ? '' : css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
-}
 
 describe("a met circle check's word", () => {
   it('is set in --success-text, and the mark beside it in --success', () => {
@@ -90,15 +32,15 @@ describe("a met circle check's word", () => {
   })
 })
 
-describe("a success toast's button", () => {
-  it('is set in --success-text with the icon and the focus ring, and the border keeps --success', () => {
+describe('a success toast', () => {
+  it('is in the ink of the page, icon, button, focus ring and edge, with no colour of its own', () => {
     // Each kind sets an ink for its text and its marks, and an accent for the edge and the tints.
-    // Dawn's --warning is 2.99:1 on the toast, under the 3:1 a mark needs: the icon and the ring
-    // take the ink, which reads 4.5:1 in every kind and theme.
+    // An accent may be too light on the toast for a mark, which needs 3:1: the icon and the ring take
+    // the ink, which reads 4.5:1 in every kind and theme.
     const rule = (selector: string) => ruleIn(TOAST_CSS, selector)
-    expect(rule('.toast.success')).toMatch(/--toast-ink:\s*var\(--success-text\)/)
+    expect(rule('.toast.success')).toMatch(/--toast-ink:\s*var\(--text\)/)
     expect(rule('.actionBtn')).toMatch(/(?:^|;)\s*color:\s*var\(--toast-ink\)/)
-    expect(rule('.toast.success')).toMatch(/--toast-accent:\s*var\(--success\)/)
+    expect(rule('.toast.success')).toMatch(/--toast-accent:\s*var\(--border-floating\)/)
     expect(rule('.icon')).toMatch(/color:\s*var\(--toast-ink\)/)
     expect(rule('.actionBtn:focus-visible,\n.closeBtn:focus-visible')).toMatch(
       /outline:[^;]*var\(--toast-ink\)/

@@ -1,5 +1,5 @@
 /* Redesigned Portfolio page (Wave-3b).
-   Built directly on standard Orbit Dark indigo-blue and Dawn Light tokens (NO .instrument-deck).
+   Built directly on the theme's own tokens and materials.
    Zero backdrop-filter, zero CategoryOrbits donut, flat 1px hairlines, strictly camelCase classes. */
 
 .portfolioHeader {
@@ -13,7 +13,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  opacity: 0.85;
   margin-left: 4px;
 }
 
@@ -334,29 +333,26 @@
 }
 
 .miniSegBtnActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.miniSegBtnActive:hover {
-  color: var(--on-primary);
 }
 
 /* =====================================================================
    Flat Slide-Over Drawer (Desktop 420px) / Bottom Sheet (Mobile <= 768px)
    ===================================================================== */
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
   justify-content: flex-end;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .sheet {
+  composes: tc-dialog from global;
   box-sizing: border-box;
+  border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
   width: min(420px, 100%);
   max-width: 100%;
   height: 100%;
@@ -366,10 +362,6 @@
   display: flex;
   flex-direction: column;
   padding: 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-dialog);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
 }
 
 .sheetHandle {
@@ -414,34 +406,7 @@
 }
 
 .drawerClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.drawerClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-}
-
-.drawerClose:active {
-  transform: scale(0.94);
-}
-
-.drawerClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .drawerHero {
@@ -464,6 +429,8 @@
 }
 
 .drawerHeroMeta {
+  /* At the right edge on a line of its own too. */
+  margin-left: auto;
   font-size: 13px;
   font-weight: 600;
   text-align: right;
@@ -549,27 +516,19 @@
 }
 
 .dangerBtn {
+  composes: tc-danger from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
-  border-radius: 8px;
-  background: var(--danger-bg, transparent);
-  color: var(--danger-text);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
-}
-
-.dangerBtn:hover {
-  border-color: var(--danger-outline, var(--danger));
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
 }
 
 .dangerBtn:focus-visible {
@@ -667,7 +626,8 @@
     width: 100%;
     height: auto;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom-width: 0;
     padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
   }
@@ -682,15 +642,6 @@
     flex-shrink: 0;
   }
 
-  .drawerClose {
-    width: 44px;
-    height: 44px;
-  }
-
-  .drawerHeroMeta {
-    text-align: left;
-  }
-
   .drawerFormTwoCol {
     grid-template-columns: 1fr;
   }
@@ -701,7 +652,6 @@
 }
 
 @media (pointer: coarse) {
-  .drawerClose,
   .dangerBtn,
   .miniSegBtn {
     min-height: 44px;
@@ -709,8 +659,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .holdingsTable tbody tr,
-  .drawerClose {
+  .holdingsTable tbody tr {
     transition: none;
   }
 }
@@ -724,14 +673,3 @@
 }
 
 /* On a tablet with a finger the drawer's close button takes 44 px across too. */
-@media (min-width: 769px) and (pointer: coarse) {
-  .drawerClose {
-    position: relative;
-  }
-
-  .drawerClose::after {
-    position: absolute;
-    inset: min(0px, calc(50% - 22px));
-    content: '';
-  }
-}

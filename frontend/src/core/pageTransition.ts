@@ -14,6 +14,8 @@
  *   for the rest of the session.
  */
 
+import { holdGround } from './ground'
+import { EASE } from './motion'
 import {
   isPageReady,
   isPageVisited,
@@ -30,8 +32,6 @@ export const EDGE_FADE_MS = 120
 export const PAGE_HOLD_MS = 100
 export const MIN_WIPE_FRAMES = 14
 
-const STANDARD_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
-const EXIT_EASING = 'cubic-bezier(0.4, 0, 1, 1)'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 interface ViewTransitionLike {
@@ -137,10 +137,13 @@ function findWipeOrigin(page: string): { cx: number; cy: number; r0: number } {
   return { cx: 38, cy: 120, r0: 18 }
 }
 
-const LIFTED_CHROME: ReadonlyArray<{ selector: string; name: string }> = [
+/** What stands still during the wipe. A phone's menu button lies over its strip, so it is lifted with
+ *  it: left in the page's picture, it was gone under the strip until the wipe was over. */
+export const LIFTED_CHROME: ReadonlyArray<{ selector: string; name: string }> = [
   { selector: '[data-orbit-rail]', name: 'tc-rail' },
   { selector: '#orbit-add-btn', name: 'tc-add' },
   { selector: '[data-rail-strip]', name: 'tc-strip' },
+  { selector: '[data-rail-toggle]', name: 'tc-toggle' },
   { selector: '[data-toast-container]', name: 'tc-toasts' },
 ]
 
@@ -207,7 +210,7 @@ function mountEdgeLine(
     animations.push(
       circle.animate([{ transform: 'scale(1)' }, { transform: `scale(${ratio.toFixed(4)})` }], {
         duration: WIPE_DURATION_MS,
-        easing: STANDARD_EASING,
+        easing: EASE.standard,
         fill: 'both',
       })
     )
@@ -217,7 +220,7 @@ function mountEdgeLine(
       svg.animate([{ opacity: 1 }, { opacity: 0 }], {
         duration: EDGE_FADE_MS,
         delay: WIPE_DURATION_MS - EDGE_FADE_MS,
-        easing: EXIT_EASING,
+        easing: EASE.exit,
         fill: 'both',
       })
     )
@@ -324,6 +327,7 @@ export async function transitionToPage(
   }
 
   let vt: ViewTransitionLike | null = null
+  const releaseGround = holdGround()
   try {
     vt = doc.startViewTransition!(async () => {
       if (cleaned) return
@@ -346,7 +350,7 @@ export async function transitionToPage(
         ],
         {
           duration: WIPE_DURATION_MS,
-          easing: STANDARD_EASING,
+          easing: EASE.standard,
           fill: 'both',
           pseudoElement: '::view-transition-new(root)',
         }
@@ -372,5 +376,6 @@ export async function transitionToPage(
   } finally {
     if (vt && activeTransition === vt) activeTransition = null
     cleanup()
+    releaseGround()
   }
 }

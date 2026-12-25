@@ -1,15 +1,17 @@
 /**
- * The add button at the bottom right and its fan (brand redesign), in
- * place of the floating quick-add button. A chunk of its own: see lazyOrbitAdd.ts.
+ * The add button at the bottom right and the menu it opens into. A chunk of its own: see
+ * lazyOrbitAdd.ts.
  *
- * On a page with adds of its own (core/pageAdds.ts) the button is "Add". A press opens the fan:
- * the page dims, the button becomes the close, and chips sit on a quarter orbit from straight above
- * the button round to its left, the page's adds first and "Add transaction" always last. Escape, a
- * press on the dimmed page, the close or Tab shut it, and focus goes back to the button. Escape
- * does so wherever focus is. A press on anything above the dimming (a toast's action) does what it
- * does and shuts the fan too. Picking a chip shuts the fan, then runs the add, so a dialog it opens
- * returns focus to the button. The fan and the quick entries are never open together: App shuts
- * the fan when one opens (closeOrbitAdd).
+ * On a page with adds of its own (core/pageAdds.ts) the button is "Add". A press opens the menu, "the
+ * fan" in the code: the page dims, the button's disc grows into a round menu, the button becomes the
+ * close, and the choices stand round it, the page's adds first from the top and "Add transaction"
+ * always last, on the left. The press can also be held: it opens the menu as it comes down, slides to a
+ * choice and picks it by letting go there.
+ * Escape, a press on the dimmed page, the close or Tab shut it, and focus goes back
+ * to the button. Escape does so wherever focus is. A press on anything above the dimming (a toast's
+ * action) does what it does and shuts the menu too. Picking a row shuts it, then runs the add, so a
+ * dialog it opens returns focus to the button. The menu and the quick entries are never open together:
+ * App shuts the menu when one opens (closeOrbitAdd).
  *
  * Everywhere else the button is "Add transaction" and opens the quick entry straight away.
  *
@@ -33,34 +35,16 @@ import { lockDocumentScroll } from '../../core/scrollLock'
 import { singleKey } from '../../core/singleKeys'
 import { singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { provideRestep } from '../../core/spotlightStore'
-import { CONTROL_ICONS, PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
+import { PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
 import styles from './OrbitAdd.module.css'
-import {
-  chipAngles,
-  chipTrig,
-  columnChips,
-  columnDistances,
-  fanBox,
-  fanChips,
-  fanLayout,
-  fanRadius,
-  ORBIT_ADD,
-  softFocusAxes,
-  softFocusStops,
-} from './orbitAddGeometry'
+import { choiceAt, menuRadius, ORBIT_ADD, places } from './orbitAddGeometry'
 import { fanKey } from './orbitAddKeys'
 import { addButtonStep } from './orbitAddTour'
 import type { Accessor } from 'solid-js'
 import type { PageAdd, PageAddIcon } from '../../core/pageAdds'
 import type { PageName } from '../../types/models'
 import type { Glyph } from '../OrbitRail/icons'
-import type { FanLayout } from './orbitAddGeometry'
 import type { FanInput } from './orbitAddGeometry'
-
-/** The soft focus's mask: its strength at the places orbitAddGeometry.ts sets. */
-const SOFT_FOCUS_STOPS = softFocusStops()
-  .map(({ at, strength }) => `rgba(0, 0, 0, ${strength.toFixed(4)}) ${(at * 100).toFixed(2)}%`)
-  .join(', ')
 
 export interface OrbitAddProps {
   /** The page on screen: its adds are the fan's. */
@@ -75,14 +59,17 @@ export const ORBIT_ADD_MENU_ID = 'orbit-add-menu'
 /** Touch sizes: a coarse pointer, or a screen as narrow as a phone's. */
 const TOUCH_QUERY = '(pointer: coarse), (max-width: 768px)'
 
-/** How long the fan takes to fade out once shut: --motion-fast. */
+/** How long the menu takes to go back into the button: --motion-fast. */
 const CLOSE_MS = 120
 
 const GLYPHS: Record<PageAddIcon, Glyph> = {
   transactions: PAGE_ICONS.transactions,
   accounts: PAGE_ICONS.accounts,
   bills: PAGE_ICONS.bills,
-  subscription: CONTROL_ICONS.refresh,
+  // As the wheel of bills and the lists draw it (CategoryIcon.tsx).
+  subscription: () => (
+    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+  ),
   categories: PAGE_ICONS.categories,
   goals: PAGE_ICONS.goals,
   loans: PAGE_ICONS.loans,
@@ -123,11 +110,11 @@ function PlusGlyph() {
       height="24"
       fill="none"
       stroke="currentColor"
-      stroke-width="2.2"
+      stroke-width="1.5"
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+      <path stroke-linecap="round" d="M12 4.5v15M4.5 12h15" />
     </svg>
   )
 }
@@ -135,7 +122,6 @@ function PlusGlyph() {
 export function OrbitAdd(props: OrbitAddProps) {
   const touch = useTouch()
   const input = (): FanInput => (touch() ? 'touch' : 'mouse')
-  const radius = createMemo(() => fanRadius(input()))
 
   /** The fan's chips: the page's adds, then Add transaction. None on a page without adds. */
   const chips = createMemo<readonly PageAdd[]>(() => {
@@ -144,23 +130,15 @@ export function OrbitAdd(props: OrbitAddProps) {
     return [...own, { ...ADD_TRANSACTION, run: props.onAddTransaction }]
   })
   const hasFan = () => chips().length > 0
-  const trig = createMemo(() => (hasFan() ? chipAngles(chips().length).map(chipTrig) : []))
 
   const [state, setState] = createSignal<FanState>('closed')
   const isOpen = () => state() === 'open'
-  /** The orbit, or the column when a label would not fit left of the button (fanLayout). */
-  const [layout, setLayout] = createSignal<FanLayout>('orbit')
   const [buttonSize, setButtonSize] = createSignal<number>(ORBIT_ADD.phone.buttonSize)
-  /** Each chip's place as --sin and --cos against the radius: on the orbit, or straight above. */
-  const slotTrig = createMemo(() => {
-    if (layout() === 'orbit') return trig()
-    return columnDistances(chips().length, input(), buttonSize()).map((d) => ({
-      sin: 0,
-      cos: Math.round((d / radius()) * 10000) / 10000,
-    }))
-  })
-  /** The soft focus's half-axes, from the fan's box as drawn. */
-  const [focusReach, setFocusReach] = createSignal<{ x: number; y: number } | null>(null)
+  const at = createMemo(() => places(chips().length))
+  /** The round menu's radius, from its choices as drawn. */
+  const [radius, setRadius] = createSignal<number>(ORBIT_ADD.phone.buttonSize)
+  /** The choice a held finger has slid to, or -1. */
+  const [near, setNear] = createSignal(-1)
 
   let button!: HTMLButtonElement
   let fan: HTMLDivElement | undefined
@@ -183,27 +161,16 @@ export function OrbitAdd(props: OrbitAddProps) {
     setOrbitAddOpen(false)
   })
 
-  /**
-   * Size the soft focus to the fan's box: the pills as laid out (a transform or a clip does not
-   * change that), the discs and the button with its halo (orbitAddGeometry.ts, softFocusAxes).
-   */
+  /** Size the round menu to its choices as laid out (a transform does not change that). */
   const measure = () => {
-    // A pill's full width, before its label's ellipsis: what it would need on screen.
-    const widths = chipEls().map((chip) => {
-      const pill = chip.querySelector<HTMLElement>('[data-pill]')
-      const label = pill?.querySelector<HTMLElement>('[data-label]')
-      if (!pill) return 0
-      return pill.offsetWidth + (label ? label.scrollWidth - label.clientWidth : 0)
-    })
-    if (widths.length < 2) return
     const size = button.offsetWidth || ORBIT_ADD.phone.buttonSize
-    const rect = button.getBoundingClientRect()
-    const next = fanLayout(widths, input(), rect.left + rect.width / 2, radius())
     setButtonSize(size)
-    setLayout(next)
-    const shapes =
-      next === 'orbit' ? fanChips(widths, input(), radius()) : columnChips(widths, input(), size)
-    setFocusReach(softFocusAxes(fanBox(shapes, size)))
+    setRadius(
+      menuRadius(
+        chipEls().map((chip) => ({ width: chip.offsetWidth, height: chip.offsetHeight })),
+        size
+      )
+    )
   }
 
   const open = () => {
@@ -241,6 +208,51 @@ export function OrbitAdd(props: OrbitAddProps) {
     if (isOpen()) close()
     else open()
   }
+
+  /** The finger or mouse button that is down on the button, and where it came down. */
+  let held: { id: number; x: number; y: number } | null = null
+  /** This press has opened the menu or picked from it already: its click does nothing more. */
+  let done = false
+  const onDown = (e: PointerEvent) => {
+    if (!hasFan() || e.button !== 0) return
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    done = !isOpen()
+    if (!isOpen()) open()
+    try {
+      button.setPointerCapture(e.pointerId)
+    } catch {
+      // The finger is off the screen again already.
+    }
+  }
+  const onMove = (e: PointerEvent) => {
+    if (held?.id !== e.pointerId || !isOpen()) return
+    setNear(choiceAt(e.clientX - held.x, e.clientY - held.y, chips().length))
+  }
+  const onUp = (e: PointerEvent) => {
+    if (held?.id !== e.pointerId) return
+    held = null
+    const chip = chips()[near()]
+    setNear(-1)
+    if (!chip || !isOpen()) return
+    done = true
+    pick(chip)
+  }
+  const onCancel = () => {
+    held = null
+    done = false
+    setNear(-1)
+  }
+  const onClick = (e: MouseEvent) => {
+    // A key's click, which no pointer came before.
+    if (e.detail === 0 || !done) {
+      press()
+      return
+    }
+    done = false
+    // The press itself put focus on the button.
+    if (isOpen()) chipEls()[0]?.focus()
+  }
+
   onCleanup(provideOrbitAddPress(press))
   onCleanup(
     provideOrbitAddClose(() => {
@@ -334,7 +346,6 @@ export function OrbitAdd(props: OrbitAddProps) {
     else close()
   }
 
-  const discSize = () => ORBIT_ADD.chip[input()].disc
   /** Add transaction has a key of its own, T, while the single-key shortcuts are on. */
   const hasKey = (chip: PageAdd) => chip.testId === ADD_TRANSACTION.testId && singleKeyShortcuts()
 
@@ -356,19 +367,12 @@ export function OrbitAdd(props: OrbitAddProps) {
         aria-controls={hasFan() ? ORBIT_ADD_MENU_ID : undefined}
         aria-keyshortcuts={singleKeyShortcuts() ? 'N' : undefined}
         title={hasFan() ? (isOpen() ? 'Close' : 'Add') : ADD_TRANSACTION.label}
-        onClick={press}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onCancel}
+        onClick={onClick}
       >
-        <Show when={ORBIT_ADD.satellites.show}>
-          <For each={trig()}>
-            {(t) => (
-              <span
-                class={styles.sat}
-                data-sat=""
-                style={{ '--sin': String(t.sin), '--cos': String(t.cos) }}
-              />
-            )}
-          </For>
-        </Show>
         <PlusGlyph />
       </button>
 
@@ -378,17 +382,13 @@ export function OrbitAdd(props: OrbitAddProps) {
           class={styles.fan}
           data-state={state()}
           data-input={input()}
-          data-layout={layout()}
           data-test-id="orbit-add-fan"
           style={{
             '--r': `${radius()}px`,
-            '--d': `${ORBIT_ADD.chip[input()].disc}px`,
-            '--p': `${ORBIT_ADD.chip[input()].pill}px`,
-            '--s0': String(ORBIT_ADD.satellites.size / ORBIT_ADD.chip[input()].disc),
-            '--overshoot': `${ORBIT_ADD.lineOvershoot}deg`,
-            '--fx': `${focusReach()?.x ?? 560}px`,
-            '--fy': `${focusReach()?.y ?? 340}px`,
-            '--oa-focus-stops': SOFT_FOCUS_STOPS,
+            '--w': `${ORBIT_ADD.choice.width}px`,
+            '--h': `${ORBIT_ADD.choice.height}px`,
+            '--corner': `${ORBIT_ADD.choice.corner}px`,
+            '--s0': (buttonSize() / (2 * radius())).toFixed(4),
           }}
         >
           <div
@@ -399,10 +399,7 @@ export function OrbitAdd(props: OrbitAddProps) {
               close()
             }}
           />
-          <Show when={ORBIT_ADD.backdrop === 'soft-focus'}>
-            <div class={styles.softFocus} data-test-id="orbit-add-soft-focus" aria-hidden="true" />
-          </Show>
-          <div class={styles.line} aria-hidden="true" />
+          <div class={styles.disc} data-test-id="orbit-add-disc" aria-hidden="true" />
           <ul
             ref={menu}
             class={styles.menu}
@@ -417,36 +414,34 @@ export function OrbitAdd(props: OrbitAddProps) {
                 <li
                   role="none"
                   class={styles.slot}
-                  data-lit={i() === 0 ? '' : undefined}
                   style={{
-                    '--sin': String(slotTrig()[i()]?.sin ?? 0),
-                    '--cos': String(slotTrig()[i()]?.cos ?? 1),
+                    '--x': `${at()[i()]?.x ?? 0}px`,
+                    '--y': `${at()[i()]?.y ?? 0}px`,
+                    '--n': String(i()),
                   }}
                 >
                   <button
                     type="button"
                     role="menuitem"
                     tabIndex={-1}
-                    class={styles.chip}
+                    class={styles.choice}
+                    classList={{ [styles.near]: near() === i() }}
                     data-test-id={chip.testId}
                     aria-keyshortcuts={hasKey(chip) ? ADD_TRANSACTION.key : undefined}
                     onClick={() => {
                       pick(chip)
                     }}
                   >
-                    <span class={styles.pill} data-pill="">
-                      <span class={styles.label} data-label="">
-                        {chip.label}
-                      </span>
-                      <Show when={hasKey(chip) && input() === 'mouse'}>
-                        <kbd class={styles.key} aria-hidden="true">
-                          {ADD_TRANSACTION.key}
-                        </kbd>
-                      </Show>
+                    <RailIcon glyph={GLYPHS[chip.icon]} size={24} />
+                    <span class={styles.said}>{chip.label}</span>
+                    <span class={styles.word} data-label="" aria-hidden="true">
+                      {chip.thing}
                     </span>
-                    <span class={styles.disc}>
-                      <RailIcon glyph={GLYPHS[chip.icon]} size={discSize() / 2} />
-                    </span>
+                    <Show when={hasKey(chip) && input() === 'mouse'}>
+                      <kbd class={styles.key} aria-hidden="true">
+                        {ADD_TRANSACTION.key}
+                      </kbd>
+                    </Show>
                   </button>
                 </li>
               )}

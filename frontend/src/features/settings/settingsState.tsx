@@ -51,7 +51,6 @@ import {
   getStorageMode,
   setStorageMode,
 } from '../../core/storage/storageFactory'
-import { theme } from '../../core/theme'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { localToday } from '../../utils/period'
 import { saveFile } from '../../utils/saveFile'
@@ -92,7 +91,6 @@ export function createSettingsState() {
   createEffect(() => {
     currencyForm.reset({ currency: getLocalCurrency() })
   })
-  const [darkMode, setDarkMode] = createSignal(false)
   const [chartExportSettings, setChartExportSettings] =
     createSignal<ChartExportSettings>(loadChartExportSettings())
   const defaultStorage: 'serverless' | 'self-hosted' =
@@ -658,9 +656,6 @@ export function createSettingsState() {
         })
     }
 
-    const isDark = theme.isDark()
-    setDarkMode(isDark)
-
     const savedStorage = localStorage.getItem('finance_storage_mode')
     if (savedStorage === 'serverless') {
       setLocalStorageMode('serverless')
@@ -1182,8 +1177,6 @@ export function createSettingsState() {
     pickTab,
     apiTokenCountWords,
     currencyForm,
-    darkMode,
-    setDarkMode,
     chartExportSettings,
     setChartExportSettings,
     defaultStorage,

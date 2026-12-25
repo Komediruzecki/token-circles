@@ -1,12 +1,13 @@
-/* eslint-disable security/detect-non-literal-fs-filename -- fixed paths: the dark theme and the four glass pictures. */
+/* eslint-disable security/detect-non-literal-fs-filename -- fixed paths: the four glass pictures. */
 /**
  * A badge shared as an image (core/achievements/shareCard.ts): its band's glass with its own mark, on
- * the dark theme's ground, and its words in the app's display font, set on the canvas.
+ * the brand's own night, and its words in the app's display font, set on the canvas.
  */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pdfReportTheme } from '../../brandPalette'
 import { FACE_SRC, MARK } from '../badgeMarks'
 import { ACHIEVEMENTS } from '../definitions'
 import {
@@ -52,15 +53,9 @@ afterEach(() => {
 })
 
 describe('the drawing on a shared badge', () => {
-  it("wears the dark theme's colours", () => {
-    const css = readFileSync(
-      join(import.meta.dirname, '../../../styles/themes/orbit-dark.css'),
-      'utf8'
-    )
-    const names = { ground: '--bg', ink: '--text', soft: '--text-secondary' }
-    for (const [name, colour] of Object.entries(SHARED)) {
-      expect(css, name).toContain(`  ${names[name as keyof typeof names]}: ${colour};`)
-    }
+  it("wears the brand's own night, as a dark PDF report does", () => {
+    const { bg, textPrimary, textSecondary } = pdfReportTheme(true)
+    expect(SHARED).toEqual({ ground: bg, ink: textPrimary, soft: textSecondary })
   })
 
   /*

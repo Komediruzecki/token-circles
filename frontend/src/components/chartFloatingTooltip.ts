@@ -1,12 +1,12 @@
 /**
  * A chart's tooltip is a floating surface (UI-28), but Chart.js draws it on the canvas, where no
- * stylesheet reaches, in colours of its own: 80% black with no edge. On an Orbit card that is a
- * near-black box on near-black, 1.22:1, with nothing to say where it ends.
+ * stylesheet reaches, in colours of its own: 80% black with no edge. On a dark theme's card that
+ * is a near-black box on near-black, 1.22:1, with nothing to say where it ends.
  *
  * These defaults paint it like every other floating surface, from the theme's
  * `--surface-floating` and `--border-floating`, read off the chart's own canvas each time it is
- * drawn: a theme switch needs no rebuild, and a chart inside `.instrument-deck` gets the deck's
- * pair. The text takes `--text-primary`, since Chart.js's white would vanish on Dawn's white.
+ * drawn: a theme switch needs no rebuild. The text takes `--text-primary`, since Chart.js's white
+ * would vanish on Patina light's paper.
  * A chart that sets its own tooltip colours still wins over these.
  */
 import type { Chart, ChartType, ScriptableTooltipContext } from 'chart.js/auto'

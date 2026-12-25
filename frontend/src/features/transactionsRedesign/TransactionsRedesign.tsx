@@ -58,6 +58,7 @@ import { api, apiPut, errorStatus, formatCurrency, getLocalCurrency, toast } fro
 import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../../core/apiProfileScope'
 import { bumpTagsVersion, useAppState } from '../../core/appStore'
+import { ownColour, tagColour } from '../../core/categoryColour'
 import { CHECK_KEPT, withCheckChange } from '../../core/checkChange'
 import { showConfirm } from '../../core/confirmStore'
 import { isEstimatedBaseValue, originalAmountLabel, txBaseValue } from '../../core/currency'
@@ -83,6 +84,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
 import { bulkCharges } from '../loans/loanPaymentCharges'
+import { createFlowMarks } from '../redesignShell/flowMarks'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -1445,7 +1447,7 @@ export default function TransactionsRedesign() {
       .map((cat) => ({
         id: cat.id,
         label: cat.name,
-        color: cat.color || 'var(--primary)',
+        color: ownColour(cat.color),
         icon: cat.icon ?? null,
         group: cat.type === 'income' ? 'Income' : cat.type === 'transfer' ? 'Transfer' : 'Expense',
       }))
@@ -1471,7 +1473,7 @@ export default function TransactionsRedesign() {
     ownTags().map((tag) => ({
       id: tag.id,
       label: tag.name,
-      color: tag.color || 'var(--primary)',
+      color: tagColour(tag.color),
     }))
   )
 
@@ -2708,7 +2710,7 @@ export default function TransactionsRedesign() {
                   <span class={styles.tagPillSm}>
                     <span
                       class={styles.tagDotSm}
-                      style={{ background: tag.color || 'var(--primary)' }}
+                      style={{ background: tagColour(tag.color) }}
                       aria-hidden="true"
                     />
                     {tag.name}
@@ -2819,6 +2821,7 @@ export default function TransactionsRedesign() {
           <td colSpan={6}>
             <div class={styles.dayDividerFlex}>
               <span>{dayGroupLabel(item.day)}</span>
+              <span class={styles.dayLine} aria-hidden="true" />
               <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
             </div>
           </td>
@@ -2980,11 +2983,14 @@ export default function TransactionsRedesign() {
     )
   }
 
+  // A day's heading covers the one before it at the top, so it is solid from the first touch.
+  const dayInFlow = createFlowMarks(36)
   const renderMobileItem = (item: ListItem) => {
     if (item.kind === 'row') return renderMobileRow(item)
     if (item.kind === 'day') {
       return (
         <div
+          ref={dayInFlow}
           class={styles.dayHeader}
           classList={{ [styles.dayHeaderStickyOffset]: stickyPeriodBar() }}
           data-test-id="transactions-day-group"
@@ -2992,6 +2998,7 @@ export default function TransactionsRedesign() {
           role="listitem"
         >
           <span>{dayGroupLabel(item.day)}</span>
+          <span class={styles.dayLine} aria-hidden="true" />
           <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
         </div>
       )

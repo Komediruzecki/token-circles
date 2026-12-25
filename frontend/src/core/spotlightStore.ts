@@ -651,7 +651,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'Currency',
         'Set the display currency used throughout the app.'
       ),
-      step('settings-theme', 'settings', 'Theme', 'Toggle between light and dark mode.'),
+      step(
+        'settings-theme',
+        'settings',
+        'Theme',
+        'Choose one of four, or let this device decide between dark and light.'
+      ),
       step(
         'settings-storage',
         'settings',

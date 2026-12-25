@@ -1,0 +1,78 @@
+/*
+ * The browser's own controls in the theme's colours: checkboxes, the arrow of a menu, the icon of a
+ * date box. Everything here is under :where() or as light as it can be, so a component that sizes or
+ * places its own control keeps doing so.
+ */
+
+:root {
+  accent-color: var(--primary);
+}
+
+/* The size gives way to a box that has its own: one laid over its whole row (Car Costs' found
+   entries) must keep the row's size, or a press on the row's name ticks nothing. */
+:where(input[type='checkbox']:not([role='switch'])) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+:root input[type='checkbox']:not([role='switch']) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  border: 1.5px solid var(--border-floating);
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--card-bg) 70%, transparent);
+  cursor: pointer;
+}
+:root input[type='checkbox']:not([role='switch']):is(:checked, :indeterminate) {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+:root input[type='checkbox']:not([role='switch']):is(:checked, :indeterminate)::before {
+  content: '';
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-bottom: 2px solid var(--on-primary);
+  border-left: 2px solid var(--on-primary);
+  transform: rotate(-45deg);
+}
+:root input[type='checkbox']:not([role='switch']):indeterminate::before {
+  height: 0;
+  margin-top: 0;
+  border-left: 0;
+  transform: none;
+}
+/* Drawn boxes lose their colours in a forced palette, so there the browser draws its own. */
+@media (forced-colors: active) {
+  :root input[type='checkbox']:not([role='switch']) {
+    appearance: auto;
+  }
+  :root input[type='checkbox']:not([role='switch'])::before {
+    content: none;
+  }
+}
+
+/* Named twice, to hold over a page's own fill for the menu. One with an arrow icon right after it
+   keeps that. A menu inside a pill says how much room the arrow may take there. */
+:root:root select:not([multiple], :has(+ svg)) {
+  appearance: none;
+  padding-right: var(--select-room, 32px);
+  background-image: var(--select-arrow);
+  background-position: right var(--select-inset, 12px) center;
+  background-size: 10px 6px;
+  background-repeat: no-repeat;
+}
+
+:root input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+/* A ticked box is filled, and its tick is in the fill's own ink. The empty box is the module's: it takes
+   `tc-tick` beside a checkbox of its own, and `tc-ticked` where the page says it is ticked. */
+:is(input:checked + .tc-tick, .tc-ticked, #tc-none) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}

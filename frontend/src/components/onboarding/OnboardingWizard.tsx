@@ -13,7 +13,7 @@
  *
  * Then Done (`done`), with what the profile now holds and the next steps it calls for.
  *
- * On a phone the panel is the whole screen, over the night sky: Back and Close in a header with
+ * On a phone the panel is the whole screen, over the theme's ground: Back and Close in a header with
  * the progress between them, and one footer row, a quiet Skip where a step can be skipped and the
  * primary action under the thumb. On a wider screen it is a card with the same parts.
  *

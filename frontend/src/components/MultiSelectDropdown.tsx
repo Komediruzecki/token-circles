@@ -27,6 +27,7 @@ import type { ReadState } from './Figure'
 export interface MultiSelectOption {
   id: number
   label: string
+  /** Its icon takes it, or a dot where the list has no icons. */
   color?: string | null
   icon?: string | null
   meta?: string
@@ -671,7 +672,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                               </svg>
                             </Show>
                           </span>
-                          <Show when={opt.color}>
+                          <Show when={!props.renderIcon && opt.color}>
                             {(color) => (
                               <span
                                 class={styles.optionDot}
@@ -682,7 +683,11 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                           </Show>
                           <Show when={props.renderIcon}>
                             {(renderIcon) => (
-                              <span class={styles.optionIcon} aria-hidden="true">
+                              <span
+                                class={styles.optionIcon}
+                                style={{ '--own': opt.color ?? undefined }}
+                                aria-hidden="true"
+                              >
                                 {renderIcon()(opt)}
                               </span>
                             )}

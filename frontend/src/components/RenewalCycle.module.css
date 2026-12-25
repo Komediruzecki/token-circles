@@ -16,6 +16,12 @@
   overflow: visible;
 }
 
+.core {
+  fill: var(--card-bg);
+  stroke: var(--primary);
+  stroke-width: 1.6;
+}
+
 .coreValue {
   font-family: var(--font-display, inherit);
   font-size: 19px;
@@ -24,18 +30,24 @@
 }
 
 .coreLabel {
-  font-family: var(--font-mono, monospace);
-  font-size: 9px;
-  letter-spacing: 1px;
+  font-size: 12px;
   fill: var(--text-secondary);
 }
 
 .todayLabel {
-  font-family: var(--font-mono, monospace);
-  font-size: 7.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.8px;
-  fill: var(--primary);
+  fill: var(--primary-text);
+}
+
+.coin {
+  fill: var(--bg-secondary);
+  stroke: var(--border-floating);
+  stroke-width: 1.5;
+}
+
+.spoke {
+  stroke: var(--border);
 }
 
 .sat {

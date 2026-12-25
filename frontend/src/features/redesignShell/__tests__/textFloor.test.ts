@@ -31,6 +31,7 @@ function redesignStylesheets(): string[] {
     .map((d) => join(features, d))
   return [
     ...dirs.flatMap((d) => cssFiles(d)),
+    resolve(SRC, 'components/CommandBar.module.css'),
     resolve(SRC, 'components/TourSelectionModal.module.css'),
     resolve(SRC, 'components/PeriodOrbit.module.css'),
     resolve(SRC, 'components/charts/charts.module.css'),
@@ -41,7 +42,8 @@ function redesignStylesheets(): string[] {
 function smallSizes(file: string): string[] {
   const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ')
   const found: string[] = []
-  for (const m of css.matchAll(/font-size:\s*([0-9.]+)(px|rem)\b/g)) {
+  // A size stands alone or in the shorthand: `font: 600 12px/1 var(--font-inter)`.
+  for (const m of css.matchAll(/\bfont(?:-size)?:[^;}]*?\b([0-9.]+)(px|rem)\b/g)) {
     const px = Number(m[1]) * (m[2] === 'rem' ? ROOT_PX : 1)
     if (px < FLOOR_PX) {
       const line = css.slice(0, m.index).split('\n').length

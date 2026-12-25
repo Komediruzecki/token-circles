@@ -2,7 +2,7 @@
  * Dark styles follow the theme attribute, never a `.dark-mode` class.
  *
  * The app picks its theme with `data-theme` on <html> (`[data-theme='dark']` in
- * `styles/themes/orbit-dark.css`). Nothing sets a `dark-mode` class, so a rule written as
+ * `styles/themes/dark.css`). Nothing sets a `dark-mode` class, so a rule written as
  * `.dark-mode .x` never matches and the component keeps whatever its base rule paints.
  * AutoCategorizeModal stayed white in dark mode that way until it moved onto the theme's
  * variables, and the unused tag components still carried such rules until they were deleted

@@ -3,6 +3,7 @@
  * for Change Category, Change Type, and Tag transactions.
  */
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentAction } from '../loans/LoanPaymentAction'
@@ -593,7 +594,7 @@ export default function BulkBar(props: BulkBarProps) {
                         >
                           <span
                             class={styles.tagDotSm}
-                            style={{ background: tag.color || 'var(--primary)' }}
+                            style={{ background: tagColour(tag.color) }}
                             aria-hidden="true"
                           />
                           {tag.name}

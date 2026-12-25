@@ -125,81 +125,21 @@
 }
 
 .tabPillsWrap {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
-  scrollbar-width: none;
+  composes: tc-track-row from global;
   flex: 0 1 auto;
 }
 
-.tabPillsWrap::-webkit-scrollbar {
-  display: none;
-}
-
 .tabPills {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  composes: tc-track from global;
 }
 
-/* At least 30 px, and never narrower than its words: with larger text the pill grows round them
-   instead of letting them fall out, and the bar scrolls sideways. */
 .tabPill {
-  position: relative;
-  flex-shrink: 0;
-  min-height: 30px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 30px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-/* A press on the bar's own edge above or below a pill (its 3 px padding and border) is a press on
-   the pill. */
-.tabPill::after {
-  position: absolute;
-  inset: -4px 0;
-  content: '';
-}
-
-.tabPill:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  color: var(--text-primary, var(--text));
-}
-
-.tabPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-segment from global;
 }
 
 .tabPillActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.tabPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .headerRight {
@@ -225,7 +165,7 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--card-bg);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -273,28 +213,18 @@
 }
 
 .btnPrimary {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 38px;
   padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.btnPrimary:hover:not(:disabled) {
-  background: var(--primary-hover);
-  color: var(--on-primary);
 }
 
 .btnPrimary:disabled {
@@ -315,7 +245,7 @@
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-family: inherit;
@@ -386,13 +316,12 @@
 
 /* Flat hairline card */
 .card {
+  composes: tc-card from global;
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 18px 20px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -454,9 +383,8 @@
 
 /* Unified flat KPI strip (4 or 5 cells separated by hairlines) */
 .kpiStrip {
+  composes: tc-card from global;
   display: grid;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -687,6 +615,7 @@
 }
 
 .tagBanner {
+  composes: tc-card from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -694,9 +623,7 @@
   flex-wrap: wrap;
   padding: 10px 14px;
   margin-bottom: 14px;
-  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--card-bg);
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -715,6 +642,7 @@
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
+  text-align: start;
   cursor: pointer;
   text-decoration: none;
 }
@@ -731,6 +659,7 @@
 
 /* Modals (flat border, dialogEdges + dialogsSayTheyAreModal compliant) */
 .modalOverlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -738,10 +667,10 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .modal {
+  composes: tc-dialog from global;
   box-sizing: border-box;
   width: min(480px, 100%);
   max-width: 100%;
@@ -750,11 +679,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 20px;
-  border-radius: 12px;
-  border: 1px solid var(--border-dialog);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-lg);
-  color: var(--text-primary, var(--text));
+  border-radius: var(--radius-dialog);
 }
 
 .modalHeader {
@@ -766,10 +691,8 @@
 }
 
 .modalTitle {
+  font: var(--dialog-title);
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
   word-spacing: var(--font-display-word-spacing);
   color: var(--text-primary, var(--text));
 }
@@ -784,35 +707,7 @@
 }
 
 .modalClose {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.modalClose:hover {
-  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
-  color: var(--text-primary, var(--text));
-}
-
-.modalClose:active {
-  transform: scale(0.94);
-}
-
-.modalClose:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  composes: tc-close from global;
 }
 
 .modalFooter {
@@ -825,6 +720,43 @@
   border-top: 1px solid var(--border);
 }
 
+/* One filled button in a dialog, and the other answer a word beside it (tc-word). */
+.modalFooter .btnSecondary:has(~ .btnPrimary) {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .modalFooter .btnSecondary:has(~ .btnPrimary):hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+/* Where the form is taller than the dialog its fields scroll and its buttons stay. A phone keeps them
+   at the end of the sheet: its keyboard leaves the form too little room. */
+@media (min-width: 769px) {
+  .modalFooter .btnSecondary {
+    min-height: 38px;
+  }
+
+  .modal:has(.modalFooter) {
+    scroll-padding-bottom: 90px;
+  }
+
+  /* A sticky box is held inside its scroller's padding, so the foot reaches past the dialog's 20 px:
+     at 0 it stood 20 px up, over the last field, and the fields scrolled by below it. */
+  .modal .modalFooter {
+    position: sticky;
+    bottom: -20px;
+    z-index: 1;
+    margin: 18px -20px -20px;
+    padding: 14px 20px 20px;
+    background: var(--dialog-foot);
+  }
+}
+
 .formGrid {
   display: flex;
   flex-direction: column;
@@ -835,6 +767,17 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+/* The label of a field whose page gives it no look of its own, small and quiet like the others. The
+   room under it keeps the control's focus ring off the words. */
+.formGrid > div > label:not([class]),
+.formTwoCol > div > label:not([class]) {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .textInput {
@@ -850,6 +793,15 @@
   color: var(--text-primary, var(--text));
   font-family: inherit;
   font-size: 14px;
+}
+
+/* A menu in a dialog is a field like the others: their width, height and type. */
+:where(.modal) .ctrlSelect {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 400;
 }
 
 /* The same box on iOS: there a date input with appearance auto is a menu button that WebKit
@@ -1135,10 +1087,12 @@
     justify-content: space-between;
   }
 
+  /* The arrows' 44 px and its own outline: a round one that is pressed stays inside it. */
   .periodCtrl {
     width: 100%;
     justify-content: space-between;
-    height: 44px;
+    height: 46px;
+    padding: 0;
   }
 
   .periodStep {
@@ -1164,21 +1118,10 @@
     content: '';
   }
 
-  .tabPill {
-    min-height: 44px;
-    min-width: 44px;
-    line-height: 44px;
-  }
-
   .ctrlBtn,
   .btnPrimary,
   .btnSecondary {
     min-height: 44px;
-  }
-
-  .modalClose {
-    width: 44px;
-    height: 44px;
   }
 
   .textInput,
@@ -1201,7 +1144,8 @@
     width: 100%;
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
@@ -1222,7 +1166,6 @@
   .ctrlBtn,
   .btnPrimary,
   .btnSecondary,
-  .modalClose,
   .periodStep,
   .periodLabelBtn {
     position: relative;
@@ -1230,22 +1173,10 @@
 
   .ctrlBtn::after,
   .btnPrimary::after,
-  .btnSecondary::after,
-  .modalClose::after {
+  .btnSecondary::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px));
     content: '';
-  }
-
-  /* The bar scrolls sideways and clips: 3 px more of it above and below, taken back by the margin,
-     lets a pill's press reach 44 px without moving anything. */
-  .tabPillsWrap {
-    padding-block: 3px;
-    margin-block: -3px;
-  }
-
-  .tabPill::after {
-    inset: min(-4px, calc(50% - 22px)) 0;
   }
 
   /* The month's arrows and its name: each 44 px tall, and the arrows 44 wide. An arrow stands above
@@ -1273,11 +1204,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .periodStep,
-  .tabPill,
   .ctrlBtn,
   .btnPrimary,
-  .btnSecondary,
-  .modalClose {
+  .btnSecondary {
     transition: none;
   }
 }

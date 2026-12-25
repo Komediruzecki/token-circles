@@ -10,6 +10,7 @@ import { getProfileVersion } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { period } from '../../core/periodStore'
+import { theme } from '../../core/theme'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { toYYYYMM } from '../../utils/period'
 import { annualSpan, spanMonths } from '../../utils/reportSpan'
@@ -73,7 +74,7 @@ export function Reports() {
     const exportSettings = loadChartExportSettings()
     if (exportSettings.background === 'dark') return true
     if (exportSettings.background === 'theme') {
-      return document.documentElement.getAttribute('data-theme') === 'dark'
+      return theme.isDark()
     }
     return false
   }

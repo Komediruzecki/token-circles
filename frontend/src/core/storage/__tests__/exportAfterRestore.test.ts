@@ -163,7 +163,7 @@ describe('a restore made by an older version', () => {
 })
 
 describe('the theme in a backup', () => {
-  it.each(['light', 'dark'])('is the one on screen: %s', async (shown) => {
+  it.each(['light', 'dark'] as const)('is the one on screen: %s', async (shown) => {
     await adapter.createProfile('Home')
     theme.setTheme(shown)
     expect((await adapter.exportData()).settings.theme).toBe(shown)

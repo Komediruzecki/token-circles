@@ -1,0 +1,58 @@
+/*
+ * The page's ground: the CSS twin of the rendered one (components/Ground). It is painted on the root,
+ * so the canvas (fixed, z-index -1) lies over it. It is the first paint, matched to the canvas's dark
+ * starting state, so nothing jumps when the canvas fades in; and it is the fallback: without WebGL2,
+ * or if the ground's script does not load, data-lit fades this ground's own light in.
+ * --light-scale is the shader's: the eclipse and the coin grow with the width up to the height.
+ * As in the shader, nothing bright stands behind text: Dark's thin rim (--ground-rim) keeps to the
+ * corner beside the page's column, and between a phone and a wide screen, where the column fills the
+ * width, there is none (tests/ground-behind-text.spec.ts).
+ */
+:root {
+  --light-scale: clamp(55lvh, 100vw, 100lvh);
+  --ground-rim: #1a3373;
+  background-color: var(--ground-base);
+  background-image: var(--ground-dark);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+@media (max-width: 599.98px), (min-width: 1100px) {
+  :root {
+    --ground-rim: #e8f0ff;
+  }
+}
+:root::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100lvh;
+  pointer-events: none;
+  background-image: var(--ground-lit);
+  opacity: 0;
+  transition: opacity 1.4s var(--ease-standard);
+}
+:root[data-lit]::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root::before {
+    transition-duration: 120ms;
+  }
+}
+
+/* A theme change is one picture opening as a circle (features/settings/ThemePicker): nothing keeps
+   its own view-transition name, and nothing fades its colours inside the new picture, so what is
+   inside the circle is the new theme's from its first frame. */
+.theme-opening *,
+.theme-opening *::before,
+.theme-opening *::after {
+  view-transition-name: none !important;
+  transition: none !important;
+}
+/* The new picture starts closed at the swatch, so its first frame never shows it whole. */
+.theme-opening::view-transition-new(root) {
+  clip-path: circle(0 at var(--from-x, 50%) var(--from-y, 50%));
+}

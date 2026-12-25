@@ -2,8 +2,8 @@
    cards. --old and --new are the first finished circle and the latest, and the ones between are
    mixed from the two. */
 .page {
-  --old: #2f5bc4;
-  --new: #6e9bff;
+  --old: var(--ring-b);
+  --new: var(--ring-a);
   --here: var(--bg);
   /* Choices and buttons are squared off, not pills. */
   --control-radius: 10px;
@@ -15,11 +15,6 @@
   padding-bottom: 80px;
   font-size: 15px;
   line-height: 22px;
-}
-
-:global([data-theme='dark']) .page {
-  --old: #4a7bea;
-  --new: #93b4ff;
 }
 
 /* On a phone the page runs to the screen's edges, as the drawing does. */
@@ -96,6 +91,12 @@
   margin-left: auto;
 }
 
+/* The section line fills the head between its name and what stands at its end. */
+.headLine {
+  flex: 1 1 120px;
+  margin: 0 14px 0 12px;
+}
+
 .quiet {
   color: var(--text-secondary);
 }
@@ -140,6 +141,7 @@
 }
 
 .solid {
+  composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -147,10 +149,6 @@
   min-width: 136px;
   height: 48px;
   padding: 0 22px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-size: 16px;
   font-weight: 500;
@@ -176,10 +174,6 @@
 @media (hover: hover) {
   .link:hover {
     text-decoration-color: currentColor;
-  }
-
-  .solid:hover {
-    background: var(--primary-hover);
   }
 }
 
@@ -234,7 +228,7 @@
 
 .next-title {
   margin-top: 3px;
-  font: 500 22px/28px var(--font-display);
+  font: 600 22px/28px var(--font-display);
   word-spacing: var(--font-display-word-spacing);
   letter-spacing: -0.005em;
   text-wrap: balance;

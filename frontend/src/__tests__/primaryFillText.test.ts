@@ -2,21 +2,17 @@
  * A primary fill takes its text colour from `--on-primary`, never from a hardcoded colour.
  *
  * When this guard was written, 57 stylesheet rules and 9 inline styles set a hardcoded colour on
- * a primary fill, nearly all of them white. White reads in the light theme (4.63:1) and fails in
- * the dark one (2.69:1), so a new rule written that way looks right to whoever checks it in light
- * mode. The token is dark ink in the dark themes and white in the
- * light one; onPrimaryContrast.test.ts measures it in all three.
+ * a primary fill, nearly all of them white. White failed on the dark theme's azure (2.69:1), so a
+ * new rule written that way looked right to whoever checked it in light mode. The token is each
+ * theme's own ink; onPrimaryContrast.test.ts measures it in all four.
  *
  * Two scans:
- * - every stylesheet under src/: a rule whose background reads --primary, --primary-hover or
- *   --primary-strong must not give color, fill or stroke a colour literal (hex, rgb(), hsl() or a
- *   named colour, including as a var() fallback). var(--on-primary, #fff) is fine: the fallback
- *   is never reached, because every theme defines the token.
+ * - every stylesheet under src/: a rule whose background reads --primary or --primary-hover must not
+ *   give color, fill or stroke a colour literal (hex, rgb(), hsl() or a named colour, including as a
+ *   var() fallback). var(--on-primary, #fff) is fine: the fallback is never reached, because every
+ *   theme defines the token.
  * - inline styles in .ts/.tsx: a style string or object literal that sets a primary background
  *   must not carry a colour literal for its text either.
- *
- * Rules that pass for a stated reason are listed in EXCEPTIONS; an exception that no longer
- * matches anything fails, so the list cannot go stale.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is walked from src/, not
    supplied by anything outside this file. */
@@ -37,7 +33,7 @@ function walk(dir: string, keep: (name: string) => boolean, found: string[] = []
 }
 
 /** A background that is a primary fill: --primary itself or one of its solid shades. */
-const PRIMARY_FILL = /var\(\s*--primary(?:-hover|-strong)?\s*[,)]/
+const PRIMARY_FILL = /var\(\s*--primary(?:-hover)?\s*[,)]/
 
 const NAMED = /(?:^|[\s,(:'"])(white|black|whitesmoke|snow|ghostwhite|ivory)(?=$|[\s,;)'"])/i
 
@@ -89,25 +85,6 @@ function cssRules(file: string): Rule[] {
 }
 
 const TEXT_PROPS = new Set(['color', 'fill', 'stroke', '-webkit-text-fill-color'])
-
-/**
- * Rules allowed a literal on a primary fill, each for a reason that a reader can check.
- * `where` is `file:selector` for a stylesheet rule, `file:` plus a snippet for an inline style.
- */
-const EXCEPTIONS: { where: string; reason: string }[] = [
-  {
-    where: 'styles/index.css:::selection',
-    reason:
-      'Selected text paints --primary-strong, #3b6fe0 in both themes. White is 4.63:1 there; ' +
-      "--on-primary's dark-theme night ink would be 4.15:1, so this one keeps white.",
-  },
-  {
-    where: "components/BillingPlans.tsx:color: mine() ? '#fff' : 'var(--on-primary)'",
-    reason:
-      "The plan badge is --success when it is the user's plan and --primary otherwise. The " +
-      "'#fff' belongs to the success branch; the primary branch reads --on-primary.",
-  },
-]
 
 function cssOffenders(): string[] {
   const found: string[] = []
@@ -186,16 +163,8 @@ function inlineOffenders(): string[] {
 }
 
 describe('text on a primary fill', () => {
-  const offenders = [...cssOffenders(), ...inlineOffenders()]
-  const excused = (o: string) => EXCEPTIONS.some((e) => o.split('|')[0] === e.where)
-
   it('reads var(--on-primary), never a hardcoded colour', () => {
-    expect(offenders.filter((o) => !excused(o))).toEqual([])
-  })
-
-  it('every exception still matches a rule', () => {
-    const stale = EXCEPTIONS.filter((e) => !offenders.some((o) => o.split('|')[0] === e.where))
-    expect(stale.map((e) => e.where)).toEqual([])
+    expect([...cssOffenders(), ...inlineOffenders()]).toEqual([])
   })
 
   it('finds the white text it is there to stop', () => {

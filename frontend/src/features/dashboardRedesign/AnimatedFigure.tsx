@@ -1,9 +1,9 @@
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
+import { EASE } from '../../core/motion'
 import styles from './AnimatedFigure.module.css'
 
 export const FIGURE_WAIT_HOLD_MS = 100
 const FIGURE_FADE_MS = 120
-const STANDARD_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
 
 export interface AnimatedFigureProps {
   /** Formatted figure string; displayed verbatim with no rolling or interpolation. */
@@ -47,7 +47,7 @@ export default function AnimatedFigure(props: AnimatedFigureProps) {
     if (prev !== null && prev !== next && textRef && typeof textRef.animate === 'function') {
       textRef.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: FIGURE_FADE_MS,
-        easing: STANDARD_EASING,
+        easing: EASE.standard,
       })
     }
   })

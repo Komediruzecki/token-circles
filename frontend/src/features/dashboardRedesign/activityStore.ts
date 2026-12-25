@@ -25,7 +25,7 @@ import { getStorageMode } from '../../core/storage/storageFactory'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
 import type { ReadState } from '../../components/Figure'
-import type { AchievementId, Band } from '../../core/achievements/definitions'
+import type { AchievementId } from '../../core/achievements/definitions'
 import type * as Models from '../../types/models'
 
 export type ActivityCategory = 'badges' | 'bills' | 'system'
@@ -46,7 +46,6 @@ export interface ActivityItem {
   warm?: boolean
   /** Badge metadata when category === 'badges'. */
   badgeId?: AchievementId
-  badgeBand?: Band
   /** Service / category name for icon rendering on non-badge items. */
   iconName?: string
   /** Household invite metadata when kind === 'household_invite'. */
@@ -553,7 +552,6 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       targetHref: '#dashboard?focus=progress',
       targetFocus: 'progress',
       badgeId: def.id,
-      badgeBand: def.band,
       kind: 'badge',
       unread: isRecent && !read.has(id),
     })

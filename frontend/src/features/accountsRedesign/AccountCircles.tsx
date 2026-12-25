@@ -1,14 +1,11 @@
 /**
- * Flat whole-unit AccountCircles (Pillar A of Wave-2 redesign).
- *
- * Clean flat SVG (viewBox 360x360, C = 180, CORE_R = 68, ORBIT_R = 132 for <= 6 accounts or
- * dual-ring [116, 148] for > 6). Zero <filter> glow, zero radial blur halos, zero backdrop-filter.
- * Uses cool satellite palette hues strictly distinct from --accent-warm so warm amber stays
- * reserved exclusively for the single flagged balance-check / waiting-rows indicator.
+ * The account circles: every account that holds money is a circle on an orbit round what they add up to,
+ * as large as its balance and with the icon of its kind inside. Drawn as the wheel of bills is, in one ink
+ * (billsRedesign/RecurringOrbit.tsx). Past six accounts they stand on two orbits.
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { ChartFrame, ChartTooltip } from '../../components/charts'
-import { knownAccountType } from '../../core/accountTypes'
+import { accountTypeIcon, knownAccountType } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import styles from './AccountsRedesign.module.css'
 import type { AccountType } from '../../../../shared/accountSchema'
@@ -41,34 +38,44 @@ export function wholeMoney(amount: number): string {
   return formatCurrency(normalized, getLocalCurrency()).replace(/[.,]00(?=\D*$)/, '')
 }
 
-/** Adaptive core font size inside CORE_R = 68 (136px diameter) across 4-to-9-digit totals. */
+/** The size of the sum in the middle, in the drawing's units: smaller the longer it is. */
 export function coreFontSizeFor(label: string): number {
-  if (label.length <= 8) return 21
-  if (label.length <= 10) return 18
-  return 15
+  if (label.length <= 8) return 28
+  if (label.length <= 10) return 24
+  return 20
 }
 
-// Cool distinct palette tokens: strictly no warm amber (--accent-warm stays reserved for flagged checks).
-const CIRCLE_TYPE_META: Record<AccountType, { fill: string; label: string }> = {
-  giro: { fill: 'var(--primary)', label: 'Checking' },
-  savings: { fill: '#2fb886', label: 'Savings' },
-  ib: { fill: '#38a8c7', label: 'Investment' },
-  cash: { fill: '#9b82f3', label: 'Cash' },
-  credit: { fill: '#e26b82', label: 'Credit Card' },
-  // A property is no circle of its own (the circles hold money); its colour is the plain one.
-  property: { fill: '#7d91b5', label: 'Property' },
+const TYPE_LABELS: Record<AccountType, string> = {
+  giro: 'Checking',
+  savings: 'Savings',
+  ib: 'Investment',
+  cash: 'Cash',
+  credit: 'Credit Card',
+  property: 'Property',
 }
 
-const PLAIN_CIRCLE_META = { fill: '#7d91b5', label: 'Other account' }
-
-export function accountCircleMeta(type: string): { fill: string; label: string } {
+function typeLabel(type: string): string {
   const known = knownAccountType(type)
-  return known ? CIRCLE_TYPE_META[known] : PLAIN_CIRCLE_META
+  return known ? TYPE_LABELS[known] : 'Other account'
+}
+
+/** An account's kind as its icon, in the ink of what it stands in. */
+function TypeIcon(props: { type: string; size: number }) {
+  return (
+    <svg
+      width={props.size}
+      height={props.size}
+      viewBox="0 0 24 24"
+      class={styles.circleIcon}
+      aria-hidden="true"
+    >
+      <path d={accountTypeIcon(props.type)} />
+    </svg>
+  )
 }
 
 export const CIRCLES_VIEWBOX = 360
 export const CIRCLES_CENTER = 180
-export const CIRCLES_CORE_R = 68
 export const CIRCLES_SINGLE_ORBIT_R = 132
 export const CIRCLES_DUAL_ORBIT_R = [116, 148] as const
 
@@ -106,17 +113,18 @@ export default function AccountCircles(props: AccountCirclesProps) {
       const stagger = ring === 1 && perRing > 0 ? Math.PI / perRing : 0
       const angle = (idxOnRing / Math.max(1, perRing)) * Math.PI * 2 - Math.PI / 2 + stagger
       const orbitR = ringRadii[ring]!
-      const rad = dual
-        ? 8 + Math.sqrt(Math.abs(account.balance) / maxAbs) * 11
-        : 9 + Math.sqrt(Math.abs(account.balance) / maxAbs) * 14
-      const meta = accountCircleMeta(account.type)
+      const part = Math.sqrt(Math.abs(account.balance) / maxAbs)
+      const rad = dual ? 13 + part * 6 : 17 + part * 10
 
       return {
         ...account,
-        meta,
+        kind: typeLabel(account.type),
         x: CIRCLES_CENTER + Math.cos(angle) * orbitR,
         y: CIRCLES_CENTER + Math.sin(angle) * orbitR,
         rad,
+        // A finger's room round a small circle, up to the next one.
+        reach: Math.max(rad, dual ? 16 : 26),
+        icon: dual ? 17 : 21,
       }
     })
 
@@ -124,17 +132,20 @@ export default function AccountCircles(props: AccountCirclesProps) {
     const coreFontSize = coreFontSizeFor(totalLabel)
     const countLabel = `${valid.length} ${valid.length === 1 ? 'account' : 'accounts'}`
 
-    return { total, totalLabel, coreFontSize, countLabel, ringRadii, nodes }
-  })
+    // The drawing is as tall as what stands in it, so that it is in the middle of its card.
+    const orbit = ringRadii[ringRadii.length - 1]!
+    const top = Math.min(CIRCLES_CENTER - orbit, ...nodes.map((n) => n.y - n.rad)) - 2
+    const bottom = Math.max(CIRCLES_CENTER + orbit, ...nodes.map((n) => n.y + n.rad)) + 2
 
-  const isDimmed = (id: number) => activeHover() !== null && activeHover() !== id
+    return { totalLabel, coreFontSize, countLabel, ringRadii, nodes, top, height: bottom - top }
+  })
 
   const showNodeTooltip = (node: ReturnType<typeof model>['nodes'][number]) => {
     setHover(node.id)
     setTooltip({
       title: node.name,
       entries: [
-        { label: 'Type', value: node.meta.label },
+        { label: 'Type', value: node.kind },
         {
           label: 'Balance',
           value: formatCurrency(node.balance, getLocalCurrency()),
@@ -142,7 +153,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
         },
       ],
       xPercent: (node.x / CIRCLES_VIEWBOX) * 100,
-      yPercent: (node.y / CIRCLES_VIEWBOX) * 100,
+      yPercent: ((node.y - model().top) / model().height) * 100,
     })
   }
 
@@ -163,42 +174,19 @@ export default function AccountCircles(props: AccountCirclesProps) {
         >
           <svg
             class={styles.constellationSvg}
-            viewBox={`0 0 ${CIRCLES_VIEWBOX} ${CIRCLES_VIEWBOX}`}
+            viewBox={`0 ${model().top.toFixed(1)} ${CIRCLES_VIEWBOX} ${model().height.toFixed(1)}`}
             role="img"
             aria-label={`Account circles showing ${props.centerLabel ?? 'net worth'} ${model().totalLabel}`}
           >
-            {/* Clean flat dotted orbit tracks */}
             <For each={model().ringRadii}>
               {(r) => (
                 <circle cx={CIRCLES_CENTER} cy={CIRCLES_CENTER} r={r} class={styles.orbitTrack} />
               )}
             </For>
 
-            {/* Hairline radial connectors */}
-            <For each={model().nodes}>
-              {(node) => (
-                <line
-                  x1={CIRCLES_CENTER}
-                  y1={CIRCLES_CENTER}
-                  x2={node.x.toFixed(1)}
-                  y2={node.y.toFixed(1)}
-                  stroke={node.meta.fill}
-                  stroke-width="1"
-                  opacity={isDimmed(node.id) ? 0.08 : 0.25}
-                />
-              )}
-            </For>
-
-            {/* Flat inner core ring with generous horizontal padding */}
-            <circle
-              cx={CIRCLES_CENTER}
-              cy={CIRCLES_CENTER}
-              r={CIRCLES_CORE_R}
-              class={styles.coreRing}
-            />
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER - 8}
+              y={CIRCLES_CENTER - 14}
               text-anchor="middle"
               class={styles.coreValue}
               data-test-id="account-circles-total"
@@ -208,27 +196,26 @@ export default function AccountCircles(props: AccountCirclesProps) {
             </text>
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER + 18}
+              y={CIRCLES_CENTER + 13}
               text-anchor="middle"
               class={styles.coreLabel}
             >
-              {(props.centerLabel ?? 'net worth').toUpperCase()}
+              {props.centerLabel === 'money' ? 'Money' : 'Net worth'}
             </text>
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER + 39}
+              y={CIRCLES_CENTER + 33}
               text-anchor="middle"
-              class={styles.coreSub}
+              class={styles.coreLabel}
             >
               {model().countLabel}
             </text>
 
-            {/* Flat matte clickable satellite discs */}
             <For each={model().nodes}>
               {(node) => (
                 <g
                   class={styles.circleNode}
-                  classList={{ [styles.circleNodeDim]: isDimmed(node.id) }}
+                  classList={{ [styles.circleNodeOn]: activeHover() === node.id }}
                   tabIndex={0}
                   role="button"
                   aria-label={`${node.name}: ${wholeMoney(node.balance)}. Open account details.`}
@@ -260,18 +247,20 @@ export default function AccountCircles(props: AccountCirclesProps) {
                   <circle
                     cx={node.x.toFixed(1)}
                     cy={node.y.toFixed(1)}
-                    r={(node.rad + 4).toFixed(1)}
-                    fill={node.meta.fill}
-                    opacity="0.14"
+                    r={node.rad.toFixed(1)}
+                    class={styles.circleNodeDisc}
                   />
                   <circle
                     cx={node.x.toFixed(1)}
                     cy={node.y.toFixed(1)}
-                    r={node.rad.toFixed(1)}
-                    fill={node.meta.fill}
-                    stroke="var(--card-bg)"
-                    stroke-width="1.5"
+                    r={node.reach.toFixed(1)}
+                    class={styles.circleNodeReach}
                   />
+                  <g
+                    transform={`translate(${(node.x - node.icon / 2).toFixed(1)} ${(node.y - node.icon / 2).toFixed(1)})`}
+                  >
+                    <TypeIcon type={node.type} size={node.icon} />
+                  </g>
                 </g>
               )}
             </For>
@@ -309,10 +298,10 @@ export default function AccountCircles(props: AccountCirclesProps) {
                 }}
               >
                 <span class={styles.legendLeft}>
-                  <span class={styles.legendDot} style={{ background: node.meta.fill }} />
+                  <TypeIcon type={node.type} size={16} />
                   <span class={styles.legendName}>{node.name}</span>
                   <span class={styles.srOnly} data-test-id="constellation-type">
-                    {node.meta.label}
+                    {node.kind}
                   </span>
                 </span>
                 <span

@@ -37,16 +37,8 @@ export interface ActivityPanelProps {
 const MAX_KEPT_COLLAPSED = 5
 
 function renderActivityIcon(item: ActivityItem) {
-  if (item.kind === 'badge' && item.badgeId && item.badgeBand) {
-    return (
-      <BadgeMedallion
-        id={item.badgeId}
-        band={item.badgeBand}
-        size={32}
-        lit={true}
-        label={item.title}
-      />
-    )
+  if (item.kind === 'badge' && item.badgeId) {
+    return <BadgeMedallion id={item.badgeId} size={32} lit={true} label={item.title} />
   }
   if (item.kind === 'household_invite' || item.kind === 'household_join') {
     return (

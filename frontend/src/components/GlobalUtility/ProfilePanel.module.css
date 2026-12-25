@@ -66,17 +66,13 @@
 }
 
 .checkBox {
+  composes: tc-tick from global;
   position: relative;
   width: 18px;
   height: 18px;
   border-radius: 5px;
   box-shadow: inset 0 0 0 1.5px var(--text-secondary);
   background: transparent;
-}
-
-.checkWrap > input:checked + .checkBox {
-  background: var(--primary);
-  box-shadow: none;
 }
 
 .checkWrap > input:checked + .checkBox::after {

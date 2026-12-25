@@ -202,14 +202,8 @@
 }
 
 .filterBtnActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  composes: tc-chosen from global;
   font-weight: 600;
-}
-
-.filterBtnActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .circlesRow {
@@ -291,7 +285,7 @@
 }
 
 .badgeTileDim {
-  opacity: 0.72;
+  opacity: var(--settled-opacity);
 }
 
 .medalSlot {

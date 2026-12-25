@@ -28,12 +28,7 @@
   padding-bottom: 16px;
   margin-top: -10px;
   margin-bottom: 8px;
-  background: linear-gradient(
-    180deg,
-    var(--bg-secondary) 0%,
-    color-mix(in oklab, var(--bg-secondary) 92%, transparent) 78%,
-    transparent 100%
-  );
+  background: linear-gradient(180deg, var(--bg-secondary) 78%, transparent);
 }
 
 .titleWrap {
@@ -121,112 +116,25 @@
   min-width: 0;
 }
 
+.focusScroll {
+  composes: tc-track-row from global;
+  border-radius: 999px;
+}
+
 .focusList {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
+  composes: tc-track from global;
   background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  max-width: 100%;
-  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
-  scrollbar-width: none;
-}
-
-.focusLitLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  min-width: 100%;
-  pointer-events: none;
-  background: var(--primary);
-  border-radius: 999px;
-  transition: clip-path var(--motion-base, 200ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.focusLitItem {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  padding: 0;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: normal;
-  white-space: nowrap;
-  color: var(--on-primary);
-}
-
-.focusList::-webkit-scrollbar {
-  display: none;
 }
 
 .focusPill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  height: 30px;
+  composes: tc-segment from global;
   padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
   font-size: 13px;
   font-weight: 500;
-  letter-spacing: normal;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.focusPill:hover {
-  color: var(--text-primary, var(--text));
-  background: var(--surface-hover, var(--bg-secondary));
-}
-
-.focusPill:active {
-  background: var(--bg-secondary);
-  transition-duration: 0ms;
-}
-
-.focusPill:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
 }
 
 .focusPillActive {
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 500;
-}
-
-.focusList[data-clip-ready='true'] .focusPillActive {
-  background: transparent;
-  color: transparent;
-}
-
-.focusPillActive:hover {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.focusList[data-clip-ready='true'] .focusPillActive:hover {
-  background: transparent;
-  color: transparent;
+  composes: tc-chosen from global;
 }
 
 .actionsWrap {
@@ -243,9 +151,9 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   position: relative;
@@ -269,8 +177,8 @@
 }
 
 .iconBtnActive {
-  border-color: var(--primary);
-  color: var(--text-primary, var(--text));
+  composes: tc-chosen from global;
+  color: var(--text);
 }
 
 @media (max-width: 1199px) and (min-width: 769px) {
@@ -325,12 +233,6 @@
     justify-content: flex-start;
   }
 
-  .focusPill {
-    min-height: 44px;
-    height: 44px;
-    padding: 0 14px;
-  }
-
   .iconBtn {
     width: 44px;
     height: 44px;
@@ -338,8 +240,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .focusLitLayer,
-  .focusPill,
   .stepBtn,
   .iconBtn {
     transition: none;
@@ -357,8 +257,7 @@
     min-height: 44px;
   }
 
-  .periodLabelBtn,
-  .focusPill {
+  .periodLabelBtn {
     min-height: 44px;
   }
 }

@@ -28,9 +28,21 @@ describe('PAGE_ADDS', () => {
 
   it('fails a page that lists a third add', () => {
     const three = [
-      { id: 'bill', label: 'Add bill', icon: 'bills', testId: 'a' },
-      { id: 'subscription', label: 'Add subscription', icon: 'subscription', testId: 'b' },
-      { id: 'catalog', label: 'Add from the catalog', icon: 'bills', testId: 'c' },
+      { id: 'bill', label: 'Add bill', thing: 'Bill', icon: 'bills', testId: 'a' },
+      {
+        id: 'subscription',
+        label: 'Add subscription',
+        thing: 'Subscription',
+        icon: 'subscription',
+        testId: 'b',
+      },
+      {
+        id: 'catalog',
+        label: 'Add from the catalog',
+        thing: 'Catalog',
+        icon: 'bills',
+        testId: 'c',
+      },
     ] as const
     expect(pageAddsProblems({ bills: three })).toEqual([
       'bills lists 3 adds; at most 2 fit beside Add transaction',
@@ -96,7 +108,15 @@ describe('PAGE_ADDS', () => {
     expect(ADD_TRANSACTION).toMatchObject({ label: 'Add transaction', key: 'T' })
     expect(
       pageAddsProblems({
-        bills: [{ id: 'transaction', label: 'Add transaction', icon: 'transactions', testId: 'x' }],
+        bills: [
+          {
+            id: 'transaction',
+            label: 'Add transaction',
+            thing: 'Transaction',
+            icon: 'transactions',
+            testId: 'x',
+          },
+        ],
       })
     ).toContain('bills lists Add transaction, which the button adds itself')
   })
@@ -105,8 +125,8 @@ describe('PAGE_ADDS', () => {
     expect(
       pageAddsProblems({
         goals: [
-          { id: 'goal', label: 'New Goal', icon: 'goals', testId: 'add-goal-btn' },
-          { id: 'goal', label: 'Add goal', icon: 'goals', testId: 'add-goal-btn' },
+          { id: 'goal', label: 'New Goal', thing: 'Goal', icon: 'goals', testId: 'add-goal-btn' },
+          { id: 'goal', label: 'Add goal', thing: 'Goal', icon: 'goals', testId: 'add-goal-btn' },
         ],
       })
     ).toEqual([

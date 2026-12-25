@@ -30,7 +30,7 @@
   border: 1px solid var(--border);
   color: var(--text);
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   cursor: pointer;
   font-size: 13px;
   display: flex;
@@ -120,7 +120,7 @@
 .levelBtn {
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-button);
   background: var(--bg);
   color: var(--text);
   font-size: 12px;
@@ -135,10 +135,8 @@
   border-color: var(--text-secondary);
 }
 
-.levelBtn.active {
-  border-color: var(--primary);
-  background: var(--primary) 15;
-  color: var(--primary-text);
+.active {
+  composes: tc-chosen from global;
 }
 
 .logContainer {
@@ -242,8 +240,8 @@
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-secondary);
-  padding: 4px 8px;
-  border-radius: 4px;
+  padding: 4px 12px;
+  border-radius: var(--radius-button);
   cursor: pointer;
   font-size: 11px;
 }
@@ -296,7 +294,7 @@
   border: 1px solid var(--border);
   color: var(--text);
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   cursor: pointer;
   font-size: 13px;
   transition: all 0.2s;

@@ -17,7 +17,8 @@ function rule(selector: string): string {
 
 describe('the period picker surface', () => {
   it('paints the panel solid', () => {
-    expect(rule('.panel')).toMatch(/background:\s*var\(--card-bg\);/)
+    expect(rule('.panel')).toMatch(/composes:\s*tc-dialog from global;/)
+    expect(rule('.panel')).not.toMatch(/background/)
   })
 
   it('paints the month buttons solid, over the ring track', () => {

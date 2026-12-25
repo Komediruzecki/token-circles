@@ -32,7 +32,10 @@ import type { Plugin } from 'vite'
  * - Code App.tsx imports only when it needs it. core/startAgain.ts runs after a start that got
  *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
  *   quick entries that wait on the device, core/entrySender.ts sends them, and
- *   WaitingEntriesDialog lists them: all after an add that got no answer.
+ *   WaitingEntriesDialog lists them: all after an add that got no answer. core/themeChoice.ts
+ *   takes the account's theme once somebody is signed in.
+ * - The drawn ground, components/Ground/drawGround.ts, which every start loads once its first screen
+ *   is painted (core/ground.ts). Its worker is a file of its own, in SHELL_WORKERS.
  * - features/billLinksLoad.ts, which the badge store (core/achievementsStore.ts) loads on demand on
  *   every first screen: the charges that pay a bill, for Getting started's count. Kept out of the
  *   entry chunk for its size, it is still a chunk the first screen fetches. So are the badge
@@ -67,17 +70,24 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/WaitingEntriesDialog.tsx',
   'src/core/entrySender.ts',
   'src/core/entryQueueWrites.ts',
+  'src/core/themeChoice.ts',
+  'src/components/Ground/drawGround.ts',
   'src/features/billLinksLoad.ts',
   'src/core/achievements/badgeRules.ts',
   'src/features/loans/BillEditorLoanRow.tsx',
   'src/features/loans/LoanPaymentPicker.tsx',
 ]
 
+/** The web workers of those chunks, by name. The build writes each as a file, not as a chunk. */
+export const SHELL_WORKERS: readonly string[] = ['groundWorker']
+
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */
 export interface BuiltChunk {
   readonly type: 'chunk'
   readonly fileName: string
   readonly facadeModuleId: string | null
+  /** Every module in it. */
+  readonly moduleIds: readonly string[]
   readonly imports: readonly string[]
   readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> }
 }
@@ -109,7 +119,9 @@ export function shellChunkFiles(
   }
   for (const module of modules) {
     const id = resolve(root, module)
-    const built = chunks.find((c) => c.facadeModuleId === id)
+    // One that a page also imports outright shares a chunk with others, which is named for none.
+    const built =
+      chunks.find((c) => c.facadeModuleId === id) ?? chunks.find((c) => c.moduleIds.includes(id))
     if (!built) throw new Error(`shell-chunks: the build has no chunk made from ${module}`)
     add(built)
   }
@@ -128,6 +140,22 @@ export function shellFontFiles(bundle: Readonly<Record<string, BuiltFile>>): str
     .filter((file) => file.type === 'asset' && file.fileName.endsWith('.woff2'))
     .map((file) => file.fileName)
     .sort()
+}
+
+/**
+ * The built file of each web worker in `workers`. Throws when the build has none under that name, so
+ * a renamed worker cannot go missing from the install unseen.
+ */
+export function shellWorkerFiles(
+  bundle: Readonly<Record<string, BuiltFile>>,
+  workers: readonly string[]
+): string[] {
+  const names = Object.values(bundle).map((file) => file.fileName)
+  return workers.map((worker) => {
+    const file = names.find((name) => name.includes(`/${worker}-`) && name.endsWith('.js'))
+    if (!file) throw new Error(`shell-chunks: the build has no file made from the worker ${worker}`)
+    return file
+  })
 }
 
 const THEME_SCRIPT = /<script src="(\.?\/)theme-init\.js"><\/script>/
@@ -152,7 +180,7 @@ export function withShellChunks(html: string, chunks: readonly string[]): string
   return `${html.slice(0, at)}\n    <template data-shell-chunks>${links.join('')}</template>${html.slice(at)}`
 }
 
-/** Names SHELL_CHUNKS and the fonts in built HTML for the service worker's install precache. */
+/** Names SHELL_CHUNKS, their workers and the fonts in built HTML for the service worker's install precache. */
 export function shellChunksPlugin(): Plugin {
   let root = ''
   return {
@@ -165,14 +193,12 @@ export function shellChunksPlugin(): Plugin {
       order: 'post',
       handler: (html, ctx) => {
         if (!ctx?.bundle) return html
-        const chunks = shellChunkFiles(
-          ctx.bundle as Readonly<Record<string, BuiltFile>>,
-          SHELL_CHUNKS,
-          root,
-          ctx.chunk?.fileName
-        )
-        const fonts = shellFontFiles(ctx.bundle as Readonly<Record<string, BuiltFile>>)
-        return withShellChunks(html, [...chunks, ...fonts])
+        const bundle = ctx.bundle as Readonly<Record<string, BuiltFile>>
+        return withShellChunks(html, [
+          ...shellChunkFiles(bundle, SHELL_CHUNKS, root, ctx.chunk?.fileName),
+          ...shellWorkerFiles(bundle, SHELL_WORKERS),
+          ...shellFontFiles(bundle),
+        ])
       },
     },
   }

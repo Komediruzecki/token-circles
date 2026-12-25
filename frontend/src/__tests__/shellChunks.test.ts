@@ -13,6 +13,7 @@ import {
   shellChunkFiles,
   shellChunksPlugin,
   shellFontFiles,
+  shellWorkerFiles,
   withShellChunks,
 } from '../shellChunks'
 import type { BuiltFile } from '../shellChunks'
@@ -25,6 +26,7 @@ const BUNDLE: Record<string, BuiltFile> = {
     type: 'chunk',
     fileName: 'assets/index-E1.js',
     facadeModuleId: id('src/index.tsx'),
+    moduleIds: [id('src/index.tsx')],
     imports: [],
     viteMetadata: { importedCss: new Set(['assets/index-E2.css']) },
   },
@@ -32,6 +34,7 @@ const BUNDLE: Record<string, BuiltFile> = {
     type: 'chunk',
     fileName: 'assets/shared-S1.js',
     facadeModuleId: null,
+    moduleIds: [id('src/core/themeChoice.ts'), id('src/core/theme.ts')],
     imports: ['assets/index-E1.js'],
     viteMetadata: { importedCss: new Set(['assets/shared-S2.css']) },
   },
@@ -39,6 +42,7 @@ const BUNDLE: Record<string, BuiltFile> = {
     type: 'chunk',
     fileName: 'assets/OrbitRail-R1.js',
     facadeModuleId: id('src/components/OrbitRail/OrbitRail.tsx'),
+    moduleIds: [id('src/components/OrbitRail/OrbitRail.tsx')],
     imports: ['assets/index-E1.js', 'assets/shared-S1.js'],
     viteMetadata: { importedCss: new Set(['assets/OrbitRail-R2.css']) },
   },
@@ -46,6 +50,7 @@ const BUNDLE: Record<string, BuiltFile> = {
     type: 'chunk',
     fileName: 'assets/OrbitAdd-A1.js',
     facadeModuleId: id('src/components/OrbitAdd/OrbitAdd.tsx'),
+    moduleIds: [id('src/components/OrbitAdd/OrbitAdd.tsx')],
     imports: ['assets/index-E1.js'],
     viteMetadata: { importedCss: new Set(['assets/OrbitAdd-A2.css']) },
   },
@@ -53,6 +58,7 @@ const BUNDLE: Record<string, BuiltFile> = {
     type: 'chunk',
     fileName: 'assets/Dashboard-D1.js',
     facadeModuleId: id('src/features/dashboardRedesign/DashboardRedesign.tsx'),
+    moduleIds: [id('src/features/dashboardRedesign/DashboardRedesign.tsx')],
     imports: ['assets/shared-S1.js'],
   },
 }
@@ -92,6 +98,12 @@ describe('shellChunkFiles', () => {
       'assets/shared-S2.css',
       'assets/Dashboard-D1.js',
     ])
+  })
+
+  it('finds a module that shares its chunk with others, which is named for none of them', () => {
+    expect(
+      shellChunkFiles(BUNDLE, ['src/core/themeChoice.ts'], ROOT, 'assets/index-E1.js')
+    ).toEqual(['assets/shared-S1.js', 'assets/shared-S2.css'])
   })
 
   it('fails the build when a listed module has no chunk', () => {
@@ -163,6 +175,22 @@ describe('shellFontFiles', () => {
   })
 })
 
+describe('shellWorkerFiles', () => {
+  const file = 'assets/groundWorker-W1.js'
+  const bundle: Record<string, BuiltFile> = {
+    ...BUNDLE,
+    [file]: { type: 'asset', fileName: file },
+  }
+
+  it("names each worker's file, which the build writes beside its chunks", () => {
+    expect(shellWorkerFiles(bundle, ['groundWorker'])).toEqual([file])
+  })
+
+  it('fails the build when a listed worker has no file', () => {
+    expect(() => shellWorkerFiles(BUNDLE, ['groundWorker'])).toThrow('groundWorker')
+  })
+})
+
 describe('shellChunksPlugin', () => {
   type Hooks = {
     configResolved: (config: { root: string }) => void
@@ -182,7 +210,11 @@ describe('shellChunksPlugin', () => {
     expect(plugin.transformIndexHtml.order).toBe('post')
 
     // A build has a chunk for each listed module; the fixture above has only some of them.
-    const bundle: Record<string, BuiltFile> = { ...BUNDLE }
+    const worker = 'assets/groundWorker-W1.js'
+    const bundle: Record<string, BuiltFile> = {
+      ...BUNDLE,
+      [worker]: { type: 'asset', fileName: worker },
+    }
     SHELL_CHUNKS.forEach((module, i) => {
       if (Object.values(bundle).some((f) => f.type === 'chunk' && f.facadeModuleId === id(module)))
         return
@@ -191,6 +223,7 @@ describe('shellChunksPlugin', () => {
         type: 'chunk',
         fileName,
         facadeModuleId: id(module),
+        moduleIds: [id(module)],
         imports: ['assets/index-E1.js'],
       }
     })
@@ -200,7 +233,7 @@ describe('shellChunksPlugin', () => {
     })
     const files = shellChunkFiles(bundle, SHELL_CHUNKS, ROOT, 'assets/index-E1.js')
     expect(built).toContain('<template data-shell-chunks>')
-    for (const file of files) expect(built).toContain(`href="./${file}"`)
+    for (const file of [...files, worker]) expect(built).toContain(`href="./${file}"`)
 
     // And the fonts the build ships.
     const font = 'assets/ibm-plex-sans-latin-400-normal-P1.woff2'

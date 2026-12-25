@@ -100,6 +100,7 @@ export function OrbitRail(props: OrbitRailProps) {
 
   let railEl!: HTMLDivElement
   let scrollEl!: HTMLDivElement
+  let footEl!: HTMLUListElement
 
   // --- Warmth: once the pointer has been on the rail a moment, pills and flyouts open at once ---
   const [warm, setWarm] = createSignal(false)
@@ -375,23 +376,21 @@ export function OrbitRail(props: OrbitRailProps) {
   // --- The moon ---
   const [moon, setMoon] = createSignal<{ x: number; y: number; still: boolean } | null>(null)
   let placedIn: RailLayout | null = null
-  const placeMoon = (still: boolean) => {
+  /** Where the page on screen is marked in the list, and whether that is a token's own ring. */
+  const currentMark = (): { anchor: Element | null; onRing: boolean } => {
     const page = props.activePage()
     const group = groupOf(page)
-    let anchor: Element | null
-    let onRing = false
-    if (!group) {
-      anchor = scrollEl.querySelector(`[data-disc="${page}"]`)
-      onRing = true
-    } else if (layout() === 'open' && unfolded(group)) {
-      anchor = scrollEl.querySelector(`[data-node="${page}"]`)
-    } else if (layout() === 'open') {
-      // Folded in the open layout, which draws no satellites: on the group's own ring.
-      anchor = scrollEl.querySelector(`[data-group-disc="${group.id}"]`)
-      onRing = true
-    } else {
-      anchor = scrollEl.querySelector(`[data-sat="${page}"]`)
-    }
+    const find = (what: string) => scrollEl.querySelector(what)
+    if (!group) return { anchor: find(`[data-disc="${page}"]`), onRing: true }
+    if (layout() === 'open' && unfolded(group))
+      return { anchor: find(`[data-node="${page}"]`), onRing: false }
+    // Folded in the open layout, which draws no satellites: on the group's own ring.
+    if (layout() === 'open')
+      return { anchor: find(`[data-group-disc="${group.id}"]`), onRing: true }
+    return { anchor: find(`[data-sat="${page}"]`), onRing: false }
+  }
+  const placeMoon = (still: boolean) => {
+    const { anchor, onRing } = currentMark()
     if (!anchor) {
       setMoon(null)
       return
@@ -409,11 +408,39 @@ export function OrbitRail(props: OrbitRailProps) {
     setMoon({ x, y, still: still || placedIn !== layout() || moon() === null })
     placedIn = layout()
   }
+  /**
+   * Scrolls the list until the page on screen has its whole row above the foot: in a window shorter
+   * than the list, the foot lay across the current page's name.
+   */
+  const showCurrent = () => {
+    const row = currentMark().anchor?.closest('a, button')
+    if (!row || footEl.contains(row)) return
+    const { top, bottom } = row.getBoundingClientRect()
+    const under = bottom + 8 - footEl.getBoundingClientRect().top
+    const over = scrollEl.getBoundingClientRect().top + 8 - top
+    if (under > 0) scrollEl.scrollTop += under
+    else if (over > 0) scrollEl.scrollTop -= over
+  }
+  /** Where that row stands in the list, however far the list is scrolled. */
+  const rowPlace = () =>
+    (currentMark().anchor?.getBoundingClientRect().top ?? 0) + scrollEl.scrollTop
+  let unfolding: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => {
+    clearTimeout(unfolding)
+  })
   createEffect(
     on(
       () => props.activePage(),
       () => {
         placeMoon(false)
+        showCurrent()
+        // Its group unfolds as it comes on, and the row is lower once that is done. A row that has
+        // not moved is left alone: by then the list may have been scrolled by hand.
+        clearTimeout(unfolding)
+        const place = rowPlace()
+        unfolding = setTimeout(() => {
+          if (Math.abs(rowPlace() - place) > 1) showCurrent()
+        }, 260)
       }
     )
   )
@@ -519,6 +546,7 @@ export function OrbitRail(props: OrbitRailProps) {
   // The household's popover goes with a drawer that shuts: nothing stays open in an inert column.
   createEffect(
     on(drawer, (now, before) => {
+      if (now === 'open') showCurrent()
       if (before === 'open' && now !== 'open' && props.household.open()) {
         props.household.onDismiss()
       }
@@ -595,7 +623,7 @@ export function OrbitRail(props: OrbitRailProps) {
             data-still={moon()?.still ? '' : undefined}
             style={{ '--moon-x': `${moon()?.x ?? 0}px`, '--moon-y': `${moon()?.y ?? 0}px` }}
           />
-          <ul class={`${styles.set} ${styles.foot}`}>
+          <ul ref={footEl} class={`${styles.set} ${styles.foot}`}>
             <For each={FOOT_PAGES}>
               {(page) => (
                 <li>

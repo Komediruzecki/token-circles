@@ -15,16 +15,15 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   position: relative;
   flex: none;
   transition:
     background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
-    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
     color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
@@ -44,8 +43,8 @@
 }
 
 .iconBtnActive {
-  border-color: var(--primary);
-  color: var(--text-primary, var(--text));
+  composes: tc-chosen from global;
+  color: var(--text);
 }
 
 /* Compact phone RailStrip variant (sits inside the 44 px top strip beside the hamburger / CTA). */

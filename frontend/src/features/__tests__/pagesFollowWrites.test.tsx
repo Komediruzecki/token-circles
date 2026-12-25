@@ -354,8 +354,8 @@ const PAGES: PageCase[] = [
   { page: 'loans', reads: '/api/loans', follows: ['loans'] },
   { page: 'portfolio', reads: '/api/portfolio/holdings', follows: ['portfolio'] },
   { page: 'housing', reads: '/api/housing', follows: ['housing'] },
-  // The subscriptions panel on Housing is a list of bills, each coloured by its category.
-  { page: 'housing', reads: '/api/bills', follows: ['bills', 'categories'] },
+  // The subscriptions panel on Housing is a list of bills.
+  { page: 'housing', reads: '/api/bills', follows: ['bills'] },
   { page: 'retirement', reads: '/api/retirement-goals', follows: ['retirement-goals'] },
   // The plan starts from the net worth the accounts and transactions add up to, less what the
   // retirement goals already set aside. Gross to Net puts its net in it as the monthly income.

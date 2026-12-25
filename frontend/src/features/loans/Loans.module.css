@@ -42,7 +42,7 @@
   gap: 8px;
   min-height: 36px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--border);
   background: var(--card-bg);
   color: var(--text);
@@ -56,9 +56,7 @@
 }
 
 .button-primary {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  composes: tc-primary from global;
   font-weight: 600;
 }
 
@@ -82,11 +80,6 @@
   background: var(--surface-hover);
 }
 
-.button-primary:hover {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-}
-
 .button-quiet:hover {
   color: var(--text);
 }
@@ -98,16 +91,7 @@
   cursor: not-allowed;
 }
 
-:is(
-  .button,
-  .button-primary,
-  .button-outline,
-  .button-quiet,
-  .chip,
-  .segment,
-  .tab,
-  .link
-):focus-visible {
+:is(.button, .button-primary, .button-outline, .button-quiet, .chip, .tab, .link):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -148,10 +132,9 @@
 /* ── Overview strip ──────────────────────────────────────────────────────── */
 
 .strip {
+  composes: tc-card from global;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -195,21 +178,13 @@
 }
 
 .card {
+  composes: tc-card from global;
   position: relative;
   display: grid;
   gap: 16px;
   padding: 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   min-width: 0;
-  transition:
-    border-color 120ms ease,
-    box-shadow 120ms ease;
-}
-
-.card:hover {
-  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
 }
 
 /* Open: a second pixel of border drawn inside, so nothing beside the card moves. */
@@ -288,7 +263,7 @@
 }
 
 .card-handle svg {
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 200ms var(--ease-standard);
 }
 
 .card:hover .card-handle {
@@ -596,6 +571,7 @@
 }
 
 .chip {
+  composes: tc-choice from global;
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -612,9 +588,6 @@
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
   font-weight: 600;
 }
 
@@ -750,30 +723,14 @@
 }
 
 .segments {
-  display: inline-flex;
-  flex-wrap: wrap;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  composes: tc-track from global;
 }
 
 .segment {
-  padding: 8px 12px;
-  border: 0;
-  background: var(--card-bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.segment + .segment {
-  border-left: 1px solid var(--border);
+  composes: tc-segment tc-choice from global;
 }
 
 .segment[aria-checked='true'] {
-  background: var(--primary);
-  color: var(--on-primary);
   font-weight: 600;
 }
 
@@ -792,12 +749,11 @@
 }
 
 .side {
+  composes: tc-card from global;
   display: grid;
   grid-template-rows: auto 1fr;
   gap: 12px;
   padding: 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   min-width: 0;
 }
@@ -888,11 +844,10 @@
 }
 
 .chart-card {
+  composes: tc-card from global;
   display: grid;
   gap: 8px;
   padding: 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
   min-width: 0;
 }
@@ -977,11 +932,10 @@
 }
 
 .table-wrap {
+  composes: tc-card from global;
   max-height: 70vh;
   overflow: auto;
-  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--card-bg);
 }
 
 .table {
@@ -1117,12 +1071,11 @@
 }
 
 .list {
+  composes: tc-card from global;
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -1202,6 +1155,7 @@
   padding: 8px;
   border: 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .form-actions {
@@ -1211,9 +1165,8 @@
 }
 
 .form {
+  composes: tc-card from global;
   padding: 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 
@@ -1308,9 +1261,10 @@
   }
 
   .segment {
-    min-height: 44px;
-    padding: 8px;
-    text-align: center;
+    min-height: 36px;
+    padding: 4px 8px;
+    line-height: 1.2;
+    white-space: normal;
   }
 
   /* Edge to edge, out through the page's padding and the app's gutter (Layout.module.css .main),
@@ -1388,14 +1342,6 @@
 /* ── Forced colours: state has to survive the system palette ─────────────── */
 
 @media (forced-colors: active) {
-  .chip[aria-pressed='true'],
-  .segment[aria-checked='true'] {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-    border-color: Highlight;
-  }
-
   .tab[aria-selected='true'] {
     border-bottom-color: Highlight;
   }
@@ -1455,13 +1401,12 @@
 /* The box answers for its own width: the figures and the drawing in it are laid out to that width
    (the container queries under .readout), and nothing in it can widen it. */
 .chart-box {
+  composes: tc-card from global;
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 16px 20px 12px;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border));
   border-radius: 12px;
   min-width: 0;
 }
@@ -1544,7 +1489,7 @@
   white-space: nowrap;
 }
 
-/* Each figure's mark on the chart, as its key. */
+/* Each figure's mark on the chart, as its key: the balance's line, its dots to come and its end. */
 .key {
   flex: none;
   width: 18px;
@@ -1553,7 +1498,7 @@
 }
 
 .key-paid {
-  stroke: var(--primary);
+  stroke: var(--ring-b);
   stroke-width: 3;
   stroke-linecap: round;
 }
@@ -1567,7 +1512,7 @@
 
 .key-end {
   fill: var(--card-bg);
-  stroke: var(--primary);
+  stroke: var(--ring-b);
   stroke-width: 2;
 }
 
@@ -1644,14 +1589,14 @@
 }
 
 .payoff-extra {
-  fill: var(--primary);
+  fill: var(--ring-b);
   stroke: var(--card-bg);
   stroke-width: 2;
 }
 
 [data-made='false'] > .payoff-extra {
   fill: var(--card-bg);
-  stroke: var(--primary);
+  stroke: var(--ring-b);
 }
 
 .payoff-extra-label {
@@ -1663,12 +1608,12 @@
 
 .payoff-end circle {
   fill: var(--card-bg);
-  stroke: var(--primary);
+  stroke: var(--ring-b);
   stroke-width: 2.5;
 }
 
 .payoff-end[data-paid] circle {
-  fill: var(--primary);
+  fill: var(--ring-b);
 }
 
 .payoff-end-label {
@@ -1712,15 +1657,15 @@
    in, in 120 ms, and the chart is all there at once. */
 @media (prefers-reduced-motion: no-preference) {
   .chart-box {
-    animation: chart-open 280ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation: chart-open 280ms var(--ease-standard) both;
   }
 
   .payoff-data {
-    animation: payoff-draw 900ms cubic-bezier(0.2, 0, 0, 1) 120ms both;
+    animation: payoff-draw 900ms var(--ease-standard) 120ms both;
   }
 
   .payoff-today {
-    animation: payoff-today 280ms cubic-bezier(0.2, 0, 0, 1) 560ms both;
+    animation: payoff-today 280ms var(--ease-standard) 560ms both;
   }
 }
 
@@ -1786,12 +1731,11 @@
    target or reach over the rule between them. A label that wraps on a narrow phone grows its row
    and keeps its 10 px from the rules. */
 .cost-list {
+  composes: tc-card from global;
   display: grid;
   margin: 0;
   padding: 0 var(--card-padding);
   font-size: 14px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
   border-radius: 12px;
 }
 

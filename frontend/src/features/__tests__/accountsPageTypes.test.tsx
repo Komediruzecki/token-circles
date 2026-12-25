@@ -101,7 +101,7 @@ async function wordOf(name: string): Promise<string | null | undefined> {
   return word
 }
 
-/** What the page shows of each account's type: the word, the row's icon, the legend's colour and label. */
+/** What the page shows of each account's type: the word, the row's icon, the legend's icon and label. */
 async function shownTypes() {
   const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
   dispose = render(() => <AccountsRedesign />, host)
@@ -111,7 +111,7 @@ async function shownTypes() {
   const legend = host.querySelector<HTMLElement>('[data-test-id="account-circles-legend"]')!
   const shown: Record<
     string,
-    { word: unknown; icon: unknown; label: unknown; color: string | undefined }
+    { word: unknown; icon: unknown; label: unknown; legendIcon: unknown }
   > = {}
   for (const card of Array.from(
     host.querySelectorAll<HTMLElement>('[data-test-id="account-card"]')
@@ -124,36 +124,34 @@ async function shownTypes() {
       word: await wordOf(name),
       icon: card.querySelector('[data-test-id="account-icon"] path')!.getAttribute('d'),
       label: item.querySelector('[data-test-id="constellation-type"]')?.textContent,
-      color: item.querySelector<HTMLElement>('span[style]')?.style.background,
+      legendIcon: item.querySelector('path')?.getAttribute('d'),
     }
   }
   return shown
 }
 
 describe('the Accounts page shows a stored type as the app reads it', () => {
-  it('shows a type v4 renamed as the type that replaced it: word, colour and icon', async () => {
+  it('shows a type v4 renamed as the type that replaced it: word and icon', async () => {
     const shown = await shownTypes()
     expect(shown.Pension).toEqual(shown.Brokerage)
     expect(shown['Old current']).toEqual(shown.Everyday)
     expect(shown.Brokerage.word).toBe('Investment / Brokerage')
     expect(shown.Everyday.word).toBe('Giro / Checking')
-    expect(shown.Everyday.color).toBe('var(--primary)')
+    expect(shown.Everyday.legendIcon).toBe(shown.Everyday.icon)
   })
 
   it('shows a type this build does not have as a plain account', async () => {
     const shown = await shownTypes()
     expect(shown['Sock drawer'].word).toBe('Other account')
     for (const known of ['Brokerage', 'Everyday', 'Visa']) {
-      expect(shown['Sock drawer'].color).not.toBe(shown[known]!.color)
       expect(shown['Sock drawer'].icon).not.toBe(shown[known]!.icon)
     }
   })
 
-  it('shows a credit card as a type of its own: word, colour and icon', async () => {
+  it('shows a credit card as a type of its own: word and icon', async () => {
     const shown = await shownTypes()
     expect(shown.Visa.word).toBe('Credit Card')
-    expect(shown.Visa.color).not.toBe(shown.Everyday.color)
-    expect(shown.Visa.color).not.toBe(shown['Sock drawer'].color)
+    expect(shown.Visa.icon).not.toBe(shown.Everyday.icon)
     expect(shown.Visa.icon).not.toBe(shown['Sock drawer'].icon)
   })
 

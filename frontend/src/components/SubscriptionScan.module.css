@@ -25,7 +25,6 @@
 
 .hint {
   font-size: 12.5px;
-  opacity: 0.85;
 }
 
 /* The rows, the tracked ones and the notice: one block, spaced as the panel spaces its parts. In
@@ -63,7 +62,7 @@
 }
 
 .row-tracked {
-  opacity: 0.55;
+  opacity: var(--settled-opacity);
 }
 
 /* 44 px to tick with a mouse too (review D4): the label is the tick's target. */
@@ -179,6 +178,7 @@
 }
 
 .price {
+  composes: tc-bare from global;
   width: 64px;
   min-width: 0;
   min-height: 42px;
@@ -260,7 +260,7 @@
 .rescan {
   padding: 8px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -273,19 +273,11 @@
 }
 
 .add {
+  composes: tc-primary from global;
   padding: 8px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: var(--glow-primary);
-}
-
-.add:hover:not(:disabled) {
-  background: var(--primary-hover);
 }
 
 .add:disabled,
@@ -306,6 +298,7 @@
 /* ---- modal shell (mirrors SubscriptionCatalogModal) ---- */
 
 .overlay {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 2000;
@@ -318,9 +311,6 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: color-mix(in oklab, #05070f 62%, transparent);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -333,12 +323,13 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.16s ease;
+  transition: none;
 }
 
 /* At most 720 px tall: on a 1440 px screen it ran from the top to the bottom, its add at the end of
    a long list. The header and the actions stay put and the list scrolls between them (.body). */
 .modal {
+  composes: tc-dialog from global;
   width: min(640px, 100%);
   max-width: 100%;
   max-height: min(720px, calc(100vh - 2rem));
@@ -348,14 +339,11 @@
   margin: auto;
   display: flex;
   flex-direction: column;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border-dialog));
-  border-radius: 18px;
-  box-shadow: 0 34px 80px -34px rgba(0, 0, 0, 0.75);
+  border-radius: var(--radius-dialog);
   overflow: hidden;
   overscroll-behavior: contain;
   transform: translateY(8px) scale(0.99);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-base) var(--ease-standard);
 }
 
 .overlay.open .modal {
@@ -371,10 +359,8 @@
 }
 
 .title {
+  font: var(--dialog-title);
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  font-family: var(--font-display, inherit);
   word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
@@ -386,16 +372,7 @@
 }
 
 .close {
-  background: none;
-  border: 0;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
-}
-
-.close:hover {
-  color: var(--text);
+  composes: tc-close from global;
 }
 
 .body {
@@ -445,7 +422,8 @@
     max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - 2rem - var(--safe-top));
     margin: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+    --dialog-rim: var(--sheet-rim);
     border-bottom: 0;
   }
 
@@ -507,9 +485,9 @@
 .link {
   min-height: 44px;
   max-width: 100%;
-  padding: 8px 14px;
+  padding: 8px 18px;
   border: 1px solid color-mix(in oklab, var(--primary) 55%, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -545,14 +523,6 @@
 @media (max-width: 768px), (pointer: coarse) {
   .rescan,
   .add {
-    min-height: 44px;
-  }
-
-  .close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
     min-height: 44px;
   }
 
@@ -597,20 +567,13 @@
 
 /* "Import a statement" when there is nothing to scan: the one action the empty panel has. */
 .importLink {
+  composes: tc-primary from global;
   display: inline-block;
   margin-top: 12px;
   padding: 8px 18px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: var(--on-primary);
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: var(--glow-primary);
-}
-
-.importLink:hover {
-  background: var(--primary-hover);
 }
 
 .importLink:focus-visible {

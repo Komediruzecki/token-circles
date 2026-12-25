@@ -1,38 +1,37 @@
 /**
  * The picture of a roll: coins on their side, each edge one euro of every hundred. Drawn into a
- * canvas once per width and theme, in one of two metals: copper for what goes, blued steel for what
+ * canvas once per width and theme: copper for what goes, a metal of the theme's --kept for what
  * stays. A drawing, not an image file, so it is sharp at every width.
  */
 
-export type Metal = 'copper' | 'blue'
 type Rgb = readonly [number, number, number]
+/** Shadow, body and lit edge. */
+export type Metal = readonly [Rgb, Rgb, Rgb]
 
-/** Shadow, body and lit edge. The blue body is the theme's --kept, a little lifted. */
-const METALS: Record<'dark' | 'light', Record<Metal, readonly [Rgb, Rgb, Rgb]>> = {
-  dark: {
-    copper: [
-      [122, 66, 36],
-      [194, 122, 76],
-      [246, 190, 146],
-    ],
-    blue: [
-      [44, 72, 156],
-      [112, 158, 252],
-      [212, 226, 255],
-    ],
-  },
-  light: {
-    copper: [
-      [104, 54, 27],
-      [178, 103, 58],
-      [244, 184, 138],
-    ],
-    blue: [
-      [24, 52, 128],
-      [62, 114, 226],
-      [186, 208, 255],
-    ],
-  },
+export const COPPER: Record<'dark' | 'light', Metal> = {
+  dark: [
+    [122, 66, 36],
+    [194, 122, 76],
+    [246, 190, 146],
+  ],
+  light: [
+    [104, 54, 27],
+    [178, 103, 58],
+    [244, 184, 138],
+  ],
+}
+
+/** A metal with a colour of the theme's (`#rrggbb`) for its body: a cool shadow and a lit edge. */
+export function metalOf(colour: string): Metal | null {
+  const parts = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(colour.trim())
+  if (!parts) return null
+  const [r, g, b] = parts.slice(1).map((part) => parseInt(part, 16)) as [number, number, number]
+  const lit = (channel: number) => channel + (255 - channel) * 0.65
+  return [
+    [r * 0.4, g * 0.46, b * 0.62],
+    [r, g, b],
+    [lit(r), lit(g), lit(b)],
+  ]
 }
 
 /** The same numbers on every run, so the same coins are drawn on every device. */
@@ -73,7 +72,6 @@ export function drawRoll(
   width: number,
   height: number,
   metal: Metal,
-  dark: boolean,
   count = 100
 ): HTMLCanvasElement | null {
   const dpr = clamp(window.devicePixelRatio || 1, 1, 3)
@@ -86,7 +84,7 @@ export function drawRoll(
   if (!ctx) return null
   const image = ctx.createImageData(W, H)
   const out = image.data
-  const [low, body, high] = METALS[dark ? 'dark' : 'light'][metal]
+  const [low, body, high] = metal
   const coins = coinsOf(count)
   const step = W / count
   for (let x = 0; x < W; x++) {

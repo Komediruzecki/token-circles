@@ -460,15 +460,16 @@
 }
 
 .heatLevel1 {
-  background: color-mix(in oklab, var(--primary) 26%, var(--surface-hover));
+  background: color-mix(in oklab, var(--primary) 18%, var(--surface-hover));
 }
 
 .heatLevel2 {
-  background: color-mix(in oklab, var(--primary) 48%, var(--surface-hover));
+  background: color-mix(in oklab, var(--primary) 36%, var(--surface-hover));
 }
 
 .heatLevel3 {
-  background: color-mix(in oklab, var(--primary) 72%, var(--surface-hover));
+  background: color-mix(in oklab, var(--primary) 70%, var(--surface-hover));
+  color: var(--on-heat);
 }
 
 .heatLevel4 {

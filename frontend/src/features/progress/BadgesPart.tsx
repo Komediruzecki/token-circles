@@ -2,10 +2,11 @@
 import { For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
+import { DividerLine } from '../../components/OrbitalDivider'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { sheetHash } from '../../core/progressRoute'
+import BadgeCoin from './BadgeCoin'
 import styles from './Badges.module.css'
-import GlassBadge from './GlassBadge'
 import Icon from './icons'
 import page from './Progress.module.css'
 import type { JSX } from 'solid-js'
@@ -33,12 +34,7 @@ export function BadgeLink(props: {
       data-on={props.earnedOn ? 'true' : 'false'}
       data-test-id="badge"
     >
-      <GlassBadge
-        id={props.badge.id}
-        band={props.badge.band}
-        earned={props.earnedOn !== undefined}
-        small
-      />
+      <BadgeCoin id={props.badge.id} earned={props.earnedOn !== undefined} small />
       <b>{props.badge.name}</b>
       <Show when={props.dated && props.earnedOn}>
         <span>{props.earnedOn!.slice(0, 4)}</span>
@@ -53,6 +49,7 @@ export default function BadgesPart(props: { data: ProgressData; shown: number })
       <div class={page.head}>
         <h2>Badges</h2>
         <InfoTip label="About badges" testId="badges-info" text={BADGES_INFO} />
+        <DividerLine class={page.headLine} />
       </div>
       <Show when={props.data.latest().length > 0}>
         <ul class={styles.latest}>

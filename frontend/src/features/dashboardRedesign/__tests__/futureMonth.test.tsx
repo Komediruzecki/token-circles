@@ -140,3 +140,21 @@ describe('a month that has not started, on the Dashboard', () => {
     expect(hero.textContent).not.toContain('No entries')
   })
 })
+
+describe('the month line on a Dashboard left open', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('has its dot on the new day once a device that slept past midnight wakes', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 22, 0) })
+    setPeriod(monthPeriod(2026, 11))
+    mockApi(false)
+    const host = mount()
+    const line = () => q(host, 'dashboard-month-line')!.querySelector('[role="img"]')!
+    expect(line().getAttribute('aria-label')).toContain('day 24 of 31')
+    vi.setSystemTime(new Date(2026, 11, 25, 9, 0))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(line().getAttribute('aria-label')).toContain('day 25 of 31')
+  })
+})

@@ -1,0 +1,55 @@
+/*
+ * The light on a section line and what runs along it (components/dividerMotion.ts, which makes its
+ * travellers in script, so their styles are global).
+ */
+
+/* The section lines' light, one gradient for every line on the page. */
+.tc-line-from {
+  stop-color: var(--line-from);
+}
+.tc-line-via {
+  stop-color: var(--line-via);
+}
+.tc-line-to {
+  stop-color: var(--line-to);
+}
+
+.tc-traveller {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.tc-traveller-head {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--runner-head);
+  box-shadow: 0 0 5px 1px var(--runner-halo);
+}
+.tc-traveller-tail {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  width: var(--runner-length);
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--runner-tail));
+}
+.tc-glint {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, var(--runner-glint) 0 1.2px, transparent 2.6px),
+    linear-gradient(90deg, transparent, var(--runner-glint), transparent) center / 100% 1px
+      no-repeat,
+    linear-gradient(0deg, transparent, var(--runner-glint), transparent) center / 1px 100% no-repeat;
+}

@@ -365,7 +365,6 @@ export default function ProgressView(props: ProgressViewProps) {
                         fallback={
                           <BadgeMedallion
                             id={def.id}
-                            band={def.band}
                             size={48}
                             lit={Boolean(earned())}
                             interactive={Boolean(earned())}
@@ -375,7 +374,6 @@ export default function ProgressView(props: ProgressViewProps) {
                       >
                         <BadgeMedallion
                           id={def.id}
-                          band={def.band}
                           size={48}
                           lit={false}
                           label={`${def.name}: ${def.rule}`}
@@ -383,7 +381,6 @@ export default function ProgressView(props: ProgressViewProps) {
                         <div class={styles.medalWipeOverlay} aria-hidden="true">
                           <BadgeMedallion
                             id={def.id}
-                            band={def.band}
                             size={48}
                             lit={true}
                             interactive

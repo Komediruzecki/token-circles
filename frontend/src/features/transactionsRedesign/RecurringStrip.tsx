@@ -7,6 +7,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { RECURRING_FREQUENCIES, RECURRING_TYPES } from '../../../../shared/recurringSchema'
+import CategoryDot from '../../components/CategoryDot'
 import { Figure, FigureBar } from '../../components/Figure'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { Writable } from '../../components/WriteGate'
@@ -235,11 +236,7 @@ export default function RecurringStrip(props: RecurringStripProps) {
               {(item) => (
                 <div class={styles.recurringRow} data-test-id="recurring-item">
                   <div class={styles.recurringInfo}>
-                    <span
-                      class={styles.recurringDot}
-                      style={{ 'background-color': item.category_color || 'var(--primary)' }}
-                      aria-hidden="true"
-                    />
+                    <CategoryDot color={item.category_color} />
                     <span class={styles.recurringName}>{item.description}</span>
                     <span class={styles.recurringFreq}>{item.frequency}</span>
                   </div>
