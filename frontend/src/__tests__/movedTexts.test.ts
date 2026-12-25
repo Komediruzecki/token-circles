@@ -178,6 +178,7 @@ const MOVED = [
   'features/loans',
   'features/Loans.tsx',
   'features/newCategory.ts',
+  'features/notificationsForm.ts',
   'features/people',
   'features/portfolioRedesign/HoldingDetailDrawer.tsx',
   'features/profileForm.ts',
@@ -191,6 +192,9 @@ const MOVED = [
   'features/Settings.tsx',
   'features/TransferReviews.tsx',
   'features/WaitingRows.tsx',
+  'features/transactionForm.ts',
+  'features/transactionsRedesign/ReceiptLine.tsx',
+  'features/transactionsRedesign/TransactionDetailDrawer.tsx',
   'features/WeekOneMails.tsx',
   'utils/reportSpan.ts',
   // What both runtimes say.

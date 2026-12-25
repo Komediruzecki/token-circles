@@ -62,30 +62,29 @@ function mountDrawer(mode: TransactionDetailDrawerProps['mode'], tx: Transaction
           transaction={tx}
           readOnlyReason={null}
           txForm={txForm}
+          profileId={1}
           filteredCategories={[{ id: 30, name: 'Gifts', type: 'expense' } as never]}
           categoriesRead="ready"
           onRetryCategories={vi.fn()}
           people={[]}
           formAccounts={[{ id: 10, name: 'Checking', type: 'giro' }]}
-          accountsAreIn={true}
-          accountsFailed={false}
+          accountsRead="ready"
           onRetryAccounts={vi.fn()}
           onCreateCashAccount={vi.fn().mockResolvedValue(undefined)}
           ownTags={[]}
           formTags={[]}
-          onAddTag={vi.fn()}
-          onRemoveTag={vi.fn()}
-          onAddTagByName={vi.fn().mockResolvedValue(undefined)}
+          tagsRead="ready"
+          onRetryTags={vi.fn()}
+          onTags={vi.fn()}
+          onMakeTag={vi.fn()}
           reconciled={false}
-          onToggleReconciled={vi.fn()}
+          onReconciled={vi.fn()}
           existingReceipt={null}
           selectedFile={null}
           receiptPreviewUrl={null}
           onReceiptFileSelect={vi.fn()}
           onViewReceipt={vi.fn()}
           onRemoveReceipt={vi.fn().mockResolvedValue(undefined)}
-          showMore={false}
-          onToggleMore={vi.fn()}
           onChooseType={vi.fn()}
           onDuplicate={vi.fn()}
           onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -117,16 +116,16 @@ describe('a forgive row on the Transactions page', () => {
     )
   })
 
-  it('shows "Forgiven loan" in the drawer instead of an account picker', () => {
+  it('shows "Forgiven loan" in the drawer instead of asking for an account', () => {
     const editing = mountDrawer('edit', FORGIVEN)
     expect(editing.querySelector('[data-test-id="tx-account"]')).toBeNull()
-    expect(editing.querySelector('[data-test-id="tx-account-forgiven"]')?.textContent).toBe(
+    expect(editing.querySelector('[data-test-id="tx-account-forgiven"]')?.textContent).toContain(
       'Forgiven loan'
     )
     disposers.pop()?.()
     document.body.innerHTML = ''
 
-    // A copy is a new, ordinary row: it gets the picker.
+    // A copy is a new, ordinary row: it is asked for one.
     const copying = mountDrawer('copy', FORGIVEN)
     expect(copying.querySelector('[data-test-id="tx-account"]')).not.toBeNull()
     expect(copying.querySelector('[data-test-id="tx-account-forgiven"]')).toBeNull()

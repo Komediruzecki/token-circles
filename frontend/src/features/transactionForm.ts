@@ -25,6 +25,7 @@ import {
   writeQuantity,
 } from '../core/typedNumber'
 import { localToday } from '../utils/period'
+import { TRANSACTION_FORM } from './transactionForm.messages'
 import type { LoanRole } from '../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { TransactionDefaults } from '../../../shared/transactionSchema'
@@ -56,17 +57,6 @@ export interface TransactionFormValues {
   /** Not shown: kept from the row an edit or a copy opened with, and sent back as it came. */
   means_of_payment: string
 }
-
-/** The words of the rules the form adds to the runtimes', and of its own failures. */
-export const TRANSACTION_FORM_MESSAGES = {
-  description: 'Describe it in a few words, like Weekly groceries.',
-  date: 'Enter the date it happened.',
-  category: 'Choose a category from the list.',
-  accountExpense: 'Choose the account the money came out of.',
-  accountIncome: 'Choose the account the money went into.',
-  failure: "Couldn't save the transaction. Try again.",
-  cash: "Couldn't create the Cash account. Try again.",
-} as const
 
 /** What a blank date or currency means in the browser: today here, and the base currency. */
 export function transactionDefaults(): TransactionDefaults {
@@ -220,7 +210,7 @@ export function checkTransactionForm(
       opened ? checkTransactionEdit(body, opened, defaults) : checkTransactionCreate(body, defaults)
     ),
   }
-  const M = TRANSACTION_FORM_MESSAGES
+  const M = TRANSACTION_FORM
   if (!values.description.trim()) fields.description = M.description
   if (!values.date.trim()) fields.date = M.date
   if (values.type !== 'transfer') {
@@ -236,5 +226,5 @@ export function checkTransactionForm(
 /** The toast after a save, naming the transaction as it was saved. */
 export function savedMessage(description: string, editing: boolean): string {
   const name = description.trim()
-  return editing ? `Saved your changes to "${name}".` : `Added "${name}" to your transactions.`
+  return editing ? TRANSACTION_FORM.saved({ name }) : TRANSACTION_FORM.added({ name })
 }

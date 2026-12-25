@@ -36,6 +36,8 @@ import { formatDate, formatMoment } from '../../../../shared/dateFormat'
 import { compareText, formatNumber } from '../../../../shared/i18n/format'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { receiptPreview } from '../../../../shared/receiptFiles'
+import { fieldErrorsOf } from '../../../../shared/refusal'
+import { checkTagCreate } from '../../../../shared/tagSchema'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import {
   dayOf,
@@ -97,10 +99,10 @@ import {
   draftValues,
   inLoanCategory,
   savedMessage,
-  TRANSACTION_FORM_MESSAGES,
   transactionBody,
   transactionValues,
 } from '../transactionForm'
+import { TRANSACTION_FORM } from '../transactionForm.messages'
 import BulkBar from './BulkBar'
 import { stepTarget } from './listKeys'
 import QueuedRows from './QueuedRows'
@@ -136,6 +138,8 @@ import type { BaseQuery, Segment } from './transactionPager'
 
 /** Rows held at most: pages far from the screen give theirs up past this, and come back on the way. */
 const HELD_ROWS_MAX = 600
+/** A tag made here has the first colour the Tags page offers. */
+const NEW_TAG_COLOUR = '#6e9bff'
 /** Heights before an item is first measured, close to what each layout draws. */
 const ESTIMATES = {
   desktop: { row: 53, day: 37 },
@@ -378,7 +382,6 @@ export default function TransactionsRedesign() {
   const [existingReceipt, setExistingReceipt] = createSignal<Receipt | null>(null)
   const [formTags, setFormTags] = createSignal<Tag[]>([])
   let formTagIdsAtOpen: number[] = []
-  const [showMoreFields, setShowMoreFields] = createSignal(false)
 
   useSheetViewport(() => isReceiptModalOpen())
 
@@ -725,7 +728,7 @@ export default function TransactionsRedesign() {
     saved: (outcome) => {
       if (outcome !== 'cancelled') closeDrawer()
     },
-    failure: TRANSACTION_FORM_MESSAGES.failure,
+    failure: () => TRANSACTION_FORM.failure,
   })
 
   const filteredFormCategories = createMemo(() => {
@@ -785,9 +788,6 @@ export default function TransactionsRedesign() {
     )
   )
 
-  const hasMoreData = (t: Transaction) =>
-    Boolean(t.beneficiary || t.payor || (t.currency && t.currency !== getLocalCurrency()))
-
   const openAddDrawer = () => {
     fixingKey = null
     createKey = null
@@ -805,7 +805,6 @@ export default function TransactionsRedesign() {
     formTagIdsAtOpen = []
     setDrawerReconciled(false)
     reconciledAtOpen = false
-    setShowMoreFields(false)
     setSelectedFile(null)
     setExistingReceipt(null)
     revokePreviewUrl()
@@ -835,7 +834,6 @@ export default function TransactionsRedesign() {
     const rec = Boolean(tx.reconciled)
     setDrawerReconciled(rec)
     reconciledAtOpen = rec
-    setShowMoreFields(hasMoreData(tx))
     setSelectedFile(null)
     setExistingReceipt(null)
     revokePreviewUrl()
@@ -877,7 +875,6 @@ export default function TransactionsRedesign() {
     formTagIdsAtOpen = []
     setDrawerReconciled(false)
     reconciledAtOpen = false
-    setShowMoreFields(hasMoreData(tx))
     setSelectedFile(null)
     setExistingReceipt(null)
     revokePreviewUrl()
@@ -2324,30 +2321,38 @@ export default function TransactionsRedesign() {
     }
   }
 
-  const createTagInline = async (
+  /** Makes a tag of a name and lists it. Null when it was saved and its answer never came. */
+  const storeTag = async (
     name: string
   ): Promise<{ id: number; name: string; color: string } | null> => {
     const owner = activeId()
-    try {
-      // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
-      const created = await createdRow(
-        await api.createTag(name, '#6e9bff'),
-        () => api.getTags(),
-        (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
-      )
-      if (created === null) {
-        toast(SAVED_NOT_SHOWN.tag({ name }), 'warning')
-        bumpTagsVersion()
-        return null
-      }
-      const tag = {
-        id: created.id,
-        name: created.name ?? name,
-        color: created.color ?? '#6e9bff',
-        profile_id: owner,
-      }
-      if (!tags().some((t) => t.id === tag.id)) setTags([...tags(), tag])
+    // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
+    const created = await createdRow(
+      await api.createTag(name, NEW_TAG_COLOUR),
+      () => api.getTags(),
+      (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
+    )
+    if (created === null) {
       bumpTagsVersion()
+      return null
+    }
+    const tag = {
+      id: created.id,
+      name: created.name ?? name,
+      color: created.color ?? NEW_TAG_COLOUR,
+      profile_id: owner,
+    }
+    if (!tags().some((t) => t.id === tag.id)) setTags([...tags(), tag])
+    bumpTagsVersion()
+    return tag
+  }
+
+  const createTagInline = async (
+    name: string
+  ): Promise<{ id: number; name: string; color: string } | null> => {
+    try {
+      const tag = await storeTag(name)
+      if (tag === null) toast(SAVED_NOT_SHOWN.tag({ name }), 'warning')
       return tag
     } catch (error) {
       toast(plainMessage(error, "Couldn't create the tag. Try again."), 'error')
@@ -2355,19 +2360,18 @@ export default function TransactionsRedesign() {
     }
   }
 
-  let formTagCreating = false
-  const addFormTagByName = async (input: HTMLInputElement) => {
-    const name = input.value.trim()
-    if (!name || formTagCreating) return
-    let tag: Tag | null = ownTags().find((t) => t.name.toLowerCase() === name.toLowerCase()) ?? null
-    if (!tag) {
-      formTagCreating = true
-      tag = await createTagInline(name)
-      formTagCreating = false
+  /** A tag made in the form by its name, or the one that has the name. What is wrong is said there. */
+  const makeFormTag = async (name: string): Promise<{ value: string } | { refused: string }> => {
+    const had = ownTags().find((t) => t.name.toLowerCase() === name.toLowerCase())
+    if (had) return { value: String(had.id) }
+    const [wrong] = Object.values(fieldErrorsOf(checkTagCreate({ name }, NEW_TAG_COLOUR)))
+    if (wrong !== undefined) return { refused: wrong }
+    try {
+      const made = await storeTag(name)
+      return made ? { value: String(made.id) } : { refused: SAVED_NOT_SHOWN.tag({ name }) }
+    } catch (error) {
+      return { refused: plainMessage(error, TRANSACTION_FORM.tag) }
     }
-    if (!tag) return
-    if (!formTags().some((t) => t.id === tag.id)) setFormTags([...formTags(), tag])
-    if (input.value.trim() === name) input.value = ''
   }
 
   const createCashAccount = async () => {
@@ -2391,7 +2395,7 @@ export default function TransactionsRedesign() {
       accountToPreselect = false
       txForm.set('account_id', acc.id)
     } catch (error) {
-      txForm.mark('account_id', plainMessage(error, TRANSACTION_FORM_MESSAGES.cash))
+      txForm.mark('account_id', plainMessage(error, TRANSACTION_FORM.cash))
     }
   }
 
@@ -4124,6 +4128,7 @@ export default function TransactionsRedesign() {
             copiedFrom={copiedRow()}
             readOnlyReason={lockedHint()}
             txForm={txForm}
+            profileId={formProfileId()}
             filteredCategories={filteredFormCategories()}
             categoriesRead={categoriesRead()}
             onRetryCategories={() => {
@@ -4131,21 +4136,19 @@ export default function TransactionsRedesign() {
             }}
             people={people()}
             formAccounts={formAccounts()}
-            accountsAreIn={accountsAreIn()}
-            accountsFailed={accountsFailed()}
+            accountsRead={accountsRead()}
             onRetryAccounts={() => {
               void loadAccounts()
             }}
             onCreateCashAccount={createCashAccount}
             ownTags={ownTags()}
             formTags={formTags()}
-            onAddTag={(tag) => {
-              if (!formTags().some((t) => t.id === tag.id)) setFormTags([...formTags(), tag])
-            }}
-            onRemoveTag={(id) => setFormTags(formTags().filter((t) => t.id !== id))}
-            onAddTagByName={addFormTagByName}
+            tagsRead={tagsRead()}
+            onRetryTags={() => void readTags()}
+            onTags={setFormTags}
+            onMakeTag={makeFormTag}
             reconciled={drawerReconciled()}
-            onToggleReconciled={() => setDrawerReconciled((v) => !v)}
+            onReconciled={setDrawerReconciled}
             existingReceipt={existingReceipt()}
             selectedFile={selectedFile()}
             receiptPreviewUrl={receiptPreviewUrl()}
@@ -4154,8 +4157,6 @@ export default function TransactionsRedesign() {
               void openReceiptViewer(tx)
             }}
             onRemoveReceipt={handleRemoveReceiptInDrawer}
-            showMore={showMoreFields()}
-            onToggleMore={() => setShowMoreFields((v) => !v)}
             onChooseType={(next) => {
               txForm.set('type', next)
               txForm.set('category_id', null)

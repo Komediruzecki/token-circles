@@ -7,6 +7,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createForm } from '../../../components/form'
+import { choicesOf, give, openedOf, shownOf, type } from '../../../components/lineForm/testing'
 import { createCategoryForm } from '../../categoryForm'
 import { blankTransaction } from '../../transactionForm'
 import BulkBar from '../../transactionsRedesign/BulkBar'
@@ -80,7 +81,7 @@ describe('People Ledger UI integrations', () => {
     expect(onMarkAsLoan).toHaveBeenCalledWith({ person_id: 7 })
   })
 
-  it('TransactionDetailDrawer shows Person and Loan role fields only when a holds_loans category is chosen', () => {
+  it('a transaction asks for a person and a role only in a category that holds loans', async () => {
     const categories: Category[] = [
       {
         id: 1,
@@ -119,30 +120,29 @@ describe('People Ledger UI integrations', () => {
             transaction={null}
             readOnlyReason={null}
             txForm={txForm}
+            profileId={1}
             filteredCategories={categories}
             categoriesRead="ready"
             onRetryCategories={vi.fn()}
             people={[{ id: 4, name: 'Ana' }]}
             formAccounts={[{ id: 10, name: 'Checking', type: 'giro' }]}
-            accountsAreIn={true}
-            accountsFailed={false}
+            accountsRead="ready"
             onRetryAccounts={vi.fn()}
             onCreateCashAccount={vi.fn().mockResolvedValue(undefined)}
             ownTags={[]}
             formTags={[]}
-            onAddTag={vi.fn()}
-            onRemoveTag={vi.fn()}
-            onAddTagByName={vi.fn().mockResolvedValue(undefined)}
+            tagsRead="ready"
+            onRetryTags={vi.fn()}
+            onTags={vi.fn()}
+            onMakeTag={vi.fn()}
             reconciled={false}
-            onToggleReconciled={vi.fn()}
+            onReconciled={vi.fn()}
             existingReceipt={null}
             selectedFile={null}
             receiptPreviewUrl={null}
             onReceiptFileSelect={vi.fn()}
             onViewReceipt={vi.fn()}
             onRemoveReceipt={vi.fn().mockResolvedValue(undefined)}
-            showMore={false}
-            onToggleMore={vi.fn()}
             onChooseType={vi.fn()}
             onDuplicate={vi.fn()}
             onDelete={vi.fn().mockResolvedValue(undefined)}
@@ -153,26 +153,47 @@ describe('People Ledger UI integrations', () => {
       )
     )
 
-    // Ordinary category -> loan fields hidden.
-    expect(host.querySelector('[data-test-id="tx-loan-fields"]')).toBeNull()
+    const q = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-    // Select loan category -> Person & Loan role appear and default role to 'lent'.
-    const catSelect = host.querySelector<HTMLSelectElement>('[data-test-id="tx-category"]')!
-    catSelect.value = '2'
-    catSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    // An ordinary category asks for no person.
+    expect(q('tx-person')).toBeNull()
+    expect(q('tx-loan-role')).toBeNull()
 
-    expect(host.querySelector('[data-test-id="tx-loan-fields"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="tx-person"]')).not.toBeNull()
+    // One that holds loans asks who and which way. An expense was lent.
+    give(q('tx-category')!, '2')
+    expect(shownOf(q('tx-loan-role')!)).toBe('Lent')
     expect(txForm.values.loan_role).toBe('lent')
+    expect(choicesOf(q('tx-person')!).map((choice) => choice.label)).toEqual([
+      'Ana',
+      'Not named yet',
+    ])
 
-    // M7: picking "+ New person..." opens inline input, and switching type resets creatingPerson.
-    const personSelect = host.querySelector<HTMLSelectElement>('[data-test-id="tx-person"]')!
-    personSelect.value = '__new__'
-    personSelect.dispatchEvent(new Event('change', { bubbles: true }))
-    expect(host.querySelector('[data-test-id="tx-person-new-input"]')).not.toBeNull()
+    // Someone new goes with the entry, and is made when it is saved.
+    q('tx-person-new')!.click()
+    type(q('tx-person-new-name')!, 'Marko Example')
+    q('tx-person-new-save')!.click()
+    await vi.waitFor(() => {
+      expect(shownOf(q('tx-person')!)).toBe('Marko Example')
+    })
+    expect(txForm.values).toMatchObject({ person_id: null, person_name: 'Marko Example' })
 
-    txForm.set('type', 'income')
-    expect(host.querySelector('[data-test-id="tx-person-new-input"]')).toBeNull()
+    // Someone who is there already is found by the name, however it is written.
+    await vi.waitFor(() => {
+      expect(q('tx-person')!.getAttribute('aria-expanded')).toBe('false')
+    })
+    openedOf(q('tx-person')!)
+    q('tx-person-new')!.click()
+    type(q('tx-person-new-name')!, ' ana ')
+    q('tx-person-new-save')!.click()
+    await vi.waitFor(() => {
+      expect(shownOf(q('tx-person')!)).toBe('Ana')
+    })
+    expect(txForm.values).toMatchObject({ person_id: 4, person_name: '' })
+
+    // Out of that category, there is nobody to name.
+    give(q('tx-category')!, '1')
+    expect(q('tx-person')).toBeNull()
+    expect(txForm.values).toMatchObject({ person_id: null, person_name: '', loan_role: null })
   })
 
   it('categoryForm keeps exclude_from_totals enabled when holds_loans is turned on', () => {

@@ -20,6 +20,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bodyFingerprint } from '../../../../shared/bodyFingerprint'
+import { give, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -219,16 +220,8 @@ async function mountPage() {
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-function typeInto(testId: string, text: string) {
-  const field = byTestId(testId) as HTMLInputElement
-  field.value = text
-  field.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-function choose(testId: string, value: string) {
-  const field = byTestId(testId) as HTMLSelectElement
-  field.value = value
-  field.dispatchEvent(new Event('change', { bubbles: true }))
+const typeInto = (testId: string, text: string) => {
+  type(byTestId(testId)!, text)
 }
 
 async function openAndFill(description: string) {
@@ -236,7 +229,7 @@ async function openAndFill(description: string) {
   await settle()
   typeInto('tx-description', description)
   typeInto('tx-amount', '12.50')
-  choose('tx-category', '11')
+  give(byTestId('tx-category')!, '11')
   await settle()
 }
 
@@ -289,6 +282,7 @@ describe('a create that saved while its receipt did not', () => {
     receiptFails = true
     await mountPage()
     await openAndFill('Sample pharmacy')
+    byTestId('line-add-receipt')!.click()
     const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
     Object.defineProperty(input, 'files', {
       configurable: true,
@@ -312,7 +306,9 @@ describe('the reconciled mark', () => {
     reconcileFails = true
     await mountPage()
     await openAndFill('Sample garage')
-    byTestId('tx-reconciled-switch')!.click()
+    // A new entry has no line for it: its button under the line says it is reconciled.
+    byTestId('line-add-reconciled')!.click()
+    expect(byTestId('tx-reconciled-switch')!.getAttribute('aria-checked')).toBe('true')
     await settle()
     await save()
 
@@ -358,7 +354,9 @@ describe('a create whose answer breaks after it was saved', () => {
     breakBodies = 1
     await mountPage()
     await openAndFill('Sample garage')
-    byTestId('tx-reconciled-switch')!.click()
+    // A new entry has no line for it: its button under the line says it is reconciled.
+    byTestId('line-add-reconciled')!.click()
+    expect(byTestId('tx-reconciled-switch')!.getAttribute('aria-checked')).toBe('true')
     await settle()
     await save()
 
@@ -375,7 +373,9 @@ describe('a create whose answer breaks after it was saved', () => {
     breakBodies = 2
     await mountPage()
     await openAndFill('Sample garage')
-    byTestId('tx-reconciled-switch')!.click()
+    // A new entry has no line for it: its button under the line says it is reconciled.
+    byTestId('line-add-reconciled')!.click()
+    expect(byTestId('tx-reconciled-switch')!.getAttribute('aria-checked')).toBe('true')
     await settle()
     await save()
 

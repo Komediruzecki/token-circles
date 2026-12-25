@@ -19,6 +19,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { choicesOf, give, openedOf, type, valueOf } from '../../components/lineForm/testing'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -132,16 +133,15 @@ function openTransactionForm(root: HTMLElement) {
   root.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!.click()
 }
 
-/** The option labels of one `<select>` in the form, by test id. */
+const question = (root: HTMLElement, testId: string) =>
+  root.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)!
+
+/** The choices a question of the form offers, by test id. */
 const optionsOf = (root: HTMLElement, testId: string) =>
-  Array.from(
-    root.querySelectorAll<HTMLSelectElement>(`[data-test-id="${testId}"]`)[0]?.options ?? []
-  )
-    .map((o) => o.textContent?.trim() ?? '')
-    .filter(Boolean)
+  choicesOf(question(root, testId)).map((choice) => choice.label)
 
 const offeredCategoryNames = (root: HTMLElement) => optionsOf(root, 'tx-category')
-/** Account options render as "<name> (<type>)", so match on the name rather than the label. */
+/** An account says what it is after its name, so match on the name rather than the whole label. */
 const offersAccount = (root: HTMLElement, name: string) =>
   optionsOf(root, 'tx-account').some((label) => label.includes(name))
 
@@ -191,9 +191,8 @@ const tagFilterLabel = (root: HTMLElement) =>
 async function formOffersTags(root: HTMLElement): Promise<string[]> {
   openTransactionForm(root)
   await flush()
-  return Array.from(root.querySelectorAll('[data-test-id="tx-tag-options"] button')).map(
-    (b) => b.getAttribute('aria-label')?.replace('Add tag ', '') ?? ''
-  )
+  question(root, 'line-add-tags').click()
+  return optionsOf(root, 'tx-tags')
 }
 
 describe('Transactions reference data', () => {
@@ -374,8 +373,9 @@ describe('Transactions reference data', () => {
 })
 
 describe('a new entry opened before the accounts are in', () => {
-  const accountSelect = (root: HTMLElement) =>
-    root.querySelector<HTMLSelectElement>('[data-test-id="tx-account"]')
+  const account = (root: HTMLElement) => valueOf(question(root, 'tx-account'))
+  /** What stands in the place of the accounts is seen once the question is open. */
+  const openAccount = (root: HTMLElement) => openedOf(question(root, 'tx-account'))
 
   it('gets the account it would have opened with once they arrive', async () => {
     serverAccounts = [
@@ -387,13 +387,13 @@ describe('a new entry opened before the accounts are in', () => {
     const root = await mountTransactions()
     openTransactionForm(root)
     await flush()
-    expect(accountSelect(root)).toBeNull()
+    expect(account(root)).toBe('')
 
     slow.resolve(serverAccounts)
     await flush()
     await flush()
 
-    expect(accountSelect(root)!.value).toBe('1')
+    expect(account(root)).toBe('1')
   })
 
   it('leaves the account alone once the person has picked, a later reload included', async () => {
@@ -410,18 +410,16 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
     await flush()
 
-    // The person clears the pick ("Select account..."), and the list reloads behind the form, as it
-    // does on any account write or on coming back to the tab.
-    const select = accountSelect(root)!
-    select.value = ''
-    select.dispatchEvent(new Event('input', { bubbles: true }))
+    // The person picks the other one, and the list reloads behind the form, as it does on any
+    // account write or on coming back to the tab.
+    give(question(root, 'tx-account'), '2')
     serverAccounts = serverAccounts.map((a) => ({ ...a })) // a fresh answer, as a real one is
     invalidateEntity('accounts')
     await flush()
     await flush()
 
     expect(getAccounts).toHaveBeenCalledTimes(2)
-    expect(accountSelect(root)!.value).toBe('')
+    expect(account(root)).toBe('2')
   })
 
   it('keeps the Cash account the person made from the form over one that appeared meanwhile', async () => {
@@ -430,6 +428,7 @@ describe('a new entry opened before the accounts are in', () => {
     const root = await mountTransactions()
     openTransactionForm(root)
     await flush()
+    openAccount(root)
     root.querySelector<HTMLElement>('[data-test-id="tx-create-cash-account"]')!.click()
     await flush()
     // The create lands as id 7, and the reload it causes brings an account made elsewhere too.
@@ -442,7 +441,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
 
     expect(createAccount).toHaveBeenCalledTimes(1)
-    expect(accountSelect(root)!.value).toBe('7')
+    expect(account(root)).toBe('7')
   })
 
   it('says the accounts are loading, and offers no Cash account until they are in', async () => {
@@ -451,6 +450,7 @@ describe('a new entry opened before the accounts are in', () => {
     const root = await mountTransactions()
     openTransactionForm(root)
     await flush()
+    openAccount(root)
 
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).not.toBeNull()
     expect(root.querySelector('[data-test-id="tx-create-cash-account"]')).toBeNull()
@@ -474,6 +474,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
     openTransactionForm(root)
     await flush()
+    openAccount(root)
 
     // The list on screen is still the other profile's, so the form has none of its own yet.
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).not.toBeNull()
@@ -483,7 +484,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
     await flush()
 
-    expect(accountSelect(root)!.value).toBe('9')
+    expect(account(root)).toBe('9')
   })
 
   it('says the accounts did not load, with a way to try again, and offers no Cash account', async () => {
@@ -502,6 +503,7 @@ describe('a new entry opened before the accounts are in', () => {
     getAccounts.mockImplementationOnce(() => slow.promise)
     root.querySelector<HTMLButtonElement>('[data-test-id="tx-accounts-retry"]')!.click()
     await flush()
+    openAccount(root)
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).not.toBeNull()
     expect(root.querySelector('[data-test-id="tx-accounts-failed"]')).toBeNull()
 
@@ -510,7 +512,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
 
     expect(getAccounts).toHaveBeenCalledTimes(2)
-    expect(accountSelect(root)!.value).toBe('1')
+    expect(account(root)).toBe('1')
   })
 
   it('says so again when the retry fails too', async () => {
@@ -540,12 +542,9 @@ describe('a new entry opened before the accounts are in', () => {
     retry.click()
     await flush()
 
-    // The button has gone; focus is on the account field it sat in, not on the page.
+    // The button has gone; focus is on the question it stood under, not on the page.
     expect(retry.isConnected).toBe(false)
-    expect(document.activeElement).not.toBe(document.body)
-    expect(
-      document.activeElement?.contains(root.querySelector('[data-test-id="tx-account-loading"]'))
-    ).toBe(true)
+    expect(document.activeElement).toBe(question(root, 'tx-account'))
   })
 
   it('waits for the newest read when an older one fails meanwhile', async () => {
@@ -564,13 +563,14 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
 
     // The newer read is still out: loading, not failed.
+    openAccount(root)
     expect(root.querySelector('[data-test-id="tx-accounts-failed"]')).toBeNull()
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).not.toBeNull()
 
     newer.resolve(serverAccounts)
     await flush()
     await flush()
-    expect(accountSelect(root)!.value).toBe('1')
+    expect(account(root)).toBe('1')
   })
 
   it('keeps offering the Cash account when a refresh of an empty list fails', async () => {
@@ -582,6 +582,7 @@ describe('a new entry opened before the accounts are in', () => {
     invalidateEntity('accounts')
     await flush()
     await flush()
+    openAccount(root)
 
     expect(root.querySelector('[data-test-id="tx-create-cash-account"]')).not.toBeNull()
     expect(root.querySelector('[data-test-id="tx-accounts-failed"]')).toBeNull()
@@ -596,7 +597,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
     await flush()
 
-    expect(accountSelect(root)!.value).toBe('1')
+    expect(account(root)).toBe('1')
     expect(root.querySelector('[data-test-id="tx-accounts-failed"]')).toBeNull()
   })
 
@@ -657,11 +658,7 @@ describe('the tag list', () => {
     slow.resolve([{ id: 9, name: 'Garden', color: '#84cc16' }])
     await flush()
     await flush()
-    expect(
-      Array.from(root.querySelectorAll('[data-test-id="tx-tag-options"] button')).map((b) =>
-        b.getAttribute('aria-label')
-      )
-    ).toEqual(['Add tag Garden'])
+    expect(optionsOf(root, 'tx-tags')).toEqual(['Garden'])
   })
 
   it('keeps the tags on screen when a refresh within the profile fails', async () => {
@@ -705,9 +702,10 @@ describe('the tag list', () => {
     getTags.mockImplementationOnce(() => slow.promise)
     openTransactionForm(root)
     await flush()
-    const box = root.querySelector<HTMLInputElement>('[data-test-id="tx-tag-new-input"]')!
-    box.value = 'Garden'
-    box.dispatchEvent(new Event('input', { bubbles: true }))
+    question(root, 'line-add-tags').click()
+    // There is none to choose, so it asks for the first one's name at once.
+    const box = question(root, 'tx-tags-new-name')
+    type(box, 'Garden')
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flush()
     await flush()

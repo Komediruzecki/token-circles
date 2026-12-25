@@ -1,6 +1,6 @@
 /**
- * The loan a saved charge pays, as a row of its sheet: the loan's name, which opens the payment on
- * the loan's own page. Nothing is drawn for a charge that pays none. Loaded on demand
+ * The loan a saved charge pays, read for its sheet, which draws it: the loan's name, and where the
+ * payment is on the loan's own page. Nothing is drawn for a charge that pays none. Loaded on demand
  * (LoanPaymentAction.tsx, LoanOfCharge).
  */
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
@@ -9,15 +9,15 @@ import { getStorageMode } from '../../core/storage/storageFactory'
 import { LOAN_PAYMENT } from './loanPayment.messages'
 import { loansOf, payingOf } from './loanPaymentBinding'
 import { loanShownHash } from './loanRoute'
+import type { JSX } from 'solid-js'
 import type { Paying } from './loanPaymentBinding'
 
 export interface ChargeLoanRowProps {
   chargeId: number
   /** The charge's own profile, where its links are read. */
   profileId: number
-  /** The host's classes for a row and for its link. */
-  class: string
-  linkClass: string
+  /** Draws it: the loan, the word for what it is here, and the address of the payment on its page. */
+  children: (loan: { name: string; label: string; href: string }) => JSX.Element
   /** Told each time it is read: the loan, or null. */
   onLoan: (loan: { id: number; name: string } | null) => void
 }
@@ -67,14 +67,17 @@ export default function ChargeLoanRow(props: ChargeLoanRowProps) {
   })
   return (
     <Show when={loan()}>
-      {(paid) => (
-        <div class={props.class} data-test-id="tx-loan-row">
-          <span>{LOAN_PAYMENT.ofCharge}</span>
-          <a class={props.linkClass} href={loanShownHash(paid().id, { charge: props.chargeId })}>
-            {paid().name}
-          </a>
-        </div>
-      )}
+      {(paid) =>
+        props.children({
+          get name() {
+            return paid().name
+          },
+          label: LOAN_PAYMENT.ofCharge,
+          get href() {
+            return loanShownHash(paid().id, { charge: props.chargeId })
+          },
+        })
+      }
     </Show>
   )
 }

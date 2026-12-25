@@ -1,0 +1,98 @@
+/* What only a transaction's form has on its line (TransactionDetailDrawer.tsx, ReceiptLine.tsx). The rest is
+   the forms' own: components/lineForm. */
+
+/* Why nothing here can be changed. */
+.locked {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font: 400 15px/1.45 var(--font-inter);
+}
+
+/* No account to choose yet, and the one that can be made here. */
+.noAccounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+}
+
+/* When the other half of a transfer arrived. */
+.later {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The browser's own button for a file stands behind the words. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+.addFile {
+  color: var(--text-secondary);
+}
+/* The ring round the words, as round any row of a form. */
+.addFile:has(:focus-visible)::after {
+  position: absolute;
+  inset: -1px -14px -1px -7px;
+  border: 2px solid var(--action);
+  border-radius: 999px;
+  content: '';
+  pointer-events: none;
+}
+.replace:has(:focus-visible) {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.picture {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.name {
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view {
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  text-decoration-line: underline;
+  cursor: pointer;
+}
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -4px -12px -4px -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.remove:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -4px;
+}
+@media (hover: hover) {
+  .remove:hover {
+    color: var(--text);
+  }
+}

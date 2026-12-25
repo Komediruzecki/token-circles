@@ -11,6 +11,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { choicesOf } from '../../components/lineForm/testing'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -69,7 +70,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("the add-transaction form's account select", () => {
+describe("the add-transaction form's accounts", () => {
   it('names each account with its type as the Accounts badge says it', async () => {
     const { default: TransactionsRedesign } =
       await import('../transactionsRedesign/TransactionsRedesign')
@@ -78,16 +79,14 @@ describe("the add-transaction form's account select", () => {
     await flush()
     host.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!.click()
     await vi.waitFor(() => {
-      const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-account"]')
-      expect(select?.options.length).toBe(5)
+      const offered = choicesOf(host.querySelector<HTMLElement>('[data-test-id="tx-account"]')!)
+      // The name, and what it is at the row's end.
+      expect(offered.map((choice) => choice.label)).toEqual([
+        'EverydayGiro / checking',
+        'Old currentGiro / checking',
+        'VisaCredit card',
+        'Sock drawerOther account',
+      ])
     })
-
-    const select = host.querySelector<HTMLSelectElement>('[data-test-id="tx-account"]')!
-    expect(Array.from(select.options, (o) => o.textContent?.trim()).slice(1)).toEqual([
-      'Everyday (Giro / checking)',
-      'Old current (Giro / checking)',
-      'Visa (Credit card)',
-      'Sock drawer (Other account)',
-    ])
   })
 })

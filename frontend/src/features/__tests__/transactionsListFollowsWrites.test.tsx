@@ -16,6 +16,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { choicesOf, give, openedOf, saidOf, type, valueOf } from '../../components/lineForm/testing'
 import { toast } from '../../core/api'
 import { ApiError, lostAnswer } from '../../core/apiError'
 import { setCurrentProfile, setPage } from '../../core/appStore'
@@ -311,7 +312,6 @@ function byTestId(testId: string, within: ParentNode = host): HTMLElement {
 }
 
 const inputById = (testId: string) => byTestId(testId) as HTMLInputElement
-const selectById = (testId: string) => byTestId(testId) as HTMLSelectElement
 
 /** The button whose text starts with `label`, optionally within one part of the page. */
 function button(label: string, within: ParentNode = host): HTMLButtonElement {
@@ -358,12 +358,6 @@ const selectionCount = () =>
     ?.querySelector('span')
     ?.textContent?.trim() ?? null
 
-function typeInto(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  field.focus()
-  field.value = value
-  field.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
 /** Pick an option the way a browser reports it: an input event, then a change event. */
 function choose(select: HTMLSelectElement, value: string) {
   select.value = value
@@ -377,9 +371,9 @@ const drawerIsOpen = () => host.querySelector('[data-test-id="tx-detail-drawer"]
 async function fillNewTransaction(description: string) {
   byTestId('add-transaction-btn').click()
   await flush()
-  typeInto(inputById('tx-description'), description)
-  typeInto(inputById('tx-amount'), '4.20')
-  choose(selectById('tx-category'), '1')
+  type(inputById('tx-description'), description)
+  type(inputById('tx-amount'), '4.20')
+  give(byTestId('tx-category'), '1')
   await flush()
 }
 
@@ -503,7 +497,8 @@ describe("the page's own writes refetch the list once, through the counter they 
     await mountTransactions()
     await fillNewTransaction('Bakery')
     const file = new File(['receipt'], 'bakery.png', { type: 'image/png' })
-    const picker = host.querySelector<HTMLInputElement>('#tx-drawer-receipt-file')!
+    byTestId('line-add-receipt').click()
+    const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!
     Object.defineProperty(picker, 'files', { value: [file], configurable: true })
     picker.dispatchEvent(new Event('change', { bubbles: true }))
     await flush()
@@ -784,7 +779,7 @@ describe('a refetch keeps what the user is doing', () => {
   it('keeps an open edit drawer, and what was typed into it', async () => {
     await mountTransactions()
     await openEditor('Books')
-    typeInto(inputById('tx-description'), 'Books for the course')
+    type(inputById('tx-description'), 'Books for the course')
 
     serverRows = [...serverRows, row(8, 'Cinema')]
     invalidateEntity('transactions')
@@ -793,10 +788,10 @@ describe('a refetch keeps what the user is doing', () => {
     expect(listReads).toBe(2)
     expect(rowFor('Cinema')).toBeDefined()
     expect(drawerIsOpen()).toBe(true)
-    expect(byTestId('tx-save-btn').textContent?.trim()).toBe('Save changes')
+    expect(byTestId('tx-save-btn').textContent?.trim()).toBe('Save')
     expect(inputById('tx-description').value).toBe('Books for the course')
-    expect(selectById('tx-category').value).toBe('1')
-    expect(selectById('tx-account').value).toBe('1')
+    expect(valueOf(byTestId('tx-category'))).toBe('1')
+    expect(valueOf(byTestId('tx-account'))).toBe('1')
   })
 
   it('asks again for a write made while a refetch was out, one request at a time', async () => {
@@ -829,25 +824,39 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     serverRows = serverRows.map((r) => (r.description === 'Books' ? { ...r, tags } : r))
   }
 
-  /** The tags the open drawer will save, read off its chips. */
+  /** The question about the tags: under the line until it is asked for, or has an answer. */
+  const tagsLine = () => {
+    if (!host.querySelector('[data-test-id="tx-tags"]')) byTestId('line-add-tags').click()
+    return byTestId('tx-tags')
+  }
+
+  /** The tags the open drawer will save, read off their row. */
   const formTags = () =>
-    Array.from(host.querySelectorAll('[data-test-id="tx-tag-chip"]')).map((chip) =>
-      chip.textContent?.trim()
+    Array.from(
+      host.querySelectorAll('[data-test-id="tx-tags"] > span:not([data-label]) > span'),
+      (tag) => tag.textContent?.trim()
     )
+
+  /** The field for the name of a new tag. */
+  const newTag = () => {
+    openedOf(tagsLine())
+    host.querySelector<HTMLElement>('[data-test-id="tx-tags-new"]')?.click()
+    return inputById('tx-tags-new-name')
+  }
 
   /** Type a tag name into the drawer and press Enter. */
   async function enterTag(name: string) {
-    const input = inputById('tx-tag-new-input')
-    typeInto(input, name)
+    const input = newTag()
+    type(input, name)
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
   }
 
-  /** Add a tag the drawer offers, by its one-click button. */
-  async function addOffered(name: string) {
-    byTestId('tx-tag-options')
-      .querySelector<HTMLButtonElement>(`button[aria-label="Add tag ${name}"]`)!
-      .click()
+  /** Press a tag of the list: it is put on, or taken off again. */
+  async function pressTag(name: string) {
+    const tag = choicesOf(tagsLine()).find((choice) => choice.label === name)
+    expect(tag, `the drawer has no tag ${name}`).toBeDefined()
+    give(tagsLine(), tag!.value)
     await flush()
   }
 
@@ -859,14 +868,16 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(writes.createTag).toHaveBeenCalledTimes(1)
     expect(rows(), 'every row is still listed behind the drawer').toHaveLength(4)
     expect(formTags()).toEqual(['Commute'])
-    expect(inputById('tx-tag-new-input').value).toBe('')
+    // Back at the tags, where the new one is, and the next one is a press away.
+    expect(choicesOf(tagsLine()).map((c) => c.label)).toContain('Commute')
+    expect(document.activeElement).toBe(byTestId('tx-tags-new'))
   })
 
   it('a held-down Enter creates the tag once', async () => {
     await mountTransactions()
     await fillNewTransaction('Train ticket')
-    const input = inputById('tx-tag-new-input')
-    typeInto(input, 'Commute')
+    const input = newTag()
+    type(input, 'Commute')
     // Key repeat: the second Enter arrives while the create the first one sent is still out.
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -892,17 +903,15 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(drawerIsOpen()).toBe(false)
   })
 
-  it('picks an existing tag, by its chip or by typing its name, without creating one', async () => {
+  it('picks an existing tag, by a press or by typing its name, without creating one', async () => {
     await mountTransactions()
     await fillNewTransaction('Train ticket')
 
-    await addOffered('Work')
+    await pressTag('Work')
     await enterTag('holiday')
 
     expect(writes.createTag).not.toHaveBeenCalled()
     expect(formTags()).toEqual(['Work', 'Holiday'])
-    // Both are on the transaction now, so neither is still offered.
-    expect(host.querySelector('[data-test-id="tx-tag-options"]')).toBeNull()
 
     await save()
     expect(writes.setTransactionTags).toHaveBeenCalledWith(99, [6, 5])
@@ -921,23 +930,13 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(listReads).toBe(2)
   })
 
-  /** Click the remove button on the drawer's chip for `name`. */
-  function removeTag(name: string) {
-    const remove = host.querySelector<HTMLButtonElement>(
-      `[data-test-id="tx-tag-chip"] button[aria-label="Remove tag ${name}"]`
-    )
-    expect(remove, `the ${name} chip has a remove button`).not.toBeNull()
-    remove!.click()
-  }
-
   it('removing a tag from an edited row detaches it on save', async () => {
     tagBooks([HOLIDAY, WORK])
     await mountTransactions()
     await openEditor('Books')
 
     expect(formTags()).toEqual(['Holiday', 'Work'])
-    removeTag('Holiday')
-    await flush()
+    await pressTag('Holiday')
     expect(formTags()).toEqual(['Work'])
 
     await save()
@@ -975,11 +974,11 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(listReads, 'what did save still reaches the list').toBe(3)
   })
 
-  it('a tag renamed elsewhere renames its chip, and keeps what the drawer has picked', async () => {
+  it('a tag renamed elsewhere is renamed in the drawer, and keeps what the drawer has picked', async () => {
     tagBooks([HOLIDAY])
     await mountTransactions()
     await openEditor('Books')
-    await addOffered('Work')
+    await pressTag('Work')
 
     serverTags = serverTags.map((t) => (t.id === 5 ? { ...t, name: 'Vacation' } : t))
     invalidateForRequest('/api/tags/5', 'PUT', true)
@@ -993,8 +992,7 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     await mountTransactions()
     await openEditor('Books')
 
-    removeTag('Holiday')
-    await flush()
+    await pressTag('Holiday')
     expect(formTags()).toEqual([])
 
     await save()
@@ -1009,9 +1007,8 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     await openEditor('Books')
 
     // As many tags after as before: only which ones changed.
-    removeTag('Holiday')
-    await flush()
-    await addOffered('Work')
+    await pressTag('Holiday')
+    await pressTag('Work')
     expect(formTags()).toEqual(['Work'])
 
     await save()
@@ -1028,12 +1025,13 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     await enterTag('Commute')
 
     expect(formTags()).toEqual([])
-    expect(inputById('tx-tag-new-input').value).toBe('Commute')
+    expect(inputById('tx-tags-new-name').value).toBe('Commute')
     // Not the runtime's answer (a plain Error), so the fallback: an ApiError says its own words.
-    expect(vi.mocked(toast)).toHaveBeenCalledWith("Couldn't create the tag. Try again.", 'error')
+    expect(saidOf(inputById('tx-tags-new-name'))).toBe("Couldn't create the tag. Try again.")
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
 
     // Nothing is left stuck: Enter again tries again, and this time the tag is made and attached.
-    inputById('tx-tag-new-input').dispatchEvent(
+    inputById('tx-tags-new-name').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
     )
     await settle()
@@ -1041,42 +1039,12 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(formTags()).toEqual(['Commute'])
   })
 
-  it('what is typed while a new tag is being made stays in the box', async () => {
-    let answer = () => {}
-    writes.createTag.mockImplementationOnce(
-      (name: string, color?: string) =>
-        new Promise((resolve) => {
-          answer = () => {
-            const tag = { id: 7, name, color: color ?? '#6e9bff' }
-            serverTags = [...serverTags, tag]
-            wrote('/api/tags', 'POST')
-            resolve(tag)
-          }
-        })
-    )
-    await mountTransactions()
-    await fillNewTransaction('Train ticket')
-    const input = inputById('tx-tag-new-input')
-    typeInto(input, 'Commute')
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    await flush()
-
-    // The next tag is on its way into the box while the first is still being created.
-    typeInto(input, 'Trai')
-    answer()
-    await settle()
-
-    expect(formTags()).toEqual(['Commute'])
-    expect(inputById('tx-tag-new-input').value).toBe('Trai')
-    expect(document.activeElement).toBe(inputById('tx-tag-new-input'))
-  })
-
   it("a new row keeps the tags an auto-apply rule gave it, and gets the drawer's on top", async () => {
     // The rule tagged the row as the server created it, so the drawer never showed that tag.
     readTransactionTags.mockResolvedValueOnce([{ id: 8, name: 'Groceries', color: '#22c55e' }])
     await mountTransactions()
     await fillNewTransaction('Coffee beans')
-    await addOffered('Work')
+    await pressTag('Work')
 
     await save()
 
@@ -1092,7 +1060,7 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     readTransactionTags.mockRejectedValueOnce(new Error('Network down'))
     await mountTransactions()
     await fillNewTransaction('Coffee beans')
-    await addOffered('Work')
+    await pressTag('Work')
 
     await save()
 
@@ -1103,11 +1071,8 @@ describe("the drawer's tags are the transaction's, not the list filter's", () =>
     expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.stringMatching(/tags/i), 'warning')
   })
 
-  /** The tags the drawer offers to add in one click. */
-  const offeredTags = () =>
-    Array.from(byTestId('tx-tag-options').querySelectorAll('button')).map((b) =>
-      b.textContent?.trim()
-    )
+  /** The tags the drawer has to choose from. */
+  const offeredTags = () => choicesOf(tagsLine()).map((choice) => choice.label)
 
   it("offers only the active profile's tags, and a name only another profile has makes a new one", async () => {
     // A list holding another profile's tag: the local store's did in household view before it

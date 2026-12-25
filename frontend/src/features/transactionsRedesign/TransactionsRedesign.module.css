@@ -1709,59 +1709,6 @@
   gap: 13px;
 }
 
-.readOnlyNotice {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: 12.5px;
-}
-
-.linkedCard {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in oklab, var(--primary) 26%, var(--border));
-  background: color-mix(in oklab, var(--primary) 6%, var(--bg-secondary));
-}
-
-.linkedCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 180px;
-}
-
-.linkedTitle {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-}
-
-.linkedHint {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
-.unlinkBtn {
-  min-height: 36px;
-  flex-shrink: 0;
-}
-
-@media (pointer: coarse), (max-width: 640px) {
-  .unlinkBtn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-
 .fieldGrid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2008,160 +1955,6 @@ select.fieldControl {
   color: var(--text-primary, var(--text));
 }
 
-/* The rows under a sheet's fields: a name, and what it holds at the right (Reconciled, Receipt, Loan). */
-.sheetRows > * + * {
-  border-top: 1px solid var(--border);
-}
-
-.sheetRow {
-  display: flex;
-  align-items: center;
-  gap: 4px 14px;
-  min-height: 52px;
-  color: var(--text);
-  font-size: 14px;
-}
-
-/* As ToggleField names a row. */
-.sheetRow > :first-child {
-  flex: none;
-  margin-right: auto;
-  font-weight: 600;
-}
-
-/* A row's own word (Add receipt, Replace) stays whole; a loan's long name may take two lines. */
-.sheetRow > label {
-  flex: none;
-}
-
-/* What a row opens: a word, with a finger's 44 px round it. */
-.rowLink {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary-text);
-  font: inherit;
-  font-weight: 500;
-  text-align: right;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.rowLink::after {
-  position: absolute;
-  inset: -13px -7px;
-  content: '';
-}
-
-.rowLink:hover {
-  text-decoration: underline;
-}
-
-.rowLink:is(:focus-visible, :focus-within) {
-  border-radius: 4px;
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.receiptHeld {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* A long file name ends in dots. */
-.receiptName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.receiptThumb {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 6px;
-}
-
-/* Over its words, so a press or a key on them opens the file picker. */
-.receiptFileInput {
-  position: absolute;
-  inset: -13px -7px;
-  z-index: 1;
-  opacity: 0;
-  font-size: 0;
-  cursor: pointer;
-}
-
-.receiptRemove {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0 -14px 0 -8px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.receiptRemove:hover {
-  color: var(--text);
-}
-
-.receiptRemove:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -4px;
-}
-
-.moreToggle {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  align-self: flex-start;
-}
-
-.moreToggle::after {
-  position: absolute;
-  inset: -6px -8px;
-  content: '';
-}
-
-.moreToggle:hover {
-  text-decoration: underline;
-}
-
-.moreToggle:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.moreChevron {
-  transition: transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
-}
-
-.moreChevronOpen {
-  transform: rotate(90deg);
-}
-
 .drawerFooter {
   display: flex;
   align-items: center;
@@ -2171,11 +1964,6 @@ select.fieldControl {
   border-top: 1px solid var(--border);
   background: var(--card-bg);
   flex-shrink: 0;
-}
-
-/* The one button of a saved entry's sheet. */
-.drawerSave {
-  flex: 1;
 }
 
 .dangerBtn {
@@ -2655,8 +2443,7 @@ select.fieldControl {
   .filterBtn,
   .recurringHeader,
   .recurringChevron,
-  .txTr,
-  .moreChevron {
+  .txTr {
     transition: none;
   }
 }
