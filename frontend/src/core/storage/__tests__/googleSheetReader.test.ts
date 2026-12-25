@@ -22,6 +22,19 @@ google.visualization.Query.setResponse(${JSON.stringify({
 })});`
 
 /**
+ * The Visualization API's answer for a sheet in which Google found no row of names, as it can when
+ * every cell is text: the columns come without a name, and all the sheet's rows as rows.
+ */
+const nameless = (rows: (string | number | null)[][]): string => `/*O_o*/
+google.visualization.Query.setResponse(${JSON.stringify({
+  table: {
+    cols: ['A', 'B', 'C'].map((id) => ({ id, label: '' })),
+    rows: rows.map((row) => ({ c: row.map((v) => (v === null ? null : { v })) })),
+    parsedNumHeaders: 0,
+  },
+})});`
+
+/**
  * Google, answering the ways in named here and refusing the others with its sign-in page, as it does
  * for a sheet that is not shared. Returns every address asked, whoever's it is.
  */
@@ -103,6 +116,75 @@ describe("local-first's Google Sheet reader", () => {
     expect(await res.json()).toMatchObject({
       headers: ['Date', 'Amount', 'Description'],
       rows: [['2026-08-01', amount, 'Coffee']],
+    })
+  })
+
+  it.each([
+    ['its first row', [['Date', 'Amount', 'Description ']], 'Description'],
+    ['the first row under empty ones', [[null], ['', ' '], ['Date', 'Amount', 'Note']], 'Note'],
+    ['a row that names only some columns', [['Date', 'Amount']], ''],
+  ])('takes the names Google did not find from %s', async (_where, top, third) => {
+    google({
+      gviz: nameless([...top, ['01.08.2026', '-5,00', 'Coffee'], ['02.08.2026', '-7,50', 'Lunch']]),
+    })
+    expect(await (await importGoogleSheet({ url: SHEET })).json()).toMatchObject({
+      headers: ['Date', 'Amount', third],
+      rows: [
+        ['01.08.2026', '-5,00', 'Coffee'],
+        ['02.08.2026', '-7,50', 'Lunch'],
+      ],
+    })
+  })
+
+  // Every entry the import can bring in has an amount it can read. So a first row with one may be an
+  // entry, and stays one.
+  it.each([
+    ['text', '-5,00'],
+    ['a number', -5],
+  ])('keeps the first entry of a sheet that has no names, its amount %s', async (_kind, amount) => {
+    google({
+      gviz: nameless([
+        ['01.08.2026', amount, 'Coffee'],
+        ['02.08.2026', -7.5, 'Lunch'],
+      ]),
+    })
+    expect(await (await importGoogleSheet({ url: SHEET })).json()).toMatchObject({
+      headers: ['', '', ''],
+      rows: [
+        ['01.08.2026', String(amount), 'Coffee'],
+        ['02.08.2026', '-7.5', 'Lunch'],
+      ],
+    })
+  })
+
+  it('keeps an empty first row where no names were found', async () => {
+    google({
+      gviz: nameless([
+        [null, null, null],
+        ['01.08.2026', -5, 'Coffee'],
+      ]),
+    })
+    expect(await (await importGoogleSheet({ url: SHEET })).json()).toMatchObject({
+      headers: ['', '', ''],
+      rows: [
+        ['', '', ''],
+        ['01.08.2026', '-5', 'Coffee'],
+      ],
+    })
+  })
+
+  it('reads a sheet without a single row as it did', async () => {
+    google({ gviz: nameless([]) })
+    const res = await importGoogleSheet({ url: SHEET })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ headers: ['', '', ''], rows: [] })
+  })
+
+  it('leaves the names Google found alone, and a first row without an amount under them', async () => {
+    google({ gviz: GVIZ.replace('"v":-5', '"v":null') })
+    expect(await (await importGoogleSheet({ url: SHEET })).json()).toMatchObject({
+      headers: ['Date', 'Amount', 'Description'],
+      rows: [['2026-08-01', '', 'Coffee']],
     })
   })
 
