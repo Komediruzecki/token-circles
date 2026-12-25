@@ -317,6 +317,44 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The wheel in Bills no longer sticks to a mouse** that was pressed on it and let go outside
   (`RecurringOrbit.tsx`).
 
+### Sheets, figures and messages, the second look
+
+From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN.md](DESIGN.md) sections 4 and 5.
+
+- **A sheet's own menu** (`components/SheetMenu.tsx`, `menuIcon.tsx`) stands beside its cross and holds what is done
+  once in a while. A bill's sheet has Pause and Delete in it, a transaction's has Duplicate, Delete and "This is a loan
+  payment". Facts are `tc-facts` lines in both. A transaction that pays a loan has a row for it, whose name opens the
+  payment on the loan's page.
+- **The bar for selected entries** (`BulkBar.tsx`) is one line at every width: a cross, the count, Category, Tag and a
+  menu (`bulk-more`). It was eight buttons and a container query that hid one's words. A menu lies over a message now
+  (`OverflowMenu`).
+- **The tools of Transactions** (`TransactionTools.tsx`, `reconcile.ts`) are a menu of their own, `tx-tools`, and the
+  filter sheet only filters. `ReconciliationModal` is gone: ticked entries ask one question in `showConfirm`, and marking
+  all of them, which asked nothing, says how many and in which profile. What each marks is what it marked before.
+- **Auto-categorize** draws 60 rows and more as it is scrolled: with 906 entries it opens in 0.5 to 1.6 s on a busy PC
+  and a pick takes 22 to 69 ms. It said that every entry had a category while they were still being read, and after a
+  read that failed. The token `--primary-light`, which only it read, is gone.
+- **A figure's drawer** (`TraceDrawer.tsx`). `CalcTrace` is a title, days, total, how it is made, facts, breakdown and
+  groups (`traceFacts.ts`). Every category is listed with its share of the total, two profiles' categories of one name as
+  one, and the entries without a category open as those. Opened while the next month was being read, it put the last
+  month's parts under the new month's name.
+- **One month of a longer period** is this month, or the period's last (`toYYYYMM` in `utils/period.ts` asks `monthIn`,
+  as Budgets does). It was the month the period starts in, in Bills' calendar, Categories, Search and the PDF report.
+- **Mark paid** (`MarkPaidSheet.tsx`, `likelyCharge` in `billCharges.ts`) chooses beforehand the nearest charge that
+  names the bill at its amount, else the nearest that names it, else the only one at its amount, else none. What it
+  sends is the same. Its button and the one answer it stands for say the same words.
+- **Activity** (`GlobalUtility/`, `features/dashboardRedesign/`) goes invites, Needs you, Due soon, Budgets and imports, Badges. A row
+  is one press. A menu or a sheet opened from a row takes Escape before the panel does (`openOver`). Mark paid was cut
+  off there by the circle the panel opens in.
+- **Messages and sheets** (`core/toastStore.ts`, `utils/openSheet.ts`). News nobody in the sheet asked for (`waits`:
+  a badge, a print, a new version, the offer to reload) comes once the last sheet is shut, for its whole time. Every
+  other message comes at once, under the sheet's title and clear of its cross (`--message-top`). A panel that news
+  waits for has `data-holds-news`.
+- **A saved sheet's Sync and Preview** (`ConnectedSources.tsx`) stood in one split box drawn for the old blue button,
+  with an icon in near white by hand: 1.01:1 on the new light plate. They are two buttons, and an icon takes its
+  button's ink. `iconInks.test.ts` finds an icon with a colour written by hand.
+- **Browser specs** open such a menu with `pressInMenu` and `pickTool` (`tests/test-helpers.ts`).
+
 ### States nobody looks at often
 
 - **A tag's chart with a mistyped year** (`features/Tags.tsx`). It draws every month between the first entry and
