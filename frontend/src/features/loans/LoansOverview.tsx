@@ -9,16 +9,21 @@
  * payment, every payment month by month, Edit and Delete.
  */
 import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js'
+import { formatPercent } from '../../../../shared/i18n/format'
 import OverflowMenu from '../../components/OverflowMenu'
 import { formatCurrency } from '../../core/api'
 import { showConfirm } from '../../core/confirmStore'
 import { headerAddsShown } from '../../core/orbitAdd'
+import { PAGES } from '../../core/pages.messages'
 import { usePageActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
+import { WORDS } from '../../core/words.messages'
 import LoanChartPanel from './LoanChartPanel'
-import { monthLong } from './loanCopy'
+import { monthLong, yearlyRate } from './loanCopy'
 import { LoanPaymentStatus } from './LoanPaymentPanel'
 import LoanRing from './LoanRing'
+import { LOANS } from './loans.messages'
 import styles from './Loans.module.css'
 import type { JSX } from 'solid-js'
 import type { OverflowMenuItem } from '../../components/OverflowMenu'
@@ -59,10 +64,9 @@ function percentRepaid(loan: LoanRow): number {
 }
 
 function endLine(loan: LoanRow): string {
-  if (loan.paid)
-    return loan.payoff_date ? `Paid off in ${monthLong(loan.payoff_date, 0)}` : 'Paid off'
-  if (loan.payoff_date) return `Done in ${monthLong(loan.payoff_date, 0)}`
-  return 'No due dates: the start date cannot be read'
+  const when = loan.payoff_date ? monthLong(loan.payoff_date, 0) : null
+  if (loan.paid) return when ? LOANS.paidOffIn({ when }) : LOANS.paidOff
+  return when ? LOANS.doneIn({ when }) : LOANS.noStartDate
 }
 
 const chartId = (id: number) => `loan-chart-${id}`
@@ -184,7 +188,7 @@ export default function LoansOverview(props: Props) {
     const items: OverflowMenuItem[] = []
     if (writable && !paid) {
       items.push({
-        label: 'Add an extra payment',
+        label: LOANS.addExtra,
         testId: 'loans-item-add-extra',
         icon: icon(
           <>
@@ -198,7 +202,7 @@ export default function LoansOverview(props: Props) {
       })
     }
     items.push({
-      label: 'See every payment',
+      label: LOANS.seeEvery,
       testId: 'loans-item-schedule',
       icon: icon(<path d="M4 6h16M4 12h16M4 18h10" />),
       onSelect: () => {
@@ -208,7 +212,7 @@ export default function LoansOverview(props: Props) {
     if (writable) {
       items.push(
         {
-          label: 'Edit',
+          label: WORDS.edit,
           testId: 'loans-item-edit',
           icon: icon(
             <>
@@ -221,7 +225,7 @@ export default function LoansOverview(props: Props) {
           },
         },
         {
-          label: 'Delete',
+          label: LOANS.delete,
           testId: 'loans-item-delete',
           danger: true,
           icon: icon(
@@ -229,10 +233,10 @@ export default function LoansOverview(props: Props) {
           ),
           onSelect: () => {
             const row = loan()
-            void showConfirm(
-              `Delete ${row.name}? Its extra payments and rate periods go with it. This cannot be undone.`,
-              { confirmText: 'Delete', danger: true }
-            ).then((ok) => {
+            void showConfirm(LOANS.deleteAsk({ loan: row.name }), {
+              confirmText: LOANS.delete,
+              danger: true,
+            }).then((ok) => {
               if (ok) props.onDelete(row)
             })
           },
@@ -246,7 +250,7 @@ export default function LoansOverview(props: Props) {
     <>
       <header class={`${styles.header} ${styles.pageHead}`}>
         <h1 class={styles.title} data-test-id="loans-header" data-tour="loans-header">
-          Loans
+          {PAGES.loans}
         </h1>
         <Show when={headerAddsShown() && !activeIsReadOnly()}>
           <button
@@ -269,35 +273,33 @@ export default function LoansOverview(props: Props) {
             >
               <path d="M12 6v12M6 12h12" />
             </svg>
-            Add loan
+            {LOANS.add}
           </button>
         </Show>
       </header>
 
       <Show when={props.loans.length > 0}>
-        <section class={styles.strip} data-test-id="loans-summary" aria-label="All loans">
+        <section class={styles.strip} data-test-id="loans-summary" aria-label={LOANS.allLoans}>
           <div class={styles.stripItem} data-test-id="loans-summary-card">
-            <div class={styles.stripLabel}>Owed in total</div>
+            <div class={styles.stripLabel}>{LOANS.owedInTotal}</div>
             <div class={styles.stripValue} data-test-id="loans-summary-owed">
               {formatCurrency(owed())}
             </div>
           </div>
           <div class={styles.stripItem} data-test-id="loans-summary-card">
-            <div class={styles.stripLabel}>Paid each month</div>
+            <div class={styles.stripLabel}>{LOANS.paidEachMonth}</div>
             <div class={styles.stripValue} data-test-id="loans-summary-monthly">
               {formatCurrency(monthly())}
             </div>
-            <div class={styles.stripNote}>
-              {open().length === 1 ? 'for 1 loan' : `across ${open().length} loans`}
-            </div>
+            <div class={styles.stripNote}>{LOANS.acrossLoans(open().length)}</div>
           </div>
           <div class={styles.stripItem} data-test-id="loans-summary-card">
-            <div class={styles.stripLabel}>Next to finish</div>
+            <div class={styles.stripLabel}>{LOANS.nextToFinish}</div>
             <Show
               when={nextToFinish()}
               fallback={
                 <div class={styles.stripValue} data-test-id="loans-summary-next">
-                  {open().length === 0 ? 'All paid off' : 'No due dates'}
+                  {open().length === 0 ? LOANS.allPaidOff : LOANS.noDueDates}
                 </div>
               }
             >
@@ -306,7 +308,9 @@ export default function LoansOverview(props: Props) {
                   <div class={styles.stripValue} data-test-id="loans-summary-next">
                     {loan().name}
                   </div>
-                  <div class={styles.stripNote}>in {monthLong(loan().payoff_date, 0)}</div>
+                  <div class={styles.stripNote}>
+                    {LOANS.finishesIn({ when: monthLong(loan().payoff_date, 0) })}
+                  </div>
                 </>
               )}
             </Show>
@@ -318,23 +322,19 @@ export default function LoansOverview(props: Props) {
         data-test-id="loans-list"
         data-tour="loans-list"
         data-tour-empty={props.status === 'ready' && props.loans.length === 0 ? 'true' : undefined}
-        aria-label="Your loans"
+        aria-label={LOANS.yourLoans}
       >
         <Switch>
           <Match when={props.status === 'loading' && props.loans.length === 0}>
             <div class={styles.cards} data-test-id="loading-state" aria-busy="true">
-              <span class={styles.visuallyHidden}>Loading your loans</span>
+              <span class={styles.visuallyHidden}>{LOANS.loadingAll}</span>
               <div class={styles.skeleton} />
               <div class={styles.skeleton} />
             </div>
           </Match>
           <Match when={props.status === 'error' && props.loans.length === 0}>
             <div class={styles.error} role="alert" data-test-id="loans-error">
-              <p>
-                {props.offline
-                  ? 'You are offline, so your loans cannot load. They will once you reconnect.'
-                  : 'Your loans did not load. Try again in a moment.'}
-              </p>
+              <p>{props.offline ? LOANS.offline : LOANS.notLoadedAll}</p>
               <button
                 type="button"
                 class={styles.button}
@@ -342,7 +342,7 @@ export default function LoansOverview(props: Props) {
                   props.onRetry()
                 }}
               >
-                Try again
+                {WORDS.tryAgain}
               </button>
             </div>
           </Match>
@@ -355,8 +355,8 @@ export default function LoansOverview(props: Props) {
               data-tour="loans-what-if"
               data-tour-empty="true"
             >
-              <h2>No loans yet</h2>
-              <p>Add one to see what is left to pay, when it ends and what it costs in interest.</p>
+              <h2>{LOANS.noLoans}</h2>
+              <p>{LOANS.noLoansWhy}</p>
               <button
                 type="button"
                 class={styles.buttonPrimary}
@@ -364,7 +364,7 @@ export default function LoansOverview(props: Props) {
                   props.onAdd()
                 }}
               >
-                Add a loan
+                {LOANS.addALoan}
               </button>
             </div>
           </Match>
@@ -414,12 +414,12 @@ export default function LoansOverview(props: Props) {
                             <LoanPaymentStatus loan={loan()} />
                             <Show when={!props.canWrite(loan())}>
                               <p class={styles.cardSub} data-test-id="loans-item-owner">
-                                Belongs to {props.ownerName(loan())}
+                                {LOANS.belongsTo({ name: props.ownerName(loan()) })}
                               </p>
                             </Show>
                           </div>
                           <OverflowMenu
-                            label={`More actions for ${loan().name}`}
+                            label={LOANS.moreActions({ loan: loan().name })}
                             testId="loans-item-menu"
                             menuTestId="loans-menu"
                             class={styles.cardMenu}
@@ -429,36 +429,46 @@ export default function LoansOverview(props: Props) {
 
                         <dl class={styles.figures} data-test-id="loans-item-details">
                           <div>
-                            <dt>Owed</dt>
+                            <dt>{LOANS.owed}</dt>
                             <dd data-test-id="loans-item-remaining">
                               {formatCurrency(loan().remaining_balance)}
                             </dd>
                           </div>
                           <div>
-                            <dt>Installment</dt>
+                            <dt>{LOANS.installment}</dt>
                             <dd data-test-id="loans-item-monthly">
                               {formatCurrency(loan().monthly_payment)}
                             </dd>
                           </div>
                           <div>
-                            <dt>Rate</dt>
-                            <dd data-test-id="loans-item-rate">{loan().current_rate}%</dd>
+                            <dt>{LOANS.rate}</dt>
+                            <dd data-test-id="loans-item-rate">
+                              {yearlyRate(loan().current_rate)}
+                            </dd>
                           </div>
                         </dl>
 
                         <div class={styles.cardFoot}>
                           <p class={styles.repaid}>
-                            <span data-test-id="loans-item-progress-percent">
-                              {percentRepaid(loan())}% repaid
-                            </span>
-                            {': '}
-                            <span data-test-id="loans-item-total-paid">
-                              {formatCurrency(loan().repaid)}
-                            </span>
-                            {' of '}
-                            <span data-test-id="loans-item-principal">
-                              {formatCurrency(loan().principal)}
-                            </span>
+                            {withSlots(LOANS.repaidOf(slots('share', 'repaid', 'principal')), {
+                              share: () => (
+                                <span data-test-id="loans-item-progress-percent">
+                                  {LOANS.shareRepaid({
+                                    percent: formatPercent(percentRepaid(loan())),
+                                  })}
+                                </span>
+                              ),
+                              repaid: () => (
+                                <span data-test-id="loans-item-total-paid">
+                                  {formatCurrency(loan().repaid)}
+                                </span>
+                              ),
+                              principal: () => (
+                                <span data-test-id="loans-item-principal">
+                                  {formatCurrency(loan().principal)}
+                                </span>
+                              ),
+                            })}
                           </p>
                           <Show when={!loan().paid}>
                             <button
@@ -470,7 +480,7 @@ export default function LoansOverview(props: Props) {
                                 props.onWhatIf(loan())
                               }}
                             >
-                              What if
+                              {LOANS.whatIf}
                             </button>
                           </Show>
                         </div>
@@ -482,7 +492,9 @@ export default function LoansOverview(props: Props) {
                           data-loan-toggle={id}
                           aria-expanded={isOpen() ? 'true' : 'false'}
                           aria-controls={isOpen() ? chartId(id) : undefined}
-                          aria-label={`${isOpen() ? 'Hide chart' : 'Show chart'}: ${loan().name}`}
+                          aria-label={(isOpen() ? LOANS.hideChart : LOANS.showChart)({
+                            loan: loan().name,
+                          })}
                           onClick={(e) => {
                             toggle(loan(), e.currentTarget)
                           }}
@@ -522,7 +534,7 @@ export default function LoansOverview(props: Props) {
             </div>
             <Show when={open().length === 0}>
               <p class={styles.hint} data-tour="loans-what-if" data-tour-empty="true">
-                Every loan here is paid off.
+                {LOANS.everyPaidOff}
               </p>
             </Show>
           </Match>

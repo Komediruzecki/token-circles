@@ -323,6 +323,11 @@ const SCENES: readonly Scene[] = [
   scene('a question linked', FULL, on('loan-review-link')),
   scene('a fee linked', FULL, on('loan-review-link', 1)),
   scene('a link undone', FULL, then(on('loan-review-link'), undo)),
+  scene(
+    'the link of one payment undone',
+    history({ questions: [question('amount', each(1, {}, 348))] }),
+    then(on('loan-review-link'), undo)
+  ),
   scene('a link not undone', FULL, then(on('loan-review-link'), undo), {
     'DELETE /api/loans/12/payments/runs/new': 'breaks',
   }),
@@ -366,6 +371,19 @@ const SCENES: readonly Scene[] = [
   scene('a payment to pick, not read', FULL, pick, { [NEARBY]: 'breaks' }),
   scene('a payment to pick, none', FULL, pick, { [NEARBY]: [] }),
   scene('a payment to pick', FULL, pick, { [NEARBY]: NEAR }),
+  scene('a payment to pick from many', FULL, pick, {
+    [NEARBY]: Array.from({ length: 14 }, (_, i) => ({ ...NEAR[0], id: 70 + i })),
+  }),
+  scene(
+    'one month before the first transaction',
+    history({ due: FULL.due, not_found: BEFORE.slice(0, 1) }),
+    on('loan-review-missing-open')
+  ),
+  scene(
+    'a question of two years, opened',
+    history({ questions: [question('amount', each(13, {}, 348))] }),
+    on('loan-review-question-open')
+  ),
   scene(
     'a payment picked, not linked',
     FULL,
@@ -763,3 +781,25 @@ describe('the review, in English', () => {
 })
 
 noPlainWordIsLeft(SCENES, THEIRS)
+
+describe('the smaller words around them', () => {
+  it.each([
+    ['a payment to pick, not read', 'Try again'],
+    ['a payment to pick from many', 'Show 2 more'],
+    ['one month before the first transaction', 'Apr 2024, before your first transaction'],
+    ['a question of two years, opened', '12 payments'],
+    ['a question of two years, opened', '1 payment'],
+  ])('%s: %s', async (scene, text) => {
+    await play(SCENES, scene)
+    // The sheet to pick from is on the body.
+    expect(words(document.body)).toContain(text)
+  })
+
+  it.each([
+    ['a link undone', 'Unlinked 2 payments.'],
+    ['the link of one payment undone', 'Unlinked it.'],
+  ])('%s says so', async (scene, message) => {
+    await play(SCENES, scene)
+    expect(toasts().map((each) => each.message)).toContain(message)
+  })
+})

@@ -111,6 +111,8 @@ const MOVED = [
   'features/baseCurrencyForm.ts',
   'features/notificationsForm.ts',
   'features/import/accountTypeChoices.ts',
+  'features/loans',
+  'features/Loans.tsx',
   'features/people',
   'features/profileForm.ts',
   'features/redesignShell/DidNotLoad.tsx',
@@ -176,6 +178,27 @@ const STAYS: Record<string, readonly string[]> = {
   'core/reauth.ts': ['Nothing changed.'],
   // What a client is set up with, and a token as code writes it.
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
+  // The columns of the file it writes, which keep their English names.
+  'features/loans/LoanSchedule.tsx': [
+    'Month',
+    'Date',
+    'Payment',
+    'Principal',
+    'Interest',
+    'Balance',
+    'Rate',
+    'Prepayment',
+    'Note',
+    'Paid',
+    'Paid on',
+    'Interim interest',
+  ],
+  // Errors that are caught, and never shown.
+  'features/loans/loanHistoryApi.ts': ['The history answered in another shape'],
+  // The same, and the name a loan is saved under when it has none.
+  'features/loans/loanPaymentBinding.ts': ['The loan is of another profile.', 'Loan'],
+  // The same, and what the server says of a loan that is gone, which is compared with.
+  'features/loans/loanPaymentLater.ts': ['Loan not found', 'The loan is of another profile.'],
   // A style.
   'features/retirementRedesign/RetirementRedesign.tsx': ['display: none'],
   // The names of the two kinds of file.

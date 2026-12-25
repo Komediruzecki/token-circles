@@ -102,8 +102,11 @@ In the way:
    refused, and the question before a change that reaches a check. A transfer to check keeps the reason
    it was made with, in the language it was made in, and the line a linked transfer adds to its notes
    stays as written. And Retirement, with why a goal or a plan is refused: a lifestyle the app names
-   (the first one, and each one added) keeps that name, as the person's own. Any other refusal the API
-   words itself is in English until its own texts move.
+   (the first one, and each one added) keeps that name, as the person's own. And Loans, all of it: the
+   list, a loan with its schedule, costs and extra payments, the comparison, the review of older
+   payments, and the windows that link one from Bills and from an entry, with why each is refused. The
+   file a schedule is saved to keeps its column names. Any other refusal the API words itself is in
+   English until its own texts move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
 2. **Default categories are found by their English names.** An import rule files under "Groceries";
    in a profile that starts with "Namirnice" it would make a second category.

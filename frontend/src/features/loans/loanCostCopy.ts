@@ -4,18 +4,21 @@
  * shared/loanCosts.ts's; this only words them.
  */
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
+import { formatPercent } from '../../../../shared/i18n/format'
+import { LOAN_COST } from './loanCost.messages'
 import type { ExtraPaymentSaving, LoanCosts, Premium } from '../../../../shared/loanCosts'
 import type { Formats } from './loanCopy'
 import type { EventCopy } from './loanEventCopy'
 
 const day = (date: string | null): string => (date && calendarDay(date) ? formatDate(date) : '')
 
-const count = (n: number, one: string, many: string): string =>
-  n === 1 ? `1 ${one}` : `${n} ${many}`
-
 /** A rate a year, to two decimals, as the page shows it: 3.86%. */
 export function ratePercent(rate: number, decimals = 2): string {
-  return `${(rate * 100).toFixed(decimals)}%`
+  // Rounded as toFixed does, which Intl does not (shared/i18n/format.ts formatFixed).
+  return formatPercent(Number((rate * 100).toFixed(decimals)), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
 }
 
 /** "Property 10 × €240.00, Life 10 × €180.00": premiums by policy, in the order they come. */
@@ -27,27 +30,37 @@ function byPolicy(premiums: readonly Premium[], f: Formats): string {
     groups.set(premium.policy, group)
   }
   return [...groups.entries()]
-    .map(([name, group]) => `${name} ${group.n} × ${f.money(group.amount)}`)
+    .map(([policy, group]) =>
+      LOAN_COST.premiums(group.n, { policy, amount: f.money(group.amount) })
+    )
     .join(', ')
 }
 
 /** The total paid, and what it is made of. */
 export function totalCopy(costs: LoanCosts, f: Formats): EventCopy {
   const lines = [
-    `Installments: ${f.money(costs.installments)}, ${count(costs.payments, 'payment', 'payments')} up to ${day(costs.to)}, interest included.`,
+    LOAN_COST.installments(costs.payments, {
+      amount: f.money(costs.installments),
+      day: day(costs.to),
+    }),
   ]
-  if (costs.extraPayments > 0) lines.push(`Extra payments: ${f.money(costs.extraPayments)}.`)
-  if (costs.interim > 0) lines.push(`Interim interest: ${f.money(costs.interim)}.`)
+  if (costs.extraPayments > 0) {
+    lines.push(LOAN_COST.extras({ amount: f.money(costs.extraPayments) }))
+  }
+  if (costs.interim > 0) lines.push(LOAN_COST.interim({ amount: f.money(costs.interim) }))
   lines.push(
     costs.premiums.length > 0
-      ? `Insurance: ${f.money(costs.insurance)}, ${count(costs.premiums.length, 'premium', 'premiums')}: ${byPolicy(costs.premiums, f)}.`
-      : 'Insurance: none added.'
+      ? LOAN_COST.insurance(costs.premiums.length, {
+          amount: f.money(costs.insurance),
+          policies: byPolicy(costs.premiums, f),
+        })
+      : LOAN_COST.noInsurance
   )
-  lines.push(costs.fees > 0 ? `Fees: ${f.money(costs.fees)}.` : 'Fees: none added.')
+  lines.push(costs.fees > 0 ? LOAN_COST.fees({ amount: f.money(costs.fees) }) : LOAN_COST.noFees)
   lines.push(
-    `Less the ${f.money(costs.principal)} borrowed, the loan costs ${f.money(costs.costOfCredit)}.`
+    LOAN_COST.cost({ principal: f.money(costs.principal), cost: f.money(costs.costOfCredit) })
   )
-  return { title: `Total paid: ${f.money(costs.totalPaid)}`, lines }
+  return { title: LOAN_COST.total({ amount: f.money(costs.totalPaid) }), lines }
 }
 
 /** The effective rate from the payout, and how it is worked out. */
@@ -55,12 +68,10 @@ export function rateCopy(costs: LoanCosts, f: Formats): EventCopy {
   const rate = costs.effectiveRate
   return {
     title:
-      rate === null
-        ? 'Effective rate from the payout: none'
-        : `Effective rate from the payout: ${ratePercent(rate, 4)}`,
+      rate === null ? LOAN_COST.noFromPayout : LOAN_COST.fromPayout({ rate: ratePercent(rate, 4) }),
     lines: [
-      `The yearly rate at which the ${f.money(costs.principal)} paid out on ${day(costs.from)} equals all that is paid back, each amount counted on its date: installments, extra payments, interim interest, insurance and fees.`,
-      'Time is counted in years: a month is 1/12 of one, and the days of a part month count at 30.42 to the month, as EU Directive 2014/17/EU sets it.',
+      LOAN_COST.fromPayoutIs({ principal: f.money(costs.principal), day: day(costs.from) }),
+      LOAN_COST.countedInYears,
     ],
   }
 }
@@ -70,15 +81,15 @@ export function todayRateCopy(costs: LoanCosts, f: Formats): EventCopy {
   const rate = costs.todayRate
   if (rate === null || costs.today === null || costs.owedToday === null) {
     return {
-      title: 'Effective rate from today: none',
-      lines: ['Nothing is left to pay on this loan, so there is no rate from today.'],
+      title: LOAN_COST.noFromToday,
+      lines: [LOAN_COST.nothingLeft],
     }
   }
   return {
-    title: `Effective rate from today: ${ratePercent(rate, 4)}`,
+    title: LOAN_COST.fromToday({ rate: ratePercent(rate, 4) }),
     lines: [
-      "Banks print this rate on each new repayment plan, so it's the one to compare with your latest plan.",
-      `It starts from the ${f.money(costs.owedToday)} owed on ${day(costs.today)} and counts every payment after that day: installments, planned extra payments, insurance and fees.`,
+      LOAN_COST.banksPrint,
+      LOAN_COST.fromTodayIs({ owed: f.money(costs.owedToday), day: day(costs.today) }),
     ],
   }
 }
@@ -89,46 +100,60 @@ export function withoutExtrasCopy(costs: LoanCosts): EventCopy {
   return {
     title:
       rate === null
-        ? 'Rate without extra payments: none'
-        : `Rate without extra payments: ${ratePercent(rate, 4)}`,
-    lines: [
-      'The effective rate from the payout of the same loan with none of its extra payments, and none of the fees paid for them.',
-      'Everything else stays in: its rate changes, interim interest, insurance and its other fees.',
-    ],
+        ? LOAN_COST.noWithoutExtras
+        : LOAN_COST.withoutExtras({ rate: ratePercent(rate, 4) }),
+    lines: [LOAN_COST.withoutExtrasIs, LOAN_COST.withoutExtrasKeeps],
   }
 }
 
 /** What one extra payment saves, each part with its sum. */
 export function savingCopy(saving: ExtraPaymentSaving, f: Formats): EventCopy {
+  const extra = { amount: f.money(saving.amount), day: day(saving.date) }
   const title =
     saving.net === null
-      ? `Extra payment of ${f.money(saving.amount)} on ${day(saving.date)}`
-      : `Extra payment of ${f.money(saving.amount)} on ${day(saving.date)}: ${f.money(saving.net)} saved`
+      ? LOAN_COST.extra(extra)
+      : LOAN_COST.extraSaves({ ...extra, net: f.money(saving.net) })
   if (saving.interestSaved === null) {
-    return {
-      title,
-      lines: ['The loan is never repaid, with or without it, so nothing can be said to be saved.'],
-    }
+    return { title, lines: [LOAN_COST.neverRepaid] }
   }
   const months = saving.monthsEarlier ?? 0
-  const lines = [
-    `Without it the last payment would be on ${day(saving.endWithout)}, with ${f.money(saving.interestWithout!)} of interest. With it, ${day(saving.endWith)} and ${f.money(saving.interestWith!)}: ${months === 0 ? 'the same month' : `${count(months, 'month', 'months')} sooner`}, ${f.money(saving.interestSaved)} less interest.`,
-  ]
+  const ends = {
+    without: day(saving.endWithout),
+    interestWithout: f.money(saving.interestWithout!),
+    with: day(saving.endWith),
+    interestWith: f.money(saving.interestWith!),
+    saved: f.money(saving.interestSaved),
+  }
+  const lines = [months === 0 ? LOAN_COST.sameMonth(ends) : LOAN_COST.sooner(months, ends)]
   lines.push(
     saving.premiumsSaved.length > 0
-      ? `Insurance that stops with the loan: ${count(saving.premiumsSaved.length, 'premium', 'premiums')} no longer paid (${saving.premiumsSaved.map((p) => `${p.policy} ${f.money(p.amount)}, ${day(p.date)}`).join('; ')}).`
-      : 'No insurance premium is saved: none stops with the loan before its old last payment.'
+      ? LOAN_COST.premiumsStop(saving.premiumsSaved.length, {
+          premiums: saving.premiumsSaved
+            .map(({ policy, amount, date }) =>
+              LOAN_COST.premium({ policy, amount: f.money(amount), day: day(date) })
+            )
+            .join('; '),
+        })
+      : LOAN_COST.noPremiumsStop
   )
   lines.push(
     saving.fees.length > 0
-      ? `Fees for it: ${f.money(saving.feesPaid)} (${saving.fees.map((fee) => [fee.note, day(fee.date)].filter(Boolean).join(', ')).join('; ')}).`
-      : 'Fees for it: none in its installment period.'
+      ? LOAN_COST.feesForIt({
+          amount: f.money(saving.feesPaid),
+          fees: saving.fees
+            .map((fee) => [fee.note, day(fee.date)].filter(Boolean).join(', '))
+            .join('; '),
+        })
+      : LOAN_COST.noFeesForIt
   )
   lines.push(
-    `Net: ${f.money(saving.interestSaved)} + ${f.money(saving.insuranceSaved)} − ${f.money(saving.feesPaid)} = ${f.money(saving.net!)}.`
-  )
-  lines.push(
-    "Each extra payment is compared on its own, so these rows don't add up exactly to all of them together."
+    LOAN_COST.net({
+      interest: f.money(saving.interestSaved),
+      insurance: f.money(saving.insuranceSaved),
+      fees: f.money(saving.feesPaid),
+      net: f.money(saving.net!),
+    }),
+    LOAN_COST.onItsOwn
   )
   return { title, lines }
 }

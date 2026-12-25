@@ -19,6 +19,7 @@ import {
 import { addCalendarMonths, rateStretches } from '../../../../shared/loanSchedule'
 import NumberField from '../../components/NumberField'
 import LoanBalanceChart from './LoanBalanceChart'
+import { LOAN_COMPARE } from './loanCompare.messages'
 import {
   bothModesSentence,
   choiceTitle,
@@ -78,25 +79,25 @@ function fieldsOf(template: TemplateId, f: Formats): FieldSpec[] {
   const money = (v: number) => f.wholeMoney(v)
   switch (template) {
     case 'more-each-month':
-      return [{ key: 'amount', label: 'More each month', text: money, money: true }]
+      return [{ key: 'amount', label: LOAN_COMPARE.moreEachMonth, text: money, money: true }]
     case 'round-up':
-      return [{ key: 'target', label: 'Pay each month', text: money, money: true }]
+      return [{ key: 'target', label: LOAN_COMPARE.payEachMonth, text: money, money: true }]
     case 'one-payment':
       return [
-        { key: 'amount', label: 'Amount', text: money, money: true },
-        { key: 'inMonths', label: 'When', text: inMonthsLabel },
+        { key: 'amount', label: LOAN_COMPARE.amount, text: money, money: true },
+        { key: 'inMonths', label: LOAN_COMPARE.when, text: inMonthsLabel },
       ]
     case 'yearly-bonus':
       return [
-        { key: 'amount', label: 'Amount', text: money, money: true },
-        { key: 'monthOfYear', label: 'Every', text: monthOfYearName },
+        { key: 'amount', label: LOAN_COMPARE.amount, text: money, money: true },
+        { key: 'monthOfYear', label: LOAN_COMPARE.every, text: monthOfYearName },
       ]
     case 'extra-installment':
-      return [{ key: 'monthOfYear', label: 'Every', text: monthOfYearName }]
+      return [{ key: 'monthOfYear', label: LOAN_COMPARE.every, text: monthOfYearName }]
     case 'done-by':
-      return [{ key: 'yearsEarlier', label: 'Done', text: yearsEarlierLabel }]
+      return [{ key: 'yearsEarlier', label: LOAN_COMPARE.done, text: yearsEarlierLabel }]
     case 'rate-change':
-      return [{ key: 'points', label: 'Rate from the next payment', text: pointsLabel }]
+      return [{ key: 'points', label: LOAN_COMPARE.rateFromNext, text: pointsLabel }]
   }
 }
 
@@ -147,17 +148,16 @@ export default function LoanCompare(props: Props) {
 
   const installmentNow = () => A().installmentNow
   const titleOf = (choice: WhatIfChoice) => choiceTitle(choice, f(), installmentNow())
-  const aTitle = () => (props.a ? titleOf(props.a.choice) : 'As planned')
+  const aTitle = () => (props.a ? titleOf(props.a.choice) : LOAN_COMPARE.asPlanned)
   const bTitle = () => (props.b ? titleOf(props.b.choice) : '')
   const savedCount = () => props.loan.prepayments?.length ?? 0
   const modeLine = (pick: ScenarioPick | null, mode: ScenarioMode) => {
     if (!pick) {
       const n = savedCount()
-      if (n === 0) return 'Your loan as it stands'
-      return n === 1 ? 'With your saved extra payment' : `With your ${n} saved extra payments`
+      return n === 0 ? LOAN_COMPARE.asItStands : LOAN_COMPARE.withSaved(n)
     }
-    if (pick.choice.template === 'done-by') return 'Finish sooner, by paying more each month'
-    if (pick.choice.template === 'rate-change') return 'The installment changes with the rate'
+    if (pick.choice.template === 'done-by') return LOAN_COMPARE.soonerByMore
+    if (pick.choice.template === 'rate-change') return LOAN_COMPARE.movesWithRate
     return modeName(mode)
   }
 
@@ -245,17 +245,25 @@ export default function LoanCompare(props: Props) {
       return compareSentence({ a: A(), b, from: from(), aIsPlan: !props.a, never: never() }, f())
     }
     const a = A()
-    if (a.payoffMonth === null)
-      return 'As planned this loan is never repaid: the installment no longer covers the interest.'
-    return `As planned the loan is done in ${monthLong(a.payoffDate, a.payoffMonth)}, with ${f().wholeMoney(a.totalInterest)} paid in interest.`
+    if (a.payoffMonth === null) return LOAN_COMPARE.plannedNever
+    return LOAN_COMPARE.plannedDone({
+      when: monthLong(a.payoffDate, a.payoffMonth),
+      interest: f().wholeMoney(a.totalInterest),
+    })
   })
 
   const diff = createMemo(() => {
     const pair = both()
     if (pair) {
       return [
-        `${modeName('shorten')}: ${differenceLine(A(), pair.sooner, from(), f())}`,
-        `${modeName('lower')}: ${differenceLine(A(), pair.lower, from(), f())}`,
+        LOAN_COMPARE.modeDifference({
+          mode: modeName('shorten'),
+          difference: differenceLine(A(), pair.sooner, from(), f()),
+        }),
+        LOAN_COMPARE.modeDifference({
+          mode: modeName('lower'),
+          difference: differenceLine(A(), pair.lower, from(), f()),
+        }),
       ]
     }
     const b = B()
@@ -277,20 +285,23 @@ export default function LoanCompare(props: Props) {
   )
 
   const chartCaption = () => {
-    if (both())
-      return 'What is still owed each month, finishing sooner against paying less each month.'
-    if (B())
-      return `What is still owed each month: A (${props.a ? aTitle() : 'as planned'}) against B (${bTitle()}).`
-    return 'What is still owed each month, as planned.'
+    if (both()) return LOAN_COMPARE.owedModes
+    if (!B()) return LOAN_COMPARE.owedPlanned
+    return props.a
+      ? LOAN_COMPARE.owedAgainstA({ a: aTitle(), b: bTitle() })
+      : LOAN_COMPARE.owedAgainstPlan({ b: bTitle() })
   }
 
   const chartDescription = () =>
     sides()
       .map((s) => {
-        const name = both() ? s.title : `${s.letter}, ${s.title}`
+        const name = both() ? s.title : LOAN_COMPARE.lettered({ letter: s.letter, title: s.title })
         return s.facts.payoffMonth === null
-          ? `${name}: never repaid.`
-          : `${name}: repaid in ${monthLong(s.facts.payoffDate, s.facts.payoffMonth)}.`
+          ? LOAN_COMPARE.lineNever({ name })
+          : LOAN_COMPARE.lineRepaid({
+              name,
+              when: monthLong(s.facts.payoffDate, s.facts.payoffMonth),
+            })
       })
       .join(' ')
 
@@ -407,7 +418,7 @@ export default function LoanCompare(props: Props) {
             type="button"
             class={styles.amountStep}
             data-test-id={`loans-step-down-${field.key}`}
-            aria-label={`Lower by ${f().wholeMoney(step())}`}
+            aria-label={LOAN_COMPARE.lowerBy({ amount: f().wholeMoney(step()) })}
             disabled={current() <= floor()}
             onClick={() => {
               setField(field.key, stepAmount(current(), step(), -1, floor()))
@@ -444,14 +455,14 @@ export default function LoanCompare(props: Props) {
             </svg>
             <select
               data-test-id={`loans-preset-${field.key}`}
-              aria-label="Suggested amounts"
+              aria-label={LOAN_COMPARE.suggested}
               value={presetValue()}
               onChange={(e) => {
                 setField(field.key, Number(e.currentTarget.value))
               }}
             >
               <option value="" disabled>
-                Suggested amounts
+                {LOAN_COMPARE.suggested}
               </option>
               <For each={presets()}>
                 {(value) => <option value={String(value)}>{field.text(value)}</option>}
@@ -462,7 +473,7 @@ export default function LoanCompare(props: Props) {
             type="button"
             class={styles.amountStep}
             data-test-id={`loans-step-up-${field.key}`}
-            aria-label={`Raise by ${f().wholeMoney(step())}`}
+            aria-label={LOAN_COMPARE.raiseBy({ amount: f().wholeMoney(step()) })}
             disabled={current() >= MOST}
             onClick={() => {
               setField(field.key, Math.min(MOST, stepAmount(current(), step(), 1, floor())))
@@ -492,27 +503,33 @@ export default function LoanCompare(props: Props) {
     const first = changes[0]
     if (changes.length > 3) {
       const last = changes[changes.length - 1]
-      const direction = last.installment < (facts.installmentNow ?? 0) ? 'falls' : 'rises'
-      return `${direction} to ${f().money(last.installment)} by ${monthShort(last.date, last.month)}`
+      const way = last.installment < (facts.installmentNow ?? 0) ? 'falls' : 'rises'
+      return LOAN_COMPARE.installmentMoves(way, {
+        amount: f().money(last.installment),
+        when: monthShort(last.date, last.month),
+      })
     }
-    return `then ${f().money(first.installment)} from ${monthShort(first.date, first.month)}`
+    return LOAN_COMPARE.installmentThen({
+      amount: f().money(first.installment),
+      when: monthShort(first.date, first.month),
+    })
   }
 
   const endNote = (side: Side): string | null => {
     if (!side.base || side.facts.payoffMonth === null || side.base.payoffMonth === null) return null
     const months = side.base.payoffMonth - side.facts.payoffMonth
-    if (months === 0) return 'same end date'
+    if (months === 0) return LOAN_COMPARE.sameEnd
     return movedBy(months)
   }
 
   /** Interest saved against A, or the interest added when B costs more (a rate rise). */
   const saved = (side: Side): { label: string; text: string } => {
     if (!side.base || side.facts.payoffMonth === null || side.base.payoffMonth === null)
-      return { label: 'Interest saved', text: '–' }
+      return { label: LOAN_COMPARE.interestSaved, text: '–' }
     const value = side.base.totalInterest - side.facts.totalInterest
     return value < 0
-      ? { label: 'Extra interest', text: f().money(-value) }
-      : { label: 'Interest saved', text: f().money(value) }
+      ? { label: LOAN_COMPARE.extraInterest, text: f().money(-value) }
+      : { label: LOAN_COMPARE.interestSaved, text: f().money(value) }
   }
 
   return (
@@ -521,9 +538,7 @@ export default function LoanCompare(props: Props) {
         when={props.from !== null && props.options.length > 0}
         fallback={
           <p class={styles.prompt} data-test-id="loans-compare-done">
-            {props.from === null
-              ? 'This loan is paid off, so there is nothing left to compare.'
-              : 'Only the last payment is left, so there is nothing left to compare.'}
+            {props.from === null ? LOAN_COMPARE.paidOff : LOAN_COMPARE.onePaymentLeft}
           </p>
         }
       >
@@ -531,7 +546,7 @@ export default function LoanCompare(props: Props) {
           ref={setStrip}
           class={styles.chips}
           role="group"
-          aria-label="What if"
+          aria-label={LOAN_COMPARE.whatIf}
           data-test-id="loans-templates"
         >
           <For each={props.options}>
@@ -582,7 +597,7 @@ export default function LoanCompare(props: Props) {
                 <div
                   class={styles.segments}
                   role="radiogroup"
-                  aria-label="What the extra payments do"
+                  aria-label={LOAN_COMPARE.extrasDo}
                   onKeyDown={onModeKey}
                 >
                   <For each={MODE_ORDER}>
@@ -615,7 +630,7 @@ export default function LoanCompare(props: Props) {
                     props.onPick(null, { choice: b().choice, mode: bMode() })
                   }}
                 >
-                  Use as A
+                  {LOAN_COMPARE.useAsA}
                 </button>
               </Show>
               <Show when={props.a}>
@@ -627,7 +642,7 @@ export default function LoanCompare(props: Props) {
                     props.onPick(props.b, null)
                   }}
                 >
-                  Back to as planned
+                  {LOAN_COMPARE.backToPlan}
                 </button>
               </Show>
             </div>
@@ -644,7 +659,15 @@ export default function LoanCompare(props: Props) {
               <section
                 class={styles.side}
                 data-test-id={`loans-compare-side-${side.key}`}
-                aria-label={`${side.letter ? `${side.letter}: ` : ''}${side.title}, ${side.mode}`}
+                aria-label={
+                  side.letter
+                    ? LOAN_COMPARE.sideLettered({
+                        letter: side.letter,
+                        title: side.title,
+                        mode: side.mode,
+                      })
+                    : LOAN_COMPARE.side({ title: side.title, mode: side.mode })
+                }
               >
                 <div class={styles.sideHead}>
                   <span
@@ -659,20 +682,22 @@ export default function LoanCompare(props: Props) {
                 </div>
                 <dl class={styles.rows}>
                   <div>
-                    <dt>Done in</dt>
+                    <dt>{LOAN_COMPARE.doneIn}</dt>
                     <dd data-test-id={`loans-compare-${side.key}-payoff`}>
                       {side.facts.payoffMonth === null
-                        ? 'Never'
+                        ? LOAN_COMPARE.never
                         : monthShort(side.facts.payoffDate, side.facts.payoffMonth)}
                       <Show when={endNote(side)}>{(note) => <small>{note()}</small>}</Show>
                     </dd>
                   </div>
                   <div>
-                    <dt>Installment now</dt>
+                    <dt>{LOAN_COMPARE.installmentNow}</dt>
                     <dd data-test-id={`loans-compare-${side.key}-installment`}>
                       {money(side.facts.installmentNow)}
                       <Show when={side.monthlyExtra > 0}>
-                        <small>plus {f().money(side.monthlyExtra)} extra a month</small>
+                        <small>
+                          {LOAN_COMPARE.plusExtra({ amount: f().money(side.monthlyExtra) })}
+                        </small>
                       </Show>
                       <Show when={installmentNote(side.facts)}>
                         {(note) => <small>{note()}</small>}
@@ -680,7 +705,7 @@ export default function LoanCompare(props: Props) {
                     </dd>
                   </div>
                   <div>
-                    <dt>Total interest</dt>
+                    <dt>{LOAN_COMPARE.totalInterest}</dt>
                     <dd data-test-id={`loans-compare-${side.key}-interest`}>
                       {side.facts.payoffMonth === null ? '–' : f().money(side.facts.totalInterest)}
                     </dd>
@@ -690,7 +715,7 @@ export default function LoanCompare(props: Props) {
                     <dd data-test-id={`loans-compare-${side.key}-saved`}>{saved(side).text}</dd>
                   </div>
                   <div>
-                    <dt>Paid extra</dt>
+                    <dt>{LOAN_COMPARE.paidExtra}</dt>
                     <dd data-test-id={`loans-compare-${side.key}-extra`}>
                       {f().money(side.facts.totalExtra)}
                     </dd>
@@ -701,7 +726,7 @@ export default function LoanCompare(props: Props) {
           </For>
           <Show when={!props.b}>
             <p class={styles.prompt} data-test-id="loans-compare-prompt">
-              Pick a what-if above to compare it with {props.a ? 'A' : 'your loan as planned'}.
+              {props.a ? LOAN_COMPARE.pickAgainstA : LOAN_COMPARE.pickAgainstPlan}
             </p>
           </Show>
         </div>

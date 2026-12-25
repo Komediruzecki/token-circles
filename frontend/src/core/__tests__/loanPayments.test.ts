@@ -10,7 +10,6 @@ import {
   bankDayFrom,
   bankDayOf,
   checkAgainstSchedule,
-  dayOrdinal,
   firstDueDate,
   paidThisMonth,
   paymentBillOf,
@@ -184,25 +183,6 @@ describe('the bill that pays a loan', () => {
     ]
     expect(paymentBillOf(bills, 2)?.id).toBe(6)
     expect(paymentBillOf(bills, 3)).toBeNull()
-  })
-})
-
-describe('ordinals', () => {
-  it('reads as people write a day of the month', () => {
-    expect([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 31].map(dayOrdinal)).toEqual([
-      '1st',
-      '2nd',
-      '3rd',
-      '4th',
-      '10th',
-      '11th',
-      '12th',
-      '13th',
-      '21st',
-      '22nd',
-      '23rd',
-      '31st',
-    ])
   })
 })
 

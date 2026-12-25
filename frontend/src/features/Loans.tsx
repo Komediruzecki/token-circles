@@ -44,6 +44,7 @@ import LoanDetail from './loans/LoanDetail'
 import { FormHost } from './loans/LoanForm'
 import { paymentLinesOf } from './loans/LoanPaymentPanel'
 import { currentQuery, loansHash, parseLoansHash } from './loans/loanRoute'
+import { LOANS } from './loans/loans.messages'
 import styles from './loans/Loans.module.css'
 import LoansOverview from './loans/LoansOverview'
 import type { ListedLoan, LoanRow } from './loans/loanData'
@@ -91,7 +92,7 @@ export default function Loans() {
   const writeProfileId = () => state.currentProfile?.id ?? activeProfileId()
   const canWrite = (row: LoanRow) => row.profile_id === writeProfileId()
   const ownerName = (row: LoanRow) =>
-    state.profiles.find((p) => p.id === row.profile_id)?.name ?? 'another profile'
+    state.profiles.find((p) => p.id === row.profile_id)?.name ?? LOANS.anotherProfile
 
   // The currency is a setting, read again whenever the profile data changes.
   const currency = createMemo(
@@ -129,7 +130,7 @@ export default function Loans() {
       console.error('Failed to load loans:', err)
       setOffline(!window.navigator.onLine)
       if (rows().length > 0) {
-        showToast('Your loans did not refresh. The figures shown may be out of date.', 'error')
+        showToast(LOANS.notRefreshed, 'error')
       }
       setStatus('error')
       markPageReady('loans')
@@ -217,17 +218,17 @@ export default function Loans() {
     }
     try {
       await apiDelete(`/api/loans/${row.id}`)
-      showToast('Loan deleted', 'success')
+      showToast(LOANS.deleted, 'success')
       leave()
     } catch (err) {
       if (errorStatus(err) === 404) {
-        showToast('That loan was already deleted.', 'info')
+        showToast(LOANS.alreadyDeleted, 'info')
         invalidateEntity('loans')
         leave()
         return
       }
       console.error('Failed to delete loan:', err)
-      showToast(plainMessage(err, "Couldn't delete the loan. Try again."), 'error')
+      showToast(plainMessage(err, LOANS.notDeleted), 'error')
     }
   }
 

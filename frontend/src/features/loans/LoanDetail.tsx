@@ -16,13 +16,16 @@ import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/ap
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { usePageActive } from '../../core/pageVisibility'
+import { slots, withSlots } from '../../core/richText'
+import { WORDS } from '../../core/words.messages'
 import { localToday } from '../../utils/period'
 import { bringIntoView, landing } from './landing'
 import LoanCompare from './LoanCompare'
-import { monthLong } from './loanCopy'
+import { monthLong, yearlyRate } from './loanCopy'
 import LoanCosts from './LoanCosts'
 import { engineInput, savedExtras } from './loanData'
 import LoanExtras from './LoanExtras'
+import { LOAN_EXTRAS } from './loanExtras.messages'
 import { createLoanHistory } from './loanHistoryApi'
 import { LoanPaidSheet } from './LoanPaidSheet'
 import { LoanPaymentPanel } from './LoanPaymentPanel'
@@ -31,6 +34,7 @@ import LoanReview, { createNames } from './LoanReview'
 import { interimCell, paidCells, placeOf, takenBackLine } from './loanReview'
 import { createReviewActions } from './loanReviewActions'
 import { LOAN_TABS, loansHash } from './loanRoute'
+import { LOANS } from './loans.messages'
 import styles from './Loans.module.css'
 import LoanSchedule, { dayLabel } from './LoanSchedule'
 import type { LinkedPayment, LoanPaymentRole } from '../../../../shared/loanHistory/types'
@@ -64,13 +68,6 @@ interface Props {
   onDelete: (row: LoanRow) => Promise<void>
   formats: Formats
   axisMoney: (amount: number) => string
-}
-
-const TAB_NAMES: Record<LoanTab, string> = {
-  compare: 'Compare',
-  schedule: 'Month by month',
-  extras: 'Extra payments',
-  costs: 'Costs',
 }
 
 export default function LoanDetail(props: Props) {
@@ -254,14 +251,14 @@ export default function LoanDetail(props: Props) {
     if (!row) return
     try {
       await apiDelete(`/api/loans/${row.id}/prepayments/${extra.ref}`)
-      showToast('Extra payment removed', 'success')
+      showToast(LOAN_EXTRAS.removed, 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
-        showToast('That extra payment was already removed.', 'info')
+        showToast(LOAN_EXTRAS.alreadyRemoved, 'info')
         invalidateEntity('loans')
         return
       }
-      showToast(plainMessage(err, "Couldn't remove the extra payment. Try again."), 'error')
+      showToast(plainMessage(err, LOAN_EXTRAS.notRemoved), 'error')
     }
   }
 
@@ -279,24 +276,21 @@ export default function LoanDetail(props: Props) {
         >
           <path d="M15 18l-6-6 6-6" />
         </svg>
-        All loans
+        {LOANS.allLoans}
       </a>
 
       <Switch>
         <Match when={!props.row && props.listStatus !== 'ready'}>
           <div class={styles.skeleton} data-test-id="loading-state" aria-busy="true">
-            <span class={styles.visuallyHidden}>Loading the loan</span>
+            <span class={styles.visuallyHidden}>{LOANS.loading}</span>
           </div>
         </Match>
         <Match when={!props.row}>
           <div class={styles.empty} data-test-id="loans-detail-not-found">
-            <h1 class={styles.title}>This loan is not here</h1>
-            <p>
-              It may have been deleted, or it belongs to a profile that is not selected. Your other
-              loans are on the overview.
-            </p>
+            <h1 class={styles.title}>{LOANS.notHere}</h1>
+            <p>{LOANS.notHereWhy}</p>
             <a class={styles.buttonPrimary} href="#loans">
-              Back to all loans
+              {LOANS.backToAll}
             </a>
           </div>
         </Match>
@@ -310,23 +304,29 @@ export default function LoanDetail(props: Props) {
                   </h1>
                   <p class={styles.facts} data-test-id="loans-detail-facts">
                     <span>
-                      <strong>{formatCurrency(row().remaining_balance)}</strong> owed
+                      {withSlots(LOANS.factOwed(slots('amount')), {
+                        amount: () => <strong>{formatCurrency(row().remaining_balance)}</strong>,
+                      })}
                     </span>
                     <span>
-                      <strong>{formatCurrency(row().monthly_payment)}</strong> a month
+                      {withSlots(LOANS.factMonthly(slots('amount')), {
+                        amount: () => <strong>{formatCurrency(row().monthly_payment)}</strong>,
+                      })}
                     </span>
                     <span data-test-id="loans-detail-rate">
-                      <strong>{row().current_rate}%</strong> rate
+                      {withSlots(LOANS.factRate(slots('rate')), {
+                        rate: () => <strong>{yearlyRate(row().current_rate)}</strong>,
+                      })}
                     </span>
                     <span data-test-id="loans-detail-next-payment">
                       {row().next_payment_date
-                        ? `Next payment ${dayLabel(row().next_payment_date!)}`
+                        ? LOANS.nextPayment({ day: dayLabel(row().next_payment_date!) })
                         : row().paid
-                          ? 'Paid off'
-                          : 'No due dates: the start date cannot be read'}
+                          ? LOANS.paidOff
+                          : LOANS.noStartDate}
                     </span>
                     <Show when={!row().paid && row().payoff_date}>
-                      <span>Done in {monthLong(row().payoff_date, 0)}</span>
+                      <span>{LOANS.doneIn({ when: monthLong(row().payoff_date, 0) })}</span>
                     </Show>
                   </p>
                 </div>
@@ -340,14 +340,14 @@ export default function LoanDetail(props: Props) {
                         props.onEdit(row())
                       }}
                     >
-                      Edit
+                      {WORDS.edit}
                     </button>
                     <span data-test-id="loans-detail-delete">
                       <ConfirmButton
                         class={styles.button}
-                        message={`Delete ${row().name}? Its extra payments and rate periods go with it. This cannot be undone.`}
+                        message={LOANS.deleteAsk({ loan: row().name })}
                         onConfirm={() => props.onDelete(row())}
-                        label="Delete"
+                        label={LOANS.delete}
                       />
                     </span>
                   </div>
@@ -367,7 +367,7 @@ export default function LoanDetail(props: Props) {
 
               <Show when={!props.canWrite}>
                 <p class={styles.notice} data-test-id="loans-detail-owner">
-                  This loan belongs to {props.ownerName}. Switch to {props.ownerName} to change it.
+                  {LOANS.someoneElses({ name: props.ownerName })}
                 </p>
               </Show>
 
@@ -394,7 +394,7 @@ export default function LoanDetail(props: Props) {
                         go(tab)
                       }}
                     >
-                      {TAB_NAMES[tab]}
+                      {LOANS.tab(tab)}
                     </a>
                   )}
                 </For>
@@ -409,15 +409,15 @@ export default function LoanDetail(props: Props) {
                 <Switch>
                   <Match when={recordStatus() === 'error' && !input()}>
                     <div class={styles.error} role="alert" data-test-id="loans-detail-error">
-                      <p>This loan's payments did not load. Try again in a moment.</p>
+                      <p>{LOANS.paymentsNotLoaded}</p>
                       <button type="button" class={styles.button} onClick={() => void load()}>
-                        Try again
+                        {WORDS.tryAgain}
                       </button>
                     </div>
                   </Match>
                   <Match when={!input() || !plan()}>
                     <div class={styles.skeleton} aria-busy="true">
-                      <span class={styles.visuallyHidden}>Loading the loan's payments</span>
+                      <span class={styles.visuallyHidden}>{LOANS.loadingPayments}</span>
                     </div>
                   </Match>
                   <Match when={props.route.tab === 'compare'}>

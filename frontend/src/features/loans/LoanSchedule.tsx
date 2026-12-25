@@ -13,11 +13,13 @@ import { formatAmount } from '../../../../shared/i18n/format'
 import InfoTip from '../../components/InfoTip'
 import { saveFile } from '../../utils/saveFile'
 import { keyedRows } from './keyedRows'
+import { yearlyRate } from './loanCopy'
 import { eventCopy, interimCopy } from './loanEventCopy'
 import EventTip from './LoanEventTip'
 import { paidCsv } from './loanReview'
 import reviewStyles from './LoanReview.module.css'
 import styles from './Loans.module.css'
+import { LOAN_SCHEDULE } from './loanSchedule.messages'
 import type { LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { InterimInterest, LoanEvent, ScheduleRow } from '../../../../shared/loanSchedule'
 import type { Formats } from './loanCopy'
@@ -209,29 +211,33 @@ export default function LoanSchedule(props: Props) {
           when={last()}
           fallback={
             <p class={styles.hint} data-test-id="loans-schedule-summary">
-              This loan has no payments to show.
+              {LOAN_SCHEDULE.noPayments}
             </p>
           }
         >
           {(row) => (
             <dl class={styles.scheduleFacts} data-test-id="loans-schedule-summary">
               <div>
-                <dt>Payments</dt>
+                <dt>{LOAN_SCHEDULE.payments}</dt>
                 <dd>{props.rows.length}</dd>
               </div>
               <Show when={row().date}>
                 <div>
-                  <dt>Last payment</dt>
+                  <dt>{LOAN_SCHEDULE.lastPayment}</dt>
                   <dd>{dayLabel(row().date)}</dd>
                 </div>
               </Show>
               <div>
-                <dt>Interest in all</dt>
+                <dt>{LOAN_SCHEDULE.interestInAll}</dt>
                 <dd>
                   {props.formats.money(totalInterest())}
                   <Show when={props.interim}>
                     {(interim) => (
-                      <small>{props.formats.money(interim().amount)} of it interim</small>
+                      <small>
+                        {LOAN_SCHEDULE.ofItInterim({
+                          amount: props.formats.money(interim().amount),
+                        })}
+                      </small>
                     )}
                   </Show>
                 </dd>
@@ -259,17 +265,15 @@ export default function LoanSchedule(props: Props) {
           >
             <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
           </svg>
-          Download CSV
+          {LOAN_SCHEDULE.download}
         </button>
       </div>
       <Show when={props.followsBank}>
         <p class={styles.status} data-test-id="loans-schedule-bank">
-          Rounded as the bank does
+          {LOAN_SCHEDULE.asTheBank}
           <InfoTip
-            text={
-              'Worked out as the bank\'s plan is: the rate cut to 8 decimals, every amount to the cent. The "i" beside a rate change or an extra payment shows how the rest was worked out again.'
-            }
-            label="How the bank's rounding is followed"
+            text={LOAN_SCHEDULE.asTheBankInfo}
+            label={LOAN_SCHEDULE.asTheBankAbout}
             testId="loans-schedule-bank-tip"
             overhang
           />
@@ -277,10 +281,7 @@ export default function LoanSchedule(props: Props) {
       </Show>
 
       <Show when={props.neverPaysOffFrom !== null}>
-        <p class={styles.notice}>
-          From payment {props.neverPaysOffFrom} the installment no longer covers the interest, so
-          this loan is never repaid. The table stops there.
-        </p>
+        <p class={styles.notice}>{LOAN_SCHEDULE.neverRepaid({ n: props.neverPaysOffFrom! })}</p>
       </Show>
 
       <Show when={props.rows.length > 0}>
@@ -288,7 +289,7 @@ export default function LoanSchedule(props: Props) {
           ref={(el) => props.tableRef?.(el)}
           class={styles.tableWrap}
           tabIndex={0}
-          aria-label={`Schedule for ${props.loanName}`}
+          aria-label={LOAN_SCHEDULE.scheduleFor({ loan: props.loanName })}
           role="region"
         >
           <table class={styles.table} data-test-id="loans-schedule-table">
@@ -296,22 +297,22 @@ export default function LoanSchedule(props: Props) {
               <tr>
                 <th scope="col">#</th>
                 <th scope="col" class={styles.text}>
-                  Due
+                  {LOAN_SCHEDULE.due}
                 </th>
                 <Show when={props.paid}>
                   <th scope="col" class={styles.text}>
-                    Paid
+                    {LOAN_SCHEDULE.paid}
                   </th>
                 </Show>
-                <th scope="col">Installment</th>
-                <th scope="col">Interest</th>
-                <th scope="col">Principal</th>
-                <th scope="col">Extra</th>
-                <th scope="col">Balance</th>
-                <th scope="col">Rate</th>
+                <th scope="col">{LOAN_SCHEDULE.installment}</th>
+                <th scope="col">{LOAN_SCHEDULE.interest}</th>
+                <th scope="col">{LOAN_SCHEDULE.principal}</th>
+                <th scope="col">{LOAN_SCHEDULE.extra}</th>
+                <th scope="col">{LOAN_SCHEDULE.balance}</th>
+                <th scope="col">{LOAN_SCHEDULE.rate}</th>
                 <Show when={hasNotes()}>
                   <th scope="col" class={styles.text}>
-                    Note
+                    {LOAN_SCHEDULE.note}
                   </th>
                 </Show>
               </tr>
@@ -340,7 +341,7 @@ export default function LoanSchedule(props: Props) {
                           <PaidCellView
                             cell={props.interimPaid}
                             due={interim().to}
-                            label="Interim interest"
+                            interim
                             onOpen={(date) => props.onOpenPaid?.(date, 'interim')}
                           />
                         </td>
@@ -350,7 +351,7 @@ export default function LoanSchedule(props: Props) {
                         <span class={styles.withTip}>
                           <EventTip
                             copies={[copy()]}
-                            label="What the interim interest is"
+                            label={LOAN_SCHEDULE.interimAbout}
                             testId="loans-schedule-interim-tip"
                             leading
                           />
@@ -360,8 +361,8 @@ export default function LoanSchedule(props: Props) {
                       <td>–</td>
                       <td>–</td>
                       <td>{formatAmount(interim().principal)}</td>
-                      <td>{interim().rate}%</td>
-                      <td class={styles.text}>Interim interest</td>
+                      <td>{yearlyRate(interim().rate)}</td>
+                      <td class={styles.text}>{LOAN_SCHEDULE.interim}</td>
                     </tr>
                   )
                 }}
@@ -409,7 +410,7 @@ export default function LoanSchedule(props: Props) {
                           <span class={styles.withTip}>
                             <EventTip
                               copies={tip()!.extra}
-                              label={`What the extra payment with payment ${row().month} did`}
+                              label={LOAN_SCHEDULE.extraAbout({ n: row().month })}
                               testId="loans-schedule-extra-tip"
                               leading
                             />
@@ -419,15 +420,15 @@ export default function LoanSchedule(props: Props) {
                       </td>
                       <td>{formatAmount(row().balance)}</td>
                       <td class={rateChanged() ? styles.rateChange : undefined}>
-                        <Show when={tip()?.rate.length} fallback={`${row().rate}%`}>
+                        <Show when={tip()?.rate.length} fallback={yearlyRate(row().rate)}>
                           <span class={styles.withTip}>
                             <EventTip
                               copies={tip()!.rate}
-                              label={`What the rate change with payment ${row().month} did`}
+                              label={LOAN_SCHEDULE.rateAbout({ n: row().month })}
                               testId="loans-schedule-rate-tip"
                               leading
                             />
-                            {row().rate}%
+                            {yearlyRate(row().rate)}
                           </span>
                         </Show>
                       </td>
@@ -450,8 +451,8 @@ export default function LoanSchedule(props: Props) {
 function PaidCellView(props: {
   cell: PaidCell | undefined
   due: string
-  /** What the row is, when not an installment: "Interim interest". */
-  label?: string
+  /** The interim interest's row, not an installment's. */
+  interim?: boolean
   onOpen?: (date: string) => void
 }) {
   const open = () => props.onOpen?.(props.due)
@@ -463,25 +464,32 @@ function PaidCellView(props: {
           return (
             <span class={reviewStyles.open} data-paid="open">
               <Circle />
-              <span class={reviewStyles.visuallyHidden}>No payment linked</span>
+              <span class={reviewStyles.visuallyHidden}>{LOAN_SCHEDULE.notLinked}</span>
             </span>
           )
         }
-        const said = c.kind === 'outside' ? 'another way' : `on ${formatDate(c.day)}`
-        const label = props.label
-          ? `${props.label}, paid ${said}`
-          : `Paid ${said}, due ${formatDate(props.due)}`
+        const label = () => {
+          if (props.interim) {
+            return c.kind === 'outside'
+              ? LOAN_SCHEDULE.interimPaidAnotherWay
+              : LOAN_SCHEDULE.interimPaidOn({ day: formatDate(c.day) })
+          }
+          const due = formatDate(props.due)
+          return c.kind === 'outside'
+            ? LOAN_SCHEDULE.paidAnotherWay({ due })
+            : LOAN_SCHEDULE.paidOn({ day: formatDate(c.day), due })
+        }
         return (
           <button
             type="button"
             class={`${reviewStyles.cellButton} ${reviewStyles.paid}`}
             data-paid={c.kind}
-            aria-label={label}
+            aria-label={label()}
             onClick={open}
           >
             <Check />
             {c.kind === 'outside' ? (
-              'Another way'
+              LOAN_SCHEDULE.anotherWay
             ) : (
               <>
                 {paidDay(c.day)}

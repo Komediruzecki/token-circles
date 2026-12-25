@@ -5,6 +5,7 @@
  * stays 12 px on a phone.
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { LOAN_COMPARE } from './loanCompare.messages'
 import { monthShort } from './loanCopy'
 import styles from './Loans.module.css'
 import type { ScheduleRow } from '../../../../shared/loanSchedule'
@@ -127,7 +128,7 @@ export default function LoanBalanceChart(props: Props) {
         const [y, mo] = [Number(row.date.slice(0, 4)), Number(row.date.slice(5, 7))]
         if (mo === 1 && y % years === 0) ticks.push({ month: m, label: String(y) })
       } else if (!dated && m % (12 * years) === 0) {
-        ticks.push({ month: m, label: `Month ${m}` })
+        ticks.push({ month: m, label: monthShort(null, m) })
       }
     }
     return ticks
@@ -151,8 +152,8 @@ export default function LoanBalanceChart(props: Props) {
           x: sx(month),
           y: repaid ? sy(0) : sy(last?.balance ?? 0),
           text: repaid
-            ? `${s.label}: ${monthShort(last?.date, month)}`
-            : `${s.label}: never repaid`,
+            ? LOAN_COMPARE.endRepaid({ name: s.label, when: monthShort(last?.date, month) })
+            : LOAN_COMPARE.endNever({ name: s.label }),
           repaid,
         }
       })
@@ -195,7 +196,7 @@ export default function LoanBalanceChart(props: Props) {
         aria-labelledby={`${id}-title ${id}-desc`}
         data-test-id="loans-compare-chart"
       >
-        <title id={`${id}-title`}>Balance owed over time</title>
+        <title id={`${id}-title`}>{LOAN_COMPARE.chart}</title>
         <desc id={`${id}-desc`}>{props.description}</desc>
         <For each={yTicks()}>
           {(v) => (

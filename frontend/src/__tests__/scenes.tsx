@@ -107,7 +107,7 @@ export function keep(selector?: string) {
 /** Everything a scene has said: the page, with each tip opened, every message and every file. */
 export async function said(): Promise<HTMLElement> {
   for (const tip of document.body.querySelectorAll<HTMLElement>(
-    '[data-test-id$="-info"], [data-test-id*="-info-"]'
+    '[data-test-id$="-info"], [data-test-id*="-info-"], button[data-test-id$="-tip"]'
   )) {
     tip.click()
     await settle()
