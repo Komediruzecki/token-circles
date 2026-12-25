@@ -6,7 +6,7 @@
  * one is done with it, 126.5 is 126.50, and a long one is set smaller, so it is never cut off.
  */
 import { createEffect, Show } from 'solid-js'
-import { readAmount } from '../../core/typedNumber'
+import { readAmount, writeAmount } from '../../core/typedNumber'
 import { fieldParts } from '../form/fieldParts'
 import Line, { Asked } from './Line'
 import styles from './lineForm.module.css'
@@ -27,6 +27,8 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   sign?: string
   /** Stands after it: "%", "months". */
   unit?: string
+  /** Two buttons under an amount that change it by this much, without the keyboard. */
+  nudge?: { by: number; less: string; more: string }
   /** A text of several paragraphs, where Enter starts the next line. */
   several?: boolean
   type?: 'text' | 'url' | 'email'
@@ -93,6 +95,34 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       return props.testId
     },
   }
+  const change = (by: number) => {
+    const cents = Math.round(((readAmount(props.value) ?? 0) + by) * 100)
+    props.onInput(writeAmount(Math.max(0, cents) / 100))
+  }
+  const Nudge = (nudge: { by: number; less: string; more: string }) => (
+    <div class={`${styles.foot} ${styles.nudge}`}>
+      <button
+        type="button"
+        class={styles.act}
+        data-test-id={props.testId && `${props.testId}-less`}
+        onClick={() => {
+          change(-nudge.by)
+        }}
+      >
+        {nudge.less}
+      </button>
+      <button
+        type="button"
+        class={styles.act}
+        data-test-id={props.testId && `${props.testId}-more`}
+        onClick={() => {
+          change(nudge.by)
+        }}
+      >
+        {nudge.more}
+      </button>
+    </div>
+  )
   const Amount = () => {
     // Written while nobody types in it, and left alone while they do.
     createEffect(() => {
@@ -173,6 +203,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       hint={props.hint}
       info={props.info}
       infoTestId={props.infoTestId}
+      foot={<Show when={!props.disabled && props.nudge}>{(nudge) => <Nudge {...nudge()} />}</Show>}
       look={props.look}
       focus={() => {
         control.focus({ preventScroll: true })

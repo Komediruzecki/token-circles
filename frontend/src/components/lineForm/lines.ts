@@ -45,6 +45,8 @@ export interface Lines {
   next: (name: string) => string | undefined
   /** Goes to a question: its choices open, or its field takes the focus. */
   go: (name: string) => void
+  /** The form starts at a question, as it is drawn. */
+  begin: (name: string) => void
   /** A press on a question that has choices: they open, or shut again. */
   toggle: (name: string) => void
   /** Focus came to a question by itself: Tab, a refused save. */
@@ -229,6 +231,14 @@ export function createLines(): Lines {
     },
     next,
     go,
+    begin: (name) => {
+      // Its row takes the focus at once, or the dialog looks for a field to give it to (dialogFocus.ts).
+      go(name)
+      // Its choices are drawn when this round of drawing is over.
+      queueMicrotask(() => {
+        if (open() === name) entry(name)?.focus(true)
+      })
+    },
     toggle: (name) => {
       clearTimeout(wait)
       if (open() === name) shut()

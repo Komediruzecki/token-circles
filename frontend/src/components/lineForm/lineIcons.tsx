@@ -9,6 +9,7 @@ import type { JSX } from 'solid-js'
 const PATHS = {
   account: 'M21 4H3a2 2 0 00-2 2v12a2 2 0 002 2h18a2 2 0 002-2V6a2 2 0 00-2-2zM1 10h22',
   amount: 'M2 6h20v12H2zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6 12h.01M18 12h.01',
+  carry: 'M4 12h11M11 8l4 4-4 4M20 6v12',
   category: 'M12 2.5l4.2 7H7.8zM3.5 14h7v7h-7zM17.5 14a3.5 3.5 0 110 7 3.5 3.5 0 010-7z',
   check: 'M5 12.5l4.6 4.6L19 7.5',
   color:
