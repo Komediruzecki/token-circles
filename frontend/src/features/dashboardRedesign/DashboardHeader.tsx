@@ -14,7 +14,9 @@ import { stepLabel } from '../../utils/period'
 import { getUnreadActivityCount } from './activityStore'
 import { DASHBOARD_FOCUSES, FOCUS_ITEMS } from './dashboardFocus'
 import styles from './DashboardHeader.module.css'
+import DashboardTagFilter from './DashboardTagFilter'
 import HeaderPanel from './HeaderPanel'
+import { VIEWS } from './views.messages'
 import type * as Models from '../../types/models'
 import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
@@ -261,12 +263,18 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
           }}
         />
 
+        <DashboardTagFilter
+          tags={props.tags}
+          selectedTagId={props.selectedTagId}
+          onSelectTag={props.onSelectTag}
+        />
+
         <button
           ref={viewsBtn}
           type="button"
           class={styles.iconBtn}
           classList={{ [styles.iconBtnActive]: openPanel() === 'views' }}
-          aria-label="Views"
+          aria-label={VIEWS.title}
           aria-expanded={openPanel() === 'views'}
           aria-haspopup="dialog"
           data-header-panel-trigger=""
@@ -320,9 +328,6 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
             onClose={() => {
               closePanel(true)
             }}
-            tags={props.tags}
-            selectedTagId={props.selectedTagId}
-            onSelectTag={props.onSelectTag}
             onRefresh={props.onRefresh}
             visibleWidgets={props.visibleWidgets}
             onToggleWidget={props.onToggleWidget}

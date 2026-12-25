@@ -48,10 +48,15 @@ test.describe('Dashboard @smoke', () => {
   test('exposes the header actions and Views panel controls', async ({ page }) => {
     await expect(page.getByTestId('dashboard-views')).toBeVisible()
     await page.getByTestId('dashboard-views').click()
-    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
-    await expect(page.getByTestId('dashboard-tag-filter')).toBeVisible()
     await expect(page.getByTestId('dashboard-views-row-metrics')).toBeVisible()
+    await page.getByTestId('dashboard-views-more').click()
+    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
+    // Escape shuts the menu, then the panel.
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-refresh')).toHaveCount(0)
+    await expect(page.getByTestId('dashboard-panel-views')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-panel-views')).toHaveCount(0)
   })
 
   test('toggles Overview cards from the Views panel', async ({ page }) => {

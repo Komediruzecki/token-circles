@@ -83,11 +83,11 @@ test.describe('redesigned dashboard shell', () => {
     await expect(page.getByTestId('period-pill-all')).toBeVisible()
     await page.keyboard.press('Escape')
 
-    // Views panel holds tag filter, refresh and widget rows.
+    // Views holds the page's cards, and Refresh data in its three dots.
     await page.getByTestId('dashboard-views').click()
-    await expect(page.getByTestId('dashboard-tag-filter')).toBeVisible()
-    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
     await expect(page.getByTestId('dashboard-views-row-metrics')).toBeVisible()
+    await page.getByTestId('dashboard-views-more').click()
+    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
     await page.keyboard.press('Escape')
   })
 })

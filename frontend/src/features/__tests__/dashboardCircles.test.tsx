@@ -196,7 +196,11 @@ describe('Your next step on Overview: folded or hidden, and back with Reset to d
     await settle()
   }
   const reset = () =>
-    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-views-reset"]')!
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-views-reset"]')
+  const nextStep = () =>
+    host.querySelector<HTMLElement>(
+      '[data-test-id="dashboard-views-row-next-step"] [role="switch"]'
+    )!
 
   afterEach(() => {
     localStorage.removeItem('dashboard_widgets')
@@ -210,28 +214,26 @@ describe('Your next step on Overview: folded or hidden, and back with Reset to d
     await remount()
     expect(card()?.getAttribute('data-folded')).toBe('true')
     await openViews()
-    expect(reset().getAttribute('aria-disabled')).toBeNull()
-    reset().click()
+    reset()!.click()
     await settle()
     expect(card()?.getAttribute('data-folded')).toBeNull()
-    expect(reset().getAttribute('aria-disabled')).toBe('true')
+    // Nothing is changed any more, so there is nothing to put back.
+    expect(reset()).toBeNull()
   })
 
   it('stays hidden after a reload once switched off in Views, and Reset brings it back', async () => {
     await mountDashboard('overview')
     await openViews()
-    host
-      .querySelector<HTMLInputElement>('[data-test-id="dashboard-views-row-next-step"] input')!
-      .click()
+    nextStep().click()
     await settle()
     expect(card()).toBeNull()
     await remount()
     expect(card()).toBeNull()
     await openViews()
-    const row = host.querySelector('[data-test-id="dashboard-views-row-next-step"] input')
-    expect((row as HTMLInputElement).checked).toBe(false)
-    reset().click()
+    expect(nextStep().getAttribute('aria-checked')).toBe('false')
+    reset()!.click()
     await settle()
     expect(card()).not.toBeNull()
+    expect(nextStep().getAttribute('aria-checked')).toBe('true')
   })
 })

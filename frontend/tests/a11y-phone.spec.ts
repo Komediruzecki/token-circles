@@ -140,10 +140,16 @@ test.describe('the phone Dashboard @smoke', () => {
     await expectFingertip(page.getByTestId('period-next'), 'Next period')
 
     await page.getByTestId('dashboard-views').click()
+    await expectFingertip(page.getByTestId('dashboard-views-row-metrics'), "a card's row in Views")
+    await expectFingertip(page.getByTestId('dashboard-views-more'), 'the three dots of Views')
+    await page.getByTestId('dashboard-views-more').click()
     const refreshBtn = page.getByTestId('dashboard-refresh')
     await expect(refreshBtn).toBeVisible()
     await expectFingertip(refreshBtn, 'Refresh')
+    // The menu, then the panel.
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-panel-views')).toHaveCount(0)
 
     await page.getByTestId('period-label').click()
     const pills = page.locator('[data-test-id^="period-pill-"]')
@@ -183,10 +189,15 @@ test.describe('the phone Dashboard @smoke', () => {
     await expectReadable(page.getByTestId('badges-see-all'), 'See all')
 
     await page.getByTestId('dashboard-views').click()
+    await expectReadable(page.getByTestId('dashboard-views-row-metrics'), "a card's row in Views")
+    await page.getByTestId('dashboard-views-more').click()
     const refreshBtn = page.getByTestId('dashboard-refresh')
     await expect(refreshBtn).toBeVisible()
     await expectReadable(refreshBtn, 'Refresh')
+    // The menu, then the panel.
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-panel-views')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
     const drawer = page.locator('[data-test-id="app-shell"] > [data-drawer="open"]')

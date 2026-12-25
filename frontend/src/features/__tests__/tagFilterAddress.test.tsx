@@ -155,13 +155,7 @@ async function follow(hash: string) {
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-/** The page's tag select. The Dashboard keeps it in its Views panel, opened on demand. */
-function tagSelect(page: PageUnderTest): HTMLSelectElement {
-  const select = () =>
-    host.querySelector<HTMLSelectElement>(`[data-test-id="${page.name}-tag-filter"]`)
-  if (!select() && page.name === 'dashboard') byTestId('dashboard-views')!.click()
-  return select()!
-}
+const tagSelect = (page: PageUnderTest) => byTestId(`${page.name}-tag-filter`) as HTMLSelectElement
 
 function chooseTag(page: PageUnderTest, id: string) {
   const select = tagSelect(page)
