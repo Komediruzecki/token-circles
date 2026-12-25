@@ -24,6 +24,7 @@
  * it. No phrase holds anyone's names: a person's pocket names live in their own rule set, never
  * here.
  */
+import { ISO_CURRENCY_CODES } from '../currencyCodes';
 import type { BankId } from './types';
 
 /** The most phrases a rule set holds. */
@@ -80,20 +81,9 @@ export function readBankId(value: unknown): BankId | null {
 }
 
 /**
- * ISO 4217 currency codes, the active ones and HRK, which old statements still carry. `<CCY>`
- * matches only these, so an upper-case word that is no currency ("To XYZ ...") is not a move.
+ * `<CCY>` matches only these, so an upper-case word that is no currency ("To XYZ ...") is not a move.
  */
-const CURRENCY_CODES = new Set(
-  (
-    'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP ' +
-    'BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP ' +
-    'GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS ' +
-    'KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR ' +
-    'MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF ' +
-    'SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD ' +
-    'TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL'
-  ).split(' ')
-);
+const CURRENCY_CODES: ReadonlySet<string> = new Set(ISO_CURRENCY_CODES);
 
 /** A capture group: a placeholder, or the text after a currency code the phrase leaves open. */
 type Group = 'ccy' | 'name' | 'after';
