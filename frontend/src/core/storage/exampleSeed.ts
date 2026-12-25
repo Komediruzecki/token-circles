@@ -51,7 +51,7 @@ export interface PlannedTransaction {
   description: string
   amount: number
   type: 'income' | 'expense' | 'transfer'
-  /** The category's name, or null for a transfer between the profile's own accounts. */
+  /** The category's name, or null: a transfer between the profile's own accounts, or UNFILED. */
   category: string | null
   date: string
   /** Null for a forgive row, which moves no account. */
@@ -190,6 +190,8 @@ export interface ExamplePlan {
   retirement: RetirementPlan
   /** The emergency fund plan: the monthly spending it covers. */
   monthlyExpenses: number
+  /** The texts it has filed before, as Auto-categorize remembers them. */
+  learned: Array<{ pattern: string; category: string }>
 }
 
 /**
@@ -480,6 +482,42 @@ function gettingAround<T extends { category: string; description: string; amount
       payee: garage ? 'Alderbrook Auto Service' : 'Windrose Rail',
       amount: rest,
     },
+  ]
+}
+
+/**
+ * Card payments of Mid's this month that nobody has filed yet, every name invented, so that
+ * Auto-categorize has something to show. Two of them Mid has filed before (`category`), so it
+ * suggests that; the third is picked by hand. They come out of the month's Shopping, on its day and
+ * the days before, so no total moves.
+ */
+const UNFILED: Array<{ text: string; amount: number; daysBefore: number; category?: string }> = [
+  { text: 'LINDENHOF PHARMACY 12', amount: 8.4, daysBefore: 0, category: 'Healthcare' },
+  { text: 'ARGENTA CINEMA', amount: 11.5, daysBefore: 2, category: 'Entertainment' },
+  { text: 'KIOSK 0381', amount: 4.2, daysBefore: 5 },
+]
+
+interface Spent {
+  category: string | null
+  description: string
+  amount: number
+  day: number
+  payee?: string
+  installment?: PlannedInstallment
+}
+
+function notFiledYet(row: Spent): Spent[] {
+  const unfiled = UNFILED.reduce((sum, payment) => sum + payment.amount, 0)
+  if (row.category !== 'Shopping' || 'payee' in row || row.amount <= unfiled) return [row]
+  return [
+    { ...row, amount: cents(row.amount - unfiled) },
+    ...UNFILED.map(({ text, amount, daysBefore }) => ({
+      category: null,
+      description: text,
+      payee: text,
+      amount,
+      day: Math.max(1, row.day - daysBefore),
+    })),
   ]
 }
 
@@ -943,7 +981,7 @@ const TIERS: TierSpec[] = [
  * browser seeded by an earlier version, or by one from before the version was recorded, is offered
  * "Refresh example data" in the example data strip.
  */
-export const EXAMPLE_SEED_VERSION = 5
+export const EXAMPLE_SEED_VERSION = 6
 
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 
@@ -1540,7 +1578,8 @@ export function planExampleProfile(
       let spent = planned.reduce((sum, r) => sum + r.amount, 0)
       transactions.push(...planned)
       const drives = spec.tier === 'mid' && monthsBack < CHARGE_MONTHS
-      for (const row of drives ? spending.flatMap(gettingAround) : spending) {
+      const toldApart: Spent[] = drives ? spending.flatMap(gettingAround) : spending
+      for (const row of drives && isThisMonth ? toldApart.flatMap(notFiledYet) : toldApart) {
         if (row.amount <= 0) continue
         spent += row.amount
         transactions.push({
@@ -1550,7 +1589,7 @@ export function planExampleProfile(
           category: row.category,
           date: `${monthStr}-${pad(row.day)}`,
           account: 'checking',
-          beneficiary: row.payee ?? row.category,
+          beneficiary: row.payee ?? row.category ?? '',
           payor: '',
           notes: '',
           ...(row.installment ? { installment: row.installment } : {}),
@@ -1603,6 +1642,11 @@ export function planExampleProfile(
     holdings: spec.holdings,
     people: extras.people,
     monthlyExpenses: Math.round(spec.income * spec.spendFraction),
+    learned: UNFILED.flatMap(({ text, category }) =>
+      category && transactions.some((row) => row.description === text)
+        ? [{ pattern: text, category }]
+        : []
+    ),
   }
 }
 
