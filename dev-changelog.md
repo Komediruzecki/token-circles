@@ -274,7 +274,7 @@ none` as a declaration without a value, so in the build every date row kept its 
 
 ### The English of the app moves to messages files, a part at a time
 
-- **What a person reads stays the same, but for one word.** This is step 3 of
+- **What a person reads stays the same, but for what is named below.** This is step 3 of
   [the languages plan](docs/plans/languages.md), which lists the parts that have moved. How to write a
   text: [docs/languages.md](docs/languages.md).
 - **A sentence with a button or a bold word in it** is one text with a place for it (`core/richText.ts`).
@@ -291,6 +291,16 @@ none` as a declaration without a value, so in the build every date row kept its 
   two texts, and a link that did nothing is `'expired'` or `'gone'` (`core/emailVerification.ts`).
 - **A form asks its check for a marked field's words again** each time they are shown
   (`components/form/createForm.ts`), so they follow the language. A server's words stay as they came.
+- **A captcha that was refused without a connection keeps saying so** once the connection is back
+  (`components/captchaGate.ts`), and an empty answer from the billing page says that it did not open
+  (`components/ConfirmEmailScreen.tsx`).
+- **Words held back from production stay out of its build** now that they are in messages files
+  (`shared/guidance/heldBackQuestions.messages.ts`, `components/guidance/regionWords.messages.ts`). For
+  that, `plural`, `ordinal` and `select` are marked free of side effects, as `defineCopy` is: without the
+  mark a `select` left its words in. `heldBackCopy.test.ts` bundles the two files that read them and looks
+  for each word.
+- **The circles are worked out again when the language changes** (`core/guidance.ts`): the view keeps the
+  sentences of its rows and its next step, so it knows the language they were written in.
 - **A save button knows a save by its prop** (`savingLabel`), not by its label being "Saving…"
   (`components/form/SubmitButton.tsx`): after half a minute it says "Still saving…" in any language.
 - **A plan's card names the tier below from the list the API sends**, not from a table of its own.

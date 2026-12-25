@@ -62,6 +62,10 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   ([settingsSchema.messages.ts](../shared/settingsSchema.messages.ts)). Both runtimes read it, each in
   the language of the moment.
 
+- **Words the benchmarks gate holds back** ([guidanceGate.ts](../frontend/src/core/guidanceGate.ts)) have
+  a messages file of their own, read behind the gate alone, so that a production build has none of them.
+  [heldBackCopy.test.ts](../frontend/src/core/__tests__/heldBackCopy.test.ts) looks for each one.
+
 ## A number, an amount, a date
 
 All of them come from [shared/i18n/format.ts](../shared/i18n/format.ts) and

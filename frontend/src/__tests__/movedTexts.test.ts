@@ -30,6 +30,13 @@ const MOVED = [
   'components/ErrorBoundary.tsx',
   'components/FinishSignUp.tsx',
   'components/form',
+  'components/guidance/AboutThisSpace.tsx',
+  'components/guidance/CircleAnswers.tsx',
+  'components/guidance/CircleQuestions.tsx',
+  'components/guidance/questionParts.tsx',
+  'components/guidance/regionWords.ts',
+  'components/guidance/SpaceQuestions.tsx',
+  'components/guidance/stepAnswer.ts',
   'components/HomeScreenNotice.tsx',
   'components/HouseholdManager.tsx',
   'components/InstallAppButton.tsx',
@@ -111,6 +118,8 @@ const STAYS: Record<string, readonly string[]> = {
     'Log:',
     '0.625rem 1rem',
   ],
+  // What the banks are called.
+  'components/guidance/regionWords.ts': ['Sparkasse', 'Erste'],
   'components/HouseholdManager.tsx': ['partner@example.com'],
   // The name beside the logo.
   'components/LoginScreen.tsx': ['Token Circles'],

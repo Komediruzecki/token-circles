@@ -86,8 +86,8 @@ In the way:
    not load or was not saved, when a part of it broke, when the connection went and while a new version
    takes over. Also the way in: the sign-in screen with its steps, "Is it you?", confirming an address
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
-   `confirmLinkSignIn.ts`). Not yet in Settings: About this space, which has its questions from setup.
-   The cards that have moved still take what is wrong with a profile's field from a file that has not
+   `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
+   Settings, where their answers are, and what is wrong with a profile's name
    (`shared/profileSchema.ts`). Any other refusal the API words itself is in English until its own texts
    move.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
@@ -114,12 +114,17 @@ In the way:
      (`shared/householdAccess.ts`), and `SubscriptionScan.tsx` and `loanPaymentBinding.ts` two more
      (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too
      (`shared/billSchema.ts`), and `DashboardCard.tsx` "no reason of its own" by the one that says so.
+   - `loanPaymentLater.ts` tells a deleted loan from an older server by the refusal "Loan not found".
    - `importFlow.ts` and `sheetSourceForm.ts` make a new `ApiError` out of another's `message`, which
      keeps the language of that moment: they pass its `says` on when the import moves.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its
      name stays in the language it was added in.
+7. **The words of two files the benchmarks gate holds back** (`core/guidanceGate.ts`),
+   `heldBackQuestions.messages.ts` and `regionWords.messages.ts`, are in no production build, and neither
+   may their translation be. Once production has Croatian, `core/translations.ts` leaves it out while the
+   gate is closed.
 
 ## How it works
 
