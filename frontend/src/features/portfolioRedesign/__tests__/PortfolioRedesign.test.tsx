@@ -186,7 +186,7 @@ describe('PortfolioRedesign component integration', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders KPI strip, dynamic class filters, RankedBars toggle, and HoldingDetailDrawer with ConfirmButton delete', async () => {
+  it('renders KPI strip, dynamic class filters, RankedBars toggle, and HoldingDetailDrawer with Delete in its menu', async () => {
     dispose = render(
       () => (
         <>
@@ -226,14 +226,13 @@ describe('PortfolioRedesign component integration', () => {
       ).toBe('true')
     })
 
-    // Clicking a holding row opens HoldingDetailDrawer with inline edit and ConfirmButton delete
+    // Clicking a holding row opens HoldingDetailDrawer, with Edit and a menu
     ;(host.querySelector('[data-test-id="portfolio-holding-row"]') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="holding-detail-drawer"]')).not.toBeNull()
     })
-    expect(host.querySelector('[data-test-id="holding-drawer-shares"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="holding-drawer-save"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="holding-delete-btn"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="holding-edit-btn"]')).not.toBeNull()
+    ;(host.querySelector('[data-test-id="holding-drawer-more"]') as HTMLButtonElement).click()
 
     // Clicking Delete opens accessible ConfirmDialog alertdialog (never window.confirm)
     const confirmSpy = vi.spyOn(window, 'confirm')
@@ -274,7 +273,9 @@ describe('PortfolioRedesign component integration', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="holding-detail-drawer"]')).not.toBeNull()
     })
-    expect(host.querySelector('[data-test-id="holding-drawer-save"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="holding-delete-btn"]')).toBeNull()
+    // Its figures stay to read.
+    expect(host.querySelector('[data-test-id="holding-drawer-facts"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="holding-edit-btn"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="holding-drawer-more"]')).toBeNull()
   })
 })

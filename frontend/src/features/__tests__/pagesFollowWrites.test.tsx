@@ -688,13 +688,15 @@ const OWN_WRITES: OwnWrite[] = [
     url: '/api/loans/1',
   },
   {
-    // The holding's drawer edits it in place and stays open after the save.
+    // The holding's drawer opens the page's form in its place.
     does: 'edits a holding',
     page: 'portfolio',
     reads: '/api/portfolio/holdings',
     act: async (root) => {
       await openHolding(root)
-      submit(root, '[data-test-id="holding-drawer-save"]')
+      click(root, '[data-test-id="holding-edit-btn"]')
+      await settle()
+      submit(root, '[data-test-id="portfolio-modal-submit"]')
     },
     helper: 'apiPut',
     method: 'PUT',
@@ -725,6 +727,7 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/portfolio/holdings',
     act: async (root) => {
       await openHolding(root)
+      click(root, '[data-test-id="holding-drawer-more"]')
       click(root, '[data-test-id="holding-delete-btn"]')
     },
     helper: 'apiDelete',

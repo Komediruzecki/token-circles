@@ -200,6 +200,7 @@ describe('Portfolio, deleting a holding already deleted', () => {
   const drawer = () => host.querySelector('[data-test-id="holding-detail-drawer"]')
   const deleteFirst = async () => {
     await click(() => host.querySelector<HTMLElement>('[data-test-id="portfolio-holding-row"]'))
+    await click(() => host.querySelector<HTMLButtonElement>('[data-test-id="holding-drawer-more"]'))
     await click(() => host.querySelector<HTMLButtonElement>('[data-test-id="holding-delete-btn"]'))
     await confirm()
   }

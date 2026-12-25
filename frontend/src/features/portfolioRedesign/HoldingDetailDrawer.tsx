@@ -1,66 +1,79 @@
 /**
- * HoldingDetailDrawer: flat 420px right slide-over (desktop) / keyboard-aware bottom sheet
- * (<= 768px mobile) matching AccountDetailDrawer 1:1.
+ * One holding: a slide-over of 420 px on a wide screen, a sheet from the bottom on a phone.
  *
- * Shows ticker tile, position name, portfolio weight, Market Value + Unrealized Return,
- * 2x2 position metrics, inline edit form with 15-significant-digit precision and 16px mobile
- * inputs, and a ConfirmButton delete footer (replacing raw browser window.confirm()).
+ * What it is worth and what it made, then its figures, a line each. Edit opens the page's form in place of
+ * this sheet, as an account's does, so a figure never stands beside the field that holds it. Delete is in
+ * the menu beside the cross.
  */
-import { createEffect } from 'solid-js'
-import { checkHoldingEdit } from '../../../../shared/holdingSchema'
-import { fieldErrorsOf } from '../../../../shared/refusal'
-import ConfirmButton from '../../components/ConfirmButton'
-import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
+import { For, Show } from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import { formatPercent } from '../../../../shared/i18n/format'
+import { MENU_ICONS } from '../../components/menuIcon'
+import SheetMenu from '../../components/SheetMenu'
 import { Writable } from '../../components/WriteGate'
-import { apiPut, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
-import { activeIsReadOnly } from '../../core/profileAccess'
-import { writeHolding } from '../../core/typedNumber'
+import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { showConfirm } from '../../core/confirmStore'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { holdingBody } from '../holdingForm'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { HOLDING } from './holding.messages'
 import { formatShares, formatSignedPct, signedExactMoney } from './portfolioModel'
 import styles from './PortfolioRedesign.module.css'
-import type { HoldingFormValues } from '../holdingForm'
 import type { EnrichedHolding } from './portfolioModel'
 
 export interface HoldingDetailDrawerProps {
   holding: EnrichedHolding
   onClose: () => void
+  onEdit: (holding: EnrichedHolding) => void
   onDelete: (holding: EnrichedHolding) => Promise<void>
-}
-
-function formValuesFor(holding: EnrichedHolding): HoldingFormValues {
-  return {
-    ticker: holding.ticker,
-    shares: writeHolding(holding.shares),
-    purchase_price: writeHolding(holding.purchase_price),
-    purchase_date: holding.purchase_date,
-    notes: holding.notes || '',
-  }
 }
 
 export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
   useSheetViewport(() => true)
 
-  const form = createForm<HoldingFormValues>({
-    initial: formValuesFor(props.holding),
-    check: (values) => fieldErrorsOf(checkHoldingEdit(holdingBody(values), { ...props.holding })),
-    send: async (values) => {
-      if (activeIsReadOnly()) return
-      const body = holdingBody(values)
-      await apiPut(`/api/portfolio/holdings/${props.holding.id}`, body)
-      showToast(`Saved your changes to "${String(body.ticker)}".`, 'success')
-    },
-    failure: "Couldn't save the holding. Try again.",
-  })
-
-  createEffect(() => {
-    form.reset(formValuesFor(props.holding))
-  })
-
   const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
-  const positive = () => props.holding.gain >= 0
+
+  /** Its ticker, unless that is what it is called, then what it is and its part of the whole. */
+  const about = () => {
+    const { ticker, displayName, assetClass, weightPct } = props.holding
+    const kind = HOLDING.kind(assetClass)
+    const weight = formatPercent(weightPct, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    })
+    return displayName.toUpperCase() === ticker.toUpperCase()
+      ? HOLDING.about({ kind, weight })
+      : HOLDING.aboutNamed({ ticker, kind, weight })
+  }
+
+  const figures = (): [string, string][] => [
+    [HOLDING.shares, formatShares(props.holding.shares)],
+    [
+      props.holding.hasLiveQuote ? HOLDING.livePrice : HOLDING.unitPrice,
+      money(props.holding.unitPrice),
+    ],
+    [HOLDING.averageCost, money(props.holding.purchase_price)],
+    [HOLDING.costBasis, money(props.holding.costBasis)],
+    [HOLDING.purchaseDate, formatDate(props.holding.purchase_date)],
+  ]
+
+  /** What was noted, unless it is what the holding is called: then the title says it. */
+  const notes = () => {
+    const text = props.holding.notes?.trim()
+    return text && text !== props.holding.displayName ? text : null
+  }
+
+  const askToDelete = async () => {
+    // Held through the question: the page can read its list again behind it.
+    const { holding } = props
+    const sure = await showConfirm(HOLDING.deleteSure({ ticker: holding.ticker }), {
+      title: HOLDING.deleteThis({ ticker: holding.ticker }),
+      confirmText: HOLDING.delete,
+      danger: true,
+    })
+    if (sure) await props.onDelete(holding)
+  }
 
   return (
     <div
@@ -85,25 +98,35 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
       >
         <div class={styles.sheetHandle} aria-hidden="true" />
         <div class={styles.drawerHead}>
-          <div class={styles.drawerHeadLeft}>
-            <span class={`${styles.tickerTile} ${styles.tickerTileLg}`}>
-              {props.holding.ticker}
-            </span>
-            <div class={styles.drawerIdentity}>
-              <h2 id="holding-drawer-title" class={styles.drawerTitle}>
-                {props.holding.displayName}
-              </h2>
-              <div class={styles.drawerSub} data-test-id="holding-drawer-meta">
-                {props.holding.assetClass} · {props.holding.weightPct.toFixed(1)}% of portfolio
-              </div>
+          <div class={styles.drawerIdentity}>
+            <h2 id="holding-drawer-title" class={styles.drawerTitle}>
+              {props.holding.displayName}
+            </h2>
+            <div class={styles.drawerSub} data-test-id="holding-drawer-meta">
+              {about()}
             </div>
           </div>
+          <Writable>
+            <SheetMenu
+              label={HOLDING.more({ ticker: props.holding.ticker })}
+              testId="holding-drawer-more"
+              items={[
+                {
+                  label: HOLDING.delete,
+                  icon: MENU_ICONS.delete,
+                  danger: true,
+                  testId: 'holding-delete-btn',
+                  onSelect: () => void askToDelete(),
+                },
+              ]}
+            />
+          </Writable>
           <button
             type="button"
             class={styles.drawerClose}
             data-read-only-ok="true"
             data-test-id="holding-drawer-close"
-            aria-label="Close holding details"
+            aria-label={HOLDING.close}
             onClick={() => {
               props.onClose()
             }}
@@ -122,7 +145,7 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
 
         <div class={styles.drawerHero}>
           <div>
-            <div class={shell.kpiLabel}>Market value</div>
+            <div class={shell.kpiLabel}>{HOLDING.marketValue}</div>
             <div class={styles.drawerHeroValue} data-test-id="holding-drawer-value">
               {money(props.holding.marketValue)}
             </div>
@@ -130,145 +153,47 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
           <div
             class={styles.drawerHeroMeta}
             classList={{
-              [styles.toneIncome]: positive(),
-              [styles.toneExpense]: !positive(),
+              [styles.toneIncome]: props.holding.gain > 0,
+              [styles.toneExpense]: props.holding.gain < 0,
             }}
             data-test-id="holding-drawer-return"
           >
             <div>{signedExactMoney(props.holding.gain)}</div>
-            <div>{formatSignedPct(props.holding.gainPercent)} unrealized</div>
+            <div>{HOLDING.unrealized({ percent: formatSignedPct(props.holding.gainPercent) })}</div>
           </div>
         </div>
 
-        <div class={styles.drawerMetaGrid}>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Shares held</div>
-            <div class={styles.drawerStatValue}>{formatShares(props.holding.shares)}</div>
-          </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Average cost</div>
-            <div class={styles.drawerStatValue}>{money(props.holding.purchase_price)}</div>
-          </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>
-              {props.holding.hasLiveQuote ? 'Live price' : 'Unit price'}
-            </div>
-            <div class={styles.drawerStatValue}>{money(props.holding.unitPrice)}</div>
-          </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Cost basis</div>
-            <div class={styles.drawerStatValue}>{money(props.holding.costBasis)}</div>
-          </div>
-        </div>
+        <dl class={styles.drawerFacts} data-test-id="holding-drawer-facts">
+          <For each={figures()}>
+            {([name, value]) => (
+              <div>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            )}
+          </For>
+          <Show when={notes()}>
+            {(text) => (
+              <div class={styles.drawerNote}>
+                <dt>{HOLDING.notes}</dt>
+                <dd>{text()}</dd>
+              </div>
+            )}
+          </Show>
+        </dl>
 
         <Writable>
-          <form class={styles.drawerForm} {...form.attrs} data-test-id="holding-drawer-form">
-            <FormNotice form={form} testId="holding-drawer-notice" />
-            <div class={styles.drawerFormTwoCol}>
-              <Field
-                form={form}
-                name="shares"
-                label="Shares"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputMode="decimal"
-                    class={shell.textInput}
-                    data-test-id="holding-drawer-shares"
-                    value={form.values.shares}
-                    onInput={(e) => form.set('shares', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                form={form}
-                name="purchase_price"
-                label={`Avg cost (${getLocalCurrency()})`}
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputMode="decimal"
-                    class={shell.textInput}
-                    data-test-id="holding-drawer-price"
-                    value={form.values.purchase_price}
-                    onInput={(e) => form.set('purchase_price', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-            </div>
-            <Field
-              form={form}
-              name="purchase_date"
-              label="Purchase date"
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
+          <div class={styles.drawerActions}>
+            <button
+              type="button"
+              class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
+              data-test-id="holding-edit-btn"
+              onClick={() => {
+                props.onEdit(props.holding)
+              }}
             >
-              {(control) => (
-                <input
-                  {...control}
-                  type="date"
-                  class={shell.textInput}
-                  data-test-id="holding-drawer-date"
-                  value={form.values.purchase_date}
-                  onInput={(e) => form.set('purchase_date', e.currentTarget.value)}
-                  required
-                />
-              )}
-            </Field>
-            <Field
-              form={form}
-              name="notes"
-              label="Notes"
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  class={shell.textInput}
-                  data-test-id="holding-drawer-notes"
-                  placeholder="Optional notes"
-                  value={form.values.notes}
-                  onInput={(e) => form.set('notes', e.currentTarget.value)}
-                />
-              )}
-            </Field>
-            <SubmitButton
-              class={shell.btnPrimary}
-              data-test-id="holding-drawer-save"
-              busy={form.submitting()}
-              savingLabel="Saving..."
-            >
-              Save position
-            </SubmitButton>
-          </form>
-        </Writable>
-
-        <Writable>
-          <div class={styles.drawerDangerFooter}>
-            <div class={styles.drawerDangerCopy}>
-              <span class={styles.drawerDangerTitle}>Delete holding</span>
-            </div>
-            <ConfirmButton
-              class={styles.dangerBtn}
-              data-test-id="holding-delete-btn"
-              aria-label={`Delete ${props.holding.ticker}`}
-              title={`Delete ${props.holding.ticker}?`}
-              message={`Remove ${props.holding.ticker} from your portfolio? This cannot be undone.`}
-              label="Delete"
-              onConfirm={() => props.onDelete(props.holding)}
-            />
+              {WORDS.edit}
+            </button>
           </div>
         </Writable>
       </div>

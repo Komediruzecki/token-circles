@@ -1,7 +1,7 @@
 /**
- * The Portfolio page's "Add Holding" dialog and the holding drawer's edit form, on the page that
- * ships (portfolioRedesign/PortfolioRedesign.tsx), run against the real local-first router on
- * fake-indexeddb. An edit is made in the drawer a holding's row opens, which has no ticker field.
+ * The Portfolio page's form, for a new holding and for an edit, on the page that ships
+ * (portfolioRedesign/PortfolioRedesign.tsx), run against the real local-first router on
+ * fake-indexeddb. A holding's row opens its drawer, and Edit there opens the form in the drawer's place.
  *
  * A refused save said "Please fill all required fields" or "Failed to save holding" in a toast,
  * with nothing in the dialog marked. Now the dialog checks the values with the rules both runtimes
@@ -15,7 +15,7 @@ import { HOLDING_MESSAGES as M } from '../../../../shared/holdingSchema'
 import { formatCurrency } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { chooseAlternative, confirmRequests, resolveConfirm } from '../../core/confirmStore'
-import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
@@ -114,7 +114,7 @@ async function openAdd(asks = false): Promise<void> {
   })
 }
 
-/** Open the holding's drawer from its row, where the page edits it. */
+/** Open the holding's drawer from its row, and the form from its Edit. */
 async function openEdit(): Promise<void> {
   await showPage()
   await vi.waitFor(() => {
@@ -122,18 +122,23 @@ async function openEdit(): Promise<void> {
   })
   host.querySelector<HTMLElement>('[data-test-id="portfolio-holding-row"]')!.click()
   await vi.waitFor(() => {
-    expect(drawer()?.querySelector('form')).not.toBeNull()
+    expect(drawer()).not.toBeNull()
   })
+  // The drawer says the figures, and no field holds them a second time.
+  expect(host.querySelector('form')).toBeNull()
+  drawer()!.querySelector<HTMLButtonElement>('[data-test-id="holding-edit-btn"]')!.click()
+  await vi.waitFor(() => {
+    expect(dialog()).not.toBeNull()
+  })
+  expect(drawer()).toBeNull()
 }
 
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="portfolio-modal"]')
 const drawer = () => host.querySelector<HTMLElement>('[data-test-id="holding-detail-drawer"]')
-/** The form open on the page: the Add Holding dialog, or else the holding's drawer. */
-const editor = () => dialog() ?? drawer()
 
 /** The control under the label that starts with `text`, as a person finds it. */
 function field(text: string): HTMLInputElement {
-  const label = Array.from(editor()!.querySelectorAll('label')).find((l) =>
+  const label = Array.from(dialog()!.querySelectorAll('label')).find((l) =>
     l.textContent?.trim().startsWith(text)
   )
   if (!label) throw new Error(`no ${text} field`)
@@ -147,7 +152,7 @@ function type(el: HTMLInputElement, value: string): void {
 }
 
 function submit(): void {
-  editor()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+  dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
 
 const describedBy = (el: HTMLElement): string =>
@@ -428,7 +433,7 @@ describe('editing a holding', () => {
     await seed({ shares: 0.1 + 0.2, purchase_price: (30.3 + 71.4) / 10, notes: 'Plan' })
     await openEdit()
     expect(field('Shares').value).toBe('0.3')
-    expect(field('Avg cost').value).toBe('10.17')
+    expect(field('Purchase Price').value).toBe('10.17')
 
     type(field('Notes'), 'Paused')
     submit()
@@ -438,9 +443,12 @@ describe('editing a holding', () => {
         expect.objectContaining({ ticker: 'EXMPL', notes: 'Paused', purchase_date: '2026-02-10' }),
       ])
     })
-    // The drawer stays open on the holding, read again with the change.
+    // The form shuts, and the list is read again with the change.
     await vi.waitFor(() => {
-      expect(field('Notes').value).toBe('Paused')
+      expect(dialog()).toBeNull()
+      expect(host.querySelector('[data-test-id="portfolio-holding-row"]')?.textContent).toContain(
+        'Paused'
+      )
     })
     expect(successToasts()).toEqual(['Saved your changes to "EXMPL".'])
     expect(failureToasts()).toEqual([])
@@ -450,7 +458,7 @@ describe('editing a holding', () => {
     await seed({ shares: 1.123456789123, purchase_price: 0.000012345678 })
     await openEdit()
     expect(field('Shares').value).toBe('1.123456789123')
-    expect(field('Avg cost').value).toBe('0.000012345678')
+    expect(field('Purchase Price').value).toBe('0.000012345678')
 
     type(field('Notes'), 'Paused')
     submit()
@@ -471,7 +479,7 @@ describe('editing a holding', () => {
     await seed({ shares: 0.0000001, purchase_price: 0.00000025 })
     await openEdit()
     expect(field('Shares').value).toBe('0.0000001')
-    expect(field('Avg cost').value).toBe('0.00000025')
+    expect(field('Purchase Price').value).toBe('0.00000025')
 
     type(field('Notes'), 'Dust')
     submit()
@@ -503,7 +511,6 @@ describe('editing a holding', () => {
     expect(failureToasts()).toEqual([])
   })
 
-  // The drawer has no ticker field, so its edit is checked at the fields it has.
   it('marks blank shares and sends nothing', async () => {
     await seed({})
     await openEdit()
@@ -517,5 +524,24 @@ describe('editing a holding', () => {
     expect((await holdings())[0]).toMatchObject({ ticker: 'EXMPL', shares: 10 })
     expect(successToasts()).toEqual([])
     expect(failureToasts()).toEqual([])
+  })
+
+  it('keeps what is typed when the page reads its list again behind the form', async () => {
+    await seed({})
+    await openEdit()
+    type(field('Notes'), 'Half typed')
+
+    // Written elsewhere: another tab, or a sync.
+    const db = await getDB()
+    const [stored] = (await db.getAll('portfolioHoldings')) as Row[]
+    await db.put('portfolioHoldings', { ...stored, shares: 25 } as never)
+    invalidateEntity('portfolio')
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="portfolio-holding-row"]')?.textContent).toContain(
+        '25'
+      )
+    })
+
+    expect(field('Notes').value).toBe('Half typed')
   })
 })

@@ -8,7 +8,7 @@
  * - Side-by-side equal-height desktop cards: 6-column Holdings table (mobile stacked cards
  *   with zero horizontal overflow) + Allocation card using single-hue RankedBars with
  *   Holding | Class segmented toggle (replacing deprecated CategoryOrbits donut).
- * - Clicking a holding opens HoldingDetailDrawer with inline edit and ConfirmButton delete.
+ * - Clicking a holding opens HoldingDetailDrawer: its figures, Edit (the page's form) and Delete.
  */
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
@@ -746,6 +746,10 @@ export default function PortfolioRedesign() {
           <HoldingDetailDrawer
             holding={holding}
             onClose={() => setDrawerHoldingId(null)}
+            onEdit={(target) => {
+              setDrawerHoldingId(null)
+              holdingForm.openEdit(target)
+            }}
             onDelete={deleteHolding}
           />
         )}
