@@ -22,6 +22,8 @@ const EN = {
     other: 'Show {n} earlier badges',
   }),
   remove: 'Remove {entry}',
+  /** The three dots of an entry with more to do than its row has room for. */
+  more: 'More for {entry}',
   /** On a touch screen: shows a cross on every entry, and puts them away again. */
   editList: 'Edit list',
   done: 'Done',

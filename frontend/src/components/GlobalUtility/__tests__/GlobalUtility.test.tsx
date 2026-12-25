@@ -268,6 +268,25 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(globalUtilityPanel()).toBeNull()
   })
 
+  it('leaves Escape to what is open over it: a menu of a row, or a sheet', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <GlobalUtilityHost />, host))
+    openGlobalUtilityPanel('activity')
+    const escape = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    for (const over of [{ role: 'menu' }, { role: 'dialog', 'aria-modal': 'true' }]) {
+      const open = document.createElement('div')
+      for (const [name, value] of Object.entries(over)) open.setAttribute(name, value)
+      host.querySelector('[data-test-id="mock-activity-panel"]')!.append(open)
+      escape()
+      expect(globalUtilityPanel()).toBe('activity')
+      open.remove()
+    }
+    escape()
+    expect(globalUtilityPanel()).toBeNull()
+  })
+
   it('holds back a badge while Activity is open, and not what answers a press', async () => {
     const host = document.createElement('div')
     document.body.append(host)

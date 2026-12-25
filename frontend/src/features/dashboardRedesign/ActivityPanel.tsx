@@ -323,7 +323,7 @@ export default function ActivityPanel(props: ActivityPanelProps) {
                 <MissedPaymentPrompt
                   bill={bill()}
                   today={props.today}
-                  hideQuestion
+                  compact
                   onChanged={() => void refreshActivityFeeds()}
                 />
               </div>
