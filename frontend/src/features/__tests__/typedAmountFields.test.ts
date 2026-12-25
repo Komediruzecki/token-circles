@@ -120,7 +120,6 @@ const AMOUNT_FIELDS: [string, (text: string) => unknown][] = [
         amount,
         type: 'expense',
         frequency: 'monthly',
-        day_of_month: '1',
         next_date: '2026-12-01',
         account_id: '',
         transfer_account_id: '',

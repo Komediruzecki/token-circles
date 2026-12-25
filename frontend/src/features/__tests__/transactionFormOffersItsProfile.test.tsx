@@ -22,7 +22,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { choicesOf, type, valueOf } from '../../components/lineForm/testing'
+import { asked, choicesOf, give, type, valueOf } from '../../components/lineForm/testing'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -388,9 +388,14 @@ describe('the rest of the page, with two profiles ticked', () => {
     strip.querySelector<HTMLButtonElement>('[data-test-id="recurring-add-row"]')!.click()
     await settle()
     const modal = host.querySelector('[data-test-id="recurring-modal"]')!
+    const offered = (question: string) =>
+      choicesOf(asked(modal, question)).map((choice) => choice.value)
 
-    expect(optionIds(selectLabelled(modal, 'Account'))).toEqual([31, 32])
-    expect(optionIds(selectLabelled(modal, 'Category'))).toEqual([11, 12])
+    // Each with "None" as the last.
+    expect(offered('Account')).toEqual(['31', '32', ''])
+    expect(offered('Category')).toEqual(['11', ''])
+    give(asked(modal, 'Type'), 'income')
+    expect(offered('Category')).toEqual(['12', ''])
   })
 })
 
