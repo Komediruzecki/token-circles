@@ -12,6 +12,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { asked } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -333,7 +334,7 @@ async function openCategoryEditor(profile: number): Promise<void> {
 }
 
 async function renameCategory(name: string): Promise<void> {
-  type(categoryModal()!.querySelector<HTMLInputElement>('input[type="text"]')!, name)
+  type(asked(categoryModal()!, 'Name') as HTMLInputElement, name)
   categoryModal()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
 
@@ -365,9 +366,8 @@ describe('two profiles selected: the Categories page', () => {
   it("deletes Sam's category from its editor, and keeps Robin's of the same name", async () => {
     await mountCategories()
     await openCategoryEditor(SAM.id)
-    categoryModal()!
-      .querySelector<HTMLButtonElement>('[data-test-id="delete-category-btn"]')!
-      .click()
+    for (const id of ['category-more', 'delete-category-btn'])
+      categoryModal()!.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)!.click()
     await confirmDelete()
     await vi.waitFor(() => {
       expect(categoryRows()).toHaveLength(1)

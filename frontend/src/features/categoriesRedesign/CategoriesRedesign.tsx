@@ -8,24 +8,12 @@
  * - Compact scannable rows (~58px, 2-column desktop > 900px, 1-column mobile <= 900px) with
  *   color-tinted SVG icon tile, metadata line, budget status / 1-click Set budget jump to
  *   #budgets?focusCategory=<id>, and always-visible Edit action.
- * - Add / Edit Category modal (mobile bottom sheet via useSheetViewport + dialogFocus) reusing
- *   shared createCategoryForm, IconPicker gallery, 12-color constellation palette, and Delete
- *   confirmation behind ConfirmButton.
+ * - Adding and editing a category is CategoryDialog.tsx.
  * - With several profiles selected the page holds each one's categories: a row says whose it is
  *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
  *   it goes to that profile, never the active one (categoryForm.ts).
  */
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  lazy,
-  Show,
-  Suspense,
-} from 'solid-js'
-import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
+import { createEffect, createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
 import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { isExcludedCategory } from '../../../../shared/dataScope'
 import {
@@ -34,17 +22,10 @@ import {
   essentialOf,
   holdsTransfers,
   KIND_LABELS,
-  kindForName,
-  KINDS,
-  readKind,
 } from '../../../../shared/guidance/kinds'
 import { getCategorySvg } from '../../components/CategoryIcon'
-import ConfirmButton from '../../components/ConfirmButton'
 import { FigureLine } from '../../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import IconPicker from '../../components/IconPicker'
-import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
@@ -59,7 +40,7 @@ import {
 import { plainMessage } from '../../core/apiError'
 import { profileReadScope } from '../../core/apiProfileScope'
 import { setPage, useAppState } from '../../core/appStore'
-import { categoryColour, ownColour } from '../../core/categoryColour'
+import { categoryColour } from '../../core/categoryColour'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashParam } from '../../core/hashRoute'
 import { headerAddsShown } from '../../core/orbitAdd'
@@ -71,15 +52,13 @@ import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { createViewChoice } from '../../core/viewChoice'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { toYYYYMM } from '../../utils/period'
 import { createCategoryForm } from '../categoryForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import styles from './CategoriesRedesign.module.css'
+import CategoryDialog from './CategoryDialog'
 import type { ZeroBasedAllocation, ZeroBasedResponse } from '../../types/models'
-import type { CategoryFormValues } from '../categoryForm'
 
 // The Remembered tab loads with its own code, only when it is opened.
 const Remembered = lazy(() => import('./Remembered'))
@@ -98,9 +77,6 @@ const CATEGORY_TABS: readonly { id: CategoryFilter; label: string }[] = [
   { id: 'income', label: 'Income' },
   { id: 'all', label: 'All' },
 ]
-
-/** Every category has the same ink until one of these is picked for it (shared/categoryColors.ts). */
-const COLOR_CHOICES = [{ name: 'No color', color: DEFAULT_CATEGORY_COLOR }, ...CATEGORY_COLORS]
 
 interface Category {
   id: number
@@ -132,48 +108,6 @@ const formatCompactMoney = (amount: number): string => {
 function capitalizeType(type: string): string {
   if (!type) return 'Category'
   return type.charAt(0).toUpperCase() + type.slice(1)
-}
-
-/**
- * A box of the category form, with what it means behind an "i". The whole row is its label, so a
- * press anywhere on it but the "i" ticks it; the box is named by its words alone.
- */
-function CheckLine(props: {
-  label: string
-  testId: string
-  info: string
-  infoTestId?: string
-  /** Why the box can't be changed now, in sight under its words. */
-  why?: string
-  checked: boolean
-  disabled?: boolean
-  onChange: (checked: boolean) => void
-}) {
-  const id = createUniqueId()
-  return (
-    <>
-      <label class={styles.checkLine}>
-        <input
-          type="checkbox"
-          data-test-id={props.testId}
-          aria-labelledby={`${id}-name`}
-          aria-describedby={props.why ? `${id}-why` : undefined}
-          checked={props.checked}
-          disabled={props.disabled}
-          onChange={(e) => {
-            props.onChange(e.currentTarget.checked)
-          }}
-        />
-        <span id={`${id}-name`}>{props.label}</span>
-        <InfoTip text={props.info} testId={props.infoTestId ?? `${props.testId}-info`} />
-      </label>
-      <Show when={props.why}>
-        <span id={`${id}-why`} class={styles.checkWhy}>
-          {props.why}
-        </span>
-      </Show>
-    </>
-  )
 }
 
 export default function CategoriesRedesign() {
@@ -214,9 +148,6 @@ export default function CategoriesRedesign() {
 
   const [showModal, setShowModal] = createSignal(false)
   const [editingCategory, setEditingCategory] = createSignal<Category | null>(null)
-  const [showIconPicker, setShowIconPicker] = createSignal(false)
-
-  useSheetViewport(() => showModal())
 
   let loadSeq = 0
 
@@ -277,17 +208,8 @@ export default function CategoriesRedesign() {
 
   const closeModal = () => {
     setShowModal(false)
-    setShowIconPicker(false)
     setEditingCategory(null)
   }
-
-  /** The colours to pick from, and the category's present one when it is another (picked before). */
-  const colorChoices = createMemo(() => {
-    const now = editingCategory()?.color?.toLowerCase()
-    return now && ownColour(now) !== null && !COLOR_CHOICES.some(({ color }) => color === now)
-      ? [...COLOR_CHOICES, { name: 'Current color', color: now }]
-      : COLOR_CHOICES
-  })
 
   const categoryForm = createCategoryForm({
     color: DEFAULT_CATEGORY_COLOR,
@@ -303,7 +225,6 @@ export default function CategoriesRedesign() {
       }
       closeModal()
     },
-    kinds: true,
     guessKind: (category) =>
       effectiveKind({ ...category, type: 'expense' }, categoryLookup(categories())),
   })
@@ -313,7 +234,8 @@ export default function CategoriesRedesign() {
     // active profile.
     if (category ? rowIsReadOnly(category.profile_id) : activeIsReadOnly()) return
     setEditingCategory(category)
-    categoryForm.open(category)
+    // Added while the list shows income, it starts as income.
+    categoryForm.open(category, filterType() === 'income' ? 'income' : 'expense')
     setShowModal(true)
   }
 
@@ -322,45 +244,6 @@ export default function CategoriesRedesign() {
       openModal(null)
     },
   })
-
-  const guessFrom = (): 'name' | 'parent' | null => {
-    const kind = categoryForm.guessed()
-    if (kind === null) return null
-    return kindForName(categoryForm.values.name) === kind ? 'name' : 'parent'
-  }
-
-  const guessedKindLabel = () => {
-    const kind = categoryForm.guessed()
-    if (kind === null) return 'None yet'
-    return `From the ${guessFrom()}: ${KIND_LABELS[kind]}`
-  }
-
-  const kindHelp = () => {
-    if (readKind(categoryForm.values.kind)) return 'What this category holds.'
-    switch (guessFrom()) {
-      case 'name':
-        return "What this category holds. Until you pick one, it's guessed from the name."
-      case 'parent':
-        return 'What this category holds. Until you pick one, it follows the parent category.'
-      default:
-        return "What this category holds. The name doesn't suggest one, so pick the closest."
-    }
-  }
-
-  const essentialGuess = (): string | null => {
-    if (!categoryForm.essentialFollows()) return null
-    const kind = readKind(categoryForm.values.kind) ?? categoryForm.guessed()
-    if (kind === null) {
-      return "Ticked while it has no kind. Untick it if this one isn't needed every month."
-    }
-    return categoryForm.values.essential
-      ? `Ticked to match its kind, ${KIND_LABELS[kind]}. Untick it if this one isn't needed every month.`
-      : `Unticked to match its kind, ${KIND_LABELS[kind]}. Tick it if this one is needed every month.`
-  }
-
-  const iconPreview = createMemo(() =>
-    getCategorySvg(categoryForm.values.name, 18, categoryForm.values.icon)
-  )
 
   const handleDeleteCategory = async (category: Category) => {
     if (rowIsReadOnly(category.profile_id)) return
@@ -901,345 +784,15 @@ export default function CategoriesRedesign() {
         </Show>
       </div>
 
-      {/* Add / Edit Category Modal (keyboard-aware mobile bottom sheet) */}
       <Show when={showModal()}>
-        <div
-          class={shell.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="category-modal-heading"
-          data-test-id="category-modal-overlay"
-          ref={(el) => {
-            dialogFocus(el, { onEscape: closeModal })
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal()
-          }}
-        >
-          <div class={shell.modal}>
-            <div class={shell.modalHeader}>
-              <div class={shell.modalTitleGroup}>
-                <h2
-                  id="category-modal-heading"
-                  class={shell.modalTitle}
-                  data-test-id="category-modal-title"
-                >
-                  {editingCategory() ? 'Edit Category' : 'Add Category'}
-                </h2>
-                <Show when={multiProfile() && editingCategory()}>
-                  {(category) => (
-                    <ProfileOwnerBadge
-                      profileId={category().profile_id}
-                      testId="category-modal-owner"
-                    />
-                  )}
-                </Show>
-              </div>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close category dialog"
-                onClick={closeModal}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form class={styles.modalForm} {...categoryForm.attrs}>
-              <FormNotice form={categoryForm} />
-
-              <Field
-                form={categoryForm}
-                name="name"
-                label="Category Name"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="e.g., Food, Rent"
-                    value={categoryForm.values.name}
-                    onInput={(e) => {
-                      categoryForm.setName(e.currentTarget.value)
-                    }}
-                    required
-                  />
-                )}
-              </Field>
-
-              <Field
-                form={categoryForm}
-                name="type"
-                label="Category Type"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    class={shell.ctrlSelect}
-                    value={categoryForm.values.type}
-                    onInput={(e) => {
-                      categoryForm.set('type', e.currentTarget.value as CategoryFormValues['type'])
-                    }}
-                  >
-                    <option value="expense" selected={categoryForm.values.type === 'expense'}>
-                      Expense
-                    </option>
-                    <option value="income" selected={categoryForm.values.type === 'income'}>
-                      Income
-                    </option>
-                  </select>
-                )}
-              </Field>
-
-              <Show when={categoryForm.values.type === 'expense'}>
-                <Field
-                  form={categoryForm}
-                  name="kind"
-                  label="Kind"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                  info={kindHelp()}
-                  infoTestId="category-kind-info"
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={shell.ctrlSelect}
-                      data-test-id="category-kind"
-                      value={categoryForm.values.kind}
-                      onInput={(e) => {
-                        categoryForm.chooseKind(e.currentTarget.value)
-                      }}
-                    >
-                      <option value="" selected={categoryForm.values.kind === ''}>
-                        {guessedKindLabel()}
-                      </option>
-                      <For each={KINDS}>
-                        {(kind) => (
-                          <option value={kind} selected={categoryForm.values.kind === kind}>
-                            {KIND_LABELS[kind]}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  )}
-                </Field>
-              </Show>
-
-              <div class={styles.checks}>
-                <Show when={categoryForm.values.type === 'expense'}>
-                  <CheckLine
-                    label="Needed every month"
-                    testId="category-essential"
-                    info={[
-                      "Spending you'd have whatever happens, like rent or groceries.",
-                      essentialGuess(),
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    checked={categoryForm.values.essential}
-                    onChange={(checked) => {
-                      categoryForm.chooseEssential(checked)
-                    }}
-                  />
-                </Show>
-
-                <CheckLine
-                  label="Holds money lent or borrowed"
-                  testId="category-holds-loans"
-                  info="Rows in this category can name a person and appear in Who owes whom. Turning this off clears the person and loan role on its rows."
-                  checked={categoryForm.values.holds_loans}
-                  onChange={(checked) => {
-                    categoryForm.chooseHoldsLoans(checked)
-                  }}
-                />
-
-                <CheckLine
-                  label="Exclude from totals & charts"
-                  testId="category-exclude-from-totals"
-                  infoTestId="category-exclude-info"
-                  info={
-                    categoryForm.values.holds_loans
-                      ? 'Loan categories stay out of income, expense, budget, and chart totals. Account balances stay unchanged.'
-                      : 'Leave transactions in this category out of income, expense, and chart totals. Account balances stay unchanged.'
-                  }
-                  why={
-                    categoryForm.values.holds_loans
-                      ? 'Money lent or borrowed never counts in totals.'
-                      : undefined
-                  }
-                  checked={categoryForm.values.exclude_from_totals}
-                  disabled={categoryForm.values.holds_loans}
-                  onChange={(checked) => {
-                    categoryForm.set('exclude_from_totals', checked)
-                  }}
-                />
-              </div>
-
-              <Field
-                form={categoryForm}
-                name="icon"
-                label="Icon"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-                info="Type a keyword and we pick the matching icon, or browse the gallery. Leave it blank to choose one from the category name."
-                infoTestId="category-icon-info"
-              >
-                {(control) => (
-                  <div class={styles.iconField}>
-                    <input
-                      {...control}
-                      type="text"
-                      class={`${shell.textInput} ${styles.iconInput}`}
-                      placeholder="e.g., food, home, car"
-                      value={categoryForm.values.icon}
-                      onInput={(e) => {
-                        categoryForm.set('icon', e.currentTarget.value)
-                      }}
-                      maxLength={32}
-                    />
-                    <span class={styles.iconPreview} aria-hidden="true">
-                      {iconPreview()}
-                    </span>
-                    <button
-                      type="button"
-                      class={styles.iconBrowseBtn}
-                      data-test-id="category-icon-browse"
-                      aria-label="Browse icons"
-                      title="Browse icons"
-                      onClick={() => {
-                        setShowIconPicker(true)
-                      }}
-                    >
-                      <svg
-                        width="18"
-                        height="18"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
-              </Field>
-
-              <Field
-                form={categoryForm}
-                name="color"
-                label="Color"
-                group
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <div {...control} class={styles.colorPicker}>
-                    <For each={colorChoices()}>
-                      {(choice) => {
-                        const picked = () =>
-                          ownColour(choice.color) === null
-                            ? ownColour(categoryForm.values.color) === null
-                            : categoryForm.values.color.toLowerCase() === choice.color
-                        return (
-                          <button
-                            type="button"
-                            data-test-id="category-color-swatch"
-                            aria-label={choice.name}
-                            aria-pressed={picked()}
-                            class={styles.colorSwatch}
-                            style={{ '--own': ownColour(choice.color) ?? undefined }}
-                            onClick={() => {
-                              categoryForm.set('color', choice.color)
-                            }}
-                            title={choice.name}
-                          >
-                            <Show when={picked()}>
-                              <svg
-                                width="16"
-                                height="16"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="m5 12.5 4.5 4.5L19 7.5" />
-                              </svg>
-                            </Show>
-                          </button>
-                        )
-                      }}
-                    </For>
-                  </div>
-                )}
-              </Field>
-
-              <div class={shell.modalFooter}>
-                <button type="button" class={shell.btnSecondary} onClick={closeModal}>
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={shell.btnPrimary}
-                  busy={categoryForm.submitting()}
-                  savingLabel={editingCategory() ? 'Updating…' : 'Adding…'}
-                >
-                  {editingCategory() ? 'Update' : 'Add'} Category
-                </SubmitButton>
-              </div>
-            </form>
-
-            <Show when={editingCategory()}>
-              {(editing) => (
-                <Writable profileId={editing().profile_id}>
-                  <div class={styles.dangerSection}>
-                    <div class={styles.dangerCopy}>
-                      <span class={styles.dangerTitle}>Delete category</span>
-                    </div>
-                    <ConfirmButton
-                      class={styles.dangerBtn}
-                      data-test-id="delete-category-btn"
-                      aria-label={`Delete the ${editing().name} category`}
-                      message="Delete this category? This can't be undone."
-                      onConfirm={() => handleDeleteCategory(editing())}
-                      label="Delete"
-                    />
-                  </div>
-                </Writable>
-              )}
-            </Show>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={showModal() && showIconPicker()}>
-        <IconPicker
-          value={categoryForm.values.icon}
-          onPick={(name) => {
-            categoryForm.set('icon', name)
-            setShowIconPicker(false)
-          }}
-          onClose={() => {
-            setShowIconPicker(false)
+        <CategoryDialog
+          form={categoryForm}
+          editing={editingCategory()}
+          owner={multiProfile() ? editingCategory()?.profile_id : undefined}
+          onClose={closeModal}
+          onDelete={async () => {
+            const category = editingCategory()
+            if (category) await handleDeleteCategory(category)
           }}
         />
       </Show>

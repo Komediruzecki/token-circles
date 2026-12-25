@@ -1,5 +1,5 @@
 /**
- * What the Categories dialog's form sends (categoryForm.ts, `kinds: true`): an edit sends a kind
+ * What the Categories dialog's form sends (categoryForm.ts): an edit sends a kind
  * or "Needed every month" only when the person changed it, so whatever it leaves out the server
  * keeps (both runtimes patch only the fields sent). A kind only a later build knows, which this
  * build cannot show, survives a change of colour. Invented values.
@@ -45,7 +45,6 @@ async function edit(
     const form = createCategoryForm({
       color: '#123456',
       onSaved: () => {},
-      kinds: true,
       editing: () => category,
     })
     form.open(category)

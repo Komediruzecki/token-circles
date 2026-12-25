@@ -18,6 +18,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asked, choicesOf, give, valueOf } from '../../components/lineForm/testing'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import {
@@ -616,6 +617,7 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/categories',
     act: async (root) => {
       await openCategory(root)
+      click(root, '[data-test-id="category-more"]')
       click(root, '[data-test-id="delete-category-btn"]')
     },
     helper: 'apiDelete',
@@ -630,11 +632,10 @@ const OWN_WRITES: OwnWrite[] = [
     reads: '/api/categories',
     act: async (root) => {
       await openCategory(root)
-      const swatch = [
-        ...root.querySelectorAll<HTMLButtonElement>('[data-test-id="category-color-swatch"]'),
-      ].find((b) => b.getAttribute('aria-pressed') !== 'true')
-      expect(swatch, 'no other colour to pick').toBeDefined()
-      swatch!.click()
+      const color = asked(root, 'Color')
+      const other = choicesOf(color).find(({ value }) => value !== valueOf(color))
+      expect(other, 'no other colour to pick').toBeDefined()
+      give(color, other!.value)
       submit(root, '[data-test-id="category-modal-overlay"] button[type="submit"]')
     },
     helper: 'apiPut',

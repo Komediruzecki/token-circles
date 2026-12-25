@@ -1,5 +1,5 @@
 /**
- * The Categories page's dialog (categoriesRedesign/CategoriesRedesign.tsx), run against the real
+ * The Categories page's dialog (categoriesRedesign/CategoryDialog.tsx), run against the real
  * local-first router on fake-indexeddb. A category made from the bill form is in billDialog.test.tsx.
  *
  * A refused save was answered by a toast saying the save failed, with the dialog still open and
@@ -16,6 +16,17 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
+import { iconFromUserValue } from '../../components/CategoryIcon'
+import {
+  answer,
+  asked,
+  choicesOf,
+  give,
+  saidOf,
+  shownOf,
+  type,
+  valueOf,
+} from '../../components/lineForm/testing'
 import * as api from '../../core/api'
 import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
@@ -132,44 +143,15 @@ async function mount(surface: Surface, open = surface.open): Promise<void> {
   await open()
 }
 
-/** The category dialog's name field, found by its label as a person would. */
-function nameField(): HTMLInputElement {
-  const label = Array.from(host.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === 'Category Name'
-  )
-  if (!label) throw new Error('no Category Name field on the page')
-  return label.parentElement!.querySelector('input')!
-}
-
-/** The control a dialog's label names, through the label's `for`. */
-function labelled(text: string): HTMLInputElement {
-  const label = Array.from(host.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
-  )
-  if (!label) throw new Error(`no ${text} field on the page`)
-  return document.getElementById(label.htmlFor) as HTMLInputElement
-}
+/** The category dialog's name field, found by what it asks, as a person would. */
+const nameField = () => asked(host, 'Name') as HTMLInputElement
 
 const dialogForm = () => nameField().closest('form')!
-const dialogOpen = () =>
-  Array.from(host.querySelectorAll('label')).some((l) => l.textContent?.trim() === 'Category Name')
-
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
+const dialogOpen = () => host.querySelector('[data-test-id="category-modal"]') !== null
 
 function submitDialog(): void {
   dialogForm().querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const storedNames = async (): Promise<string[]> =>
   ((await (await getDB()).getAll('categories')) as { name: string }[]).map((c) => c.name).sort()
@@ -191,7 +173,7 @@ describe.each(SURFACES)('the category dialog on $page', (surface) => {
 
     const name = nameField()
     expect(name.getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(name)).toContain('Give the category a name.')
+    expect(saidOf(name)).toContain('Give the category a name.')
     expect(document.activeElement).toBe(name)
     expect(await storedNames()).toEqual(['Groceries'])
     expect(errorToasts()).toEqual([])
@@ -205,7 +187,7 @@ describe.each(SURFACES)('the category dialog on $page', (surface) => {
     type(nameField(), 'C')
 
     expect(nameField().getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(nameField())).not.toContain('Give the category a name.')
+    expect(saidOf(nameField())).not.toContain('Give the category a name.')
   })
 
   it('puts a taken name under the name field, in the words the router answered with', async () => {
@@ -217,7 +199,7 @@ describe.each(SURFACES)('the category dialog on $page', (surface) => {
     await vi.waitFor(() => {
       expect(nameField().getAttribute('aria-invalid')).toBe('true')
     })
-    expect(describedBy(nameField())).toContain(
+    expect(saidOf(nameField())).toContain(
       'You already have a category called "Groceries". Choose another name.'
     )
     expect(await storedNames()).toEqual(['Groceries'])
@@ -314,14 +296,14 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
       expect(nameField().value).toBe(LONG_NAME)
     })
 
-    type(labelled('Icon'), 'shovel')
+    answer(host, 'Icon', 'tool')
     submitDialog()
 
     await vi.waitFor(async () => {
       expect(await (await getDB()).get('categories', 2)).toMatchObject({
         name: LONG_NAME,
         color: '#fff',
-        icon: 'shovel',
+        icon: 'tool',
       })
     })
     await vi.waitFor(() => {
@@ -342,7 +324,7 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
     await settle()
 
     expect(nameField().getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(nameField())).toContain('Give the category a name.')
+    expect(saidOf(nameField())).toContain('Give the category a name.')
     expect(((await (await getDB()).get('categories', 2)) as { name: string }).name).toBe(LONG_NAME)
   })
 
@@ -361,11 +343,7 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
       expect(nameField().value).toBe(name)
     })
 
-    dialogForm()
-      .querySelector<HTMLButtonElement>(
-        `[data-test-id="category-color-swatch"][title="${PICKED.name}"]`
-      )!
-      .click()
+    answer(host, 'Color', PICKED.color)
     submitDialog()
 
     await vi.waitFor(async () => {
@@ -384,6 +362,89 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
     expect(successToasts()).toEqual([
       shown ? `Saved your changes to "${shown}".` : 'Saved your changes.',
     ])
+  })
+})
+
+describe('what follows the name, and what is picked', () => {
+  const saved = async (name: string) =>
+    ((await (await getDB()).getAll('categories')) as Record<string, unknown>[]).find(
+      (row) => row.name === name
+    )
+  /** What is drawn in the circle of a question. */
+  const mark = (question: string) =>
+    asked(host, question)
+      .closest('[data-line]')!
+      .querySelector('[data-mark] path')!
+      .getAttribute('d')
+
+  it('draws the icon the name says, until one is picked', async () => {
+    await mount(SURFACES[0]!)
+    type(nameField(), 'Gym')
+    expect(mark('Icon')).toBe(iconFromUserValue('dumbbell')!.path)
+    expect(shownOf(asked(host, 'Icon'))).toBe('From its name')
+    type(nameField(), 'Travel')
+    expect(mark('Icon')).toBe(iconFromUserValue('plane')!.path)
+
+    answer(host, 'Icon', 'moon')
+    type(nameField(), 'Hotels')
+    expect(mark('Icon')).toBe(iconFromUserValue('moon')!.path)
+    expect(shownOf(asked(host, 'Icon'))).toBe('Moon')
+    submitDialog()
+    await vi.waitFor(async () => {
+      expect(await saved('Hotels')).toMatchObject({ icon: 'moon' })
+    })
+  })
+
+  it('says the color picked, and offers an older one it has already', async () => {
+    const db = await getDB()
+    await db.put('categories', { ...(await db.get('categories', 1)), color: '#AB3377' })
+    await mount(SURFACES[0]!, SURFACES[0]!.edit)
+    await vi.waitFor(() => {
+      expect(dialogOpen()).toBe(true)
+    })
+    const color = asked(host, 'Color')
+    expect(shownOf(color)).toBe('The one it has')
+    expect(choicesOf(color).map(({ label }) => label)).toEqual([
+      ...['No color', 'The one it has', 'Rose', 'Amber', 'Sage', 'Blue', 'Violet'],
+    ])
+    give(color, PICKED.color)
+    expect(shownOf(color)).toBe(PICKED.name)
+  })
+
+  it('leaves a color the app gave it as it is, and says it has none', async () => {
+    await mount(SURFACES[0]!, SURFACES[0]!.edit)
+    await vi.waitFor(() => {
+      expect(dialogOpen()).toBe(true)
+    })
+    // '#22c55e' is one the app once gave to a starter category.
+    expect(shownOf(asked(host, 'Color'))).toBe('The one it has')
+    const db = await getDB()
+    await db.put('categories', { ...(await db.get('categories', 1)), color: '#22c55e' })
+    host
+      .querySelector<HTMLElement>('[data-test-id="category-modal"] [aria-label^="Close"]')!
+      .click()
+    dispose?.()
+    await mount(SURFACES[0]!, SURFACES[0]!.edit)
+    await vi.waitFor(() => {
+      expect(shownOf(asked(host, 'Color'))).toBe('No color')
+    })
+    answer(host, 'Icon', 'gift')
+    submitDialog()
+    await vi.waitFor(async () => {
+      expect(await saved('Groceries')).toMatchObject({ icon: 'gift', color: '#22c55e' })
+    })
+  })
+
+  it('asks nothing about totals of one that holds money lent or borrowed', async () => {
+    await mount(SURFACES[0]!)
+    const byId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+    byId('line-add-holds_loans')!.click()
+    expect(valueOf(byId('category-holds-loans')!)).toBe('true')
+    expect(byId('line-add-exclude_from_totals')).toBeNull()
+    expect(byId('category-exclude-from-totals')).toBeNull()
+    // Turned off again, what it did to the totals is there to see.
+    byId('category-holds-loans')!.click()
+    expect(valueOf(byId('category-exclude-from-totals')!)).toBe('true')
   })
 })
 

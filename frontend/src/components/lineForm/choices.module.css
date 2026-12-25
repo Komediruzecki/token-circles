@@ -1,4 +1,4 @@
-/* The choices of a question (Choices.tsx), in their four looks: a track, rows, rounds, pills. */
+/* The choices of a question (Choices.tsx), in their five looks: a track, rows, rounds, marks, pills. */
 
 .choices {
   min-width: 0;
@@ -261,6 +261,68 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* ---- icons and colours without words ---- */
+.marks {
+  display: grid;
+  grid-template-columns: repeat(var(--across, 6), 44px);
+  gap: 2px 4px;
+}
+.marks.grouped {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+.group {
+  grid-column: 1 / -1;
+  padding: 12px 0 2px;
+  color: var(--text-secondary);
+  font: 400 13.5px/20px var(--font-inter);
+}
+.marks .choice {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+}
+.marks .round {
+  width: 44px;
+  height: 44px;
+  border-color: transparent;
+}
+.marks .round i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.marks .word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.marks .choice[data-named] {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  padding-inline-end: 16px;
+  font: 400 16px/22px var(--font-inter);
+  text-align: start;
+}
+.marks .choice[data-named] .word {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  white-space: normal;
+}
+
 /* In a list of words the plus of a new one stands where a tick or a colour does. */
 :is(.rows, .pills) .round {
   width: 18px;
@@ -275,28 +337,34 @@
   color: var(--text);
   font-weight: 500;
 }
-.rounds .choice[aria-selected='true'] .round {
+:is(.rounds, .marks) .choice[aria-selected='true'] .round {
   border-color: var(--action);
   background: var(--action);
   color: var(--on-action);
+}
+.rounds .choice[aria-selected='true'] .round {
   scale: 1.06;
+}
+/* A colour stays what it is, in a ring. */
+.marks .choice[aria-selected='true'] .round:has(> i) {
+  background: none;
 }
 
 .choice:focus-visible {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
-.rounds .choice:focus-visible {
+:is(.rounds, .marks) .choice:focus-visible {
   outline: none;
 }
-.rounds .choice:focus-visible .round {
+:is(.rounds, .marks) .choice:focus-visible .round {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
 @media (hover: hover) {
   .rows .choice:hover,
   .pills .choice:hover,
-  .rounds .choice[aria-selected='false']:hover .round,
+  :is(.rounds, .marks) .choice[aria-selected='false']:hover .round,
   .rounds .choice[data-new]:hover .round {
     background: color-mix(in oklab, var(--raise) 10%, transparent);
   }
@@ -319,11 +387,14 @@
   }
 }
 @media (forced-colors: active) {
-  .rounds .choice[aria-selected='true'] .round,
+  :is(.rounds, .marks) .choice[aria-selected='true'] .round,
   [aria-selected='true'] > .tick {
     forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
+  }
+  .marks .round i {
+    forced-color-adjust: none;
   }
 }

@@ -113,7 +113,7 @@ export default function Line(props: LineProps) {
         <i classList={{ [styles.lit]: lines.lit(name) }} />
       </span>
       {props.children}
-      <span class={styles.mark} aria-hidden="true">
+      <span class={styles.mark} data-mark="" aria-hidden="true">
         {props.icon}
       </span>
       <Show when={lines.ring() === name}>

@@ -66,7 +66,6 @@ async function save(
       onSaved: () => {
         saved = true
       },
-      kinds: true,
       editing: () => category,
     })
     form.open(category)
@@ -103,7 +102,7 @@ describe('turning off "Holds money lent or borrowed"', () => {
       form.set('exclude_from_totals', false)
     })
     expect(asked[0].message).toBe(
-      'Turning this off clears the person on 1 loan row. They count in your totals again.'
+      'Turning this off clears the person on 1 loan row. It counts in your totals again.'
     )
   })
 

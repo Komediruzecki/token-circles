@@ -23,7 +23,7 @@ export interface ChoiceLineProps<T extends FormValues> extends AskedLine {
   value: string
   onInput: (value: string) => void
   choices: readonly Choice[]
-  look?: 'track' | 'rows' | 'rounds'
+  look?: 'track' | 'rows' | 'rounds' | 'marks'
   /** It can be answered with nothing: the word for that, or `true` for "None". */
   none?: string | true
   add?: NewChoice
@@ -51,7 +51,15 @@ export default function ChoiceLine<T extends FormValues>(props: ChoiceLineProps<
   const chosen = () =>
     props.choices.find((choice) => choice.value === props.value) ??
     (made()?.value === props.value ? made() : null)
-  const answered = () => props.value !== '' || (without() && none() !== undefined)
+  // A choice for '' ("From its name") is an answer from the start, unlike `none`.
+  const answered = () =>
+    props.value !== '' || chosen() !== null || (without() && none() !== undefined)
+  /** What stands in its circle: the icon of what is chosen, or its colour. */
+  const Mark = () => (
+    <Show when={chosen()?.dot} fallback={chosen()?.icon?.() ?? props.icon}>
+      {(colour) => <i style={{ background: colour() }} />}
+    </Show>
+  )
   const said = () => chosen()?.label ?? (props.value === '' && answered() ? none() : '')
   const open = () => lines.open() === props.name
 
@@ -64,7 +72,7 @@ export default function ChoiceLine<T extends FormValues>(props: ChoiceLineProps<
   return (
     <Line
       name={props.name}
-      icon={chosen()?.icon?.() ?? props.icon}
+      icon={<Mark />}
       answered={answered()}
       optional={props.optional}
       parts={parts}
