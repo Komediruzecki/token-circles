@@ -1,0 +1,726 @@
+/**
+ * The benchmark cards word for word, in English, for a few invented people in each region. One who is
+ * listed later has only what nobody before them was told, so a sentence is here once. The last test
+ * asks whether any text of the cards is missing here.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { circleCards, savingsBand } from '../../../../shared/guidance/cards'
+import { CARDS } from '../../../../shared/guidance/cards.messages'
+import { definedCopies } from '../../../../shared/i18n/copy'
+import { unmovedTexts } from '../../__tests__/unmovedTexts'
+import { openLanguage } from '../language'
+import { facts, words } from './guidanceFixtures'
+import type { CardContext } from '../../../../shared/guidance/cards'
+import type { Debt, GuidanceFacts, WindowCategory } from '../../../../shared/guidance/facts'
+import type { Message } from '../../../../shared/i18n/copy'
+
+const debt = (kind: Debt['kind'], rate: number, more: Partial<Debt> = {}): Debt => ({
+  ...{ kind, id: null, name: null, owed: 900, rate, payment: 0 },
+  ...{ carried: true, expensive: true, since: null },
+  ...more,
+})
+const SNACKS: WindowCategory = {
+  ...{ id: 23, name: 'CATEGORY-A', type: 'expense', perMonth: 300 },
+  ...{ essential: false, via: 'kind' },
+}
+/** A share of what is spent, and of what comes in: the base person's 2,500 and 3,000. */
+const spent = (groceries: number, eatingOut: number, transport: number, home: number) => ({
+  spendingByKind: {
+    ...{ groceries: 25 * groceries, eating_out: 25 * eatingOut, transport: 25 * transport },
+    ...{ housing: 30 * home, utilities: 0 },
+  },
+})
+const kept = (rate: number, cash = rate, principalRepaid = 0) => ({
+  ...{ savings: { rate, cash, withPrincipal: rate }, principalRepaid },
+})
+const cushion = (months: number) => ({ cushionMonths: months, liquid: 2000 * months })
+const heavy = (category: string | null) => ({ month: '2026-08', spent: 4000, category })
+const holds = (count: number, perMonth: number) => ({ subscriptions: { count, perMonth } })
+
+type Person = readonly [
+  name: string,
+  region: CardContext['region'],
+  of: Partial<GuidanceFacts>,
+  at?: Partial<CardContext>,
+]
+const PEOPLE: readonly Person[] = [
+  [
+    'in Germany, low on all of it',
+    'DE',
+    {
+      ...{ ...kept(2), ...cushion(0.5), ...holds(0, 0), ...spent(2, 1, 2, 3) },
+      windowCategories: [SNACKS],
+      debts: [debt('loan', 2), debt('card', 3)],
+    },
+  ],
+  [
+    'in Germany, in the middle',
+    'DE',
+    {
+      ...{ ...kept(18), ...cushion(2), ...holds(3, 40), ...spent(13, 5, 13, 30) },
+      debts: [debt('loan', 8, { payment: 100, ends: '2028-03-01' }), debt('overdraft', 6)],
+    },
+    { tenure: 'rentPrivate', adults: 1 },
+  ],
+  [
+    'in Germany, high on all of it',
+    'DE',
+    {
+      ...{ ...kept(35), ...cushion(8), ...holds(12, 200), ...spent(40, 30, 40, 60) },
+      debts: [debt('card', 19.9, { payment: 1500 }), debt('overdraft', 12)],
+    },
+    { tenure: 'rentPrivate', adults: 2 },
+  ],
+  [
+    'in Croatia, with more going out than in',
+    'HR',
+    {
+      ...{ ...kept(-2, -10, 240), ...cushion(0.04), ...spent(25, 5, 13, 20) },
+      ...{ income: 2000, spending: 2200, heaviestMonth: heavy('CATEGORY-A') },
+      debts: [debt('loan', 5, { name: 'LOAN-A', payment: 1500 })],
+    },
+    { tenure: 'rentPrivate' },
+  ],
+  [
+    'in the EU, five months in',
+    'EU27',
+    {
+      ...{ ...kept(14, 12, 60), ...cushion(4), ...holds(1, 1), ...spent(2, 2, 2, 60) },
+      ...{ firm: false, months: facts().months.slice(0, 5) },
+      catchAlls: [
+        { name: 'CATEGORY-B', share: 5, unsure: 100 },
+        { name: 'CATEGORY-C', share: 5, unsure: 100 },
+      ],
+    },
+  ],
+  [
+    'in the EU, with entries to sort',
+    'EU27',
+    { ...{ sortedShare: 41, ...kept(-10), ...holds(12, 90), ...spent(13, 5, 13, 30) } },
+  ],
+  [
+    'in the UK, renting privately',
+    'UK',
+    {
+      ...{ ...kept(12), ...cushion(1), ...holds(3, 40), ...spent(12, 9, 14, 36) },
+      catchAlls: [{ name: 'CATEGORY-B', share: 5, unsure: 100 }],
+      debts: [debt('card', 9, { payment: 100 }), debt('loan', 9.5)],
+    },
+    { tenure: 'rentPrivate', adults: 1 },
+  ],
+  [
+    'in the UK, renting from the council',
+    'UK',
+    { ...kept(-1), ...holds(24, 90), ...spent(12, 9, 14, 30) },
+    { tenure: 'rentSocial', adults: 3 },
+  ],
+  [
+    'in the UK, with a mortgage',
+    'UK',
+    { ...spent(12, 9, 14, 30), debts: [debt('loan', 5)], ...cushion(0.9) },
+    { tenure: 'mortgage' },
+  ],
+  ['in the UK, with much spent on the home', 'UK', { ...spent(12, 9, 14, 60) }],
+  ...(['rentPrivate', 'rentSocial', 'mortgage'] as const).map((tenure): Person => [
+    `in the UK, with little spent on the home: ${tenure}`,
+    'UK',
+    { ...spent(12, 9, 14, 10), ...holds(1, 5) },
+    { tenure },
+  ]),
+  [
+    'in the US, low on all of it',
+    'US',
+    {
+      ...{ ...kept(0.2), ...cushion(0.8), liquid: 700, ...holds(1, 5), ...spent(2, 1, 2, 20) },
+      ...{ firm: false, months: facts().months.slice(0, 5) },
+      debts: [debt('loan', 5)],
+    },
+  ],
+  [
+    'in the US, in the middle',
+    'US',
+    {
+      ...{ ...kept(5), ...cushion(4), ...holds(3, 40), ...spent(12, 9, 16, 35) },
+      debts: [debt('loan', 12, { payment: 100, ends: '2028-03-01' })],
+    },
+    { adults: 1 },
+  ],
+  ['in the US, renting', 'US', { ...spent(12, 9, 16, 35) }, { tenure: 'rentPrivate' }],
+  [
+    'in the US, high on all of it',
+    'US',
+    {
+      ...{ ...kept(20), ...cushion(8), ...holds(12, 200), ...spent(40, 30, 40, 60) },
+      debts: [debt('card', 22, { payment: 1500 })],
+    },
+  ],
+  [
+    'in Croatia, with a dear loan and an overdraft',
+    'HR',
+    {
+      ...{ ...kept(-5), heaviestMonth: heavy(null) },
+      debts: [debt('loan', 9), debt('overdraft', 9)],
+    },
+  ],
+  ['in Germany, with an overdraft', 'DE', { debts: [debt('overdraft', 9)] }],
+]
+const STATED = { currency: 'EUR', tenure: null, adults: null }
+const CURRENCY = { DE: 'EUR', HR: 'EUR', EU27: 'EUR', UK: 'GBP', US: 'USD' }
+
+/** All that the cards say to one person, in the order they are drawn. */
+function saidTo([, region, of, at]: Person): string[] {
+  const context: CardContext = { ...STATED, region, currency: CURRENCY[region], ...at }
+  const band = savingsBand(facts(of), words, context)
+  const cards = ([2, 3, 4, 5] as const).flatMap((circle) =>
+    circleCards(circle, facts(of), words, context)
+  )
+  return cards
+    .flatMap((card) => [
+      ...[card.eyebrow, ...card.tags.map((tag) => tag.text), card.title, ...card.body],
+      ...[card.bar?.label, ...(card.bar?.edges.map((edge) => edge.text) ?? [])],
+      ...[card.note, card.provisional, card.step?.label, card.where?.title, card.where?.strength],
+    ])
+    .concat(band?.legend, band?.said)
+    .filter((text) => typeof text === 'string')
+}
+
+afterEach(() => openLanguage('en'))
+
+describe('the benchmark cards, word for word', () => {
+  it('to people in each region, low, in the middle and high', () => {
+    const before = new Set<string>()
+    const said = PEOPLE.map((person) => {
+      const now = [...new Set(saidTo(person))].filter((text) => !before.has(text))
+      for (const text of now) before.add(text)
+      return [person[0], ...now]
+    })
+    expect(said).toMatchInlineSnapshot(`
+      [
+        [
+          "in Germany, low on all of it",
+          "Subscriptions",
+          "Below typical",
+          "The UK's figures",
+          "No subscriptions on Bills",
+          "Fewer than most adults in the UK, who hold about 3; Germany has no official count yet. If some are paid from a card that isn't here yet, import that statement and the scan will find them. And if there's a chore you repeat every week, a service that does it might be worth its price in time saved.",
+          "Typical in the UK: 2 to 5 per adult. Yours: 0.",
+          "2",
+          "6",
+          "Germany has no official figure for what subscriptions cost, so only the count is compared.",
+          "Import another account",
+          "Where this comes from",
+          "Thin evidence: a convention or a survey, not an official line.",
+          "Groceries",
+          "Groceries are 2% of your spending",
+          "Below most households in Germany. If you also buy food in cash or on a card that isn't here, add it; otherwise eating out may be carrying the meals.",
+          "Typical in Germany: 8.8% to 18.4%. Yours: 2%.",
+          "8.8%",
+          "18.4%",
+          "Check how food is sorted",
+          "Moderate evidence: official figures, older or less direct.",
+          "Eating out",
+          "Eating out is 1% of your spending",
+          "Below most households in Germany. If some meals are sorted under Groceries or Other, moving them sharpens this.",
+          "Typical in Germany: 2.7% to 7.1%. Yours: 1%.",
+          "2.7%",
+          "7.1%",
+          "Check the sorting",
+          "Transport",
+          "Transport is 2% of your spending",
+          "Below most households in Germany.",
+          "Typical in Germany: 6.4% to 25.6%. Yours: 2%.",
+          "6.4%",
+          "25.6%",
+          "See transport by month",
+          "Housing costs",
+          "Housing takes 3% of your take-home pay",
+          "Below the German household average of 24.1% (2025). That gap is room the rest of your plan can use.",
+          "Typical in Germany: 24.1% to 40%. Yours: 3%.",
+          "24.1%",
+          "40%",
+          "Put it toward your cushion",
+          "Strong evidence: official figures, recent.",
+          "Cash cushion",
+          "No German figure",
+          "Your cash covers 15 days of essentials",
+          "The first cushion is one month of essential spending: €2,000. You're €1,000 away.",
+          "Typical: 1 to 6 months. Yours: 0.5.",
+          "1 month",
+          "6 months",
+          "Germany has no official figure for how many households could live three months on savings.",
+          "Start a one-month cushion",
+          "Unexpected bill",
+          "An unexpected €1,300 bill would be more than your cash today",
+          "31.9% of people in Germany couldn't pay one from their own money either (Destatis, 2025). €300 more in savings would cover it.",
+          "The test: €1,300. Your money in reach: €1,000.",
+          "€1,300",
+          "Build toward €1,300",
+          "Interest rate",
+          "A loan costs 2% a year",
+          "Cheap by today's rates. Paying it early saves little interest; the Loans page shows exactly how much.",
+          "Typical: 4% to 10% a year. A loan: 2%.",
+          "4%",
+          "10%",
+          "These edges are a rule of thumb from personal-finance guides, not an official line.",
+          "See the numbers",
+          "A card costs 3% a year",
+          "Cheap by today's rates. Paying it early saves little interest.",
+          "Typical: 4% to 10% a year. A card: 3%.",
+          "Open Accounts",
+          "Debt payments",
+          "No debt payments",
+          "Savings rate",
+          "You kept 2% of your income",
+          "Households in Germany save about 18.9% on average (2025), much of it through pension payments taken from pay, which bank statements don't show. Your largest flexible line was CATEGORY-A, €300 a month.",
+          "Typical in Germany: 13.9% to 23.9%. Yours: 2%.",
+          "13.9%",
+          "23.9%",
+          "Look at CATEGORY-A",
+          "Typical in Germany: 13.9% to 23.9%",
+          "typical range 13.9% to 23.9%",
+        ],
+        [
+          "in Germany, in the middle",
+          "Typical",
+          "3 subscriptions, about €40 a month",
+          "That's in the usual range for the UK, where adults hold about 3 (Department for Business and Trade, 2023); Germany has no official count yet. Want fewer, or more out of the ones you keep? Each one on Bills is a quick yes or no.",
+          "Typical in the UK: 2 to 5 per adult. Yours: 3.",
+          "Open Bills",
+          "Groceries are 13% of your spending",
+          "Close to what households in Germany spend: 11.7% to 14.7% on average, depending on income (2020).",
+          "Typical in Germany: 8.8% to 18.4%. Yours: 13%.",
+          "Compare with last year",
+          "Eating out is 5% of your spending",
+          "Close to what households in Germany spend: 3.6% to 5.7% on average, depending on income (2020).",
+          "Typical in Germany: 2.7% to 7.1%. Yours: 5%.",
+          "See it month by month",
+          "Transport is 13% of your spending",
+          "Close to what households in Germany spend: 8.5% to 20.5% on average, depending on income (2020).",
+          "Typical in Germany: 6.4% to 25.6%. Yours: 13%.",
+          "Housing takes 30% of your take-home pay",
+          "Households in Germany spend 24.1% on average (2025). Renters in Germany spend 27.9% of net income on rent (2022).",
+          "Typical in Germany: 24.1% to 40%. Yours: 30%.",
+          "Compare renting and buying",
+          "Your cash covers 2 months of essentials",
+          "Most guides aim for three to six months. That range is a convention, not a tested line; if your income moves around, the top of it fits better. Next milestone: 3 months, €2,000 away.",
+          "Typical: 1 to 6 months. Yours: 2.",
+          "Open the emergency fund calculator",
+          "You could pay an unexpected €1,300 bill from cash",
+          "31.9% of people in Germany couldn't (Destatis, 2025).",
+          "The test: €1,300. Your money in reach: €4,000.",
+          "A loan costs 8% a year",
+          "Close to what new consumer loans cost in Germany (8.99%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. A loan: 8%.",
+          "See its payoff date",
+          "An overdraft costs 6% a year",
+          "Below what overdrafts cost in Germany (9.46%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. An overdraft: 6%.",
+          "Croatia's figures",
+          "Debt payments take 3.3% of your take-home pay",
+          "A loan is the next to end, in March 2028; that frees €100 a month.",
+          "The line: 40% of take-home pay. Yours: 3.3%.",
+          "See payoff dates",
+          "You kept 18% of your income",
+          "Close to the German average of 18.9% (2025). One more point is €30 a month.",
+          "Typical in Germany: 13.9% to 23.9%. Yours: 18%.",
+          "Try one point more",
+        ],
+        [
+          "in Germany, high on all of it",
+          "Above typical",
+          "12 subscriptions, about €200 a month",
+          "That's about €2,400 a year. Germany has no official count yet; in the UK, where there is one, adults hold about 3 (Department for Business and Trade, 2023). In an EU survey, 37% of people said they often keep paying for subscriptions they no longer use (European Commission, 2024).",
+          "The surveys count per adult: with 2 adults here, that's 6 each.",
+          "Typical in the UK: 2 to 5 per adult. Yours: 6.",
+          "Review them on Bills",
+          "Groceries are 40% of your spending",
+          "Households in Germany spend 11.7% to 14.7%, depending on income (2020). A high share often means the rest of the budget is already lean, not that the shopping is lavish.",
+          "Typical in Germany: 8.8% to 18.4%. Yours: 40%.",
+          "Set a grocery budget",
+          "Eating out is 30% of your spending, about €750 a month",
+          "Households in Germany spend 3.6% to 5.7% (2020). It's the line most people can move fastest, if they want to.",
+          "Typical in Germany: 2.7% to 7.1%. Yours: 30%.",
+          "Set an eating-out budget",
+          "Transport is 40% of your spending",
+          "Households in Germany spend 8.5% to 20.5%, car purchases included (2020).",
+          "Typical in Germany: 6.4% to 25.6%. Yours: 40%.",
+          "Housing takes 60% of your take-home pay",
+          "That's over the 40% line Eurostat uses for a heavy housing burden; 13.2% of people renting at market rates in Germany are over it too (2025). Rent changes slowly, so room usually comes from the lines that move faster.",
+          "Typical in Germany: 24.1% to 40%. Yours: 60%.",
+          "See where the rest goes",
+          "Your cash covers 8 months of essentials",
+          "That's past the six months most guides stop at. Money beyond it could go toward your next goal; the compound interest calculator shows what time does to it.",
+          "Typical: 1 to 6 months. Yours: 8.",
+          "Plan your next goal",
+          "The test: €1,300. Your money in reach: €16,000.",
+          "A card costs 19.9% a year",
+          "Debt at 10% or more is where most guides put extra money first, once a one-month cushion is in place. Credit cards in Germany average 17.52% (August 2026).",
+          "Typical: 4% to 10% a year. A card: 19.9%.",
+          "An overdraft costs 12% a year",
+          "Debt at 10% or more is where most guides put extra money first, once a one-month cushion is in place. Overdrafts in Germany average 9.46% (August 2026).",
+          "Typical: 4% to 10% a year. An overdraft: 12%.",
+          "Debt payments take 50% of your take-home pay",
+          "There's no official line in Germany; Croatia's central bank uses 40% as its limit for new loans.",
+          "The line: 40% of take-home pay. Yours: 50%.",
+          "See which loan ends first",
+          "You kept 35% of your income",
+          "That's above the German household average of 18.9% (2025). The retirement calculator shows where this rate leads in 10 or 20 years.",
+          "Typical in Germany: 13.9% to 23.9%. Yours: 35%.",
+          "See where it leads",
+        ],
+        [
+          "in Croatia, with more going out than in",
+          "Groceries are 28.4% of your spending",
+          "Close to what households in Croatia spend: 22.2% to 38.1% on average, depending on income (2020).",
+          "Typical in Croatia: 16.7% to 47.6%. Yours: 28.4%.",
+          "16.7%",
+          "47.6%",
+          "Eating out is 5.6% of your spending, about €125 a month",
+          "Households in Croatia spend 1.0% to 3.4% (2020). It's the line most people can move fastest, if they want to.",
+          "Typical in Croatia: 0.8% to 4.3%. Yours: 5.6%.",
+          "0.8%",
+          "4.3%",
+          "These figures come from the 2020 survey wave and run low.",
+          "Transport is 14.7% of your spending",
+          "Close to what households in Croatia spend: 5.9% to 19.9% on average, depending on income (2020).",
+          "Typical in Croatia: 4.4% to 24.9%. Yours: 14.7%.",
+          "4.4%",
+          "24.9%",
+          "Households in Croatia spend 11.5% on average (2025). Most households in Croatia own their home outright, which keeps that average low; among people renting at market rates, 19.8% pay over 40%.",
+          "Typical in Croatia: 11.5% to 40%. Yours: 30%.",
+          "11.5%",
+          "Your cash covers 1 day of essentials",
+          "The first cushion is one month of essential spending: €2,000. You're €1,920 away.",
+          "About a third of households in Croatia couldn't keep their usual living standard for three months on savings alone (Eurostat, 2020).",
+          "Typical: 1 to 6 months. Yours: 0.",
+          "An unexpected €494 bill would be more than your cash today",
+          "31.2% of people in Croatia couldn't pay one from their own money either (Croatian Bureau of Statistics, 2025). €414 more in savings would cover it.",
+          "The test: €494. Your money in reach: €80.",
+          "€494",
+          "Build toward €494",
+          "LOAN-A costs 5% a year",
+          "Close to what new consumer loans cost in Croatia (5.41%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. LOAN-A: 5%.",
+          "Debt payments take 75% of your take-home pay",
+          "In Croatia, banks may lend past 40% of income only as a limited exception (Croatian National Bank, 2025). It's a lending limit, not a verdict, and a useful line to get back under.",
+          "The line: 40% of take-home pay. Yours: 75%.",
+          "€200 a month more out than in",
+          "Over the last 12 finished months, spending ran ahead of income. About 1 in 4 households in the EU spends more than its income over a year (Eurostat, around 2020). August was the heaviest month, mostly CATEGORY-A.",
+          "Of your loan payments, €240 a month paid the debt down. Counting that, you saved -2%.",
+          "Typical in Croatia: 4% to 14%. Yours: -10%.",
+          "14%",
+          "See what made August heavier",
+          "Typical in Croatia: 4% to 14%",
+          "typical range 4% to 14%",
+        ],
+        [
+          "in the EU, five months in",
+          "1 subscription, about €1 a month",
+          "Fewer than most adults in the UK, who hold about 3; the EU has no official count yet. If some are paid from a card that isn't here yet, import that statement and the scan will find them. And if there's a chore you repeat every week, a service that does it might be worth its price in time saved.",
+          "Typical in the UK: 2 to 5 per adult. Yours: 1.",
+          "The EU has no official figure for what subscriptions cost, so only the count is compared.",
+          "Based on 5 finished months. It firms up at 12 months tracked.",
+          "Below most households in the EU. If you also buy food in cash or on a card that isn't here, add it; otherwise eating out may be carrying the meals.",
+          "Typical in the EU: 12.2% to 25.8%. Yours: 2%.",
+          "12.2%",
+          "25.8%",
+          "Eating out is 2% of your spending",
+          "Below most households in the EU. If some meals are sorted under Groceries or Other, moving them sharpens this.",
+          "Typical in the EU: 2.4% to 7%. Yours: 2%.",
+          "2.4%",
+          "7%",
+          "Below most households in the EU. With fewer than 12 months here, yearly costs like insurance may not have come round yet.",
+          "Typical in the EU: 6% to 18.8%. Yours: 2%.",
+          "6%",
+          "18.8%",
+          "Import the rest of your year",
+          "That's over the 40% line Eurostat uses for a heavy housing burden; 7.7% of people in the EU are over it too (2025). Rent changes slowly, so room usually comes from the lines that move faster.",
+          "Typical in the EU: 18.9% to 40%. Yours: 60%.",
+          "18.9%",
+          "Your cash covers 4 months of essentials",
+          "That counts CATEGORY-B and CATEGORY-C (€200 a month) as needed until you sort them. Most guides aim for three to six months. That range is a convention, not a tested line; if your income moves around, the top of it fits better. Next milestone: 6 months, €4,000 away.",
+          "About half of EU households couldn't keep their usual living standard for three months on savings alone (Eurostat, 2020).",
+          "Typical: 1 to 6 months. Yours: 4.",
+          "24.1% of households in the EU repay a loan other than a mortgage (2020).",
+          "You kept 14% of your income",
+          "Close to the EU average of 14.3% (2025). One more point is €30 a month.",
+          "Of your loan payments, €60 a month on average paid the debt down; that counts as saving here. Cash alone: 12%.",
+          "Typical in the EU: 9.3% to 19.3%. Yours: 14%.",
+          "9.3%",
+          "19.3%",
+          "Typical in the EU: 9.3% to 19.3%",
+          "typical range 9.3% to 19.3%",
+        ],
+        [
+          "in the EU, with entries to sort",
+          "12 subscriptions, about €90 a month",
+          "That's about €1,080 a year. The EU has no official count yet; in the UK, where there is one, adults hold about 3 (Department for Business and Trade, 2023). In an EU survey, 37% of people said they often keep paying for subscriptions they no longer use (European Commission, 2024).",
+          "Typical in the UK: 2 to 5 per adult. Yours: 12.",
+          "Groceries, eating out and transport",
+          "41% of your spending has a category",
+          "They're compared with households in the EU once 90% has one.",
+          "Sort the entries without a category",
+          "Households in the EU spend 18.9% on average (2025).",
+          "Typical in the EU: 18.9% to 40%. Yours: 30%.",
+          "-€500 a month more out than in",
+          "Over the last 12 finished months, spending ran ahead of income. About 1 in 4 households in the EU spends more than its income over a year (Eurostat, around 2020).",
+          "Typical in the EU: 9.3% to 19.3%. Yours: -10%.",
+          "See where it went",
+        ],
+        [
+          "in the UK, renting privately",
+          "That's in the usual range in the UK, where adults hold about 3 and spend about £41 a month on them (Department for Business and Trade, 2023). Want fewer, or more out of the ones you keep? Each one on Bills is a quick yes or no.",
+          "Groceries are 12% of your spending",
+          "Close to what households in the UK spend: 9.0% to 14.0% on average, depending on income (2025).",
+          "Typical in the UK: 6.8% to 17.5%. Yours: 12%.",
+          "6.8%",
+          "17.5%",
+          "Eating out is 9% of your spending, about €225 a month",
+          "Households in the UK spend 3.5% to 6.0% (2025). It's the line most people can move fastest, if they want to.",
+          "Typical in the UK: 2.6% to 7.5%. Yours: 9%.",
+          "2.6%",
+          "7.5%",
+          "Transport is 14% of your spending",
+          "Close to what households in the UK spend: 9.0% to 16.0% on average, depending on income (2025).",
+          "Typical in the UK: 6.8% to 20%. Yours: 14%.",
+          "20%",
+          "Housing takes 36% of your take-home pay",
+          "Private renters in England spend 34% of gross income on average (2025).",
+          "Typical in the UK: 34% to 40%. Yours: 36%.",
+          "34%",
+          "No UK figure",
+          "Your cash covers 1 month of essentials",
+          "That counts CATEGORY-B (€100 a month) as needed until you sort it. Most guides aim for three to six months. That range is a convention, not a tested line; if your income moves around, the top of it fits better. Next milestone: 3 months, €4,000 away.",
+          "Typical: 1 to 6 months. Yours: 1.",
+          "The UK has no official figure for how many households could live three months on savings.",
+          "You could pay an unexpected €850 bill from cash",
+          "26% of people in the UK couldn't (ONS, 2025).",
+          "The test: €850. Your money in reach: €2,000.",
+          "€850",
+          "A card costs 9% a year",
+          "Below what credit cards cost in the UK (21.55%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. A card: 9%.",
+          "A loan costs 9.5% a year",
+          "Close to what new consumer loans cost in the UK (9.96%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. A loan: 9.5%.",
+          "No UK line",
+          "The UK has no official line for debt payments against income.",
+          "You kept 12% of your income",
+          "Close to the UK average of 9.7% (2025). One more point is €30 a month.",
+          "Typical in the UK: 4.7% to 14.7%. Yours: 12%.",
+          "4.7%",
+          "14.7%",
+          "Typical in the UK: 4.7% to 14.7%",
+          "typical range 4.7% to 14.7%",
+        ],
+        [
+          "in the UK, renting from the council",
+          "24 subscriptions, about €90 a month",
+          "That's about €1,080 a year. Adults in the UK hold about 3 subscriptions and spend about £41 a month on them (Department for Business and Trade, 2023).",
+          "The surveys count per adult: with 3 or more adults here, that's 8 each.",
+          "Typical in the UK: 2 to 5 per adult. Yours: 8.",
+          "Social renters in England spend 28% of gross income on average (2025).",
+          "Typical in the UK: 28% to 40%. Yours: 30%.",
+          "28%",
+          "The test: €850. Your money in reach: €4,000.",
+          "Over the last 12 finished months, spending ran ahead of income.",
+          "Typical in the UK: 4.7% to 14.7%. Yours: -1%.",
+        ],
+        [
+          "in the UK, with a mortgage",
+          "Mortgagors in England spend 19% of gross income on average (2025).",
+          "Typical in the UK: 19% to 40%. Yours: 30%.",
+          "19%",
+          "Your cash covers 27 days of essentials",
+          "The first cushion is one month of essential spending: €2,000. You're €200 away.",
+          "Typical: 1 to 6 months. Yours: 0.9.",
+          "The test: €850. Your money in reach: €1,800.",
+          "Next: one month of essentials",
+          "A loan costs 5% a year",
+          "Below what new consumer loans cost in the UK (9.96%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. A loan: 5%.",
+          "You kept 16.7% of your income",
+          "That's above the UK household average of 9.7% (2025). The retirement calculator shows where this rate leads in 10 or 20 years.",
+          "Typical in the UK: 4.7% to 14.7%. Yours: 16.7%.",
+        ],
+        [
+          "in the UK, with much spent on the home",
+          "That's over the 40% line Eurostat uses for a heavy housing burden. Rent changes slowly, so room usually comes from the lines that move faster.",
+          "Typical in the UK: 19% to 40%. Yours: 60%.",
+        ],
+        [
+          "in the UK, with little spent on the home: rentPrivate",
+          "1 subscription, about €5 a month",
+          "Fewer than most adults in the UK, who hold about 3. If some are paid from a card that isn't here yet, import that statement and the scan will find them. And if there's a chore you repeat every week, a service that does it might be worth its price in time saved.",
+          "Housing takes 10% of your take-home pay",
+          "Below the 34% that private renters in England spend on average (2025). That gap is room the rest of your plan can use.",
+          "Typical in the UK: 34% to 40%. Yours: 10%.",
+        ],
+        [
+          "in the UK, with little spent on the home: rentSocial",
+          "Below the 28% that social renters in England spend on average (2025). That gap is room the rest of your plan can use.",
+          "Typical in the UK: 28% to 40%. Yours: 10%.",
+        ],
+        [
+          "in the UK, with little spent on the home: mortgage",
+          "Below the 19% that mortgagors in England spend on average (2025). That gap is room the rest of your plan can use.",
+          "Typical in the UK: 19% to 40%. Yours: 10%.",
+        ],
+        [
+          "in the US, low on all of it",
+          "Fewer than most people in the US, who report about 3. If some are paid from a card that isn't here yet, import that statement and the scan will find them. And if there's a chore you repeat every week, a service that does it might be worth its price in time saved.",
+          "Typical in the US: 2 to 6 per adult. Yours: 1.",
+          "7",
+          "Below most households in the US. If you also buy food in cash or on a card that isn't here, add it; otherwise eating out may be carrying the meals.",
+          "Typical in the US: 5.7% to 14%. Yours: 2%.",
+          "5.7%",
+          "Below most households in the US. If some meals are sorted under Groceries or Other, moving them sharpens this.",
+          "Typical in the US: 3.6% to 7.8%. Yours: 1%.",
+          "3.6%",
+          "7.8%",
+          "Below most households in the US. With fewer than 12 months here, yearly costs like insurance may not have come round yet.",
+          "Typical in the US: 11.2% to 25.8%. Yours: 2%.",
+          "11.2%",
+          "Housing takes 20% of your take-home pay",
+          "Under the 30% line US agencies call cost-burdened. That gap is room the rest of your plan can use.",
+          "Typical in the US: 30% to 50%. Yours: 20%.",
+          "30%",
+          "50%",
+          "Your cash covers 24 days of essentials",
+          "The first cushion is one month of essential spending: €2,000. You're €1,300 away.",
+          "55% of US adults have three months of expenses set aside (Federal Reserve, 2025).",
+          "Typical: 1 to 6 months. Yours: 0.8.",
+          "You could pay an unexpected €400 bill from cash",
+          "37% of people in the US couldn't (Federal Reserve Board, 2025).",
+          "The test: €400. Your money in reach: €700.",
+          "€400",
+          "Below what new consumer loans cost in the US (11.9%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "You kept 0.2% of your income",
+          "Households in the US save about 5.4% on average (2025), much of it through pension payments taken from pay, which bank statements don't show.",
+          "Typical in the US: 0.4% to 10.4%. Yours: 0.2%.",
+          "0.4%",
+          "10.4%",
+          "See where it goes",
+          "Typical in the US: 0.4% to 10.4%",
+          "typical range 0.4% to 10.4%",
+        ],
+        [
+          "in the US, in the middle",
+          "That's in the usual range in the US. Recent surveys put the average between $35 and $111 a month, depending on what they count. Want fewer, or more out of the ones you keep? Each one on Bills is a quick yes or no.",
+          "Typical in the US: 2 to 6 per adult. Yours: 3.",
+          "Close to what households in the US spend: 7.6% to 11.2% on average, depending on income (2024).",
+          "Typical in the US: 5.7% to 14%. Yours: 12%.",
+          "Households in the US spend 4.8% to 6.2% (2024). It's the line most people can move fastest, if they want to.",
+          "Typical in the US: 3.6% to 7.8%. Yours: 9%.",
+          "Transport is 16% of your spending",
+          "Close to what households in the US spend: 14.9% to 20.6% on average, depending on income (2024).",
+          "Typical in the US: 11.2% to 25.8%. Yours: 16%.",
+          "Housing takes 35% of your take-home pay",
+          "Over 30% is what US agencies call cost-burdened.",
+          "Typical in the US: 30% to 50%. Yours: 35%.",
+          "Most guides aim for three to six months. That range is a convention, not a tested line; if your income moves around, the top of it fits better. Next milestone: 6 months, €4,000 away.",
+          "The test: €400. Your money in reach: €8,000.",
+          "A loan costs 12% a year",
+          "Debt at 10% or more is where most guides put extra money first, once a one-month cushion is in place. New consumer loans in the US average 11.9% (August 2026).",
+          "Typical: 4% to 10% a year. A loan: 12%.",
+          "Compare paying it off faster",
+          "The line: 36% of take-home pay. Yours: 3.3%.",
+          "36%",
+          "You kept 5% of your income",
+          "Close to the US average of 5.4% (2025). One more point is €30 a month.",
+          "Typical in the US: 0.4% to 10.4%. Yours: 5%.",
+        ],
+        [
+          "in the US, renting",
+          "Over 30% is what US agencies call cost-burdened; about half of US renters are (2024).",
+          "The test: €400. Your money in reach: €4,000.",
+          "That's above the US household average of 5.4% (2025). The retirement calculator shows where this rate leads in 10 or 20 years.",
+          "Typical in the US: 0.4% to 10.4%. Yours: 16.7%.",
+        ],
+        [
+          "in the US, high on all of it",
+          "That's about €2,400 a year. People in the US report about 3 subscriptions, and $35 to $111 a month on average depending on the survey (Self Financial and CNET, 2026). In the March poll, 6 in 10 paid for at least one they hadn't used in a month.",
+          "Typical in the US: 2 to 6 per adult. Yours: 12.",
+          "Households in the US spend 7.6% to 11.2%, depending on income (2024). A high share often means the rest of the budget is already lean, not that the shopping is lavish.",
+          "Typical in the US: 5.7% to 14%. Yours: 40%.",
+          "Typical in the US: 3.6% to 7.8%. Yours: 30%.",
+          "Households in the US spend 14.9% to 20.6%, car purchases included (2024).",
+          "Typical in the US: 11.2% to 25.8%. Yours: 40%.",
+          "That's over the 50% line US housing agencies call a severe burden. They measure before tax, so their figure for you would be a little lower.",
+          "Typical in the US: 30% to 50%. Yours: 60%.",
+          "The test: €400. Your money in reach: €16,000.",
+          "A card costs 22% a year",
+          "Debt at 10% or more is where most guides put extra money first, once a one-month cushion is in place. Credit cards in the US average 21.19% (August 2026).",
+          "Typical: 4% to 10% a year. A card: 22%.",
+          "For US mortgages, Fannie Mae's standard limit is 36% of income before tax, higher in some cases. Measured on take-home pay, your share reads higher than theirs would.",
+          "The line: 36% of take-home pay. Yours: 50%.",
+          "You kept 20% of your income",
+          "Typical in the US: 0.4% to 10.4%. Yours: 20%.",
+        ],
+        [
+          "in Croatia, with a dear loan and an overdraft",
+          "You could pay an unexpected €494 bill from cash",
+          "31.2% of people in Croatia couldn't (Croatian Bureau of Statistics, 2025).",
+          "The test: €494. Your money in reach: €4,000.",
+          "A loan costs 9% a year",
+          "Above what new consumer loans cost in Croatia (5.41%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. A loan: 9%.",
+          "An overdraft costs 9% a year",
+          "Above what overdrafts cost in Croatia (5.55%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical: 4% to 10% a year. An overdraft: 9%.",
+          "31.8% of households in Croatia repay a loan other than a mortgage (2020).",
+          "Over the last 12 finished months, spending ran ahead of income. About 1 in 4 households in the EU spends more than its income over a year (Eurostat, around 2020). August was the heaviest month.",
+          "Typical in Croatia: 4% to 14%. Yours: -5%.",
+        ],
+        [
+          "in Germany, with an overdraft",
+          "Close to what overdrafts cost in Germany (9.46%, August 2026). Paying it faster is a choice, not an emergency; the cushion comes first.",
+          "Typical in Germany: 13.9% to 23.9%. Yours: 16.7%.",
+        ],
+      ]
+    `)
+  })
+
+  // benchmarks.json has a figure or a line there today, and no market rate a card comes near.
+  it('leave no text out, but for what its figures do not ask for', () => {
+    const said = PEOPLE.flatMap(saidTo)
+    const formsOf = (message: Message): readonly string[] => {
+      if (typeof message === 'string') return [message]
+      if (typeof message === 'function') return []
+      return Object.values(message.kind === 'select' ? message.cases : message.forms)
+    }
+    const isSaid = (text: string) => {
+      const [first, ...rest] = text.split(/\{\w+\}/)
+      return said.some((line) => {
+        let at = line.indexOf(first)
+        for (const part of rest) at = at < 0 ? at : line.indexOf(part, at)
+        return at >= 0
+      })
+    }
+    const missing = Object.entries(definedCopies().get('i18n:cards')!)
+      .flatMap(([name, message]) => formsOf(message).map((text) => [name, text]))
+      .filter(([, text]) => !isSaid(text))
+    expect(missing).toEqual([
+      ['regionFirst', 'The US'],
+      ['figuresOf', "Germany's figures"],
+      ['figuresOf', "The EU's figures"],
+      ['figuresOf', "The US's figures"],
+      ['noLine', 'No German line'],
+      ['noLine', 'No Croatian line'],
+      ['noLine', 'No EU line'],
+      ['noLine', 'No US line'],
+      ['marketClose', 'Close to what credit cards cost {inRegion} ({rate}, {month}).'],
+      ['marketAbove', 'Above what credit cards cost {inRegion} ({rate}, {month}).'],
+    ])
+  })
+
+  it('leave no plain word in another language', async () => {
+    await openLanguage('en-XA')
+    const root = document.createElement('div')
+    for (const text of PEOPLE.flatMap(saidTo)) root.append(text, document.createElement('br'))
+    const names = ['LOAN-A', 'CATEGORY-A', 'CATEGORY-B', 'CATEGORY-C']
+    const publishers = ['Destatis', 'Croatian Bureau of Statistics', 'ONS', 'Federal Reserve Board']
+    expect(unmovedTexts(root, [...names, ...publishers])).toEqual([])
+    expect(CARDS.where).not.toBe('Where this comes from')
+  })
+})

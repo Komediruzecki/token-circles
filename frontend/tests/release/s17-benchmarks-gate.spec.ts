@@ -50,8 +50,8 @@ async function serveCandidate(page: Page, fetched: string[]): Promise<void> {
  * region and household questions and the lead of its About this space, the housing card's tenure
  * question, how the region was set, and the How you compare heading. These lines are in no file it
  * ships, fetched or not. Not every held-back word is: the benchmark cards' own chunk (cards-*.js,
- * with benchmarks.json) still ships, never fetched while the gate is closed, and short labels inside
- * the gated components, such as the cards' "Where this comes from", are only hidden at run time.
+ * with benchmarks.json and the cards' words) still ships, never fetched while the gate is closed, and
+ * short labels beside them, such as the gauge's "No goal of your own yet.", are only hidden at run time.
  */
 const HELD_BACK = [
   'salary conversion',

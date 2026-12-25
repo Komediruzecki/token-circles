@@ -455,6 +455,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   saved sheet's row and the editor keep that, so both follow the language. `RuleGroup` has no `label`: the
   editor names a group by its id. Why a set of rules is refused, and what a file of rules warns of, is in
   `rulesSpec.messages.ts` for both runtimes.
+- **The cards that compare say each sentence whole** (`shared/guidance/cards.messages.ts`, read by
+  `cards.ts` alone, so it stays in the chunk the benchmarks gate holds back). Regions, units, legends and
+  tags were put together from pieces; a region has a phrase for each place it stands in now. A card also
+  hands over its own name (`named`) and what its sources are headed (`where.title`), and the band what the
+  ring says of it (`said`). The savings rate in words is in `savings.messages.ts` for every build, and
+  `percentText` writes its "%". Dashboard's ring counts one point as one. What `benchmarks.json` says of
+  its figures stays in English.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

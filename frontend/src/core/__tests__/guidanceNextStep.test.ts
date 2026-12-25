@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { factsAnswersOf, readAnswers } from '../../../../shared/guidance/answers'
-import { regionName } from '../../../../shared/guidance/cards'
+import { CARDS } from '../../../../shared/guidance/cards.messages'
 import { placeCircle } from '../../../../shared/guidance/circles'
 import { LEDGER } from '../../../../shared/guidance/circles.messages'
 import { guidanceFacts } from '../../../../shared/guidance/facts'
@@ -654,7 +654,7 @@ describe('once a year is on file', () => {
     // is named in it, and none of the words a comparison is made of.
     const places = [
       ...REGIONS,
-      ...REGIONS.map((region) => regionName(region).replace(/^the /, '')),
+      ...REGIONS.map((region) => CARDS.region(region).replace(/^the /, '')),
       ...['German', 'Croatian', 'European', 'British', 'American', 'England'],
     ]
     const comparing = /\b(typical|average|median|households?|adults|people in)\b/i

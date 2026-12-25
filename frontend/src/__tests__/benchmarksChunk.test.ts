@@ -20,6 +20,7 @@ const HELD = [
   resolve(SHARED, 'guidance/benchmarks.json'),
   resolve(SHARED, 'guidance/benchmarks.ts'),
   resolve(SHARED, 'guidance/cards.ts'),
+  resolve(SHARED, 'guidance/cards.messages.ts'),
 ]
 
 /** Static, value imports and re-exports of a module: no `import type`, no `import()`. */

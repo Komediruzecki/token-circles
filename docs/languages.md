@@ -64,7 +64,8 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
 
 - **Words the benchmarks gate holds back** ([guidanceGate.ts](../frontend/src/core/guidanceGate.ts)) have
   a messages file of their own, read behind the gate alone, so that a production build has none of them.
-  [heldBackCopy.test.ts](../frontend/src/core/__tests__/heldBackCopy.test.ts) looks for each one.
+  [heldBackCopy.test.ts](../frontend/src/core/__tests__/heldBackCopy.test.ts) looks for each one. The cards'
+  own (`cards.messages.ts`) are built, in a file that no page asks for while the gate is closed.
 
 ## A number, an amount, a date
 

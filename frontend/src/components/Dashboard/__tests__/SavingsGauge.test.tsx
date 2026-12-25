@@ -5,7 +5,9 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { unmovedTexts } from '../../../__tests__/unmovedTexts'
 import { facts, words } from '../../../core/__tests__/guidanceFixtures'
+import { openLanguage } from '../../../core/language'
 import SavingsGauge from '../SavingsGauge'
 import type { Answers } from '../../../../../shared/guidance/answers'
 import type { GuidanceFacts } from '../../../../../shared/guidance/facts'
@@ -133,6 +135,25 @@ describe('the savings gauge', () => {
     expect(zero.querySelector('[data-test-id="gauge-goal"]')).not.toBeNull()
   })
 
+  it.each([
+    [15.7, 'Your goal: 15.7%. Reached, with 1 point to spare.'],
+    [16.7, 'Your goal: 16.7%. Reached.'],
+    [17.7, 'Your goal: 17.7%. 1 point to go, about €30 a month.'],
+  ])('counts one point as one, with a goal of %d%%', (savingsGoal, said) => {
+    expect(text(mount(viewOf(facts(), false, { savingsGoal })), 'savings-gauge-goal')).toBe(said)
+  })
+
+  // The spare points round down and the ones to go up, so neither says more than there is.
+  it.each([
+    [16.79, 15, 'Reached, with 1.7 points to spare.'],
+    [16.79, 20, '3.3 points to go, about €97 a month.'],
+    [-1500.5, 20, '1520.5 points to go, about €45,615 a month.'],
+  ])('from %d%% to a goal of %d%%', (rate, savingsGoal, said) => {
+    const savings = { rate, cash: rate, withPrincipal: rate }
+    const c = mount(viewOf(facts({ savings }), false, { savingsGoal }))
+    expect(text(c, 'savings-gauge-goal')).toBe(`Your goal: ${savingsGoal}%. ${said}`)
+  })
+
   it('says what went out over what came in when cash runs below zero', () => {
     const c = mount(
       viewOf(facts({ spending: 3300, savings: { rate: -10, cash: -10, withPrincipal: -10 } }))
@@ -190,6 +211,22 @@ describe('the savings gauge', () => {
     )
   })
 
+  // Its name, the way in, the ring's caption and what each colour stands for: the sentences beside
+  // them are held above.
+  it.each([
+    ['until there is a goal of their own', {}, 'Goal, 20%'],
+    ['with a goal of their own', { savingsGoal: 15 }, 'Your goal, 15%'],
+  ])('names what it shows, %s', (_when, answers, goal) => {
+    const c = mount(viewOf(facts(), false, answers))
+    expect(q(c, 'h3').textContent).toBe('Savings rate')
+    expect(text(c, 'savings-gauge-details')).toBe('Details')
+    expect([...c.querySelectorAll('svg text')].map((said) => said.textContent)).toEqual([
+      '16.7%',
+      '12 MONTHS',
+    ])
+    expect([...c.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['You, 16.7%', goal])
+  })
+
   it('says it is working the rate out until the circles are in', () => {
     const c = mount(null)
     expect(c.textContent).toContain('Working it out from your numbers.')
@@ -214,6 +251,11 @@ describe('the goal', () => {
   it('refuses a goal outside 0 to 100, and an empty one', async () => {
     const c = mount(viewOf(facts()))
     q(c, '[data-test-id="savings-gauge-set-goal"]').click()
+    expect(q(c, 'input').getAttribute('aria-label')).toBe('Savings goal, in percent of income')
+    expect([...c.querySelectorAll('form button')].map((b) => b.textContent)).toEqual([
+      'Save',
+      'Cancel',
+    ])
     const field = typeGoal(c, '120')
     field.closest('form')!.requestSubmit()
     await tick()
@@ -237,6 +279,48 @@ describe('the goal', () => {
       expect(text(c, 'savings-gauge-problem')).toBe("Couldn't save your goal. Try again.")
     })
     expect(c.querySelector('[data-test-id="savings-gauge-goal-input"]')).not.toBeNull()
+  })
+})
+
+describe('the savings gauge in another language', () => {
+  afterEach(() => openLanguage('en'))
+
+  it('writes the points as the language does', async () => {
+    await openLanguage('hr')
+    const c = mount(viewOf(facts(), false, { savingsGoal: 15 }))
+    expect(text(c, 'savings-gauge-goal')).toContain('1,7')
+    dispose?.()
+    host.remove()
+    expect(
+      text(mount(viewOf(facts(), false, { savingsGoal: 20 })), 'savings-gauge-goal')
+    ).toContain('3,3')
+  })
+
+  const none = facts({ income: null, savings: { rate: null, cash: null, withPrincipal: null } })
+  it.each([
+    ['with a goal of their own', facts(), true, { savingsGoal: 15 }],
+    ['with none', facts({ firm: false, principalRepaid: 300 }), false, {}],
+    ['short of their goal', facts(), false, { savingsGoal: 25 }],
+    [
+      'with more going out',
+      facts({ savings: { rate: -5, cash: -5, withPrincipal: 2 } }),
+      false,
+      {},
+    ],
+    ['without income', none, false, {}],
+    ['in the first months', { ...none, averaged: false }, false, {}],
+  ])('leaves no plain word: %s', async (_name, of, gate, answers) => {
+    const c = mount(viewOf(of, gate, answers))
+    await tick()
+    await tick()
+    q(c, '[data-test-id="savings-gauge-set-goal"]')?.click()
+    if (q(c, 'form')) {
+      typeGoal(c, '120').closest('form')!.requestSubmit()
+      await tick()
+    }
+    // Drawn in English, and changed while it is open.
+    await openLanguage('en-XA')
+    expect(unmovedTexts(c, [])).toEqual([])
   })
 })
 
