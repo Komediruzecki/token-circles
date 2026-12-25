@@ -67,6 +67,7 @@ import { rememberTypedBalance, typedBalances } from '../../core/setupTypedBalanc
 import { noteBaseCurrency } from '../../core/shownCurrency'
 import { getStorageMode, setStorageMode } from '../../core/storage/storageFactory'
 import { handFileToImport } from '../../features/import/importHandoff'
+import { menuOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { Field, FormNotice } from '../form'
 import { currentNextSteps, NextSteps } from '../GettingStarted'
@@ -708,6 +709,8 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const handleKeydown = (e: KeyboardEvent) => {
     if (!onboardingOpen()) return
     if (e.key === 'Escape') {
+      // A find's menu, open over the setup, shuts first, whichever of the two hears the key first.
+      if (e.defaultPrevented || menuOpen()) return
       e.preventDefault()
       if (onboardingStep() === 'done') completeOnboarding()
       else void requestLeave()

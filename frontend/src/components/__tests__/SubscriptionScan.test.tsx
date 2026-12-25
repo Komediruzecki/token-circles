@@ -68,6 +68,7 @@ afterEach(() => {
 })
 
 async function mountScan(
+  finds = 2,
   props: Partial<Parameters<typeof SubscriptionScanPanel>[0]> = {}
 ): Promise<Exposed> {
   let exposed: Exposed | undefined
@@ -86,7 +87,7 @@ async function mountScan(
     host
   )
   await vi.waitFor(() => {
-    expect(exposed?.chosenCount()).toBe(2)
+    expect(exposed?.chosenCount()).toBe(finds)
   })
   return exposed!
 }
@@ -551,7 +552,7 @@ describe('in the setup wizard', () => {
   it('adds without a toast, and still tells the wizard how many went in', async () => {
     apiMocks.apiPost.mockResolvedValue({ id: 1 })
     const onAdded = vi.fn()
-    const scan = await mountScan({ quiet: true, hideRescan: true, onAdded })
+    const scan = await mountScan(2, { quiet: true, hideRescan: true, onAdded })
 
     expect(await scan.addSelected()).toBe(2)
 
@@ -838,28 +839,52 @@ describe('the scan in its modal', () => {
     )
   }
 
-  it('offers a statement to import when it found nothing, and when there was nothing to scan', async () => {
-    for (const [rows, state] of [
-      [[charge('Corner bakery', 4.2, 3)], 'sub-scan-empty'],
-      [[], 'sub-scan-nothing'],
-    ] as const) {
-      apiMocks.apiGet.mockImplementation(async (url: string) =>
-        url === '/api/transactions' ? rows : []
-      )
-      host = document.createElement('div')
-      document.body.appendChild(host)
-      const onClose = vi.fn()
-      dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={onClose} />, host)
-      const empty = await vi.waitFor(() => {
-        const found = host.querySelector(`[data-test-id="${state}"]`)
-        expect(found).not.toBeNull()
-        return found!
-      })
-      empty.querySelector<HTMLElement>('[data-test-id="sub-scan-import"]')!.click()
-      expect(onClose).toHaveBeenCalledTimes(1)
-      dispose()
-      host.remove()
-    }
+  /** The scan in its dialog, once the state named has come up. */
+  async function openTo(state: string, onClose = vi.fn()) {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanModal isOpen={() => true} onClose={onClose} />, host)
+    return vi.waitFor(() => {
+      const found = host.querySelector(`[data-test-id="${state}"]`)
+      expect(found).not.toBeNull()
+      return found!
+    })
+  }
+
+  it('offers a statement to import only where there was nothing to scan', async () => {
+    apiMocks.apiGet.mockResolvedValue([])
+    const onClose = vi.fn()
+    const nothing = await openTo('sub-scan-nothing', onClose)
+    nothing.querySelector<HTMLElement>('[data-test-id="sub-scan-import"]')!.click()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    dispose?.()
+    host.remove()
+
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions' ? [charge('Corner bakery', 4.2, 3)] : []
+    )
+    const none = await openTo('sub-scan-empty')
+    expect(none.textContent).toBe('No subscriptions found')
+  })
+
+  // It said "No subscriptions found", which nobody had looked for: offline, that sent a person off
+  // to import again.
+  it('says when the scan could not read, and scans again from there', async () => {
+    const silent = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answers = apiMocks.apiGet.getMockImplementation()!
+    apiMocks.apiGet.mockRejectedValue(new ApiError(0, 'No connection'))
+    const failed = await openTo('sub-scan-failed')
+    expect(failed.querySelector('p')?.textContent).toBe("The scan didn't finish")
+    expect(host.querySelector('[data-test-id="sub-scan-empty"]')).toBeNull()
+
+    apiMocks.apiGet.mockReset()
+    apiMocks.apiGet.mockImplementation(answers)
+    failed.querySelector<HTMLElement>('[data-test-id="sub-scan-again"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="sub-scan-row"]')).toHaveLength(2)
+    })
+    expect(host.querySelector('[data-test-id="sub-scan-failed"]')).toBeNull()
+    silent.mockRestore()
   })
 
   it('caps its height on a tall screen, and scrolls only the list', () => {
@@ -1028,6 +1053,18 @@ describe('the charges behind a find', () => {
     expect(said('gaps')).toBe('30 to 60 days apart, 3 of 4 monthly')
   })
 
+  it('says one number for gaps that are all as long, in a rhythm it has no name for', async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url === '/api/transactions'
+        ? [97, 52, 7].map((days) => charge('NETFLIX.COM AMSTERDAM', 13.99, days))
+        : []
+    )
+    ;(await mountOne()).click()
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-gaps"]')?.textContent).toBe(
+      '45 days apart, no regular period'
+    )
+  })
+
   it('shows the newest six of many, and all of them when asked', async () => {
     const days = Array.from({ length: 12 }, (_, i) => 5 + 30 * (11 - i))
     apiMocks.apiGet.mockImplementation(async (url: string) =>
@@ -1139,15 +1176,34 @@ describe('a row whose price or period is changed', () => {
     expect(select.value).toBe('')
     expect(describedBy(select)).toBe('One charge so far. Monthly or yearly?')
 
+    const total = () => host.querySelector('[data-test-id="sub-scan-total"]')!.textContent
+    expect(total()).toMatch(/24[.,]98.* a month2 selected$/)
     control('Dropbox', 'sub-scan-row-checkbox').click()
+    // A sum without the one that has no period yet would read as all three of them.
+    expect(total()).toBe('3 selected')
     expect(await scan.addSelected()).toBe(0)
     expect(apiMocks.apiPost).not.toHaveBeenCalled()
     expect(select.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(select)
 
     choose(select, 'yearly')
+    // 13.99 and 10.99 a month, and a twelfth of 119.88.
+    expect(total()).toMatch(/34[.,]97.* a month3 selected$/)
     expect(await scan.addSelected()).toBe(3)
     expect(sent('Dropbox')).toMatchObject({ frequency: 'yearly', dueDate: '2027-07-04' })
+  })
+
+  it('sums each currency on its own', async () => {
+    withCharges(
+      ...[95, 65, 35, 5].map((days) => ({ ...charge('DROPBOX', 10, days), currency: 'USD' }))
+    )
+    const scan = await mountScan(3)
+    expect(scan.chosenCount()).toBe(3)
+    const total = host.querySelector('[data-test-id="sub-scan-total"] b')!.textContent!
+    expect(total).toMatch(/24[.,]98/)
+    expect(total).toMatch(/10[.,]00/)
+    expect(total).toContain(' + ')
+    expect(total).not.toMatch(/34[.,]98/)
   })
 })
 
@@ -1363,6 +1419,9 @@ describe('bills the person already has under another name', () => {
     await vi.waitFor(() => {
       expect(picks().map((b) => b.getAttribute('aria-label'))).toEqual(['Link to Rent'])
     })
+    // The bills come out lower in the row: focus goes to them, and the menu does not offer them again.
+    expect(document.activeElement).toBe(picks()[0])
+    expect(menuItem('BRAMBLE LETTINGS LTD', 'sub-scan-pick-open')).toBeNull()
     picks()[0]!.click()
     await vi.waitFor(() => {
       expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')

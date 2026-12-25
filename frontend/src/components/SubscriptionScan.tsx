@@ -32,8 +32,10 @@ import {
   createSignal,
   createUniqueId,
   For,
+  Match,
   onCleanup,
   Show,
+  Switch,
 } from 'solid-js'
 import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
@@ -104,10 +106,6 @@ import type {
 } from '../features/subscriptionDetection'
 import type { OverflowMenuItem } from './OverflowMenu'
 import type { RefusedSubscription } from './refusedSubscriptions'
-
-/** Under a bill whose answer was lost and could not be found again: its charge waits for a link. */
-const CHARGE_NOT_LINKED =
-  "Added, but its charge isn't linked yet: Token Circles didn't send the bill back. Reload, then link the charge from the bill."
 
 /** A bill as GET /api/bills answers it: its name, and what says whether a find is its payee's. */
 type BillRow = ExistingBillLike
@@ -198,15 +196,6 @@ interface RowState {
   frequency: DetectedFrequency | null
 }
 
-/** What a row says when linking it to the bill it looks like failed with no words of the server's. */
-const LINK_FAILED = "Couldn't link it. Try again."
-
-/** What the toast says when its Undo failed with no words of the server's. */
-const UNLINK_FAILED = "Couldn't undo the link. Try again."
-
-/** What a row says when "Not <bill>" failed with no words of the server's. */
-const UNTRACK_FAILED = "Couldn't take it off that bill. Try again."
-
 /** One toast at a time about a link: an Undo's answer replaces the toast it came from. */
 const LINK_CHANNEL = 'sub-scan-link'
 
@@ -229,20 +218,16 @@ const SHOWN = new Set(['amount', 'frequency'])
  */
 function insteadOf(fields: FieldErrors): RefusedSubscription['instead'] {
   if (fields.category_id) {
-    return (it) =>
-      `The scan chose a category this profile doesn't have. Add ${it} from Bills and pick one there.`
+    return (it) => SCAN.refusedCategory({ it })
   }
   if (fields.name === BILL_MESSAGES.nameLength) {
-    return (it) =>
-      `A name longer than ${BILL_NAME_MAX} characters can't be kept. Add ${it} from Bills with a shorter one.`
+    return (it) => SCAN.refusedName({ it, most: BILL_NAME_MAX })
   }
   if (fields.due_date) {
-    return (it) =>
-      `The scan couldn't tell when the next payment is due. Add ${it} from Bills and pick the date.`
+    return (it) => SCAN.refusedDate({ it })
   }
   if (Object.keys(fields).some((field) => !SHOWN.has(field))) {
-    return (it) =>
-      `A detail the scan doesn't show was refused. Add ${it} from Bills, where every detail can be changed.`
+    return (it) => SCAN.refusedDetail({ it })
   }
   return undefined
 }
@@ -253,6 +238,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [scanned, setScanned] = createSignal(false)
   /** The last scan read no transactions at all, as opposed to none that recur. */
   const [nothingToScan, setNothingToScan] = createSignal(false)
+  /** The last scan could not read what it scans: that is no "none found". */
+  const [failed, setFailed] = createSignal(false)
   const [detected, setDetected] = createSignal<DetectedSubscription[]>([])
   const [rows, setRows] = createSignal<Record<string, RowState>>({})
   const [categories, setCategories] = createSignal<CategoryRow[]>([])
@@ -316,6 +303,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setAccounts(
         new Map(moneyAccounts(listRows<AccountRow>(accountsRes)).map((a) => [a.id, a.name]))
       )
+      setFailed(false)
       setNothingToScan(txns.length === 0)
       // The profile's rows as the runtimes read them for payee words: the holder's own name is no
       // payee, and words that name nobody are neither offered nor tracked by.
@@ -347,6 +335,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     } catch (err) {
       console.error('Subscription scan failed:', err)
       setNothingToScan(false)
+      setFailed(true)
       setDetected([])
       setRows({})
       form.reset({})
@@ -386,14 +375,6 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const chosen = createMemo(() =>
     selectable().filter((d) => row(d.key).included && !linking().has(d.key))
   )
-  const monthlyTotal = createMemo(() =>
-    chosen().reduce((sum, d) => {
-      const r = row(d.key)
-      if (r.frequency === null) return sum
-      return sum + monthlyEquivalent(priceOf(form.values[d.key]), r.frequency)
-    }, 0)
-  )
-
   const money = (n: number, currency?: string | null) => {
     try {
       return formatCurrency(n, currency || getLocalCurrency())
@@ -401,6 +382,22 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       return n.toFixed(2)
     }
   }
+
+  /**
+   * What the chosen ones come to in a month, a sum for each currency. None while one of them has no
+   * period yet: a sum without it would read as all of them.
+   */
+  const monthlyTotals = createMemo(() => {
+    const sums = new Map<string, number>()
+    for (const d of chosen()) {
+      const { frequency } = row(d.key)
+      if (frequency === null) return []
+      const currency = d.currency || getLocalCurrency()
+      const amount = monthlyEquivalent(priceOf(form.values[d.key]), frequency)
+      sums.set(currency, (sums.get(currency) ?? 0) + amount)
+    }
+    return [...sums].map(([currency, sum]) => money(sum, currency))
+  })
 
   /**
    * The categories a row's bill can be filed under: those of the profile it goes to, the one the
@@ -538,13 +535,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       await apiPut(`/api/bills/${String(billId)}`, { due_date: rowDate }, { profileId })
     } catch (err) {
       console.error('Failed to move the new bill to its next date', billId, err)
-      return "Added. Its latest charge couldn't be linked: set its due date on Bills."
+      return SCAN.addedSetDate
     }
-    const why =
+    const taken =
       refusal instanceof ApiError && refusal.message === BILL_PAYMENT_MESSAGES.chargeTaken
-        ? 'Its latest charge pays another bill'
-        : "Its latest charge couldn't be linked"
-    return `Added. ${why}, so it's due ${dayText(rowDate)}.`
+    const due = { day: dayText(rowDate) }
+    return taken ? SCAN.addedChargeTaken(due) : SCAN.addedNotLinked(due)
   }
 
   /**
@@ -568,10 +564,10 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         const { [d.key]: _gone, ...rest } = prev
         return rest
       })
-      showToast(`Unlinked from "${bill.name}".`, 'success', { channel: LINK_CHANNEL })
+      showToast(SCAN.unlinked({ name: bill.name }), 'success', { channel: LINK_CHANNEL })
     } catch (err) {
       console.error('Failed to undo the link', d.name, err)
-      showToast(plainMessage(err, UNLINK_FAILED), 'error', { channel: LINK_CHANNEL })
+      showToast(plainMessage(err, SCAN.unlinkFailed), 'error', { channel: LINK_CHANNEL })
     }
   }
 
@@ -614,14 +610,14 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       })
       // Undo even in the setup wizard: a wrong link teaches the bill another payee's words, and the
       // matcher would pay the bill with that payee's charges from then on.
-      showToast(`Linked to "${bill.name}".`, 'success', {
+      showToast(SCAN.linked({ name: bill.name }), 'success', {
         channel: LINK_CHANNEL,
-        action: { label: 'Undo', onClick: () => void unlinkBill(d, bill) },
+        action: { label: SCAN.undo, onClick: () => void unlinkBill(d, bill) },
       })
     } catch (err) {
       console.error('Failed to link the find to its bill', d.name, err)
       const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
-      setLinkErrors((prev) => ({ ...prev, [d.key]: words || LINK_FAILED }))
+      setLinkErrors((prev) => ({ ...prev, [d.key]: words || SCAN.linkFailed }))
     } finally {
       setLinking((prev) => {
         const next = new Set(prev)
@@ -667,11 +663,11 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       }
       setUntracked((prev) => new Set(prev).add(d.key))
       patchRow(d.key, { included: true })
-      showToast(`No longer tracked as ${by.name}.`, 'success', { channel: LINK_CHANNEL })
+      showToast(SCAN.noLongerTracked({ name: by.name }), 'success', { channel: LINK_CHANNEL })
     } catch (err) {
       console.error('Failed to take the find off its bill', d.name, err)
       const said = err instanceof ApiError && err.status !== 0 ? err.message : ''
-      setLinkErrors((prev) => ({ ...prev, [d.key]: said || UNTRACK_FAILED }))
+      setLinkErrors((prev) => ({ ...prev, [d.key]: said || SCAN.untrackFailed }))
     } finally {
       setUntracking((prev) => {
         const next = new Set(prev)
@@ -751,7 +747,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                 )
             const note =
               bill === null
-                ? CHARGE_NOT_LINKED
+                ? SCAN.chargeNotLinked
                 : await linkAnchor(bill.id, anchor.id, profileId, rowDateOf(d, values[d.key]))
             if (note) setAddNotes((prev) => ({ ...prev, [d.key]: note }))
           }
@@ -767,7 +763,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       }
       if (lastAdded > 0) {
         if (!props.quiet) {
-          showToast(`${lastAdded} subscription${lastAdded === 1 ? '' : 's'} added`, 'success')
+          showToast(SCAN.added(lastAdded), 'success')
         }
         props.onAdded?.(lastAdded)
       }
@@ -786,7 +782,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       })
       throw new ApiError(400, Object.values(marks).join(' '), marks)
     },
-    failure: "Couldn't add the subscriptions. Try again.",
+    failure: () => SCAN.addFailed,
   })
 
   /** Adds the chosen rows; resolves with how many were created. */
@@ -879,6 +875,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           icon: menuIcon(
             <path d="M9 15l6-6M8 8l-2.5 2.5a4 4 0 0 0 5.7 5.7M16 16l2.5-2.5a4 4 0 0 0-5.7-5.7" />
           ),
+          disabled: untracking().has(d.key) || form.submitting(),
           onSelect: () => {
             void notThatBill(d, by)
           },
@@ -892,18 +889,23 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           onSelect: () => setLoanPick(loanSource()),
         })
       }
-      if (!suggestion() && couldBe().length > 0) {
+      if (!suggestion() && couldBe().length > 0 && !picking().has(d.key)) {
         items.push({
           label: SCAN.linkToABill,
           testId: 'sub-scan-pick-open',
           icon: menuIcon(
             <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
           ),
-          onSelect: () => setPicking((prev) => new Set(prev).add(d.key)),
+          onSelect: () => {
+            setPicking((prev) => new Set(prev).add(d.key))
+            // The bills to choose from come out lower in the row: focus goes to the first of them.
+            rowEl?.querySelector<HTMLElement>('[data-test-id="sub-scan-pick-bill"]')?.focus()
+          },
         })
       }
       return items
     })
+    let rowEl: HTMLDivElement | undefined
     const priceId = `sub-scan-price-${createUniqueId()}`
     const errorId = `${priceId}-error`
     const periodId = `${priceId}-period`
@@ -917,6 +919,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     const busy = () => linking().has(d.key) || form.submitting()
     return (
       <div
+        ref={rowEl}
         class={styles.row}
         classList={{ [styles.rowTracked]: isTracked(), [styles.rowOpen]: open() }}
         data-test-id="sub-scan-row"
@@ -1145,16 +1148,25 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     )
   }
 
-  const emptyState = (testId: string, words: () => string) => (
+  /** Nothing to show, in words: what there is to say, and under it the one thing to do about it. */
+  const emptyState = (testId: string, words: () => string, action?: () => JSX.Element) => (
     <div class={styles.state} data-test-id={testId}>
       <ScanIcon size={34} />
       <p class={styles.stateTitle}>{words()}</p>
-      <Show when={props.emptyHint}>
-        <p class={styles.hint}>{props.emptyHint}</p>
-      </Show>
+      {action?.()}
+    </div>
+  )
+  const later = () => (
+    <Show when={props.emptyHint}>
+      <p class={styles.hint}>{props.emptyHint}</p>
+    </Show>
+  )
+  const importLink = () => (
+    <>
+      {later()}
       <Show when={props.onImport}>
         <a
-          class={styles.importLink}
+          class={styles.stateAction}
           href={BANK_IMPORT_HASH}
           onClick={() => props.onImport?.()}
           data-test-id="sub-scan-import"
@@ -1162,7 +1174,17 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           {SCAN.importStatement}
         </a>
       </Show>
-    </div>
+    </>
+  )
+  const again = () => (
+    <button
+      type="button"
+      class={styles.stateAction}
+      data-test-id="sub-scan-again"
+      onClick={() => void scan()}
+    >
+      {SCAN.rescan}
+    </button>
   )
 
   return (
@@ -1179,12 +1201,14 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           when={detected().length > 0}
           fallback={
             <Show when={scanned()}>
-              <Show
-                when={!nothingToScan()}
-                fallback={emptyState('sub-scan-nothing', () => SCAN.nothing)}
-              >
-                {emptyState('sub-scan-empty', () => SCAN.none)}
-              </Show>
+              <Switch fallback={emptyState('sub-scan-empty', () => SCAN.none, later)}>
+                <Match when={failed()}>
+                  {emptyState('sub-scan-failed', () => SCAN.scanFailed, again)}
+                </Match>
+                <Match when={nothingToScan()}>
+                  {emptyState('sub-scan-nothing', () => SCAN.nothing, importLink)}
+                </Match>
+              </Switch>
             </Show>
           }
         >
@@ -1208,7 +1232,9 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             <div class={styles.footerRow}>
               <span class={styles.total} data-test-id="sub-scan-total">
                 <Show when={chosen().length > 0} fallback={SCAN.nothingSelected}>
-                  <b>{SCAN.aMonth({ amount: money(monthlyTotal()) })}</b>
+                  <Show when={monthlyTotals().length > 0}>
+                    <b>{SCAN.aMonth({ amount: monthlyTotals().join(' + ') })}</b>
+                  </Show>
                   <span>{SCAN.selected(chosen().length)}</span>
                 </Show>
               </span>

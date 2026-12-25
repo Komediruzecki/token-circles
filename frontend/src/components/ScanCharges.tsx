@@ -29,15 +29,15 @@ export function rhythmLine(found: DetectedSubscription): string | null {
   if (steady === count) {
     return fewest === most ? SCAN.everyDays(fewest) : SCAN.everyFewDays({ fewest, most })
   }
-  const apart = SCAN.daysApart({ fewest, most })
-  if (steady === 0) return `${apart}, ${SCAN.noPeriod}`
+  const apart = fewest === most ? SCAN.oneGap(fewest) : SCAN.daysApart({ fewest, most })
+  if (steady === 0) return SCAN.noPeriod({ apart })
   const fit = {
     weekly: SCAN.fitWeekly,
     biweekly: SCAN.fitBiweekly,
     monthly: SCAN.fitMonthly,
     yearly: SCAN.fitYearly,
   }[found.frequency]
-  return `${apart}, ${fit({ steady, count })}`
+  return fit({ apart, steady, count })
 }
 
 /** "€9.95 each time", "€9.95, then €10.95 since 18 Oct" for a price that changed once, or its range. */

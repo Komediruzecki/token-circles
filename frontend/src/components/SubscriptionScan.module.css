@@ -219,10 +219,11 @@
    beside a blue period. */
 .price-wrap {
   display: inline-flex;
-  flex: 0 1 122px;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
-  min-width: 88px;
+  width: 122px;
+  min-width: 108px;
   min-height: 44px;
   padding: 0 10px;
   border: 1px solid var(--border-field);
@@ -322,6 +323,13 @@
 
 .row-tracked .charges-toggle {
   margin-left: 0;
+}
+
+/* On the narrowest phones the count of charges goes under the price and the period, which stay whole. */
+@container (max-width: 319px) {
+  .controls {
+    flex-wrap: wrap;
+  }
 }
 
 /* One line where there is room, the same three columns in every row. */
@@ -625,7 +633,7 @@ a.charge:focus-visible {
 }
 
 /* "Import a statement" when there is nothing to show: the one action the empty panel has. */
-.importLink {
+.stateAction {
   composes: tc-primary from global;
   display: inline-flex;
   align-items: center;
@@ -637,7 +645,7 @@ a.charge:focus-visible {
   text-decoration: none;
 }
 
-.importLink:focus-visible {
+.stateAction:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

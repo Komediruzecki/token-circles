@@ -23,6 +23,8 @@ export interface OverflowMenuItem {
   icon?: () => JSX.Element
   /** Renders in the danger tone (destructive actions). */
   danger?: boolean
+  /** In the menu, but not to be pressed now: what it does is on its way, or would be lost. */
+  disabled?: boolean
   /** The item's data-test-id. */
   testId?: string
   onSelect: () => void
@@ -215,7 +217,9 @@ export default function OverflowMenu(props: OverflowMenuProps) {
                   tabIndex={-1}
                   class={`${styles.item}${item.danger ? ` ${styles.danger}` : ''}`}
                   data-test-id={item.testId}
+                  aria-disabled={item.disabled ? 'true' : undefined}
                   onClick={() => {
+                    if (item.disabled) return
                     close(true)
                     item.onSelect()
                   }}

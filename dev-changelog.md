@@ -247,7 +247,13 @@ none` as a declaration without a value, so in the build every date row kept its 
   the account and the text once, with a bead for each on a line by date, and show the newest six of nine or
   more. "High confidence" is gone: only a find that is less than that says so. A row is laid out by its list's
   width (a container query), so the setup wizard has the same one. What the scan finds and saves is unchanged.
-  Its words are in `SubscriptionScan.messages.ts`; the refusals and the toasts stay where they were.
+  Its words are in `SubscriptionScan.messages.ts`, the refusals and the toasts too, and both files are in
+  `movedTexts.test.ts`.
+- **After its second reader.** Escape over a find's menu in the setup asked "Leave setup?" as well: both listen on
+  the document, the setup first, so it asks `menuOpen()` (`utils/dialogFocus.ts`). The month's sum in the foot
+  is one for each currency, and none while a ticked find has no period: it added dollars to euros, and read "0.00
+  a month" for a find with one charge. A scan whose reads failed said "No subscriptions found"; it says it didn't
+  finish and offers to scan again. "Import a statement" is offered only where there is nothing to scan.
 - **The copy a start screen fades out as** has no test ids, takes no focus, and is gone at once where another
   start screen follows (`OrbitSpinner.tsx`): the failure screen's buttons were on the page twice for 200 ms.
 

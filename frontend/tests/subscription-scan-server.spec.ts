@@ -287,6 +287,8 @@ test.describe('a find that could be a bill the person has', () => {
 
     await link.click()
     await expect(row.getByTestId('sub-scan-meta')).toContainText('Tracked as Rent')
+    // Nothing is left to choose on it, so no tick is drawn: the app's look for a tick once drew it.
+    await expect(row.getByTestId('sub-scan-row-checkbox')).toBeHidden()
     const bill = await ctx.request.get(`${E2E_BASE}/api/bills/${String(rent)}`, {
       headers: { 'X-Profile-Id': String(pid) },
     })

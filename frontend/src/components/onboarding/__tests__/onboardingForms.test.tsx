@@ -479,6 +479,42 @@ describe('adding the subscriptions the scan found', () => {
     })
   })
 
+  // Both listen for Escape on the document, the setup first: it asked "Leave setup?" over a find's
+  // menu that was only being shut.
+  it("shuts a find's menu on Escape, and asks to leave only once none is open", async () => {
+    const db = await getDB()
+    let id = 1
+    for (const days of [95, 65, 35, 5]) {
+      await db.add('transactions', charge(id++, 'NETFLIX.COM AMSTERDAM', 13.99, days) as never)
+    }
+    await openAt('subscriptions')
+    const more = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="sub-scan-more"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    // jsdom lays nothing out, so what is drawn has no box; the menu's is asked for.
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue([{}] as unknown as DOMRectList)
+    const escape = () =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
+    more.click()
+    expect(document.querySelector('[data-test-id="sub-scan-menu"]')).not.toBeNull()
+    escape()
+    await settle()
+    expect(document.querySelector('[data-test-id="sub-scan-menu"]')).toBeNull()
+    expect(confirmRequests()).toEqual([])
+
+    escape()
+    await settle()
+    expect(confirmRequests()).toHaveLength(1)
+    boxes.mockRestore()
+    resolveConfirm(confirmRequests()[0].id, false)
+  })
+
   it('does not say it spotted payments when the scan found none', async () => {
     const db = await getDB()
     // Two charges that do not repeat: the scan has transactions to read and finds no pattern.

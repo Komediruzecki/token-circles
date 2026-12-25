@@ -292,6 +292,13 @@ function takesClicks(modal: HTMLElement): boolean {
   return style.visibility !== 'hidden' && style.pointerEvents !== 'none'
 }
 
+/** Is a menu open, over the page or a dialog: Escape is the menu's then. */
+export function menuOpen(): boolean {
+  return [...document.querySelectorAll('[role="menu"]')].some(
+    (menu) => menu.getClientRects().length > 0
+  )
+}
+
 /**
  * Something open over the page that takes Escape for itself: an (i) panel, a menu, or a modal this
  * file does not know (the command bar). Some of them shut without saying so, so this is asked as
@@ -300,9 +307,7 @@ function takesClicks(modal: HTMLElement): boolean {
  */
 function takenElsewhere(): boolean {
   if (document.querySelector('[role="tooltip"]') !== null) return true
-  for (const menu of document.querySelectorAll('[role="menu"]')) {
-    if (menu.getClientRects().length > 0) return true
-  }
+  if (menuOpen()) return true
   for (const modal of document.querySelectorAll<HTMLElement>('[aria-modal="true"]')) {
     if (!known(modal) && takesClicks(modal)) return true
   }
