@@ -482,6 +482,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   turned the second of two header rows into an entry, and read the first entry of a sheet without names as its
   names. So a first row with a number in any cell stays an entry, even if it holds the names, and where Google
   finds any name nothing changes.
+- **Sync opens Map columns for a sheet whose memory names no column** (`remembersNoColumn` in
+  `features/import/importFlow.ts`, `syncNow` in `ConnectedSources.tsx`). An import or a Sync of a sheet without
+  names keeps `''` for every field, so every later Sync brought in nothing and said "Nothing new to import", also
+  once the columns had names. They are not found by name there: a row that came in before takes the amount a
+  Sync reads, so a wrong guess (`Amount USD` for `Amount EUR`) would change entries without asking. Sync asks
+  until an import has remembered a name. With one remembered column it goes as before, and the Worker's daily
+  sync still leaves a sheet without any alone.
 
 ## [6.1.0] — 2026-12-25
 

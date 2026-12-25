@@ -5,8 +5,9 @@
  * verdict, date filter) is the exact same component the Import page uses.
  *
  * Before the preview it shows Map columns, filled in, while the flow is on that step (Fetch &
- * preview, and a Sync of a sheet a delete marked to check): the step's own Cancel closes the
- * dialog, and its Continue to preview moves on to the rows and this footer.
+ * preview, and a Sync of a sheet a delete marked to check; with none filled in, a Sync of a sheet
+ * remembered without a column): the step's own Cancel closes the dialog, and its Continue to preview
+ * moves on to the rows and this footer.
  */
 import { Show } from 'solid-js'
 import { WORDS } from '../../core/words.messages'

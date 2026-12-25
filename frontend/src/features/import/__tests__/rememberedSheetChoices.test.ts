@@ -276,6 +276,106 @@ describe('the choices an import of a sheet made', () => {
     expect(accounts.find((a) => a.name === 'Savings')).toMatchObject({ type: 'savings' })
   })
 
+  const EVERY_ROW = [
+    '2026-09-14 | Put aside | 60 | EUR | expense | Savings | Checking',
+    '2026-09-15 | Bakery | 4.5 | EUR | expense | Cafes | Checking',
+    '2026-09-16 | Pay | 1500 | EUR | income | Salary | Checking',
+  ]
+  const EVERY = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 }
+  it.each([
+    ['every column', EVERY, HEADERS, EVERY, EVERY_ROW],
+    [
+      'the date and the amount',
+      { date: 0, amount: 2 },
+      HEADERS,
+      { date: 0, amount: 2 },
+      [
+        '2026-09-14 |  | 60 | EUR | expense | - | -',
+        '2026-09-15 |  | 4.5 | EUR | expense | - | -',
+        '2026-09-16 |  | 1500 | EUR | income | - | -',
+      ],
+    ],
+    ['only the date, too little to import', { date: 0 }, HEADERS, { date: 0 }, []],
+    // What an import of the sheet remembers while its columns have no names.
+    ['none, so nothing comes in', EVERY, HEADERS.map(() => ''), {}, []],
+  ])(
+    'name the columns a Sync takes, and no other: %s',
+    async (_which, picked, names, taken, rows) => {
+      const choices = await api('/api/import-choices', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ url: LINK, mapping: mappingByHeader(picked, names) }),
+      })
+      expect(choices.ok).toBe(true)
+
+      const hidden = await aFlow({ autoResetAfterImport: false })
+      hidden.setActiveImportTab('google-sheets')
+      hidden.setSheetUrl(LINK)
+      expect(await hidden.fetchGoogleSheet({ navigate: false })).toBe(true)
+      hidden.applySheetChoices(null, null)
+      await hidden.handleImport('all')
+      await waitUntil(() => !hidden.loading(), 'the sync')
+      expect(hidden.error()).toBeNull()
+
+      expect(sent.imports.map((body) => body.mapping)).toEqual([taken])
+      const db = await getDB()
+      const named = async (store: 'accounts' | 'categories') =>
+        new Map((await db.getAll(store)).map((row) => [row.id, row.name]))
+      const [accounts, categories] = [await named('accounts'), await named('categories')]
+      const booked = (await db.getAll('transactions')) as Array<Record<string, unknown>>
+      expect(
+        booked.map((row) =>
+          [
+            row.date,
+            row.description,
+            row.amount,
+            row.currency,
+            row.type,
+            categories.get(row.category_id as number) ?? '-',
+            accounts.get(row.account_id as number) ?? '-',
+          ].join(' | ')
+        )
+      ).toEqual(rows)
+      // The Sync remembers what it took, by name: the next one starts from there.
+      expect((await remembered())?.mapping).toEqual(mappingByHeader(taken, HEADERS))
+    }
+  )
+
+  it('leave out every column of a sheet that had no names, until its columns are picked again', async () => {
+    const nameless = mappingByHeader(
+      EVERY,
+      HEADERS.map(() => '')
+    )
+    const choices = await api('/api/import-choices', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ url: LINK, mapping: nameless }),
+    })
+    expect(choices.ok).toBe(true)
+
+    const read = async () => {
+      const flow = await aFlow({ autoResetAfterImport: false })
+      flow.setActiveImportTab('google-sheets')
+      flow.setSheetUrl(LINK)
+      expect(await flow.fetchGoogleSheet({ navigate: false })).toBe(true)
+      flow.applySheetChoices(null, null)
+      return flow
+    }
+    const asked = await read()
+    expect(asked.remembersNoColumn()).toBe(true)
+    expect(asked.columnMapping()).toEqual({})
+    for (const [field, column] of Object.entries(EVERY)) {
+      asked.handleColumnMappingChange(field, column)
+    }
+    await asked.handleImport('all')
+    await waitUntil(() => !asked.loading(), 'the import')
+    expect(asked.error()).toBeNull()
+
+    const next = await read()
+    expect(next.remembersNoColumn()).toBe(false)
+    expect(next.columnMapping()).toEqual(EVERY)
+  })
+
   it('leave a sheet no import has remembered to its own saved mapping and types, and Sync then remembers them', async () => {
     const source = {
       mapping: { date: 'Date', description: 'Description', amount: 'Amount', category: 'Category' },

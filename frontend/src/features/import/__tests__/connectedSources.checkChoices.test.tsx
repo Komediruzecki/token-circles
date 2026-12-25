@@ -3,6 +3,8 @@
  *   - Sync on a marked sheet (`check_reason: 'deleted' | 'removed'`) opens Map columns filled in
  *     from memory and runs no import write; importing from there clears the row's check banner.
  *   - Sync on an unmarked sheet imports directly in one click.
+ *   - Sync on a sheet whose memory names no column opens Map columns with none filled in and runs no
+ *     import write; one named column is enough to import at once.
  *   - Fetch & preview always opens Map columns filled in before dry-running or importing.
  *   - A marked row shows `data-test-id="source-check"`, adding the daily-sync pause note when the
  *     sheet is on the daily schedule.
@@ -11,6 +13,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mappingByHeader } from '../../../../../shared/importChoices'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { CHECK_DAILY_WAITS, CHECK_REASON_ROWS } from '../ConnectedSources'
@@ -248,6 +251,52 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
     await waitFor(() => addToast.mock.calls.length > 0, 'direct sync toast')
     expect(dialog()).toBeNull()
     expect(executeBodies).toHaveLength(1)
+  })
+
+  it('Sync on a sheet remembered without a column opens Map columns, with none filled in, and writes nothing', async () => {
+    remembered = { ...rememberedWith(null), mapping: mappingByHeader({}, []) }
+    await mount()
+
+    syncButton()!.click()
+    await waitFor(() => continueButton() !== null, 'Map columns to open on Sync')
+    const picks = [
+      ...document.querySelectorAll<HTMLSelectElement>('[role="dialog"] select[data-test-id]'),
+    ].filter((select) => select.dataset.testId?.startsWith('import-map-'))
+    expect(picks).toHaveLength(12)
+    expect(picks.filter((select) => select.value !== '')).toEqual([])
+    expect(modalRemembered()).toBeNull()
+    expect(executeBodies).toHaveLength(0)
+    expect(addToast).not.toHaveBeenCalled()
+  })
+
+  it('Sync on a sheet remembered without a column opens nothing once another profile is open', async () => {
+    remembered = { ...rememberedWith(null), mapping: mappingByHeader({}, []) }
+    await mount()
+
+    syncButton()!.click()
+    // Another profile opens while the sheet is read: its page is no place for this sheet's columns.
+    localStorage.setItem('currentProfileId', '8')
+    await waitFor(() => executeBodies.length === 1, 'the sync to run as before')
+    await flush()
+    expect(executeBodies[0]!.mapping).toEqual({})
+    expect(dialog()).toBeNull()
+  })
+
+  it.each([
+    ['one column', { ...mappingByHeader({}, []), amount: 'Amount' }, { amount: 2 }],
+    [
+      'no mapping at all (its columns are found by name)',
+      {},
+      { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4 },
+    ],
+  ])('Sync on a sheet remembered with %s imports at once', async (_what, mapping, taken) => {
+    remembered = { ...rememberedWith(null), mapping }
+    await mount()
+
+    syncButton()!.click()
+    await waitFor(() => addToast.mock.calls.length > 0, 'direct sync toast')
+    expect(dialog()).toBeNull()
+    expect(executeBodies.map((body) => body.mapping)).toEqual([taken])
   })
 
   it('Fetch and preview always opens Map columns filled in, even when unmarked', async () => {
