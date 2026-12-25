@@ -26,6 +26,7 @@ import {
 import {
   ApiError,
   networkError,
+  OfflineError,
   plainMessage,
   RequestTimeoutError,
   statusMessage,
@@ -222,6 +223,9 @@ const withoutTheReport = () => {
 const CRASH_SCENES: readonly Scene[] = [
   ['a bug', {}, () => crash(bug())],
   ['a request that threw', {}, () => crash(networkError())],
+  ['a request that threw, offline', {}, () => crash(new OfflineError())],
+  ['a request that threw when its time was up', {}, () => crash(new RequestTimeoutError())],
+  ['a request of its own that threw', {}, () => crash(new TypeError('Failed to fetch'))],
   ['a part that is not here, being asked about', {}, () => crash(lostPart(), 'waits')],
   ['a part that is not here, offline', {}, () => crash(lostPart(), 'nothing', false)],
   ['a part that is not here, and no answer', {}, () => crash(lostPart(), 'nothing')],
@@ -593,12 +597,38 @@ describe('says what became of the work, and what helps', () => {
     ])
   })
 
-  it('a crash that knows why', async () => {
-    await play('a request that threw')
-    expect(lines('[data-test-id="crash-modal"] p')[0]).toMatch(
-      /^Couldn't reach Token Circles\. Check your connection and try again\. Reload to carry on\. /
-    )
-  })
+  it.each([
+    [
+      'a request that threw',
+      "Can't reach Token Circles",
+      "Couldn't reach Token Circles. Check your connection and try again.",
+    ],
+    ['a request that threw, offline', "You're offline", "You're offline. Reconnect and try again."],
+    [
+      'a request that threw when its time was up',
+      "Can't reach Token Circles",
+      'This took too long to load. Try again.',
+    ],
+    [
+      'a request of its own that threw',
+      "Can't reach Token Circles",
+      "Couldn't reach Token Circles. Check your connection and try again.",
+    ],
+  ])(
+    'a crash for want of a connection offers nothing that erases: %s',
+    async (scene, title, why) => {
+      await play(scene)
+      expect(lines('[data-test-id="crash-modal"] h2')).toEqual([title])
+      expect(lines('[data-test-id="crash-modal"] p')[0]).toBe(`${why} Reload to carry on.`)
+      expect(controls()).toEqual([
+        'Details',
+        'Copy details',
+        'Report on GitHub',
+        'Reload App',
+        'Dismiss & Continue',
+      ])
+    }
+  )
 
   it.each([
     ['online', 'The menu did not load.'],

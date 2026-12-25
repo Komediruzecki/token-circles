@@ -10,8 +10,8 @@ Do not include exploit details or sensitive information in public issues.
 
 | Version      | Supported |
 | ------------ | --------- |
-| 5.x (latest) | Yes       |
-| < 5.0        | No        |
+| 6.x (latest) | Yes       |
+| < 6.0        | No        |
 
 ## Security Features
 

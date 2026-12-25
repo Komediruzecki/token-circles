@@ -23,6 +23,8 @@ const EN = {
   // `what` is the sentence that says what went wrong, or the next one.
   brokenBody:
     '{what} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.',
+  // The same start, when what went wrong is the connection: clearing anything is no answer to that.
+  noConnectionBody: '{what} Reload to carry on.',
   onThisScreen: 'The app hit a problem on this screen.',
 
   reloadApp: 'Reload App',
