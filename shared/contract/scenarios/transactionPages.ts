@@ -376,6 +376,27 @@ export const transactionPages = [
   }),
 
   scenario(
+    'an entry set back to Uncategorized is stored so, and Auto-categorize finds it',
+    async (api, expect) => {
+      const body = transactionForm({
+        description: 'Coffee beans',
+        date: '2026-04-10',
+        category_id: await addCategory(api, expect, 'Food'),
+        account_id: await account(api, expect, 'Everyday', 100),
+      });
+      const id = await added(api, expect, '/api/transactions', body);
+      const uncategorised = async () => (await walk(api, expect, 'uncategorised=1', 50)).ids;
+      expect(await uncategorised()).toEqual([]);
+
+      // The form sends its whole body, and no category in it.
+      const edit = { ...body, category_id: null };
+      expectOk(expect, await api.put(`/api/transactions/${id}`, edit), 'PUT the transaction');
+      expect((await api.get(`/api/transactions/${id}`)).body.category_id).toBeNull();
+      expect(await uncategorised()).toEqual([id]);
+    }
+  ),
+
+  scenario(
     'the summary counts what the strip, the pills and the filter sheet show',
     async (api, expect) => {
       const acct = await account(api, expect, 'Everyday', 0);

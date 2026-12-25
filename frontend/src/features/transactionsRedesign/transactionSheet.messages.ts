@@ -35,6 +35,7 @@ const EN = {
   }),
 
   category: 'Category',
+  uncategorized: 'Uncategorized',
   newCategory: 'Name of the new category',
   categoriesFailed: "Your categories didn't load.",
 
