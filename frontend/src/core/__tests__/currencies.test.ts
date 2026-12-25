@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { resetLanguageForTests, withLanguage } from '../../../../shared/i18n/testing'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../api'
-import { CURRENCY_OPTIONS, normalizeCurrencyCode } from '../currencies'
+import { CURRENCY_OPTIONS, currencyChoices, normalizeCurrencyCode } from '../currencies'
 
 beforeEach(() => {
   localStorage.clear()
@@ -28,6 +28,28 @@ describe('currency defaults', () => {
     expect(new Set(codes).size).toBe(codes.length)
     expect(codes).toContain('EUR')
     expect(codes).toContain('CHF')
+  })
+})
+
+describe('the list a currency is picked from', () => {
+  const codes = (first: string[]) => currencyChoices(first).map(({ code }) => code)
+
+  it('begins with the ones given, then has the usual ones, then the rest of the world', () => {
+    const list = codes(['EUR', 'RSD'])
+    expect(list.slice(0, 5)).toEqual(['EUR', 'RSD', 'USD', 'GBP', 'JPY'])
+    expect(list).toEqual(expect.arrayContaining(['HUF', 'THB', 'HRK']))
+    expect(new Set(list).size).toBe(list.length)
+  })
+
+  it('names each, and keeps a code nobody knows as it is', () => {
+    const [euro, own] = currencyChoices(['EUR', 'POINTS'])
+    expect(euro).toEqual({ code: 'EUR', name: 'EUR - Euro' })
+    expect(own).toEqual({ code: 'POINTS', name: 'POINTS' })
+  })
+
+  it('offers no currency of three decimals, unless it is in use', () => {
+    expect(codes(['EUR'])).not.toContain('KWD')
+    expect(codes(['EUR', 'KWD'])).toContain('KWD')
   })
 })
 
