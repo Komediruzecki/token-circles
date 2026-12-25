@@ -113,4 +113,26 @@ describe('a category named like a default', () => {
     // A chosen icon still wins.
     expect(drawn('Restaurant', 'coffee')).toBe(key('coffee'))
   })
+
+  it('draws what the name says', () => {
+    // Travel was a telephone, a gym three bars, savings a scribble and a bank a hospital.
+    const says: Record<string, string[]> = {
+      plane: ['Travel', 'Flights', 'Holiday'],
+      dumbbell: ['Gym', 'Fitness'],
+      piggybank: ['Savings', 'Retirement'],
+      'trending-up': ['Investments', 'Dividends'],
+      baby: ['Childcare', 'Kids'],
+      paw: ['Pets', 'Dog'],
+      'file-text': ['Taxes'],
+      scissors: ['Hairdresser', 'Beauty'],
+      bank: ['Bank fees'],
+      banknote: ['Salary', 'Income'],
+      tv: ['Entertainment'],
+      car: ['Transportation', 'Fuel'],
+    }
+    for (const [icon, names] of Object.entries(says))
+      for (const name of names) expect(drawn(name), name).toBe(key(icon))
+    // One or several of a short word, and nothing that only holds it.
+    expect(drawn('Carpets')).not.toBe(key('paw'))
+  })
 })
