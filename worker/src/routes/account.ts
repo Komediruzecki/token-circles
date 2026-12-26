@@ -6,6 +6,7 @@ import { HttpError } from '../http';
 import * as db from '../db';
 import { profileRowDeletes } from '../profileData';
 import { STRIPE_API_VERSION } from '../stripe';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 // Account-level operations (distinct from profile CRUD). Today: permanent account deletion.
@@ -57,7 +58,7 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
     confirm.toLowerCase() === 'delete' ||
     (!!user.email && confirm.toLowerCase() === user.email.toLowerCase());
   if (!matches) {
-    throw new HttpError(400, 'Confirmation does not match. Type your account email or "delete".');
+    throw new HttpError(400, ACCOUNT_ANSWERS.deleteWord);
   }
   const asked = await proofNeeded(c);
   if (asked) return asked;

@@ -13,6 +13,7 @@ import type { BillingAccount } from '../billingMail';
 import { mailForBillingEvent } from '../billingMail';
 import { mailOriginsWithApp } from '../reminders';
 import { STRIPE_API_VERSION } from '../stripe';
+import { PLAN_ANSWERS } from '../../../shared/planAnswers.messages';
 
 // Stripe billing — implemented with raw fetch to the Stripe REST API (no SDK, so the Worker
 // bundle stays lean and there's no SDK/Workers version drift). Webhook signatures are verified
@@ -73,9 +74,7 @@ async function stripeCall(
     // a permanent failure. Stripe's own 5xx and network faults are the case where waiting works.
     throw new HttpError(
       502,
-      res.status >= 500
-        ? 'Billing is temporarily unavailable. Please try again shortly.'
-        : 'Could not start checkout. Something is wrong on our side, and it has been logged.'
+      res.status >= 500 ? PLAN_ANSWERS.billingDown : PLAN_ANSWERS.checkoutFailed
     );
   }
   return data;
@@ -242,7 +241,7 @@ billingRoutes.post('/api/billing/checkout', requireAuth, async (c) => {
   // the route that creates the charge, and it is reachable with a session and a fetch whatever
   // the page decided to draw.
   if (mustVerifyEmail(u)) {
-    throw new HttpError(403, 'Confirm your email address before subscribing');
+    throw new HttpError(403, PLAN_ANSWERS.confirmEmailFirst);
   }
   if (!c.env.STRIPE_SECRET_KEY) throw new HttpError(501, 'Billing is not configured');
   const b = (await c.req.json().catch(() => ({}))) as { plan?: string; interval?: string };
@@ -377,7 +376,7 @@ billingRoutes.post('/api/billing/portal', requireAuthEvenUnconfirmed, async (c) 
   );
   if (u && emailUnconfirmed(u) && !u.stripe_customer_id) return c.json(EMAIL_UNCONFIRMED, 403);
   if (!c.env.STRIPE_SECRET_KEY) throw new HttpError(501, 'Billing is not configured');
-  if (!u?.stripe_customer_id) throw new HttpError(400, 'No billing account yet');
+  if (!u?.stripe_customer_id) throw new HttpError(400, PLAN_ANSWERS.noBillingYet);
   const origin = c.env.CORS_ORIGIN ?? new URL(c.req.url).origin;
   const portal = await stripePost(c.env, 'billing_portal/sessions', {
     customer: u.stripe_customer_id,

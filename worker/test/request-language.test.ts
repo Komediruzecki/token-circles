@@ -134,6 +134,48 @@ describe('the X-Language header', () => {
   });
 });
 
+describe('a refusal', () => {
+  const said = async (path: string, asked: string | undefined, init?: RequestInit) => {
+    const res = await send(path, asked, init);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    return ((await res.json()) as { error: string }).error;
+  };
+  const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+  const users = (set: string) =>
+    env.DB.prepare(`UPDATE users SET ${set} WHERE id = ?`).bind(USER).run();
+  const SIGN_IN = post({ email: 'nobody@example.com', password: 'example-password' });
+
+  // The two objects every request shares, and one of each kind of answer the account's routes have.
+  it.each<[string, string, string, RequestInit?, string?]>([
+    ['a wrong password', 'Invalid email or password', '/api/auth/login', SIGN_IN],
+    [
+      'an address not confirmed',
+      'Confirm your email address to use this account. Open the link we emailed you.',
+      '/api/bills',
+      undefined,
+      'email_verified = 0',
+    ],
+    ['a household not joined', 'Household not found', '/api/households/79/invites', post({})],
+    [
+      'what a plan leaves out',
+      'API access is a paid feature. Upgrade to Basic or higher to create API tokens.',
+      '/api/account/api-tokens',
+      post({ name: 'Example' }),
+      "plan = 'free'",
+    ],
+    [
+      'a test mail there is nothing for',
+      'No bills due within the next week',
+      '/api/notifications/test-email',
+      post({ type: 'bills' }),
+    ],
+  ])('for %s is in the language of the request', async (_what, english, path, init, set) => {
+    if (set !== undefined) await users(set);
+    expect(await said(path, 'en-XA', init)).toBe(testText(english));
+    expect(await said(path, undefined, init)).toBe(english);
+  });
+});
+
 describe('the language an account keeps (users.language)', () => {
   const kept = async () =>
     env.DB.prepare('SELECT language, time_zone FROM users WHERE id = ?')

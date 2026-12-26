@@ -80,6 +80,7 @@ import { getTotpForLogin, issueTwofaChallengeCookie } from '../twofa';
 import { logAuthEvent } from '../authlog';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
 import { mailOriginsWithApp } from '../reminders';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions';
 import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { checkSignInTry, coverNextTry, endLoginCheck, useUpLoginChecks } from '../login-check';
@@ -455,7 +456,11 @@ export const loginIpBucket = (ip: string) => `login:${ip}`;
 export const loginAddressBucket = (email: string) => `login-email:${email}`;
 
 /** What a sign-in with a wrong address or password is answered, with 401. */
-const WRONG_PASSWORD = { error: 'Invalid email or password' };
+const WRONG_PASSWORD = {
+  get error() {
+    return ACCOUNT_ANSWERS.wrongPassword;
+  },
+};
 
 // Email + password login.
 authRoutes.post('/api/auth/login', async (c) => {
@@ -688,7 +693,7 @@ authRoutes.post('/api/auth/reset-password', async (c) => {
   )
     .bind(await sha256Hex(token))
     .first<{ id: number; user_id: number }>();
-  if (!row) return c.json({ error: 'This reset link is invalid or has expired' }, 400);
+  if (!row) return c.json({ error: ACCOUNT_ANSWERS.resetLink }, 400);
 
   // Spend the token, and only if it is still unspent. This is the gate. It used to be a read
   // (`used_at IS NULL` in the SELECT) followed by an unconditional write, so two requests carrying
@@ -700,7 +705,7 @@ authRoutes.post('/api/auth/reset-password', async (c) => {
     .bind(row.id)
     .run();
   if ((claimed.meta.changes ?? 0) === 0) {
-    return c.json({ error: 'This reset link is invalid or has expired' }, 400);
+    return c.json({ error: ACCOUNT_ANSWERS.resetLink }, 400);
   }
 
   const passwordHash = await hashPassword(password);
@@ -1037,7 +1042,7 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
     .bind(userId)
     .first<{ email: string | null; email_verified: number }>();
   if (!user) return c.json({ error: NOT_FOUND.user }, 404);
-  if (!user.email) return c.json({ error: 'This account has no email address' }, 400);
+  if (!user.email) return c.json({ error: ACCOUNT_ANSWERS.noEmail }, 400);
   // Not an error: the address is confirmed, which is what the caller wanted.
   if (user.email_verified) return c.json({ ok: true, alreadyVerified: true });
   // No limit per network address, unlike the signed-out ways of asking: the session decides the
@@ -1071,7 +1076,7 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
 authRoutes.post('/api/auth/email-change/resend', requireAuth, async (c) => {
   const userId = c.get('userId');
   const pendingEmail = await pendingEmailChange(c.env.DB, userId);
-  if (!pendingEmail) return c.json({ error: 'No email change is waiting to be confirmed' }, 404);
+  if (!pendingEmail) return c.json({ error: ACCOUNT_ANSWERS.noChangeWaiting }, 404);
   const limited = await sendEmailChangeLink(c, userId, pendingEmail);
   if (limited) return limited;
   return c.json({ ok: true, pendingEmail });

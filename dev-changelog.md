@@ -16,8 +16,10 @@ All notable changes to Token Circles are documented here. The format is based on
   tags, categories or budgets (`entryAnswers.messages.ts`), a receipt's file, a transfer's accounts and
   currencies, a whole profile and its backup (`profileAnswers.messages.ts`), and sending too often or twice
   (`once.messages.ts`). The dialog for a new profile knows a full plan by its code (`plan_full`), which a
-  form hands over as `refusedAs()`. A request the app never makes ("transaction_ids array is required"), and
-  what is wrong inside a backup's file, stay in English.
+  form hands over as `refusedAs()`. And what the Worker alone answers: households and invites, signing in
+  and the account, what a plan doesn't hold, and test mails (`shared/*Answers.messages.ts`). A request the
+  app never makes ("transaction_ids array is required"), a deployment that isn't set up, and what is wrong
+  inside a backup's file stay in English.
 
 ### "One month": an example month to turn, and two ways into one's own
 

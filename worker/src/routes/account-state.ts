@@ -3,6 +3,7 @@ import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { accept, HttpError } from '../http';
 import * as db from '../db';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { isUserStateKey } from '../../../shared/accountStateKeys';
 import {
   answerUserState,
@@ -84,5 +85,5 @@ accountStateRoutes.put('/api/account/state/:key', requireAuth, async (c) => {
         );
     if ((written.meta.changes ?? 0) > 0) return c.json({ [key]: next });
   }
-  throw new HttpError(503, 'Please try again.');
+  throw new HttpError(503, ACCOUNT_ANSWERS.tryAgain);
 });
