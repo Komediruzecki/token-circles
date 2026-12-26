@@ -3,6 +3,8 @@
 // feature gates. To change what a plan includes, edit ONLY the PLANS object below;
 // every call site reads through the helpers, so nothing else needs to change.
 //
+// A price change also needs a new list in priceList.ts: priceList.test.ts says so.
+//
 // `null` in a limit means "unlimited". Prices are display-only — the real charge is
 // whatever Stripe Price you attach. Starting numbers come from a competitor pricing
 // study (see ~/.dotfiles/personal/finance/pricing-plans.md); tune them freely here.
@@ -36,6 +38,12 @@ export interface PlanDef {
   // /api/plans response shape, so the names stay; render with € client-side.
   monthlyPriceUsd: number;
   annualPriceUsd: number;
+  /**
+   * What the plan cost on a named day (YYYY-MM-DD), shown beside the price and in the price list
+   * (priceList.ts). It never follows a price change. A plan sold for the first time later gets its
+   * first prices and that day. Null for a plan that costs nothing.
+   */
+  reference: { date: string; monthly: number; annual: number } | null;
   limits: PlanLimits;
   features: PlanFeatures;
 }
@@ -46,6 +54,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     name: 'Free',
     monthlyPriceUsd: 0,
     annualPriceUsd: 0,
+    reference: null,
     // Local-first: no cloud sync, no receipt storage, no managed email. Everything runs on the
     // user's device (client-only, no account needed) or their own self-hosted worker —
     // Obsidian-style. Email reminders need data on our server, so they are a paid feature (0 here).
@@ -73,6 +82,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     name: 'Basic',
     monthlyPriceUsd: 3,
     annualPriceUsd: 30, // annual ≈ 2 months free
+    reference: { date: '2026-09-10', monthly: 3, annual: 30 },
     // 500 reminders, not the 2 000 this used to advertise: a household on top of every bill
     // sends about thirty a month, so the old number promised a cost we would have eaten if
     // anyone had taken it literally.
@@ -98,6 +108,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     name: 'Advanced',
     monthlyPriceUsd: 6,
     annualPriceUsd: 60, // annual ≈ 2 months free
+    reference: { date: '2026-09-10', monthly: 6, annual: 60 },
     limits: {
       receiptsPerProfile: 5000,
       remindersPerMonth: 2000,
@@ -120,6 +131,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     name: 'Ultimate',
     monthlyPriceUsd: 10,
     annualPriceUsd: 100, // annual ≈ 2 months free
+    reference: { date: '2026-09-10', monthly: 10, annual: 100 },
     // "Unlimited" (null) limits are subject to FAIR_USE_NOTICE.
     limits: {
       receiptsPerProfile: null,
