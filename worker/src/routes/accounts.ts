@@ -209,8 +209,9 @@ accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
     ...accept(checkDriftSettings(b)),
   };
   // A currency the edit changes has to be the base currency: another one is the 409.
-  if (typeof data.currency === 'string') {
-    data.currency = await resolveProfileBaseCurrency(c.env.DB, pid, data.currency);
+  const named = typeof data.currency === 'string' ? data.currency : null;
+  if (named !== null) {
+    data.currency = await resolveProfileBaseCurrency(c.env.DB, pid, named);
     if (data.currency === existing.currency) delete data.currency;
   }
   // The stored balance is a cache of anchors and rows: an edit moves the opening instead.
@@ -231,6 +232,8 @@ accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
     data.starting_balance = toCents((Number(existing.starting_balance) || 0) + moved);
   }
   if (Object.keys(data).length === 0) return c.json({ message: 'No changes' });
+  // In a profile that never chose one it becomes every account's, as with the first new account.
+  if (named !== null) await resolveProfileBaseCurrency(c.env.DB, pid, named, true);
 
   const statements: D1PreparedStatement[] = [
     db.updateStatement(c.env.DB, 'accounts', data, 'id = ? AND profile_id = ?', id, pid),
