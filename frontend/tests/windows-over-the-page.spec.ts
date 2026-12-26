@@ -63,16 +63,38 @@ for (const { name, use } of [
   })
 }
 
+/** Presses the left button at one place and lets it go at another. */
+const drag = async (page: Page, from: [number, number], to: [number, number]) => {
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move(...to, { steps: 6 })
+  await page.mouse.up()
+}
+
+test.describe('a text selected in a sheet of the card makers', () => {
+  test.use({ viewport: { width: 900, height: 900 } })
+
+  test('and let go above the sheet leaves it open', async ({ page }) => {
+    await gotoServerless(page, 'in-the-jar', 'in-the-jar-page')
+    await page.locator('[data-test-id^="jar-goods-row-"]:visible').first().click()
+    const sheet = page.getByTestId('jar-goods-sheet')
+    await expect(sheet).toBeVisible()
+    await sheet.locator('[data-test-id$="-custom"]').first().click()
+    const name = sheet.getByTestId('jar-custom-name')
+    await name.fill('Cinema')
+    const typed = (await name.boundingBox())!
+    const above = (await sheet.boundingBox())!.y - 60
+    await drag(page, [typed.x + 40, typed.y + typed.height / 2], [typed.x + 5, above])
+    await expect(sheet).toBeVisible()
+    await expect(name).toHaveValue('Cinema')
+    await page.mouse.click(typed.x + 5, above)
+    await expect(sheet).toHaveCount(0)
+  })
+})
+
 test.describe('a text selected with the mouse', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  /** Presses the left button at one place and lets it go at another. */
-  const drag = async (page: Page, from: [number, number], to: [number, number]) => {
-    await page.mouse.move(...from)
-    await page.mouse.down()
-    await page.mouse.move(...to, { steps: 6 })
-    await page.mouse.up()
-  }
   /** Beside every window: they all stand in the middle. */
   const BESIDE: [number, number] = [40, 760]
 

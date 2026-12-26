@@ -87,6 +87,17 @@ describe('the window of a form', () => {
     expect(shut).toHaveBeenCalledTimes(2)
   })
 
+  it('stays when it opened under a finger that is let go beside it', () => {
+    // A second tap on the button that opened it: the press went down before it was there.
+    beside().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    expect(shut).not.toHaveBeenCalled()
+    beside().dispatchEvent(new Event('pointerup', { bubbles: true }))
+    beside().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    expect(shut).not.toHaveBeenCalled()
+    press(beside(), beside())
+    expect(shut).toHaveBeenCalledTimes(1)
+  })
+
   it('stays when it is pressed itself', () => {
     press(asked(host, 'Name'), asked(host, 'Name'))
     expect(shut).not.toHaveBeenCalled()

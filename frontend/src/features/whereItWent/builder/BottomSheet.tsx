@@ -1,6 +1,7 @@
 import { Show } from 'solid-js'
 import { DeckGlyph, onEscape } from '../../../components/deck/DeckParts'
 import { dialogFocusWhile } from '../../../utils/dialogFocus'
+import { pressBeside } from '../../../utils/pressBeside'
 import styles from '../WhereItWent.module.css'
 import type { JSX } from 'solid-js'
 
@@ -42,9 +43,9 @@ export function BottomSheet(props: {
           [styles.sheetOpen]: props.open,
           [styles.sheetClosed]: !props.open,
         }}
-        onClick={(e) => {
-          if (useScrim() && e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          if (useScrim()) props.onClose()
+        })}
       >
         <div
           ref={(el) => {
