@@ -8,6 +8,7 @@
 import { isMoneyAccount } from '../../../../../shared/accountKinds'
 import { addCalendarMonths } from '../../../../../shared/calendarMonths'
 import { emergencyFundAnswer } from '../../../../../shared/emergencyFund'
+import { ENTRY_ANSWERS } from '../../../../../shared/entryAnswers.messages'
 import { projectRetirement } from '../../../../../shared/retirement'
 import {
   checkRetirementGoalCreate,
@@ -253,7 +254,7 @@ export async function retirementCalculate(body: unknown): Promise<Response> {
 
     const monthsToRetirement = (retirementAge - currentAge) * 12
     if (monthsToRetirement <= 0) {
-      return json({ error: 'Retirement age must be greater than current age' }, 400)
+      return json({ error: ENTRY_ANSWERS.retirementAge }, 400)
     }
 
     const today = localMonth()
@@ -520,7 +521,7 @@ export async function retirementGoalUpdate(
   body: unknown
 ): Promise<Response> {
   const existing = await currentProfileRecord('retirement_goals', idParam(params))
-  if (!existing) return notFound('Retirement goal')
+  if (!existing) return notFound('retirementGoal')
   const checked = checkRetirementGoalEdit(body, existing)
   if (!checked.ok) return refuse(checked.fields)
   if (Object.keys(checked.value).length > 0) {
@@ -532,7 +533,7 @@ export async function retirementGoalUpdate(
 
 export async function retirementGoalDelete(params: Record<string, string>): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('retirement_goals', id))) return notFound('Retirement goal')
+  if (!(await currentProfileRecord('retirement_goals', id))) return notFound('retirementGoal')
   const db = await getDB()
   await db.delete('retirement_goals', id)
   return ok()

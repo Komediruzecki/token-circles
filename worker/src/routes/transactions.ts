@@ -42,6 +42,7 @@ import {
   confirmsCheckChange,
   confirmsCheckChangeQuery,
 } from '../../../shared/balanceAnchors';
+import { ENTRY_ANSWERS } from '../../../shared/entryAnswers.messages';
 import type { RowEffect } from '../../../shared/balanceAnchors';
 import { ledgerRowOf, unchangedSince } from '../transaction-rows';
 import { checksForAccounts } from '../anchors';
@@ -54,6 +55,7 @@ import {
 } from '../../../shared/peopleLedger';
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../shared/peopleForgive';
 import { namesCategory } from '../../../shared/filedBy';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { containsFolded } from '../../../shared/textSearch';
 import { ensureLoanCategory } from './transfers';
 import { findOrCreatePerson, loadPersonLedger } from './people';
@@ -654,7 +656,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     throw new HttpError(400, 'No transaction IDs provided');
   }
   if (ids.length > 1000) {
-    throw new HttpError(400, 'Cannot update more than 1000 transactions at once');
+    throw new HttpError(400, ENTRY_ANSWERS.tooMany);
   }
 
   // Chunked from when each id took its own bound parameter (D1 allows 100 a statement). A chunk is
@@ -737,7 +739,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       data.category_id != null &&
       !(await db.categoryBelongsToProfile(c.env.DB, Number(data.category_id), pid))
     ) {
-      throw new HttpError(403, 'Category does not belong to this profile');
+      throw new HttpError(403, ENTRY_ANSWERS.categoryElsewhere);
     }
 
     const allowedFields = [
@@ -780,7 +782,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
             );
           }
           if (data.type === 'transfer') {
-            throw new HttpError(400, 'Bulk conversion to transfer requires choosing two accounts');
+            throw new HttpError(400, ENTRY_ANSWERS.twoAccounts);
           }
           updates.push('type = ?');
           setParams.push(data.type);
@@ -1023,7 +1025,7 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
     throw new HttpError(400, 'No transaction IDs provided');
   }
   if (rawIds.length > 1000) {
-    throw new HttpError(400, 'Cannot update more than 1000 transactions at once');
+    throw new HttpError(400, ENTRY_ANSWERS.tooMany);
   }
   const uniqueIds = [
     ...new Set(
@@ -1059,17 +1061,14 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
     rows.push(...batchRows);
   }
   if (rows.length === 0) {
-    throw new HttpError(404, 'No matching transactions found');
+    throw new HttpError(404, ENTRY_ANSWERS.noneMatch);
   }
 
   for (const row of rows) {
     // A forgive row stays spending: moving it into loans would count it twice.
     if (row.forgives_person_id != null) throw refuse({ ids: FORGIVE_MESSAGES.rowForgives });
     if (row.type !== 'expense' && row.type !== 'income') {
-      throw new HttpError(
-        400,
-        'Only money out (expense) and money in (income) transactions can be marked as loans.'
-      );
+      throw new HttpError(400, ENTRY_ANSWERS.loansOnly);
     }
     if (explicitRole) {
       const errs = validateTransactionLoanFields({
@@ -1491,7 +1490,7 @@ transactionsRoutes.get('/api/transactions/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!tx) throw new HttpError(404, 'Transaction not found');
+  if (!tx) throw new HttpError(404, NOT_FOUND.transaction);
 
   tx.tags = await getTagsForTransaction(c.env.DB, id, pid);
   // A line joined to the row (shared/joinedLines.ts) is listed apart: it is no row the transaction
@@ -1535,7 +1534,7 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!oldTx) throw new HttpError(404, 'Not found');
+  if (!oldTx) throw new HttpError(404, NOT_FOUND.any);
 
   const patch = accept(checkTransactionEdit(body, oldTx, await transactionDefaults(c, pid)));
   const unlink = Object.entries(patch).some(
@@ -1730,7 +1729,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
 
   // The pre-fetched row shares the DELETE's WHERE clause, so a missing row means 404 — check it
   // up front so the balance reversal and the delete can commit as one atomic batch.
-  if (!tx) throw new HttpError(404, 'Not found');
+  if (!tx) throw new HttpError(404, NOT_FOUND.any);
   const unlink = await halvesToUnlink(c, [{ ...tx, id: Number(id) }]);
 
   // The soft lock (decision 4): a delete that changes a checked period asks first. The
@@ -1785,7 +1784,7 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
   // Owner-only, as resetting all of a profile's data is: a household member with write access
   // edits and deletes one transaction at a time, but does not empty the owner's profile.
   if (!(await ownsProfile(c.env.DB, c.get('userId'), pid))) {
-    throw new HttpError(403, 'Only the profile owner can delete all transactions in this profile');
+    throw new HttpError(403, ENTRY_ANSWERS.ownerDeletes);
   }
 
   // Unlink counterpart legs in other profiles, delete this profile's rows, and reset ONLY this
@@ -1850,7 +1849,7 @@ transactionsRoutes.patch('/api/transactions/:id/reconcile', requireAuth, async (
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Transaction not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.transaction);
 
   const was = existing.reconciled ? 1 : 0;
   const newStatus =

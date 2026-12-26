@@ -59,7 +59,7 @@ export async function housingUpdate(
 ): Promise<Response> {
   const db = await getDB()
   const h = await currentProfileRecord('housings', idParam(params))
-  if (!h) return notFound('Housing expense')
+  if (!h) return notFound('housingExpense')
   // Only what the edit changes is checked and written (decision 2): a field left out stays.
   const checked = checkHousingEdit(body, h, localHousingDefaults())
   if (!checked.ok) return refuse(checked.fields)
@@ -78,7 +78,7 @@ export async function housingUpdate(
 export async function housingDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const id = idParam(params)
-  if (!(await currentProfileRecord('housings', id))) return notFound('Housing expense')
+  if (!(await currentProfileRecord('housings', id))) return notFound('housingExpense')
   await db.delete('housings', id)
   return ok()
 }

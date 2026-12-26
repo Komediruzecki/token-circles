@@ -112,6 +112,8 @@ export interface Form<T extends FormValues> {
   error: (name: FieldName<T>) => string | undefined
   /** The form-level message, or `undefined`. */
   notice: () => string | undefined
+  /** The code of the refusal the notice says, when it came with one: what to offer beside it. */
+  refusedAs: () => string | undefined
   /**
    * Puts `message` under a field from outside a submit: something the field offers failed, like
    * creating an account from the account field. Like a server's mark, it goes on the field's next
@@ -195,9 +197,9 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const [errors, setErrors] = createStore<Record<string, string | undefined>>({})
   /**
    * What reads the words that belong to no field: a refusal without fields, offline, a failure with
-   * no words. They are said in the language of the moment.
+   * no words. They are said in the language of the moment. And the refusal's code, when it has one.
    */
-  const [said, setSaid] = createSignal<() => string>()
+  const [said, setSaid] = createSignal<{ words: () => string; code?: string }>()
   const [submitting, setSubmitting] = createSignal(false)
 
   /** Field name -> the id of the control a `Field` rendered for it. */
@@ -232,7 +234,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const notice = (): string | undefined => {
     const onPage = shown()
     const parts = [
-      said()?.(),
+      said()?.words(),
       ...messages(errors)
         .filter(([name]) => !onPage.has(name))
         .map(([name]) => wordsOf(name)),
@@ -352,12 +354,12 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
     if (!(error instanceof ApiError)) {
       console.error('[form] the save failed with no words for a person:', error)
       const { failure } = options
-      setSaid(() => (typeof failure === 'string' ? () => failure : failure))
+      setSaid({ words: typeof failure === 'string' ? () => failure : failure })
       return
     }
     const found = messages(error.fields)
     if (found.length === 0) {
-      setSaid(() => error.says)
+      setSaid({ words: error.says, code: error.code })
       return
     }
     fromServer = new Set(found.map(([name]) => name))
@@ -436,6 +438,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
     reset,
     error: wordsOf,
     notice,
+    refusedAs: () => said()?.code,
     mark,
     submitting,
     submit,

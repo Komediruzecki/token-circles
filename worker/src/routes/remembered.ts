@@ -10,6 +10,7 @@ import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { loadProfileBankImportRules } from '../bank-import-rules';
 import { breakerChoice, rememberedList, wordPreview } from '../../../shared/filing/rememberedList';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import {
   checkRememberedCreate,
   checkRememberedEdit,
@@ -225,7 +226,7 @@ async function entryOf(DB: D1Database, pid: number, id: string) {
     id,
     pid
   );
-  if (!entry) throw new HttpError(404, 'Not found');
+  if (!entry) throw new HttpError(404, NOT_FOUND.any);
   return entry;
 }
 

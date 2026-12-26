@@ -22,6 +22,7 @@ import {
   planOpening,
 } from '../../../../../shared/balanceAnchors'
 import { compareText } from '../../../../../shared/i18n/format'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { ANCHORS_STORE, localComputedBalance, localEffects } from '../anchorStore'
 import { getDB } from '../idb'
 import { adapter, json, refuse } from './helpers'
@@ -47,7 +48,7 @@ interface Stores {
   }
 }
 
-const accountNotFound = () => json({ error: 'Account not found' }, 404)
+const accountNotFound = () => json({ error: NOT_FOUND.account }, 404)
 const anchorNotFound = () => json({ error: ANCHOR_MESSAGES.notFound }, 404)
 
 function refusal(fields: FieldErrors): Response {

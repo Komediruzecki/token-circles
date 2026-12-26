@@ -118,7 +118,7 @@ export async function goalsUpdate(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const before = await currentProfileRecord('goals', id, pid)
-  if (!before) return notFound('Goal')
+  if (!before) return notFound('goal')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkGoalEdit(body, before)
   if (!checked.ok) {
@@ -156,7 +156,7 @@ export async function goalsDelete(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('goals', id, pid))) return notFound('Goal')
+  if (!(await currentProfileRecord('goals', id, pid))) return notFound('goal')
   await adapter.deleteGoal(id)
   return ok()
 }
@@ -174,7 +174,7 @@ export async function goalsContribute(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('goals', id, pid))) return notFound('Goal')
+  if (!(await currentProfileRecord('goals', id, pid))) return notFound('goal')
   const checked = checkContribution(body)
   if (!checked.ok) return refuse(checked.fields)
   const tx = (await getDB()).transaction('goals', 'readwrite')

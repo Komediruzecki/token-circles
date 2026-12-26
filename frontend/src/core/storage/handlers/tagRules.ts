@@ -9,6 +9,7 @@
  * is what the Worker does — a tag rule writes data, so it must land in exactly one profile.
  */
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { ENTRY_ANSWERS } from '../../../../../shared/entryAnswers.messages'
 import { compareText } from '../../../../../shared/i18n/format'
 import {
   normalizeTagRuleCriteria,
@@ -92,7 +93,7 @@ async function readRuleBody(
     }
     // Ownership check — a rule must never point at another profile's tag.
     if (!(await currentProfileRecord('tags', parsed, profileId))) {
-      return { ok: false, response: notFound('Tag') }
+      return { ok: false, response: notFound('tag') }
     }
     tagId = parsed
   }
@@ -122,7 +123,7 @@ export async function tagRulesUpdate(
 ): Promise<Response> {
   const pid = await adapter.getCurrentProfileId()
   const existing = await currentProfileRecord('tagRules', idParam(params), pid)
-  if (!existing) return notFound('Rule')
+  if (!existing) return notFound('rule')
   const parsed = await readRuleBody(body, pid, false)
   if (!parsed.ok) return parsed.response
   const db = await getDB()
@@ -143,7 +144,7 @@ export async function tagRulesUpdate(
 export async function tagRulesDelete(params: Record<string, string>): Promise<Response> {
   const pid = await adapter.getCurrentProfileId()
   const existing = await currentProfileRecord('tagRules', idParam(params), pid)
-  if (!existing) return notFound('Rule')
+  if (!existing) return notFound('rule')
   const db = await getDB()
   await db.delete('tagRules', idParam(params))
   return ok()
@@ -309,7 +310,7 @@ export async function tagsApplyRules(
 ): Promise<Response> {
   const pid = await adapter.getCurrentProfileId()
   const tagId = idParam(params)
-  if (!(await currentProfileRecord('tags', tagId, pid))) return notFound('Tag')
+  if (!(await currentProfileRecord('tags', tagId, pid))) return notFound('tag')
 
   const b = (body && typeof body === 'object' ? body : {}) as Row
   const criteriaList =
@@ -318,7 +319,7 @@ export async function tagsApplyRules(
       : (await loadTagRules(pid, { tagId })).map((rule) => rule.criteria)
 
   if (!criteriaList.length) {
-    return json({ error: 'This tag has no rules to apply' }, 400)
+    return json({ error: ENTRY_ANSWERS.noRules }, 400)
   }
 
   const { matched, scanned, truncated } = await matchingTransactions(pid, criteriaList)
@@ -339,7 +340,7 @@ export async function tagsBulkTagTransactions(
 ): Promise<Response> {
   const pid = await adapter.getCurrentProfileId()
   const tagId = idParam(params)
-  if (!(await currentProfileRecord('tags', tagId, pid))) return notFound('Tag')
+  if (!(await currentProfileRecord('tags', tagId, pid))) return notFound('tag')
 
   const b = (body && typeof body === 'object' ? body : {}) as Row
   const mode = b.mode === 'remove' ? 'remove' : 'add'
@@ -349,7 +350,7 @@ export async function tagsBulkTagTransactions(
   )
   if (!requested.size) return json({ error: 'transactionIds must be a non-empty array' }, 400)
   if (requested.size > 1000) {
-    return json({ error: 'Cannot tag more than 1000 transactions at once' }, 400)
+    return json({ error: ENTRY_ANSWERS.tagTooMany }, 400)
   }
 
   const db = await getDB()
@@ -508,7 +509,7 @@ export async function tagSummary(
   const pid = await adapter.getCurrentProfileId()
   const tagId = idParam(params)
   const tag = await currentProfileRecord('tags', tagId, pid)
-  if (!tag) return notFound('Tag')
+  if (!tag) return notFound('tag')
 
   const { rows } = await windowedTaggedRows(pid, query)
   const tagged = rows.filter((row) => ((row.tag_ids as number[]) ?? []).includes(tagId))

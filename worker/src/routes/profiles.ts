@@ -3,18 +3,20 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId, ensureProfile } from '../profile';
-import { accept, HttpError, refuse } from '../http';
+import { accept, coded, HttpError, refuse } from '../http';
 import { enforce } from '../ratelimit';
 import { getUserPlan } from '../plan';
 import { planLimit } from '../plans';
 import * as db from '../db';
 import { clearProfileData, defaultCategoryInserts } from '../profileData';
+import { PROFILE_ANSWERS } from '../../../shared/profileAnswers.messages';
 import {
   checkProfileCreate,
   checkProfileRename,
   clashingProfileName,
   profileNameTaken,
   renamesProfile,
+  PLAN_FULL,
 } from '../../../shared/profileSchema';
 import { PROFILE_MESSAGES } from '../../../shared/profileSchema.messages';
 import { readCurrencyCode } from '../../../shared/settingsSchema';
@@ -113,10 +115,7 @@ profilesRoutes.post('/api/profiles', requireAuth, async (c) => {
     ),
   ]);
   if (limit !== null && !res.meta.changes) {
-    throw new HttpError(
-      403,
-      `Your plan allows up to ${limit} profile${limit === 1 ? '' : 's'}. Upgrade for more.`
-    );
+    throw coded(403, PLAN_FULL, PROFILE_ANSWERS.planFull(limit));
   }
   const id = res.meta.last_row_id as number;
   // The new profile as the list shows it, as local-first answers it: the client validates
@@ -199,7 +198,7 @@ profilesRoutes.delete('/api/profile/data', requireAuth, async (c) => {
     c.get('userId')
   );
   if (!owned) {
-    throw new HttpError(403, 'Only the profile owner can reset all data for this profile');
+    throw new HttpError(403, PROFILE_ANSWERS.ownerResets);
   }
   await clearProfileData(c.env, [pid]);
   return c.json({ ok: true, message: 'Profile data reset successfully' });
@@ -212,8 +211,7 @@ profilesRoutes.delete('/api/profile/data', requireAuth, async (c) => {
 profilesRoutes.post('/api/profiles/reseed-demo', requireAuth, (c) =>
   c.json(
     {
-      error:
-        'The example profiles are part of browser-only mode. To start this profile over, clear its data in Settings.',
+      error: PROFILE_ANSWERS.examples,
     },
     410
   )

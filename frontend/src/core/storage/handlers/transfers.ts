@@ -6,7 +6,9 @@ import {
   computeInterProfileBalances,
   validateCrossProfileTransferInput,
 } from '../../../../../shared/crossProfileTransfer'
+import { CROSS_PROFILE_TRANSFER } from '../../../../../shared/crossProfileTransfer.messages'
 import { toCents } from '../../../../../shared/money'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { loanCategoryDefaults, pickLoanCategoryName } from '../../../../../shared/peopleLedger'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, countingDeltas, latestAnchorDays } from '../anchorStore'
@@ -102,7 +104,7 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
     db.get('profiles', input.toProfileId),
   ])
   if (!fromProfile || !toProfile) {
-    return json({ error: 'Write access to both source and destination profiles is required' }, 403)
+    return json({ error: CROSS_PROFILE_TRANSFER.bothSides }, 403)
   }
 
   const [fromAcct, toAcct] = await Promise.all([
@@ -110,10 +112,10 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
     db.get('accounts', input.toAccountId),
   ])
   if (!fromAcct || fromAcct.profile_id !== input.fromProfileId) {
-    return json({ error: 'Source account does not belong to the source profile' }, 400)
+    return json({ error: CROSS_PROFILE_TRANSFER.fromElsewhere }, 400)
   }
   if (!toAcct || toAcct.profile_id !== input.toProfileId) {
-    return json({ error: 'Destination account does not belong to the destination profile' }, 400)
+    return json({ error: CROSS_PROFILE_TRANSFER.toElsewhere }, 400)
   }
 
   const [fromCatId, toCatId, baseCurrency] = await Promise.all([
@@ -127,7 +129,7 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
   if (fromCurr !== toCurr) {
     return json(
       {
-        error: `Source account (${fromCurr}) and destination account (${toCurr}) must use the same currency`,
+        error: CROSS_PROFILE_TRANSFER.currencies({ from: fromCurr, to: toCurr }),
       },
       400
     )
@@ -136,7 +138,7 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
   if (explicitCurr && explicitCurr !== fromCurr) {
     return json(
       {
-        error: `Transfer currency (${explicitCurr}) must match the account currency (${fromCurr})`,
+        error: CROSS_PROFILE_TRANSFER.currency({ currency: explicitCurr, account: fromCurr }),
       },
       400
     )
@@ -296,7 +298,7 @@ export async function crossProfileTransferDelete(
     abandon(tx)
     throw err
   }
-  if (legs.length === 0) return json({ error: 'Cross-profile transfer not found' }, 404)
+  if (legs.length === 0) return json({ error: NOT_FOUND.transfer }, 404)
 
   return json({ ok: true, deleted: legs.length })
 }

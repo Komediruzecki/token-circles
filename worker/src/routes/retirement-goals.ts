@@ -20,7 +20,9 @@ import {
   settingsToInput,
 } from '../../../shared/retirementSettings';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
+import { ENTRY_ANSWERS } from '../../../shared/entryAnswers.messages';
 import { PROPERTY_ACCOUNT_TYPE } from '../../../shared/netWorth';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import type { CashflowRow, RetirementSettings } from '../../../shared/retirementSettings';
 
 // Port of the retirement-GOALS CRUD from backend/routes/retirement.js +
@@ -174,7 +176,7 @@ async function ownGoal(c: Context<AppEnv>, pid: number): Promise<Record<string, 
     c.req.param('id'),
     pid
   );
-  if (!goal) throw new HttpError(404, 'Retirement goal not found');
+  if (!goal) throw new HttpError(404, NOT_FOUND.retirementGoal);
   return goal;
 }
 
@@ -207,7 +209,7 @@ retirementGoalsRoutes.delete('/api/retirement-goals/:id', requireAuth, async (c)
     c.req.param('id'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Retirement goal not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.retirementGoal);
   return c.json({ ok: true });
 });
 
@@ -242,8 +244,7 @@ retirementGoalsRoutes.post('/api/calculator/retire', requireAuth, async (c) => {
     expensesAtRetirement !== null ? expensesAtRetirement : annualExpenses * col;
 
   const monthsToRetirement = (retirementAge - currentAge) * 12;
-  if (monthsToRetirement <= 0)
-    throw new HttpError(400, 'Retirement age must be greater than current age');
+  if (monthsToRetirement <= 0) throw new HttpError(400, ENTRY_ANSWERS.retirementAge);
 
   const today = localMonth(c);
   const accumulate = (returnPct: number, horizonMonths: number) =>

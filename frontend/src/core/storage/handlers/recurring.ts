@@ -95,7 +95,7 @@ export async function recurringList(): Promise<Response> {
 
 export async function recurringGet(params: Record<string, string>): Promise<Response> {
   const item = await currentProfileRecord('recurring', idParam(params))
-  if (!item) return notFound('Recurring transaction')
+  if (!item) return notFound('recurringTransaction')
   return json(answerOf(item))
 }
 
@@ -122,7 +122,7 @@ export async function recurringUpdate(
 ): Promise<Response> {
   const db = await getDB()
   const item = await currentProfileRecord('recurring', idParam(params))
-  if (!item) return notFound('Recurring transaction')
+  if (!item) return notFound('recurringTransaction')
   // Only what the edit changes is checked and written (decision 2): a link the rule already holds
   // is not checked again.
   const checked = checkRecurringEdit(body, item)
@@ -139,7 +139,7 @@ export async function recurringUpdate(
 export async function recurringDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const id = idParam(params)
-  if (!(await currentProfileRecord('recurring', id))) return notFound('Recurring transaction')
+  if (!(await currentProfileRecord('recurring', id))) return notFound('recurringTransaction')
   await db.delete('recurring', id)
   return ok()
 }
@@ -173,7 +173,7 @@ async function claimPeriod(id: number, from: unknown, to: string | null): Promis
 
 export async function recurringPopulate(params: Record<string, string>): Promise<Response> {
   const item = await currentProfileRecord('recurring', idParam(params))
-  if (!item) return notFound('Recurring transaction')
+  if (!item) return notFound('recurringTransaction')
   const invariantError = transactionInvariantError(
     item as Parameters<typeof transactionInvariantError>[0]
   )

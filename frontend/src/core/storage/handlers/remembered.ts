@@ -12,6 +12,7 @@ import {
   rememberedList,
   wordPreview,
 } from '../../../../../shared/filing/rememberedList'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import {
   checkRememberedCreate,
   checkRememberedEdit,
@@ -234,7 +235,7 @@ export async function rememberedEdit(
   if (!checked.ok) return refuse(checked.fields)
   const { pid, entry } = await entryOf(params, headers)
   if (pid === null) return profileGone()
-  if (!entry) return json({ error: 'Not found' }, 404)
+  if (!entry) return json({ error: NOT_FOUND.any }, 404)
   const edit = checked.value
   const db = await getDB()
   let categoryId = typeof entry.category_id === 'number' ? entry.category_id : null
@@ -264,7 +265,7 @@ export async function rememberedDelete(
 ): Promise<Response> {
   const { pid, entry } = await entryOf(params, headers)
   if (pid === null) return profileGone()
-  if (!entry) return json({ error: 'Not found' }, 404)
+  if (!entry) return json({ error: NOT_FOUND.any }, 404)
   const db = await getDB()
   await db.delete(STORE, entry.id)
   return ok()

@@ -23,6 +23,8 @@ import { localToday } from '../local-date';
 import { bankTermsOf, calculateLoan, loanStatus } from '../../../shared/loanSchedule';
 import { checkLoanProperty, followLoanWithProperty } from '../net-worth';
 import { netWorthFieldsSent } from '../../../shared/netWorth';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
+import type { NotFoundMessages } from '../../../shared/notFound.messages';
 import type { LoanInput, LoanPrepayment, LoanRatePeriod } from '../../../shared/loanSchedule';
 
 // Port of backend/routes/loans.js + backend/repositories/loansRepo.js.
@@ -168,7 +170,7 @@ loansRoutes.get('/api/loans/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
   loan.rate_periods = await db.all(
     c.env.DB,
     'SELECT * FROM loan_rate_periods WHERE loan_id = ? ORDER BY start_month',
@@ -206,7 +208,7 @@ loansRoutes.put('/api/loans/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Loan not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.loan);
   existing.rate_periods = await db.all(
     c.env.DB,
     'SELECT * FROM loan_rate_periods WHERE loan_id = ? ORDER BY start_month, id',
@@ -252,7 +254,7 @@ loansRoutes.delete('/api/loans/:id', requireAuth, async (c) => {
     c.env.DB.prepare(`DELETE FROM loan_fees WHERE ${owned}`).bind(id, pid),
     c.env.DB.prepare('DELETE FROM loans WHERE id = ? AND profile_id = ?').bind(id, pid),
   ]);
-  if (!results[4]?.meta.changes) throw new HttpError(404, 'Loan not found');
+  if (!results[4]?.meta.changes) throw new HttpError(404, NOT_FOUND.loan);
   return c.json({ ok: true });
 });
 
@@ -273,7 +275,7 @@ async function datesOf(c: { env: AppEnv['Bindings'] }, id: string, pid: number) 
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
   return loan;
 }
 
@@ -296,7 +298,7 @@ loansRoutes.put('/api/loans/:id/rates/:rateId', requireAuth, async (c) => {
     c.req.param('rateId'),
     id
   );
-  if (!stored) throw new HttpError(404, 'Rate period not found');
+  if (!stored) throw new HttpError(404, NOT_FOUND.ratePeriod);
   const edit = accept(checkRatePeriodEdit(await c.req.json(), stored, term));
   if (Object.keys(edit).length > 0) {
     await db.update(
@@ -320,7 +322,7 @@ loansRoutes.delete('/api/loans/:id/rates/:rateId', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
   const res = await db.del(
     c.env.DB,
     'loan_rate_periods',
@@ -328,7 +330,7 @@ loansRoutes.delete('/api/loans/:id/rates/:rateId', requireAuth, async (c) => {
     c.req.param('rateId'),
     id
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Rate period not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.ratePeriod);
   return c.json({ ok: true });
 });
 
@@ -358,7 +360,7 @@ loansRoutes.put('/api/loans/:id/prepayments/:prepayId', requireAuth, async (c) =
     c.req.param('prepayId'),
     id
   );
-  if (!stored) throw new HttpError(404, 'Extra payment not found');
+  if (!stored) throw new HttpError(404, NOT_FOUND.extraPayment);
   const edit = accept(
     checkExtraPaymentEdit(await c.req.json(), stored, loan.term_months, loan.start_date)
   );
@@ -384,7 +386,7 @@ loansRoutes.delete('/api/loans/:id/prepayments/:prepayId', requireAuth, async (c
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
   const res = await db.del(
     c.env.DB,
     'loan_prepayments',
@@ -392,7 +394,7 @@ loansRoutes.delete('/api/loans/:id/prepayments/:prepayId', requireAuth, async (c
     c.req.param('prepayId'),
     id
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Extra payment not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.extraPayment);
   return c.json({ ok: true });
 });
 
@@ -406,7 +408,7 @@ async function ownLoan(c: { env: AppEnv['Bindings'] }, id: string, pid: number) 
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
 }
 
 type Check<T> = { ok: true; value: T } | { ok: false; fields: Record<string, string> };
@@ -416,7 +418,7 @@ type Row = Record<string, unknown>;
 function childRoutes(
   path: string,
   table: 'loan_insurances' | 'loan_fees',
-  what: string,
+  what: keyof NotFoundMessages,
   checkCreate: (body: unknown) => Check<Row>,
   checkEdit: (body: unknown, stored: object) => Check<Row>
 ) {
@@ -440,7 +442,7 @@ function childRoutes(
       rowId,
       id
     );
-    if (!stored) throw new HttpError(404, `${what} not found`);
+    if (!stored) throw new HttpError(404, NOT_FOUND[what]);
     const edit = accept(checkEdit(await c.req.json(), stored));
     if (Object.keys(edit).length > 0) {
       await db.update(c.env.DB, table, edit, 'id = ? AND loan_id = ?', rowId, id);
@@ -453,7 +455,7 @@ function childRoutes(
     const id = c.req.param('id');
     await ownLoan(c, id, pid);
     const res = await db.del(c.env.DB, table, 'id = ? AND loan_id = ?', c.req.param('rowId'), id);
-    if (!res.meta.changes) throw new HttpError(404, `${what} not found`);
+    if (!res.meta.changes) throw new HttpError(404, NOT_FOUND[what]);
     return c.json({ ok: true });
   });
 }
@@ -461,14 +463,14 @@ function childRoutes(
 childRoutes(
   'insurances',
   'loan_insurances',
-  'Insurance policy',
+  'insurancePolicy',
   (body) => checkInsuranceCreate(body) as Check<Row>,
   (body, stored) => checkInsuranceEdit(body, stored) as Check<Row>
 );
 childRoutes(
   'fees',
   'loan_fees',
-  'Fee',
+  'fee',
   (body) => checkFeeCreate(body) as Check<Row>,
   (body, stored) => checkFeeEdit(body, stored) as Check<Row>
 );
@@ -488,7 +490,7 @@ loansRoutes.post('/api/loans/:id/calculate', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw new HttpError(404, NOT_FOUND.loan);
 
   const [ratePeriods, prepayments] = await Promise.all([
     db.all<LoanRatePeriod>(

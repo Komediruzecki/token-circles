@@ -1,6 +1,7 @@
 /**
  * Exchange Rates handlers — IndexedDB-backed implementations
  */
+import { ENTRY_ANSWERS } from '../../../../../shared/entryAnswers.messages'
 import { getDB } from '../idb'
 import { json } from './helpers'
 
@@ -52,7 +53,7 @@ export async function exchangeRates(query: URLSearchParams): Promise<Response> {
     }
     return json({ base, rates: result, cached })
   } catch (err) {
-    return json({ error: (err as Error).message || 'Failed to fetch exchange rates' }, 502)
+    return json({ error: (err as Error).message || ENTRY_ANSWERS.rates }, 502)
   }
 }
 
@@ -62,9 +63,9 @@ export async function exchangeRateSingle(params: Record<string, string>): Promis
     const target = params.p2?.toUpperCase() || 'USD'
     const { rates } = await fetchExchangeRates(base)
     const rate = rates[target]
-    if (rate === undefined) return json({ error: `Rate not found for ${target}` }, 404)
+    if (rate === undefined) return json({ error: ENTRY_ANSWERS.noRate({ currency: target }) }, 404)
     return json({ base, target, rate })
   } catch (err) {
-    return json({ error: (err as Error).message || 'Failed to fetch exchange rate' }, 502)
+    return json({ error: (err as Error).message || ENTRY_ANSWERS.rate }, 502)
   }
 }

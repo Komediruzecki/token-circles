@@ -143,7 +143,7 @@ export async function billsAutopay(
     localToday(),
     await ensureBaseCurrency(undefined, false)
   )
-  if (result === 'missing') return notFound('Bill')
+  if (result === 'missing') return notFound('bill')
   if (result === 'settled') return json({ error: AUTOPAY_MESSAGES.settled }, 409)
   return ok()
 }
@@ -223,7 +223,7 @@ export async function billsNotThisOne(
     transactionId,
     new Date().toISOString()
   )
-  if (result === 'missing') return notFound('Bill')
+  if (result === 'missing') return notFound('bill')
   if (result === 'charge-missing') return json({ error: BILL_PAYMENT_MESSAGES.chargeMissing }, 404)
   return ok()
 }
@@ -562,7 +562,7 @@ export async function billsGet(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   const b = pid === null ? null : await billIn(params, pid)
-  if (!b) return notFound('Bill')
+  if (!b) return notFound('bill')
   const latest = latestPayment(await paymentsOf(b))
   return json({
     ...normalizeBill(b),
@@ -588,7 +588,7 @@ export async function billsPayments(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   const bill = pid === null ? null : await billIn(params, pid)
-  if (!bill) return notFound('Bill')
+  if (!bill) return notFound('bill')
   const db = await getDB()
   const owner = bill.profile_id as number
   // The date due now, or an earlier one of the bill's (a missed payment) while it has no payment.
@@ -655,7 +655,7 @@ export async function billsUpdate(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const bill = await currentProfileRecord('bills', idParam(params), pid)
-  if (!bill) return notFound('Bill')
+  if (!bill) return notFound('bill')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkBillEdit(body, bill)
   if (!checked.ok) {
@@ -719,7 +719,7 @@ export async function billsDelete(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('bills', id, pid))) return notFound('Bill')
+  if (!(await currentProfileRecord('bills', id, pid))) return notFound('bill')
   // Its payments and decisions go with it, as the Worker's trigger takes them (migration 0054).
   const tx = db.transaction(['bills', PAYMENTS_STORE, DECISIONS_STORE], 'readwrite')
   await dropPaymentsOfBills(paymentStoresOf(tx), [id])
@@ -832,7 +832,7 @@ export async function billsPayOrMarkPaid(
   })
   switch (result) {
     case 'missing':
-      return notFound('Bill')
+      return notFound('bill')
     case 'already-paid':
       return json({ error: BILL_PAYMENT_MESSAGES.alreadyPaid }, 409)
     case 'charge-missing':
@@ -871,7 +871,7 @@ export async function billsForgetPayee(
     pid,
     await ensureBaseCurrency(undefined, false)
   )
-  if (dropped === 'missing') return notFound('Bill')
+  if (dropped === 'missing') return notFound('bill')
   return json({ ok: true, dropped })
 }
 
@@ -894,7 +894,7 @@ export async function billsMarkUnpaid(
     undoTarget(body),
     await ensureBaseCurrency(undefined, false)
   )
-  if (result === 'missing') return notFound('Bill')
+  if (result === 'missing') return notFound('bill')
   if (result === 'nothing') return json({ error: BILL_PAYMENT_MESSAGES.noPaymentToUndo }, 409)
   if (result === 'already-undone') {
     return json({ error: BILL_PAYMENT_MESSAGES.paymentAlreadyUndone }, 409)

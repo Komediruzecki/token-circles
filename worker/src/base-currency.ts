@@ -1,4 +1,5 @@
 import { UNCHOSEN_CURRENCY } from '../../shared/accountCurrency';
+import { ENTRY_ANSWERS } from '../../shared/entryAnswers.messages';
 import {
   baseCurrencyLocked,
   readCurrencyCode,
@@ -52,10 +53,7 @@ export async function resolveProfileBaseCurrency(
   const configured = await configuredBaseCurrency(DB, profileId);
   if (configured) {
     if (requested && normalized !== configured) {
-      throw new HttpError(
-        409,
-        `Account balances use ${configured}. Change the base currency in Settings before adding financial data.`
-      );
+      throw new HttpError(409, ENTRY_ANSWERS.accountsUse({ currency: configured }));
     }
     return configured;
   }

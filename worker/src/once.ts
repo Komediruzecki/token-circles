@@ -31,6 +31,7 @@ import {
   STILL_SAVING_CODE,
 } from '../../shared/once';
 import { bodyFingerprint } from '../../shared/bodyFingerprint';
+import { SENDING } from '../../shared/once.messages';
 import * as db from './db';
 import type { AppEnv, Env } from './index';
 
@@ -89,15 +90,14 @@ export async function once(c: Context<AppEnv>, next: Next): Promise<Response | v
         continue;
       }
       if (kept.request !== request) {
-        return c.json({ error: 'This key was already used for something else.' }, 422);
+        return c.json({ error: SENDING.otherUse }, 422);
       }
       if (kept.status !== null) return again(kept);
       if (Date.now() - kept.sent_at >= ENDED_MS) {
         await letGo(c, userId, key);
         return c.json(
           {
-            error:
-              "Token Circles can't tell whether this was saved. Check whether it's there before you try again.",
+            error: SENDING.cannotTell,
             code: END_UNKNOWN_CODE,
           },
           409
@@ -107,7 +107,7 @@ export async function once(c: Context<AppEnv>, next: Next): Promise<Response | v
     if (!first) {
       return c.json(
         {
-          error: 'Token Circles is still saving this. Try again in a moment: it counts only once.',
+          error: SENDING.saving,
           code: STILL_SAVING_CODE,
         },
         409

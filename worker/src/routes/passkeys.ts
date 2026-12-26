@@ -36,6 +36,7 @@ import { logAuthEvent } from '../authlog';
 import { derivedHmacKey } from '../derived-key';
 import { clientIp, enforce } from '../ratelimit';
 import { requireProof } from '../reauth';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 const RP_NAME = 'Token Circles';
 export const WEBAUTHN_COOKIE = 'fm_webauthn';
@@ -316,7 +317,7 @@ passkeyRoutes.delete('/api/auth/passkeys/:id', requireAuth, requireProof, async 
   )
     .bind(c.req.param('id'), c.get('userId'))
     .run();
-  if ((res.meta.changes ?? 0) === 0) return c.json({ error: 'Not found' }, 404);
+  if ((res.meta.changes ?? 0) === 0) return c.json({ error: NOT_FOUND.any }, 404);
   return c.json({ ok: true });
 });
 

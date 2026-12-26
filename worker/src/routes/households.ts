@@ -22,6 +22,7 @@ import {
   validateInvitePayload,
   validateProfileVisibilityPayload,
 } from '../../../shared/householdSchema';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 export const householdsRoutes = new Hono<AppEnv>();
 
@@ -291,7 +292,7 @@ async function claimAndJoinInvite(
       'SELECT accepted_at, expires_at FROM household_invites WHERE id = ?',
       invite.id
     );
-    if (!latest) throw new HttpError(404, 'Invite not found');
+    if (!latest) throw new HttpError(404, NOT_FOUND.invite);
     if (latest.accepted_at !== null) throw new HttpError(409, 'Invite has already been accepted');
     const existing = await getMembership(d1, invite.household_id, userId);
     if (existing) throw new HttpError(409, 'You are already a member of this household');
@@ -622,7 +623,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
   }
 
   const membership = await getMembership(c.env.DB, householdId, userId);
-  if (!membership) throw new HttpError(404, 'Household not found');
+  if (!membership) throw new HttpError(404, NOT_FOUND.household);
   if (membership.role !== 'owner' && membership.role !== 'admin') {
     throw new HttpError(403, 'Only household owners or admins can send invites');
   }
@@ -684,7 +685,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
     db.first<{ id: number }>(c.env.DB, 'SELECT id FROM households WHERE id = ?', householdId),
     getVerifiedUserEmail(c.env.DB, userId),
   ]);
-  if (!household) throw new HttpError(404, 'Household not found');
+  if (!household) throw new HttpError(404, NOT_FOUND.household);
 
   // Keep token_hash populated (NOT NULL UNIQUE) with an unexposed random hash so zero secret
   // leaves the server in the HTTP response or email.
@@ -731,7 +732,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
 
   if ((inserted.meta.changes ?? 0) === 0) {
     const latestMembership = await getMembership(c.env.DB, householdId, userId);
-    if (!latestMembership) throw new HttpError(404, 'Household not found');
+    if (!latestMembership) throw new HttpError(404, NOT_FOUND.household);
     throw new HttpError(403, 'Only household owners or admins can send invites');
   }
 
@@ -872,7 +873,7 @@ householdsRoutes.post('/api/households/invites/:id/accept', requireAuth, async (
 
   // Return 404 (never 403) when the invite belongs to another email so sequential ids cannot be probed.
   if (!invite || invite.invited_email.trim().toLowerCase() !== userEmail) {
-    throw new HttpError(404, 'Invite not found');
+    throw new HttpError(404, NOT_FOUND.invite);
   }
 
   const joined = await claimAndJoinInvite(c.env.DB, invite, userId, userEmail);
@@ -908,7 +909,7 @@ householdsRoutes.post('/api/households/invites/:id/decline', requireAuth, async 
     userEmail
   );
   if ((res.meta.changes ?? 0) === 0) {
-    throw new HttpError(404, 'Invite not found');
+    throw new HttpError(404, NOT_FOUND.invite);
   }
   return c.json({ ok: true });
 });
@@ -923,7 +924,7 @@ householdsRoutes.delete('/api/households/:id/invites/:inviteId', requireAuth, as
   }
 
   const membership = await getMembership(c.env.DB, householdId, userId);
-  if (!membership) throw new HttpError(404, 'Household not found');
+  if (!membership) throw new HttpError(404, NOT_FOUND.household);
   if (membership.role !== 'owner' && membership.role !== 'admin') {
     throw new HttpError(403, 'Only household owners or admins can revoke invites');
   }
@@ -942,7 +943,7 @@ householdsRoutes.delete('/api/households/:id/invites/:inviteId', requireAuth, as
     householdId
   );
   if ((res.meta.changes ?? 0) === 0) {
-    throw new HttpError(404, 'Pending invite not found');
+    throw new HttpError(404, NOT_FOUND.pendingInvite);
   }
   return c.json({ ok: true });
 });
@@ -1004,10 +1005,10 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
   }
 
   const actor = await getMembership(c.env.DB, householdId, actorId);
-  if (!actor) throw new HttpError(404, 'Household not found');
+  if (!actor) throw new HttpError(404, NOT_FOUND.household);
 
   const target = await getMembership(c.env.DB, householdId, targetUserId);
-  if (!target) throw new HttpError(404, 'Member not found');
+  if (!target) throw new HttpError(404, NOT_FOUND.member);
 
   const isSelf = actorId === targetUserId;
   const isManager = actor.role === 'owner' || actor.role === 'admin';
@@ -1066,7 +1067,7 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
 
   if ((deletedMember.meta.changes ?? 0) === 0) {
     const stillThere = await getMembership(c.env.DB, householdId, targetUserId);
-    if (!stillThere) throw new HttpError(404, 'Member not found');
+    if (!stillThere) throw new HttpError(404, NOT_FOUND.member);
     throw new HttpError(
       400,
       'Cannot remove the last owner while other members belong to the household'
@@ -1112,7 +1113,7 @@ householdsRoutes.put('/api/profiles/:id/visibility', requireAuth, async (c) => {
     profileId,
     userId
   );
-  if (!profile) throw new HttpError(404, 'Profile not found');
+  if (!profile) throw new HttpError(404, NOT_FOUND.profile);
 
   const check = validateProfileVisibilityPayload(await c.req.json().catch(() => ({})));
   if (!check.ok) throw new HttpError(400, check.error);

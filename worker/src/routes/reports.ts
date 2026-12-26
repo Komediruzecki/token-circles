@@ -10,6 +10,7 @@ import * as db from '../db';
 import { localMonth, localToday } from '../local-date';
 import { daysInMonth } from '../../../shared/calendarMonths';
 import { formatAmount } from '../../../shared/i18n/format';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -562,7 +563,7 @@ reportsRoutes.get('/api/reports/custom/:id', requireAuth, async (c) => {
     id,
     c.get('userId')
   );
-  if (!row) return c.json({ error: 'Report not found' }, 404);
+  if (!row) return c.json({ error: NOT_FOUND.report }, 404);
   return c.json(customReportView(row));
 });
 
@@ -575,7 +576,7 @@ reportsRoutes.put('/api/reports/custom/:id', requireAuth, async (c) => {
     id,
     userId
   );
-  if (!row) return c.json({ error: 'Report not found' }, 404);
+  if (!row) return c.json({ error: NOT_FOUND.report }, 404);
   const b = (await c.req.json()) as Record<string, any>;
   const name = b.name !== undefined ? sanitizeInput(b.name) : row.name;
   const type = b.type !== undefined ? b.type : row.type;
@@ -612,7 +613,7 @@ reportsRoutes.delete('/api/reports/custom/:id', requireAuth, async (c) => {
     id,
     c.get('userId')
   );
-  if (!result.meta.changes) return c.json({ error: 'Report not found' }, 404);
+  if (!result.meta.changes) return c.json({ error: NOT_FOUND.report }, 404);
   return c.json({ ok: true });
 });
 

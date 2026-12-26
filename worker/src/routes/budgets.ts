@@ -18,6 +18,8 @@ import * as db from '../db';
 import { inAlertOrder } from '../../../shared/householdOrder';
 import { localMonth, localNow } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
+import { ENTRY_ANSWERS } from '../../../shared/entryAnswers.messages';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 // Port of backend/routes/budgets.js + backend/repositories/budgetsRepo.js.
 // Both the CRUD routes and the analytical/zero-based/forecast endpoints are
@@ -905,7 +907,7 @@ budgetsRoutes.post('/api/budgets/from-expenses', requireAuth, async (c) => {
   );
 
   if (expenses.length === 0) {
-    return c.json({ ok: false, message: 'No expenses found for previous month' });
+    return c.json({ ok: false, message: ENTRY_ANSWERS.noExpensesBefore });
   }
 
   // One guarded INSERT per category, in one batch: a category with a budget in the month already
@@ -947,7 +949,7 @@ budgetsRoutes.post('/api/budgets/backfill-from-spending', requireAuth, async (c)
       pid
     );
     if (!range?.minm || !range?.maxm) {
-      return c.json({ ok: false, message: 'No expenses to backfill' });
+      return c.json({ ok: false, message: ENTRY_ANSWERS.nothingToFill });
     }
     fromMonth = fromMonth || range.minm;
     toMonth = toMonth || range.maxm;
@@ -973,7 +975,7 @@ budgetsRoutes.post('/api/budgets/backfill-from-spending', requireAuth, async (c)
   );
 
   if (rows.length === 0) {
-    return c.json({ ok: false, message: 'No expenses in the selected range' });
+    return c.json({ ok: false, message: ENTRY_ANSWERS.noExpenses });
   }
 
   // Clear budgets in the range, then re-create one per (month, category-with-spending).
@@ -1029,7 +1031,7 @@ budgetsRoutes.post('/api/budgets/duplicate-last', requireAuth, async (c) => {
   );
 
   if (prevBudgetsCheck.length === 0) {
-    return c.json({ ok: false, message: 'No budgets found for previous month' });
+    return c.json({ ok: false, message: ENTRY_ANSWERS.noBudgetsBefore });
   }
 
   const currYear = year || now.getFullYear();
@@ -1098,7 +1100,7 @@ budgetsRoutes.put('/api/budgets/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.any);
   const edit = accept(checkBudgetEdit(await c.req.json(), existing));
   if (
     edit.category_id !== undefined &&
@@ -1123,7 +1125,7 @@ budgetsRoutes.delete('/api/budgets/:id', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.any);
   return c.json({ ok: true });
 });
 
@@ -1154,7 +1156,7 @@ budgetsRoutes.put('/api/budgets/:id/rollover', requireAuth, async (c) => {
     `UPDATE budgets SET ${updates.join(', ')} WHERE id = ? AND profile_id = ?`,
     ...values
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Budget not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.budget);
 
   const budget = await db.first(
     c.env.DB,

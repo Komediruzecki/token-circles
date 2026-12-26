@@ -14,6 +14,7 @@ import {
   monthPointDay,
 } from '../../../../../shared/netWorth'
 import { periodComparison } from '../../../../../shared/periodComparison'
+import { PROFILE_ANSWERS } from '../../../../../shared/profileAnswers.messages'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
 import { validateBackupForLocalRestore } from '../backup'
@@ -235,7 +236,7 @@ function restoreSummary(data: Record<string, unknown>) {
 }
 
 export async function importData(body: unknown): Promise<Response> {
-  if (!body || typeof body !== 'object') return json({ error: 'Invalid import data' }, 400)
+  if (!body || typeof body !== 'object') return json({ error: PROFILE_ANSWERS.notABackup }, 400)
   // A file the restore would refuse is refused before anything is staged, naming the problem, as
   // the Worker answers it (422), not as a failure of the app (500).
   try {
@@ -271,12 +272,6 @@ export async function deleteAllCategories(headers?: HeadersInit): Promise<Respon
   return ok({ message: 'Categories reset to defaults' })
 }
 
-/** The words a refused reset answers with, under the field it is about. */
-export const RESEED_MESSAGES = {
-  scope: 'Choose the example profile, or all of them.',
-  notExample: 'That profile is yours, not an example profile, so it stays as it is.',
-} as const
-
 /**
  * Starts example profiles over with today's data (resetExampleProfiles): `{ scope: 'all' }` every
  * example profile, the ones deleted coming back, and `{ scope: 'profile', profile_id }` that one
@@ -292,7 +287,7 @@ export async function reseedDemoData(body?: unknown): Promise<Response> {
   } else if (scope === 'profile' && Number.isSafeInteger(fields.profile_id)) {
     target = fields.profile_id as number
   } else {
-    return refuse({ scope: RESEED_MESSAGES.scope })
+    return refuse({ scope: PROFILE_ANSWERS.exampleScope })
   }
   try {
     const { reset, restored, removed } = await resetExampleProfiles(target)
@@ -305,7 +300,7 @@ export async function reseedDemoData(body?: unknown): Promise<Response> {
     })
   } catch (error) {
     if (error instanceof NotAnExampleProfileError) {
-      return refuse({ profile_id: RESEED_MESSAGES.notExample })
+      return refuse({ profile_id: PROFILE_ANSWERS.notExample })
     }
     // Another reset is still running, or this tab let its database go: nothing changed, and the
     // words say what to do.
