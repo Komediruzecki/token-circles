@@ -8,6 +8,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { small } from './fingertips'
+import { keysUp, room, withKeys } from './on-screen-keys'
 import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -236,3 +237,57 @@ test.describe('balance checks with the Orbit add button, on a 390 px phone', () 
     }
   })
 })
+
+for (const [name, size, taken] of [
+  ['held upright', { width: 390, height: 844 }, 440],
+  ['320 px wide', { width: 320, height: 568 }, 340],
+  ['on its side', { width: 844, height: 390 }, 240],
+] as const) {
+  test.describe(`today's balance, on a phone ${name}`, () => {
+    test.use({ viewport: size })
+
+    test('is typed with its question and Save in sight over the keyboard', async ({ page }) => {
+      await withKeys(page, taken)
+      await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+      await page.getByTestId('onboarding-skip').click()
+      await page.getByTestId('confirm-accept').click()
+      await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
+      await seedCheckedAccount(page)
+      await page.evaluate(() => {
+        window.location.hash = 'accounts'
+      })
+      await page.getByTestId('account-balance-check-open').tap({ timeout: 30_000 })
+      const dialog = page.getByTestId('balance-check')
+      await atRest(page)
+      await dialog.getByTestId('balance-check-enter-today').tap()
+      const field = dialog.getByTestId('balance-check-today-input')
+      await expect(field).toBeFocused()
+      await expect.poll(() => keysUp(page), 'one tap brings the keyboard').toBe(true)
+      await expect.poll(() => room(page)).toBe(size.height - taken)
+      await atRest(page)
+
+      const save = dialog.getByTestId('balance-check-today-save')
+      const covered = () =>
+        page.evaluate(
+          ([left, ...found]) =>
+            found.flatMap((one) => {
+              const el = document.querySelector(`[data-test-id="${String(one)}"]`)!
+              const seen = el.closest('[data-line]') ?? el
+              const { top, bottom } = seen.getBoundingClientRect()
+              const { x, y, width, height } = el.getBoundingClientRect()
+              const met = document.elementFromPoint(x + width / 2, y + height / 2)
+              return top >= 0 && bottom <= Number(left) + 1 && seen.contains(met)
+                ? []
+                : [`${String(one)}: ${top} to ${bottom} of ${String(left)}`]
+            }),
+          [size.height - taken, 'balance-check-today-input', 'balance-check-today-save'] as const
+        )
+      await expect.poll(covered).toEqual([])
+
+      await page.keyboard.type('950')
+      await save.tap()
+      await expect(dialog.getByTestId('balance-check-today-input')).toHaveCount(0)
+      await expect(dialog.getByTestId('balance-check-line').first()).toContainText('950.00')
+    })
+  })
+}
