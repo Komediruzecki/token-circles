@@ -10,8 +10,8 @@
  * page again would bring one of those back, and would stay English in every other language, so this
  * reads the source for them.
  *
- * Allowed: reading a time zone or its wall clock, the time of day in the log viewer and the console
- * log, and the mails, which are English until they are translated (docs/plans/languages.md).
+ * Allowed: reading a time zone or its wall clock, the time of day in the console log, and the
+ * mails, which are English until they are translated (docs/plans/languages.md).
  *
  * What it does not look for: `toFixed`, and a "%" or a currency's sign put beside a number, which move
  * with the texts they stand in (docs/languages.md). Nor a bare `sort()`, which is for keys and dates,
@@ -129,8 +129,7 @@ const ALLOWED: Record<string, RegExp[]> = {
   'frontend/src/core/apiFetch.ts': [/Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone/],
   // The wall clock in the person's zone, for "today" on the Worker; nothing is shown.
   'shared/calendarDate.ts': [/new Intl\.DateTimeFormat\('en-US', \{/],
-  // A time of day, beside the date the shared formatter writes.
-  'frontend/src/components/LogViewer.tsx': [/new Date\(log\.timestamp\)\.toLocaleTimeString\(\)/],
+  // A time of day in console output.
   'frontend/src/core/logger.ts': [/new Date\(timestamp\)\.toLocaleTimeString\(\)/],
   // The mails keep their own formats.
   'worker/src/emailTemplates.ts': [

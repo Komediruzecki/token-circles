@@ -222,6 +222,20 @@ export function dayOfMoment(value: unknown): string {
 }
 
 /**
+ * A moment's clock time in this runtime's zone: "15:30", or "15:30:04" with `{ seconds: true }`.
+ * What is not a moment comes back as it was.
+ */
+export function formatTime(value: unknown, opts: { seconds?: boolean } = {}): string {
+  const at = parseMoment(value);
+  if (Number.isNaN(at.getTime())) return typeof value === 'string' ? value : '';
+  const hh = String(at.getHours()).padStart(2, '0');
+  const mm = String(at.getMinutes()).padStart(2, '0');
+  if (!opts.seconds) return `${hh}:${mm}`;
+  const ss = String(at.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+/**
  * A moment on this runtime's calendar and clock: "4 Nov 2026, 15:30", or the day alone with
  * `{ time: false }`. The browser's zone is the person's. What is not a moment comes back as it was.
  */
@@ -232,7 +246,5 @@ export function formatMoment(value: unknown, opts: { time?: boolean } = {}): str
   if (Number.isNaN(at.getTime())) return typeof value === 'string' ? value : '';
   const day = formatDate(at);
   if (opts.time === false) return day;
-  const hh = String(at.getHours()).padStart(2, '0');
-  const mm = String(at.getMinutes()).padStart(2, '0');
-  return `${day}${BEFORE_TIME[intlTag(language())]}${hh}:${mm}`;
+  return `${day}${BEFORE_TIME[intlTag(language())]}${formatTime(at)}`;
 }

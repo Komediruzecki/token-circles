@@ -5,7 +5,7 @@
  */
 
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { formatDate } from '../../../shared/dateFormat'
+import { formatDate, formatTime } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
 import { logger } from '../core/logger'
 import { localToday } from '../utils/period'
@@ -25,12 +25,14 @@ export function LogViewer() {
   const [debugMode, setDebugMode] = createSignal(false)
   const [expandCount, setExpandCount] = createSignal(10)
 
-  const levels = [
-    { value: 'error' as LogLevel, color: '#ef4444' },
-    { value: 'warn' as LogLevel, color: '#f59e0b' },
-    { value: 'info' as LogLevel, color: '#3b82f6' },
-    { value: 'debug' as LogLevel, color: '#6b7280' },
-  ] as const
+  const levels: readonly { value: LogLevel; filterClass: string; badgeClass: string }[] = [
+    { value: 'error', filterClass: css.levelError, badgeClass: css.badgeError },
+    { value: 'warn', filterClass: css.levelWarn, badgeClass: css.badgeWarn },
+    { value: 'info', filterClass: css.levelInfo, badgeClass: css.badgeInfo },
+    { value: 'debug', filterClass: css.levelDebug, badgeClass: css.badgeDebug },
+  ]
+  const badgeClassFor = (level: LogLevel) =>
+    levels.find((l) => l.value === level)?.badgeClass ?? css.badgeDebug
 
   const refreshLogs = () => {
     setLogs(logger.getLogs())
@@ -216,7 +218,7 @@ export function LogViewer() {
           <button
             class={css.btn}
             onclick={toggleDebugMode}
-            style={{ color: debugMode() ? 'var(--primary)' : undefined }}
+            style={{ color: debugMode() ? 'var(--primary-text)' : undefined }}
           >
             {debugMode() ? LOGS.debugOn : LOGS.debugOff}
           </button>
@@ -230,15 +232,11 @@ export function LogViewer() {
         </div>
         <div class={css.stat}>
           <span class={css.statLabel}>{LOGS.errors}</span>
-          <span class={css.statValue} style={{ color: '#ef4444' }}>
-            {stats().errors}
-          </span>
+          <span class={`${css.statValue} ${css.statValueError}`}>{stats().errors}</span>
         </div>
         <div class={css.stat}>
           <span class={css.statLabel}>{LOGS.warnings}</span>
-          <span class={css.statValue} style={{ color: '#f59e0b' }}>
-            {stats().warnings}
-          </span>
+          <span class={`${css.statValue} ${css.statValueWarn}`}>{stats().warnings}</span>
         </div>
         <div class={css.stat}>
           <span class={css.statLabel}>{LOGS.lastDay}</span>
@@ -272,8 +270,7 @@ export function LogViewer() {
         <For each={levels}>
           {(level) => (
             <button
-              class={`${css.levelBtn} ${levelFilter().includes(level.value) ? css.active : ''}`}
-              style={{ border: `1px solid ${level.color}` }}
+              class={`${css.levelBtn} ${level.filterClass} ${levelFilter().includes(level.value) ? css.active : ''}`}
               onclick={() => {
                 const newFilter = levelFilter().includes(level.value)
                   ? levelFilter().filter((l) => l !== level.value)
@@ -281,16 +278,7 @@ export function LogViewer() {
                 setLevelFilter(newFilter)
               }}
             >
-              <span
-                style={
-                  {
-                    width: '8px',
-                    height: '8px',
-                    'border-radius': '50%',
-                    background: level.color,
-                  } as Record<string, string>
-                }
-              />
+              <span class={css.levelDot} aria-hidden="true" />
               {LOGS.level(level.value)}
               {levelFilter().includes(level.value) &&
                 `(${fullFiltered().filter((l) => l.level === level.value).length})`}
@@ -311,16 +299,13 @@ export function LogViewer() {
           <div class={css.tableBody}>
             <For each={filtered()}>
               {(log) => (
-                <div class={`${css.row} ${log.level}`}>
+                <div class={`${css.row} ${log.level === 'error' ? css.rowError : ''}`}>
                   <div class={css.colTime}>
-                    <div class={css.timeText}>{new Date(log.timestamp).toLocaleTimeString()}</div>
+                    <div class={css.timeText}>{formatTime(log.timestamp, { seconds: true })}</div>
                     <div class={css.dateText}>{formatDate(new Date(log.timestamp))}</div>
                   </div>
                   <div class={css.colLevel}>
-                    <span
-                      class={css.levelBadge}
-                      style={{ background: levels.find((l) => l.value === log.level)?.color }}
-                    >
+                    <span class={`${css.levelBadge} ${badgeClassFor(log.level)}`}>
                       {log.level.toUpperCase()}
                     </span>
                   </div>

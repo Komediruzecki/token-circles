@@ -117,11 +117,10 @@ export function AboutSection(props: { state: SettingsState }) {
           {showLogs() ? ABOUT.hideLogs : ABOUT.viewLogs}
         </button>
         <Show when={showLogs()}>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 16px 0;">
-            <div style="font-size: 14px; font-weight: 600;">{ABOUT.logs}</div>
+          <div class={styles.logsHead}>
+            <div class={styles.logsTitle}>{ABOUT.logs}</div>
             <button
-              class={styles.btnSecondary}
-              style="padding: 4px 10px; font-size: 12px;"
+              class={`${styles.btnSecondary} ${styles.logsClose}`}
               onclick={() => (window.location.hash = '#settings')}
             >
               {WORDS.close}
