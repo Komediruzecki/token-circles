@@ -62,7 +62,8 @@ export interface NewChoice {
   label?: string
   /** What its field asks for: "Name of the category". */
   ask: string
-  make: (name: string) => Promise<{ value: string } | { refused: string }>
+  /** `refused` says why not. As a function it is said in the language of the moment. */
+  make: (name: string) => Promise<{ value: string } | { refused: string | (() => string) }>
   testId?: string
 }
 
@@ -402,7 +403,7 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
   const errorId = `new-${createUniqueId()}`
   const [name, setName] = createSignal('')
   const [busy, setBusy] = createSignal(false)
-  const [refused, setRefused] = createSignal<string>()
+  const [refused, setRefused] = createSignal<() => string>()
   let here = true
   onCleanup(() => {
     here = false
@@ -421,7 +422,8 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
     setBusy(false)
     if ('value' in answer) props.onMade({ value: answer.value, label: wanted })
     else {
-      setRefused(answer.refused)
+      const { refused: why } = answer
+      setRefused(() => (typeof why === 'string' ? () => why : why))
       field.focus()
     }
   }
@@ -470,7 +472,7 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
         {(words) => (
           <p id={errorId} class={line.error} role="alert">
             <ErrorGlyph />
-            <span>{words()}</span>
+            <span>{words()()}</span>
           </p>
         )}
       </Show>

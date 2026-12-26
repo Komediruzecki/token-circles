@@ -470,6 +470,21 @@ none` as a declaration without a value, so in the build every date row kept its 
   (`styles/controls.css`) gives one 32 px for its arrow, so at 320 px the button to the next month stood outside the
   sheet. They have 20 px for it now, and under 300 px of room none: `line-form-fingertips.spec.ts` measures September.
 
+### Who owes whom on the line
+
+- **Its five dialogs are line forms** (`features/people/`: `PersonDialog.tsx`, `AssignDialog.tsx`, `MergeDialog.tsx`,
+  `RecordMoneySheet.tsx`, `ForgiveSheet.tsx`). The first three stood in `PeoplePage.tsx` with a signal for each field,
+  each error and each send. That file has 460 lines fewer.
+- **Nobody is chosen beforehand** to assign rows to or to keep in a merge, unless there is only one it can be. Both
+  started on the first of the list, so one press on the button was enough to give rows to somebody nobody had chosen.
+- **Somebody new is named at the end of the list** and sent with the rows (`person_name`), so nobody is made by a dialog
+  that is cancelled. A name that is on the list picks that person (`personNameKey`).
+- **What refuses a new choice can be a function** (`NewChoice`, `components/lineForm/Choices.tsx`), read as it is drawn,
+  so that it follows the language.
+- **Four kinds stand two by two** (`KindTrack`): in one row they don't fit a phone.
+- **Record money** asks the currency on the line only when it isn't the account's, and the description waits behind its
+  button with the name the entry gets (`PEOPLE.recordedAs`).
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not

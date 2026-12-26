@@ -44,6 +44,7 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
   }
 })
 
+import { choicesOf, give } from '../../../components/lineForm/testing'
 import { api } from '../../../core/api'
 import { pageAdds } from '../../../core/pageAddsRegistry'
 import PeoplePage from '../PeoplePage'
@@ -315,6 +316,7 @@ describe('PeoplePage', () => {
     expect(modal?.getAttribute('role')).toBe('dialog')
     expect(modal?.getAttribute('aria-modal')).toBe('true')
 
+    give(host.querySelector<HTMLElement>('[data-test-id="name-person-select"]')!, '1')
     const submit = host.querySelector<HTMLButtonElement>('[data-test-id="name-person-submit"]')!
     submit.click()
     await flush()
@@ -358,11 +360,10 @@ describe('PeoplePage', () => {
     pageAdds('people')[0]!.run()
     await flush()
 
-    const options = Array.from(
-      host.querySelectorAll<HTMLOptionElement>(
-        '[data-test-id="person-linked-profile-select"] option'
-      )
-    ).map((o) => o.textContent)
+    host.querySelector<HTMLElement>('[data-test-id="line-add-linked_profile_id"]')!.click()
+    const options = choicesOf(
+      host.querySelector<HTMLElement>('[data-test-id="person-linked-profile-select"]')!
+    ).map((choice) => choice.label)
     expect(options).toContain('Partner Full')
     expect(options).not.toContain('Partner Totals Only')
   })

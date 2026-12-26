@@ -64,23 +64,12 @@ const EN = {
   assignRow: 'Assign {row} to a person',
   newPerson: 'New person',
 
-  // The dialog that assigns rows.
-  assignTo: plural({
-    one: 'Assign {n} loan row to a person.',
-    other: 'Assign {n} loan rows to a person.',
-  }),
-  assignToNew: plural({
-    one: 'Add a person and assign this loan row to them.',
-    other: 'Add a person and assign these {n} loan rows to them.',
-  }),
+  // The dialog that assigns rows. It says how many first: 2 loan rows.
   person: 'Person',
-  newPersonChoice: '+ New person...',
   theirName: 'Their name',
-  theirNameNeeded: "Enter the person's name.",
-  personNeeded: "Choose a person, or enter a new person's name.",
+  personNeeded: 'Choose a person, or add a new one.',
   assign: 'Assign',
   addAndAssign: 'Add and assign',
-  assigning: 'Assigning...',
   assigned: plural({
     one: 'Assigned {n} loan row to {name}.',
     other: 'Assigned {n} loan rows to {name}.',
@@ -92,14 +81,10 @@ const EN = {
   addPerson: 'Add person',
   editPerson: 'Edit person',
   name: 'Name',
-  nameExample: 'e.g. Ana',
-  note: 'Note (optional)',
-  noteExample: 'Optional reminder or context',
-  linkedProfile: 'Link to household profile (optional)',
+  note: 'Note',
+  linkedProfile: 'Household profile',
   linkedProfileInfo: 'Linking combines cross-profile transfers with this profile into one balance.',
   notLinked: 'Not linked',
-  saveChanges: 'Save changes',
-  saving: 'Saving...',
   personChanged: 'Saved changes to {name}.',
   personAdded: 'Added {name}.',
   personNotSaved: "Couldn't save this person. Try again.",
@@ -113,11 +98,10 @@ const EN = {
   notDeleted: 'This person still has loan rows. Move or merge those rows first.',
 
   // Merging one into another.
-  mergeTitle: 'Merge {name} into...',
+  mergeTitle: 'Merge {name} into…',
   mergeLead: 'All loan rows for {name} will move to the chosen person, and {name} will be removed.',
   mergeKeep: 'Keep this person',
   merge: 'Merge',
-  merging: 'Merging...',
   merged: 'Merged {name} into {other}.',
   mergedChosen: 'Merged {name} into the chosen person.',
   notMerged: "Couldn't merge these people. Try again.",

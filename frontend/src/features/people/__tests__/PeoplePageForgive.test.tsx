@@ -53,6 +53,7 @@ vi.mock('../../../core/confirmStore', async (importOriginal) => {
   }
 })
 
+import { choicesOf, give, saidOf } from '../../../components/lineForm/testing'
 import { api } from '../../../core/api'
 import { invalidateForRequest } from '../../../core/dataVersions'
 import { localToday } from '../../../utils/period'
@@ -291,23 +292,18 @@ describe('PeoplePage: Forgive the rest', () => {
       .map((id) => document.getElementById(id)?.textContent)
     expect(heard).toEqual(['Forgive the rest', 'Ana'])
     expect(sheet.textContent).toContain('Owes you €40.00')
-    const options = Array.from(
-      host.querySelectorAll<HTMLOptionElement>('[data-test-id="forgive-category-select"] option')
-    ).map((o) => o.textContent)
     // Only spending categories that do not hold loans.
-    expect(options).toEqual(['Choose a category', 'Gifts'])
+    const category = q('forgive-category-select')!
+    expect(choicesOf(category).map((choice) => choice.label)).toEqual(['Gifts'])
     expect(q('forgive-confirm-btn')!.textContent?.trim()).toBe('Forgive €40.00')
 
     // Without a category it says so at the field and sends nothing.
     await press('forgive-confirm-btn')
-    const select = q('forgive-category-select') as HTMLSelectElement
-    expect(select.getAttribute('aria-invalid')).toBe('true')
-    expect(document.activeElement).toBe(select)
-    expect(q('forgive-form')!.textContent).toContain('Pick a spending category.')
+    expect(category.getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(category)).toContain('Pick a spending category.')
     expect(forgiveSpy).not.toHaveBeenCalled()
 
-    select.value = '30'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    give(category, '30')
     await press('forgive-confirm-btn')
 
     expect(forgiveSpy).toHaveBeenCalledWith(1, {
@@ -315,7 +311,7 @@ describe('PeoplePage: Forgive the rest', () => {
       category_id: 30,
       date: localToday(),
     })
-    expect(q('forgive-form')).toBeNull()
+    expect(q('forgive-modal')).toBeNull()
     expect(q('person-row-balance')!.textContent).toBe('Settled')
     expect(await toForgive()).toEqual([])
     const rows = host.querySelectorAll('[data-test-id="person-ledger-row"]')

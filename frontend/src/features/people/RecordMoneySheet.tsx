@@ -8,9 +8,22 @@
  * WHEN they say something else happened, or pick another currency
  * THEN the amount and the description follow, until a person has typed over them. What is typed stays
  */
-import { batch, createMemo, For, Show } from 'solid-js'
+import { batch, createMemo } from 'solid-js'
+import { shortSymbol } from '../../../../shared/i18n/format'
 import { loanCategoryDefaults, pickLoanCategoryName } from '../../../../shared/peopleLedger'
-import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
+import { createForm } from '../../components/form'
+import {
+  AmountMark,
+  ChoiceLine,
+  DateLine,
+  FactLine,
+  FormDialog,
+  KindTrack,
+  LineForm,
+  LineIcon,
+  TextLine,
+} from '../../components/lineForm'
+import { accountTypeBadge } from '../../core/accountTypes'
 import { createdRow } from '../../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../../core/afterLostAnswer.messages'
 import { api, apiPost, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
@@ -18,14 +31,9 @@ import { ApiError } from '../../core/apiError'
 import { currencyChoices } from '../../core/currencies'
 import { convertToBase } from '../../core/currency'
 import { readAmount, writeAmount } from '../../core/typedNumber'
-import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
-import { pressBeside } from '../../utils/pressBeside'
-import shell from '../redesignShell/RedesignShell.module.css'
 import { PEOPLE } from './people.messages'
-import styles from './PeoplePage.module.css'
 import { goesOut, kindsFor, roleOf, settledBy } from './recordMoney'
 import type { CurrencyOpenBalance } from '../../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../../shared/refusal'
@@ -58,9 +66,11 @@ interface RecordValues {
   description: string | null
 }
 
-export default function RecordMoneySheet(props: RecordMoneySheetProps) {
-  useSheetViewport(() => true)
+/** The dialog is named by its title and by who the money goes to or comes from. */
+const TITLE = 'record-money-heading'
+const WHO = 'record-money-who'
 
+export default function RecordMoneySheet(props: RecordMoneySheetProps) {
   // Read once: what the sheet opened on stays while it is open, whatever the page reads behind it.
   const { id, name, balances } = props.person
   const base = getLocalCurrency().toUpperCase()
@@ -220,226 +230,120 @@ export default function RecordMoneySheet(props: RecordMoneySheetProps) {
     return balance.open > 0 ? PEOPLE.owesYou({ amount }) : PEOPLE.youOwe({ amount })
   }
 
+  const accountCurrency = () => {
+    const account = props.accounts.find((a) => String(a.id) === form.values.account_id)
+    return account ? currencyOf(account) : base
+  }
+
   return (
-    <div
-      class={shell.modalOverlay}
-      {...pressBeside(() => {
-        props.onClose()
-      })}
+    <FormDialog
+      form={form}
+      title={PEOPLE.recordMoney}
+      titleId={TITLE}
+      labelledBy={`${TITLE} ${WHO}`}
+      testId="record-loan-modal"
+      noticeTestId="record-form-notice"
+      closeLabel={WORDS.close}
+      onClose={props.onClose}
+      submit={WORDS.save}
+      submitTestId="record-save-btn"
     >
-      <div
-        ref={(el) => {
-          dialogFocus(el, { onEscape: props.onClose })
-        }}
-        class={shell.modal}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="record-money-heading record-money-who"
-        data-test-id="record-loan-modal"
-        onClick={(e) => {
-          e.stopPropagation()
-        }}
-      >
-        <div class={shell.modalHeader}>
-          <h2 id="record-money-heading" class={shell.modalTitle}>
-            {PEOPLE.recordMoney}
-          </h2>
-          <button
-            type="button"
-            class={shell.modalClose}
-            aria-label={WORDS.close}
-            onClick={props.onClose}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
+      <KindTrack
+        form={form}
+        name="kind"
+        label={PEOPLE.whatHappened}
+        kinds={kinds.map((kind) => ({
+          value: kind,
+          label: PEOPLE.kind(kind),
+          testId: `record-kind-${kind}`,
+        }))}
+        value={form.values.kind}
+        onChoose={pickKind}
+      />
+      <LineForm
+        start
+        more={[
+          {
+            name: 'currency',
+            label: PEOPLE.currency,
+            // The amount has its sign, and most money moves in the account's own.
+            filled: () => form.values.currency !== accountCurrency(),
+            draw: () => (
+              <ChoiceLine
+                form={form}
+                name="currency"
+                label={PEOPLE.currency}
+                icon={<LineIcon name="amount" />}
+                testId="record-currency-input"
+                choices={currencies().map(({ code, name: label }) => ({ value: code, label }))}
+                value={form.values.currency}
+                onInput={pickCurrency}
               />
-            </svg>
-          </button>
-        </div>
-
-        <p class={styles.who}>
-          <span id="record-money-who" class={styles.whoName}>
-            {name}
-          </span>
-          <Show when={openNow()}>
-            {(open) => (
-              <span class={styles.whoOpen} data-test-id="record-open-now">
-                {open()}
-              </span>
-            )}
-          </Show>
-        </p>
-
-        <form {...form.attrs}>
-          <FormNotice form={form} testId="record-form-notice" />
-
-          <div class={styles.kinds}>
-            <div class={styles.kindTrack} role="group" aria-label={PEOPLE.whatHappened}>
-              <For each={kinds}>
-                {(kind) => (
-                  <button
-                    type="button"
-                    class={styles.kind}
-                    aria-pressed={form.values.kind === kind}
-                    data-test-id={`record-kind-${kind}`}
-                    onClick={(e) => {
-                      pickKind(kind)
-                      // In the middle, so that the words on both sides of it show too.
-                      e.currentTarget.scrollIntoView?.({ inline: 'center', block: 'nearest' })
-                    }}
-                  >
-                    {PEOPLE.kind(kind)}
-                  </button>
-                )}
-              </For>
-            </div>
-          </div>
-
-          <div class={styles.twoCol}>
-            <Field
-              form={form}
-              name="amount"
-              label={PEOPLE.amount}
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="text"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  class={shell.textInput}
-                  data-test-id="record-amount-input"
-                  placeholder="0.00"
-                  value={form.values.amount}
-                  onInput={(e) => form.set('amount', e.currentTarget.value)}
-                  required
-                />
-              )}
-            </Field>
-            <Field
-              form={form}
-              name="currency"
-              label={PEOPLE.currency}
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  class={shell.ctrlSelect}
-                  data-test-id="record-currency-input"
-                  value={form.values.currency}
-                  onChange={(e) => {
-                    pickCurrency(e.currentTarget.value)
-                  }}
-                  required
-                >
-                  <For each={currencies()}>
-                    {(currency) => (
-                      <option
-                        value={currency.code}
-                        selected={currency.code === form.values.currency}
-                      >
-                        {currency.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              )}
-            </Field>
-            <Field
-              form={form}
-              name="date"
-              label={PEOPLE.date}
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="date"
-                  class={shell.textInput}
-                  data-test-id="record-date-input"
-                  value={form.values.date}
-                  onInput={(e) => form.set('date', e.currentTarget.value)}
-                  required
-                />
-              )}
-            </Field>
-            <Field
-              form={form}
-              name="account_id"
-              label={PEOPLE.account}
-              class={styles.formGroup}
-              labelClass={styles.formLabel}
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  class={shell.ctrlSelect}
-                  data-test-id="record-account-select"
-                  value={form.values.account_id}
-                  onChange={(e) => {
-                    pickAccount(e.currentTarget.value)
-                  }}
-                  required
-                >
-                  <For each={props.accounts}>
-                    {(acc) => (
-                      <option
-                        value={String(acc.id)}
-                        selected={String(acc.id) === form.values.account_id}
-                      >
-                        {acc.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              )}
-            </Field>
-          </div>
-
-          <Field
-            form={form}
-            name="description"
-            label={PEOPLE.description}
-            class={styles.formGroup}
-            labelClass={styles.formLabel}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                class={shell.textInput}
-                data-test-id="record-desc-input"
-                placeholder={calledAfter()}
+            ),
+          },
+          {
+            name: 'description',
+            label: PEOPLE.description,
+            filled: () => form.values.description !== null,
+            draw: () => (
+              <TextLine
+                form={form}
+                name="description"
+                label={PEOPLE.description}
+                icon={<LineIcon name="name" />}
+                optional
+                testId="record-desc-input"
                 value={form.values.description ?? calledAfter()}
-                onInput={(e) => form.set('description', e.currentTarget.value)}
+                onInput={(description) => form.set('description', description)}
               />
-            )}
-          </Field>
-
-          <div class={shell.modalFooter}>
-            <button type="button" class={shell.btnSecondary} onClick={props.onClose}>
-              {WORDS.cancel}
-            </button>
-            <SubmitButton
-              busy={form.submitting()}
-              class={shell.btnPrimary}
-              data-test-id="record-save-btn"
-            >
-              {WORDS.save}
-            </SubmitButton>
-          </div>
-        </form>
-      </div>
-    </div>
+            ),
+          },
+        ]}
+      >
+        <FactLine
+          name="person"
+          icon={<LineIcon name="payee" />}
+          label={openNow() ?? undefined}
+          testId="record-person"
+        >
+          <span id={WHO}>{name}</span>
+        </FactLine>
+        <TextLine
+          form={form}
+          name="amount"
+          label={PEOPLE.amount}
+          icon={<AmountMark currency={form.values.currency} />}
+          look="amount"
+          sign={shortSymbol(form.values.currency)}
+          testId="record-amount-input"
+          value={form.values.amount}
+          onInput={(amount) => form.set('amount', amount)}
+        />
+        <DateLine
+          form={form}
+          name="date"
+          label={PEOPLE.date}
+          icon={<LineIcon name="date" />}
+          looks="behind"
+          testId="record-date-input"
+          value={form.values.date}
+          onInput={(date) => form.set('date', date)}
+        />
+        <ChoiceLine
+          form={form}
+          name="account_id"
+          label={PEOPLE.account}
+          icon={<LineIcon name="account" />}
+          testId="record-account-select"
+          choices={props.accounts.map((account) => ({
+            value: String(account.id),
+            label: account.name,
+            figure: accountTypeBadge(account.type),
+          }))}
+          value={form.values.account_id}
+          onInput={pickAccount}
+        />
+      </LineForm>
+    </FormDialog>
   )
 }

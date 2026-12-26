@@ -496,6 +496,22 @@
 .kinds > .error {
   padding: 8px 0 0;
 }
+/* Beside each other, four have no room for their words on a phone. */
+.twoByTwo > :first-child {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 24px;
+}
+.twoByTwo > :first-child > button {
+  min-width: 0;
+  min-height: 40px;
+}
+@media (pointer: coarse) {
+  /* One stands under another here, so a finger has no room beyond the button itself. */
+  .twoByTwo > :first-child > button {
+    min-height: 44px;
+  }
+}
 
 /* The questions a form can go without, under the line until they are wanted. */
 .more {

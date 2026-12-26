@@ -50,6 +50,7 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
   return { ...actual, activeIsReadOnly: () => mockReadOnly.value }
 })
 
+import { choicesOf, give, openedOf } from '../../../components/lineForm/testing'
 import { api, showToast } from '../../../core/api'
 import { ApiError, lostAnswer } from '../../../core/apiError'
 import { invalidateForRequest } from '../../../core/dataVersions'
@@ -184,6 +185,24 @@ const personToggle = (host: HTMLElement, id: number) =>
 function typeInto(el: HTMLInputElement, value: string) {
   el.value = value
   el.dispatchEvent(new InputEvent('input', { bubbles: true }))
+}
+
+/** Gives the rows to somebody on the list. */
+async function pick(host: HTMLElement, id: string) {
+  give(q(host, 'name-person-select') as HTMLElement, id)
+  await flush()
+}
+
+/** Gives them to somebody new, by the name typed at the end of the list. */
+async function nameNew(host: HTMLElement, name: string) {
+  if (!q(host, 'name-person-new-name')) {
+    openedOf(q(host, 'name-person-select') as HTMLElement)
+    click(q(host, 'name-person-new'))
+    await flush()
+  }
+  typeInto(q(host, 'name-person-new-name') as HTMLInputElement, name)
+  click(q(host, 'name-person-new-save'))
+  await flush()
 }
 
 async function openNotNamed(host: HTMLElement) {
@@ -338,17 +357,11 @@ describe('assigning loan rows', () => {
     const modal = q(host, 'name-person-modal')!
     expect(modal.getAttribute('role')).toBe('dialog')
     expect(modal.querySelector('h2')?.textContent).toBe('Assign a person')
-    expect(modal.textContent).toContain('Assign 1 loan row to a person.')
-    const select = modal.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-      'Ana',
-      'Ben',
-      'Cleo',
-      '+ New person...',
-    ])
-    select.value = '3'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
+    expect(q(modal, 'name-person-rows')?.textContent).toBe('1 loan row')
+    const people = choicesOf(q(modal, 'name-person-select') as HTMLElement)
+    expect(people.map((choice) => choice.label)).toEqual(['Ana', 'Ben', 'Cleo'])
+    expect(q(modal, 'name-person-new')?.textContent).toBe('New person')
+    await pick(host, '3')
     expect(q(modal, 'name-person-submit')?.textContent?.trim()).toBe('Assign')
     click(q(modal, 'name-person-submit'))
     await flush()
@@ -373,24 +386,16 @@ describe('assigning loan rows', () => {
     click(q(loanRowOf(host, 902), 'unnamed-assign-btn'))
     await flush()
     const modal = q(host, 'name-person-modal')!
-    expect(q(modal, 'name-person-new-input')).toBeNull()
-    const select = modal.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
-    select.value = '__new__'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
-    const name = modal.querySelector<HTMLInputElement>('[data-test-id="name-person-new-input"]')!
-    expect(q(modal, 'name-person-submit')?.textContent?.trim()).toBe('Add and assign')
-
     // An empty name is caught here, and nothing is sent.
-    modal
-      .querySelector('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    click(q(modal, 'name-person-new'))
     await flush()
-    expect(markSpy).not.toHaveBeenCalled()
-    expect(modal.textContent).toContain("Enter the person's name.")
+    click(q(modal, 'name-person-new-save'))
+    await flush()
+    expect(modal.textContent).toContain('Give the person a name.')
 
-    typeInto(name, '  Dana  ')
-    await flush()
+    await nameNew(host, '  Dana  ')
+    expect(q(modal, 'name-person-submit')?.textContent?.trim()).toBe('Add and assign')
+    expect(markSpy).not.toHaveBeenCalled()
     click(q(modal, 'name-person-submit'))
     await flush()
 
@@ -422,7 +427,8 @@ describe('assigning loan rows', () => {
     click(bulk)
     await flush()
     const modal = q(host, 'name-person-modal')!
-    expect(modal.textContent).toContain('Assign 2 loan rows to a person.')
+    expect(q(modal, 'name-person-rows')?.textContent).toBe('2 loan rows')
+    await pick(host, '1')
     click(q(modal, 'name-person-submit'))
     await flush()
 
@@ -440,7 +446,7 @@ describe('assigning loan rows', () => {
     await flush()
     const modal = q(host, 'name-person-modal')!
     expect(modal.querySelector('h2')?.textContent).toBe('New person')
-    expect(modal.textContent).toContain('Add a person and assign this loan row to them.')
+    expect(q(modal, 'name-person-rows')?.textContent).toBe('1 loan row')
     // Straight to the name: there is no list to pick from.
     expect(q(modal, 'name-person-select')).toBeNull()
     expect(q(modal, 'name-person-new-input')).not.toBeNull()
@@ -457,6 +463,7 @@ describe('assigning loan rows', () => {
 
     click(q(loanRowOf(host, 901), 'unnamed-assign-btn'))
     await flush()
+    await pick(host, '1')
     click(q(host, 'name-person-submit'))
     await flush()
 
@@ -502,15 +509,7 @@ describe('when the last loan row is assigned', () => {
     await flush()
     click(q(host, 'unnamed-bulk-assign-btn'))
     await flush()
-    const select = host.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
-    select.value = '__new__'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
-    typeInto(
-      host.querySelector<HTMLInputElement>('[data-test-id="name-person-new-input"]')!,
-      'Dana'
-    )
-    await flush()
+    await nameNew(host, 'Dana')
     scrolled = []
     click(q(host, 'name-person-submit'))
     await flush()
@@ -536,6 +535,7 @@ describe('when the last loan row is assigned', () => {
 
     click(q(loanRowOf(host, 901), 'unnamed-assign-btn'))
     await flush()
+    await pick(host, '1')
     click(q(host, 'name-person-submit'))
     await flush()
 
@@ -557,12 +557,6 @@ describe('when the answer to an assign is lost on the way', () => {
       return lostAnswer() as Awaited<ReturnType<typeof api.markTransactionsAsLoan>>
     })
   }
-  const pick = async (host: HTMLElement, value: string) => {
-    const select = host.querySelector<HTMLSelectElement>('[data-test-id="name-person-select"]')!
-    select.value = value
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await flush()
-  }
 
   it('focus goes back to the rows still to assign, also from someone new', async () => {
     assignsUnheard([FARE])
@@ -575,12 +569,7 @@ describe('when the answer to an assign is lost on the way', () => {
     opener.focus()
     click(opener)
     await flush()
-    await pick(host, '__new__')
-    typeInto(
-      host.querySelector<HTMLInputElement>('[data-test-id="name-person-new-input"]')!,
-      'Dana'
-    )
-    await flush()
+    await nameNew(host, 'Dana')
     click(q(host, 'name-person-submit'))
     await flush()
 

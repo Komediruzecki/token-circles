@@ -10,7 +10,6 @@ import { apiFetchModule } from '../../../__tests__/fakeServer'
 import {
   agree,
   byId,
-  choose,
   click,
   controls,
   draw,
@@ -24,6 +23,7 @@ import {
   type,
   words,
 } from '../../../__tests__/scenes'
+import { answerTo, asked, give, saidOf } from '../../../components/lineForm/testing'
 import { SAVED_NOT_SHOWN } from '../../../core/afterLostAnswer.messages'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { confirmRequests } from '../../../core/confirmStore'
@@ -259,8 +259,17 @@ const send = (dialog: string) => async () => {
 const assign = () => press('unnamed-assign-btn')
 const pickAll = () => click('[data-test-id="unnamed-select-all"]')
 const assignAll = inNameless(then(pickAll, () => press('unnamed-bulk-assign-btn')))
-const newOne = then(assign, () => choose('[data-test-id="name-person-select"]', '__new__'))
-const newName = () => type('[data-test-id="name-person-new-input"]', 'Kai')
+/** Answers a question with one of its choices. */
+const pick = (question: string, value: string) => async () => {
+  give(byId(question), value)
+  await settle()
+}
+const toPerson = (id: number) => pick('name-person-select', String(id))
+const newOne = then(assign, () => press('name-person-new'))
+const newName = then(
+  () => type('[data-test-id="name-person-new-name"]', 'Kai'),
+  () => press('name-person-new-save')
+)
 const record = inPia(() => press('record-money-btn'))
 /** Record money, once somebody has said what happened. */
 const happened = (kind: string) => then(record, () => press(`record-kind-${kind}`))
@@ -270,11 +279,8 @@ const day = (value: string) => () => type('[data-test-id="record-date-input"]', 
 const merge = menu('person-merge-item')
 const remove = menu('person-delete-item')
 const forgive = menu('forgive-open-btn')
-const pickFood = () => choose('[data-test-id="forgive-category-select"]', '21')
-const sendForgive = async () => {
-  byId('forgive-form').dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }))
-  await settle()
-}
+const pickFood = pick('forgive-category-select', '21')
+const sendForgive = send('forgive-modal')
 const takeBack = inPia(() => press('ledger-remove-forgiven-btn'))
 
 const LISTS: readonly Scene[] = [
@@ -332,6 +338,15 @@ const PERSONS: readonly Scene[] = [
   }),
   scene('not forgiven', { says: BREAKS(FORGIVE), act: then(forgive, pickFood, sendForgive) }),
   scene('forgiven', { act: then(forgive, pickFood, sendForgive) }),
+  scene('forgiven into a new category', {
+    says: { 'GET /api/categories': [LOANS], 'POST /api/categories': { id: 40 } },
+    act: then(
+      forgive,
+      () => type('[data-test-id="forgive-category-new-name"]', 'Kai'),
+      () => press('forgive-category-new-save'),
+      sendForgive
+    ),
+  }),
 ]
 const DIALOGS: readonly Scene[] = [
   scene('to add', { list: NOBODY, act: addFirst }),
@@ -351,6 +366,14 @@ const DIALOGS: readonly Scene[] = [
     says: { 'POST /api/people': { id: 9, name: 'Kai' } },
     act: then(addFirst, name('Kai'), send('person-modal')),
   }),
+  scene('to add, asked for all of it', {
+    list: NOBODY,
+    act: then(
+      addFirst,
+      () => press('line-add-note'),
+      () => press('line-add-linked_profile_id')
+    ),
+  }),
   scene('to edit', { act: edit }),
   scene('edited', { act: then(edit, name('Kai'), send('person-modal')) }),
 
@@ -358,8 +381,9 @@ const DIALOGS: readonly Scene[] = [
   scene('to assign two', { act: assignAll }),
   scene('to assign one to someone new', { act: inNameless(newOne) }),
   scene('to assign one to someone new, no name', {
-    act: then(inNameless(newOne), send('name-person-modal')),
+    act: then(inNameless(newOne), () => press('name-person-new-save')),
   }),
+  scene('to assign one to someone new, named', { act: then(inNameless(newOne), newName) }),
   scene('to assign one to the first person', {
     list: { ...NOBODY, unnamed: NAMELESS },
     act: inNameless(assign),
@@ -370,31 +394,24 @@ const DIALOGS: readonly Scene[] = [
   }),
   scene('to assign, sent', {
     says: { [ASSIGN]: 'waits' },
-    act: then(assignAll, send('name-person-modal')),
+    act: then(assignAll, toPerson(1), send('name-person-modal')),
   }),
-  scene('to assign two, nobody picked', {
-    act: then(
-      assignAll,
-      () => choose('[data-test-id="name-person-select"]', ''),
-      send('name-person-modal')
-    ),
+  scene('to assign two, nobody picked', { act: then(assignAll, send('name-person-modal')) }),
+  scene('not assigned', {
+    says: BREAKS(ASSIGN),
+    act: then(assignAll, toPerson(1), send('name-person-modal')),
   }),
-  scene('not assigned', { says: BREAKS(ASSIGN), act: then(assignAll, send('name-person-modal')) }),
   scene('one assigned', {
     says: { [ASSIGN]: { updated: 1, person_id: 9, person_name: 'Kai' } },
     act: then(inNameless(newOne), newName, send('name-person-modal')),
   }),
   scene('two assigned', {
     says: { [ASSIGN]: { updated: 2, person_id: 1, person_name: 'Pia' } },
-    act: then(assignAll, send('name-person-modal')),
+    act: then(assignAll, toPerson(1), send('name-person-modal')),
   }),
   scene('two assigned, the answer lost', {
     says: { [ASSIGN]: 'unread' },
-    act: then(
-      assignAll,
-      () => choose('[data-test-id="name-person-select"]', '2'),
-      send('name-person-modal')
-    ),
+    act: then(assignAll, toPerson(2), send('name-person-modal')),
   }),
   scene('one assigned to someone new, the answer lost', {
     says: { [ASSIGN]: 'unread' },
@@ -402,11 +419,11 @@ const DIALOGS: readonly Scene[] = [
   }),
   scene('one updated', {
     says: { [ASSIGN]: { updated: 1, person_id: null, person_name: null } },
-    act: then(inNameless(assign), send('name-person-modal')),
+    act: then(inNameless(assign), toPerson(1), send('name-person-modal')),
   }),
   scene('two updated', {
     says: { [ASSIGN]: { updated: 2, person_id: null, person_name: null } },
-    act: then(assignAll, send('name-person-modal')),
+    act: then(assignAll, toPerson(1), send('name-person-modal')),
   }),
 
   scene('to record', { act: record }),
@@ -419,12 +436,11 @@ const DIALOGS: readonly Scene[] = [
   scene('to pay back', { act: happened('you-repaid') }),
   scene('to lend, no amount', { act: then(lend, send('record-loan-modal')) }),
   scene('to lend, no day', { act: then(lend, amount('5'), day(''), send('record-loan-modal')) }),
-  scene('to lend, no account', {
+  scene('to record, asked for all of it', {
     act: then(
-      lend,
-      amount('5'),
-      () => choose('[data-test-id="record-account-select"]', ''),
-      send('record-loan-modal')
+      record,
+      () => press('line-add-currency'),
+      () => press('line-add-description')
     ),
   }),
   scene('to lend, sent', {
@@ -443,22 +459,22 @@ const DIALOGS: readonly Scene[] = [
   scene('repaid', { act: then(record, send('record-loan-modal')) }),
 
   scene('to merge', { act: merge }),
-  scene('to merge, nobody picked', {
-    act: then(
-      merge,
-      () => choose('[data-test-id="merge-target-select"]', ''),
-      send('merge-person-modal')
-    ),
+  scene('to merge, nobody picked', { act: then(merge, send('merge-person-modal')) }),
+  scene('to merge, into the only other one', {
+    list: { ...FULL, people: [PIA, BEN] },
+    act: merge,
   }),
   scene('to merge, sent', {
     says: { 'POST /api/people/1/merge': 'waits' },
-    act: then(merge, send('merge-person-modal')),
+    act: then(merge, pick('merge-target-select', '2'), send('merge-person-modal')),
   }),
   scene('not merged', {
     says: BREAKS('POST /api/people/1/merge'),
-    act: then(merge, send('merge-person-modal')),
+    act: then(merge, pick('merge-target-select', '2'), send('merge-person-modal')),
   }),
-  scene('merged', { act: then(merge, send('merge-person-modal')) }),
+  scene('merged', {
+    act: then(merge, pick('merge-target-select', '2'), send('merge-person-modal')),
+  }),
 ]
 const QUESTIONS: readonly Scene[] = [
   scene('to delete', { act: remove }),
@@ -702,28 +718,36 @@ describe("a person's open row, word for word", () => {
     expect(dialog('person-menu')).toEqual(all)
   })
 
-  const HEAD = ['Forgive the rest', 'Close', 'Pia', 'Owes you €50.00']
-  const PICK = [
-    'Count it as spending in',
-    'Dated today. Remove the forgiven row from the history later, and the loan is open again.',
-    ...['Choose a category', 'Groceries'],
-  ]
+  const TITLE = ['Forgive the rest', 'Close']
+  const WHO = ['Pia', 'Owes you €50.00', 'Count it as spending in']
+  const INFO =
+    'Dated today. Remove the forgiven row from the history later, and the loan is open again.'
+  const LIST = ['Groceries', 'New']
   const FOOT = ['Cancel', 'Forgive €50.00']
 
   it.each([
-    ['forgiving', [...HEAD, ...PICK, ...FOOT]],
+    ['forgiving', [...TITLE, ...WHO, INFO, ...LIST, ...FOOT]],
+    // With none to choose from it asks for the first one's name.
     [
       'forgiving, with no category',
       [
-        ...HEAD,
-        'Add a spending category first, then come back to forgive this.',
-        'Open Categories',
+        ...[...TITLE, ...WHO, INFO],
+        ...['Name of the new category', 'Name of the new category', 'Add'],
         ...FOOT,
       ],
     ],
-    ['forgiving, no category picked', [...HEAD, ...PICK, 'Pick a spending category.', ...FOOT]],
-    ['forgiving, sent', [...HEAD, ...PICK, 'Cancel', 'Saving…']],
-    ['not forgiven', [...HEAD, "Couldn't forgive this loan. Try again.", ...PICK, ...FOOT]],
+    [
+      'forgiving, no category picked',
+      [...TITLE, ...WHO, INFO, 'Pick a spending category.', ...LIST, ...FOOT],
+    ],
+    ['forgiving, sent', [...TITLE, ...WHO, 'Groceries', INFO, ...LIST, 'Cancel', 'Saving…']],
+    [
+      'not forgiven',
+      [
+        ...[...TITLE, "Couldn't forgive this loan. Try again."],
+        ...[...WHO, 'Groceries', INFO, ...LIST, ...FOOT],
+      ],
+    ],
   ])('%s', async (scene, all) => {
     await play(SCENES, scene)
     expect(dialog('forgive-modal')).toEqual(all)
@@ -731,96 +755,80 @@ describe("a person's open row, word for word", () => {
 })
 
 describe('the dialogs, word for word', () => {
-  const FIELDS = [
-    ...['Name', 'e.g. Ana', 'Note (optional)', 'Optional reminder or context'],
-    ...['Link to household profile (optional)'],
-    'Linking combines cross-profile transfers with this profile into one balance.',
-    ...['Not linked', 'Studio'],
-  ]
+  const FIELDS = ['Name', 'Note', 'Household profile']
   it.each([
-    ['to add', ['Add person', 'Close', ...FIELDS, 'Cancel', 'Add person']],
+    ['to add', ['Add person', 'Close', ...FIELDS, 'Cancel', 'Add']],
     [
       'to add, no name',
-      ['Add person', 'Close', 'Give the person a name.', ...FIELDS, 'Cancel', 'Add person'],
+      [
+        ...['Add person', 'Close', 'Name', 'Give the person a name.'],
+        ...['Note', 'Household profile', 'Cancel', 'Add'],
+      ],
     ],
-    ['to add, sent', ['Add person', 'Close', ...FIELDS, 'Cancel', 'Saving...']],
+    ['to add, sent', ['Add person', 'Close', ...FIELDS, 'Cancel', 'Adding…']],
     [
       'not added',
       [
         ...['Add person', 'Close', "Couldn't save this person. Try again."],
-        ...FIELDS,
-        ...['Cancel', 'Add person'],
+        ...[...FIELDS, 'Cancel', 'Add'],
       ],
     ],
-    ['to edit', ['Edit person', 'Close', ...FIELDS, 'Cancel', 'Save changes']],
+    [
+      'to add, asked for all of it',
+      [
+        ...['Add person', 'Close', ...FIELDS],
+        'Linking combines cross-profile transfers with this profile into one balance.',
+        ...['Studio', 'Not linked', 'Cancel', 'Add'],
+      ],
+    ],
+    ['to edit', ['Edit person', 'Close', ...FIELDS, 'Cancel', 'Save']],
   ])('of a person: %s', async (scene, all) => {
     await play(SCENES, scene)
     expect(dialog('person-modal')).toEqual(all)
   })
 
-  const WHO = ['Person', 'Pia', 'Ben', 'Studio', '+ New person...']
-  const NEW = ['Their name', 'e.g. Ana']
+  const HEAD = ['Assign a person', 'Close']
+  const LIST = ['Pia', 'Ben', 'Studio', 'New person']
+  // The name of the field, and what it shows while it is empty.
+  const NEW = ['Their name', 'Their name', 'Add']
   it.each([
+    ['to assign one', [...HEAD, '1 loan row', 'Person', ...LIST, 'Cancel', 'Assign']],
+    ['to assign two', [...HEAD, '2 loan rows', 'Person', ...LIST, 'Cancel', 'Assign']],
     [
-      'to assign one',
-      ['Assign a person', 'Close', 'Assign 1 loan row to a person.', ...WHO, 'Cancel', 'Assign'],
-    ],
-    [
-      'to assign two',
-      ['Assign a person', 'Close', 'Assign 2 loan rows to a person.', ...WHO, 'Cancel', 'Assign'],
-    ],
-    [
-      'to assign one to someone new',
+      'to assign two, nobody picked',
       [
-        ...['Assign a person', 'Close', 'Assign 1 loan row to a person.', ...WHO, ...NEW],
-        ...['Cancel', 'Add and assign'],
+        ...[...HEAD, '2 loan rows', 'Person', 'Choose a person, or add a new one.'],
+        ...[...LIST, 'Cancel', 'Assign'],
       ],
     ],
+    ['to assign one to someone new', [...HEAD, '1 loan row', 'Person', ...NEW, 'Cancel', 'Assign']],
     [
       'to assign one to someone new, no name',
-      [
-        ...['Assign a person', 'Close', "Enter the person's name."],
-        ...['Assign 1 loan row to a person.', ...WHO, ...NEW, 'Cancel', 'Add and assign'],
-      ],
+      [...HEAD, '1 loan row', 'Person', ...NEW, 'Give the person a name.', 'Cancel', 'Assign'],
+    ],
+    [
+      'to assign one to someone new, named',
+      [...HEAD, '1 loan row', 'Person', 'Kai', ...NEW, 'Cancel', 'Add and assign'],
     ],
     [
       'to assign one to the first person',
-      [
-        ...['New person', 'Close', 'Add a person and assign this loan row to them.'],
-        ...NEW,
-        ...['Cancel', 'Add and assign'],
-      ],
+      ['New person', 'Close', '1 loan row', 'Their name', 'Cancel', 'Add and assign'],
     ],
     [
       'to assign two to the first person',
-      [
-        ...['New person', 'Close', 'Add a person and assign these 2 loan rows to them.'],
-        ...NEW,
-        ...['Cancel', 'Add and assign'],
-      ],
+      ['New person', 'Close', '2 loan rows', 'Their name', 'Cancel', 'Add and assign'],
     ],
-    [
-      'to assign, sent',
-      [
-        ...['Assign a person', 'Close', 'Assign 2 loan rows to a person.', ...WHO],
-        ...['Cancel', 'Assigning...'],
-      ],
-    ],
+    ['to assign, sent', [...HEAD, '2 loan rows', 'Person', 'Pia', ...LIST, 'Cancel', 'Saving…']],
     [
       'not assigned',
       [
-        ...['Assign a person', 'Close', "Couldn't assign these rows. Try again."],
-        ...['Assign 2 loan rows to a person.', ...WHO, 'Cancel', 'Assign'],
+        ...[...HEAD, "Couldn't assign these rows. Try again."],
+        ...['2 loan rows', 'Person', 'Pia', ...LIST, 'Cancel', 'Assign'],
       ],
     ],
   ])('of the rows: %s', async (scene, all) => {
     await play(SCENES, scene)
     expect(dialog('name-person-modal')).toEqual(all)
-  })
-
-  it('assigned to nobody', async () => {
-    await play(SCENES, 'to assign two, nobody picked')
-    expect(dialog('name-person-modal')).toContain("Choose a person, or enter a new person's name.")
   })
 
   const HAPPENED = [
@@ -832,77 +840,79 @@ describe('the dialogs, word for word', () => {
     const all = dialog('record-loan-modal')
     return all.filter((text) => !/^[A-Z]{3} - /.test(text))
   }
-  const FIELDS_OF_IT = ['Amount', '0.00', 'Currency', 'Date', 'Account', 'Checking', 'Description']
+  const FIELDS_OF_IT = ['Amount', 'Date', 'Account', 'Checking', 'Currency', 'Description']
   it.each([
-    ['to record', 'Owes you €50.00', [], 'Save', 'Repayment from Pia'],
+    ['to record', 'Owes you €50.00', '€', [], 'Save'],
+    ['to record, asked for all of it', 'Owes you €50.00', '€', [], 'Save'],
     [
       'not recorded, its new category not shown',
-      'Owes you €50.00',
+      ...['Owes you €50.00', '€'],
       [SAVED_NOT_SHOWN.category({ name: 'Borrowed' })],
       'Save',
-      'Loan to Pia',
     ],
-    ['to lend', 'Owes you €50.00', [], 'Save', 'Loan to Pia'],
-    ['to borrow', 'Owes you €50.00', [], 'Save', 'Borrowed from Pia'],
+    ['to lend', 'Owes you €50.00', '€', [], 'Save'],
+    ['to borrow', 'Owes you €50.00', '€', [], 'Save'],
     // What you owe her is in dollars, so that is what you pay back.
-    ['to pay back', 'You owe $20.00', [], 'Save', 'Repayment to Pia'],
-    ['to lend, sent', 'Owes you €50.00', [], 'Saving…', 'Loan to Pia'],
-    [
-      'not recorded',
-      'Owes you €50.00',
-      ["Couldn't save this entry. Try again."],
-      'Save',
-      'Loan to Pia',
-    ],
-  ])('of an entry: %s', async (scene, open, notice, save, description) => {
+    ['to pay back', 'You owe $20.00', '$', [], 'Save'],
+    ['to lend, sent', 'Owes you €50.00', '€', [], 'Saving…'],
+    ['not recorded', 'Owes you €50.00', '€', ["Couldn't save this entry. Try again."], 'Save'],
+  ] as const)('of an entry: %s', async (scene, open, sign, notice, save) => {
     await play(SCENES, scene)
     expect(form()).toEqual([
-      ...['Record money', 'Close', 'Pia', open],
-      ...notice,
-      ...HAPPENED,
-      ...FIELDS_OF_IT,
-      // What it is called, where nothing is typed.
-      description,
-      ...['Cancel', save],
+      ...['Record money', 'Close', ...notice, ...HAPPENED],
+      ...['Pia', open, sign, ...FIELDS_OF_IT, 'Cancel', save],
     ])
-    expect((byId('record-desc-input') as HTMLInputElement).value).toBe(description)
   })
 
   it('of an entry, with nothing open there is nothing to repay', async () => {
     await play(SCENES, 'to record, nothing open')
     expect(form()).toEqual([
-      ...['Record money', 'Close', 'Pia', 'What happened', 'You lent', 'You borrowed'],
-      ...[...FIELDS_OF_IT, 'Loan to Pia', 'Cancel', 'Save'],
+      ...['Record money', 'Close', 'What happened', 'You lent', 'You borrowed'],
+      ...['Pia', '€', ...FIELDS_OF_IT, 'Cancel', 'Save'],
     ])
   })
 
   it.each([
-    ['to lend, no amount', 'record-amount-input', 'Enter an amount greater than 0.'],
-    ['to lend, no day', 'record-date-input', 'Enter a date.'],
-    ['to lend, no account', 'record-account-select', 'Choose an account.'],
-  ])('of an entry: %s', async (scene, field, message) => {
+    ['to record', 'Repayment from Pia'],
+    ['to lend', 'Loan to Pia'],
+    ['to borrow', 'Borrowed from Pia'],
+    ['to pay back', 'Repayment to Pia'],
+  ])('what an entry is called where nothing is typed: %s', async (scene, called) => {
     await play(SCENES, scene)
-    const described = byId(field).getAttribute('aria-describedby')!.split(' ')
-    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(message)
+    await press('line-add-description')
+    expect(answerTo(byId('record-loan-modal'), 'Description')).toBe(called)
   })
 
   it.each([
-    ['to merge', [], 'Merge'],
-    ['to merge, nobody picked', ['Choose another person to merge into.'], 'Merge'],
-    ['to merge, sent', [], 'Merging...'],
-    ['not merged', ["Couldn't merge these people. Try again."], 'Merge'],
-  ])('of a merge: %s', async (scene, error, button) => {
+    ['to lend, no amount', 'Amount', 'Enter an amount greater than 0.'],
+    ['to lend, no day', 'Date', 'Enter a date.'],
+  ])('of an entry: %s', async (scene, question, message) => {
+    await play(SCENES, scene)
+    expect(saidOf(asked(byId('record-loan-modal'), question))).toBe(message)
+  })
+
+  const LEAD = 'All loan rows for Pia will move to the chosen person, and Pia will be removed.'
+  const OTHERS = ['Ben', 'Studio']
+  it.each([
+    ['to merge', [], ['Keep this person', LEAD, ...OTHERS], 'Merge'],
+    [
+      'to merge, nobody picked',
+      [],
+      ['Keep this person', 'Choose another person to merge into.', LEAD, ...OTHERS],
+      'Merge',
+    ],
+    ['to merge, into the only other one', [], ['Keep this person', 'Ben', LEAD], 'Merge'],
+    ['to merge, sent', [], ['Keep this person', 'Ben', LEAD, ...OTHERS], 'Saving…'],
+    [
+      'not merged',
+      ["Couldn't merge these people. Try again."],
+      ['Keep this person', 'Ben', LEAD, ...OTHERS],
+      'Merge',
+    ],
+  ])('of a merge: %s', async (scene, notice, asks, button) => {
     await play(SCENES, scene)
     expect(dialog('merge-person-modal')).toEqual([
-      'Merge Pia into...',
-      'Close',
-      ...error,
-      'All loan rows for Pia will move to the chosen person, and Pia will be removed.',
-      'Keep this person',
-      'Ben',
-      'Studio',
-      'Cancel',
-      button,
+      ...['Merge Pia into…', 'Close', ...notice, ...asks, 'Cancel', button],
     ])
   })
 })
@@ -941,6 +951,7 @@ describe('what it asks and answers, word for word', () => {
     ['repaid', 'success', 'Recorded repayment with Pia.'],
     ['merged', 'success', 'Merged Pia into Ben.'],
     ['forgiven', 'success', 'Pia no longer owes you €50.00.'],
+    ['forgiven into a new category', 'success', 'Pia no longer owes you €50.00.'],
     ['a forgiven row removed', 'success', 'Pia owes you €50.00 again.'],
     ['a forgiven row not removed', 'error', "Couldn't remove the forgiven row. Try again."],
   ])('%s', async (scene, kind, message) => {

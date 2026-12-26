@@ -1,0 +1,273 @@
+/**
+ * The dialogs of Who owes whom on a line: a person, giving them loan rows, merging two, and forgiving what
+ * one owes. What each of them says is held by peopleTexts.test.tsx. Invented people and amounts.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sentTo, serverSays } from '../../../__tests__/fakeServer'
+import { byId, click, draw, press, setTheStage, settle, type } from '../../../__tests__/scenes'
+import { answerTo, asked, give } from '../../../components/lineForm/testing'
+import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
+import type { Answer } from '../../../__tests__/fakeServer'
+
+vi.mock(
+  '../../../core/apiFetch',
+  async () => (await import('../../../__tests__/fakeServer')).apiFetchModule
+)
+
+const FLAT = { id: 1, name: 'Flat', is_owner: true }
+const STUDIO = { id: 2, name: 'Studio', is_owner: true }
+const person = (id: number, name: string, extra: object = {}) => ({
+  id,
+  profile_id: 1,
+  name,
+  note: '',
+  linked_profile_id: null,
+  linked_profile_name: null,
+  balances: [{ currency: 'EUR', open: 50, open_local: 50 }],
+  is_open: true,
+  last_date: '2026-12-03',
+  row_count: 1,
+  flag_count: 0,
+  created_at: '2026-05-01',
+  updated_at: '2026-05-03',
+  ...extra,
+})
+const PIA = person(1, 'Pia', { note: 'From work' })
+const BEN = person(2, 'Ben')
+const UNA = person(3, 'Una')
+const LOANS = { id: 20, profile_id: 1, name: 'Borrowed', type: 'expense', holds_loans: true }
+const loan = (id: number) => ({
+  id,
+  date: '2026-12-01',
+  description: 'Tickets',
+  type: 'expense',
+  amount: 50,
+  currency: 'EUR',
+  loan_role: null,
+  category_name: 'Borrowed',
+  account_name: 'Checking',
+  source: 'loan',
+  open_before: 0,
+  open_after: 50,
+  flag: null,
+})
+const UNNAMED = { count: 2, balances: [], last_date: '2026-12-04' }
+
+async function onThePage(people: object[], says: Record<string, Answer> = {}) {
+  serverSays({
+    'GET /api/people': { people, household_members: [], unnamed: UNNAMED },
+    ...Object.fromEntries(
+      [PIA, BEN, UNA].map((one) => [
+        `GET /api/people/${String(one.id)}/rows`,
+        { person: one, rows: [], balances: one.balances },
+      ])
+    ),
+    'GET /api/people/unnamed/rows': { rows: [loan(201), loan(202)], ...UNNAMED },
+    'GET /api/accounts': [],
+    'GET /api/categories': [LOANS],
+    ...says,
+  })
+  setProfiles([FLAT, STUDIO] as never)
+  setCurrentProfile(FLAT as never)
+  setPage('people')
+  const { default: PeoplePage } = await import('../PeoplePage')
+  await draw(() => <PeoplePage />)
+}
+
+const fromMenu = async (item: string) => {
+  await click('[data-person-toggle="1"]')
+  await press('person-panel-menu')
+  await press(item)
+}
+const answer = async (dialog: string, question: string, value: string) => {
+  give(asked(byId(dialog), question), value)
+  await settle()
+}
+
+setTheStage({ now: new Date('2026-12-25T09:00:00') })
+beforeEach(() => {
+  vi.stubGlobal('scrollBy', () => {})
+})
+afterEach(() => {
+  setProfiles([])
+  setCurrentProfile(null)
+  window.location.hash = ''
+})
+
+describe('loan rows that name nobody', () => {
+  const ASSIGN = 'POST /api/transactions/mark-loan'
+  const ANSWERS = { [ASSIGN]: { updated: 1, person_id: 2, person_name: 'Ben' } }
+  const assign = async () => {
+    await click('[data-person-toggle="unnamed"]')
+    await press('unnamed-assign-btn')
+  }
+
+  it('go to nobody until somebody is chosen', async () => {
+    await onThePage([PIA, BEN], ANSWERS)
+    await assign()
+    expect(answerTo(byId('name-person-modal'), 'Person')).toBe('')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([])
+
+    await answer('name-person-modal', 'Person', '2')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_id: 2 }])
+    expect(byId('name-person-modal')).toBeNull()
+  })
+
+  it('go to somebody new by the name typed, who is not made before', async () => {
+    await onThePage([PIA, BEN], ANSWERS)
+    await assign()
+    await press('name-person-new')
+    await type('[data-test-id="name-person-new-name"]', ' Kai ')
+    await press('name-person-new-save')
+    expect(sentTo('POST /api/people')).toEqual([])
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_name: 'Kai' }])
+  })
+
+  it('go to the one on the list whose name was typed as a new one', async () => {
+    await onThePage([PIA, BEN], ANSWERS)
+    await assign()
+    await press('name-person-new')
+    await type('[data-test-id="name-person-new-name"]', 'ben')
+    await press('name-person-new-save')
+    expect(answerTo(byId('name-person-modal'), 'Person')).toBe('2')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_id: 2 }])
+  })
+})
+
+describe('two who are one', () => {
+  const MERGE = 'POST /api/people/1/merge'
+
+  it('asks who is kept, and removes nobody before', async () => {
+    await onThePage([PIA, BEN, UNA], { [MERGE]: { ok: true } })
+    await fromMenu('person-merge-item')
+    expect(answerTo(byId('merge-person-modal'), 'Keep this person')).toBe('')
+    await press('merge-confirm-btn')
+    expect(sentTo(MERGE)).toEqual([])
+
+    await answer('merge-person-modal', 'Keep this person', '3')
+    await press('merge-confirm-btn')
+    expect(sentTo(MERGE)).toEqual([{ into_person_id: 3 }])
+    expect(byId('merge-person-modal')).toBeNull()
+  })
+
+  it('has the answer when there is only one it can be', async () => {
+    await onThePage([PIA, BEN], { [MERGE]: { ok: true } })
+    await fromMenu('person-merge-item')
+    expect(answerTo(byId('merge-person-modal'), 'Keep this person')).toBe('2')
+    await press('merge-confirm-btn')
+    expect(sentTo(MERGE)).toEqual([{ into_person_id: 2 }])
+  })
+})
+
+describe('a person who is changed', () => {
+  const EDIT = 'PUT /api/people/1'
+
+  it('sends what changed, and after an answer that never came all of it', async () => {
+    await onThePage([PIA, BEN], { [EDIT]: 'lost' })
+    await fromMenu('person-edit-btn')
+    // Their note is on the line, the profile they have none of waits under it.
+    expect(answerTo(byId('person-modal'), 'Note')).toBe('From work')
+    await answer('person-modal', 'Name', 'Pia Example')
+    await press('person-save-btn')
+    expect(sentTo(EDIT)).toEqual([{ name: 'Pia Example' }])
+
+    // The first may have landed, so putting the old name back has to be said.
+    await answer('person-modal', 'Name', 'Pia')
+    await press('person-save-btn')
+    expect(sentTo(EDIT)[1]).toEqual({ name: 'Pia', note: 'From work', linked_profile_id: null })
+  })
+})
+
+describe('forgiving what somebody owes', () => {
+  it('is counted in a category made there, when there is none', async () => {
+    const FORGIVE = 'POST /api/people/1/forgive'
+    await onThePage([PIA], { 'POST /api/categories': { id: 40 }, [FORGIVE]: { ok: true } })
+    await fromMenu('forgive-open-btn')
+    await type('[data-test-id="forgive-category-new-name"]', 'Gifts')
+    await press('forgive-category-new-save')
+    expect(sentTo('POST /api/categories')).toMatchObject([{ name: 'Gifts', type: 'expense' }])
+    await press('forgive-confirm-btn')
+    expect(sentTo(FORGIVE)).toEqual([{ currency: 'EUR', category_id: 40, date: '2026-12-25' }])
+  })
+})
+
+describe('each of them on a phone', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  })
+
+  /** The question that has the focus, and whether it is open. Nothing: the dialog has it. */
+  const beginsAt = () => {
+    const line = document.activeElement?.closest<HTMLElement>('[data-line]')
+    if (!line) return 'nothing'
+    const open = line.querySelector('[role="combobox"][aria-expanded="true"]') !== null
+    return `${line.dataset.line ?? ''}${open ? ', open' : ''}`
+  }
+
+  it('begins at the name of somebody new', async () => {
+    await onThePage([], {
+      'GET /api/people': { people: [], household_members: [], unnamed: NONE },
+    })
+    await press('people-empty-add-btn')
+    expect(beginsAt()).toBe('name')
+  })
+
+  it('begins nowhere for somebody known', async () => {
+    await onThePage([PIA, BEN])
+    await fromMenu('person-edit-btn')
+    expect(byId('person-modal')).not.toBeNull()
+    expect(beginsAt()).toBe('nothing')
+  })
+
+  it('begins at the amount of the money to record, and nowhere when what is open fills it in', async () => {
+    await onThePage([PIA, person(2, 'Ben', { balances: [], is_open: false })])
+    await press('toggle-settled-btn')
+    await click('[data-person-toggle="2"]')
+    await press('record-money-btn')
+    expect(answerTo(byId('record-loan-modal'), 'Amount')).toBe('')
+    expect(beginsAt()).toBe('amount')
+    await click('[data-test-id="record-loan-modal"] [aria-label="Close"]')
+
+    await click('[data-person-toggle="1"]')
+    await press('record-money-btn')
+    expect(answerTo(byId('record-loan-modal'), 'Amount')).not.toBe('')
+    expect(beginsAt()).toBe('nothing')
+  })
+
+  it('shows who can be chosen, where that is all it asks', async () => {
+    await onThePage([PIA, BEN, UNA])
+    await click('[data-person-toggle="unnamed"]')
+    await press('unnamed-assign-btn')
+    expect(beginsAt()).toBe('person_id, open')
+    await click('[data-test-id="name-person-modal"] [aria-label="Close"]')
+    await fromMenu('person-merge-item')
+    expect(beginsAt()).toBe('into_person_id, open')
+    await click('[data-test-id="merge-person-modal"] [aria-label="Close"]')
+    await press('person-panel-menu')
+    await press('forgive-open-btn')
+    expect(beginsAt()).toBe('category_id, open')
+  })
+
+  it('begins at the name of the first person there is', async () => {
+    await onThePage([])
+    await click('[data-person-toggle="unnamed"]')
+    await press('unnamed-assign-btn')
+    expect(beginsAt()).toBe('person_name')
+  })
+
+  it('begins nowhere when only one can be kept, who is the answer', async () => {
+    await onThePage([PIA, BEN])
+    await fromMenu('person-merge-item')
+    expect(byId('merge-person-modal')).not.toBeNull()
+    expect(beginsAt()).toBe('nothing')
+  })
+})

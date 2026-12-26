@@ -18,10 +18,8 @@ const EN = {
   category: 'Count it as spending in',
   categoryInfo:
     'Dated today. Remove the forgiven row from the history later, and the loan is open again.',
-  chooseCategory: 'Choose a category',
   categoryNeeded: 'Pick a spending category.',
-  categoryFirst: 'Add a spending category first, then come back to forgive this.',
-  openCategories: 'Open Categories',
+  newCategory: 'Name of the new category',
   forgiven: '{name} no longer owes you {amount}.',
   notForgiven: "Couldn't forgive this loan. Try again.",
 
