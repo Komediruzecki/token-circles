@@ -357,14 +357,20 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **Balance check and Update value are one sheet** (`features/AccountSheet.tsx`): from the bottom on a phone, a form opens
   among the lines, and the foot becomes Cancel and Save. Both forms use the form kit. `WaitingRows.module.css` takes its
   line from where it stands (`--waiting-line-weight`, `--waiting-line-color`), because the same rows show in four places.
+- **A balance can go below zero without a minus key** (`components/BelowZero.tsx`): an iPhone's decimal keys have none.
+  "Owed" stands under a card's balance, "Overdrawn" under any other, and under cash only while the balance is below zero.
+  `turnedAmount` (`core/typedNumber.ts`) keeps the digits as typed. The waiting rows' Another amount has it as well.
+  `MoneyInput` (`AccountSheet.tsx`) and `FloatingInput`'s `sign` put the sign of the open profile's main currency in the
+  field, and it is said with it: the app counts the profile in it, whatever an account's row is labelled.
 - **Views** (`features/dashboardRedesign/HeaderPanel.tsx`, `views.messages.ts`). The names of the Dashboard's cards are
   there, and `dashboardWidgetTitles.ts` is gone. `DashboardTagFilter.tsx` is the filter that stood inside Views.
 - **Tours** (`components/tours`): the path, Money basics and their words. A press chooses, the button starts, so
   `scripts/walk-tours.mjs` presses both.
 - **The catalog of subscriptions**: its groups have ids, and its words are in `SubscriptionCatalogModal.messages.ts`.
 - **One capital** in a title, a label and a button, the pages' names included. `oneCapital.test.ts` reads every shown text
-  and fails on a second one; `NOT_READ` and `FORMS` name what other branches still rewrite, so take an entry out with its
-  branch. The rule is in [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
+  and fails on a second one. `NOT_READ` and `FORMS` name what still has two (the bill, category and account forms, and the
+  Import page): take an entry out with the branch that rewrites it. The rule is in [docs/languages.md](docs/languages.md)
+  and [DESIGN.md](DESIGN.md).
 
 ### Sheets, figures and messages, the second look
 

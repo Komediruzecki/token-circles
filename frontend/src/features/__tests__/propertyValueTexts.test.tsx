@@ -147,7 +147,7 @@ describe('Update value, word for word', () => {
       const said = (text?: string) => (text === undefined ? [] : [text])
       expect(words(byId('property-value-form'))).toEqual([
         ...said(notice),
-        ...['Worth', '230000', ...said(ofWorth)],
+        ...['Worth', '€', '230000', ...said(ofWorth)],
         ...['On', ...said(ofDay)],
       ])
       expect(words(one('[data-test-id="property-value"] > :last-child'))).toEqual([

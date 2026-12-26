@@ -44,12 +44,16 @@ const fill = (testId: string, value: string) => {
   input.value = value
   input.dispatchEvent(new InputEvent('input', { bubbles: true }))
 }
-/** What a marked field says under itself, or '' while it isn't marked. */
+/** What a marked field says under itself, or '' while it isn't marked. Its currency's sign is said first. */
 const saidUnder = (testId: string) => {
   const input = find(testId)!
   if (input.getAttribute('aria-invalid') !== 'true') return ''
-  const said = (input.getAttribute('aria-describedby') ?? '').split(' ')
-  return said.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  return (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id))
+    .filter((part) => part !== null && !part.hasAttribute('data-sign'))
+    .map((part) => part!.textContent)
+    .join(' ')
 }
 const filled = () => [...host.querySelectorAll('.tc-primary')].map((button) => button.textContent)
 const lines = () => all('property-value-line').map((line) => line.textContent)

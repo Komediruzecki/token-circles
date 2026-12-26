@@ -249,6 +249,41 @@ describe('the question', () => {
     expect(today).toMatchObject({ balance: 950, source: 'you' })
   })
 
+  // A phone's keys for numbers have no minus, and what a card owes is a balance below zero.
+  it('takes what a card owes, with a button for the minus, and saves it below zero', async () => {
+    await setUp({ type: 'credit' })
+    await importRows(ROWS)
+    const root = await show()
+    q(root, 'waiting-figure-other')!.click()
+    const input = root.querySelector<HTMLInputElement>('[data-test-id="waiting-other-amount"]')!
+    const said = () =>
+      (input.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+    // The currency it counts in stands in the field, and is said with it.
+    expect(input.parentElement!.querySelector('[data-sign]')?.textContent).toBe('€')
+    expect(said()).toBe('€')
+
+    input.value = '535.90'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    expect(said()).toContain('That is money the bank owes you. If you owe it, press "Owed".')
+    const owed = q(root, 'waiting-other-below')!
+    expect(owed.textContent).toBe('Owed')
+    owed.click()
+    expect(input.value).toBe('-535.90')
+    expect(said()).toBe('€')
+
+    q(root, 'waiting-import-answer')!.click()
+    await vi.waitFor(async () => {
+      const anchors = (await (await getDB()).getAll('account_anchors')) as Row[]
+      expect(anchors.find((a) => a.as_of_date === '2026-10-22')).toMatchObject({
+        balance: -535.9,
+        source: 'you',
+      })
+    })
+  })
+
   it('asks a cash account how much is in it', async () => {
     await setUp({ type: 'cash' })
     await importRows(ROWS)

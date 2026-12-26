@@ -39,7 +39,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
-- **Titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
+- **Most titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
 - **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
@@ -47,6 +47,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
+- **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so Balance check has a button for it, and so have rows that wait at one: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
 - **The arrow keys no longer change the month behind an open window.**
 - **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
 - **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.

@@ -265,6 +265,8 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
   (`onPrimaryContrast.test.ts`, `switchFromLogo.test.tsx`).
 - **One box round a field.** A dialog paints its fields as wells. A field that already stands in a box, a
   pill of the quick entry bar or a search row, takes `tc-bare` and leaves the filling to that box.
+- **A field for money shows its currency's sign**, and a balance that can be below zero has a button for it
+  under the field (`BelowZero`): an iPhone's number keys have no minus.
 - **Solid ground under whatever stays in place.** A dialog, the phone's top strip, a pinned heading,
   the rail's foot and a menu are opaque: words that scroll under them never show through. No glass and
   no blur. A heading held under the phone's strip has the strip's own ground, from edge to edge.

@@ -175,6 +175,28 @@
   color: var(--text-secondary);
 }
 
+/* The sign before an amount's digits. It stands on their line, and comes as the label leaves it. */
+.signed > input {
+  padding-left: calc(18px + var(--sign) * 11px);
+}
+
+.sign {
+  position: absolute;
+  top: 21px;
+  left: 13px;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 20px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.signed:focus-within .sign,
+.signed[data-filled='true'] .sign {
+  opacity: 1;
+}
+
 /* An input of no form (FloatingInput): no page's input class gives it its look, so the box does.
    appearance: none, or iOS draws a date as a menu button whose own padding and content-box sizing
    run past the box's right edge. */

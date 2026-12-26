@@ -12,6 +12,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { showCurrency } from '../../core/shownCurrency'
 import { getDB, SOURCES_STORE } from '../../core/storage/idb'
 import { BalanceCheckDialog, BalanceChecksList, periodLabel } from '../BalanceCheck'
 import styles from '../BalanceCheck.module.css'
@@ -106,12 +107,22 @@ const fill = (testId: string, value: string) => {
   input.value = value
   input.dispatchEvent(new InputEvent('input', { bubbles: true }))
 }
-/** What a marked field says under itself, or '' while it isn't marked. */
+/** All that is said with a field. */
+const describedBy = (testId: string) =>
+  (find(testId)!.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+/** What a marked field says under itself, or '' while it isn't marked. Its currency's sign is said first. */
 const saidUnder = (testId: string) => {
   const input = find(testId)!
   if (input.getAttribute('aria-invalid') !== 'true') return ''
-  const said = (input.getAttribute('aria-describedby') ?? '').split(' ')
-  return said.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  return (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id))
+    .filter((part) => part !== null && !part.hasAttribute('data-sign'))
+    .map((part) => part!.textContent)
+    .join(' ')
 }
 const shown = (testId: string) =>
   vi.waitFor(() => {
@@ -285,6 +296,119 @@ describe('Balance check', () => {
     // The form is gone, and focus is back on what opened it.
     expect(find('balance-check-today-form')).toBeNull()
     expect(document.activeElement).toBe(find('balance-check-enter-today'))
+  })
+
+  // A phone's keys for numbers have no minus, and what a card owes is a balance below zero.
+  it('puts a balance below zero with a button, in the words of the account', async () => {
+    const card = (await (
+      await getDB()
+    ).add('accounts', {
+      name: 'Example card',
+      type: 'credit',
+      balance: -512.3,
+      starting_balance: -512.3,
+      starting_date: '2026-10-01',
+      currency: 'EUR',
+      drift_tolerance: null,
+      drift_check: 1,
+      profile_id: 1,
+    })) as number
+    dispose = render(
+      () => (
+        <BalanceCheckDialog
+          account={{ id: card, name: 'Example card', type: 'credit' }}
+          onClose={() => {}}
+        />
+      ),
+      host
+    )
+    await shown('balance-check-enter-today')
+    press('balance-check-enter-today')
+    await shown('balance-check-today-input')
+    const owed = () => find('balance-check-today-input-below')!
+    expect(owed().textContent).toBe('Owed')
+    expect(owed().getAttribute('aria-pressed')).toBe('false')
+
+    // Pressed first: its digits come after the minus.
+    press('balance-check-today-input-below')
+    expect(field('balance-check-today-input').value).toBe('-')
+    expect(owed().getAttribute('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(field('balance-check-today-input'))
+    press('balance-check-today-input-below')
+    expect(field('balance-check-today-input').value).toBe('')
+
+    // Zero has no other side: the digits are what is missing, so the field has focus.
+    fill('balance-check-today-input', '0')
+    press('balance-check-today-input-below')
+    expect(field('balance-check-today-input').value).toBe('0')
+    expect(document.activeElement).toBe(field('balance-check-today-input'))
+
+    // Typed first: above zero on a card it says what that means, and which button turns it.
+    fill('balance-check-today-input', '535.90')
+    const described = () => describedBy('balance-check-today-input')
+    expect(described()).toContain('That is money the bank owes you. If you owe it, press "Owed".')
+    press('balance-check-today-input-below')
+    expect(field('balance-check-today-input').value).toBe('-535.90')
+    expect(described()).not.toContain('press "Owed"')
+    press('balance-check-today-save')
+
+    await vi.waitFor(() => {
+      expect(text('balance-check-now')).toBe('-€535.90')
+    })
+    expect(text('balance-check-difference')).toBe('You owe €23.60 more than the app counted.')
+  })
+
+  it('offers it on an account that can be overdrawn, and on cash only once it is below zero', async () => {
+    const cash = (await (
+      await getDB()
+    ).add('accounts', {
+      name: 'Example wallet',
+      type: 'cash',
+      balance: 40,
+      starting_balance: 40,
+      starting_date: '2026-10-01',
+      currency: 'EUR',
+      drift_tolerance: null,
+      drift_check: 1,
+      profile_id: 1,
+    })) as number
+    const open = async (id: number, type: string) => {
+      dispose?.()
+      dispose = render(
+        () => <BalanceCheckDialog account={{ id, name: 'Example', type }} onClose={() => {}} />,
+        host
+      )
+      await shown('balance-check-enter-today')
+      press('balance-check-enter-today')
+      await shown('balance-check-today-input')
+    }
+    await open(everyday, 'giro')
+    expect(text('balance-check-today-input-below')).toBe('Overdrawn')
+
+    await open(cash, 'cash')
+    expect(find('balance-check-today-input-below')).toBeNull()
+    fill('balance-check-today-input', '-5')
+    expect(find('balance-check-today-input-below')!.getAttribute('aria-pressed')).toBe('true')
+    // The button goes with the minus, and leaves focus in the field.
+    press('balance-check-today-input-below')
+    expect(find('balance-check-today-input-below')).toBeNull()
+    expect(field('balance-check-today-input').value).toBe('5')
+    expect(document.activeElement).toBe(field('balance-check-today-input'))
+  })
+
+  // Every account is kept in the profile's one currency (worker/src/base-currency.ts), whatever the bank
+  // keeps it in: the field says which.
+  it('says in the field which currency the balance counts in', async () => {
+    show()
+    await shown('balance-check-enter-today')
+    press('balance-check-enter-today')
+    await shown('balance-check-today-input')
+    const sign = () =>
+      field('balance-check-today-input').parentElement!.querySelector('[data-sign]')?.textContent
+    expect(sign()).toBe('€')
+    showCurrency('USD')
+    expect(sign()).toBe('$')
+    showCurrency('EUR')
   })
 
   it("opens today's balance with focus in it, and Cancel or Escape shuts it alone", async () => {
@@ -709,6 +833,29 @@ describe('an account that works back from its first check', () => {
     press('balance-check-enter-today')
     expect(find('balance-check-works-back')).not.toBeNull()
     expect(find('balance-check-add-opening')).toBeNull()
+  })
+
+  it("asks a card's opening balance in a card's words", async () => {
+    const card = await addCard()
+    dispose = render(
+      () => (
+        <BalanceCheckDialog
+          account={{ id: card, name: 'Card', type: 'credit' }}
+          opening
+          onClose={() => {}}
+        />
+      ),
+      host
+    )
+    await shown('balance-check-opening-form')
+    expect(text('balance-check-opening-balance-below')).toBe('Owed')
+    fill('balance-check-opening-balance', '300')
+    expect(describedBy('balance-check-opening-balance')).toContain(
+      'That is money the bank owes you. If you owe it, press "Owed".'
+    )
+    press('balance-check-opening-balance-below')
+    expect(field('balance-check-opening-balance').value).toBe('-300')
+    expect(describedBy('balance-check-opening-balance')).not.toContain('press "Owed"')
   })
 
   it('opens as any other for an account that has its opening already', async () => {
