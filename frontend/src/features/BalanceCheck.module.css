@@ -63,8 +63,10 @@
   composes: tc-close from global;
 }
 
-/* The title and the foot stay, and the rest scrolls between them. */
+/* The title and the foot stay, and the rest scrolls between them. A question of a form in it is brought into
+   sight by how far down it stands in here (lineForm/lines.ts). */
 .body {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -366,6 +368,39 @@
   .foot {
     padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* Hardly anything is left over the keyboard (core/visualViewport.ts): the sheet takes all of it, and its
+   cross, its title and its one button stand in a row over the question one is at, as in a form's window
+   (lineForm/formDialog.module.css). */
+:global(:root[data-low-view]) .overlay {
+  align-items: stretch;
+  padding-block: calc(var(--vvt, 0px) + var(--safe-top)) var(--vvb, 0px);
+}
+:global(:root[data-low-view]) .dialog {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+  max-height: none;
+}
+:global(:root[data-low-view]) .head {
+  gap: 4px;
+  padding: 4px 8px 0 4px;
+}
+:global(:root[data-low-view]) .close {
+  order: -1;
+  margin: 0;
+}
+:global(:root[data-low-view]) .foot {
+  grid-area: 1 / 2;
+  padding: 4px 14px 0 0;
+  border-top: 0;
+}
+:global(:root[data-low-view]) .foot .word {
+  display: none;
+}
+:global(:root[data-low-view]) .body {
+  grid-area: 2 / 1 / auto / -1;
+  padding-block: 4px 8px;
 }
 
 /* A button of the card on the Accounts page. */
