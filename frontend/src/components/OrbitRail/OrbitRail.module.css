@@ -808,6 +808,36 @@
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
+/* On a phone held sideways, a sticky Settings/Tours foot consumes over half of the rail's height
+   and covers the navigation entries. Let the foot scroll with the list on short viewports so every
+   entry is reachable by touch, and mark the scrolling edge above the household chip instead. */
+@media (max-height: 500px) {
+  .scroll {
+    overscroll-behavior: contain;
+  }
+
+  .foot {
+    position: relative;
+    z-index: auto;
+    margin-top: 10px;
+    background: none;
+  }
+
+  .foot::before {
+    opacity: 1;
+  }
+
+  .household {
+    margin-top: 0;
+    padding-top: var(--gap);
+    border-top: 1px solid transparent;
+  }
+
+  .nav:has(.scroll[data-more]) + .household {
+    border-top-color: var(--sidebar-line);
+  }
+}
+
 /* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
 
 @media (prefers-reduced-motion: reduce) {

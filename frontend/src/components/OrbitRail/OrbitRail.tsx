@@ -195,14 +195,16 @@ export function OrbitRail(props: OrbitRailProps) {
   const expanded = (group: RailGroup) =>
     layout() === 'open' ? unfolded(group) : openId() === group.id
   const firstLink = (group: RailGroup) => part(group, 'list')?.querySelector('a')
+  const visibleBottom = (foot: HTMLElement) =>
+    Math.min(foot.getBoundingClientRect().top, scrollEl.getBoundingClientRect().bottom)
   const revealFirstPage = (group: RailGroup) => {
     const foot = scrollEl.querySelector<HTMLElement>(`.${styles.foot}`)
     const first = firstLink(group)
     const header = part(group, 'token')
     if (!foot || !first || !header) return
-    const footTop = foot.getBoundingClientRect().top
+    const footTop = visibleBottom(foot)
     const firstBox = first.getBoundingClientRect()
-    // Only scroll when none of the newly unfolded pages sit above the sticky foot.
+    // Only scroll when none of the newly unfolded pages sit above the visible scroll edge.
     if (firstBox.height === 0 || firstBox.top < footTop - 1) return
     const scrollBox = scrollEl.getBoundingClientRect()
     const headerBox = header.getBoundingClientRect()
@@ -222,7 +224,7 @@ export function OrbitRail(props: OrbitRailProps) {
     const headerBox = header.getBoundingClientRect()
     if (headerBox.height === 0) return
     const scrollBox = scrollEl.getBoundingClientRect()
-    const footTop = foot.getBoundingClientRect().top
+    const footTop = visibleBottom(foot)
     if (headerBox.top < scrollBox.top) {
       scrollEl.scrollTop = Math.max(
         0,
@@ -414,10 +416,16 @@ export function OrbitRail(props: OrbitRailProps) {
    */
   const showCurrent = () => {
     const row = currentMark().anchor?.closest('a, button')
-    if (!row || footEl.contains(row)) return
+    if (!row) return
+    const scrollBox = scrollEl.getBoundingClientRect()
     const { top, bottom } = row.getBoundingClientRect()
-    const under = bottom + 8 - footEl.getBoundingClientRect().top
-    const over = scrollEl.getBoundingClientRect().top + 8 - top
+    if (footEl.contains(row)) {
+      const under = bottom - scrollBox.bottom
+      if (under > 0) scrollEl.scrollTop += under
+      return
+    }
+    const under = bottom + 8 - visibleBottom(footEl)
+    const over = scrollBox.top + 8 - top
     if (under > 0) scrollEl.scrollTop += under
     else if (over > 0) scrollEl.scrollTop -= over
   }
