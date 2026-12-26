@@ -7,6 +7,7 @@ import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { undoLinksOfImport } from '../transfer-reviews';
 import { separateJoinsOfImport } from '../joined-lines';
 import { storedBankFormats } from '../../../shared/bankFormats';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { ROW_GUARD_MESSAGES } from '../../../shared/rowGuard';
 
 // Import session log (migration 0014). The Import page POSTs one row after a successful
@@ -127,7 +128,7 @@ importLogsRoutes.delete('/api/import-logs/:id', requireAuth, async (c) => {
     logId,
     pid
   );
-  if (!log) return c.json({ error: 'Import not found' }, 404);
+  if (!log) return c.json({ error: NOT_FOUND.import }, 404);
 
   let deleted = 0;
   if (log.import_id) {

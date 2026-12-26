@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { ENTRY_ANSWERS } from '../../../shared/entryAnswers.messages';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { normalizeTagRuleCriteria } from '../../../shared/tagRules';
 import {
   checkTagCreate,
@@ -189,7 +191,7 @@ async function readRuleBody(
       parsed,
       pid
     );
-    if (!tag) throw new HttpError(404, 'Tag not found');
+    if (!tag) throw new HttpError(404, NOT_FOUND.tag);
     tag_id = parsed;
   }
   return { tag_id, name, criteria: JSON.stringify(criteria), auto_apply };
@@ -287,7 +289,7 @@ tagsRoutes.put('/api/tags/rules/:ruleId', requireAuth, async (c) => {
     c.req.param('ruleId'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Rule not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.rule);
   return c.json({ ok: true });
 });
 
@@ -300,7 +302,7 @@ tagsRoutes.delete('/api/tags/rules/:ruleId', requireAuth, async (c) => {
     c.req.param('ruleId'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Rule not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.rule);
   return c.json({ ok: true });
 });
 
@@ -318,7 +320,7 @@ tagsRoutes.post('/api/tags/:id/apply', requireAuth, async (c) => {
     tagId,
     pid
   );
-  if (!tag) throw new HttpError(404, 'Tag not found');
+  if (!tag) throw new HttpError(404, NOT_FOUND.tag);
 
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const criteriaList =
@@ -327,7 +329,7 @@ tagsRoutes.post('/api/tags/:id/apply', requireAuth, async (c) => {
       : (await listTagRules(c.env.DB, pid, { tagId })).map((rule) => rule.criteria);
 
   if (!criteriaList.length) {
-    throw new HttpError(400, 'This tag has no rules to apply');
+    throw new HttpError(400, ENTRY_ANSWERS.noRules);
   }
 
   const { ids, scanned, truncated } = await matchTransactions(c.env.DB, pid, criteriaList);
@@ -350,7 +352,7 @@ tagsRoutes.post('/api/tags/:id/transactions', requireAuth, async (c) => {
     tagId,
     pid
   );
-  if (!tag) throw new HttpError(404, 'Tag not found');
+  if (!tag) throw new HttpError(404, NOT_FOUND.tag);
 
   const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const mode = b.mode === 'remove' ? 'remove' : 'add';
@@ -360,7 +362,7 @@ tagsRoutes.post('/api/tags/:id/transactions', requireAuth, async (c) => {
   ];
   if (!requested.length) throw new HttpError(400, 'transactionIds must be a non-empty array');
   if (requested.length > 1000) {
-    throw new HttpError(400, 'Cannot tag more than 1000 transactions at once');
+    throw new HttpError(400, ENTRY_ANSWERS.tagTooMany);
   }
 
   // Only touch transactions that belong to THIS profile. linkTransactionsToTag does not scope by
@@ -409,7 +411,7 @@ tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
     tagId,
     pid
   );
-  if (!tag) throw new HttpError(404, 'Tag not found');
+  if (!tag) throw new HttpError(404, NOT_FOUND.tag);
   const window = dateWindow(c);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'cat');
@@ -504,7 +506,7 @@ tagsRoutes.put('/api/tags/:id', requireAuth, async (c) => {
 tagsRoutes.delete('/api/tags/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const res = await db.del(c.env.DB, 'tags', 'id = ? AND profile_id = ?', c.req.param('id'), pid);
-  if (!res.meta.changes) throw new HttpError(404, 'Not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.any);
   // tag_rules cascades on tag_id, but drop them explicitly so a deployment where D1 has FK
   // enforcement off can't leave orphaned rules re-tagging every new transaction.
   await db.del(
@@ -529,7 +531,7 @@ async function replaceTransactionTags(c: Context<AppEnv>): Promise<Response> {
     txId,
     pid
   );
-  if (!tx) throw new HttpError(404, 'Transaction not found');
+  if (!tx) throw new HttpError(404, NOT_FOUND.transaction);
   // Only attach tags owned by this profile — prevents attaching another tenant's tag id,
   // and the SELECT de-dupes so a repeated id can't violate the PK.
   // Cap (and de-dupe) so the ownership SELECT's IN-list stays under D1's ~100 bound-variable
@@ -572,7 +574,7 @@ tagsRoutes.get('/api/transactions/:id/tags', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!tx) throw new HttpError(404, 'Transaction not found');
+  if (!tx) throw new HttpError(404, NOT_FOUND.transaction);
   const tags = await db.all(
     c.env.DB,
     `SELECT t.id, t.name, t.color

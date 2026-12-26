@@ -28,6 +28,9 @@ export { sameProfileName } from './profileName';
 
 export const PROFILE_NAME_MAX = 100;
 
+/** The code of the 403 for a profile past what the plan holds: the dialog offers a bigger one. */
+export const PLAN_FULL = 'plan_full';
+
 /** The refusal for a name another of the person's profiles has, quoting that profile's name. */
 export function profileNameTaken(existingName: string): FieldErrors {
   return { name: PROFILE_MESSAGES.taken({ name: existingName.trim() }) };

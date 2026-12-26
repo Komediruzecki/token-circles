@@ -10,6 +10,7 @@ import { planLimit } from '../plans';
 import * as db from '../db';
 import { clearProfileData } from '../profileData';
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../shared/exportColumns';
+import { PROFILE_ANSWERS } from '../../../shared/profileAnswers.messages';
 
 // Data export, versioned restore, and wipe.
 export const exportRoutes = new Hono<AppEnv>();
@@ -106,7 +107,7 @@ exportRoutes.get('/api/export', requireAuth, async (c) => {
     userId
   );
   const pids = owned.map((profile) => profile.id);
-  if (pids.length === 0) throw new HttpError(404, 'There is nothing to back up yet');
+  if (pids.length === 0) throw new HttpError(404, PROFILE_ANSWERS.nothingToSave);
   const backup = await exportBackup(c.env, userId, pids);
   // Surfaced in a header as well as the payload: the browser downloads the file without ever
   // parsing it, so the UI needs somewhere to read "this backup is missing two receipt images"
@@ -130,7 +131,7 @@ exportRoutes.post('/api/import', requireAuth, async (c) => {
   if (rl) return rl;
   const contentLength = Number(c.req.header('content-length') || 0);
   if (Number.isFinite(contentLength) && contentLength > 128 * 1024 * 1024) {
-    throw new HttpError(413, 'Backup is too large (maximum request size is 128 MB)');
+    throw new HttpError(413, PROFILE_ANSWERS.backupTooLarge);
   }
   const contentType = c.req.header('content-type') || '';
   if (!contentType.toLowerCase().includes('application/json')) {
@@ -159,10 +160,7 @@ exportRoutes.post('/api/import', requireAuth, async (c) => {
     );
     const ceiling = Math.max(profileLimit, Number(owned?.count ?? 0));
     if (profileCount > ceiling) {
-      throw new HttpError(
-        403,
-        `Your plan allows up to ${profileLimit} profile${profileLimit === 1 ? '' : 's'}`
-      );
+      throw new HttpError(403, PROFILE_ANSWERS.planHolds(profileLimit));
     }
   }
   return c.json(await restoreBackup(c.env, c.get('userId'), payload));

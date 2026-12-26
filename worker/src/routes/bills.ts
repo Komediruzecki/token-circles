@@ -62,6 +62,7 @@ import { accept, coded, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localToday, rememberZoneAndLanguage, requestTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import {
   carryExpenseStatement,
   expenseRemovalStatements,
@@ -481,7 +482,7 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Bill not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.bill);
   const edit = accept(checkBillEdit(await c.req.json(), existing));
   if (
     edit.account_id != null &&
@@ -551,7 +552,7 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
 billsRoutes.delete('/api/bills/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const res = await db.del(c.env.DB, 'bills', 'id = ? AND profile_id = ?', c.req.param('id'), pid);
-  if (!res.meta.changes) throw new HttpError(404, 'Bill not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.bill);
   return c.json({ ok: true });
 });
 
@@ -781,7 +782,7 @@ async function billOr404(
     id,
     pid
   );
-  if (!bill) throw new HttpError(404, 'Bill not found');
+  if (!bill) throw new HttpError(404, NOT_FOUND.bill);
   return bill;
 }
 

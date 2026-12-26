@@ -147,7 +147,7 @@ export async function categoryMappingsDelete(params: Record<string, string>): Pr
   const id = idParam(params)
   const record = await currentProfileRecord('categoryMappings', id)
   if (!record || !isJoinedMapping(record)) {
-    return notFound('Category mapping')
+    return notFound('categoryMapping')
   }
   await db.delete('categoryMappings', id)
   return ok()

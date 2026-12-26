@@ -20,6 +20,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sessionCookie } from './helpers/session';
+import { PLAN_FULL } from '../../shared/profileSchema';
 import { PROFILE_MESSAGES as M } from '../../shared/profileSchema.messages';
 
 const USER = 6402;
@@ -128,12 +129,13 @@ describe('POST /api/profiles', () => {
     expect(res.status).toBe(201);
   });
 
-  it("refuses one past the plan's cap, in the words the dialog offers an upgrade for", async () => {
+  it("refuses one past the plan's cap, with the code the dialog offers an upgrade for", async () => {
     await env.DB.prepare("UPDATE users SET plan = 'free' WHERE id = ?").bind(USER).run();
     const res = await send('/api/profiles', 'POST', { name: 'Holiday house' });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
       error: 'Your plan allows up to 2 profiles. Upgrade for more.',
+      code: PLAN_FULL,
     });
     expect(await names()).toEqual(STORED);
   });

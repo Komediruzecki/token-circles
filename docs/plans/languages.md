@@ -132,6 +132,10 @@ In the way:
    recurring rule, a transaction, a forgiven loan or a remembered payee is refused
    (`shared/*Schema.messages.ts`), and a bill's payment, a household, a transfer between two profiles, or
    a change to a profile shared for reading only. The forms themselves move with their pages.
+   And what both runtimes answer for a row that isn't there, for a change to several entries, tags,
+   categories or budgets, a receipt's file, a transfer between profiles, a full plan, a backup, and too many
+   tries. What the API says of households, signing in, passkeys, two-step codes, plans and test mails still
+   has to move.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.
@@ -149,7 +153,6 @@ In the way:
    `householdOrder.ts`).
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
-   - `ProfileModal.tsx` offers the bigger plan when the API's refusal says "Upgrade for more".
    - `pageAdds.ts` reads what a page adds from its label ("Add bill").
    - `DashboardRedesign.tsx` and `AnalyticsRedesign.tsx` know a card by its title ("Net Worth") and a
      filter by its label ("Tag:").

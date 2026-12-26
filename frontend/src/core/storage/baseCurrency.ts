@@ -1,3 +1,4 @@
+import { ENTRY_ANSWERS } from '../../../../shared/entryAnswers.messages'
 import { baseCurrencyLocked } from '../../../../shared/settingsSchema'
 import { getLocalCurrency } from '../api'
 import { normalizeCurrencyCode } from '../currencies'
@@ -40,9 +41,7 @@ export async function ensureBaseCurrency(requested?: unknown, persist = true): P
   const configured = await configuredBaseCurrency()
   if (configured) {
     if (requested && normalized !== configured) {
-      throw new BaseCurrencyConflictError(
-        `Account balances use ${configured}. Change the base currency in Settings before adding financial data.`
-      )
+      throw new BaseCurrencyConflictError(ENTRY_ANSWERS.accountsUse({ currency: configured }))
     }
     return configured
   }

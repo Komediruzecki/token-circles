@@ -84,7 +84,7 @@ export async function categoriesGet(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   const cat = pid === null ? null : await currentProfileRecord('categories', idParam(params), pid)
-  if (!cat) return notFound('Category')
+  if (!cat) return notFound('category')
   return json(normalizeCategory(cat))
 }
 
@@ -101,7 +101,7 @@ export async function categoriesUpdate(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const current = await currentProfileRecord('categories', id, pid)
-  if (!current) return notFound('Category')
+  if (!current) return notFound('category')
   // Only the category fields the body changes, checked as the Worker checks them. A field it
   // leaves out keeps its value, and so does one it sends back unchanged: that one is not checked
   // either, so a row saved under older rules (a 3-digit color, a long name) can still be edited.
@@ -175,7 +175,7 @@ export async function categoriesPersonRows(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   const current = pid === null ? null : await currentProfileRecord('categories', id, pid)
-  if (!current) return notFound('Category')
+  if (!current) return notFound('category')
   const db = await getDB()
   const rows = (await db.getAllFromIndex(
     'transactions',
@@ -195,7 +195,7 @@ export async function categoriesDelete(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('categories', id, pid))) return notFound('Category')
+  if (!(await currentProfileRecord('categories', id, pid))) return notFound('category')
   await adapter.deleteCategory(id)
   return ok()
 }

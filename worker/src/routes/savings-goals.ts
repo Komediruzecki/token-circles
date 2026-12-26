@@ -5,6 +5,7 @@ import {
   checkGoalEdit,
   GOAL_MESSAGES,
 } from '../../../shared/goalSchema';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getAccessibleProfileIds, getProfileId, getProfileIds } from '../profile';
@@ -78,7 +79,7 @@ savingsGoalsRoutes.put('/api/savings-goals/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Goal not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.goal);
   const fields = accept(checkGoalEdit(await c.req.json(), existing));
   if (
     fields.category_id != null &&
@@ -107,7 +108,7 @@ savingsGoalsRoutes.delete('/api/savings-goals/:id', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Goal not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.goal);
   return c.json({ ok: true });
 });
 
@@ -123,7 +124,7 @@ savingsGoalsRoutes.post('/api/savings-goals/:id/contribute', requireAuth, async 
     id,
     pid
   );
-  if (!goal) throw new HttpError(404, 'Goal not found');
+  if (!goal) throw new HttpError(404, NOT_FOUND.goal);
   const { amount } = accept(checkContribution(await c.req.json()));
   // A write, so db.run: it retries only what never ran, never a blip after the commit.
   await db.run(

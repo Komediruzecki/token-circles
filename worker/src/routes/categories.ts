@@ -28,6 +28,8 @@ import {
 } from '../../../shared/categoryMappingSchema';
 import type { CategoryMappingInput } from '../../../shared/categoryMappingSchema';
 import { suggestCategory } from '../../../shared/autoCategorize';
+import { ENTRY_ANSWERS } from '../../../shared/entryAnswers.messages';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { containsFolded } from '../../../shared/textSearch';
 import type { LearnedMapping, MatchCategory } from '../../../shared/autoCategorize';
 
@@ -198,7 +200,7 @@ categoriesRoutes.delete('/api/categories/mappings/:id', requireAuth, async (c) =
     c.req.param('id'),
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.any);
   return c.json({ ok: true });
 });
 
@@ -333,7 +335,7 @@ categoriesRoutes.delete('/api/categories', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   // Owner-only, as resetting all of a profile's data is (ownsProfile).
   if (!(await ownsProfile(c.env.DB, c.get('userId'), pid))) {
-    throw new HttpError(403, 'Only the profile owner can reset the categories in this profile');
+    throw new HttpError(403, ENTRY_ANSWERS.ownerResetsCategories);
   }
   await resetProfileCategories(c.env.DB, pid);
   return c.json({ ok: true, message: 'Categories reset to defaults' });
@@ -347,7 +349,7 @@ categoriesRoutes.get('/api/categories/:id', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!cat) throw new HttpError(404, 'Not found');
+  if (!cat) throw new HttpError(404, NOT_FOUND.any);
   return c.json(cat);
 });
 
@@ -363,7 +365,7 @@ categoriesRoutes.get('/api/categories/:id/person-rows', requireAuth, async (c) =
     id,
     pid
   );
-  if (!cat) throw new HttpError(404, 'Category not found');
+  if (!cat) throw new HttpError(404, NOT_FOUND.category);
   const row = await db.first<{ count: number }>(
     c.env.DB,
     'SELECT COUNT(*) AS count FROM transactions WHERE profile_id = ? AND category_id = ? AND person_id IS NOT NULL',
@@ -382,7 +384,7 @@ categoriesRoutes.put('/api/categories/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Category not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.category);
 
   // An edit changes what it sends and keeps every stored field it leaves out. The Categories and
   // Budgets forms send name, type, colour and icon; their swatches send the colour alone. The
@@ -427,7 +429,7 @@ categoriesRoutes.put('/api/categories/:id', requireAuth, async (c) => {
           WHERE profile_id = ? AND category_id = ? AND (person_id IS NOT NULL OR loan_role IS NOT NULL)`
       ).bind(pid, id),
     ]);
-    if (!updateRes?.meta.changes) throw new HttpError(404, 'Not found');
+    if (!updateRes?.meta.changes) throw new HttpError(404, NOT_FOUND.any);
     return c.json({ ok: true });
   }
 
@@ -439,7 +441,7 @@ categoriesRoutes.put('/api/categories/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!res.meta.changes) throw new HttpError(404, 'Not found');
+  if (!res.meta.changes) throw new HttpError(404, NOT_FOUND.any);
   return c.json({ ok: true });
 });
 
@@ -452,7 +454,7 @@ categoriesRoutes.delete('/api/categories/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.any);
   await deleteProfileCategory(c.env.DB, pid, id);
   return c.json({ ok: true });
 });

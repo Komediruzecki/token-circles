@@ -4,6 +4,7 @@
  * formats the session read (shared/bankFormats.ts).
  */
 import { storedBankFormats } from '../../../../../shared/bankFormats'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import {
   dropPaymentsOfDeleted,
@@ -67,7 +68,7 @@ export async function importLogsDelete(
   const pid = await writeProfileIdFromHeaders(headers)
   const logId = idParam(params)
   const log = (await db.get('import_logs', logId)) as Record<string, unknown> | undefined
-  if (!log || log.profile_id !== pid) return json({ error: 'Import not found' }, 404)
+  if (!log || log.profile_id !== pid) return json({ error: NOT_FOUND.import }, 404)
 
   const importId = typeof log.import_id === 'string' ? log.import_id : ''
   let deleted = 0

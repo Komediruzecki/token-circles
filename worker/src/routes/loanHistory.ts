@@ -16,6 +16,7 @@ import {
   proposeLoanHistory,
   LOAN_GONE,
 } from '../../../shared/loanHistory';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import type { HistoryLoan } from '../../../shared/loanHistory';
 import type {
   HistoryBillPayment,
@@ -42,7 +43,7 @@ async function loanOr404(env: Bindings, id: string, pid: number) {
     id,
     pid
   );
-  if (!loan) throw coded(404, LOAN_GONE, 'Loan not found');
+  if (!loan) throw coded(404, LOAN_GONE, NOT_FOUND.loan);
   return loan;
 }
 

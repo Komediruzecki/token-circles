@@ -25,6 +25,7 @@ import {
   withRowsNow,
 } from '../../shared/balanceAnchors';
 import { toCents } from '../../shared/money';
+import { NOT_FOUND } from '../../shared/notFound.messages';
 import type {
   AccountChecks,
   AnchorAccount,
@@ -35,6 +36,7 @@ import type {
   RowEffect,
   StoredAnchor,
 } from '../../shared/balanceAnchors';
+import type { NotFoundMessages } from '../../shared/notFound.messages';
 import type { FieldErrors } from '../../shared/refusal';
 
 export type Answer = { status: number; body: unknown };
@@ -50,7 +52,10 @@ const refusal = (fields: FieldErrors): Answer => ({
   status: 400,
   body: { error: Object.values(fields)[0] ?? 'Check the highlighted fields.', fields },
 });
-const notFound = (what: string): Answer => ({ status: 404, body: { error: `${what} not found` } });
+const notFound = (what: keyof NotFoundMessages): Answer => ({
+  status: 404,
+  body: { error: NOT_FOUND[what] },
+});
 
 export async function accountOf(
   DB: D1Database,
@@ -156,7 +161,7 @@ export async function listAnchors(
   accountId: number | string
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const { anchors, effects } = await ledgerOf(DB, account.id);
   return { status: 200, body: anchorReport(account, anchors, effects) };
 }
@@ -183,7 +188,7 @@ export async function addAnchors(
   options: { dryRun: boolean }
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const checked = checkAnchorList(body);
   if (!checked.ok) return refusal(checked.fields);
   return saveAnchors(DB, account, checked.value, options);
@@ -285,7 +290,7 @@ export async function editAnchor(
   body: unknown
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const anchor = await anchorOf(DB, account, anchorId);
   if (!anchor) return { status: 404, body: { error: ANCHOR_MESSAGES.notFound } };
   const checked = checkAnchorEdit(body);
@@ -341,7 +346,7 @@ export async function deleteAnchor(
   anchorId: number | string
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const anchor = await anchorOf(DB, account, anchorId);
   if (!anchor) return { status: 404, body: { error: ANCHOR_MESSAGES.notFound } };
   await db.batch(DB, [
@@ -368,7 +373,7 @@ export async function acceptAnchor(
   anchorId: number | string
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const anchor = await anchorOf(DB, account, anchorId);
   if (!anchor) return { status: 404, body: { error: ANCHOR_MESSAGES.notFound } };
   if (anchor.source === 'migrated') return refusal({ anchor: ANCHOR_MESSAGES.migrated });
@@ -403,7 +408,7 @@ export async function addOpening(
   body: unknown
 ): Promise<Answer> {
   const account = await accountOf(DB, profileId, accountId);
-  if (!account) return notFound('Account');
+  if (!account) return notFound('account');
   const checked = checkOpening(body);
   if (!checked.ok) return refusal(checked.fields);
   const { anchors, effects } = await ledgerOf(DB, account.id);

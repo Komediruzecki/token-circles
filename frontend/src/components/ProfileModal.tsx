@@ -3,6 +3,7 @@
  * refused one is marked under the question (features/profileForm.ts).
  */
 import { Show } from 'solid-js'
+import { PLAN_FULL } from '../../../shared/profileSchema'
 import { countProfileMadeAsDecided } from '../core/onboardingStore'
 import { createProfileCreateForm } from '../features/profileForm'
 import { PROFILES } from '../features/profiles.messages'
@@ -27,9 +28,9 @@ export default function ProfileModal(props: ProfileModalProps) {
     },
   })
 
-  // The Worker refuses a create past the plan's profile cap with "...Upgrade for more.", which is
-  // no field's fault: it stays in the notice, with a way to Settings, Account, Plan & billing under it.
-  const isPlanCapError = (): boolean => /Upgrade for more/i.test(form.notice() ?? '')
+  // The Worker refuses a create past the plan's profile cap, which is no field's fault: it stays in
+  // the notice, with a way to Settings, Account, Plan & billing under it.
+  const isPlanCapError = (): boolean => form.refusedAs() === PLAN_FULL
   const goToBilling = () => {
     props.onClose()
     window.location.hash = '#settings?tab=billing'

@@ -81,6 +81,7 @@ import { logAuthEvent } from '../authlog';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
 import { mailOriginsWithApp } from '../reminders';
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { checkSignInTry, coverNextTry, endLoginCheck, useUpLoginChecks } from '../login-check';
 import {
   carriesSignupMarker,
@@ -1035,7 +1036,7 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
   const user = await c.env.DB.prepare('SELECT email, email_verified FROM users WHERE id = ?')
     .bind(userId)
     .first<{ email: string | null; email_verified: number }>();
-  if (!user) return c.json({ error: 'User not found' }, 404);
+  if (!user) return c.json({ error: NOT_FOUND.user }, 404);
   if (!user.email) return c.json({ error: 'This account has no email address' }, 400);
   // Not an error: the address is confirmed, which is what the caller wanted.
   if (user.email_verified) return c.json({ ok: true, alreadyVerified: true });
@@ -1244,7 +1245,7 @@ authRoutes.delete('/api/auth/sessions/:id', requireAuth, async (c) => {
   const res = await c.env.DB.prepare('DELETE FROM auth_sessions WHERE id = ? AND user_id = ?')
     .bind(id, c.get('userId'))
     .run();
-  if ((res.meta.changes ?? 0) === 0) return c.json({ error: 'Session not found' }, 404);
+  if ((res.meta.changes ?? 0) === 0) return c.json({ error: NOT_FOUND.session }, 404);
   logAuthEvent(c, {
     event: 'logout',
     outcome: 'ok',

@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { AppEnv, Env } from './index';
 import * as db from './db';
+import { SENDING } from '../../shared/once.messages';
 
 // Lightweight D1-backed fixed-window rate limiter. Keyed by an arbitrary bucket string
 // (e.g. "forgot:<ip>"). Enough to blunt email-bombing and brute-force on the public endpoints;
@@ -69,12 +70,11 @@ export function clientIp(c: Context<AppEnv>): string {
   return c.req.header('CF-Connecting-IP') || c.req.header('x-forwarded-for') || 'unknown';
 }
 
-/** "in about 12 minutes" / "in about a minute" / "in 30 seconds". */
-export function humanWait(seconds: number): string {
-  if (seconds <= 90) return `in ${Math.max(seconds, 1)} seconds`;
-  const minutes = Math.round(seconds / 60);
-  return minutes === 1 ? 'in about a minute' : `in about ${minutes} minutes`;
-}
+/** "Too many attempts.", with "in 30 seconds" or "in about 12 minutes": when to try again. */
+export const tooManyAttempts = (seconds: number): string =>
+  seconds <= 90
+    ? SENDING.tooManySeconds(Math.max(seconds, 1))
+    : SENDING.tooManyMinutes(Math.round(seconds / 60));
 
 /**
  * Enforce a limit inside a handler: returns a ready-to-return 429 Response when exceeded,
@@ -92,10 +92,7 @@ export async function enforce(
     // Say how long. "Please wait a bit" leaves the user guessing whether that is seconds or an
     // hour, and the only way to find out is to keep trying — which is the one thing that must not
     // help, and here does not.
-    return c.json(
-      { error: `Too many attempts. Please try again ${humanWait(r.retryAfter)}.` },
-      429
-    );
+    return c.json({ error: tooManyAttempts(r.retryAfter) }, 429);
   }
   return null;
 }

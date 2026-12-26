@@ -134,7 +134,7 @@ function giveIds(loan: object): boolean {
 
 export async function loansGet(params: Record<string, string>): Promise<Response> {
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   // A loan stored before its rows had ids gets them the first time it is read.
   if (giveIds(loan)) await (await getDB()).put('loans', loan)
   // Its insurance policies as added, its fees by their day, as the Worker answers them.
@@ -159,7 +159,7 @@ export async function loansUpdate(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const loan = await currentProfileRecord('loans', id, pid)
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const checked = checkLoanEdit(body, loan)
   if (!checked.ok) return refuse(checked.fields)
   if (!(await isPropertyOf(pid, checked.value.property_account_id))) {
@@ -215,7 +215,7 @@ export async function loansDelete(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('loans', id, pid))) return notFound('Loan')
+  if (!(await currentProfileRecord('loans', id, pid))) return notFound('loan')
   await adapter.deleteLoan(id)
   return ok()
 }
@@ -226,7 +226,7 @@ export async function loanRatesAdd(
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const checked = checkRatePeriodCreate(body, loan.term_months)
   if (!checked.ok) return refuse(checked.fields)
   giveIds(loan)
@@ -245,12 +245,12 @@ export async function loanRateUpdate(
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const rateId = idParam(params, 'p2') // p2 is the rateId
   giveIds(loan)
   const rates = loan.rate_periods || []
   const index = rates.findIndex((r: any) => Number(r.id) === rateId)
-  if (index < 0) return notFound('Rate period')
+  if (index < 0) return notFound('ratePeriod')
   const checked = checkRatePeriodEdit(body, rates[index], loan.term_months)
   if (!checked.ok) return refuse(checked.fields)
   rates[index] = { ...rates[index], ...checked.value, id: rateId }
@@ -262,12 +262,12 @@ export async function loanRateUpdate(
 export async function loanRateDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const rateId = idParam(params, 'p2')
   giveIds(loan)
   const rates = loan.rate_periods || []
   const index = rates.findIndex((r: any) => Number(r.id) === rateId)
-  if (index < 0) return notFound('Rate period')
+  if (index < 0) return notFound('ratePeriod')
   rates.splice(index, 1)
   loan.rate_periods = rates
   await db.put('loans', loan)
@@ -280,7 +280,7 @@ export async function loanPrepaymentAdd(
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const extra = checkExtraPaymentCreate(body, loan.term_months, loan.start_date)
   if (!extra.ok) return refuse(extra.fields)
   giveIds(loan)
@@ -302,12 +302,12 @@ export async function loanPrepaymentUpdate(
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   giveIds(loan)
   const prepayId = idParam(params, 'p2')
   const prepayments = loan.prepayments || []
   const index = prepayments.findIndex((p: { id: number }) => p.id === prepayId)
-  if (index < 0) return notFound('Extra payment')
+  if (index < 0) return notFound('extraPayment')
   const extra = checkExtraPaymentEdit(body, prepayments[index], loan.term_months, loan.start_date)
   if (!extra.ok) return refuse(extra.fields)
   prepayments[index] = { ...prepayments[index], ...extra.value }
@@ -319,12 +319,12 @@ export async function loanPrepaymentUpdate(
 export async function loanPrepaymentsDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   giveIds(loan)
   const prepayId = idParam(params, 'p2')
   const prepayments = loan.prepayments || []
   const index = prepayments.findIndex((p: { id: number }) => p.id === prepayId)
-  if (index < 0) return notFound('Extra payment')
+  if (index < 0) return notFound('extraPayment')
   prepayments.splice(index, 1)
   loan.prepayments = prepayments
   await db.put('loans', loan)
@@ -343,7 +343,7 @@ async function costAdd(
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   const checked = check(body)
   if (!checked.ok) return refuse(checked.fields)
   giveIds(loan)
@@ -360,12 +360,12 @@ async function costUpdate(
   params: Record<string, string>,
   body: unknown,
   list: CostList,
-  what: string,
+  what: 'insurancePolicy' | 'fee',
   check: (body: unknown, stored: object) => Checked<object>
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   giveIds(loan)
   const rowId = idParam(params, 'p2')
   const rows = (loan[list] ?? []) as Record<string, unknown>[]
@@ -383,11 +383,11 @@ async function costUpdate(
 async function costDelete(
   params: Record<string, string>,
   list: CostList,
-  what: string
+  what: 'insurancePolicy' | 'fee'
 ): Promise<Response> {
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
-  if (!loan) return notFound('Loan')
+  if (!loan) return notFound('loan')
   giveIds(loan)
   const rowId = idParam(params, 'p2')
   const rows = (loan[list] ?? []) as Record<string, unknown>[]
@@ -402,14 +402,14 @@ async function costDelete(
 export const loanInsuranceAdd = (params: Record<string, string>, body: unknown) =>
   costAdd(params, body, 'insurances', checkInsuranceCreate)
 export const loanInsuranceUpdate = (params: Record<string, string>, body: unknown) =>
-  costUpdate(params, body, 'insurances', 'Insurance policy', checkInsuranceEdit)
+  costUpdate(params, body, 'insurances', 'insurancePolicy', checkInsuranceEdit)
 export const loanInsuranceDelete = (params: Record<string, string>) =>
-  costDelete(params, 'insurances', 'Insurance policy')
+  costDelete(params, 'insurances', 'insurancePolicy')
 export const loanFeeAdd = (params: Record<string, string>, body: unknown) =>
   costAdd(params, body, 'fees', checkFeeCreate)
 export const loanFeeUpdate = (params: Record<string, string>, body: unknown) =>
-  costUpdate(params, body, 'fees', 'Fee', checkFeeEdit)
-export const loanFeeDelete = (params: Record<string, string>) => costDelete(params, 'fees', 'Fee')
+  costUpdate(params, body, 'fees', 'fee', checkFeeEdit)
+export const loanFeeDelete = (params: Record<string, string>) => costDelete(params, 'fees', 'fee')
 
 /**
  * A stored loan as the shared engine reads it. The record carries its own rate periods and extra
@@ -433,7 +433,7 @@ export function loanInput(loan: Record<string, any>): LoanInput {
 export async function loansCalculate(params: Record<string, string>): Promise<Response> {
   try {
     const loan = await currentProfileRecord('loans', idParam(params))
-    if (!loan) return notFound('Loan')
+    if (!loan) return notFound('loan')
     return json(calculateLoan(loanInput(loan)))
   } catch (err) {
     return json({ error: (err as Error).message }, 500)

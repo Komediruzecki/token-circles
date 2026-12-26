@@ -10,6 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PLAN_FULL } from '../../../../shared/profileSchema'
 import { PROFILE_MESSAGES as M } from '../../../../shared/profileSchema.messages'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { accountOnboardingOwner, onboardingFlagKey } from '../../core/onboardingFlag'
@@ -203,17 +204,17 @@ describe("past the plan's profile cap, in cloud mode", () => {
     const sent: string[] = []
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
       sent.push(`${init.method ?? 'GET'} ${url}`)
-      return new Response(
-        JSON.stringify({ error: 'Your plan allows up to 2 profiles. Upgrade for more.' }),
-        { status: 403, headers: { 'content-type': 'application/json' } }
-      )
+      return new Response(JSON.stringify({ error: 'In another language.', code: PLAN_FULL }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      })
     })
     await mount()
     type('Holiday house')
     submitButton().click()
 
     await vi.waitFor(() => {
-      expect(notice()).toBe('Your plan allows up to 2 profiles. Upgrade for more.')
+      expect(notice()).toBe('In another language.')
     })
     expect(upgrade()).toBeDefined()
     expect(input().getAttribute('aria-invalid')).toBeNull()

@@ -715,6 +715,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   (`loan_gone`). Both runtimes answer `{ error, code }`, and the sentence is as it was. The words of these
   have moved, and with them those of a bill's payments, an entry's key, the guidance's answers, a household,
   and a transfer between two profiles.
+- **What both runtimes answer beside a form has moved**: what isn't there (`shared/notFound.messages.ts`, one
+  text for each kind of row, where local-first put "not found" after its name), a change to several entries,
+  tags, categories or budgets (`entryAnswers.messages.ts`), a receipt's file, a transfer's accounts and
+  currencies, a whole profile and its backup (`profileAnswers.messages.ts`), and sending too often or twice
+  (`once.messages.ts`). The dialog for a new profile knows a full plan by its code (`plan_full`), which a
+  form hands over as `refusedAs()`. A request the app never makes ("transaction_ids array is required"), and
+  what is wrong inside a backup's file, stay in English.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

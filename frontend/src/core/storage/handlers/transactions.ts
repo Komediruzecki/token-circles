@@ -14,6 +14,7 @@ import {
   CLIENT_KEY_DELETED_STATUS,
 } from '../../../../../shared/clientKeyDeleted'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { ENTRY_ANSWERS } from '../../../../../shared/entryAnswers.messages'
 import { namesCategory, NOT_FILED } from '../../../../../shared/filedBy'
 import { joinedLineView } from '../../../../../shared/joinedLines'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
@@ -613,7 +614,7 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
 
 export async function transactionsGet(params: Record<string, string>): Promise<Response> {
   const txn = await currentProfileRecord('transactions', idParam(params))
-  if (!txn) return notFound('Transaction')
+  if (!txn) return notFound('transaction')
   const db = await getDB()
   const sources = (await db.getAllFromIndex(SOURCES_STORE, 'by_transaction', txn.id)) as Array<
     Record<string, unknown>
@@ -655,7 +656,7 @@ export async function transactionsUpdate(
   const id = idParam(params)
   const profileId = await writeProfileIdFromHeaders(headers)
   const before = await currentProfileRecord('transactions', id, profileId)
-  if (!before) return notFound('Transaction')
+  if (!before) return notFound('transaction')
   // Only the fields the body changes, checked as the Worker checks them (shared/
   // transactionSchema.ts). The Transactions form sends every field on every save: a field sent
   // back with the value the row holds is neither checked nor written, so a row saved under older
@@ -780,7 +781,7 @@ export async function transactionsDelete(
   const id = idParam(params)
   const profileId = await writeProfileIdFromHeaders(headers)
   const before = await currentProfileRecord('transactions', id, profileId)
-  if (!before) return notFound('Transaction')
+  if (!before) return notFound('transaction')
   if ((await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0) {
     return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
   }
@@ -831,7 +832,7 @@ export async function reconcileToggle(
   const db = await getDB()
   const profileId = await writeProfileIdFromHeaders(headers)
   const txn = await currentProfileRecord('transactions', idParam(params), profileId)
-  if (!txn) return notFound('Transaction')
+  if (!txn) return notFound('transaction')
   const was = txn.reconciled ? 1 : 0
   const next =
     asked === undefined || asked === null ? 1 - was : asked === true || asked === 1 ? 1 : 0
@@ -929,7 +930,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       return json({ error: 'No transaction IDs provided' }, 400)
     }
     if (ids.length > 1000) {
-      return json({ error: 'Cannot update more than 1000 transactions at once' }, 400)
+      return json({ error: ENTRY_ANSWERS.tooMany }, 400)
     }
 
     if (action === 'delete') {
@@ -972,7 +973,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
         'category_id' in updateData &&
         !(await currentProfileOwns('categories', updateData.category_id, pid))
       ) {
-        return json({ error: 'Category does not belong to this profile' }, 400)
+        return json({ error: ENTRY_ANSWERS.categoryElsewhere }, 400)
       }
       const bulkTargetCatHoldsLoans =
         'category_id' in updateData
@@ -1011,10 +1012,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
             } else if (field === 'type') {
               const t = updateData.type as string
               if (t === 'transfer') {
-                return json(
-                  { error: 'Bulk conversion to transfer requires choosing two accounts' },
-                  400
-                )
+                return json({ error: ENTRY_ANSWERS.twoAccounts }, 400)
               }
               if (!['income', 'expense', 'deduction'].includes(t)) continue
               patch.type = t
@@ -1114,7 +1112,7 @@ export async function transactionsMarkLoan(
     return json({ error: 'No transaction IDs provided' }, 400)
   }
   if (rawIds.length > 1000) {
-    return json({ error: 'Cannot update more than 1000 transactions at once' }, 400)
+    return json({ error: ENTRY_ANSWERS.tooMany }, 400)
   }
   const uniqueIds = [
     ...new Set(
@@ -1140,7 +1138,7 @@ export async function transactionsMarkLoan(
     if (tx && tx.profile_id === pid) rows.push(tx)
   }
   if (rows.length === 0) {
-    return json({ error: 'No matching transactions found' }, 404)
+    return json({ error: ENTRY_ANSWERS.noneMatch }, 404)
   }
 
   for (const row of rows) {
@@ -1151,8 +1149,7 @@ export async function transactionsMarkLoan(
     if (row.type !== 'expense' && row.type !== 'income') {
       return json(
         {
-          error:
-            'Only money out (expense) and money in (income) transactions can be marked as loans.',
+          error: ENTRY_ANSWERS.loansOnly,
         },
         400
       )

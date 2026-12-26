@@ -105,6 +105,7 @@ import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
 import { restoredFiled } from '../../shared/filedBy';
 import { mappingNeedsCategory, mappingsBackupProblem } from '../../shared/filing/remembered';
+import { PROFILE_ANSWERS } from '../../shared/profileAnswers.messages';
 import { writeOpeningAnchors } from './anchors';
 
 export const BACKUP_VERSION = '3.0.0';
@@ -1464,10 +1465,7 @@ async function swapIn(
       left = await look();
     }
     if (left === null) {
-      throw new HttpError(
-        503,
-        'The restore was cut off, and it may have gone through all the same. Look at your data before you try again.'
-      );
+      throw new HttpError(503, PROFILE_ANSWERS.cutOff);
     }
     if (left === 0) throw error;
     console.error('A restore went through and its answer was lost:', error);
@@ -1539,7 +1537,7 @@ export async function restoreBackup(
   const data = normalizeBackup(input);
   const receiptBytes = validateBackup(data);
   if (data.receipts.length > 0 && !env.RECEIPTS) {
-    throw new HttpError(503, 'Receipt storage is unavailable; restore aborted');
+    throw new HttpError(503, PROFILE_ANSWERS.noReceiptStorage);
   }
 
   const DB = env.DB;
