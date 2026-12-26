@@ -394,6 +394,9 @@ none` as a declaration without a value, so in the build every date row kept its 
   below the screen, so a heading that goes from there to the top in one jump counts as held.
 - **Transactions leads to its uncategorized entries in one place**, the filter over the list. The second link stood under
   Entries.
+- **The script every page waits for is 99.5 kB gzip**, of 100.00. It had 100 bytes left, and a new chunk takes about 40 for
+  its name. `shared/receiptFiles.ts` (1.1 kB) is loaded by the one method of `core/api.ts` that uses it, and
+  `formatShortCurrency` is in `core/shortCurrency.ts`.
 
 ### An entry without a category
 
