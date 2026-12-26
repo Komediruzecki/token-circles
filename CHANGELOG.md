@@ -8,105 +8,70 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.2.0] — 2026-12-26
+
 ### Added
 
 - **Four themes: Dark, Dusk, Patina and Patina light.** Pick one in Settings, Appearance, or let your device decide between dark and light. The one you pick is on your other devices too.
 - **Five more lessons, so every circle has one.** You'll find them at the end of Progress, under Articles: A month in the red, Debt or savings first, What your savings rate buys, When work becomes optional and Your number for enough. If you spent more last month than you earned, the app points you to the first of them.
+- **The price list is a file, linked under the plans in Billing.** Visitors in Croatia also see each plan's price on 10 September 2026 beside today's.
 
 ### Changed
 
-- **A new look.** Every page stands in the light of its theme. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
-- **Cards have more light and colour in the three dark themes.** They're lit from the same side as the forms that open over them, and a day's entries on a phone, tags, import results and balance checks are cards like the rest.
-- **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it.
-- **Charts are drawn with strings.** On Analytics each month's strings are as long as what came in, and the lit part is what you kept. Tap a month and its figures stand above the chart. The Dashboard, People, Tags and the calculators are drawn the same way.
-- **The bill calendar is easier to read.** Its icons stand out from the day, a paid bill is an outline, and a day you point at or open lights up round its edge.
-- **The figures at the top of a page stand under a line of light each.** The upright rules between them are gone.
-- **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
-- **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together, and the charges say what they have in common once. "This is a loan payment" and the like are in a menu in its corner, and Scan and Catalog stand side by side on Bills. A scan that couldn't reach your data says so and tries again, where it said it had found nothing.
-- **More windows look like the rest.** Contact support and Free alternatives have the same title and cross. A day in Analytics leads to its transactions with its one button, a budget's rollover is a switch, and the small print in five windows is larger.
-- **A bill's and an entry's details are plain rows with one main button.** Pause, Duplicate and Delete are behind the three dots beside the cross, and an entry that pays a loan opens that loan.
-- **A figure opens to the parts that add up to it.** The total stands at the top with every category under it, where the Dashboard listed the six largest. On Analytics each part opens its entries too.
-- **Selected entries have a bar of one line.** Category and Tag stand on it, and its three dots hold the rest by name. "Mark as a loan" is "Lent or borrowed", so it no longer sounds like "This is a loan payment".
-- **Marking entries as reconciled asks first.** "Mark 2 entries as reconciled?" is the question for the ones you ticked. Marking all of them is in the three dots on Transactions, and says how many they are and in which profile.
-- **Auto-categorize is a list of rows.** Each entry has its category at the right, and hundreds of them stay quick. On a phone it's in the three dots, and the filters only filter.
-- **Activity lists what is due first.** The badges come last and go together with Clear. A row opens its own bill or badge.
-- **Mark paid picks a charge only when its name or its amount fits the bill.** "Also add it to my transactions" stands with "Paid outside the app", where it counts.
-- **A saved sheet has two buttons, Sync and Preview.** They shared one box, and Sync was called Auto sync.
-- **Who owes whom has one button per person, Record money.** It asks what happened in one choice, the likeliest first, and fills in what's still open. Edit, Forgive the rest, Merge and Delete are in the three dots.
-- **A person's history says which way the money went.** "You lent" or "Repaid to you", with what was left after it.
-- **A holding opens on its figures.** Edit opens its form, where you can correct the ticker too.
-- **Balance check and Update value come up from the bottom on a phone, with one main button.** A check that is off says by how much and which way: "€23.60 less than the app counted."
-- **What you type there stands on the line, like every form.** A home's value and its day, today's balance, and the day an account opened with its balance.
-- **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
-- **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
-- **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
-- **Most titles, labels and buttons have one capital.** So do the pages in the menu, "Savings goals" and "Rent vs buy", and the tabs on Import, "Bank imports" and "File upload".
-- **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost, a holding, a profile or a transfer between profiles starts with its name or its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath. A new form is ready to type in as it opens, on a phone with the keyboard up, and the button that saves it stays in sight over the keys, also with the phone on its side.
+- **A new look.** Every page stands in the light of its theme, and its cards are lit from the same side as the forms that open over them. The Dashboard opens with your month on one line: a dot on today, and a mark on each day a bill falls due.
+- **Forms are questions on a line.** They start with a name or an amount in large type, ready to type in. Press a question and its choices open under it; notes, tags and the like wait as buttons underneath. The button that saves stays in sight over a phone's keys.
 - **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press. For a bill "15" is the next 15th, for a purchase the last one.
-- **A recurring transaction can keep to the last day of every month.** Press "Last day" under its next date, or turn it on when that date is one.
-- **A category can be made where you choose one.** "New" is the last choice in the list of an entry, a bill or a recurring transaction. Name it and it's there.
-- **A loan's form is questions on a line too.** The term says how many years it is, and a rate that changes later has the payments it runs for under it. What makes the plan match your bank's waits behind "Match my bank to the cent".
-- **A loan's insurance, fees and extra payments have a form each.** They stood open on the page all the time. Now a button opens them, and Change opens the same form.
-- **An extra payment asks for the day you pay it.** It says which payment that day goes with, where it used to list every payment of the loan. Its calendar offers the next due dates.
-- **A retirement goal is asked for on the line as well, and starts with your age.** The plan knows it from your birth month.
-- **Add a sheet opens in a window of its own.** It asks for the link and a name, and your saved sheets stay in view behind it. How to share a sheet stands beside the link.
-- **Who owes whom asks on a line as well**, for money that moved, a person, whose loan rows are, and who is merged into whom. What happened stands at the top, a button for each thing it can be, and the currency is asked only when it isn't your account's.
-- **Nobody is picked for you when you assign loan rows or merge two people.** Both lists used to start on the first name. Somebody new is the last choice when you assign: type the name there.
-- **Forgiving the rest can make its category.** "New" is the last choice in the list. With no spending category yet, it used to send you to Categories.
+- **A category can be made where you choose one.** "New" is the last choice in the list of an entry, a bill or a recurring transaction, and when you forgive the rest of a debt. Name it and it's there.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
+- **A loan asks for less at once.** What makes the plan match your bank's waits behind "Match my bank to the cent". Insurance, fees and extra payments have a form each, and an extra payment asks for the day you pay it, where it used to list every payment of the loan.
+- **A recurring transaction can keep to the last day of every month.** Press "Last day" under its next date, or turn it on when that date is one.
+- **A figure opens to the parts that add up to it.** The total stands at the top with every category under it, where the Dashboard listed the six largest. On Analytics each part opens its entries too.
+- **Charts are drawn with strings.** On Analytics each month's strings are as long as what came in, and the lit part is what you kept. Tap a month and its figures stand above the chart.
+- **The wheel in Bills turns under your finger.** Swipe it or tap a circle, and that category's bills come out beside it. On the calendar a paid bill is an outline.
+- **Pick a colour for a category.** There are five, in the category's form and on the wheel in Bills. A category without one is drawn in the colour of the text.
+- **Details are plain rows with one main button.** What you need less often, such as Pause, Duplicate and Delete, is behind the three dots beside the cross. An entry that pays a loan opens that loan, and a holding opens on its figures, with Edit for its ticker too.
+- **Selected entries have a bar of one line.** Category and Tag stand on it, and its three dots hold the rest by name. "Mark as a loan" is "Lent or borrowed" now, and marking entries as reconciled asks first and says how many they are.
+- **Auto-categorize is a list of rows.** Each entry has its category at the right, and hundreds of them stay quick. On a phone it's in the three dots on Transactions.
+- **Going through the subscriptions a scan found is quicker.** Each has its name, price, period and charges close together. A scan that couldn't reach your data says so and tries again, where it said it had found nothing. In the catalog a service's plans show once you've ticked it.
+- **Mark paid picks a charge only when its name or its amount fits the bill.** "Also add it to my transactions" stands with "Paid outside the app", where it counts.
+- **Who owes whom has one button per person, Record money.** It asks what happened, the likeliest first, and fills in what's still open. The history says which way the money went, "You lent" or "Repaid to you", with what was left after it.
+- **Nobody is picked for you when you assign loan rows or merge two people.** Both lists used to start on the first name. Somebody new is the last choice when you assign: type the name there.
+- **A balance check that is off says by how much and which way.** "€23.60 less than the app counted."
 - **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
 - **A transfer between profiles asks two questions fewer.** Accounts are listed under their profile, only those the money can go to, and what happened is said with the names in it: "Ben borrowed it".
+- **Activity lists what is due first.** The badges come last and go together with Clear. A row opens its own bill or badge.
+- **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it.
+- **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **Badges show what they stand for, not a number.** A tree grows with your months and years, your entries go from a pencil to a bookcase, and Settings, Appearance can put them back on their classic glass.
-- **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
+- **A saved Google Sheet has two buttons, Sync and Preview.** Sync was called Auto sync. Adding a sheet opens in a window of its own, with how to share one beside the link.
 - **Without an account, your Google Sheet comes straight from Google.** When that failed, the app used to ask another service, corsproxy.io, to fetch the sheet. It no longer does.
+- **Backups and the import template carry the app's name.** The files start with `token-circles` now. Files saved under the old name still restore and import.
 
 ### Fixed
 
 - **A window stays open when you select its text and let go of the mouse beside it.** It closed, and what you had typed in it was gone.
-- **After the browser's Back with a form open, the page you come to scrolls.** It stood still until you went back to the form and closed it. The form still waits on its page with what you typed. The page also stands still behind "Which loan does it pay?" and the preview of a sheet now.
-- **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
+- **After the browser's Back with a form open, the page you come to scrolls.** It stood still until you went back to the form and closed it. The form still waits on its page with what you typed.
+- **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so there's a button for it under a balance, also at setup and in Import: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
+- **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so. A sum you type yourself always stands, and a copy keeps the rate and the sum saved with the first.
+- **Accounts keep to one currency.** Editing one account could leave a profile with two, and an account an AI assistant adds, or your example data, said euros whatever you had chosen. All of them are in your profile's currency now.
+- **A restored backup says the currency it counts in.** An account in another currency comes back in yours, with the same balance, and Settings names it so you can check the number. An older backup from a browser keeps its currency for every profile, where only the first one got it.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
-- **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so, and an entry put back into your own currency counts as its amount. A sum you type yourself always stands, and a copy keeps the rate and the sum saved with the first.
-- **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
-- **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so the form of an account, Balance check and the rows that wait at one have a button for it: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
-- **Entries no longer show through the heading of their day** when Transactions opens at a place far down the list.
-- **The arrow keys no longer change the month behind an open window.**
-- **After a save, the keyboard is back at the account or holding you opened.** It was at the top of the page, and after deleting a bill as well.
-- **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
-- **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.
-- **A Google Sheet whose dates and amounts are text keeps its column names.** Without an account, it came in without them, and its header row counted as an entry. If you had saved such a sheet, Sync may first ask for its columns.
-- **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
-- **Assigning loan rows says to whom, also when the answer breaks on the way.** Who owes whom said "Updated undefined loan rows.", and Transactions "Marked undefined rows as loan rows."
-- **Assigning one loan row keeps the ticks of the others.** A row given a person by its own Assign button cleared every row you had ticked.
-- **A balance below zero can be typed at setup and in Import too.** The first account, a new account in Map columns or on a statement's row, and "Set today's balance" after an import have the "Owed" or "Overdrawn" button.
-- **Saving an entry again after a lost connection keeps what's on the screen.** A third Save could leave the second one's amount on it, and an entry started meanwhile could be stored twice. A new account on a statement's row can't take the name of a home any more either.
-- **One year is one year on Retirement.** A plan with one year to go said "1 yrs", and its chart was called "Projected net worth over 1 years".
-- **Changing an insurance policy or a fee of a loan says so.** On a loan's Costs the button kept its "Add" while you changed one, and there was no Cancel. The form is called "Edit policy" or "Edit fee" now, with Save and Cancel at its foot.
-- **One day of interest "goes" with the next installment.** A loan's Extra payments said "1 day of interest on it go".
+- **A figure opens all of its entries.** With two profiles shown, a category's figure opened those of one, and over a long period it missed the small ones. A figure opened while another month loads no longer shows the last month's amounts.
 - **A longer period opens on this month.** With Year to date, the calendar in Bills, Categories, Search and the PDF report took January, so bills and limits looked gone.
-- **Entries without a category open with the figure's type and days.** From a figure's parts they opened as every type, All time.
-- **A category's figure opens all of its entries.** With two profiles shown it opened those of one, and over a long period it missed the small ones.
-- **A figure opened while another month loads doesn't show the last month's amounts.**
+- **Enter on a button in Add transaction presses that button.** On the last step it used to add the entry instead, also from Account, Back or Close.
+- **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.
+- **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
+- **Saving an entry again after a lost connection keeps what's on the screen.** A third Save could leave the second one's amount on it, and an entry started meanwhile could be stored twice.
+- **A new account in Import can't take the name of your home.** The statement's entries went into the home then.
+- **A Google Sheet whose dates and amounts are text keeps its column names.** Without an account, it came in without them, and its header row counted as an entry. If you had saved such a sheet, Sync may first ask for its columns.
+- **Assigning loan rows says to whom, and keeps your other ticks.** It could say "Updated undefined loan rows.", and a row assigned by its own button cleared every row you had ticked.
+- **Changing an insurance policy or a fee of a loan says so.** The button kept its "Add" while you changed one, and there was no Cancel.
 - **A message no longer covers the title and the cross of an open window.** A new badge, print or version is said once the window is closed.
-- **Mark paid opened from Activity is no longer cut off at its side.**
-- **The example in Paste CSV stands on lines of its own.** The empty box in Import showed `&#10;` where each line ends.
-- **A cushion of one day says "1 day".** The circles and Your next step said "1 days".
-- **The bank rules count one as one.** "1 active keyword", "+1 counterpart" and "(1 rule)", where the editor said "1 active keywords", "+1 counterparts" and "(1 rules)".
-- **One point is one point under your savings goal.** Savings rate on Dashboard said "Reached, with 1 points to spare."
-- **The calculators count one as one.** Compound interest said "1 yrs" and "after 1 years", Rent vs buy "Rent Scenario (1 years)", Emergency fund "closes the gap in 1 months", and Car costs "Average of 1 months".
-- **An account an AI assistant adds is in your currency.** It said euros, or any three letters the assistant sent, while your balances add up in the currency you chose. Another one is refused now.
-- **A restored account says the currency it counts in.** A backup can hold one in another currency. It comes back in yours, with the same balance, and Settings names it so you can check the number.
-- **An older backup from a browser keeps its currency for every profile.** Restored into an account, only the first profile got it, and the others counted in euros.
-- **Editing one account no longer leaves a profile with two currencies.** While none was chosen, the account you edited took the one on your screen and the others stayed in euros. All of them take it now.
-- **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page, and a statement was refused in the account just made for it.
-- **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
-- **An explanation stays at its (i) while the page is still loading.** On the Dashboard it could be left standing above or below it until you scrolled.
-- **The menu shows more pages on a phone held sideways.** Settings and Tours stood still at its foot and left the pages a strip one and a half entries high. They scroll with the rest there now.
-- **Car costs shows its title when you open it on a phone.** The bar with the two figures lay over it, and now waits until you scroll.
-- **Budgets fits a phone held sideways and a tablet held upright.** The words in Monthly pace ran across their ring, and categories were cut to "He..." and "Ho...".
-- **The logo is whole in the setup on a phone.** All but its orange dot was missing.
-- **The log in Settings is easier to read.** Its counts and levels stand out from the ground in all four themes, an error's row is tinted, and the add button no longer covers Close.
-- **A submenu shuts when you scroll the menu.** Its box stretched and bent as the icons moved away behind it.
+- **The keyboard stays where you work.** The arrow keys no longer change the month behind an open window, and after a save you're back at the account or holding you opened, not at the top of the page.
+- **The menu shows more pages on a phone held sideways.** Settings and Tours stood still at its foot and left the pages a strip one and a half entries high. They scroll with the rest there now, and an open submenu shuts when you scroll.
+- **Nothing is cut off or covered on Budgets, Car costs, Mark paid and the setup.** Categories read "He...", a bar lay over a title, and the logo was missing all but its dot. The smallest text is larger, too.
+- **One is one.** Retirement, the calculators, the circles, your savings goal and the bank rules said "1 yrs", "1 days", "1 months", "1 points" or "1 rules".
+- **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 
 ## [6.1.0] — 2026-12-25
 
