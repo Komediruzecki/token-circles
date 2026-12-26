@@ -7,7 +7,8 @@
  * change, add the new list at its end, with the moment it takes effect (by 08:00 in Zagreb on that
  * day). priceList.test.ts fails until the newest list says what plans.ts says, and prints it.
  */
-import { wallClockIn } from '../../shared/calendarDate';
+import { calendarDateIn, wallClockIn } from '../../shared/calendarDate';
+import { addDays } from '../../shared/calendarMonths';
 import { PLANS, type PlanDef } from './plans';
 
 /**
@@ -18,8 +19,8 @@ const DATED_PRICE_FOR: 'croatia' | 'everybody' = 'croatia';
 
 /**
  * Whether a visitor sees the dated price, by the country Cloudflare names for the request
- * (request.cf.country), which is read and not kept. Where it names none (local development, "XX",
- * Tor's "T1") the price is shown.
+ * (request.cf.country). Where it names none (local development, "XX", Tor's "T1") the price is
+ * shown.
  */
 export function seesDatedPrice(
   country: unknown,
@@ -57,13 +58,13 @@ export const PRICE_LISTS: readonly PriceList[] = [
   },
 ];
 
-/** "10.09.2026." from "2026-09-10". */
-const croatianDate = (day: string): string => `${day.split('-').reverse().join('.')}.`;
+/** "10.09.2026" from "2026-09-10". */
+const dotted = (day: string): string => day.split('-').reverse().join('.');
 
 /** The list that says what `plans` cost now. There are no sales, so that column is empty. */
 export function priceListLines(plans: readonly PlanDef[] = Object.values(PLANS)): string[] {
   const line = (service: string, price: number, before: number, day: string): string =>
-    [service, price.toFixed(2), 'EUR', '', before.toFixed(2), croatianDate(day)].join(',');
+    [service, price.toFixed(2), 'EUR', '', before.toFixed(2), `${dotted(day)}.`].join(',');
   return [
     HEADER,
     ...plans.flatMap(({ name, monthlyPriceUsd, annualPriceUsd, reference }) =>
@@ -77,6 +78,8 @@ export function priceListLines(plans: readonly PlanDef[] = Object.values(PLANS))
   ];
 }
 
+const ZONE = 'Europe/Zagreb';
+const dayInZagreb = (at: string | Date): string => calendarDateIn(ZONE, new Date(at));
 const two = (part: number): string => String(part).padStart(2, '0');
 
 /**
@@ -85,10 +88,11 @@ const two = (part: number): string => String(part).padStart(2, '0');
  * names none.
  */
 function priceListName(lists: readonly PriceList[], index: number, address?: string): string {
-  const at = wallClockIn('Europe/Zagreb', new Date(lists[index].publishedAt));
-  const day = `${two(at.getUTCDate())}.${two(at.getUTCMonth() + 1)}.${at.getUTCFullYear()}`;
+  const { publishedAt } = lists[index];
+  const day = dotted(dayInZagreb(publishedAt));
+  const clock = wallClockIn(ZONE, new Date(publishedAt));
   const place = (address ?? 'tokencircles.com').replace(/[\s_/\\"]+/g, ' ').trim();
-  return `webshop_${place}_P-01_${index + 1}_${day}_${two(at.getUTCHours())}:${two(at.getUTCMinutes())}.csv`;
+  return `webshop_${place}_P-01_${index + 1}_${day}_${two(clock.getUTCHours())}:${two(clock.getUTCMinutes())}.csv`;
 }
 
 /** The part of a name that stays when the seller's address changes: the mark, the number, the time. */
@@ -100,13 +104,13 @@ export interface PriceListLink {
   publishedAt: string;
 }
 
-/** The lists to link, the newest first: today's, and each replaced in the last 30 days. */
+/** The lists to link, the newest first: today's, and each replaced in the last 30 days, by Zagreb's calendar. */
 export function priceListLinks(
   now: Date,
   address?: string,
   lists: readonly PriceList[] = PRICE_LISTS
 ): PriceListLink[] {
-  const since = now.getTime() - PRICE_LIST_DAYS * 86_400_000;
+  const since = addDays(dayInZagreb(now), -PRICE_LIST_DAYS);
   const newest = lists.length - 1;
   return lists
     .map(({ publishedAt }, i) => ({
@@ -116,7 +120,7 @@ export function priceListLinks(
           : `/api/price-lists/${encodeURIComponent(priceListName(lists, i, address))}`,
       publishedAt,
     }))
-    .filter((_, i) => i === newest || Date.parse(lists[i + 1].publishedAt) >= since)
+    .filter((_, i) => i === newest || dayInZagreb(lists[i + 1].publishedAt) >= since)
     .reverse();
 }
 
