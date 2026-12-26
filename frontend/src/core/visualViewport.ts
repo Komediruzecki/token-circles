@@ -4,6 +4,12 @@ import type { Accessor } from 'solid-js'
 
 let activeListeners = 0
 
+/**
+ * A phone on its side with its keyboard up has less than this left, px: too little for a sheet's head and foot
+ * over and under what is asked (formDialog.module.css).
+ */
+const LOW = 280
+
 function updateVisualViewportMetrics(): void {
   if (typeof window === 'undefined') return
   const vv = window.visualViewport
@@ -15,12 +21,14 @@ function updateVisualViewportMetrics(): void {
   }
   document.documentElement.style.setProperty('--vvt', `${top}px`)
   document.documentElement.style.setProperty('--vvb', `${bottom}px`)
+  // Fingers that zoom in make it lower too, and leave as much room as before.
+  document.documentElement.toggleAttribute('data-low-view', h * (vv?.scale ?? 1) < LOW)
 }
 
 /**
  * Syncs `--vvh`, `--vvt`, and `--vvb` on `<html>` with `window.visualViewport` while a modal or
  * sheet is open so mobile bottom sheets sit directly above the on-screen keyboard without panning
- * the page behind them.
+ * the page behind them. `data-low-view` stands there while hardly anything is left.
  */
 export function useVisualViewportHeight(active: Accessor<boolean>): void {
   createEffect(() => {
@@ -44,6 +52,7 @@ export function useVisualViewportHeight(active: Accessor<boolean>): void {
         document.documentElement.style.removeProperty('--vvh')
         document.documentElement.style.removeProperty('--vvt')
         document.documentElement.style.removeProperty('--vvb')
+        document.documentElement.removeAttribute('data-low-view')
       }
     })
   })

@@ -4,6 +4,9 @@
  *
  * - An answer chosen from a list leads to the next question without one, and opens it. With none left
  *   the choices shut. What has an answer already, and what a form can go without, is passed by.
+ * - A form for something new begins at its first question without an answer, so nobody has to press it.
+ * - A phone gives a field its keyboard only while the tap is being dealt with that led to it (an iPhone does
+ *   not later). So the field after a choice has the focus as the choice is pressed, before it has landed.
  * - Moving onto another question shuts the choices of the last.
  * - A question can have questions of its own under it (`LineForm of`). They are open while one is at it,
  *   and Enter leads through them before it leads past them.
@@ -13,6 +16,7 @@
  */
 import { batch, createContext, createMemo, createSignal, onCleanup, useContext } from 'solid-js'
 import { MOVE, reducedMotion } from '../../core/motion'
+import { isTouchPrimary } from '../../utils/dialogFocus'
 import type { Accessor } from 'solid-js'
 
 /** How long a choice is seen to land before the next question opens. */
@@ -63,8 +67,8 @@ export interface Lines {
   nest: (name: string, under: Under) => () => void
   /** Goes to a question: its choices open, or its field takes the focus. */
   go: (name: string) => void
-  /** The form starts at a question, as it is drawn. */
-  begin: (name: string) => void
+  /** The form begins, as it is drawn: at its first question without an answer, or open at the one named. */
+  begin: (name?: string) => void
   /** A press on a question that has choices: they open, or shut again. */
   toggle: (name: string) => void
   /** Focus came to a question by itself: Tab, a refused save. */
@@ -73,6 +77,8 @@ export interface Lines {
   answered: (name: string) => void
   /** Shuts the choices that are open. False when none are. */
   shut: () => boolean
+  /** The sheet has become lower: the question the person is at stays in sight. */
+  keep: () => void
   /** Changes what is on the page, and lets what changed place slide there. */
   settle: (change: () => void) => void
   /** The box the questions stand in. */
@@ -109,7 +115,7 @@ function topIn(box: HTMLElement, el: HTMLElement): number | null {
 }
 
 /** Brings a question and its choices into view: its top first, when both ends do not fit. */
-function reach(el: HTMLElement): void {
+function reach(el: HTMLElement, atOnce = false): void {
   const box = scrollerOf(el)
   if (!box || typeof box.scrollTo !== 'function') return
   const top = topIn(box, el)
@@ -121,7 +127,7 @@ function reach(el: HTMLElement): void {
   const least = top + el.offsetHeight + below - box.clientHeight
   const to = Math.min(most, Math.max(least, box.scrollTop))
   if (Math.abs(to - box.scrollTop) < 1) return
-  if (reducedMotion()) {
+  if (atOnce || reducedMotion()) {
     box.scrollTo({ top: to, behavior: 'auto' })
     return
   }
@@ -140,9 +146,13 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   const nested = new Map<string, Under>()
   let path: HTMLElement | undefined
   let wait: ReturnType<typeof setTimeout> | undefined
-  onCleanup(() => {
+  /** The question that has the focus already while the answer before it is seen to land. */
+  let ahead: string | undefined
+  const stay = () => {
     clearTimeout(wait)
-  })
+    ahead = undefined
+  }
+  onCleanup(stay)
 
   const inOrder = createMemo(() =>
     [...entries()].sort((a, b) =>
@@ -155,6 +165,8 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     return new Set(list.slice(0, gap < 0 ? list.length : Math.max(0, gap - 1)).map((e) => e.name))
   })
   const entry = (name: string | undefined) => entries().find((one) => one.name === name)
+  /** It is answered by typing: what opens under it, if anything, are questions of its own. */
+  const typed = (line: LineEntry) => !line.opens || line.eager
 
   /** What stands on the line, and what follows it in the sheet. */
   const movers = (): HTMLElement[] => {
@@ -225,7 +237,7 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   const next: Lines['next'] = (name) => nested.get(name)?.first() ?? after(name)
 
   const go: Lines['go'] = (name) => {
-    clearTimeout(wait)
+    stay()
     const line = entry(name)
     if (!line) {
       // One under a question here, or one on the line that all of these stand under.
@@ -248,7 +260,7 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     )
 
   const shut: Lines['shut'] = () => {
-    clearTimeout(wait)
+    stay()
     const name = open()
     if (name === undefined) return false
     const line = entry(name)
@@ -285,6 +297,13 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     },
     go,
     begin: (name) => {
+      if (name === undefined) {
+        const first = inOrder().find((one) => one.asks())
+        if (!first) return
+        put(first.name, first.opens && first.eager ? first.name : undefined)
+        first.focus(false)
+        return
+      }
       // Its row takes the focus at once, or the dialog looks for a field to give it to (dialogFocus.ts).
       go(name)
       // Its choices are drawn when this round of drawing is over.
@@ -293,20 +312,25 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
       })
     },
     toggle: (name) => {
-      clearTimeout(wait)
+      stay()
       if (open() === name) shut()
       else put(name, name)
     },
     arrive: (name) => {
-      if (at() === name) return
-      clearTimeout(wait)
+      if (at() === name || ahead === name) return
+      stay()
       const line = entry(name)
       if (!line) return
       const opens = line.opens && (line.eager || open() === name || line.wrong())
       put(name, opens ? name : undefined)
     },
     answered: (name) => {
-      clearTimeout(wait)
+      stay()
+      const then = isTouchPrimary() ? entry(next(name)) : undefined
+      if (then && typed(then)) {
+        ahead = then.name
+        then.focus(true)
+      }
       wait = setTimeout(() => {
         const to = next(name)
         if (to === undefined) shut()
@@ -314,6 +338,10 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
       }, LANDS_MS)
     },
     shut,
+    keep: () => {
+      const line = entry(at())
+      if (line) reach(line.el, true)
+    },
     settle,
     setPath: (el) => {
       path = el

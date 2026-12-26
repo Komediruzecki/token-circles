@@ -55,7 +55,7 @@ export default function ProfileModal(props: ProfileModalProps) {
           {PROFILES.upgrade}
         </button>
       </Show>
-      <LineForm>
+      <LineForm start>
         <TextLine
           form={form}
           name="name"

@@ -247,7 +247,7 @@ export default function CategoryDialog(props: {
           props.form.set('type', type)
         }}
       />
-      <LineForm more={more()}>
+      <LineForm start={!props.editing} more={more()}>
         <TextLine
           form={props.form}
           name="name"

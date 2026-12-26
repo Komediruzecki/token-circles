@@ -87,7 +87,8 @@ function nextFrame(run: () => void): void {
  * True on touch-primary devices (phones and tablets without a fine pointer). Auto-focusing a text
  * field as a modal mounts on those devices immediately pops the soft keyboard and can pan or zoom
  * the visual viewport before the person sees the form, so modal dialogs take focus on the dialog
- * container itself instead and wait for an explicit tap on a field.
+ * container itself instead and wait for an explicit tap on a field. One for something new begins at
+ * its first question all the same (LineForm's `start`), and its sheet stands on the keyboard.
  */
 export function isTouchPrimary(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false

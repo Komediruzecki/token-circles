@@ -94,6 +94,7 @@ export default function GoalDialog(props: {
       submitTestId="goals-modal-submit"
     >
       <LineForm
+        start={!editing()}
         more={[
           {
             name: 'category_id',

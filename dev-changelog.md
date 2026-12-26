@@ -361,6 +361,14 @@ none` as a declaration without a value, so in the build every date row kept its 
   profiles. Their words are in messages files, and `oneCapital.test.ts` has no exemption for a form any more.
 - **A test asks as a person does:** `asked(root, 'Due date')` and `answer(…)` (`lineForm/testing.ts`). In a browser
   spec a question's test id is as before where it had one, and `data-value` holds what the form does.
+- **A new form begins at its first question without an answer** (`start` on `LineForm`, `begin` in `lines.ts`). The types
+  ask every form whether it is for something new. The focus is set as the form is drawn, within the press: an iPhone
+  brings its keyboard up for no field that takes the focus later, so after a choice the next field has it before the
+  choice has landed (`answered`). From another page than Transactions "Transfer or more fields" changes the page first,
+  and there an iPhone still waits for a tap. `tests/on-screen-keys.ts` is a keyboard as strict as that.
+- **The sheet stands on the keyboard on every touch screen** (`formDialog.module.css`), not only up to 768 px, and the
+  question one is at stays in sight as it comes up (`keep`). With less than 280 px left, a phone on its side,
+  `data-low-view` puts the cross, the title and the button into one row (`core/visualViewport.ts`).
 - **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
   (`looks="behind"`) the last there was, and so is a day alone in this month: the next one, or the last. Typed over a day
   of another month it is of that month. The calendar is `lineForm/Calendar.tsx`; `type="date"` is left to other forms.

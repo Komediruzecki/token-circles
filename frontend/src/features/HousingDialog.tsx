@@ -40,6 +40,7 @@ export default function HousingDialog(props: {
       submitTestId="housing-form-submit"
     >
       <LineForm
+        start
         more={[
           {
             name: 'notes',

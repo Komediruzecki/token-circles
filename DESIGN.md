@@ -289,8 +289,11 @@ other way or an edge lit all round breaks the picture. Buttons, choices and circ
 in the page's own type, with no box round it and no label over it: the name of the question stands in the
 answer's place until there is one, and then small at the end of the row. The line is lit as far as the answers
 go, and a ring with its satellite marks the question one is at. The name of the thing and what it costs are
-the two large ones. What a form can go without is a button under the line. A sheet is as high as its
-questions, and its choices open in it, under the question, never in a window over it.
+the two large ones. What a form can go without is a button under the line. A form for something new
+begins at its first question, on a phone with the keyboard for it; an edit waits to be pressed. A sheet is as
+high as its questions, and its choices open in it, under the question, never in a window over it. It stands on
+the keyboard, and where that leaves hardly any room its cross, its title and its button share one row over the
+question.
 
 **Circles** are money, and plain. One is an outline of 1.5 px in the page's ink round an icon, and its area
 is the amount; the one that is open, or under the pointer, is filled with that ink (`circleColours.test.ts`).

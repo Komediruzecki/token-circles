@@ -122,6 +122,7 @@ export default function RecurringDialog(props: {
           onChoose={chooseKind}
         />
         <LineForm
+          start={!editing()}
           more={[
             {
               name: 'notes',

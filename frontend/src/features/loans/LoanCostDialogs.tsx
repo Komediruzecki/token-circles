@@ -45,7 +45,7 @@ export function PolicyDialog(props: Props<PolicyValues, SavedPolicy>): JSX.Eleme
       submitTestId="loans-policy-save"
       returnTo={() => props.returnTo?.()}
     >
-      <LineForm>
+      <LineForm start={!saved()}>
         <TextLine
           form={props.form}
           name="name"
@@ -111,6 +111,7 @@ export function FeeDialog(props: Props<FeeValues, SavedFee>): JSX.Element {
       returnTo={() => props.returnTo?.()}
     >
       <LineForm
+        start={!saved()}
         more={[
           {
             name: 'note',

@@ -26,7 +26,7 @@ export default function TagDialog(props: { form: TagForm }): JSX.Element {
       savingLabel={editing() ? undefined : WORDS.adding}
       submitTestId="tag-form-submit"
     >
-      <LineForm>
+      <LineForm start={!editing()}>
         <TextLine
           form={props.form}
           name="name"

@@ -60,6 +60,7 @@ interface Options {
   add?: NewChoice
   none?: true
   passed?: boolean
+  start?: boolean | string
 }
 
 function mount(options: Options = {}): void {
@@ -80,6 +81,7 @@ function mount(options: Options = {}): void {
           onChoose={(kind) => form.set('kind', kind)}
         />
         <LineForm
+          start={options.start ?? false}
           more={[
             {
               name: 'note',
@@ -313,6 +315,99 @@ describe('from one question to the next', () => {
   })
 })
 
+describe('a form for something new', () => {
+  const onAPhone = () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+  }
+
+  it('begins at its first question without an answer, within the press that opened it', () => {
+    onAPhone()
+    const add = host.appendChild(document.createElement('button'))
+    // An iPhone shows its keyboard only for a field that takes the focus while the tap is being dealt with.
+    const inTap: boolean[] = []
+    add.addEventListener('click', (tap) => {
+      host.addEventListener('focusin', () => inTap.push(tap.eventPhase !== 0), { once: true })
+      mount({ start: true, initial: { name: 'Example Water' } })
+    })
+    add.click()
+    expect(focused()).toBe(asked(host, 'Amount'))
+    expect(at()).toBe('amount')
+    expect(inTap).toEqual([true])
+  })
+
+  it('opens no choices by itself, only a question it is told to open with', async () => {
+    onAPhone()
+    const initial = { name: 'Example Water', amount: '20', due: '2026-12-15' }
+    mount({ start: true, initial })
+    await Promise.resolve()
+    expect(focused()).toBe(asked(host, 'Category'))
+    expect(open()).toBeUndefined()
+    dispose?.()
+    mount({ start: 'category', initial })
+    await Promise.resolve()
+    expect(open()).toBe('category')
+  })
+
+  it('leaves the focus alone when every answer is in, and when it was opened to change something', () => {
+    onAPhone()
+    const initial = { amount: '20', due: '2026-12-15', category: 'Housing' }
+    mount({ start: true, initial: { ...initial, name: 'Example Water' } })
+    expect(focused()).toBe(document.body)
+    dispose?.()
+    mount({ start: false, initial })
+    expect(focused()).toBe(document.body)
+  })
+})
+
+describe('a choice pressed with a finger', () => {
+  const Pair = () => {
+    form = makeForm({})
+    return (
+      <LineForm start={false}>
+        <ChoiceLine
+          form={form}
+          name="category"
+          label="Category"
+          icon={<LineIcon name="category" />}
+          choices={CATEGORIES.map((name) => ({ value: name, label: name }))}
+          value={form.values.category}
+          onInput={(value) => form.set('category', value)}
+        />
+        <TextLine
+          form={form}
+          name="amount"
+          label="Amount"
+          icon={<LineIcon name="amount" />}
+          value={form.values.amount}
+          onInput={(value) => form.set('amount', value)}
+        />
+      </LineForm>
+    )
+  }
+
+  it('gives the field after it the focus within the tap, and is seen to land all the same', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    dispose = render(Pair, host)
+    asked(host, 'Category').click()
+    options()[1]!.click()
+    expect(focused()).toBe(asked(host, 'Amount'))
+    expect(open()).toBe('category')
+    landed()
+    expect(open()).toBeUndefined()
+    expect(at()).toBe('amount')
+    expect(focused()).toBe(asked(host, 'Amount'))
+  })
+
+  it('leaves it to the end of its landing under a mouse', () => {
+    dispose = render(Pair, host)
+    asked(host, 'Category').click()
+    options()[1]!.click()
+    expect(focused()).not.toBe(asked(host, 'Amount'))
+    landed()
+    expect(focused()).toBe(asked(host, 'Amount'))
+  })
+})
+
 describe('a text', () => {
   it('that names the thing is one line, however it is pasted, and Enter sends the form at its end', async () => {
     mount({ initial: { amount: '12', due: '2026-12-15', category: 'Housing' } })
@@ -380,7 +475,7 @@ describe('several answers', () => {
     )
     dispose = render(
       () => (
-        <LineForm>
+        <LineForm start={false}>
           <SeveralLine
             name="tags"
             label="Tags"
@@ -464,7 +559,7 @@ describe('choices', () => {
       dispose = render(() => {
         form = makeForm({})
         return (
-          <LineForm>
+          <LineForm start={false}>
             <ChoiceLine
               form={form}
               name="category"
@@ -502,7 +597,7 @@ describe('choices', () => {
     dispose = render(() => {
       form = makeForm({})
       return (
-        <LineForm>
+        <LineForm start={false}>
           <ChoiceLine
             form={form}
             name="category"
@@ -543,7 +638,7 @@ describe('choices', () => {
     dispose = render(() => {
       form = makeForm({})
       return (
-        <LineForm>
+        <LineForm start={false}>
           <ChoiceLine
             form={form}
             name="category"
@@ -670,9 +765,7 @@ describe('choices', () => {
 describe('a sheet lower than its questions', () => {
   // Safari lets go of a smooth scroll when a field's text is selected in the same frame, and the press on a
   // day selects it: on a phone on its side the calendar opened under the foot.
-  it('goes to the question pressed in a frame of its own', () => {
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+  const lowSheet = () => {
     const sheet = host.parentElement!
     sheet.style.overflowY = 'auto'
     const size = (name: string, of: (el: HTMLElement) => unknown) =>
@@ -688,12 +781,38 @@ describe('a sheet lower than its questions', () => {
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
     const went: unknown[] = []
     sheet.scrollTo = ((to: unknown) => went.push(to)) as typeof sheet.scrollTo
+    return went
+  }
+
+  it('goes to the question pressed in a frame of its own', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    const went = lowSheet()
     mount({ initial: { due: '2026-12-20' } })
     asked(host, 'Due date').focus()
     asked(host, 'Due date').click()
     expect(went).toEqual([])
     for (const frame of frames) frame(0)
     expect(went.at(-1)).toEqual({ top: 500, behavior: 'smooth' })
+  })
+
+  it('keeps the question one is at in sight as the keyboard comes up, and lets one be as it goes', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    const view = Object.assign(new EventTarget(), { height: 800 })
+    vi.stubGlobal('visualViewport', view)
+    const went = lowSheet()
+    const turn = (height: number) => {
+      view.height = height
+      view.dispatchEvent(new Event('resize'))
+    }
+    mount({ initial: { due: '2026-12-20' } })
+    turn(400)
+    expect(went, 'at no question yet').toEqual([])
+    asked(host, 'Due date').focus()
+    turn(800)
+    expect(went).toEqual([])
+    turn(400)
+    expect(went).toEqual([{ top: 500, behavior: 'auto' }])
   })
 })
 
@@ -962,7 +1081,7 @@ describe('the other kinds of line', () => {
     const [failed, setFailed] = createSignal<string | null>(null)
     dispose = render(
       () => (
-        <LineForm>
+        <LineForm start={false}>
           <Show when>
             <FactLine
               name="paid"

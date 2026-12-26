@@ -58,7 +58,7 @@ export default function AddFundsDialog(props: {
       savingLabel={WORDS.adding}
       submitTestId="goal-contribute-submit"
     >
-      <LineForm>
+      <LineForm start>
         <FactLine
           name="saved"
           icon={<LineIcon name="check" />}

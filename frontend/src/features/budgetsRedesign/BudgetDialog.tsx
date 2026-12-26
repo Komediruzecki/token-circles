@@ -74,7 +74,9 @@ export default function BudgetDialog(props: {
       submit={WORDS.save}
       submitTestId="budget-form-submit"
     >
-      <LineForm start={props.row || values().category_id !== '' ? undefined : 'category_id'}>
+      <LineForm
+        start={props.row || values().category_id !== '' ? props.locked !== true : 'category_id'}
+      >
         <Show when={!props.row}>
           <ChoiceLine
             form={props.form}
