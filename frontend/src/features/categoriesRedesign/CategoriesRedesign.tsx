@@ -14,7 +14,7 @@
  *   it goes to that profile, never the active one (categoryForm.ts).
  */
 import { createEffect, createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
-import { DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
+import { CATEGORY_TYPES, DEFAULT_CATEGORY_COLOR } from '../../../../shared/categorySchema'
 import { isExcludedCategory } from '../../../../shared/dataScope'
 import {
   categoryLookup,
@@ -45,6 +45,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { takeHashParam } from '../../core/hashRoute'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
@@ -56,8 +57,10 @@ import { toYYYYMM } from '../../utils/period'
 import { createCategoryForm } from '../categoryForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { CATEGORIES } from './categories.messages'
 import styles from './CategoriesRedesign.module.css'
 import CategoryDialog from './CategoryDialog'
+import type { CategoryType } from '../../../../shared/categorySchema'
 import type { ZeroBasedAllocation, ZeroBasedResponse } from '../../types/models'
 
 // The Remembered tab loads with its own code, only when it is opened.
@@ -65,18 +68,11 @@ const Remembered = lazy(() => import('./Remembered'))
 
 type CategoryView = 'categories' | 'remembered'
 
-const VIEWS: readonly { id: CategoryView; label: string }[] = [
-  { id: 'categories', label: 'Categories' },
-  { id: 'remembered', label: 'Remembered' },
-]
+const VIEWS = ['categories', 'remembered'] as const satisfies readonly CategoryView[]
 
 type CategoryFilter = 'expense' | 'income' | 'all'
 
-const CATEGORY_TABS: readonly { id: CategoryFilter; label: string }[] = [
-  { id: 'expense', label: 'Expenses' },
-  { id: 'income', label: 'Income' },
-  { id: 'all', label: 'All' },
-]
+const CATEGORY_TABS = ['expense', 'income', 'all'] as const satisfies readonly CategoryFilter[]
 
 interface Category {
   id: number
@@ -105,9 +101,13 @@ const formatCompactMoney = (amount: number): string => {
   return formatCurrency(Math.round(amount), currency).replace(/[.,]00(?=\D*$)/, '')
 }
 
-function capitalizeType(type: string): string {
-  if (!type) return 'Category'
-  return type.charAt(0).toUpperCase() + type.slice(1)
+const isKnownType = (type: string): type is CategoryType =>
+  (CATEGORY_TYPES as readonly string[]).includes(type)
+
+/** What a row calls a category's type. One an older version stored stands there as it is. */
+function typeName(type: string): string {
+  if (!type) return CATEGORIES.noType
+  return isKnownType(type) ? CATEGORIES.type(type) : type.charAt(0).toUpperCase() + type.slice(1)
 }
 
 export default function CategoriesRedesign() {
@@ -134,7 +134,7 @@ export default function CategoriesRedesign() {
     Record<number, CategoryBudgetInfo>
   >({})
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<{ error: unknown } | null>(null)
   /** Whether the categories were read once: a tab's count is left out until it is known. */
   const [categoriesRead, setCategoriesRead] = createSignal(false)
   /**
@@ -182,7 +182,7 @@ export default function CategoriesRedesign() {
       setBudgetsByCategory(nextBudgets)
     } catch (err) {
       if (seq !== loadSeq) return
-      setLoadError(plainMessage(err, "Couldn't load your categories. Try again."))
+      setLoadError({ error: err })
     } finally {
       if (seq === loadSeq) {
         setLoading(false)
@@ -250,15 +250,15 @@ export default function CategoriesRedesign() {
     try {
       await apiDelete(`/api/categories/${category.id}`, { profileId: category.profile_id })
       closeModal()
-      showToast(`Deleted "${category.name}".`, 'success')
+      showToast(CATEGORIES.deleted({ name: category.name }), 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
         closeModal()
-        showToast('That category was already deleted.', 'info')
+        showToast(CATEGORIES.gone, 'info')
         void loadData()
         return
       }
-      showToast(plainMessage(err, "Couldn't delete the category. Try again."), 'error')
+      showToast(plainMessage(err, CATEGORIES.notDeleted), 'error')
     }
   }
 
@@ -288,11 +288,11 @@ export default function CategoriesRedesign() {
   }
 
   const categorySubtitle = (cat: Category): string => {
-    if (cat.type !== 'expense') return capitalizeType(cat.type)
+    if (cat.type !== 'expense') return typeName(cat.type)
     const info = essentialOf(cat, lookup())
-    const base = info.kind ? KIND_LABELS[info.kind] : 'Expense'
+    const base = info.kind ? KIND_LABELS[info.kind] : CATEGORIES.expense
     if (info.essential && !holdsTransfers(cat, lookup())) {
-      return `${base} · Essential`
+      return CATEGORIES.essential({ kind: base })
     }
     return base
   }
@@ -305,7 +305,7 @@ export default function CategoriesRedesign() {
       if (activeTab !== 'all' && c.type !== activeTab) return false
       if (!q) return true
       if (c.name.toLowerCase().includes(q)) return true
-      if (c.type.toLowerCase().includes(q)) return true
+      if (typeName(c.type).toLowerCase().includes(q)) return true
       if (c.type === 'expense') {
         const kind = effectiveKind(c, byLookup)
         if (kind && KIND_LABELS[kind].toLowerCase().includes(q)) return true
@@ -313,12 +313,6 @@ export default function CategoriesRedesign() {
       return false
     })
   })
-
-  const sectionHeading = () => {
-    if (filterType() === 'income') return 'Income categories'
-    if (filterType() === 'all') return 'All categories'
-    return 'Expense categories'
-  }
 
   const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
@@ -333,7 +327,7 @@ export default function CategoriesRedesign() {
     else if (e.key === 'Home') nextIndex = 0
     else if (e.key === 'End') nextIndex = CATEGORY_TABS.length - 1
 
-    const nextTab = CATEGORY_TABS[nextIndex]!.id
+    const nextTab = CATEGORY_TABS[nextIndex]!
     setFilterType(nextTab)
     tabRefs[nextTab]?.focus()
   }
@@ -351,22 +345,27 @@ export default function CategoriesRedesign() {
         data-tour="categories-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Categories</PageTitle>
+          <PageTitle>{PAGES.categories}</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="group" aria-label="Show" data-test-id="category-views">
+          <div
+            class={shell.tabPills}
+            role="group"
+            aria-label={CATEGORIES.show}
+            data-test-id="category-views"
+          >
             <For each={VIEWS}>
-              {(item) => (
+              {(id) => (
                 <button
                   type="button"
                   class={shell.tabPill}
-                  classList={{ [shell.tabPillActive]: view() === item.id }}
-                  aria-pressed={view() === item.id}
-                  data-test-id={`view-${item.id}`}
-                  onClick={() => setView(item.id)}
+                  classList={{ [shell.tabPillActive]: view() === id }}
+                  aria-pressed={view() === id}
+                  data-test-id={`view-${id}`}
+                  onClick={() => setView(id)}
                 >
-                  {item.label}
+                  {CATEGORIES.view(id)}
                 </button>
               )}
             </For>
@@ -378,18 +377,18 @@ export default function CategoriesRedesign() {
             <div
               class={shell.tabPills}
               role="tablist"
-              aria-label="Category type"
+              aria-label={CATEGORIES.tabs}
               data-test-id="category-tabs"
             >
               <For each={CATEGORY_TABS}>
-                {(item, index) => {
-                  const active = () => filterType() === item.id
+                {(id, index) => {
+                  const active = () => filterType() === id
                   return (
                     <button
                       ref={(el) => {
-                        tabRefs[item.id] = el
+                        tabRefs[id] = el
                       }}
-                      id={`categories-tab-${item.id}`}
+                      id={`categories-tab-${id}`}
                       type="button"
                       role="tab"
                       class={shell.tabPill}
@@ -397,16 +396,16 @@ export default function CategoriesRedesign() {
                       aria-selected={active()}
                       aria-controls="categories-list-panel"
                       tabIndex={active() ? 0 : -1}
-                      data-test-id={`tab-${item.id}`}
+                      data-test-id={`tab-${id}`}
                       onClick={() => {
-                        setFilterType(item.id)
+                        setFilterType(id)
                       }}
                       on:keydown={(e) => {
                         handleTabKeyDown(e, index())
                       }}
                     >
-                      {item.label}
-                      {categoriesRead() ? ` (${tabCount(item.id)})` : ''}
+                      {CATEGORIES.tab(id)}
+                      {categoriesRead() ? ` (${tabCount(id)})` : ''}
                     </button>
                   )
                 }}
@@ -436,8 +435,8 @@ export default function CategoriesRedesign() {
               <input
                 type="search"
                 class={styles.searchInput}
-                placeholder="Search categories..."
-                aria-label="Search categories"
+                placeholder={CATEGORIES.searchHint}
+                aria-label={CATEGORIES.search}
                 data-test-id="categories-search"
                 value={searchQuery()}
                 onInput={(e) => {
@@ -448,7 +447,7 @@ export default function CategoriesRedesign() {
                 <button
                   type="button"
                   class={styles.searchClearBtn}
-                  aria-label="Clear category search"
+                  aria-label={CATEGORIES.clearField}
                   onClick={() => {
                     setSearchQuery('')
                   }}
@@ -477,7 +476,7 @@ export default function CategoriesRedesign() {
                     openModal(null)
                   }}
                 >
-                  Add category
+                  {CATEGORIES.add}
                 </button>
               </Show>
             </Writable>
@@ -497,9 +496,9 @@ export default function CategoriesRedesign() {
       </Show>
 
       <Show when={loadError()}>
-        {(message) => (
+        {(failed) => (
           <div class={styles.errorBanner} role="alert" data-test-id="categories-load-error">
-            <span>{message()}</span>
+            <span>{plainMessage(failed().error, CATEGORIES.notLoaded)}</span>
             <button
               type="button"
               class={shell.btnSecondary}
@@ -508,7 +507,7 @@ export default function CategoriesRedesign() {
                 void loadData()
               }}
             >
-              Retry
+              {CATEGORIES.retry}
             </button>
           </div>
         )}
@@ -525,7 +524,7 @@ export default function CategoriesRedesign() {
           fallback={
             <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
               <div class={`${shell.card} ${shell.c12}`}>
-                <span class={styles.visuallyHidden}>Loading categories...</span>
+                <span class={styles.visuallyHidden}>{CATEGORIES.loading}</span>
                 <div class={styles.loadingBlock} />
               </div>
             </div>
@@ -542,10 +541,8 @@ export default function CategoriesRedesign() {
                     data-tour="categories-list"
                     data-tour-empty="true"
                   >
-                    <h2 class={shell.emptyTitle}>No categories yet</h2>
-                    <p class={shell.emptyCopy}>
-                      Create your first category to organize your transactions and monthly budgets.
-                    </p>
+                    <h2 class={shell.emptyTitle}>{CATEGORIES.none}</h2>
+                    <p class={shell.emptyCopy}>{CATEGORIES.noneHelp}</p>
                     <Writable>
                       <button
                         type="button"
@@ -554,7 +551,7 @@ export default function CategoriesRedesign() {
                           openModal(null)
                         }}
                       >
-                        Add category
+                        {CATEGORIES.add}
                       </button>
                     </Writable>
                   </section>
@@ -566,28 +563,28 @@ export default function CategoriesRedesign() {
               {/* Unified 3-cell flat hairline KPI strip */}
               <section
                 class={`${shell.kpiStrip} ${shell.cols3} ${shell.c12}`}
-                aria-label="Categories overview"
+                aria-label={CATEGORIES.summary}
                 data-test-id="categories-kpi-strip"
               >
                 <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
-                  <span class={shell.kpiLabel}>Expense</span>
+                  <span class={shell.kpiLabel}>{CATEGORIES.expense}</span>
                   <span class={shell.kpiValue}>{expenseCategories().length}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
                     <FigureLine state={budgetsRead() ? 'ready' : 'waiting'}>
-                      {budgetedExpenseCount()} with monthly limits
+                      {CATEGORIES.withLimits(budgetedExpenseCount())}
                     </FigureLine>
                   </span>
                 </div>
                 <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
-                  <span class={shell.kpiLabel}>Income</span>
+                  <span class={shell.kpiLabel}>{CATEGORIES.income}</span>
                   <span class={shell.kpiValue}>{incomeCategories().length}</span>
-                  <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>Active sources</span>
+                  <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>{CATEGORIES.sources}</span>
                 </div>
                 <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
-                  <span class={shell.kpiLabel}>Excluded</span>
+                  <span class={shell.kpiLabel}>{CATEGORIES.excluded}</span>
                   <span class={shell.kpiValue}>{excludedCount()}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    Reimbursable or neutral
+                    {CATEGORIES.excludedHelp}
                   </span>
                 </div>
               </section>
@@ -595,7 +592,7 @@ export default function CategoriesRedesign() {
               {/* Single flat bordered card with compact rows */}
               <section class={`${shell.card} ${shell.c12}`}>
                 <div class={shell.cardHead}>
-                  <h2 class={shell.cardTitle}>{sectionHeading()}</h2>
+                  <h2 class={shell.cardTitle}>{CATEGORIES.heading(filterType())}</h2>
                 </div>
 
                 <Show
@@ -608,8 +605,8 @@ export default function CategoriesRedesign() {
                     >
                       <p class={styles.emptyFilterCopy}>
                         {searchQuery().trim()
-                          ? `No categories match "${searchQuery().trim()}".`
-                          : `No ${filterType()} categories yet.`}
+                          ? CATEGORIES.noMatch({ words: searchQuery().trim() })
+                          : CATEGORIES.noneHere(filterType() === 'income' ? 'income' : 'expense')}
                       </p>
                       <Show
                         when={searchQuery().trim().length > 0}
@@ -622,7 +619,7 @@ export default function CategoriesRedesign() {
                                 setFilterType('all')
                               }}
                             >
-                              Show all categories
+                              {CATEGORIES.showAll}
                             </button>
                           </Show>
                         }
@@ -634,7 +631,7 @@ export default function CategoriesRedesign() {
                             setSearchQuery('')
                           }}
                         >
-                          Clear search
+                          {CATEGORIES.clearSearch}
                         </button>
                       </Show>
                     </div>
@@ -680,7 +677,7 @@ export default function CategoriesRedesign() {
                                 <span class={styles.kindLabel}>{categorySubtitle(cat)}</span>
                                 <Show when={spent() > 0}>
                                   <span class={styles.metaSpend} data-test-id="category-spending">
-                                    {formatCompactMoney(spent())} spent
+                                    {CATEGORIES.spent({ amount: formatCompactMoney(spent()) })}
                                   </span>
                                 </Show>
                                 <Show when={Boolean(cat.holds_loans)}>
@@ -688,7 +685,7 @@ export default function CategoriesRedesign() {
                                     class={styles.excludedPill}
                                     data-test-id="category-holds-loans-badge"
                                   >
-                                    Loans
+                                    {CATEGORIES.loans}
                                   </span>
                                 </Show>
                                 <Show when={Boolean(cat.exclude_from_totals)}>
@@ -696,7 +693,7 @@ export default function CategoriesRedesign() {
                                     class={styles.excludedPill}
                                     data-test-id="category-excluded-badge"
                                   >
-                                    Excluded from totals
+                                    {CATEGORIES.notInTotals}
                                   </span>
                                 </Show>
                               </div>
@@ -707,7 +704,7 @@ export default function CategoriesRedesign() {
                                 <Show
                                   when={takesBudget()}
                                   fallback={
-                                    <span class={styles.typeTag}>{capitalizeType(cat.type)}</span>
+                                    <span class={styles.typeTag}>{typeName(cat.type)}</span>
                                   }
                                 >
                                   <Show
@@ -719,12 +716,12 @@ export default function CategoriesRedesign() {
                                             type="button"
                                             class={`${styles.budgetActionBtn} ${styles.setCta}`}
                                             data-test-id={`category-set-budget-${cat.id}`}
-                                            aria-label={`Set budget for ${cat.name}`}
+                                            aria-label={CATEGORIES.setBudgetFor({ name: cat.name })}
                                             onClick={() => {
                                               jumpToBudget(cat.id)
                                             }}
                                           >
-                                            Set budget
+                                            {CATEGORIES.setBudget}
                                           </button>
                                         </Writable>
                                       </Show>
@@ -735,12 +732,17 @@ export default function CategoriesRedesign() {
                                       class={styles.budgetActionBtn}
                                       classList={{ [styles.budgetOver]: isOver() }}
                                       data-test-id={`category-budget-${cat.id}`}
-                                      aria-label={`Open ${cat.name} budget (${formatCompactMoney(allocated())} per month)`}
+                                      aria-label={CATEGORIES.openBudget({
+                                        name: cat.name,
+                                        amount: formatCompactMoney(allocated()),
+                                      })}
                                       onClick={() => {
                                         jumpToBudget(cat.id)
                                       }}
                                     >
-                                      {formatCompactMoney(allocated())}/mo
+                                      {CATEGORIES.aMonth({
+                                        amount: formatCompactMoney(allocated()),
+                                      })}
                                     </button>
                                   </Show>
                                 </Show>
@@ -751,7 +753,7 @@ export default function CategoriesRedesign() {
                                   type="button"
                                   class={styles.rowIconBtn}
                                   data-test-id="edit-category-btn"
-                                  aria-label={`Edit ${cat.name}`}
+                                  aria-label={CATEGORIES.edit({ name: cat.name })}
                                   onClick={() => {
                                     openModal(cat)
                                   }}

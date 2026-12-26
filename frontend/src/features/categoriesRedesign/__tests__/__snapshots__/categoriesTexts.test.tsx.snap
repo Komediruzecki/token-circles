@@ -1,0 +1,217 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > each figure and each row, read as one 1`] = `
+[
+  "Expenses (4)",
+  "Income (1)",
+  "All (8)",
+  "Expense42 with monthly limits",
+  "Income1Active sources",
+  "Excluded1Reimbursable or neutral",
+  "Housing · Essential€800 spent",
+  "€1,200/mo",
+  "Eating out€60 spent",
+  "€50/mo",
+  "Expense · Essential€0.50 spent",
+  "Set budget",
+  "Expense · EssentialLoansExcluded from totals",
+  "Expense",
+  "Income",
+  "Income",
+  "Transfer",
+  "Transfer",
+  "Account",
+  "Account",
+  "An old one",
+  "An old one",
+]
+`;
+
+exports[`in English > the spending ones 1`] = `
+[
+  "Categories",
+  "Show",
+  "Categories",
+  "Remembered",
+  "Category type",
+  "Expenses (4)",
+  "Income (1)",
+  "All (8)",
+  "Search categories",
+  "Search categories...",
+  "Tour this page",
+  "Search",
+  "Activity",
+  "Categories overview",
+  "Expense",
+  "4",
+  "2 with monthly limits",
+  "Income",
+  "1",
+  "Active sources",
+  "Excluded",
+  "1",
+  "Reimbursable or neutral",
+  "Expense categories",
+  "CATEGORY-A",
+  "Housing · Essential",
+  "€800 spent",
+  "Open CATEGORY-A budget (€1,200 per month)",
+  "€1,200/mo",
+  "Edit CATEGORY-A",
+  "CATEGORY-B",
+  "Eating out",
+  "€60 spent",
+  "Open CATEGORY-B budget (€50 per month)",
+  "€50/mo",
+  "Edit CATEGORY-B",
+  "CATEGORY-C",
+  "Expense · Essential",
+  "€0.50 spent",
+  "Set budget for CATEGORY-C",
+  "Set budget",
+  "Edit CATEGORY-C",
+  "CATEGORY-D",
+  "Expense · Essential",
+  "Loans",
+  "Excluded from totals",
+  "Expense",
+  "Edit CATEGORY-D",
+]
+`;
+
+exports[`in English > what is new with a category deleted 1`] = `
+[
+  "Deleted "CATEGORY-A".",
+]
+`;
+
+exports[`in English > what is new with a category not deleted 1`] = `
+[
+  "Edit category",
+  "More actions for CATEGORY-A",
+  "Close category dialog",
+  "Type",
+  "Name",
+  "Icon",
+  "From its name",
+  "Color",
+  "The one it has",
+  "Kind",
+  "Housing",
+  "What this category holds.",
+  "Needed every month",
+  "Spending you'd have whatever happens, like rent or groceries.",
+  "Money lent or borrowed",
+  "Not in totals",
+  "Cancel",
+  "Save",
+  "Couldn't delete the category. Try again.",
+]
+`;
+
+exports[`in English > what is new with a category that was deleted already 1`] = `
+[
+  "That category was already deleted.",
+]
+`;
+
+exports[`in English > what is new with all of them 1`] = `
+[
+  "All categories",
+  "CATEGORY-E",
+  "Edit CATEGORY-E",
+  "CATEGORY-F",
+  "Transfer",
+  "Edit CATEGORY-F",
+  "CATEGORY-G",
+  "Account",
+  "Edit CATEGORY-G",
+  "CATEGORY-H",
+  "An old one",
+  "Edit CATEGORY-H",
+]
+`;
+
+exports[`in English > what is new with categories of two profiles 1`] = `
+[
+  "Expenses (2)",
+  "Income (0)",
+  "All (2)",
+  "2",
+  "0",
+  "PR",
+  "PROFILE-A",
+  "PROFILE-B",
+]
+`;
+
+exports[`in English > what is new with income 1`] = `
+[
+  "Income categories",
+  "CATEGORY-E",
+  "Edit CATEGORY-E",
+]
+`;
+
+exports[`in English > what is new with no categories 1`] = `
+[
+  "Expenses (0)",
+  "Income (0)",
+  "All (0)",
+  "No categories yet",
+  "Create your first category to organize your transactions and monthly budgets.",
+  "Add category",
+]
+`;
+
+exports[`in English > what is new with none by that name 1`] = `
+[
+  "Clear category search",
+  "No categories match "ZZZ".",
+  "Clear search",
+]
+`;
+
+exports[`in English > what is new with none that brings income 1`] = `
+[
+  "Expenses (1)",
+  "Income (0)",
+  "All (1)",
+  "1 with monthly limits",
+  "0",
+  "Income categories",
+  "No income categories yet.",
+  "Show all categories",
+]
+`;
+
+exports[`in English > what is new with none that is spent on 1`] = `
+[
+  "Expenses (0)",
+  "All (1)",
+  "0",
+  "0 with monthly limits",
+  "No expense categories yet.",
+  "Show all categories",
+]
+`;
+
+exports[`in English > what is new with not read 1`] = `
+[
+  "Expenses",
+  "All",
+  "Couldn't load your categories. Try again.",
+  "Retry",
+]
+`;
+
+exports[`in English > what is new with the budgets not read 1`] = `[]`;
+
+exports[`in English > what is new with waiting 1`] = `
+[
+  "Expenses",
+  "All",
+  "Loading categories...",
+]
+`;
