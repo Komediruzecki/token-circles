@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
+import { dayOfMoment, formatDate } from '../../../shared/dateFormat'
 import { formatMoney, formatNumber } from '../../../shared/i18n/format'
 import { language } from '../../../shared/i18n/languages'
 import { withinTime } from '../core/loadFailure'
@@ -17,6 +18,8 @@ interface PlanDef {
   name: string
   monthlyPriceUsd: number
   annualPriceUsd: number
+  /** The prices of a named day (YYYY-MM-DD). Absent from an older worker, null on Free. */
+  reference?: { date: string; monthly: number; annual: number } | null
   limits: {
     receiptsPerProfile: number | null
     remindersPerMonth: number | null
@@ -123,6 +126,7 @@ export default function BillingPlans(props: {
   const upgradeBlocked = (): string | null => props.upgradeBlockedReason?.() ?? null
   const comped = (): boolean => props.comped?.() ?? false
   const [plans, setPlans] = createSignal<PlanDef[]>([])
+  const [priceLists, setPriceLists] = createSignal<{ path: string; publishedAt: string }[]>([])
   const [notices, setNotices] = createSignal<{ beta?: string; fairUse?: string }>({})
   const [failed, setFailed] = createSignal(false)
   const [interval, setInterval] = createSignal<'monthly' | 'annual'>('monthly')
@@ -155,6 +159,7 @@ export default function BillingPlans(props: {
       const data = await res.json()
       setPlans(data.plans ?? [])
       setNotices(data.notices ?? {})
+      setPriceLists(data.priceLists ?? [])
     } catch {
       // An empty grid under Monthly and Annual read as "no plans": say it did not load.
       setFailed(true)
@@ -473,6 +478,28 @@ export default function BillingPlans(props: {
                       {per()}
                     </span>
                   </Show>
+                  <Show when={p.reference}>
+                    {(then) => (
+                      <div
+                        lang="hr"
+                        data-testid="reference-price"
+                        style={{
+                          'font-size': '12px',
+                          color: 'var(--text-secondary)',
+                          'margin-top': '2px',
+                        }}
+                      >
+                        {PLANS.priceOn({
+                          date: `${then().date.split('-').reverse().join('.')}.`,
+                          price: formatMoney(
+                            interval() === 'annual' ? then().annual : then().monthly,
+                            'EUR',
+                            { minimumFractionDigits: 0 }
+                          ),
+                        })}
+                      </div>
+                    )}
+                  </Show>
                 </div>
 
                 <div style={{ flex: 1 }}>
@@ -649,6 +676,27 @@ export default function BillingPlans(props: {
       <p style={{ 'font-size': '12px', color: 'var(--text-secondary)', margin: '10px 0 0' }}>
         {notices().beta} {notices().fairUse}
       </p>
+      <Show when={priceLists().length > 0}>
+        <p style={{ 'font-size': '12px', margin: '4px 0 0' }}>
+          <For each={priceLists()}>
+            {(list, i) => (
+              <a
+                href={`${API}${list.path}`}
+                data-testid="price-list"
+                style={{
+                  display: 'inline-block',
+                  padding: '10px 14px 10px 0',
+                  color: 'var(--primary-text)',
+                }}
+              >
+                {i() === 0
+                  ? PLANS.priceList
+                  : PLANS.priceListOf({ date: formatDate(dayOfMoment(list.publishedAt)) })}
+              </a>
+            )}
+          </For>
+        </p>
+      </Show>
     </div>
   )
 }

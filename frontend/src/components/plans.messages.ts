@@ -10,6 +10,10 @@ const EN = {
   recommended: 'Recommended',
   aMonth: '/mo',
   aYear: '/yr',
+  // Croatian in every language: the wording the Croatian Ministry of the Economy recommends.
+  priceOn: 'Cijena na {date}: {price}',
+  priceList: 'Price list (CSV)',
+  priceListOf: 'Price list of {date} (CSV)',
   everythingIn: 'Everything in {plan}, plus',
   unlimitedProfiles: 'Unlimited profiles',
   profiles: plural({ one: '{n} profile', other: '{n} profiles' }),

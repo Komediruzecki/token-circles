@@ -1,0 +1,104 @@
+import { SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { PLANS, type PlanDef } from '../src/plans';
+import {
+  PRICE_LISTS,
+  priceListFile,
+  priceListLinks,
+  priceListLines,
+  type PriceList,
+} from '../src/priceList';
+
+/*
+ * The price list and the dated price. Both come from plans.ts, and the lists only grow: a price
+ * change without a new list fails here, and so does one that takes the dated price along.
+ */
+
+const ADDRESS = 'Test Street 1 10000 Test City';
+
+describe('the price list', () => {
+  it('says what the plans cost now: after a price change, add the list below to PRICE_LISTS', () => {
+    expect(PRICE_LISTS.at(-1)?.lines).toEqual(priceListLines());
+  });
+
+  it('is never rewritten: the published lists, by number', () => {
+    expect(PRICE_LISTS[0]).toEqual({
+      publishedAt: '2026-12-26T11:00:00.000Z',
+      lines: [
+        'Naziv usluge,Maloprodajna cijena,Valuta,Poseban oblik prodaje,Dodatna cijena,Datum dodatne cijene',
+        'Basic (monthly),3.00,EUR,,3.00,10.09.2026.',
+        'Basic (annual),30.00,EUR,,30.00,10.09.2026.',
+        'Advanced (monthly),6.00,EUR,,6.00,10.09.2026.',
+        'Advanced (annual),60.00,EUR,,60.00,10.09.2026.',
+        'Ultimate (monthly),10.00,EUR,,10.00,10.09.2026.',
+        'Ultimate (annual),100.00,EUR,,100.00,10.09.2026.',
+      ],
+    });
+  });
+
+  it('keeps the dated price when a price changes, and dates a plan sold later by its first day', () => {
+    const dearer: PlanDef = { ...PLANS.basic, monthlyPriceUsd: 4.5 };
+    const later: PlanDef = {
+      ...PLANS.basic,
+      name: 'Family',
+      monthlyPriceUsd: 8,
+      annualPriceUsd: 80,
+      reference: { date: '2027-02-01', monthly: 7, annual: 70 },
+    };
+    expect(priceListLines([PLANS.free, dearer, later]).slice(1)).toEqual([
+      'Basic (monthly),4.50,EUR,,3.00,10.09.2026.',
+      'Basic (annual),30.00,EUR,,30.00,10.09.2026.',
+      'Family (monthly),8.00,EUR,,7.00,01.02.2027.',
+      'Family (annual),80.00,EUR,,70.00,01.02.2027.',
+    ]);
+  });
+
+  it('has a dated price on every plan that costs something, and on no other', () => {
+    for (const plan of Object.values(PLANS)) {
+      expect(plan.reference !== null, plan.id).toBe(plan.monthlyPriceUsd > 0);
+    }
+  });
+
+  it('links an earlier list for 30 days after it was replaced, and keeps the file', async () => {
+    const lists: PriceList[] = [
+      { publishedAt: '2027-01-01T06:00:00.000Z', lines: ['first'] },
+      { publishedAt: '2027-03-01T06:00:00.000Z', lines: ['second'] },
+    ];
+    const linked = (at: string) => priceListLinks(new Date(at), ADDRESS, lists);
+    const [today, earlier] = linked('2027-03-31T06:00:00.000Z');
+    expect(today.path).toBe('/api/price-list.csv');
+    expect(linked('2027-03-31T06:00:00.001Z')).toEqual([today]);
+
+    const name = decodeURIComponent(earlier.path.replace('/api/price-lists/', ''));
+    expect(name).toBe(`webshop_${ADDRESS}_P-01_1_01.01.2027_07:00.csv`);
+    expect(await priceListFile(name, ADDRESS, lists)?.text()).toBe('first\r\n');
+    expect(await priceListFile(undefined, ADDRESS, lists)?.text()).toBe('second\r\n');
+  });
+});
+
+describe('over the API, signed out', () => {
+  it('serves the file, and the plans name it', async () => {
+    const res = await SELF.fetch('https://example.com/api/price-list.csv');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('text/csv; charset=utf-8');
+    expect(await res.text()).toBe(
+      priceListLines()
+        .map((line) => `${line}\r\n`)
+        .join('')
+    );
+
+    const plans = (await (await SELF.fetch('https://example.com/api/plans')).json()) as {
+      plans: PlanDef[];
+      priceLists: { path: string }[];
+    };
+    expect(plans.priceLists[0].path).toBe('/api/price-list.csv');
+    expect(plans.plans.map((plan) => plan.reference)).toEqual(
+      Object.values(PLANS).map((plan) => plan.reference)
+    );
+  });
+
+  it('answers 404 for a list there never was', async () => {
+    const res = await SELF.fetch('https://example.com/api/price-lists/nothing.csv');
+    expect(res.status).toBe(404);
+  });
+});
