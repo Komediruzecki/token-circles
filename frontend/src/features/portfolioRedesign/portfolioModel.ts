@@ -138,6 +138,10 @@ export function signedExactMoney(amount: number): string {
   return `${prefix}${formatCurrency(Math.abs(amount), getLocalCurrency())}`
 }
 
+/** A part of the whole: "23.4%". */
+export const formatWeight = (percent: number): string =>
+  formatPercent(percent, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 export function formatSignedPct(pct: number, decimals = 2): string {
   const normalized = Object.is(pct, -0) ? 0 : pct
   const percent = formatPercent(Number(normalized.toFixed(decimals)), {

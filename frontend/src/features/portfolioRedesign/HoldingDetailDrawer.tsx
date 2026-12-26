@@ -7,7 +7,6 @@
  */
 import { For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
-import { formatPercent } from '../../../../shared/i18n/format'
 import { MENU_ICONS } from '../../components/menuIcon'
 import SheetMenu from '../../components/SheetMenu'
 import { Writable } from '../../components/WriteGate'
@@ -18,7 +17,7 @@ import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { HOLDING } from './holding.messages'
-import { formatShares, formatSignedPct, signedExactMoney } from './portfolioModel'
+import { formatShares, formatSignedPct, formatWeight, signedExactMoney } from './portfolioModel'
 import styles from './PortfolioRedesign.module.css'
 import type { EnrichedHolding } from './portfolioModel'
 
@@ -38,10 +37,7 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
   const about = () => {
     const { ticker, displayName, assetClass, weightPct } = props.holding
     const kind = HOLDING.kind(assetClass)
-    const weight = formatPercent(weightPct, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    })
+    const weight = formatWeight(weightPct)
     return displayName.toUpperCase() === ticker.toUpperCase()
       ? HOLDING.about({ kind, weight })
       : HOLDING.aboutNamed({ ticker, kind, weight })

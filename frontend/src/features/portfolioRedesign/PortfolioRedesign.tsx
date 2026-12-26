@@ -31,6 +31,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { keyedRows } from '../../core/keyedRows'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
@@ -39,13 +40,16 @@ import { createViewChoice } from '../../core/viewChoice'
 import { createHoldingForm } from '../holdingForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { HOLDING } from './holding.messages'
 import HoldingDetailDrawer from './HoldingDetailDrawer'
 import HoldingDialog from './HoldingDialog'
+import { PORTFOLIO } from './portfolio.messages'
 import {
   dynamicClassFilters,
   enrichHoldings,
   formatShares,
   formatSignedPct,
+  formatWeight,
   signedWholeMoney,
   wholePortfolioMoney,
 } from './portfolioModel'
@@ -63,7 +67,7 @@ export default function PortfolioRedesign() {
   const [holdings, setHoldings] = createSignal<PortfolioHolding[]>([])
   const [summary, setSummary] = createSignal<PortfolioSummary | null>(null)
   const [initialLoad, setInitialLoad] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<{ error: unknown } | null>(null)
   /** Whether the holdings were read once: the strip waits for that, a failure is a dash. */
   const [holdingsRead, setHoldingsRead] = createSignal(false)
   const figures = () => readState({ answered: holdingsRead(), failed: loadError() !== null })
@@ -95,7 +99,7 @@ export default function PortfolioRedesign() {
       setHoldingsRead(true)
     } catch (err) {
       if (seq !== loadSeq) return
-      setLoadError(plainMessage(err, "Couldn't load your portfolio. Try again."))
+      setLoadError({ error: err })
     } finally {
       if (seq === loadSeq) {
         setInitialLoad(false)
@@ -178,7 +182,7 @@ export default function PortfolioRedesign() {
         .sort((a, b) => b.marketValue - a.marketValue)
         .map((h) => ({
           id: h.id,
-          label: `${h.ticker} · ${h.weightPct.toFixed(1)}%`,
+          label: `${h.ticker} · ${formatWeight(h.weightPct)}`,
           amount: h.marketValue,
         }))
     }
@@ -191,7 +195,7 @@ export default function PortfolioRedesign() {
       .sort((a, b) => b[1] - a[1])
       .map(([cls, value]) => ({
         id: cls,
-        label: `${cls} · ${((value / totalVal) * 100).toFixed(1)}%`,
+        label: `${HOLDING.kind(cls)} · ${formatWeight((value / totalVal) * 100)}`,
         amount: value,
       }))
   })
@@ -218,13 +222,13 @@ export default function PortfolioRedesign() {
         )
         const n = Object.keys(upper).length
         if (n > 0) {
-          showToast(`Updated ${n} price${n === 1 ? '' : 's'}`, 'success')
+          showToast(PORTFOLIO.updated(n), 'success')
         } else {
-          showToast('No live prices available right now', 'info')
+          showToast(PORTFOLIO.noPrices, 'info')
         }
       }
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't refresh the prices. Try again."), 'error')
+      showToast(plainMessage(err, PORTFOLIO.notRefreshed), 'error')
     } finally {
       setPriceLoading(false)
     }
@@ -235,17 +239,17 @@ export default function PortfolioRedesign() {
     try {
       await apiDelete(`/api/portfolio/holdings/${holding.id}`)
       if (drawerHoldingId() === holding.id) setDrawerHoldingId(null)
-      showToast('Holding deleted', 'success')
+      showToast(PORTFOLIO.deleted, 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
         await loadData()
         if (!holdings().some((h) => h.id === holding.id)) {
           if (drawerHoldingId() === holding.id) setDrawerHoldingId(null)
-          showToast('That holding was already deleted.', 'info')
+          showToast(PORTFOLIO.gone, 'info')
           return
         }
       }
-      showToast(plainMessage(err, "Couldn't delete the holding. Try again."), 'error')
+      showToast(plainMessage(err, PORTFOLIO.notDeleted), 'error')
     }
   }
 
@@ -283,13 +287,13 @@ export default function PortfolioRedesign() {
       >
         <div class={shell.titleWrap}>
           <h1 data-test-id="portfolio-header" data-tour="portfolio-header">
-            Portfolio
+            {PAGES.portfolio}
           </h1>
         </div>
 
         <Show when={classFilters().length > 1}>
           <div class={`${shell.tabPillsWrap} ${styles.portfolioTabWrap}`}>
-            <div class={shell.tabPills} role="tablist" aria-label="Filter holdings by asset class">
+            <div class={shell.tabPills} role="tablist" aria-label={PORTFOLIO.filter}>
               <For each={classFilters()}>
                 {(opt, index) => {
                   const active = () => classFilter() === opt.id
@@ -326,7 +330,9 @@ export default function PortfolioRedesign() {
 
         <div class={`${shell.headerRight} ${styles.portfolioHeaderRight}`}>
           <Show when={lastQuoteTime()}>
-            {(stamp) => <span class={styles.headerStamp}>Quotes {stamp()}</span>}
+            {(stamp) => (
+              <span class={styles.headerStamp}>{PORTFOLIO.quotes({ time: stamp() })}</span>
+            )}
           </Show>
           <Show when={holdings().length > 0}>
             <button
@@ -351,7 +357,7 @@ export default function PortfolioRedesign() {
               >
                 <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
               </svg>
-              {priceLoading() ? 'Refreshing...' : 'Refresh prices'}
+              {priceLoading() ? PORTFOLIO.refreshing : PORTFOLIO.refresh}
             </button>
           </Show>
           <Show when={headerAddsShown()}>
@@ -364,7 +370,7 @@ export default function PortfolioRedesign() {
                   holdingForm.openNew()
                 }}
               >
-                Add holding
+                {PORTFOLIO.add}
               </button>
             </Writable>
           </Show>
@@ -373,16 +379,16 @@ export default function PortfolioRedesign() {
       </header>
 
       <Show when={loadError()}>
-        {(msg) => (
+        {(failed) => (
           <div class={styles.errorBanner} role="alert" data-test-id="portfolio-load-error">
-            <span>{msg()}</span>
+            <span>{plainMessage(failed().error, PORTFOLIO.notLoaded)}</span>
             <button
               type="button"
               class={shell.btnSecondary}
               data-read-only-ok="true"
               onClick={() => void loadData()}
             >
-              Retry
+              {PORTFOLIO.retry}
             </button>
           </div>
         )}
@@ -392,7 +398,7 @@ export default function PortfolioRedesign() {
         {/* Unified 4-cell flat hairline KPI strip */}
         <section
           class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.portfolioKpiStrip}`}
-          aria-label="Portfolio summary"
+          aria-label={PORTFOLIO.summary}
           aria-busy={figures() === 'waiting' ? 'true' : undefined}
           data-test-id="portfolio-summary"
         >
@@ -400,34 +406,34 @@ export default function PortfolioRedesign() {
             class={`${shell.kpiCell} ${styles.portfolioKpiCell}`}
             data-test-id="kpi-portfolio-value"
           >
-            <span class={shell.kpiLabel}>Portfolio value</span>
+            <span class={shell.kpiLabel}>{PORTFOLIO.value}</span>
             <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
               <Figure state={figures()}>{wholePortfolioMoney(totals().totalValue)}</Figure>
             </span>
             <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
               <FigureLine state={figures()}>
-                {holdings().length} {holdings().length === 1 ? 'holding' : 'holdings'}
+                {PORTFOLIO.holdings(holdings().length)}
                 <Show when={distinctClassCount() > 0}>
                   {' · '}
-                  {distinctClassCount()} {distinctClassCount() === 1 ? 'class' : 'classes'}
+                  {PORTFOLIO.classes(distinctClassCount())}
                 </Show>
               </FigureLine>
             </span>
           </div>
 
           <div class={`${shell.kpiCell} ${styles.portfolioKpiCell}`} data-test-id="kpi-cost-basis">
-            <span class={shell.kpiLabel}>Cost basis</span>
+            <span class={shell.kpiLabel}>{PORTFOLIO.costBasis}</span>
             <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
               <Figure state={figures()}>{wholePortfolioMoney(totals().totalCostBasis)}</Figure>
             </span>
-            <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>Invested capital</span>
+            <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>{PORTFOLIO.invested}</span>
           </div>
 
           <div
             class={`${shell.kpiCell} ${styles.portfolioKpiCell}`}
             data-test-id="kpi-total-return"
           >
-            <span class={shell.kpiLabel}>Total return</span>
+            <span class={shell.kpiLabel}>{PORTFOLIO.totalReturn}</span>
             <span
               class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}
               classList={{
@@ -445,24 +451,24 @@ export default function PortfolioRedesign() {
               }}
             >
               <FigureLine state={figures()}>
-                {formatSignedPct(totals().totalGainPercent)} unrealized
+                {PORTFOLIO.unrealized({ percent: formatSignedPct(totals().totalGainPercent) })}
               </FigureLine>
             </span>
           </div>
 
           <div class={`${shell.kpiCell} ${styles.portfolioKpiCell}`} data-test-id="kpi-day-change">
-            <span class={shell.kpiLabel}>Day change</span>
+            <span class={shell.kpiLabel}>{PORTFOLIO.dayChange}</span>
             <Show
               when={totals().dayDelta !== null}
               fallback={
                 <>
                   <span class={`${shell.kpiValue} ${styles.portfolioKpiValue}`}>
                     <Figure state={figures()} chars={6}>
-                      {holdings().length} {holdings().length === 1 ? 'position' : 'positions'}
+                      {PORTFOLIO.positions(holdings().length)}
                     </Figure>
                   </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    Refresh for live quotes
+                    {PORTFOLIO.refreshFirst}
                   </span>
                 </>
               }
@@ -478,8 +484,8 @@ export default function PortfolioRedesign() {
               </span>
               <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
                 {totals().dayPct !== null
-                  ? `${formatSignedPct(totals().dayPct!)} live quotes`
-                  : 'Live quotes'}
+                  ? PORTFOLIO.dayPercent({ percent: formatSignedPct(totals().dayPct!) })
+                  : PORTFOLIO.live}
               </span>
             </Show>
           </div>
@@ -503,11 +509,8 @@ export default function PortfolioRedesign() {
                   data-tour="portfolio-holdings"
                   data-tour-empty="true"
                 >
-                  <h2 class={shell.emptyTitle}>No holdings yet</h2>
-                  <p class={shell.emptyCopy}>
-                    Add your first stock, ETF, bond, or commodity holding to track cost basis, live
-                    prices, and allocation.
-                  </p>
+                  <h2 class={shell.emptyTitle}>{PORTFOLIO.none}</h2>
+                  <p class={shell.emptyCopy}>{PORTFOLIO.noneHelp}</p>
                   <Writable>
                     <button
                       type="button"
@@ -516,7 +519,7 @@ export default function PortfolioRedesign() {
                         holdingForm.openNew()
                       }}
                     >
-                      Add holding
+                      {PORTFOLIO.add}
                     </button>
                   </Writable>
                 </section>
@@ -531,10 +534,10 @@ export default function PortfolioRedesign() {
             >
               <div class={shell.cardHead}>
                 <InfoTipRow>
-                  <h2 class={shell.cardTitle}>Holdings</h2>
+                  <h2 class={shell.cardTitle}>{PORTFOLIO.list}</h2>
                   <InfoTip
-                    text={`Values are live quotes converted to ${getLocalCurrency()}. Return is measured against your average cost.`}
-                    label="About Holdings"
+                    text={PORTFOLIO.listHelp({ currency: getLocalCurrency() })}
+                    label={PORTFOLIO.aboutList}
                     testId="portfolio-holdings-info"
                     overhang
                   />
@@ -554,12 +557,12 @@ export default function PortfolioRedesign() {
                   </colgroup>
                   <thead>
                     <tr>
-                      <th>Holding</th>
-                      <th class={styles.numCol}>Shares</th>
-                      <th class={styles.numCol}>Avg cost</th>
-                      <th class={styles.numCol}>Price</th>
-                      <th class={styles.numCol}>Value</th>
-                      <th class={styles.numCol}>Return</th>
+                      <th>{PORTFOLIO.holding}</th>
+                      <th class={styles.numCol}>{PORTFOLIO.shares}</th>
+                      <th class={styles.numCol}>{PORTFOLIO.averageCost}</th>
+                      <th class={styles.numCol}>{PORTFOLIO.price}</th>
+                      <th class={styles.numCol}>{PORTFOLIO.marketValue}</th>
+                      <th class={styles.numCol}>{PORTFOLIO.return}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -591,7 +594,7 @@ export default function PortfolioRedesign() {
                                     {h().displayName}
                                   </button>
                                   <span class={styles.holdingMeta}>
-                                    {h().assetClass} · {h().weightPct.toFixed(1)}%
+                                    {HOLDING.kind(h().assetClass)} · {formatWeight(h().weightPct)}
                                   </span>
                                 </div>
                               </div>
@@ -650,7 +653,10 @@ export default function PortfolioRedesign() {
                               {h().displayName}
                             </button>
                             <span class={styles.holdingMeta}>
-                              {formatShares(h().shares)} sh · {money(h().unitPrice)}
+                              {PORTFOLIO.sharesAt({
+                                shares: formatShares(h().shares),
+                                price: money(h().unitPrice),
+                              })}
                             </span>
                           </div>
                         </div>
@@ -693,8 +699,8 @@ export default function PortfolioRedesign() {
             {/* Right: Flat Single-Hue RankedBars Allocation (replaces deprecated CategoryOrbits) */}
             <section class={`${shell.card} ${shell.c4}`} data-test-id="portfolio-allocation-card">
               <div class={shell.cardHead}>
-                <h2 class={shell.cardTitle}>Allocation</h2>
-                <div class={styles.miniSeg} role="group" aria-label="Allocation breakdown">
+                <h2 class={shell.cardTitle}>{PORTFOLIO.allocation}</h2>
+                <div class={styles.miniSeg} role="group" aria-label={PORTFOLIO.breakdown}>
                   <button
                     type="button"
                     class={styles.miniSegBtn}
@@ -704,7 +710,7 @@ export default function PortfolioRedesign() {
                     aria-pressed={allocMode() === 'holding'}
                     onClick={() => setAllocMode('holding')}
                   >
-                    Holding
+                    {PORTFOLIO.by('holding')}
                   </button>
                   <button
                     type="button"
@@ -715,16 +721,18 @@ export default function PortfolioRedesign() {
                     aria-pressed={allocMode() === 'class'}
                     onClick={() => setAllocMode('class')}
                   >
-                    Class
+                    {PORTFOLIO.by('class')}
                   </button>
                 </div>
               </div>
               <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-                Share of {wholePortfolioMoney(totals().totalValue)} total market value.
+                {PORTFOLIO.shareOf({ amount: wholePortfolioMoney(totals().totalValue) })}
               </p>
               <div class={shell.cardBody} data-test-id="portfolio-allocation">
                 <RankedBars
-                  sentence={`Portfolio allocation by ${allocMode() === 'holding' ? 'holding' : 'asset class'} totaling ${wholePortfolioMoney(totals().totalValue)}.`}
+                  sentence={PORTFOLIO.allocationChart(allocMode(), {
+                    amount: wholePortfolioMoney(totals().totalValue),
+                  })}
                   items={allocationBars()}
                   testId="portfolio-allocation-bars"
                   onItemTrace={(item) => {

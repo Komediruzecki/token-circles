@@ -1,0 +1,323 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > each figure and each row, read as one 1`] = `
+[
+  "Refresh prices",
+  "4 holdings · 4 classes",
+  "Invested capital",
+  "+9.84% unrealized",
+  "Refresh for live quotes",
+  "ETFs · 99.0%",
+  "+10.0%",
+  "Bonds & gold · 0.7%",
+  "-10.0%",
+  "Equities · 0.2%",
+  "+10.0%",
+  "Crypto · 0.1%",
+  "+10.0%",
+  "1,200 sh · €110.00",
+  "+€12,000 (+10.0%)",
+  "10 sh · €90.00",
+  "-€100 (-10.0%)",
+  "2.5 sh · €110.00",
+  "+€25 (+10.0%)",
+  "1 sh · €110.00",
+  "+€10 (+10.0%)",
+  "Share of €133,285 total market value.",
+]
+`;
+
+exports[`in English > the holdings 1`] = `
+[
+  "Portfolio",
+  "Filter holdings by asset class",
+  "All",
+  "4",
+  "ETFs",
+  "Equities",
+  "Bonds & gold",
+  "Crypto",
+  "Refresh prices",
+  "Tour this page",
+  "Search",
+  "Activity",
+  "Portfolio summary",
+  "Portfolio value",
+  "€133,285",
+  "4 holdings · 4 classes",
+  "Cost basis",
+  "€121,350",
+  "Invested capital",
+  "Total return",
+  "+€11,935",
+  "+9.84% unrealized",
+  "Day change",
+  "4 positions",
+  "Refresh for live quotes",
+  "Holdings",
+  "About Holdings",
+  "Holding",
+  "Shares",
+  "Avg cost",
+  "Price",
+  "Value",
+  "Return",
+  "VWCE",
+  "HOLDING-1",
+  "ETFs · 99.0%",
+  "1,200",
+  "€100.00",
+  "€110.00",
+  "€132,000",
+  "+€12,000",
+  "+10.0%",
+  "SGLD",
+  "HOLDING-3",
+  "Bonds & gold · 0.7%",
+  "10",
+  "€100.00",
+  "€90.00",
+  "€900",
+  "-€100",
+  "-10.0%",
+  "ZZZA",
+  "HOLDING-2",
+  "Equities · 0.2%",
+  "2.5",
+  "€100.00",
+  "€110.00",
+  "€275",
+  "+€25",
+  "+10.0%",
+  "BTC",
+  "HOLDING-4",
+  "Crypto · 0.1%",
+  "1",
+  "€100.00",
+  "€110.00",
+  "€110",
+  "+€10",
+  "+10.0%",
+  "VWCE",
+  "HOLDING-1",
+  "1,200 sh · €110.00",
+  "€132,000",
+  "+€12,000 (+10.0%)",
+  "SGLD",
+  "HOLDING-3",
+  "10 sh · €90.00",
+  "€900",
+  "-€100 (-10.0%)",
+  "ZZZA",
+  "HOLDING-2",
+  "2.5 sh · €110.00",
+  "€275",
+  "+€25 (+10.0%)",
+  "BTC",
+  "HOLDING-4",
+  "1 sh · €110.00",
+  "€110",
+  "+€10 (+10.0%)",
+  "Allocation",
+  "Allocation breakdown",
+  "Holding",
+  "Class",
+  "Share of €133,285 total market value.",
+  "Portfolio allocation by holding totaling €133,285.",
+  "VWCE · 99.0%",
+  "€132,000.00",
+  "SGLD · 0.7%",
+  "€900.00",
+  "ZZZA · 0.2%",
+  "€275.00",
+  "BTC · 0.1%",
+  "€110.00",
+  "Values are live quotes converted to EUR. Return is measured against your average cost.",
+  "Values are live quotes converted to EUR. Return is measured against your average cost.",
+]
+`;
+
+exports[`in English > what is new with a first day 1`] = `
+[
+  "Quotes 12:05",
+  "€1,200",
+  "1 holding · 1 class",
+  "€1,000",
+  "+€200",
+  "+20.00% unrealized",
+  "+€1,200",
+  "Live quotes",
+  "ETFs · 100.0%",
+  "€120.00",
+  "+20.0%",
+  "10 sh · €120.00",
+  "+€200 (+20.0%)",
+  "Share of €1,200 total market value.",
+  "Portfolio allocation by holding totaling €1,200.",
+  "VWCE · 100.0%",
+  "€1,200.00",
+  "Updated 1 price",
+]
+`;
+
+exports[`in English > what is new with a holding deleted 1`] = `
+[
+  "Holding deleted",
+]
+`;
+
+exports[`in English > what is new with a holding not deleted 1`] = `
+[
+  "SGLD · Bonds & gold · 0.7% of portfolio",
+  "More actions for SGLD",
+  "Close holding details",
+  "Market value",
+  "-€100.00",
+  "-10.00% unrealized",
+  "Unit price",
+  "Average cost",
+  "€1,000.00",
+  "Purchase date",
+  "2 Jan 2041",
+  "Edit",
+  "Couldn't delete the holding. Try again.",
+]
+`;
+
+exports[`in English > what is new with a holding that was deleted already 1`] = `
+[
+  "3",
+  "€132,385",
+  "3 holdings · 3 classes",
+  "€120,350",
+  "+€12,035",
+  "+10.00% unrealized",
+  "3 positions",
+  "ETFs · 99.7%",
+  "Share of €132,385 total market value.",
+  "Portfolio allocation by holding totaling €132,385.",
+  "VWCE · 99.7%",
+  "That holding was already deleted.",
+]
+`;
+
+exports[`in English > what is new with by class 1`] = `
+[
+  "Portfolio allocation by asset class totaling €133,285.",
+]
+`;
+
+exports[`in English > what is new with new prices 1`] = `
+[
+  "Quotes 12:05",
+  "€145,235",
+  "+€23,885",
+  "+19.68% unrealized",
+  "+€2,398",
+  "+1.68% live quotes",
+  "ETFs · 99.1%",
+  "€120.00",
+  "€144,000",
+  "+€24,000",
+  "+20.0%",
+  "Bonds & gold · 0.6%",
+  "€225",
+  "-€25",
+  "1,200 sh · €120.00",
+  "+€24,000 (+20.0%)",
+  "2.5 sh · €90.00",
+  "-€25 (-10.0%)",
+  "Share of €145,235 total market value.",
+  "Portfolio allocation by holding totaling €145,235.",
+  "VWCE · 99.1%",
+  "€144,000.00",
+  "SGLD · 0.6%",
+  "€225.00",
+  "Updated 2 prices",
+]
+`;
+
+exports[`in English > what is new with no holdings 1`] = `
+[
+  "€0",
+  "0 holdings",
+  "+0.00% unrealized",
+  "0 positions",
+  "No holdings yet",
+  "Add your first stock, ETF, bond, or commodity holding to track cost basis, live prices, and allocation.",
+  "Add holding",
+]
+`;
+
+exports[`in English > what is new with no new prices 1`] = `
+[
+  "Quotes 12:05",
+  "No live prices available right now",
+]
+`;
+
+exports[`in English > what is new with not read 1`] = `
+[
+  "Couldn't load your portfolio. Try again.",
+  "Retry",
+  "–",
+  "Not loaded",
+]
+`;
+
+exports[`in English > what is new with one holding 1`] = `
+[
+  "€1,100",
+  "1 holding · 1 class",
+  "€1,000",
+  "+€100",
+  "+10.00% unrealized",
+  "1 position",
+  "ETFs · 100.0%",
+  "10 sh · €110.00",
+  "+€100 (+10.0%)",
+  "Share of €1,100 total market value.",
+  "Portfolio allocation by holding totaling €1,100.",
+  "VWCE · 100.0%",
+  "€1,100.00",
+]
+`;
+
+exports[`in English > what is new with one new price 1`] = `
+[
+  "Quotes 12:05",
+  "€145,285",
+  "+€23,935",
+  "+19.72% unrealized",
+  "+€2,400",
+  "+1.68% live quotes",
+  "ETFs · 99.1%",
+  "€120.00",
+  "€144,000",
+  "+€24,000",
+  "+20.0%",
+  "Bonds & gold · 0.6%",
+  "1,200 sh · €120.00",
+  "+€24,000 (+20.0%)",
+  "Share of €145,285 total market value.",
+  "Portfolio allocation by holding totaling €145,285.",
+  "VWCE · 99.1%",
+  "€144,000.00",
+  "SGLD · 0.6%",
+  "Updated 1 price",
+]
+`;
+
+exports[`in English > what is new with prices on their way 1`] = `
+[
+  "Refreshing...",
+]
+`;
+
+exports[`in English > what is new with prices that fail 1`] = `
+[
+  "Couldn't refresh the prices. Try again.",
+]
+`;
+
+exports[`in English > what is new with waiting 1`] = `[]`;

@@ -133,7 +133,8 @@ In the way:
    And the app's frame: the menu with its groups, the plain add button, what is said once a quick entry is
    kept or signing out can't go on (`app.messages.ts`), and Page not found.
    And the Tags page (`features/tags.messages.ts`): the tags, what is tagged with one, and its rules. And
-   Housing (`features/housing.messages.ts`) and Goals (`features/goalsRedesign/goals.messages.ts`).
+   Housing (`features/housing.messages.ts`), Goals (`features/goalsRedesign/goals.messages.ts`) and Portfolio
+   (`features/portfolioRedesign/portfolio.messages.ts`).
    And around the list of Transactions: the bar of a selection with its dialogs, the sheet of filters, the
    entries that wait, the days and where an entry's money went (`transactionList.messages.ts`). The page, the
    sheet of an entry and the rules that repeat come after them.
