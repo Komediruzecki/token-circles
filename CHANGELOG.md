@@ -98,6 +98,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Editing one account no longer leaves a profile with two currencies.** While none was chosen, the account you edited took the one on your screen and the others stayed in euros. All of them take it now.
 - **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page, and a statement was refused in the account just made for it.
 - **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
+- **The menu shows more pages on a phone held sideways.** Settings and Tours stood still at its foot and left the pages a strip one and a half entries high. They scroll with the rest there now.
+- **Car costs shows its title when you open it on a phone.** The bar with the two figures lay over it, and now waits until you scroll.
+- **Budgets fits a phone held sideways and a tablet held upright.** The words in Monthly pace ran across their ring, and categories were cut to "He..." and "Ho...".
+- **The logo is whole in the setup on a phone.** All but its orange dot was missing.
+- **The log in Settings is easier to read.** Its counts and levels stand out from the ground in all four themes, an error's row is tinted, and the add button no longer covers Close.
 
 ## [6.1.0] — 2026-12-25
 
