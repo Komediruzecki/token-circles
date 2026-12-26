@@ -2,8 +2,9 @@
  * Adding a recurring transaction, and changing one: a form on a line (components/lineForm), opened from the
  * Recurring strip. The form, what it checks and what it sends are in recurringForm.ts.
  *
- * It asks for the next date alone, and the day of the month is that date's. One an older version stored with
- * a type or a frequency nobody is offered keeps its own as a choice.
+ * It asks for the next date alone, and the day of the month is that date's. On the last day of a month of 30
+ * or fewer it asks whether that is the last of every month. One an older version stored with a type or a
+ * frequency nobody is offered keeps its own as a choice.
  */
 import { Show } from 'solid-js'
 import { shortSymbol } from '../../../../shared/i18n/format'
@@ -17,11 +18,13 @@ import {
   KindTrack,
   LineForm,
   LineIcon,
+  SwitchLine,
   TextLine,
 } from '../../components/lineForm'
 import { getLocalCurrency } from '../../core/api'
 import { WORDS } from '../../core/words.messages'
 import { makeCategory } from '../newCategory'
+import { endsShortMonth } from '../recurringForm'
 import { RECURRING_DIALOG } from './recurringDialog.messages'
 import type { Choice } from '../../components/lineForm'
 import type { Category } from '../../types/models'
@@ -180,8 +183,21 @@ export default function RecurringDialog(props: {
             looks="ahead"
             testId="recurring-form-next-date"
             value={values().next_date}
-            onInput={(value) => props.form.set('next_date', value)}
+            onInput={(value, last) => {
+              props.form.set('next_date', value)
+              if (last) props.form.set('last_day', true)
+            }}
           />
+          <Show when={endsShortMonth(values())}>
+            <SwitchLine
+              name="last_day"
+              label={RECURRING_DIALOG.lastDay}
+              icon={<LineIcon name="repeat" />}
+              testId="recurring-form-last-day"
+              on={values().last_day}
+              onChange={(on) => props.form.set('last_day', on)}
+            />
+          </Show>
           <Show when={!isTransfer() || values().category_id !== ''}>
             <ChoiceLine
               form={props.form}

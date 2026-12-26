@@ -18,7 +18,15 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BILL_MESSAGES as M } from '../../../../shared/billSchema'
-import { answer, answerTo, asked, saidOf, type } from '../../components/lineForm/testing'
+import {
+  answer,
+  answerTo,
+  asked,
+  give,
+  openedOf,
+  saidOf,
+  type,
+} from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -262,6 +270,26 @@ describe('adding a bill', () => {
     await vi.waitFor(() => {
       expect(rowNames()).toContain('Sample Water')
     })
+  })
+
+  // A bill keeps the day of its date alone: one a month due on 28 February is due on every 28th.
+  it('offers the last day of a short month for one that is not due every month', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 1, 10, 12))
+    try {
+      await mountPage()
+      await openAdd()
+      const offered = () =>
+        Array.from(
+          openedOf(field('Due date')).closest('[data-line]')!.querySelectorAll('button'),
+          (b) => b.textContent
+        ).includes('Last day')
+      expect(offered()).toBe(false)
+      give(field('Repeats'), 'yearly')
+      expect(offered()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("opens empty after an edit, without the edited bill's frequency or autopay", async () => {
