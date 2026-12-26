@@ -23,11 +23,11 @@ interface Frame {
   top: number
   /** How high the Summary is. */
   height: number
-  /** The Summary has its figures. */
+  /** The Summary has its figures. Net worth's row is drawn with real ones only, not with an error. */
   figures: boolean
 }
 
-/** Keep every frame from the Summary's first one to the first with the card and its figures. */
+/** Keep every frame from the Summary's first one until the card stands and the figures do. */
 async function watchFrames(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const frames: Frame[] = []
@@ -42,7 +42,7 @@ async function watchFrames(page: Page): Promise<void> {
     const look = () => {
       const summary = find('dashboard-metrics') as HTMLElement | null
       const card = find('next-step-card') !== null
-      const figures = summary !== null && summary.dataset.loading === undefined
+      const figures = find('dashboard-metric-networth') !== null
       if (summary) {
         frames.push({
           place: find('next-step-place') !== null,
