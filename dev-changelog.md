@@ -13,9 +13,9 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - **`create_account` takes the profile's currency** (`currencyForToolAccount`, `worker/src/base-currency.ts`). It stored any
   three letters, and `EUR` when none were given, so a profile in dollars got an account that said euros. A second currency is
-  a 409 that names the profile's and says when Settings can still change it. It never stores one either: a profile that never
-  chose counts in euros, whatever a call names, so calls at once can't make two, and a loan or a budget is not moved from
-  euros by a call about an account.
+  a 409 that names the profile's and says that Settings has the choice while the profile is empty. It never stores one
+  either: a profile that never chose counts in euros, whatever a call names, so calls at once can't make two, and a loan or
+  a budget is not moved from euros by a call about an account.
 - **A restore relabels an account whose currency is not the one its profile chose** (`shared/accountCurrency.ts`), in the
   browser and on the Worker. Its balance stays the number it was, since it added up as that all along. Both answers have
   `accounts_relabelled` (name, profile, from, to), and Settings says it after the reload (`core/restoreNotice.ts`): three
@@ -28,7 +28,8 @@ All notable changes to Token Circles are documented here. The format is based on
   the browser's own handler did. It relabelled the edited account alone.
 - **An account saved, or a statement imported, in such a profile moves the profile list** (`givesACurrency`,
   `core/dataVersions.ts`), in every open tab. The list went on saying that the profile has none, so it was shown in the
-  currency of whichever profile had been open before it, and the next account saved there was a 409.
+  currency of whichever profile had been open before it. The next account saved there was a 409, and so was a statement for
+  an account just made on the Import page.
 - **The example data counts in the browser's currency** (`examplesCurrency`, `core/storage/idb.ts`): accounts, entries and
   balance checks said EUR in a browser in dollars, and the next restore named the app's own samples.
 - Where this rule comes from: [docs/account-balance-currency.md](docs/account-balance-currency.md).

@@ -77,10 +77,10 @@ export async function currencyForToolAccount(
 ): Promise<string> {
   const currency = (await configuredBaseCurrency(DB, profileId)) ?? UNCHOSEN_CURRENCY;
   if (asked === undefined || readCurrencyCode(asked) === currency) return currency;
-  // Of the choice in Settings only what is so in every profile: one in use can't make it any more.
+  // Of the choice in Settings only what is so in every profile: one with nothing in it has it.
   throw new HttpError(
     409,
-    `This profile counts in ${currency}. Leave currency out, or send ${currency}. In the app's Settings another one can be chosen only while the profile has no accounts and no transactions. Nothing was added.`
+    `This profile counts in ${currency}. Leave currency out, or send ${currency}. In the app's Settings another one can be chosen while the profile has no accounts and no transactions. Nothing was added.`
   );
 }
 

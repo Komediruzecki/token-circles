@@ -187,6 +187,12 @@ describe('worker accounts — currency defaults', () => {
       expect(await money()).toEqual({ accounts: ['USD', 'USD'], chosen: 'USD' });
     });
 
+    // As "Set today's balance" sends it (frontend/src/core/balanceToday.ts).
+    it('chooses nothing when it names none', async () => {
+      expect((await rename({ currency: undefined })).status).toBe(200);
+      expect(await money()).toEqual({ accounts: ['EUR', 'EUR'], chosen: null });
+    });
+
     it('chooses nothing when it is refused', async () => {
       expect((await rename({ name: '' })).status).toBe(400);
       await env.DB.prepare(
