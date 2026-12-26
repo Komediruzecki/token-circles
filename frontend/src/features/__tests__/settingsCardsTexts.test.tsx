@@ -954,7 +954,11 @@ describe('each button asks and says what is its own', () => {
   it.each([
     [
       'a transfer with no amount',
-      () => one(`[id="${byId('cross-transfer-amount').getAttribute('aria-describedby')}"]`),
+      // Its currency's sign is said first, then what is wrong.
+      () => {
+        const said = byId('cross-transfer-amount').getAttribute('aria-describedby')!.split(' ')
+        return one(`[id="${said.at(-1)}"]`)
+      },
     ],
     ['a transfer: 500', () => byId('cross-transfer-error')],
   ])('says it again when the language turns: %s', async (scene, error) => {
