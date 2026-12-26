@@ -125,6 +125,10 @@ In the way:
    Progress: the badges with their rules, the years with their prints and what a reader hears of a seal,
    Worth a look, and the articles' titles (`shared/articles.messages.ts`; the articles themselves are in
    English). Dashboard's strip of badges moves with Dashboard.
+   And three of Dashboard's views: Wealth with net worth's parts and the question about a home's loan,
+   Spending with the budget orbit, and Subscriptions. With them the frame of a card (`DashboardCard.tsx`)
+   and what the charts say themselves (`components/charts/charts.messages.ts`), on every page that draws
+   one. The overview, its header and its cards are next.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
@@ -155,7 +159,7 @@ In the way:
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
    - `pageAdds.ts` reads what a page adds from its label ("Add bill").
-   - `DashboardRedesign.tsx` and `AnalyticsRedesign.tsx` know a card by its title ("Net Worth") and a
+   - `AnalyticsRedesign.tsx` knows a card by its title ("Net Worth"), and `DashboardRedesign.tsx` a
      filter by its label ("Tag:").
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").

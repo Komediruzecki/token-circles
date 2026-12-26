@@ -113,18 +113,14 @@ import styles from './DashboardRedesign.module.css'
 import { playEntrance } from './entrance'
 import MonthLine from './MonthLine'
 import NetWorthAsk from './NetWorthAsk'
-import {
-  holdsMoreThanMoney,
-  NET_WORTH_TITLE,
-  netWorthGroupsTrace,
-  netWorthLine,
-} from './netWorthParts'
+import { holdsMoreThanMoney, netWorthGroupsTrace, netWorthLine } from './netWorthParts'
 import OverviewBadgeStrip from './OverviewBadgeStrip'
 import OverviewHero from './OverviewHero'
 import ProgressView from './ProgressView'
 import SpendingView from './SpendingView'
 import SubscriptionsView from './SubscriptionsView'
 import SummaryCard, { loadSavedSummaryMetric, saveSummaryMetric } from './SummaryCard'
+import { WEALTH } from './wealth.messages'
 import WealthView from './WealthView'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
@@ -565,8 +561,13 @@ export default function DashboardRedesign() {
       batch(() => {
         setMonthlyData({
           months: monthly,
-          labels: timeline.map((t) => formatDate(t.month, 'month')),
-          monthlyLabels: monthly.map((m) => formatDate(m.month, 'month')),
+          // Written when they are read, so the axis follows the language.
+          get labels() {
+            return timeline.map((t) => formatDate(t.month, 'month'))
+          },
+          get monthlyLabels() {
+            return monthly.map((m) => formatDate(m.month, 'month'))
+          },
           income: monthly.map((m) => m.income || 0),
           expenses: monthly.map((m) => m.expense || 0),
           netWorth: timeline.map((t) => t.balance),
@@ -629,7 +630,11 @@ export default function DashboardRedesign() {
       failed: metricsError() !== null,
     })
 
-  const [emptyMonth, setEmptyMonth] = createSignal<{ note: string; shown: Period } | null>(null)
+  const [emptyMonth, setEmptyMonth] = createSignal<{
+    current: string
+    latest: string
+    shown: Period
+  } | null>(null)
   createEffect(() => {
     const months = monthlyData()?.months ?? null
     const view = guidance()
@@ -644,13 +649,15 @@ export default function DashboardRedesign() {
       if (!chosen && latest === null && !hasThisMonth) return
       if (!takeWeekOneMonth() || latest === null) return
       const shown = monthPeriod(Number(latest.slice(0, 4)), Number(latest.slice(5, 7)) - 1)
-      setEmptyMonth({ note: emptyMonthNote(current, latest), shown })
+      setEmptyMonth({ current, latest, shown })
       setPeriod(shown)
     })
   })
   const emptyNote = () => {
     const jumped = emptyMonth()
-    return jumped && periodsEqual(period(), jumped.shown) ? jumped.note : null
+    return jumped && periodsEqual(period(), jumped.shown)
+      ? emptyMonthNote(jumped.current, jumped.latest)
+      : null
   }
 
   const periodFilter = (): TransactionFilterParams => {
@@ -762,12 +769,13 @@ export default function DashboardRedesign() {
     if (accounts !== null && hidden.length > 0) {
       const listed = accounts.reduce((sum, a) => sum + (a.balance || 0), 0)
       rows.push({
-        label: `${hidden.map((p) => p.name).join(', ')} · Totals only`,
+        label: WEALTH.totalsOnly({ profiles: hidden.map((p) => p.name).join(', ') }),
         value: money(Math.round((total - listed) * 100) / 100),
       })
     }
     return {
-      title: NET_WORTH_TITLE,
+      title: WEALTH.netWorth,
+      ofAccounts: true,
       days: TRACE.today,
       total: money(total),
       breakdown: rows,
@@ -973,7 +981,8 @@ export default function DashboardRedesign() {
     }
     const month = monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
     setTrace({
-      title: NET_WORTH_TITLE,
+      title: WEALTH.netWorth,
+      ofAccounts: true,
       days: daysText(month) || label,
       total: money(value),
       made: month.to > localToday() ? TRACE.today : TRACE.monthEnd,
@@ -1013,8 +1022,7 @@ export default function DashboardRedesign() {
   const activeTrace = createMemo<CalcTrace | null>(() => {
     const raw = trace()
     if (!raw) return null
-    // Net worth is what the accounts hold, whatever their entries are filed or tagged as.
-    if (raw.title === NET_WORTH_TITLE) return raw
+    if (raw.ofAccounts) return raw
     const tag = activeTag()
     const shouldExclude = !includeExcluded()
     // The selection lives in localStorage, which nothing tracks: Settings and the sidebar bump the

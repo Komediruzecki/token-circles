@@ -54,13 +54,13 @@ describe("a month's change against the month before", () => {
       arrow: '↓',
       direction: 'down',
       amount: '€2,350.00',
-      against: 'vs October',
+      against: 'vs Oct',
     })
     expect(monthChange(120.5, '2026-01', 'USD')).toEqual({
       arrow: '↑',
       direction: 'up',
       amount: '$120.50',
-      against: 'vs December',
+      against: 'vs Dec',
     })
   })
 
@@ -69,7 +69,7 @@ describe("a month's change against the month before", () => {
       arrow: '→',
       direction: 'level',
       amount: '€0.00',
-      against: 'vs October',
+      against: 'vs Oct',
     })
   })
 })
@@ -83,7 +83,7 @@ describe('what a change line is compared with', () => {
     expect(
       monthChange(-40, '2027-03', 'EUR', { from: '2027-02-01', to: '2027-02-28', partial: false })
         .against
-    ).toBe('vs February')
-    expect(monthChange(-40, '2026-12', 'EUR', null).against).toBe('vs November')
+    ).toBe('vs Feb')
+    expect(monthChange(-40, '2026-12', 'EUR', null).against).toBe('vs Nov')
   })
 })

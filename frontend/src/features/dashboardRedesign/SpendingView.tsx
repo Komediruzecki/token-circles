@@ -15,6 +15,7 @@ import { daysToDue, nextDue } from '../billDue'
 import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import BudgetOrbit from './BudgetOrbit'
 import DashboardCard from './DashboardCard'
+import { SPENDING } from './spending.messages'
 import styles from './SpendingView.module.css'
 import type { HeatDay, RankedBarItem } from '../../components/charts'
 import type * as Models from '../../types/models'
@@ -247,7 +248,7 @@ export default function SpendingView(props: SpendingViewProps) {
     for (let d = 1; d <= days; d++) {
       curSum += curByDay.get(d) ?? 0
       prevSum += prevByDay.get(d) ?? 0
-      points.push({ label: `Day ${d}`, value: curSum })
+      points.push({ label: SPENDING.day({ n: d }), value: curSum })
       prevCumulative.push(prevSum)
     }
     return {
@@ -265,19 +266,21 @@ export default function SpendingView(props: SpendingViewProps) {
     const spent = paceSeries().spentToDate
     const prev = paceSeries().prevToDate
     const days = dayOfMonth()
-    const avg = wholeMoney(dailyAverage())
+    const average = wholeMoney(dailyAverage())
     if (spent <= 0 && prev <= 0) {
-      return `No expenses recorded for ${monthNameLabel()} yet.`
+      return SPENDING.noExpenses({ month: monthNameLabel() })
     }
     if (prev <= 0) {
-      return `At ${avg} a day over ${days} ${days === 1 ? 'day' : 'days'}, you have spent ${wholeMoney(spent)} in ${monthNameLabel()}.`
+      return SPENDING.soFar(days, {
+        average,
+        amount: wholeMoney(spent),
+        month: monthNameLabel(),
+      })
     }
     const diff = spent - prev
-    if (Math.abs(diff) < 1) {
-      return `At ${avg} a day over ${days} ${days === 1 ? 'day' : 'days'}, spending matches last month's pace.`
-    }
-    const direction = diff < 0 ? 'under' : 'over'
-    return `At ${avg} a day over ${days} ${days === 1 ? 'day' : 'days'}, you are ${wholeMoney(Math.abs(diff))} ${direction} last month's pace.`
+    if (Math.abs(diff) < 1) return SPENDING.samePace(days, { average })
+    const apart = { average, amount: wholeMoney(Math.abs(diff)) }
+    return diff < 0 ? SPENDING.underPace(days, apart) : SPENDING.overPace(days, apart)
   })
 
   // Limits are monthly. For a year or a range the bars are the period's spending, which the
@@ -285,8 +288,8 @@ export default function SpendingView(props: SpendingViewProps) {
   const showsLimits = () => props.period.mode === 'month'
   const categorySentence = () =>
     showsLimits()
-      ? `Category spending against ${monthNameLabel()} limits.`
-      : `Category spending in ${props.periodLabel}.`
+      ? SPENDING.againstLimits({ month: monthNameLabel() })
+      : SPENDING.inPeriod({ period: props.periodLabel })
 
   const categoryItems = createMemo<RankedBarItem[]>(() => {
     const byId = new Map<
@@ -347,11 +350,10 @@ export default function SpendingView(props: SpendingViewProps) {
   })()
 
   const orbitSentence = () => {
-    if (totalBudget() <= 0) return 'Set a budget to see what is left this month.'
-    if (totalSpent() > totalBudget()) {
-      return `${wholeMoney(totalSpent() - totalBudget())} over the ${monthNameLabel()} budget.`
-    }
-    return `${wholeMoney(totalBudget() - totalSpent())} left in your ${monthNameLabel()} budget.`
+    if (totalBudget() <= 0) return SPENDING.noBudget
+    const left = totalBudget() - totalSpent()
+    const values = { amount: wholeMoney(Math.abs(left)), month: monthNameLabel() }
+    return left < 0 ? SPENDING.overBudget(values) : SPENDING.leftInBudget(values)
   }
 
   const todayGuidePercent = () => Math.round((dayOfMonth() / Math.max(1, totalDays())) * 100)
@@ -359,7 +361,7 @@ export default function SpendingView(props: SpendingViewProps) {
   return (
     <div class={styles.grid} data-test-id="dashboard-spending-view">
       <DashboardCard
-        title="Budget orbit"
+        title={SPENDING.budgetOrbit}
         sentence={budgetsAnswered() ? orbitSentence() : undefined}
         loading={budgetsLoading()}
         minBodyHeight={280}
@@ -370,11 +372,11 @@ export default function SpendingView(props: SpendingViewProps) {
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="budget-alerts" title="Budget orbit" />}
+          fallback={<TotalsOnlyNote id="budget-alerts" title={SPENDING.budgetOrbit} />}
         >
           <Show when={props.period.mode !== 'month'}>
             <p class={styles.periodNote} data-test-id="spending-monthly-note">
-              Budgets are monthly. Showing {monthNameLabel()}.
+              {SPENDING.monthly({ month: monthNameLabel() })}
             </p>
           </Show>
           <BudgetOrbit
@@ -390,14 +392,14 @@ export default function SpendingView(props: SpendingViewProps) {
           />
           <Show when={budgetsAnswered() && totalBudget() <= 0}>
             <a href="#budgets" class={styles.ctaLink} data-test-id="spending-set-budget-link">
-              Open Budgets
+              {SPENDING.openBudgets}
             </a>
           </Show>
         </Show>
       </DashboardCard>
 
       <DashboardCard
-        title="Spending pace"
+        title={SPENDING.pace}
         sentence={paceLoading() ? undefined : paceSentence()}
         loading={paceLoading()}
         loadingVariant="plot"
@@ -409,15 +411,15 @@ export default function SpendingView(props: SpendingViewProps) {
       >
         <div class={styles.paceStats}>
           <div class={styles.statItem}>
-            <span class={styles.statLabel}>Spent so far</span>
+            <span class={styles.statLabel}>{SPENDING.spentSoFar}</span>
             <span class={styles.statValue}>{money(paceSeries().spentToDate)}</span>
           </div>
           <div class={styles.statItem}>
-            <span class={styles.statLabel}>Daily average</span>
+            <span class={styles.statLabel}>{SPENDING.dailyAverage}</span>
             <span class={styles.statValue}>{money(dailyAverage())}</span>
           </div>
           <div class={styles.statItem}>
-            <span class={styles.statLabel}>Same day last month</span>
+            <span class={styles.statLabel}>{SPENDING.sameDay}</span>
             <span class={styles.statValue}>{money(paceSeries().prevToDate)}</span>
             <Show when={paceSeries().prevToDate > 0}>
               <span
@@ -436,10 +438,10 @@ export default function SpendingView(props: SpendingViewProps) {
 
         <LineChart
           sentence={paceSentence()}
-          seriesLabel="This month"
+          seriesLabel={SPENDING.thisMonth}
           points={paceSeries().points}
           secondary={{
-            label: 'Last month',
+            label: SPENDING.lastMonth,
             values: paceSeries().prevCumulative,
           }}
           includeZero={true}
@@ -449,7 +451,7 @@ export default function SpendingView(props: SpendingViewProps) {
       </DashboardCard>
 
       <DashboardCard
-        title="By category"
+        title={SPENDING.byCategory}
         loading={
           (props.loadingMetrics || (showsLimits() && budgetsLoading())) &&
           categoryItems().length === 0
@@ -469,15 +471,15 @@ export default function SpendingView(props: SpendingViewProps) {
         }}
         emptyMessage={
           showsLimits()
-            ? `No budgets or category spending in ${monthNameLabel()} yet.`
-            : `No category spending in ${props.periodLabel} yet.`
+            ? SPENDING.noneInMonth({ month: monthNameLabel() })
+            : SPENDING.noneInPeriod({ period: props.periodLabel })
         }
         testId="spending-by-category"
         class={styles.catCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="budget-alerts" title="By category" />}
+          fallback={<TotalsOnlyNote id="budget-alerts" title={SPENDING.byCategory} />}
         >
           <RankedBars
             sentence={categorySentence()}
@@ -485,7 +487,7 @@ export default function SpendingView(props: SpendingViewProps) {
             guidePercent={showsLimits() && totalBudget() > 0 ? todayGuidePercent() : undefined}
             guideLabel={
               showsLimits() && totalBudget() > 0
-                ? `Today · day ${dayOfMonth()} of ${totalDays()}`
+                ? SPENDING.today({ day: dayOfMonth(), days: totalDays() })
                 : undefined
             }
             testId="spending-category-bars"
@@ -509,25 +511,25 @@ export default function SpendingView(props: SpendingViewProps) {
           month={props.month - 1}
           days={monthHeatmapDays()}
           today={todayIso()}
-          sentence={`Daily spending in ${monthNameLabel()}.`}
+          sentence={SPENDING.daily({ month: monthNameLabel() })}
           testId="spending-month-heatgrid"
           onDaySelect={props.onDayTrace}
         />
       </DashboardCard>
 
       <DashboardCard
-        title="Expense entries"
+        title={SPENDING.entries}
         loading={props.loadingMetrics}
         empty={!props.loadingMetrics && !activeIsTotalsOnly() && expenseEntries().length === 0}
         error={props.metricsError}
         onRetry={props.onRetryMetrics}
-        emptyMessage={`No expenses recorded in ${props.periodLabel} yet.`}
+        emptyMessage={SPENDING.noEntries({ period: props.periodLabel })}
         testId="spending-entries"
         class={styles.entriesCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="recent-transactions" title="Expense entries" />}
+          fallback={<TotalsOnlyNote id="recent-transactions" title={SPENDING.entries} />}
         >
           <div class={styles.listRows}>
             <For each={expenseEntries()}>
@@ -535,7 +537,7 @@ export default function SpendingView(props: SpendingViewProps) {
                 <div class={styles.listRow}>
                   <div style={{ 'min-width': 0 }}>
                     <div class={styles.rowPrimary}>
-                      {tx.description || tx.category_name || 'Expense'}
+                      {tx.description || tx.category_name || SPENDING.expense}
                     </div>
                     <div class={styles.rowMeta}>
                       {formatDate(tx.date)}

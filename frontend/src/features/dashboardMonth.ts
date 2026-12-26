@@ -5,12 +5,14 @@
  * "↓2350.00 vs last month" beside "€2,350.00", and "No flows for November 2026 yet". While Getting
  * started shows, a Dashboard whose month has no entries opens on the latest month that has some and
  * says so: "November has no entries yet. Showing October." A change against the month before names
- * its currency and that month: "↓€2,350.00 vs October".
+ * its currency and that month: "↓€2,350.00 vs Oct".
  */
 import { shiftMonth } from '../../../shared/calendarMonths'
+import { formatDate, monthName as shortMonth } from '../../../shared/dateFormat'
 import { monthName } from '../../../shared/orientation'
 import { comparedLabel } from '../../../shared/periodComparison'
 import { formatCurrency } from '../core/api'
+import { DASHBOARD_MONTH } from './dashboardMonth.messages'
 import type { Currency } from '../types/models'
 
 /**
@@ -61,10 +63,8 @@ export function latestMonthWithEntries(
 /** "November has no entries yet. Showing October.", with the year of a month from another year. */
 export function emptyMonthNote(current: string, shown: string): string {
   const named = (month: string) =>
-    month.slice(0, 4) === current.slice(0, 4)
-      ? monthName(month)
-      : `${monthName(month)} ${month.slice(0, 4)}`
-  return `${monthName(current)} has no entries yet. Showing ${named(shown)}.`
+    month.slice(0, 4) === current.slice(0, 4) ? monthName(month) : formatDate(month, 'monthLong')
+  return DASHBOARD_MONTH.empty({ month: monthName(current), shown: named(shown) })
 }
 
 /** The month before `month` (YYYY-MM). */
@@ -77,7 +77,7 @@ export interface MonthChange {
   direction: 'up' | 'down' | 'level'
   /** The size of the change, in the currency: "€2,350.00". */
   amount: string
-  /** "vs October": the month the change is against. */
+  /** "vs Oct": the month the change is against, cut short, or its first days. */
   against: string
 }
 
@@ -98,9 +98,10 @@ export function monthChange(
     arrow: level ? '→' : delta > 0 ? '↑' : '↓',
     direction: level ? 'level' : delta > 0 ? 'up' : 'down',
     amount,
-    against:
-      compared && compared.partial
-        ? `vs ${comparedLabel('month', { previous: compared, partial: true })}`
-        : `vs ${monthName(monthBefore(focus))}`,
+    against: DASHBOARD_MONTH.against({
+      than: compared?.partial
+        ? comparedLabel('month', { previous: compared, partial: true })
+        : shortMonth(monthBefore(focus)),
+    }),
   }
 }

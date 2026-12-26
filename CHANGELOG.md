@@ -84,6 +84,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The example in Paste CSV stands on lines of its own.** The empty box in Import showed `&#10;` where each line ends.
 - **A cushion of one day says "1 day".** The circles and Your next step said "1 days".
 - **The bank rules count one as one.** "1 active keyword", "+1 counterpart" and "(1 rule)", where the editor said "1 active keywords", "+1 counterparts" and "(1 rules)".
+- **Dashboard's Wealth names an account the way Accounts does.** An investment account read "Ib" and a credit card "Credit". One account and one holding also count as one, where it said "1 accounts" and "1 holdings".
 - **One point is one point under your savings goal.** Savings rate on Dashboard said "Reached, with 1 points to spare."
 - **The calculators count one as one.** Compound interest said "1 yrs" and "after 1 years", Rent vs buy "Rent Scenario (1 years)", Emergency fund "closes the gap in 1 months", and Car costs "Average of 1 months".
 - **An account an AI assistant adds is in your currency.** It said euros, or any three letters the assistant sent, while your balances add up in the currency you chose. Another one is refused now.

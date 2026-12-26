@@ -27,7 +27,7 @@ const up = (amount: string): MonthChange => ({
   arrow: '↑',
   direction: 'up',
   amount,
-  against: 'vs November',
+  against: 'vs Nov',
 })
 
 function mount(
@@ -55,7 +55,7 @@ function mount(
         expenses={1325.09}
         kept={1874.91}
         netWorthDelta={up('€1,874.91')}
-        incomeDelta={{ arrow: '→', direction: 'level', amount: '€0.00', against: 'vs November' }}
+        incomeDelta={{ arrow: '→', direction: 'level', amount: '€0.00', against: 'vs Nov' }}
         expenseDelta={up('€74.50')}
         scope={null}
         profiles={overrides.profiles ?? []}

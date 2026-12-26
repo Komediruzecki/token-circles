@@ -13,6 +13,7 @@
  */
 import { addCalendarMonths, daysInMonth } from './calendarMonths';
 import { monthName } from './dateFormat';
+import { COMPARED } from './periodComparison.messages';
 
 export type ComparedKind = 'month' | 'year';
 
@@ -79,17 +80,28 @@ export function comparedLabel(
   comparison: Pick<PeriodComparison, 'previous' | 'partial'>,
   withYear = false
 ): string {
-  const { from, to } = comparison.previous;
-  const fy = from.slice(0, 4);
-  const fm = monthName(from);
-  const tm = monthName(to);
-  const fd = Number(from.slice(8, 10));
-  const td = Number(to.slice(8, 10));
-  const year = withYear ? ` ${fy}` : '';
+  const { previous, partial } = comparison;
+  const year = previous.from.slice(0, 4);
+  const month = monthName(previous.from);
+  const from = Number(previous.from.slice(8, 10));
+  const to = Number(previous.to.slice(8, 10));
   if (kind === 'month') {
-    if (!comparison.partial) return `${fm}${year}`;
-    return td === fd ? `${fd} ${fm}${year}` : `${fd}–${td} ${fm}${year}`;
+    if (!partial) return withYear ? COMPARED.monthOf({ month, year }) : month;
+    if (to === from) {
+      return withYear
+        ? COMPARED.dayOf({ day: from, month, year })
+        : COMPARED.day({ day: from, month });
+    }
+    return withYear
+      ? COMPARED.daysOf({ from, to, month, year })
+      : COMPARED.days({ from, to, month });
   }
-  if (!comparison.partial) return fy;
-  return `${fd} ${fm}–${td} ${tm} ${fy}`;
+  if (!partial) return year;
+  return COMPARED.yearSoFar({
+    from,
+    fromMonth: month,
+    to,
+    toMonth: monthName(previous.to),
+    year,
+  });
 }

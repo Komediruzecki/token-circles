@@ -7,6 +7,7 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { chartBoxClass, chartBoxFrameClass, createChartBox } from './chartBox'
 import ChartFrame from './ChartFrame'
+import { CHARTS } from './charts.messages'
 import styles from './charts.module.css'
 import ChartStrings from './ChartStrings'
 import { textWidth } from './labelLayout'
@@ -80,7 +81,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
   let svg: SVGSVGElement | undefined
   const box = createChartBox({ width: 620, height: 228 })
   const [pointed, setPointed] = createSignal<number | null>(null)
-  const netName = () => props.netName ?? 'Kept'
+  const leftAs = () => props.netName ?? 'Kept'
   const last = () => props.months.length - 1
   /** The month taken here, until the months are others. */
   const [taken, setTaken] = createSignal<number | null>(null)
@@ -184,14 +185,19 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
 
   const said = () => {
     const m = month()
-    return m
-      ? [
-          `${m.name}: Income ${formatAxisAmount(m.income)}`,
-          `Expenses ${formatAxisAmount(m.expense)}`,
-          `${netName()} ${formatAxisAmount(m.income - m.expense)}`,
-          ...(moved() ? [`Transfers ${formatAxisAmount(m.transfer ?? 0)}`] : []),
-        ].join(', ')
-      : ''
+    if (!m) return ''
+    const figures = {
+      month: m.name,
+      income: formatAxisAmount(m.income),
+      expenses: formatAxisAmount(m.expense),
+      left: formatAxisAmount(m.income - m.expense),
+    }
+    return moved()
+      ? CHARTS.saidWithTransfers(leftAs(), {
+          ...figures,
+          transfers: formatAxisAmount(m.transfer ?? 0),
+        })
+      : CHARTS.said(leftAs(), figures)
   }
 
   return (
@@ -199,7 +205,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
       <div class={styles.read}>
         <select
           class={styles.readMonth}
-          aria-label="Inspect month"
+          aria-label={CHARTS.inspectMonth}
           data-test-id={props.selectTestId}
           value={String(active())}
           onChange={(e) => {
@@ -218,16 +224,16 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
         <Show when={month()}>
           {(m) => (
             <dl class={styles.readFigures}>
-              <Figure name="Income" amount={m().income} mark={MARKS.income} />
-              <Figure name="Expenses" amount={m().expense} mark={MARKS.expense} />
+              <Figure name={CHARTS.income} amount={m().income} mark={MARKS.income} />
+              <Figure name={CHARTS.expenses} amount={m().expense} mark={MARKS.expense} />
               <Figure
-                name={netName()}
+                name={CHARTS.left(leftAs())}
                 amount={m().income - m().expense}
                 mark={m().income < m().expense ? MARKS.short : MARKS.kept}
                 tone={m().income < m().expense ? styles.readShort : styles.readKept}
               />
               <Show when={moved()}>
-                <Figure name="Transfers" amount={m().transfer ?? 0} mark={MARKS.transfer} />
+                <Figure name={CHARTS.transfers} amount={m().transfer ?? 0} mark={MARKS.transfer} />
               </Show>
             </dl>
           )}
@@ -244,7 +250,7 @@ export default function IncomeExpenseChart(props: IncomeExpenseChartProps) {
             class={styles.plot}
             role="slider"
             tabIndex={0}
-            aria-label="Month"
+            aria-label={CHARTS.month}
             aria-valuemin={1}
             aria-valuemax={props.months.length}
             aria-valuenow={active() + 1}

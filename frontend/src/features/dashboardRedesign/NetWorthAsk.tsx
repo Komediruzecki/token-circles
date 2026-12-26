@@ -8,6 +8,7 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import DashboardCard from './DashboardCard'
 import styles from './NetWorthAsk.module.css'
 import { owedText } from './netWorthParts'
+import { WEALTH } from './wealth.messages'
 
 export interface NetWorthAskProps {
   loans: readonly { id: number; name: string; owed: number }[]
@@ -24,22 +25,14 @@ export interface NetWorthAskProps {
 export default function NetWorthAsk(props: NetWorthAskProps) {
   return (
     <DashboardCard
-      title={
-        props.loans.length === 1
-          ? 'Count your loan in net worth?'
-          : 'Count your loans in net worth?'
-      }
+      title={WEALTH.ask(props.loans.length)}
       testId="net-worth-ask"
       class={props.class}
       headerAction={
         <button
           type="button"
           class={styles.close}
-          aria-label={
-            props.loans.length === 1
-              ? 'Close, and leave the loan out'
-              : 'Close, and leave the loans out'
-          }
+          aria-label={WEALTH.closeAsk(props.loans.length)}
           data-test-id="net-worth-ask-close"
           onClick={() => {
             props.onClose()
@@ -78,7 +71,7 @@ export default function NetWorthAsk(props: NetWorthAskProps) {
             props.onCount()
           }}
         >
-          {props.loans.length === 1 ? 'Count it' : 'Count them'}
+          {WEALTH.count(props.loans.length)}
         </button>
         <button
           type="button"
@@ -90,7 +83,7 @@ export default function NetWorthAsk(props: NetWorthAskProps) {
             props.onAddHome()
           }}
         >
-          Add your home's value
+          {WEALTH.addHome}
         </button>
       </div>
       <Show when={props.error}>

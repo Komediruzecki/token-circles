@@ -1,0 +1,182 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a card that did not load 1`] = `
+[
+  "TITLE-A",
+  "About TITLE-A",
+  "Couldn't load this.",
+  "REASON-A",
+  "Try again",
+]
+`;
+
+exports[`in English > a card that loads 1`] = `
+[
+  "TITLE-A",
+  "Loading TITLE-A",
+]
+`;
+
+exports[`in English > a card that loads for long 1`] = `
+[
+  "TITLE-A",
+  "Still loading. Check your connection, or try again.",
+  "Retry",
+]
+`;
+
+exports[`in English > a card with nothing in it 1`] = `
+[
+  "TITLE-A",
+  "Nothing recorded for this period yet.",
+]
+`;
+
+exports[`in English > a month of the calendar 1`] = `
+[
+  "SENTENCE-A",
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "Sun",
+  "2 Dec 2026: €30.00",
+  "13 Dec 2026: €0.00",
+  "14 Dec 2026, future date",
+  "2 Dec 2026",
+  "Spent",
+  "€30.00",
+]
+`;
+
+exports[`in English > a month read aloud 1`] = `
+{
+  "the strings": "MONTH-B: Income €800, Expenses €1,000, Kept -€200",
+  "the strings, where a page says net": "MONTH-B: Income €800, Expenses €1,000, Net -€200",
+  "the strings, where a page says net, with transfers": "MONTH-B: Income €800, Expenses €1,000, Net -€200, Transfers €60",
+  "the strings, with transfers": "MONTH-B: Income €800, Expenses €1,000, Kept -€200, Transfers €60",
+}
+`;
+
+exports[`in English > a year of the calendar 1`] = `
+[
+  "SENTENCE-A",
+  "€0",
+  "€30+",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Mon",
+  "Wed",
+  "Fri",
+  "2 Dec 2026: €30.00",
+  "13 Dec 2026: €0.00",
+  "14 Dec 2026, future date",
+  "2 Dec 2026",
+  "Spent",
+  "€30.00",
+]
+`;
+
+exports[`in English > the strings 1`] = `
+[
+  "Inspect month",
+  "MONTH-A",
+  "MONTH-B",
+  "Income",
+  "€800",
+  "Expenses",
+  "€1,000",
+  "Kept",
+  "-€200",
+  "SENTENCE-A",
+  "Month",
+  "SENTENCE-A",
+  "€0",
+  "€500",
+  "€1,000",
+  "MONTH-A",
+  "MONTH-B",
+]
+`;
+
+exports[`in English > the strings, where a page says net 1`] = `
+[
+  "Inspect month",
+  "MONTH-A",
+  "MONTH-B",
+  "Income",
+  "€800",
+  "Expenses",
+  "€1,000",
+  "Net",
+  "-€200",
+  "SENTENCE-A",
+  "Month",
+  "SENTENCE-A",
+  "€0",
+  "€500",
+  "€1,000",
+  "MONTH-A",
+  "MONTH-B",
+]
+`;
+
+exports[`in English > the strings, where a page says net, with transfers 1`] = `
+[
+  "Inspect month",
+  "MONTH-A",
+  "MONTH-B",
+  "Income",
+  "€800",
+  "Expenses",
+  "€1,000",
+  "Net",
+  "-€200",
+  "Transfers",
+  "€60",
+  "SENTENCE-A",
+  "Month",
+  "SENTENCE-A",
+  "€0",
+  "€500",
+  "€1,000",
+  "MONTH-A",
+  "MONTH-B",
+]
+`;
+
+exports[`in English > the strings, with transfers 1`] = `
+[
+  "Inspect month",
+  "MONTH-A",
+  "MONTH-B",
+  "Income",
+  "€800",
+  "Expenses",
+  "€1,000",
+  "Kept",
+  "-€200",
+  "Transfers",
+  "€60",
+  "SENTENCE-A",
+  "Month",
+  "SENTENCE-A",
+  "€0",
+  "€500",
+  "€1,000",
+  "MONTH-A",
+  "MONTH-B",
+]
+`;

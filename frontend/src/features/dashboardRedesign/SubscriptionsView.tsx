@@ -20,6 +20,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { cardFailure, withinTime } from '../../core/loadFailure'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { WORDS } from '../../core/words.messages'
 import { localToday } from '../../utils/period'
 import { nextDue } from '../billDue'
 import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
@@ -34,6 +35,7 @@ import {
   stackFaces,
   stackWidth,
 } from './subscriptionLineLayout'
+import { SUBSCRIPTIONS } from './subscriptions.messages'
 import styles from './SubscriptionsView.module.css'
 import type { RankedBarItem } from '../../components/charts'
 import type * as Models from '../../types/models'
@@ -46,10 +48,15 @@ export interface UnifiedRecurringItem {
   frequency: string
   nextDate: string
   monthlyEquivalent: number
-  category: string
+  /** The person's own category, where the charge has one. */
+  category: string | null
+  /** What the app files it under where it has none. */
+  filedUnder: FiledUnder
   /** The bill behind a bill's row, which a tap opens in the editor. None for a recurring rule. */
   bill?: Models.Bill
 }
+
+type FiledUnder = Parameters<typeof SUBSCRIPTIONS.filedUnder>[0]
 
 export interface DayChargeCluster {
   date: string
@@ -82,23 +89,29 @@ function billToIso(bill: Models.Bill): string {
   return nextDue(bill).slice(0, 10)
 }
 
+const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'yearly', 'annual'] as const
+
 function formatFrequency(freq: string): string {
   const clean = freq.trim().toLowerCase()
-  if (!clean) return 'Monthly'
+  const known = FREQUENCIES.find((one) => one === (clean || 'monthly'))
+  if (known) return SUBSCRIPTIONS.frequency(known)
   return clean.charAt(0).toUpperCase() + clean.slice(1)
 }
 
-function cadenceSuffix(freq: string): string {
-  const f = freq.trim().toLowerCase()
-  if (f === 'yearly' || f === 'annual') return '/yr'
-  if (f === 'weekly') return '/wk'
-  if (f === 'biweekly') return '/2wk'
-  return ''
+/** A charge with how often it comes, "€120.00/yr"; a monthly one is the amount alone. */
+function eachText(item: UnifiedRecurringItem): string {
+  const freq = item.frequency.trim().toLowerCase()
+  const known = (['yearly', 'annual', 'weekly', 'biweekly'] as const).find((one) => one === freq)
+  const amount = money(item.amount)
+  return known ? SUBSCRIPTIONS.each(known, { amount }) : amount
 }
 
+const categoryName = (item: UnifiedRecurringItem): string =>
+  item.category ?? SUBSCRIPTIONS.filedUnder(item.filedUnder)
+
 function dueCue(daysAhead: number, dateIso: string): string {
-  if (daysAhead === 0) return 'Today'
-  if (daysAhead === 1) return 'Tomorrow'
+  if (daysAhead === 0) return SUBSCRIPTIONS.today
+  if (daysAhead === 1) return SUBSCRIPTIONS.tomorrow
   return formatDate(dateIso, 'dayMonth')
 }
 
@@ -238,7 +251,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         const iso = billToIso(bill)
         const freq = bill.frequency || 'monthly'
         const brand = matchBrand(bill.name)
-        const category =
+        const filedUnder: FiledUnder =
           bill.type === 'subscription'
             ? brand.displayName
               ? brand.defaultCategory
@@ -255,7 +268,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
           frequency: freq,
           nextDate: iso,
           monthlyEquivalent: toMonthlyEquivalent(Math.abs(bill.amount), freq),
-          category,
+          category: null,
+          filedUnder,
           bill,
         })
       }
@@ -272,7 +286,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
           frequency: rec.frequency || 'monthly',
           nextDate: iso,
           monthlyEquivalent: toMonthlyEquivalent(Math.abs(rec.amount), rec.frequency || 'monthly'),
-          category: rec.category_name || 'Subscriptions',
+          category: rec.category_name || null,
+          filedUnder: 'Subscriptions',
         })
       }
 
@@ -505,22 +520,26 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
   const yearlyTotal = () => monthlyTotal() * 12
 
   const categoryBars = createMemo<RankedBarItem[]>(() => {
-    const totals = new Map<string, number>()
+    // By the name it is read under: the person's own "Subscriptions" and the app's are one bar.
+    const totals = new Map<string, { category: string; amount: number }>()
     for (const item of items()) {
-      totals.set(item.category, (totals.get(item.category) ?? 0) + item.monthlyEquivalent)
+      const name = categoryName(item)
+      const held = totals.get(name) ?? { category: item.category ?? item.filedUnder, amount: 0 }
+      totals.set(name, { ...held, amount: held.amount + item.monthlyEquivalent })
     }
     return [...totals.entries()]
-      .sort((a, b) => b[1] - a[1])
+      .sort((a, b) => b[1].amount - a[1].amount)
       .slice(0, 6)
-      .map(([name, amount]) => ({
+      .map(([name, { category, amount }]) => ({
         id: name,
         label: name,
         amount,
-        icon: renderCategoryGlyph(name),
+        icon: renderCategoryGlyph(category),
       }))
   })
 
   const endIso = () => addDaysIso(todayIso(), 30)
+  const days = () => ({ from: formatDate(todayIso()), to: formatDate(endIso()) })
   const tickDates = createMemo(() => [
     todayIso(),
     addDaysIso(todayIso(), 7),
@@ -542,24 +561,22 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         {(half) => (
           <div class={styles.partialNote} role="status" data-test-id="subs-partial">
             <span>
-              {half().half === 'bills'
-                ? "Your bills didn't load, so this shows your recurring charges only."
-                : "Your recurring charges didn't load, so this shows your bills only."}{' '}
+              {half().half === 'bills' ? SUBSCRIPTIONS.noBills : SUBSCRIPTIONS.noRecurring}{' '}
               {cardFailure(half().error, '')}
             </span>
             <button type="button" class={styles.partialRetry} onClick={() => void refetch()}>
-              Try again
+              {WORDS.tryAgain}
             </button>
           </div>
         )}
       </Show>
       <DashboardCard
-        title="Next 30 days"
+        title={SUBSCRIPTIONS.next30}
         sentence={
           next30Items().length > 0
-            ? `${money(next30Total())} due across ${next30Items().length} ${next30Items().length === 1 ? 'charge' : 'charges'} between ${formatDate(todayIso())} and ${formatDate(endIso())}.`
+            ? SUBSCRIPTIONS.due(next30Items().length, { amount: money(next30Total()), ...days() })
             : complete()
-              ? 'No recurring charges due in the next 30 days.'
+              ? SUBSCRIPTIONS.noneDue
               : undefined
         }
         loading={loading()}
@@ -567,28 +584,23 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         error={subsError()}
         onRetry={() => void refetch()}
         empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
-        emptyTitle="No recurring items yet."
-        emptyMessage="Add bills or recurring expenses to see upcoming charges here."
+        emptyTitle={SUBSCRIPTIONS.noItems}
+        emptyMessage={SUBSCRIPTIONS.addItems}
         testId="subs-next-30-days"
         class={styles.nextCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="recurring-insights" title="Next 30 days" />}
+          fallback={<TotalsOnlyNote id="recurring-insights" title={SUBSCRIPTIONS.next30} />}
         >
           <Show
             when={dayClusters().length > 0}
-            fallback={
-              <p class={styles.rowMeta}>
-                Nothing scheduled between {formatDate(todayIso())} and {formatDate(endIso())}.
-              </p>
-            }
+            fallback={<p class={styles.rowMeta}>{SUBSCRIPTIONS.nothingBetween(days())}</p>}
           >
             <div class={styles.nextHeroBand}>
               <span class={styles.nextHeroValue}>{money(next30Total())}</span>
               <span class={styles.nextHeroMeta}>
-                {next30Items().length} {next30Items().length === 1 ? 'charge' : 'charges'} in the
-                next 30 days
+                {SUBSCRIPTIONS.inNext30(next30Items().length)}
               </span>
             </div>
 
@@ -606,7 +618,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                 data-fade-end={lineScrolls() && edges().end ? 'true' : undefined}
                 tabIndex={lineScrolls() ? 0 : undefined}
                 role={lineScrolls() ? 'region' : undefined}
-                aria-label={lineScrolls() ? 'Charges in the next 30 days' : undefined}
+                aria-label={lineScrolls() ? SUBSCRIPTIONS.lineLabel : undefined}
                 onScroll={readEdges}
                 onKeyDown={onLineKeyDown}
                 onPointerDown={onLinePointerDown}
@@ -628,9 +640,18 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                         const isOpen = () => selectedDate() === cluster.date
                         const primaryItem = () => cluster.items[0]!
                         const faces = stackFaces(cluster.items.length)
-                        const label = isMulti
-                          ? `${cluster.items.length} charges on ${formatDate(cluster.date)}, totalling ${money(cluster.total)}: ${cluster.items.map((item) => item.name).join(', ')}`
-                          : `${primaryItem().name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
+                        const label = () => {
+                          const said = {
+                            amount: money(cluster.total),
+                            date: formatDate(cluster.date),
+                          }
+                          return isMulti
+                            ? SUBSCRIPTIONS.charges(cluster.items.length, {
+                                ...said,
+                                names: cluster.items.map((item) => item.name).join(', '),
+                              })
+                            : SUBSCRIPTIONS.charge({ ...said, name: primaryItem().name })
+                        }
                         const left = () => {
                           const x = lineLayout().nodeX[cluster.date]
                           return x === undefined ? `${cluster.atPercent.toFixed(1)}%` : `${x}px`
@@ -660,8 +681,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                                   }}
                                   aria-expanded={singleOpens() ? undefined : isOpen()}
                                   aria-haspopup={singleOpens() ? 'dialog' : undefined}
-                                  aria-label={label}
-                                  title={label}
+                                  aria-label={label()}
+                                  title={label()}
                                   data-test-id={`subs-day-${cluster.date}`}
                                   data-warm-touch={cluster.warm ? 'true' : undefined}
                                   onClick={pressSingle}
@@ -679,8 +700,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                                 }}
                                 style={{ width: `${stackWidth(cluster.items.length)}px` }}
                                 aria-expanded={isOpen()}
-                                aria-label={label}
-                                title={label}
+                                aria-label={label()}
+                                title={label()}
                                 data-test-id={`subs-cluster-${cluster.date}`}
                                 data-stack-count={cluster.items.length}
                                 data-warm-touch={cluster.warm ? 'true' : undefined}
@@ -755,14 +776,15 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                   <div
                     class={styles.clusterDetail}
                     role="region"
-                    aria-label={`Charges on ${formatDate(cluster().date)}`}
+                    aria-label={SUBSCRIPTIONS.chargesOn({ date: formatDate(cluster().date) })}
                     data-test-id="subs-cluster-detail"
                   >
                     <div class={styles.clusterHeader}>
                       <span>
-                        {formatDate(cluster().date)} · {cluster().items.length}{' '}
-                        {cluster().items.length === 1 ? 'charge' : 'charges'} ·{' '}
-                        {money(cluster().total)}
+                        {SUBSCRIPTIONS.dayTotal(cluster().items.length, {
+                          date: formatDate(cluster().date),
+                          amount: money(cluster().total),
+                        })}
                       </span>
                       <button
                         type="button"
@@ -771,7 +793,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                           setSelectedDate(null)
                         }}
                       >
-                        Close
+                        {WORDS.close}
                       </button>
                     </div>
                     <div class={styles.listRows}>
@@ -793,7 +815,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                                 <ItemName item={item} />
                                 <div class={styles.rowMeta}>
                                   <Owner item={item} />
-                                  {formatFrequency(item.frequency)} · {item.category}
+                                  {formatFrequency(item.frequency)} · {categoryName(item)}
                                 </div>
                               </div>
                             </div>
@@ -855,30 +877,29 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       </DashboardCard>
 
       <DashboardCard
-        title="Every month"
+        title={SUBSCRIPTIONS.everyMonth}
         loading={loading()}
         minBodyHeight={240}
         error={subsError()}
         onRetry={() => void refetch()}
         empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
-        emptyMessage="No recurring bills or subscriptions yet."
+        emptyMessage={SUBSCRIPTIONS.noMonthly}
         testId="subs-every-month"
         class={styles.monthlyCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="recurring-insights" title="Every month" />}
+          fallback={<TotalsOnlyNote id="recurring-insights" title={SUBSCRIPTIONS.everyMonth} />}
         >
           <div class={styles.monthlyHero}>
             <div class={styles.monthlyValue}>{money(monthlyTotal())}</div>
             <div class={styles.monthlySub}>
-              {wholeMoney(yearlyTotal())} a year · {items().length}{' '}
-              {items().length === 1 ? 'item' : 'items'}
+              {SUBSCRIPTIONS.aYear(items().length, { amount: wholeMoney(yearlyTotal()) })}
             </div>
           </div>
 
           <RankedBars
-            sentence={`Monthly recurring spend by category (${money(monthlyTotal())} a month).`}
+            sentence={SUBSCRIPTIONS.byCategory({ amount: money(monthlyTotal()) })}
             items={categoryBars()}
             testId="subs-category-bars"
           />
@@ -886,32 +907,32 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       </DashboardCard>
 
       <DashboardCard
-        title="Recurring items"
-        info="Yearly plans show their monthly share."
+        title={SUBSCRIPTIONS.items}
+        info={SUBSCRIPTIONS.itemsInfo}
         infoTestId="subs-list-info"
         loading={loading()}
         error={subsError()}
         onRetry={() => void refetch()}
         empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
-        emptyTitle="No recurring bills or subscriptions yet."
-        emptyMessage="Track regular bills on the Bills page to plan the month ahead."
+        emptyTitle={SUBSCRIPTIONS.noMonthly}
+        emptyMessage={SUBSCRIPTIONS.trackBills}
         testId="subs-list"
         class={styles.tableCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="recurring-insights" title="Recurring items" />}
+          fallback={<TotalsOnlyNote id="recurring-insights" title={SUBSCRIPTIONS.items} />}
         >
           <div class={styles.tableWrap}>
             <table class={styles.table}>
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Category</th>
-                  <th>Cadence</th>
-                  <th>Next due</th>
-                  <th class={styles.numCol}>Monthly share</th>
-                  <th class={styles.numCol}>Charge</th>
+                  <th>{SUBSCRIPTIONS.name}</th>
+                  <th>{SUBSCRIPTIONS.category}</th>
+                  <th>{SUBSCRIPTIONS.cadence}</th>
+                  <th>{SUBSCRIPTIONS.nextDue}</th>
+                  <th class={styles.numCol}>{SUBSCRIPTIONS.monthlyShare}</th>
+                  <th class={styles.numCol}>{SUBSCRIPTIONS.charged}</th>
                 </tr>
               </thead>
               <tbody>
@@ -953,16 +974,13 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                           </Show>
                         </span>
                       </td>
-                      <td class={styles.mutedCell}>{item.category}</td>
+                      <td class={styles.mutedCell}>{categoryName(item)}</td>
                       <td class={styles.mutedCell}>{formatFrequency(item.frequency)}</td>
                       <td>{formatDate(item.nextDate)}</td>
                       <td class={`${styles.numCol} ${styles.mutedCell}`}>
-                        {money(item.monthlyEquivalent)}/mo
+                        {SUBSCRIPTIONS.aMonth({ amount: money(item.monthlyEquivalent) })}
                       </td>
-                      <td class={styles.numCol}>
-                        {money(item.amount)}
-                        {cadenceSuffix(item.frequency)}
-                      </td>
+                      <td class={styles.numCol}>{eachText(item)}</td>
                     </tr>
                   )}
                 </For>
@@ -970,7 +988,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
             </table>
           </div>
           <a href="#bills" class={styles.ctaLink}>
-            Open Bills
+            {SUBSCRIPTIONS.openBills}
           </a>
         </Show>
       </DashboardCard>

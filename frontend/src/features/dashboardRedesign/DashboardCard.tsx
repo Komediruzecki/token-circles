@@ -3,6 +3,8 @@ import { FigureBar } from '../../components/Figure'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
 import { FAILURE } from '../../core/failures.messages'
+import { WORDS } from '../../core/words.messages'
+import { DASHBOARD_CARD } from './dashboardCard.messages'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
 
@@ -124,7 +126,7 @@ function CardFrame(props: DashboardCardProps) {
               {(text) => (
                 <InfoTip
                   text={text()}
-                  label={props.infoLabel ?? `About ${props.title}`}
+                  label={props.infoLabel ?? DASHBOARD_CARD.about({ title: props.title })}
                   testId={props.infoTestId}
                   // The card's padding is free above the title, and the header's 12 px gap below
                   // it unless a sentence sits 4 px under it.
@@ -155,7 +157,7 @@ function CardFrame(props: DashboardCardProps) {
           when={!props.error}
           fallback={
             <div class={styles.stateBox} role="alert">
-              <p class={styles.stateTitle}>Couldn't load this.</p>
+              <p class={styles.stateTitle}>{DASHBOARD_CARD.notLoaded}</p>
               {/* A reason of its own. The plain "Couldn't load this. Try again." is the line above
                   and the button below. */}
               <Show when={props.error !== FAILURE.card}>
@@ -169,7 +171,7 @@ function CardFrame(props: DashboardCardProps) {
                     props.onRetry?.()
                   }}
                 >
-                  Try again
+                  {WORDS.tryAgain}
                 </button>
               </Show>
             </div>
@@ -182,9 +184,7 @@ function CardFrame(props: DashboardCardProps) {
                 when={!stalled()}
                 fallback={
                   <div class={styles.stateBox} role="status" data-test-id="card-stalled-note">
-                    <p class={styles.stateText}>
-                      Still loading. Check your connection, or try again.
-                    </p>
+                    <p class={styles.stateText}>{DASHBOARD_CARD.stillLoading}</p>
                     <Show when={props.onRetry}>
                       <button
                         type="button"
@@ -193,7 +193,7 @@ function CardFrame(props: DashboardCardProps) {
                           props.onRetry?.()
                         }}
                       >
-                        Retry
+                        {DASHBOARD_CARD.retry}
                       </button>
                     </Show>
                   </div>
@@ -216,7 +216,7 @@ function CardFrame(props: DashboardCardProps) {
                     class={styles.loadingWrap}
                     style={bodyStyle()}
                     aria-busy="true"
-                    aria-label={`Loading ${props.title}`}
+                    aria-label={DASHBOARD_CARD.loading({ title: props.title })}
                     data-loading-blocks="true"
                   >
                     <Switch fallback={<LoadingBlocks />}>
@@ -237,9 +237,7 @@ function CardFrame(props: DashboardCardProps) {
                   <Show when={props.emptyTitle}>
                     <p class={styles.stateTitle}>{props.emptyTitle}</p>
                   </Show>
-                  <p class={styles.stateText}>
-                    {props.emptyMessage ?? 'Nothing recorded for this period yet.'}
-                  </p>
+                  <p class={styles.stateText}>{props.emptyMessage ?? DASHBOARD_CARD.nothing}</p>
                 </div>
               }
             >

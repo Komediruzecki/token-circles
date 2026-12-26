@@ -6,6 +6,7 @@ import { isHousingLoanName } from '../../../../shared/netWorth'
 import { TRACE } from '../../components/TraceDrawer.messages'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { ADD_HOME_HASH } from '../netWorthHome'
+import { WEALTH } from './wealth.messages'
 import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
 import type * as Models from '../../types/models'
 
@@ -34,15 +35,12 @@ export interface NetWorthLine {
 export function netWorthLine(parts: DashboardNetWorth | null | undefined): NetWorthLine | null {
   if (!parts) return null
   const pieces: string[] = []
-  if (parts.property > 0) pieces.push(`Property ${whole(parts.property)}`)
-  if (parts.loans > 0) pieces.push(`Loans ${MINUS}${whole(parts.loans)}`)
+  if (parts.property > 0) pieces.push(WEALTH.propertyPart({ amount: whole(parts.property) }))
+  if (parts.loans > 0) pieces.push(WEALTH.loansPart({ amount: `${MINUS}${whole(parts.loans)}` }))
   if (parts.leftOut > 0) {
     // "Loans of" unless a "Loans" piece already stands before it.
-    pieces.push(
-      parts.loans > 0
-        ? `${whole(parts.leftOut)} not counted`
-        : `Loans of ${whole(parts.leftOut)} not counted`
-    )
+    const amount = whole(parts.leftOut)
+    pieces.push(parts.loans > 0 ? WEALTH.leftOut({ amount }) : WEALTH.loansLeftOut({ amount }))
   }
   if (pieces.length === 0) return null
   return { text: pieces.join(' \u00b7 '), pieces, asks: parts.unanswered.length > 0 }
@@ -59,8 +57,6 @@ export function owedText(amount: number, cents = false): string {
 export function holdsMoreThanMoney(parts: DashboardNetWorth | null | undefined): boolean {
   return Boolean(parts && (parts.property > 0 || parts.loans > 0))
 }
-
-export const NET_WORTH_TITLE = 'Net worth'
 
 export interface NetWorthTraceInput {
   total: number
@@ -95,7 +91,9 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
     .filter((account) => account.type !== 'property' && !propertyIds.has(account.id))
     .sort((a, b) => (b.balance || 0) - (a.balance || 0))
   const hidden =
-    input.totalsOnlyNames.length > 0 ? `${input.totalsOnlyNames.join(', ')} · Totals only` : null
+    input.totalsOnlyNames.length > 0
+      ? WEALTH.totalsOnly({ profiles: input.totalsOnlyNames.join(', ') })
+      : null
 
   const moneyItems: TraceBreakdownItem[] = moneyRows.map((account) => ({
     label: input.nameOf(account),
@@ -111,7 +109,7 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   const propertyItems: TraceBreakdownItem[] = propertyLines.map((line) => ({
     label: line.name,
     value: exact(line.value),
-    ...(line.yours !== null ? { detail: `${exact(line.yours)} of it yours` } : {}),
+    ...(line.yours !== null ? { detail: WEALTH.yours({ amount: exact(line.yours) }) } : {}),
   }))
   const listedProperty = propertyLines.reduce((sum, line) => sum + line.value, 0)
   if (hidden && Math.abs(round(property - listedProperty)) >= 0.01) {
@@ -126,7 +124,7 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
       isHousingLoanName(line.name)
   )
   if (worth.asksForHome && homeless.some((line) => input.mayAddHomeFor(line))) {
-    propertyItems.push({ label: "Add your home's value", value: '', href: ADD_HOME_HASH })
+    propertyItems.push({ label: WEALTH.addHome, value: '', href: ADD_HOME_HASH })
   }
 
   const loanLines = (worth.loanLines ?? []).filter(
@@ -144,15 +142,16 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   const leftOut = worth.leftOut ?? 0
   // A part with nothing in it and nothing to its sum is left out: no heading over an empty list.
   const groups = [
-    { title: 'Money', total: exact(money), items: moneyItems, testId: 'money' },
-    { title: 'Property', total: exact(property), items: propertyItems, testId: 'property' },
-    { title: 'Loans', total: owedText(loans, true), items: loanItems, testId: 'loans' },
+    { title: WEALTH.money, total: exact(money), items: moneyItems, testId: 'money' },
+    { title: WEALTH.property, total: exact(property), items: propertyItems, testId: 'property' },
+    { title: WEALTH.loans, total: owedText(loans, true), items: loanItems, testId: 'loans' },
   ].filter((group) => group.testId === 'money' || group.items.length > 0)
   return {
-    title: NET_WORTH_TITLE,
+    title: WEALTH.netWorth,
+    ofAccounts: true,
     days: TRACE.today,
     total: exact(input.total),
     groups,
-    ...(leftOut > 0 ? { note: `Loans of ${exact(leftOut)} not counted.` } : {}),
+    ...(leftOut > 0 ? { note: WEALTH.loansNote({ amount: exact(leftOut) }) } : {}),
   }
 }

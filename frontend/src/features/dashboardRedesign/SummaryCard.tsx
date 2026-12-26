@@ -115,15 +115,14 @@ const ARROWS = {
   level: { icon: 'arrow-right', word: 'Level' },
 } as const
 
-/** "€1,874.91 vs Nov": whole amounts lose their cents, and the month is cut to three letters. */
+/** "€1,874.91 vs Nov": whole amounts lose their cents. */
 function changeLine(change: MonthChange | null, invert = false): ChangeLine | null {
   if (!change) return null
   const amount = change.amount.replace(/[.,]00(?=\D*$)/, '')
-  const against = change.against.replace(/\b([A-Z][a-z]{2})[a-z]+\b/, '$1')
   const up = change.direction === 'up'
   const tone: Tone =
     change.direction === 'level' ? 'neutral' : (invert ? !up : up) ? 'positive' : 'negative'
-  return { arrow: ARROWS[change.direction], text: `${amount} ${against}`, tone }
+  return { arrow: ARROWS[change.direction], text: `${amount} ${change.against}`, tone }
 }
 
 /**

@@ -11,9 +11,16 @@
 
 import { brandInk, isNeutral, MARK_INK } from './brandInk'
 import { SIMPLE_ICONS } from './simpleIconPaths'
+import type { SUBSCRIPTIONS } from './dashboardRedesign/subscriptions.messages'
 import type { SimpleIconSlug } from './simpleIconPaths'
 
 export type BrandTone = 'mono' | 'color'
+
+/** What kind of service a brand is. Dashboard has a word for each (subscriptions.messages.ts). */
+type BrandCategory = Exclude<
+  Parameters<typeof SUBSCRIPTIONS.filedUnder>[0],
+  'Bills' | 'Subscriptions'
+>
 
 /** A brand as it is written down: its name, the words that find it, its colour and its mark. */
 interface BrandSpec {
@@ -22,7 +29,7 @@ interface BrandSpec {
   /** The brand's own colour, #rrggbb (Simple Icons' record where it has the brand). */
   hex: string
   icon: () => any
-  defaultCategory: string
+  defaultCategory: BrandCategory
 }
 
 interface SubscriptionBrand extends BrandSpec {
@@ -675,7 +682,7 @@ export interface SubscriptionBrandMatch {
   darkColor: string
   lightColor: string
   icon: () => any
-  defaultCategory: string
+  defaultCategory: BrandCategory
 }
 
 const FALLBACK: SubscriptionBrandMatch = {

@@ -4,6 +4,7 @@ import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { isoDate, localToday } from '../../utils/period'
 import { weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import ChartFrame from './ChartFrame'
+import { CHARTS } from './charts.messages'
 import styles from './charts.module.css'
 import ChartTooltip from './ChartTooltip'
 import { formatAxisAmount, formatTooltipAmount } from './scales'
@@ -199,7 +200,7 @@ export default function HeatGrid(props: HeatGridProps) {
                         data-future={day().future ? 'true' : undefined}
                         aria-label={
                           day().future
-                            ? `${formatDate(day().iso)}, future date`
+                            ? CHARTS.futureDay({ date: formatDate(day().iso) })
                             : `${formatDate(day().iso)}: ${formatTooltipAmount(day().amount)}`
                         }
                         onMouseEnter={() => {
@@ -271,7 +272,7 @@ export default function HeatGrid(props: HeatGridProps) {
                         data-future={day().future ? 'true' : undefined}
                         aria-label={
                           day().future
-                            ? `${formatDate(day().iso)}, future date`
+                            ? CHARTS.futureDay({ date: formatDate(day().iso) })
                             : `${formatDate(day().iso)}: ${formatTooltipAmount(day().amount)}`
                         }
                         onMouseEnter={() => {
@@ -318,7 +319,7 @@ export default function HeatGrid(props: HeatGridProps) {
         xPercent={hovered()?.xPercent ?? 50}
         yPercent={hovered()?.yPercent ?? 30}
         title={hovered() ? formatDate(hovered()!.date) : ''}
-        entries={hovered() ? [{ label: 'Spent', amount: hovered()!.amount }] : []}
+        entries={hovered() ? [{ label: CHARTS.spent, amount: hovered()!.amount }] : []}
       />
     </ChartFrame>
   )

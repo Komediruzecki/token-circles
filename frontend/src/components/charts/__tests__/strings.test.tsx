@@ -237,6 +237,8 @@ describe('the income and expenses chart on a page of its own', () => {
     const moved = YEAR.map((m, i) => ({ ...m, transfer: i === 2 ? 900 : 0 }))
     const host = mount(() => <IncomeExpenseChart sentence="Tagged Savings" months={moved} />)
     expect(host.querySelector('dl')!.textContent).toContain('Transfers€900')
+    const said = host.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')
+    expect(said).toContain('€900')
     dispose?.()
     const without = mount(() => <IncomeExpenseChart sentence="Tagged Food" months={YEAR} />)
     expect(without.querySelector('dl')!.textContent).not.toContain('Transfers')

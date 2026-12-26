@@ -1,9 +1,12 @@
 import { createMemo, createResource, For, Show } from 'solid-js'
 import { isMoneyAccount } from '../../../../shared/accountKinds'
+import { formatPercent } from '../../../../shared/i18n/format'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
+import { GAUGE } from '../../components/Dashboard/savingsGauge.messages'
 import { Figure } from '../../components/Figure'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
+import { knownAccountType } from '../../core/accountTypes'
 import { answered } from '../../core/answered'
 import { api, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -15,6 +18,7 @@ import { activeIsTotalsOnly } from '../../core/profileAccess'
 import DashboardCard from './DashboardCard'
 import { holdsMoreThanMoney, netWorthLine } from './netWorthParts'
 import { shortMonthTick } from './OverviewHero'
+import { WEALTH } from './wealth.messages'
 import styles from './WealthView.module.css'
 import type { RankedBarItem } from '../../components/charts'
 import type { ReadState } from '../../components/Figure'
@@ -49,10 +53,18 @@ export interface WealthViewProps {
 }
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+/** "12.3%", rounded as toFixed does. */
+const shareText = (percent: number) =>
+  formatPercent(Number(percent.toFixed(1)), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
 
 function accountTypeLabel(type: string): string {
+  const known = knownAccountType(type)
+  if (known) return WEALTH.accountType(known)
   const clean = type.replace(/_/g, ' ').trim()
-  if (!clean) return 'Account'
+  if (!clean) return WEALTH.account
   return clean.charAt(0).toUpperCase() + clean.slice(1)
 }
 
@@ -106,9 +118,11 @@ export default function WealthView(props: WealthViewProps) {
       .map((entry) =>
         [
           entry.owedToYou >= 0.005
-            ? `${formatCurrency(entry.owedToYou, entry.currency)} owed to you`
+            ? WEALTH.owedToYou({ amount: formatCurrency(entry.owedToYou, entry.currency) })
             : '',
-          entry.youOwe >= 0.005 ? `${formatCurrency(entry.youOwe, entry.currency)} you owe` : '',
+          entry.youOwe >= 0.005
+            ? WEALTH.youOwe({ amount: formatCurrency(entry.youOwe, entry.currency) })
+            : '',
         ]
           .filter(Boolean)
           .join(', ')
@@ -122,16 +136,16 @@ export default function WealthView(props: WealthViewProps) {
     const pts = netWorthPoints()
     if (pts.length < 2) {
       if (figures() !== 'ready') return undefined
-      return `Current net worth stands at ${money(props.netWorth)}.`
+      return WEALTH.now({ amount: money(props.netWorth) })
     }
     const first = pts[0]!.value
     const last = pts[pts.length - 1]!.value
     const diff = last - first
     if (Math.abs(diff) < 1) {
-      return `Net worth stands at ${money(last)} across the last ${pts.length} months.`
+      return WEALTH.level(pts.length, { amount: money(last) })
     }
-    const dir = diff > 0 ? 'up' : 'down'
-    return `Net worth is ${money(last)}, ${dir} ${money(Math.abs(diff))} over the last ${pts.length} months.`
+    const moved = { amount: money(last), change: money(Math.abs(diff)) }
+    return diff > 0 ? WEALTH.up(pts.length, moved) : WEALTH.down(pts.length, moved)
   })
 
   const accountsLatest = () => answered(accountsResource)
@@ -155,7 +169,7 @@ export default function WealthView(props: WealthViewProps) {
     const rows = (holdingsLatest() ?? [])
       .map((h) => ({
         id: h.id,
-        label: h.ticker || 'Holding',
+        label: h.ticker || WEALTH.holding,
         amount: Math.max(0, (h.shares || 0) * (h.purchase_price || 0)),
       }))
       .filter((h) => h.amount > 0)
@@ -174,7 +188,7 @@ export default function WealthView(props: WealthViewProps) {
   return (
     <div class={styles.grid} data-test-id="dashboard-wealth-view">
       <DashboardCard
-        title="Net worth"
+        title={WEALTH.netWorth}
         sentence={netWorthSentence()}
         sentenceWaiting={figures() === 'waiting'}
         headerAction={
@@ -193,8 +207,7 @@ export default function WealthView(props: WealthViewProps) {
                     [styles.deltaNegative]: delta().direction === 'down',
                   }}
                 >
-                  {delta().arrow} {delta().amount.replace(/[.,]00(?=\D*$)/, '')}{' '}
-                  {delta().against.replace(/\b([A-Z][a-z]{2})[a-z]+\b/, '$1')}
+                  {delta().arrow} {delta().amount.replace(/[.,]00(?=\D*$)/, '')} {delta().against}
                 </span>
               )}
             </Show>
@@ -206,13 +219,13 @@ export default function WealthView(props: WealthViewProps) {
         error={props.chartsError}
         onRetry={props.onRetryCharts}
         empty={!props.loadingCharts && netWorthPoints().length === 0}
-        emptyMessage="No net worth history recorded yet."
+        emptyMessage={WEALTH.noHistory}
         testId="wealth-networth-card"
         class={styles.nwCol}
       >
         <LineChart
-          sentence={netWorthSentence() ?? 'Net worth'}
-          seriesLabel="Net worth"
+          sentence={netWorthSentence() ?? WEALTH.netWorth}
+          seriesLabel={WEALTH.netWorth}
           points={netWorthPoints()}
           includeZero={false}
           height={240}
@@ -224,9 +237,9 @@ export default function WealthView(props: WealthViewProps) {
         <Show when={peopleLoansLine()}>
           {(open) => (
             <p class={styles.peopleLoansLine} data-test-id="wealth-people-loans">
-              Not counted in net worth: {open()}.{' '}
+              {WEALTH.notCounted({ open: open() })}{' '}
               <a href="#people" class={styles.peopleLoansLink}>
-                Who owes whom
+                {WEALTH.whoOwesWhom}
               </a>
             </p>
           )}
@@ -234,23 +247,23 @@ export default function WealthView(props: WealthViewProps) {
       </DashboardCard>
 
       <DashboardCard
-        title="Accounts"
+        title={WEALTH.accounts}
         loading={accountsResource.loading && !accountsLatest()}
         minBodyHeight={260}
         error={accountsResource.error ? cardFailure(accountsResource.error) : null}
         onRetry={() => void refetchAccounts()}
         empty={!accountsResource.loading && !activeIsTotalsOnly() && rankedAccounts().length === 0}
-        emptyTitle="No accounts added yet."
-        emptyMessage="Add checking, savings, or investment accounts on the Accounts page."
+        emptyTitle={WEALTH.noAccounts}
+        emptyMessage={WEALTH.addAccounts}
         testId="wealth-accounts-card"
         class={styles.accountsCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="accounts" title="Accounts" />}
+          fallback={<TotalsOnlyNote id="accounts" title={WEALTH.accounts} />}
         >
           <div class={styles.totalBand}>
-            <span class={styles.totalLabel}>Total across {rankedAccounts().length} accounts</span>
+            <span class={styles.totalLabel}>{WEALTH.accountsTotal(rankedAccounts().length)}</span>
             <span class={styles.totalValue}>{money(accountsTotal())}</span>
             <Show when={partsLine()}>
               {(line) => (
@@ -289,7 +302,7 @@ export default function WealthView(props: WealthViewProps) {
                     </div>
                     <div class={styles.rowMeta}>
                       {accountTypeLabel(acc.type)}
-                      {sharePct() > 0 ? ` · ${sharePct().toFixed(1)}%` : ''}
+                      {sharePct() > 0 ? ` · ${shareText(sharePct())}` : ''}
                     </div>
                   </div>
                 )
@@ -297,22 +310,24 @@ export default function WealthView(props: WealthViewProps) {
             </For>
           </div>
           <a href="#accounts" class={styles.ctaLink}>
-            Open Accounts
+            {WEALTH.openAccounts}
           </a>
         </Show>
       </DashboardCard>
 
-      <WidgetBoundary id="savings-gauge" title="Savings rate" class={styles.savingsCol}>
+      <WidgetBoundary id="savings-gauge" title={GAUGE.title} class={styles.savingsCol}>
         <div class={styles.savingsCol} data-test-id="wealth-savings-card">
           <SavingsGauge view={props.guidance} profile={props.profile} />
         </div>
       </WidgetBoundary>
 
       <DashboardCard
-        title="Holdings"
+        title={WEALTH.holdings}
         sentence={
           holdingItems().length > 0
-            ? `${money(holdingsTotal())} across ${holdingsLatest()?.length ?? 0} holdings at cost basis.`
+            ? WEALTH.holdingsTotal(holdingsLatest()?.length ?? 0, {
+                amount: money(holdingsTotal()),
+              })
             : undefined
         }
         loading={holdingsResource.loading && !holdingsLatest()}
@@ -320,22 +335,22 @@ export default function WealthView(props: WealthViewProps) {
         error={holdingsResource.error ? cardFailure(holdingsResource.error) : null}
         onRetry={() => void refetchHoldings()}
         empty={!holdingsResource.loading && !activeIsTotalsOnly() && holdingItems().length === 0}
-        emptyTitle="No portfolio holdings recorded yet."
-        emptyMessage="Add holdings on the Portfolio page to track positions here."
+        emptyTitle={WEALTH.noHoldings}
+        emptyMessage={WEALTH.addHoldings}
         testId="wealth-holdings-card"
         class={styles.holdingsCol}
       >
         <Show
           when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="portfolio" title="Holdings" />}
+          fallback={<TotalsOnlyNote id="portfolio" title={WEALTH.holdings} />}
         >
           <RankedBars
-            sentence={`Portfolio holdings totalling ${money(holdingsTotal())}.`}
+            sentence={WEALTH.holdingsChart({ amount: money(holdingsTotal()) })}
             items={holdingItems()}
             testId="wealth-holdings-bars"
           />
           <a href="#portfolio" class={styles.ctaLink}>
-            Open Portfolio
+            {WEALTH.openPortfolio}
           </a>
         </Show>
       </DashboardCard>

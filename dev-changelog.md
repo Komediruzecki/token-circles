@@ -728,6 +728,12 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   and with it the last of the Import page and setup. Why a category is offered is a sentence for each
   reason (`reasonText.ts`), and what teaching a word did is read aloud in the page's language. Undo on a
   taught word read the word once it was gone, which threw: nothing was read aloud. It takes the word first.
+- **Three of Dashboard's views have moved** (`features/dashboardRedesign/wealth.messages.ts`,
+  `spending.messages.ts` and `subscriptions.messages.ts`), with the frame of a card
+  (`dashboardCard.messages.ts`), what the charts say themselves (`components/charts/charts.messages.ts`)
+  and what a period is compared with (`shared/periodComparison.messages.ts`). Dashboard knows net worth's
+  figure by `ofAccounts` on the trace now, where it compared the title. A charge keeps its own category
+  apart from what the app files it under, which was one field.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

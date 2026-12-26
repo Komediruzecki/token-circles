@@ -108,6 +108,12 @@ describe('comparedLabel', () => {
     expect(comparedLabel('month', periodComparison('month', DEC, '2026-12-21')!, true)).toBe(
       '1–21 Nov 2026'
     )
+    expect(comparedLabel('month', periodComparison('month', DEC, '2026-12-01')!, true)).toBe(
+      '1 Nov 2026'
+    )
+    expect(comparedLabel('month', periodComparison('month', DEC, '2027-01-02')!, true)).toBe(
+      'Nov 2026'
+    )
   })
 
   it('names part of a year by its days, and a whole one by its number', () => {

@@ -1,6 +1,8 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
+import { slots, withSlots } from '../../core/richText'
 import styles from './BudgetOrbit.module.css'
+import { SPENDING } from './spending.messages'
 
 export interface OrbitBillDot {
   id: number | string
@@ -50,7 +52,7 @@ function polarPoint(radius: number, fraction: number): { x: number; y: number } 
 }
 
 export default function BudgetOrbit(props: BudgetOrbitProps) {
-  const [focusedMarker, setFocusedMarker] = createSignal<string | null>(null)
+  const [focusedMarker, setFocusedMarker] = createSignal<(() => string) | null>(null)
 
   const hasBudget = () => props.budget > 0
   const isOver = () => hasBudget() && props.spent > props.budget
@@ -93,30 +95,41 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
 
   const centerPrimary = () => {
     if (!hasBudget()) return wholeMoney(props.spent)
-    if (isOver()) return `${wholeMoney(Math.abs(remaining()))} over`
+    if (isOver()) return SPENDING.over({ amount: wholeMoney(Math.abs(remaining())) })
     return wholeMoney(remaining())
   }
 
   const centerSub = () => {
-    if (!hasBudget()) return 'spent so far'
-    if (isOver()) return `${wholeMoney(props.spent)} of ${wholeMoney(props.budget)}`
-    return `left of ${wholeMoney(props.budget)}`
+    if (!hasBudget()) return SPENDING.spent
+    const budget = wholeMoney(props.budget)
+    return isOver()
+      ? SPENDING.spentOf({ spent: wholeMoney(props.spent), budget })
+      : SPENDING.leftOf({ budget })
   }
 
-  const centerDay = () => `Day ${props.dayOfMonth} of ${props.daysInMonth}`
+  const today = () => ({ day: props.dayOfMonth, days: props.daysInMonth })
+  const centerDay = () => SPENDING.dayOf(today())
 
   const textEquivalent = createMemo(() => {
-    const bill = nextBill()
-    const billPart = bill
-      ? `Next bill: ${bill.name} (${money(bill.amount)}) on ${formatDate(bill.dueDate)}.`
-      : 'No bills due this month.'
-    if (!hasBudget()) {
-      return `Spent ${money(props.spent)} in ${props.monthLabel} with no monthly budget set, day ${props.dayOfMonth} of ${props.daysInMonth}. ${billPart}`
+    const next = nextBill()
+    const stands = {
+      ...today(),
+      spent: money(props.spent),
+      month: props.monthLabel,
+      bill: next
+        ? SPENDING.orbitBill({
+            name: next.name,
+            amount: money(next.amount),
+            date: formatDate(next.dueDate),
+          })
+        : SPENDING.orbitNoBills,
     }
-    const status = isOver()
-      ? `${money(Math.abs(remaining()))} over budget`
-      : `${money(remaining())} remaining`
-    return `Spent ${money(props.spent)} of ${money(props.budget)} budget (${status}) on day ${props.dayOfMonth} of ${props.daysInMonth} in ${props.monthLabel}. ${billPart}`
+    if (!hasBudget()) return SPENDING.orbitNoBudget(stands)
+    const amount = money(Math.abs(remaining()))
+    const budget = money(props.budget)
+    return isOver()
+      ? SPENDING.orbitOver({ ...stands, budget, amount })
+      : SPENDING.orbitLeft({ ...stands, budget, amount })
   })
 
   return (
@@ -167,16 +180,16 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
             class={styles.billGroup}
             role="button"
             tabIndex={0}
-            aria-label={`Today: day ${props.dayOfMonth} of ${props.daysInMonth}`}
+            aria-label={SPENDING.todayIs(today())}
             data-test-id="budget-orbit-today"
             onMouseEnter={() => {
-              setFocusedMarker(`Day ${props.dayOfMonth} of ${props.daysInMonth}`)
+              setFocusedMarker(() => centerDay)
             }}
             onMouseLeave={() => {
               setFocusedMarker(null)
             }}
             onFocus={() => {
-              setFocusedMarker(`Day ${props.dayOfMonth} of ${props.daysInMonth}`)
+              setFocusedMarker(() => centerDay)
             }}
             onBlur={() => {
               setFocusedMarker(null)
@@ -188,13 +201,18 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
 
           <For each={billMarkers()}>
             {(bill) => {
-              const label = `${bill.name} · ${money(bill.amount)} · ${formatDate(bill.dueDate)}`
+              const label = () =>
+                SPENDING.bill({
+                  name: bill.name,
+                  amount: money(bill.amount),
+                  date: formatDate(bill.dueDate),
+                })
               return (
                 <g
                   class={styles.billGroup}
                   role="button"
                   tabIndex={0}
-                  aria-label={label}
+                  aria-label={label()}
                   data-test-id={`budget-orbit-bill-${bill.id}`}
                   data-warm-touch={bill.warm ? 'true' : undefined}
                   aria-haspopup={props.opensBill?.(bill.id) ? 'dialog' : undefined}
@@ -208,13 +226,13 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
                     props.onOpenBill?.(bill.id)
                   }}
                   onMouseEnter={() => {
-                    setFocusedMarker(label)
+                    setFocusedMarker(() => label)
                   }}
                   onMouseLeave={() => {
                     setFocusedMarker(null)
                   }}
                   onFocus={() => {
-                    setFocusedMarker(label)
+                    setFocusedMarker(() => label)
                   }}
                   onBlur={() => {
                     setFocusedMarker(null)
@@ -254,24 +272,19 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
         <Show
           when={focusedMarker()}
           fallback={
-            <Show
-              when={nextBill()}
-              fallback={
-                <span>
-                  Day {props.dayOfMonth} of {props.daysInMonth}
-                </span>
-              }
-            >
+            <Show when={nextBill()} fallback={<span>{centerDay()}</span>}>
               {(bill) => (
                 <span>
-                  Next: <span class={styles.markerStrong}>{bill().name}</span> (
-                  {formatDate(bill().dueDate)})
+                  {withSlots(
+                    SPENDING.nextBill({ ...slots('name'), date: formatDate(bill().dueDate) }),
+                    { name: () => <span class={styles.markerStrong}>{bill().name}</span> }
+                  )}
                 </span>
               )}
             </Show>
           }
         >
-          {(note) => <span class={styles.markerStrong}>{note()}</span>}
+          {(note) => <span class={styles.markerStrong}>{note()()}</span>}
         </Show>
       </div>
 

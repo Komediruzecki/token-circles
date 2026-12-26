@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js'
 import ChartFrame from './ChartFrame'
+import { CHARTS } from './charts.messages'
 import styles from './charts.module.css'
 import { formatTooltipAmount } from './scales'
 import type { JSX } from 'solid-js'
@@ -67,11 +68,13 @@ export default function RankedBars(props: RankedBarsProps) {
                     {formatTooltipAmount(item.amount)}
                     <Show when={item.limit !== undefined && item.limit > 0}>
                       <span class={styles.rankedSubAmount}>
-                        of {formatTooltipAmount(item.limit!)}
+                        {CHARTS.ofLimit({ limit: formatTooltipAmount(item.limit!) })}
                       </span>
                     </Show>
                     <Show when={over() > 0}>
-                      <span class={styles.rankedOver}>({formatTooltipAmount(over())} over)</span>
+                      <span class={styles.rankedOver}>
+                        {CHARTS.over({ amount: formatTooltipAmount(over()) })}
+                      </span>
                     </Show>
                   </span>
                 </div>

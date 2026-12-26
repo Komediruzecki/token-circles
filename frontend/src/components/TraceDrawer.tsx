@@ -87,6 +87,11 @@ export interface CalcTrace {
   groups?: TraceGroup[]
   /** The entries behind it: the largest are listed, and Transactions opens with all of them. */
   filter?: TransactionFilterParams
+  /**
+   * It is what the accounts hold, whatever their entries are filed or tagged as: Dashboard's tag, its
+   * hidden categories and netted transfers say nothing about it.
+   */
+  ofAccounts?: true
   /** What stands over those entries, where it is not "Largest entries". */
   entriesTitle?: string
   note?: string
