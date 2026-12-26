@@ -1,0 +1,501 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a rule in words follows what is chosen 1`] = `
+[
+  [
+    "All conditions (AND)",
+    "Any condition (OR)",
+  ],
+  [
+    "contains",
+    "is exactly",
+    "starts with",
+    "ends with",
+  ],
+  [
+    "contains",
+    "is exactly",
+    "starts with",
+    "ends with",
+  ],
+]
+`;
+
+exports[`in English > a rule in words follows what is chosen 2`] = `"type is income"`;
+
+exports[`in English > the tags 1`] = `
+[
+  "Tags",
+  "Previous month",
+  "March 2041",
+  "Next month",
+  "Quick periods",
+  "March",
+  "Mar",
+  "February",
+  "Feb",
+  "Year to date",
+  "YTD",
+  "Last 30 days",
+  "30D",
+  "Last 90 days",
+  "90D",
+  "All time",
+  "All",
+  "Tags",
+  "3",
+  "Tagged income",
+  "€2,400.00",
+  "Tagged expenses",
+  "€601.00",
+  "Tagged transactions",
+  "5",
+  "Your tags",
+  "3 tags",
+  "TAG-A",
+  "1 rule",
+  "In",
+  "€1,200.00",
+  "Out",
+  "€300.50",
+  "Net",
+  "€899.50",
+  "Txs",
+  "4",
+  "1 rule",
+  "→",
+  "View",
+  "Analytics",
+  "Edit",
+  "Delete",
+  "TAG-B",
+  "2 rules",
+  "none this period",
+  "In",
+  "€0.00",
+  "Out",
+  "€0.00",
+  "Net",
+  "€0.00",
+  "Txs",
+  "0",
+  "2 rules",
+  "→",
+  "View",
+  "Analytics",
+  "Edit",
+  "Delete",
+  "TAG-C",
+  "In",
+  "€1,200.00",
+  "Out",
+  "€300.50",
+  "Net",
+  "-€20.00",
+  "Txs",
+  "1",
+  "Add rule",
+  "→",
+  "View",
+  "Analytics",
+  "Edit",
+  "Delete",
+]
+`;
+
+exports[`in English > what a new rule being applied says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "Applying…",
+]
+`;
+
+exports[`in English > what a new rule not saved says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "Couldn't save the rule. Try again.",
+]
+`;
+
+exports[`in English > what a new rule saved says that a new rule does not 1`] = `
+[
+  "+ Add rule",
+  "Apply all rules to existing transactions",
+  "Rule created",
+]
+`;
+
+exports[`in English > what a new rule says that a tag open does not 1`] = `
+[
+  "Name this rule",
+  "Rule name",
+  "e.g. Business card spend",
+  "Match",
+  "All conditions (AND)",
+  "Any condition (OR)",
+  "Auto-apply to new transactions",
+  "Match on text",
+  "Description",
+  "contains",
+  "is exactly",
+  "starts with",
+  "ends with",
+  "any text",
+  "Counterparty (beneficiary or payor)",
+  "any name",
+  "Notes, payment method, amount and date",
+  "Notes contain",
+  "Payment method contains",
+  "e.g. card, SEPA",
+  "Amount between",
+  "min",
+  "max",
+  "Date between",
+  "Narrow by type, category or account",
+  "Transaction types",
+  "Expense",
+  "Transfer",
+  "Deduction",
+  "Categories",
+  "Accounts",
+  "ACCOUNT-A",
+  "No conditions, so it matches nothing",
+  "Preview matches",
+  "Apply to existing transactions",
+  "Save rule",
+  "Cancel",
+]
+`;
+
+exports[`in English > what a new rule without a condition, applied says that a new rule does not 1`] = `
+[
+  "Add at least one condition first",
+]
+`;
+
+exports[`in English > what a new rule without a condition, saved says that a new rule does not 1`] = `
+[
+  "Add at least one condition before saving",
+]
+`;
+
+exports[`in English > what a preview of one says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "1 matching transaction, 1 would be newly tagged",
+]
+`;
+
+exports[`in English > what a preview of the newest only says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "5 matching transactions, 2 would be newly tagged",
+  "Only the most recent 20,000 transactions were scanned.",
+  "3 Feb 2041",
+  "WORD-C",
+  "€12.50",
+]
+`;
+
+exports[`in English > what a preview on its way says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "Checking…",
+]
+`;
+
+exports[`in English > what a preview says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "5 matching transactions, 2 would be newly tagged",
+  "3 Feb 2041",
+  "WORD-C",
+  "€12.50",
+]
+`;
+
+exports[`in English > what a preview that finds nothing says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "0 matching transactions, 0 would be newly tagged",
+  "Every condition must match (AND). On its own, each matched:",
+  "LABEL-A",
+  "LABEL-B",
+  "0 ← blocks the rule",
+]
+`;
+
+exports[`in English > what a rule being changed says that a new rule does not 1`] = `
+[
+  "Update rule",
+]
+`;
+
+exports[`in English > what a rule changed says that a new rule does not 1`] = `
+[
+  "+ Add rule",
+  "Apply all rules to existing transactions",
+  "Rule updated",
+]
+`;
+
+exports[`in English > what a rule deleted says that a tag open does not 1`] = `
+[
+  "Rule deleted",
+]
+`;
+
+exports[`in English > what a rule not deleted says that a tag open does not 1`] = `
+[
+  "Couldn't delete the rule. Try again.",
+]
+`;
+
+exports[`in English > what a rule to delete says that a tag open does not 1`] = `
+[
+  "Delete this rule? Transactions it already tagged keep the tag.",
+  "Cancel",
+]
+`;
+
+exports[`in English > what a tag deleted says that the tags does not 1`] = `
+[
+  "Tag "TAG-A" deleted",
+]
+`;
+
+exports[`in English > what a tag not deleted says that the tags does not 1`] = `
+[
+  "Couldn't delete the tag. Try again.",
+]
+`;
+
+exports[`in English > what a tag not read says that a tag open does not 1`] = `
+[
+  "Couldn't load the details for TAG-A.",
+  "Try again",
+]
+`;
+
+exports[`in English > what a tag open says that the tags does not 1`] = `
+[
+  "Monthly flow",
+  "Inspect month",
+  "December 2040",
+  "January 2041",
+  "February 2041",
+  "Income",
+  "€0",
+  "Expenses",
+  "€301",
+  "-€301",
+  "Income and expenses tagged TAG-A, by month",
+  "Month",
+  "€500",
+  "€1,000",
+  "€1,500",
+  "Dec 2040",
+  "Jan 2041",
+  "Feb 2041",
+  "By category",
+  "CATEGORY-A",
+  "income",
+  "CATEGORY-B",
+  "expense",
+  "CATEGORY-C",
+  "transfer",
+  "€10.00",
+  "2",
+  "CATEGORY-D",
+  "deduction",
+  "€5.00",
+  "Rules",
+  "A rule is a saved filter. Apply it to tag every matching transaction you already have, and leave auto-apply on to tag matching ones you add later. A transaction gets the tag if it matches any of its rules, so a condition that must always hold goes in every rule.",
+  "Rules for TAG-A",
+  "RULE-A",
+  "description contains "WORD-A"",
+  "auto",
+  "Untitled rule",
+  "+ Add rule",
+  "Apply all rules to existing transactions",
+]
+`;
+
+exports[`in English > what a tag that was deleted already says that the tags does not 1`] = `
+[
+  "That tag was already deleted.",
+]
+`;
+
+exports[`in English > what a tag to delete says that the tags does not 1`] = `
+[
+  "Delete tag "TAG-A"? It will be removed from 4 transaction(s); the transactions themselves are kept.",
+  "Cancel",
+]
+`;
+
+exports[`in English > what a tag with money one way in says that a tag open does not 1`] = `
+[
+  "Income tagged TAG-A, by month",
+  "€2",
+  "€4",
+  "€6",
+  "February 2041: €5",
+  "€5",
+]
+`;
+
+exports[`in English > what a tag with money one way out says that a tag open does not 1`] = `
+[
+  "Expenses tagged TAG-A, by month",
+  "€2",
+  "€4",
+  "€6",
+  "February 2041: €5",
+  "€5",
+]
+`;
+
+exports[`in English > what a tag with nothing in the period says that a tag open does not 1`] = `
+[
+  "Nothing tagged in this period yet",
+  "Add a rule below and apply it to your existing transactions.",
+  "No tagged transactions in this period.",
+]
+`;
+
+exports[`in English > what a tag with one rule says that a tag open does not 1`] = `[]`;
+
+exports[`in English > what a tag with transfers only says that a tag open does not 1`] = `
+[
+  "Transfers tagged TAG-A, by month",
+  "€2",
+  "€4",
+  "€6",
+  "February 2041: €5",
+  "€5",
+]
+`;
+
+exports[`in English > what a tag without a rule says that a tag open does not 1`] = `
+[
+  "0 rules",
+  "No rules yet for this tag.",
+]
+`;
+
+exports[`in English > what applied says that a tag open does not 1`] = `
+[
+  "Tagged 2 transactions (5 matched)",
+]
+`;
+
+exports[`in English > what applied to one says that a tag open does not 1`] = `
+[
+  "Tagged 1 transaction (1 matched)",
+]
+`;
+
+exports[`in English > what applied to the newest only says that a tag open does not 1`] = `
+[
+  "Tagged 2 transactions (5 matched)",
+  "Only the most recent 20,000 transactions were scanned",
+]
+`;
+
+exports[`in English > what applied, nothing new says that a tag open does not 1`] = `
+[
+  "No new transactions to tag (5 already matched)",
+]
+`;
+
+exports[`in English > what being applied says that a tag open does not 1`] = `
+[
+  "Applying…",
+]
+`;
+
+exports[`in English > what no preview says that a new rule does not 1`] = `
+[
+  "description contains "WORD-B"",
+  "Couldn't preview the rule. Try again.",
+]
+`;
+
+exports[`in English > what no tags says that the tags does not 1`] = `
+[
+  "0 tags",
+  "No tags yet",
+  "Create a tag, give it a rule (for example “account is Business” or “description contains AWS”), then apply it to every transaction you already have.",
+]
+`;
+
+exports[`in English > what not applied says that a tag open does not 1`] = `
+[
+  "Couldn't apply the rules. Try again.",
+]
+`;
+
+exports[`in English > what not read says that the tags does not 1`] = `
+[
+  "–",
+  "Not loaded",
+  "Couldn't load your tags.",
+  "Retry",
+]
+`;
+
+exports[`in English > what one tag says that the tags does not 1`] = `
+[
+  "1 tag",
+  "Monthly flow",
+  "Inspect month",
+  "December 2040",
+  "January 2041",
+  "February 2041",
+  "Income",
+  "€0",
+  "Expenses",
+  "€301",
+  "-€301",
+  "Income and expenses tagged TAG-A, by month",
+  "Month",
+  "€500",
+  "€1,000",
+  "€1,500",
+  "Dec 2040",
+  "Jan 2041",
+  "Feb 2041",
+  "By category",
+  "CATEGORY-A",
+  "income",
+  "CATEGORY-B",
+  "expense",
+  "CATEGORY-C",
+  "transfer",
+  "€10.00",
+  "2",
+  "CATEGORY-D",
+  "deduction",
+  "€5.00",
+  "Rules",
+  "A rule is a saved filter. Apply it to tag every matching transaction you already have, and leave auto-apply on to tag matching ones you add later. A transaction gets the tag if it matches any of its rules, so a condition that must always hold goes in every rule.",
+  "0 rules",
+  "Rules for TAG-A",
+  "No rules yet for this tag.",
+  "+ Add rule",
+]
+`;
+
+exports[`in English > what the rules not read says that a tag open does not 1`] = `
+[
+  "Couldn't load the rules.",
+  "Try again",
+]
+`;
+
+exports[`in English > what waiting says that the tags does not 1`] = `
+[
+  "Loading tags...",
+]
+`;

@@ -21,6 +21,7 @@ import {
   EMPTY_TAG_RULE_CRITERIA,
   isTagRuleCriteriaEmpty,
   normalizeTagRuleCriteria,
+  TAG_RULE_SCAN_LIMIT,
 } from '../../../shared/tagRules'
 import { defaultTagColor } from '../../../shared/tagSchema'
 import CategoryDot from '../components/CategoryDot'
@@ -40,29 +41,21 @@ import { tagColour } from '../core/categoryColour'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
+import { PAGES } from '../core/pages.messages'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { activeIsReadOnly } from '../core/profileAccess'
+import { WORDS } from '../core/words.messages'
 import { toRange } from '../utils/period'
 import TagDialog from './TagDialog'
 import { createTagForm } from './tagForm'
+import { TAGS } from './tags.messages'
 import styles from './TagsPage.module.css'
 import type { TagRuleCriteria } from '../../../shared/tagRules'
 import type * as Models from '../types/models'
 
-const TEXT_MODES: { value: TagRuleCriteria['descriptionMode']; label: string }[] = [
-  { value: 'contains', label: 'contains' },
-  { value: 'equals', label: 'is exactly' },
-  { value: 'starts_with', label: 'starts with' },
-  { value: 'ends_with', label: 'ends with' },
-]
-
-const TX_TYPES: { value: Models.TransactionType; label: string }[] = [
-  { value: 'income', label: 'Income' },
-  { value: 'expense', label: 'Expense' },
-  { value: 'transfer', label: 'Transfer' },
-  { value: 'deduction', label: 'Deduction' },
-]
+const TEXT_MODES = ['contains', 'equals', 'starts_with', 'ends_with'] as const
+const TX_TYPES = ['income', 'expense', 'transfer', 'deduction'] as const
 
 interface RuleDraft {
   /** Existing rule id, or null while composing a new one. */
@@ -81,9 +74,9 @@ function newDraft(tagId: number): RuleDraft {
 
 /** What a tag's entries can be, and how each is drawn when it is the only one. */
 const FLOWS = [
-  { key: 'income', name: 'Income', tone: 'income' },
-  { key: 'expense', name: 'Expenses', tone: 'expense' },
-  { key: 'transfer', name: 'Transfers', tone: 'ink' },
+  { key: 'income', tone: 'income' },
+  { key: 'expense', tone: 'expense' },
+  { key: 'transfer', tone: 'ink' },
 ] as const
 
 export default function Tags() {
@@ -284,13 +277,13 @@ export default function Tags() {
   const deleteTag = async (tag: Models.TagSummary) => {
     try {
       await api.deleteTag(tag.id)
-      showToast(`Tag "${tag.name}" deleted`, 'success')
+      showToast(TAGS.deleted({ tag: tag.name }), 'success')
     } catch (err) {
       if (errorStatus(err) !== 404) {
-        showToast(plainMessage(err, "Couldn't delete the tag. Try again."), 'error')
+        showToast(plainMessage(err, TAGS.notDeleted), 'error')
         return
       }
-      showToast('That tag was already deleted.', 'info')
+      showToast(TAGS.gone, 'info')
     }
     if (selectedTagId() === tag.id) setSelectedTagId(null)
     // A tag deleted while its edit form is open takes the form with it.
@@ -344,7 +337,7 @@ export default function Tags() {
       if (draft()?.criteria === criteria) setPreview(result)
     } catch (err) {
       if (draft()?.criteria === criteria) {
-        showToast(plainMessage(err, "Couldn't preview the rule. Try again."), 'error')
+        showToast(plainMessage(err, TAGS.notPreviewed), 'error')
       }
     } finally {
       setPreviewing(false)
@@ -356,7 +349,7 @@ export default function Tags() {
     const tagId = current?.tagId ?? null
     if (!current || tagId === null) return
     if (isTagRuleCriteriaEmpty(current.criteria)) {
-      showToast('Add at least one condition before saving', 'warning')
+      showToast(TAGS.conditionToSave, 'warning')
       return
     }
     try {
@@ -367,27 +360,27 @@ export default function Tags() {
       }
       if (current.id === null) {
         await api.createTagRule({ tag_id: tagId, ...payload })
-        showToast('Rule created', 'success')
+        showToast(TAGS.created, 'success')
       } else {
         await api.updateTagRule(current.id, { tag_id: tagId, ...payload })
-        showToast('Rule updated', 'success')
+        showToast(TAGS.updated, 'success')
       }
       setDraft(null)
       setPreview(null)
       refreshOverview()
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't save the rule. Try again."), 'error')
+      showToast(plainMessage(err, TAGS.notSaved), 'error')
     }
   }
 
   const deleteRule = async (rule: Models.TagRule) => {
     try {
       await api.deleteTagRule(rule.id)
-      showToast('Rule deleted', 'success')
+      showToast(TAGS.ruleDeleted, 'success')
       if (draft()?.id === rule.id) setDraft(null)
       refreshOverview()
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't delete the rule. Try again."), 'error')
+      showToast(plainMessage(err, TAGS.ruleNotDeleted), 'error')
     }
   }
 
@@ -397,7 +390,7 @@ export default function Tags() {
     const tagId = useDraft ? (current?.tagId ?? null) : selectedTagId()
     if (tagId === null) return
     if (useDraft && (!current || isTagRuleCriteriaEmpty(current.criteria))) {
-      showToast('Add at least one condition first', 'warning')
+      showToast(TAGS.conditionToApply, 'warning')
       return
     }
     setApplying(true)
@@ -405,12 +398,15 @@ export default function Tags() {
       const result = await api.applyTagRules(tagId, useDraft ? current?.criteria : undefined)
       showToast(
         result.tagged > 0
-          ? `Tagged ${result.tagged} transaction${result.tagged === 1 ? '' : 's'} (${result.matched} matched)`
-          : `No new transactions to tag (${result.matched} already matched)`,
+          ? TAGS.applied(result.tagged, { matched: result.matched })
+          : TAGS.nothingNew(result.matched),
         result.tagged > 0 ? 'success' : 'info'
       )
       if (result.truncated) {
-        showToast('Only the most recent 20,000 transactions were scanned', 'warning')
+        showToast(
+          TAGS.appliedToNewest(TAG_RULE_SCAN_LIMIT, { n: formatNumber(TAG_RULE_SCAN_LIMIT) }),
+          'warning'
+        )
       }
       // Refetch the detail panel too: applying tags N transactions but changes none of the
       // detail resource's keys, so its chart + category breakdown would otherwise keep showing the
@@ -418,7 +414,7 @@ export default function Tags() {
       refreshOverview()
       refreshDetail()
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't apply the rules. Try again."), 'error')
+      showToast(plainMessage(err, TAGS.notApplied), 'error')
     } finally {
       setApplying(false)
     }
@@ -480,37 +476,35 @@ export default function Tags() {
           <span class={styles.tagDot} style={{ background: tagColour(tag.color) }} />
           <span class={styles.tagName}>{tag.name}</span>
           <Show when={tag.rule_count > 0}>
-            <span class={styles.rulePill}>
-              {tag.rule_count} rule{tag.rule_count === 1 ? '' : 's'}
-            </span>
+            <span class={styles.rulePill}>{TAGS.rules(tag.rule_count)}</span>
           </Show>
           <Show when={tag.count === 0}>
             {/* Zero here means "nothing in the focus period", not "nothing ever".
                           Without saying so the card reads as a broken tag. */}
-            <span class={styles.quietPill}>none this period</span>
+            <span class={styles.quietPill}>{TAGS.noneInPeriod}</span>
           </Show>
         </span>
         <span class={styles.tagStats}>
           <span class={styles.stat}>
-            <span class={styles.statLabel}>In</span>
+            <span class={styles.statLabel}>{TAGS.in}</span>
             <span class={`${styles.statValue} ${styles.positive}`}>
               {formatCurrency(tag.income)}
             </span>
           </span>
           <span class={styles.stat}>
-            <span class={styles.statLabel}>Out</span>
+            <span class={styles.statLabel}>{TAGS.out}</span>
             <span class={`${styles.statValue} ${styles.negative}`}>
               {formatCurrency(tag.expense)}
             </span>
           </span>
           <span class={styles.stat}>
-            <span class={styles.statLabel}>Net</span>
+            <span class={styles.statLabel}>{TAGS.net}</span>
             <span class={`${styles.statValue} ${tag.net >= 0 ? styles.positive : styles.negative}`}>
               {formatCurrency(tag.net)}
             </span>
           </span>
           <span class={styles.stat}>
-            <span class={styles.statLabel}>Txs</span>
+            <span class={styles.statLabel}>{TAGS.transactions}</span>
             <span class={styles.statValue}>{tag.count}</span>
           </span>
         </span>
@@ -538,9 +532,7 @@ export default function Tags() {
               })
             }}
           >
-            {tag.rule_count > 0
-              ? `${tag.rule_count} rule${tag.rule_count === 1 ? '' : 's'}`
-              : 'Add rule'}
+            {tag.rule_count > 0 ? TAGS.rules(tag.rule_count) : TAGS.addRule}
             <span aria-hidden="true">→</span>
           </button>
         </Show>
@@ -551,7 +543,7 @@ export default function Tags() {
             viewTaggedTransactions(tag)
           }}
         >
-          View
+          {TAGS.view}
         </button>
         <button
           class={styles.ghostButton}
@@ -561,7 +553,7 @@ export default function Tags() {
             window.location.hash = `#analytics?tag=${tag.id}`
           }}
         >
-          Analytics
+          {PAGES.analytics}
         </button>
         <Writable>
           <button
@@ -571,14 +563,13 @@ export default function Tags() {
               openEditTag(tag)
             }}
           >
-            Edit
+            {WORDS.edit}
           </button>
         </Writable>
         <Writable>
           <ConfirmButton
             class={styles.dangerButton}
-            label="Delete"
-            message={`Delete tag "${tag.name}"? It will be removed from ${tag.count} transaction(s); the transactions themselves are kept.`}
+            message={TAGS.deleteQuestion(tag.count, { tag: tag.name })}
             onConfirm={() => void deleteTag(tag)}
           />
         </Writable>
@@ -590,12 +581,12 @@ export default function Tags() {
     <div class={`${styles.page} page page-tags page-enter`} data-test-id="page-tags">
       <div class={styles.pageHeader}>
         <div>
-          <PageTitle data-tour="tags-header">Tags</PageTitle>
+          <PageTitle data-tour="tags-header">{PAGES.tags}</PageTitle>
         </div>
         {/* The OrbitAdd button's "Add tag" takes its place; this stays as the fallback. */}
         <Show when={headerAddsShown() && !activeIsReadOnly()}>
           <button class={styles.primaryButton} onClick={openNewTag} type="button">
-            + New tag
+            {TAGS.newTag}
           </button>
         </Show>
       </div>
@@ -612,25 +603,25 @@ export default function Tags() {
         aria-busy={figures() === 'waiting' ? 'true' : undefined}
       >
         <div class={styles.summaryCard}>
-          <div class={styles.summaryLabel}>Tags</div>
+          <div class={styles.summaryLabel}>{TAGS.tags}</div>
           <div class={styles.summaryValue}>
             <Figure state={figures()}>{tags().length}</Figure>
           </div>
         </div>
         <div class={styles.summaryCard}>
-          <div class={styles.summaryLabel}>Tagged income</div>
+          <div class={styles.summaryLabel}>{TAGS.taggedIncome}</div>
           <div class={`${styles.summaryValue} ${styles.positive}`}>
             <Figure state={figures()}>{formatCurrency(totals().income)}</Figure>
           </div>
         </div>
         <div class={styles.summaryCard}>
-          <div class={styles.summaryLabel}>Tagged expenses</div>
+          <div class={styles.summaryLabel}>{TAGS.taggedExpenses}</div>
           <div class={`${styles.summaryValue} ${styles.negative}`}>
             <Figure state={figures()}>{formatCurrency(totals().expense)}</Figure>
           </div>
         </div>
         <div class={styles.summaryCard}>
-          <div class={styles.summaryLabel}>Tagged transactions</div>
+          <div class={styles.summaryLabel}>{TAGS.taggedTransactions}</div>
           <div class={styles.summaryValue}>
             <Figure state={figures()}>{totals().count}</Figure>
           </div>
@@ -639,36 +630,29 @@ export default function Tags() {
 
       <OrbitalDivider
         id="tags-sec-list"
-        label="Your tags"
-        meta={
-          figures() === 'ready'
-            ? `${tags().length} ${tags().length === 1 ? 'tag' : 'tags'}`
-            : undefined
-        }
+        label={TAGS.yourTags}
+        meta={figures() === 'ready' ? TAGS.count(tags().length) : undefined}
       />
 
       {/* A failed load used to be indistinguishable from having no tags. Say which it is, and
           offer the retry, instead of rendering a confident "No tags yet". */}
       <Show when={loadFailed()}>
         <div class={styles.loadError} data-test-id="tags-load-error">
-          <span>Couldn't load your tags.</span>
+          <span>{TAGS.notLoaded}</span>
           <button class={styles.secondaryButton} type="button" onClick={refreshOverview}>
-            Retry
+            {TAGS.retry}
           </button>
         </div>
       </Show>
 
-      <Show when={!loading()} fallback={<div class={styles.loadingState}>Loading tags...</div>}>
+      <Show when={!loading()} fallback={<div class={styles.loadingState}>{TAGS.loading}</div>}>
         <Show
           when={tags().length > 0}
           fallback={
             <Show when={!loadFailed()}>
               <div class={styles.emptyState}>
-                <p>No tags yet</p>
-                <p>
-                  Create a tag, give it a rule (for example “account is Business” or “description
-                  contains AWS”), then apply it to every transaction you already have.
-                </p>
+                <p>{TAGS.none}</p>
+                <p>{TAGS.noneHelp}</p>
               </div>
             </Show>
           }
@@ -693,16 +677,16 @@ export default function Tags() {
           <>
             <Show when={detailFailed()}>
               <div class={styles.loadError} data-test-id="tag-detail-error">
-                <span>Couldn't load the details for {tag().name}.</span>
+                <span>{TAGS.detailNotLoaded({ tag: tag().name })}</span>
                 <button class={styles.secondaryButton} type="button" onClick={refreshDetail}>
-                  Try again
+                  {WORDS.tryAgain}
                 </button>
               </div>
             </Show>
             <Show when={!detailFailed()}>
               <div class={styles.detailGrid}>
                 <div class={styles.chartCard}>
-                  <h3 class={styles.cardTitle}>Monthly flow</h3>
+                  <h3 class={styles.cardTitle}>{TAGS.monthlyFlow}</h3>
                   <Show
                     when={hasChartData()}
                     fallback={
@@ -711,8 +695,8 @@ export default function Tags() {
                         fallback={<div class={styles.chartBox} aria-busy="true" />}
                       >
                         <div class={styles.emptyState}>
-                          <p>Nothing tagged in this period yet</p>
-                          <p>Add a rule below and apply it to your existing transactions.</p>
+                          <p>{TAGS.nothingTagged}</p>
+                          <p>{TAGS.nothingTaggedHelp}</p>
                         </div>
                       </Show>
                     }
@@ -722,7 +706,7 @@ export default function Tags() {
                         when={onlyFlow()}
                         fallback={
                           <IncomeExpenseChart
-                            sentence={`Income and expenses tagged ${tag().name}, by month`}
+                            sentence={TAGS.bothByMonth({ tag: tag().name })}
                             months={flowMonths()}
                             netName="Net"
                             testId="tag-flow-chart"
@@ -731,8 +715,8 @@ export default function Tags() {
                       >
                         {(flow) => (
                           <BarChart
-                            sentence={`${flow().name} tagged ${tag().name}, by month`}
-                            seriesLabel={flow().name}
+                            sentence={TAGS.oneByMonth(flow().key, { tag: tag().name })}
+                            seriesLabel={TAGS.flow(flow().key)}
                             bars={flowMonths().map((m) => ({
                               label: m.label,
                               value: m[flow().key],
@@ -748,12 +732,12 @@ export default function Tags() {
                 </div>
 
                 <div class={styles.breakdownCard}>
-                  <h3 class={styles.cardTitle}>By category</h3>
+                  <h3 class={styles.cardTitle}>{TAGS.byCategory}</h3>
                   <Show
                     when={(tagDetail()?.categories.length ?? 0) > 0}
                     fallback={
                       <Show when={ownDetail()}>
-                        <p class={styles.muted}>No tagged transactions in this period.</p>
+                        <p class={styles.muted}>{TAGS.noCategories}</p>
                       </Show>
                     }
                   >
@@ -766,7 +750,9 @@ export default function Tags() {
                               style={{ background: tagColour(row.color) }}
                             />
                             <span class={styles.breakdownName}>{row.name}</span>
-                            <span class={styles.breakdownType}>{row.type}</span>
+                            <span class={styles.breakdownType}>
+                              {TAGS.kind(row.type as Models.TransactionType)}
+                            </span>
                             <span
                               class={`${styles.breakdownTotal} ${row.type === 'income' ? styles.positive : styles.negative}`}
                             >
@@ -784,21 +770,17 @@ export default function Tags() {
 
             <OrbitalDivider
               id="tags-sec-rules"
-              label="Rules"
-              meta={
-                rulesFailed()
-                  ? undefined
-                  : `${selectedRules().length} rule${selectedRules().length === 1 ? '' : 's'}`
-              }
+              label={TAGS.rulesTitle}
+              meta={rulesFailed() ? undefined : TAGS.rules(selectedRules().length)}
               // Rules are OR'd (transactionMatchesAnyTagRule). Nothing said so, which made "match
               // this AND either of those" look impossible rather than like two rules.
-              info="A rule is a saved filter. Apply it to tag every matching transaction you already have, and leave auto-apply on to tag matching ones you add later. A transaction gets the tag if it matches any of its rules, so a condition that must always hold goes in every rule."
+              info={TAGS.rulesInfo}
             />
 
             <div class={styles.rulesCard}>
               <h3 class={styles.rulesCardTitle}>
                 <span class={styles.tagTitleDot} style={{ '--tag-color': tag().color }} />
-                Rules for {tag().name}
+                {TAGS.rulesFor({ tag: tag().name })}
               </h3>
 
               <Show
@@ -808,18 +790,18 @@ export default function Tags() {
                     when={!rulesFailed()}
                     fallback={
                       <div class={styles.loadError} data-test-id="tag-rules-error">
-                        <span>Couldn't load the rules.</span>
+                        <span>{TAGS.rulesNotLoaded}</span>
                         <button
                           class={styles.secondaryButton}
                           type="button"
                           onClick={refreshOverview}
                         >
-                          Try again
+                          {WORDS.tryAgain}
                         </button>
                       </div>
                     }
                   >
-                    <p class={styles.muted}>No rules yet for this tag.</p>
+                    <p class={styles.muted}>{TAGS.noRules}</p>
                   </Show>
                 }
               >
@@ -828,13 +810,13 @@ export default function Tags() {
                     {(rule) => (
                       <li class={styles.ruleRow}>
                         <div class={styles.ruleInfo}>
-                          <span class={styles.ruleName}>{rule.name || 'Untitled rule'}</span>
+                          <span class={styles.ruleName}>{rule.name || TAGS.untitled}</span>
                           <span class={styles.ruleDesc}>
                             {describeTagRuleCriteria(normalizeTagRuleCriteria(rule.criteria))}
                           </span>
                         </div>
                         <Show when={rule.auto_apply}>
-                          <span class={styles.autoPill}>auto</span>
+                          <span class={styles.autoPill}>{TAGS.auto}</span>
                         </Show>
                         <Writable>
                           <button
@@ -844,14 +826,13 @@ export default function Tags() {
                               startEditRule(rule)
                             }}
                           >
-                            Edit
+                            {WORDS.edit}
                           </button>
                         </Writable>
                         <Writable>
                           <ConfirmButton
                             class={styles.dangerButton}
-                            label="Delete"
-                            message="Delete this rule? Transactions it already tagged keep the tag."
+                            message={TAGS.deleteRuleQuestion}
                             onConfirm={() => void deleteRule(rule)}
                           />
                         </Writable>
@@ -871,7 +852,7 @@ export default function Tags() {
                         startNewRule(tag().id)
                       }}
                     >
-                      + Add rule
+                      {TAGS.plusAddRule}
                     </button>
                   </Writable>
                 </Show>
@@ -883,7 +864,7 @@ export default function Tags() {
                       disabled={applying()}
                       onClick={() => void applyRules(false)}
                     >
-                      {applying() ? 'Applying…' : 'Apply all rules to existing transactions'}
+                      {applying() ? TAGS.applying : TAGS.applyAll}
                     </button>
                   </Writable>
                 </Show>
@@ -893,14 +874,14 @@ export default function Tags() {
                 {(current) => (
                   <div class={styles.ruleEditor} data-test-id="tag-rule-editor">
                     <section class={styles.editorSection}>
-                      <h4 class={styles.editorSectionTitle}>Name this rule</h4>
+                      <h4 class={styles.editorSectionTitle}>{TAGS.nameThis}</h4>
                       <div class={styles.editorRow}>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Rule name</span>
+                          <span class={styles.fieldLabel}>{TAGS.ruleName}</span>
                           <input
                             class={styles.input}
                             type="text"
-                            placeholder="e.g. Business card spend"
+                            placeholder={TAGS.ruleNameExample}
                             value={current().name}
                             onInput={(e) => {
                               const d = draft()
@@ -909,7 +890,7 @@ export default function Tags() {
                           />
                         </label>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Match</span>
+                          <span class={styles.fieldLabel}>{TAGS.match}</span>
                           <select
                             class={styles.select}
                             value={current().criteria.match}
@@ -919,8 +900,8 @@ export default function Tags() {
                               })
                             }}
                           >
-                            <option value="all">All conditions (AND)</option>
-                            <option value="any">Any condition (OR)</option>
+                            <option value="all">{TAGS.matches('all')}</option>
+                            <option value="any">{TAGS.matches('any')}</option>
                           </select>
                         </label>
                         <label class={styles.checkboxField}>
@@ -932,16 +913,16 @@ export default function Tags() {
                               if (d) setDraft({ ...d, autoApply: e.currentTarget.checked })
                             }}
                           />
-                          <span>Auto-apply to new transactions</span>
+                          <span>{TAGS.autoApply}</span>
                         </label>
                       </div>
                     </section>
 
                     <section class={styles.editorSection}>
-                      <h4 class={styles.editorSectionTitle}>Match on text</h4>
+                      <h4 class={styles.editorSectionTitle}>{TAGS.onText}</h4>
                       <div class={styles.editorRow}>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Description</span>
+                          <span class={styles.fieldLabel}>{TAGS.description}</span>
                           <div class={styles.inlineGroup}>
                             <select
                               class={styles.selectSmall}
@@ -954,13 +935,13 @@ export default function Tags() {
                               }}
                             >
                               <For each={TEXT_MODES}>
-                                {(mode) => <option value={mode.value}>{mode.label}</option>}
+                                {(mode) => <option value={mode}>{TAGS.how(mode)}</option>}
                               </For>
                             </select>
                             <input
                               class={styles.input}
                               type="text"
-                              placeholder="any text"
+                              placeholder={TAGS.anyText}
                               value={current().criteria.description}
                               onInput={(e) => {
                                 patchCriteria({ description: e.currentTarget.value })
@@ -970,7 +951,7 @@ export default function Tags() {
                         </label>
 
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Counterparty (beneficiary or payor)</span>
+                          <span class={styles.fieldLabel}>{TAGS.counterparty}</span>
                           <div class={styles.inlineGroup}>
                             <select
                               class={styles.selectSmall}
@@ -983,13 +964,13 @@ export default function Tags() {
                               }}
                             >
                               <For each={TEXT_MODES}>
-                                {(mode) => <option value={mode.value}>{mode.label}</option>}
+                                {(mode) => <option value={mode}>{TAGS.how(mode)}</option>}
                               </For>
                             </select>
                             <input
                               class={styles.input}
                               type="text"
-                              placeholder="any name"
+                              placeholder={TAGS.anyName}
                               value={current().criteria.counterparty}
                               onInput={(e) => {
                                 patchCriteria({ counterparty: e.currentTarget.value })
@@ -1001,16 +982,14 @@ export default function Tags() {
                     </section>
 
                     <section class={styles.editorSection}>
-                      <h4 class={styles.editorSectionTitle}>
-                        Notes, payment method, amount and date
-                      </h4>
+                      <h4 class={styles.editorSectionTitle}>{TAGS.more}</h4>
                       <div class={styles.editorRow}>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Notes contain</span>
+                          <span class={styles.fieldLabel}>{TAGS.notes}</span>
                           <input
                             class={styles.input}
                             type="text"
-                            placeholder="any text"
+                            placeholder={TAGS.anyText}
                             value={current().criteria.notes}
                             onInput={(e) => {
                               patchCriteria({ notes: e.currentTarget.value })
@@ -1018,11 +997,11 @@ export default function Tags() {
                           />
                         </label>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Payment method contains</span>
+                          <span class={styles.fieldLabel}>{TAGS.payment}</span>
                           <input
                             class={styles.input}
                             type="text"
-                            placeholder="e.g. card, SEPA"
+                            placeholder={TAGS.paymentExample}
                             value={current().criteria.meansOfPayment}
                             onInput={(e) => {
                               patchCriteria({ meansOfPayment: e.currentTarget.value })
@@ -1030,12 +1009,12 @@ export default function Tags() {
                           />
                         </label>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Amount between</span>
+                          <span class={styles.fieldLabel}>{TAGS.amount}</span>
                           <div class={styles.inlineGroup}>
                             <NumberField<number | null>
                               class={styles.input}
                               amount
-                              placeholder="min"
+                              placeholder={TAGS.min}
                               value={current().criteria.amountMin ?? null}
                               emptyValue={null}
                               onChange={(value) => {
@@ -1045,7 +1024,7 @@ export default function Tags() {
                             <NumberField<number | null>
                               class={styles.input}
                               amount
-                              placeholder="max"
+                              placeholder={TAGS.max}
                               value={current().criteria.amountMax ?? null}
                               emptyValue={null}
                               onChange={(value) => {
@@ -1055,7 +1034,7 @@ export default function Tags() {
                           </div>
                         </label>
                         <label class={styles.field}>
-                          <span class={styles.fieldLabel}>Date between</span>
+                          <span class={styles.fieldLabel}>{TAGS.date}</span>
                           <div class={styles.inlineGroup}>
                             <input
                               class={styles.input}
@@ -1079,24 +1058,24 @@ export default function Tags() {
                     </section>
 
                     <section class={styles.editorSection}>
-                      <h4 class={styles.editorSectionTitle}>Narrow by type, category or account</h4>
+                      <h4 class={styles.editorSectionTitle}>{TAGS.narrow}</h4>
                       <div class={styles.field}>
-                        <span class={styles.fieldLabel}>Transaction types</span>
+                        <span class={styles.fieldLabel}>{TAGS.types}</span>
                         <div class={styles.chipRow}>
                           <For each={TX_TYPES}>
                             {(type) => (
                               <button
                                 type="button"
-                                class={`${styles.chip} ${current().criteria.types.includes(type.value) ? styles.chipActive : ''}`}
+                                class={`${styles.chip} ${current().criteria.types.includes(type) ? styles.chipActive : ''}`}
                                 onClick={() => {
                                   patchCriteria({
-                                    types: current().criteria.types.includes(type.value)
-                                      ? current().criteria.types.filter((t) => t !== type.value)
-                                      : [...current().criteria.types, type.value],
+                                    types: current().criteria.types.includes(type)
+                                      ? current().criteria.types.filter((t) => t !== type)
+                                      : [...current().criteria.types, type],
                                   })
                                 }}
                               >
-                                {type.label}
+                                {TAGS.type(type)}
                               </button>
                             )}
                           </For>
@@ -1104,7 +1083,7 @@ export default function Tags() {
                       </div>
 
                       <div class={styles.field}>
-                        <span class={styles.fieldLabel}>Categories</span>
+                        <span class={styles.fieldLabel}>{TAGS.categories}</span>
                         <div class={styles.chipRow}>
                           <For each={categories()}>
                             {(cat) => (
@@ -1129,7 +1108,7 @@ export default function Tags() {
                       </div>
 
                       <div class={styles.field}>
-                        <span class={styles.fieldLabel}>Accounts</span>
+                        <span class={styles.fieldLabel}>{TAGS.accounts}</span>
                         <div class={styles.chipRow}>
                           <For each={accounts()}>
                             {(acct) => (
@@ -1159,14 +1138,16 @@ export default function Tags() {
                       {(result) => (
                         <div class={styles.previewBox} data-test-id="tag-rule-preview">
                           <strong>
-                            {result().matched} matching transaction
-                            {result().matched === 1 ? '' : 's'}, {result().new_matches} would be
-                            newly tagged
+                            {TAGS.found({
+                              matching: TAGS.matching(result().matched),
+                              fresh: TAGS.fresh(result().new_matches),
+                            })}
                           </strong>
                           <Show when={result().truncated}>
                             <span class={styles.warning}>
-                              Only the most recent {formatNumber(result().scanned)} transactions
-                              were scanned.
+                              {TAGS.previewedNewest(result().scanned, {
+                                n: formatNumber(result().scanned),
+                              })}
                             </span>
                           </Show>
 
@@ -1182,9 +1163,7 @@ export default function Tags() {
                             }
                           >
                             <div class={styles.conditionBreakdown} data-test-id="tag-rule-why">
-                              <span class={styles.conditionHint}>
-                                Every condition must match (AND). On its own, each matched:
-                              </span>
+                              <span class={styles.conditionHint}>{TAGS.eachAlone}</span>
                               <ul class={styles.conditionList}>
                                 <For each={result().conditions}>
                                   {(condition) => (
@@ -1195,8 +1174,9 @@ export default function Tags() {
                                     >
                                       <span class={styles.conditionLabel}>{condition.label}</span>
                                       <span class={styles.conditionCount}>
-                                        {condition.matched}
-                                        {condition.matched === 0 ? ' ← blocks the rule' : ''}
+                                        {condition.matched === 0
+                                          ? TAGS.blocks({ n: condition.matched })
+                                          : condition.matched}
                                       </span>
                                     </li>
                                   )}
@@ -1231,7 +1211,7 @@ export default function Tags() {
                         disabled={previewing()}
                         onClick={() => void runPreview()}
                       >
-                        {previewing() ? 'Checking…' : 'Preview matches'}
+                        {previewing() ? TAGS.previewing : TAGS.preview}
                       </button>
                       <button
                         class={styles.secondaryButton}
@@ -1239,14 +1219,14 @@ export default function Tags() {
                         disabled={applying()}
                         onClick={() => void applyRules(true)}
                       >
-                        {applying() ? 'Applying…' : 'Apply to existing transactions'}
+                        {applying() ? TAGS.applying : TAGS.apply}
                       </button>
                       <button
                         class={styles.primaryButton}
                         type="button"
                         onClick={() => void saveRule()}
                       >
-                        {current().id === null ? 'Save rule' : 'Update rule'}
+                        {current().id === null ? TAGS.save : TAGS.update}
                       </button>
                       <button
                         class={styles.ghostButton}
@@ -1256,7 +1236,7 @@ export default function Tags() {
                           setPreview(null)
                         }}
                       >
-                        Cancel
+                        {WORDS.cancel}
                       </button>
                     </div>
                   </div>

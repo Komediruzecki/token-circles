@@ -271,6 +271,7 @@ const MOVED = [
   'features/Settings.tsx',
   'features/TagDialog.tsx',
   'features/tagForm.ts',
+  'features/Tags.tsx',
   'features/transactionForm.ts',
   'features/transactionsRedesign/BulkBar.tsx',
   'features/transactionsRedesign/QueuedRows.tsx',
@@ -547,6 +548,8 @@ const STAYS: Record<string, readonly string[]> = {
   // Thrown, and caught by the same function, which says why itself.
   'features/settings/settingsState.tsx': ['Export failed'],
   'features/settings/signInMethod.ts': ['Google'],
+  // What the chart calls the money left over: a key of its texts.
+  'features/Tags.tsx': ['Net'],
   // Where the focus goes once the rows are gone: selectors.
   'features/WaitingRows.tsx': [
     'section, [role="dialog"], [data-waiting-host]',
