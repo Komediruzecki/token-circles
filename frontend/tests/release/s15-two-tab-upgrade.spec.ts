@@ -133,7 +133,7 @@ function watchConsole(page: Page): string[] {
 
 const OLD_PENSION = 'Zz Old Pension'
 
-/** Retirement > Add, filled in as a person would. The form's test ids are the same in 5.15.1. */
+/** Retirement > Add in the old tab (5.15.1), filled in as a person would. */
 async function addRetirementGoal(page: Page, name: string): Promise<void> {
   await page.evaluate(() => {
     window.location.hash = 'retirement'

@@ -47,6 +47,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A loan's form is questions on a line too.** The term says how many years it is, and a rate that changes later has the payments it runs for under it. What makes the plan match your bank's waits behind "Match my bank to the cent".
 - **A loan's insurance, fees and extra payments have a form each.** They stood open on the page all the time. Now a button opens them, and Change opens the same form.
 - **An extra payment asks for the day you pay it.** It says which payment that day goes with, where it used to list every payment of the loan. Its calendar offers the next due dates.
+- **A retirement goal is asked for on the line as well, and starts with your age.** The plan knows it from your birth month.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
 - **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
 - **A transfer between profiles asks two questions fewer.** Accounts are listed under their profile, only those the money can go to, and what happened is said with the names in it: "Ben borrowed it".

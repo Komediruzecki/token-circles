@@ -272,7 +272,8 @@ function horizonFor(input: RetirementInput): number {
   return 12 * 60;
 }
 
-function ageAt(birthMonth: Month | undefined, month: Month): number | null {
+/** How old somebody born in a month is in another one, in whole years. */
+export function ageAt(birthMonth: Month | null | undefined, month: Month): number | null {
   if (!birthMonth) return null;
   return Math.floor((monthOrdinal(month) - monthOrdinal(birthMonth)) / 12);
 }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addLine } from './line-form'
 import { login, navigateToRoute, isNetworkNoise, openPageAdd } from './test-helpers'
 
 test.describe('Retirement Planning CRUD Operations', () => {
@@ -103,108 +104,25 @@ test.describe('Retirement Planning CRUD Operations', () => {
     await expect(title).toHaveText(/Add retirement goal|Edit retirement goal/i)
   })
 
-  test('should have form group for goal name', async ({ page }) => {
+  test('the goal dialog asks what a goal is made of, and for its date behind a chip', async ({
+    page,
+  }) => {
     await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-name')).toBeVisible()
-  })
-
-  test('should have input for goal name', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-name')).toBeEditable()
-  })
-
-  test('should have form group for target amount', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-target-amount')).toBeVisible()
-  })
-
-  test('should have input for target amount', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-target-amount')).toBeEditable()
-  })
-
-  test('should have form group for current amount', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-current-amount')).toBeVisible()
-  })
-
-  test('should have input for current amount', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-current-amount')).toBeEditable()
-  })
-
-  test('should have form group for current age', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-current-age')).toBeVisible()
-  })
-
-  test('should have input for current age', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-current-age')).toBeEditable()
-  })
-
-  test('should have form group for retirement age', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-retirement-age')).toBeVisible()
-  })
-
-  test('should have input for retirement age', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-retirement-age')).toBeEditable()
-  })
-
-  test('should have form group for target date', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-target-date')).toBeVisible()
-  })
-
-  test('should have date input for target date', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
+    for (const asked of [
+      'name',
+      'target-amount',
+      'current-amount',
+      'current-age',
+      'retirement-age',
+      'monthly-contribution',
+      'expected-return',
+    ]) {
+      await expect(page.getByTestId(`retirement-form-${asked}`)).toBeEditable()
+    }
+    await expect(page.getByTestId('retirement-form-target-date')).toHaveCount(0)
+    await addLine(page, 'deadline')
     await expect(page.getByTestId('retirement-form-target-date')).toBeEditable()
-  })
-
-  test('should have form group for monthly contribution', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-monthly-contribution')).toBeVisible()
-  })
-
-  test('should have input for monthly contribution', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-monthly-contribution')).toBeEditable()
-  })
-
-  test('should have form group for expected return', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-expected-return')).toBeVisible()
-  })
-
-  test('should have input for expected return', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-form-expected-return')).toBeEditable()
-  })
-
-  test('should have form row layout', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    // Paired fields that share a form row both render.
-    await expect(page.getByTestId('retirement-form-target-amount')).toBeVisible()
-    await expect(page.getByTestId('retirement-form-current-amount')).toBeVisible()
-  })
-
-  test('should have modal footer with cancel and submit buttons', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-
-    await expect(page.getByTestId('retirement-modal-footer')).toBeVisible()
     await expect(page.getByTestId('retirement-modal-cancel')).toBeVisible()
-    await expect(page.getByTestId('retirement-modal-submit')).toBeVisible()
-  })
-
-  test('should have cancel button in modal footer', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
-    await expect(page.getByTestId('retirement-modal-cancel')).toBeVisible()
-  })
-
-  test('should have create/update button in modal footer', async ({ page }) => {
-    await openPageAdd(page, 'add-retirement-goal-btn')
     await expect(page.getByTestId('retirement-modal-submit')).toBeVisible()
   })
 

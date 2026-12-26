@@ -416,6 +416,14 @@ none` as a declaration without a value, so in the build every date row kept its 
   sends. `loans-extra-edit-form`, `-edit-amount` and `-edit-month` are gone: a change opens the same form.
 - In a browser spec `tests/loan-form.ts` and `tests/loan-costs-forms.ts` answer them.
 
+### A retirement goal on the line
+
+- **`RetirementGoalDialog.tsx`** draws what `retirementGoalForm.ts` holds, out of the page's file. `open(goal, age)` starts
+  a new goal with the age the plan counts for this month (`ageAt`, shared/retirement.ts), where a goal takes it (18 to
+  100). The target date waits behind its chip, and an edit keeps what the goal has.
+- **`appearance: none` for date boxes stands once** (`styles/controls.css`), where two modules had it for their own.
+  `tests/people-phone.spec.ts` holds it, since the goal's date is no date box any more.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not

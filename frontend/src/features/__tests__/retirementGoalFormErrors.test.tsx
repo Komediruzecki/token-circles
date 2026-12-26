@@ -14,12 +14,17 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retirementForm } from '../../../../shared/contract/scenarios/retirement'
+import { addMonths } from '../../../../shared/retirement'
 import { RETIREMENT_GOAL_MESSAGES as M } from '../../../../shared/retirementGoalSchema'
+import { DEFAULT_SETTINGS } from '../../../../shared/retirementSettings'
+import { asked, saidOf, type } from '../../components/lineForm/testing'
+import { apiPut } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import { localMonth } from '../../utils/period'
 import { retirementGoalBody } from '../retirementGoalForm'
 
 const PLAN = 1
@@ -136,31 +141,19 @@ async function openEdit(name: string): Promise<void> {
   })
 }
 
-/** The control under the label that reads `text`, as a person finds it. */
-function field(text: string): HTMLInputElement {
-  const label = Array.from(dialog()!.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
-  )
-  if (!label) throw new Error(`no ${text} field`)
-  return document.getElementById(label.getAttribute('for')!) as HTMLInputElement
-}
+/** The question asked in these words. */
+const field = (words: string) => asked(dialog()!, words) as HTMLInputElement
 
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
+/** Presses the chip that asks one more. */
+const also = (words: string) => {
+  ;[...dialog()!.querySelectorAll<HTMLElement>('[data-test-id^="line-add-"]')]
+    .find((chip) => chip.textContent?.trim() === words)!
+    .click()
 }
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -184,29 +177,31 @@ function fillNewGoal(): void {
   type(field('Saved so far'), '42000,50')
   type(field('Current age'), '38')
   type(field('Retirement age'), '60')
-  type(field('Target date (optional)'), '2050-01-01')
+  also('Target date')
+  type(field('Target date'), '2050-01-01')
   type(field('Monthly contribution'), '1200')
-  type(field('Expected return (%)'), '6,5')
+  type(field('Expected return'), '6,5')
 }
 
 describe('adding a retirement goal', () => {
   it('marks every missing field in its own words, focuses the first, and sends nothing', async () => {
     await mountPage()
     await openAdd()
+    // The plan knows it from an earlier goal (the age of a new goal, below).
+    type(field('Current age'), '')
 
     submit()
     await settle()
 
     expect(field('Goal name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Goal name'))).toBe(M.name)
-    expect(describedBy(field('Target amount'))).toBe(M.target)
-    expect(describedBy(field('Current age'))).toBe(M.currentAge)
-    expect(describedBy(field('Retirement age'))).toBe(M.retirementAge)
-    expect(describedBy(field('Expected return (%)'))).toBe(M.returnRate)
+    expect(saidOf(field('Goal name'))).toBe(M.name)
+    expect(saidOf(field('Target amount'))).toBe(M.target)
+    expect(saidOf(field('Current age'))).toBe(M.currentAge)
+    expect(saidOf(field('Retirement age'))).toBe(M.retirementAge)
+    expect(saidOf(field('Expected return'))).toBe(M.returnRate)
     // Blank, these are zero and none.
     expect(field('Saved so far').getAttribute('aria-invalid')).toBeNull()
     expect(field('Monthly contribution').getAttribute('aria-invalid')).toBeNull()
-    expect(field('Target date (optional)').getAttribute('aria-invalid')).toBeNull()
     expect(document.activeElement).toBe(field('Goal name'))
     expect(await goals()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
@@ -217,13 +212,13 @@ describe('adding a retirement goal', () => {
     await openAdd()
     fillNewGoal()
     type(field('Current age'), '17')
-    type(field('Expected return (%)'), '25')
+    type(field('Expected return'), '25')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Current age'))).toBe(M.currentAge)
-    expect(describedBy(field('Expected return (%)'))).toBe(M.returnRange)
+    expect(saidOf(field('Current age'))).toBe(M.currentAge)
+    expect(saidOf(field('Expected return'))).toBe(M.returnRange)
     expect(document.activeElement).toBe(field('Current age'))
     expect(await goals()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
@@ -260,6 +255,46 @@ describe('adding a retirement goal', () => {
   })
 })
 
+describe('the age of a new goal', () => {
+  const bornAgo = async (months: number) => {
+    await apiPut('/api/retirement/settings', {
+      ...DEFAULT_SETTINGS,
+      birthMonth: addMonths(localMonth(), -months),
+    })
+    await mountPage()
+    await vi.waitFor(() => {
+      expect(byTestId('retirement-input-birth-year')).not.toBeNull()
+      expect((byTestId('retirement-input-birth-year') as HTMLSelectElement).value).not.toBe('')
+    })
+  }
+
+  it('is the one the plan knows from the birth month, to be changed like any other', async () => {
+    await bornAgo(38 * 12 + 11)
+    await openAdd()
+    expect(field('Current age').value).toBe('38')
+    fillNewGoal()
+    type(field('Current age'), '52')
+    submit()
+    await vi.waitFor(async () => {
+      expect((await goals()).find((g) => g.name === 'Retire early')).toMatchObject({
+        current_age: 52,
+      })
+    })
+  })
+
+  it('is asked for when the plan knows none, or one that no goal takes', async () => {
+    await bornAgo(17 * 12 + 11)
+    await openAdd()
+    expect(field('Current age').value).toBe('')
+  })
+
+  it("stays the goal's own when one is changed", async () => {
+    await bornAgo(38 * 12)
+    await openEdit('Cash plan')
+    expect(field('Current age').value).toBe('40')
+  })
+})
+
 describe('a goal on its card', () => {
   it('shows a 0 % return as 0 %, not as a default', async () => {
     await mountPage()
@@ -272,7 +307,7 @@ describe('editing a retirement goal', () => {
   it('opens a 0 % goal at 0 %, saves a change, and says so', async () => {
     await mountPage()
     await openEdit('Cash plan')
-    expect(field('Expected return (%)').value).toBe('0')
+    expect(field('Expected return').value).toBe('0')
     type(field('Goal name'), 'Cash plan at 62')
     type(field('Retirement age'), '62')
 
@@ -316,7 +351,7 @@ describe('editing a retirement goal', () => {
     submit()
     await settle()
 
-    expect(describedBy(field('Current age'))).toBe(M.currentAge)
+    expect(saidOf(field('Current age'))).toBe(M.currentAge)
     // The target changed, and is more than zero: only the age is wrong.
     expect(field('Target amount').getAttribute('aria-invalid')).toBeNull()
     expect(document.activeElement).toBe(field('Current age'))
@@ -335,7 +370,7 @@ describe('editing a retirement goal', () => {
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Current age'))).toBe(M.currentAge)
+      expect(saidOf(field('Current age'))).toBe(M.currentAge)
     })
     expect(dialog()).not.toBeNull()
     expect((await stored(OLD)).name).toBe('Old plan')

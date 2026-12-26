@@ -794,13 +794,6 @@
   font-weight: 400;
 }
 
-/* The same box on iOS: there a date input with appearance auto is a menu button that WebKit
-   gives box-sizing: content-box and padding 0 0.5em, so width: 100% ran 18 px past a phone's
-   card (RetirementRedesign.module.css, .numInput). appearance: none keeps the box above. */
-.textInput:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
-  appearance: none;
-}
-
 .textInput:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -1px;

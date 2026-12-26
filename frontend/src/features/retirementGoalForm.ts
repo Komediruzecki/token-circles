@@ -15,10 +15,13 @@
  * rules can still be renamed. The dialog opens on the values as stored, so what it sends back
  * unchanged is the same value.
  */
+import { createSignal } from 'solid-js'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import {
   checkRetirementGoalCreate,
   checkRetirementGoalEdit,
+  RETIREMENT_AGE_MAX,
+  RETIREMENT_AGE_MIN,
 } from '../../../shared/retirementGoalSchema'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, showToast } from '../core/api'
@@ -52,8 +55,10 @@ export interface EditableRetirementGoal {
 }
 
 export type RetirementGoalForm = Form<RetirementGoalValues> & {
-  /** Fill the form for a new goal, or with `goal` to edit it. */
-  open: (goal?: EditableRetirementGoal | null) => void
+  /** The goal an edit opened, or null for a new one. */
+  editing: () => EditableRetirementGoal | null
+  /** Fill the form for a new goal, whose `age` the plan may know, or with `goal` to edit it. */
+  open: (goal?: EditableRetirementGoal | null, age?: number | null) => void
 }
 
 const BLANK: RetirementGoalValues = {
@@ -101,21 +106,23 @@ export interface RetirementGoalFormOptions {
 
 export function createRetirementGoalForm(options: RetirementGoalFormOptions): RetirementGoalForm {
   /** The goal an edit opened, which its check compares against. Null for a new one. */
-  let editing: EditableRetirementGoal | null = null
+  const [editing, setEditing] = createSignal<EditableRetirementGoal | null>(null)
 
   const form = createForm<RetirementGoalValues>({
     initial: BLANK,
     check: (values) => {
-      const body = retirementGoalBody(values, editing)
+      const goal = editing()
+      const body = retirementGoalBody(values, goal)
       return fieldErrorsOf(
-        editing ? checkRetirementGoalEdit(body, editing) : checkRetirementGoalCreate(body)
+        goal ? checkRetirementGoalEdit(body, goal) : checkRetirementGoalCreate(body)
       )
     },
     send: async (values) => {
-      const body = retirementGoalBody(values, editing)
+      const goal = editing()
+      const body = retirementGoalBody(values, goal)
       const name = values.name.trim()
-      if (editing) {
-        await apiPut(`/api/retirement-goals/${editing.id}`, body)
+      if (goal) {
+        await apiPut(`/api/retirement-goals/${goal.id}`, body)
         showToast(RETIREMENT.goalSaved({ goal: name }), 'success')
         return
       }
@@ -128,8 +135,9 @@ export function createRetirementGoalForm(options: RetirementGoalFormOptions): Re
     failure: () => RETIREMENT.goalNotSaved,
   })
 
-  const open = (goal?: EditableRetirementGoal | null) => {
-    editing = goal ?? null
+  const open = (goal?: EditableRetirementGoal | null, age?: number | null) => {
+    setEditing(goal ?? null)
+    const known = typeof age === 'number' && age >= RETIREMENT_AGE_MIN && age <= RETIREMENT_AGE_MAX
     form.reset(
       goal
         ? {
@@ -143,9 +151,9 @@ export function createRetirementGoalForm(options: RetirementGoalFormOptions): Re
             current_age: shown(goal.current_age),
             retirement_age: shown(goal.retirement_age),
           }
-        : BLANK
+        : { ...BLANK, current_age: known ? String(age) : '' }
     )
   }
 
-  return Object.assign(form, { open })
+  return Object.assign(form, { open, editing })
 }
