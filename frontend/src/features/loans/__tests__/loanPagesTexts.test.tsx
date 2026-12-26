@@ -205,7 +205,7 @@ const on =
     press(id, at)
 const typed = (id: string, value: string) => () => type(`[data-test-id="${id}"]`, value)
 const send = (id: string) => async () => {
-  one(`form[data-test-id="${id}"]`).dispatchEvent(
+  one(`[data-test-id="${id}"] form`).dispatchEvent(
     new Event('submit', { bubbles: true, cancelable: true })
   )
   await settle()
@@ -322,6 +322,11 @@ const COMPARE: readonly Scene[] = [
   compare('only the last payment left', '', [{ ...CAR, term_months: 8 }]),
 ]
 
+const addExtra = then(
+  on('loans-extra-add'),
+  typed('loans-extra-amount', '250'),
+  send('loans-extra-form')
+)
 const EXTRAS: readonly Scene[] = [
   page('no extra payments', '#loans/2/extras', { loans: [CAR] }),
   page('extra payments and rate periods', '#loans/1/extras'),
@@ -332,13 +337,34 @@ const EXTRAS: readonly Scene[] = [
     loans: [{ ...HOME, rate_periods: [{ rate: 2.95, start_month: 13, end_month: 48 }] }],
   }),
   page("someone else's extra payments", '#loans/5/extras', { loans: [THEIRS] }),
+  page('a new extra payment', '#loans/2/extras', { loans: [CAR], act: on('loans-extra-add') }),
+  page('a new extra payment, on the bank plan', '#loans/1/extras', { act: on('loans-extra-add') }),
+  page('a new extra payment, its days open', '#loans/1/extras', {
+    act: then(on('loans-extra-add'), on('loans-extra-paid-on')),
+  }),
+  page('a new extra payment on a loan with no dates', '#loans/4/extras', {
+    loans: [UNDATED],
+    act: on('loans-extra-add'),
+  }),
+  page('a new extra payment with no day', '#loans/2/extras', {
+    loans: [CAR],
+    act: then(
+      on('loans-extra-add'),
+      typed('loans-extra-paid-on', ''),
+      typed('loans-extra-amount', '250'),
+      send('loans-extra-form')
+    ),
+  }),
   page('an extra payment being changed', '#loans/1/extras', { act: on('loans-extra-edit') }),
   page('a day after a due date', '#loans/1/extras', {
-    act: typed('loans-extra-paid-on', '2027-01-15'),
+    act: then(on('loans-extra-add'), typed('loans-extra-paid-on', '2027-01-15')),
   }),
-  page('a due date', '#loans/1/extras', { act: typed('loans-extra-paid-on', '2027-01-10') }),
+  page('a due date', '#loans/1/extras', {
+    act: then(on('loans-extra-add'), typed('loans-extra-paid-on', '2027-01-10')),
+  }),
   page('an extra payment added on a day', '#loans/1/extras', {
     act: then(
+      on('loans-extra-add'),
       typed('loans-extra-paid-on', '2027-01-15'),
       typed('loans-extra-amount', '250'),
       send('loans-extra-form')
@@ -346,26 +372,26 @@ const EXTRAS: readonly Scene[] = [
   }),
   page('an extra payment added with a payment', '#loans/2/extras', {
     loans: [CAR],
-    act: then(typed('loans-extra-amount', '250'), send('loans-extra-form')),
+    act: addExtra,
   }),
   page('an extra payment being added', '#loans/2/extras', {
     loans: [CAR],
-    act: then(typed('loans-extra-amount', '250'), send('loans-extra-form')),
+    act: addExtra,
     says: { 'POST /api/loans/2/prepayments': 'waits' },
   }),
   page('an extra payment not added', '#loans/2/extras', {
     loans: [CAR],
-    act: then(typed('loans-extra-amount', '250'), send('loans-extra-form')),
+    act: addExtra,
     says: { 'POST /api/loans/2/prepayments': 'breaks' },
   }),
   page('an extra payment on a day, changed', '#loans/1/extras', {
-    act: then(on('loans-extra-edit'), send('loans-extra-edit-form')),
+    act: then(on('loans-extra-edit'), send('loans-extra-form')),
   }),
   page('an extra payment with a payment, changed', '#loans/1/extras', {
-    act: then(on('loans-extra-edit', 1), send('loans-extra-edit-form')),
+    act: then(on('loans-extra-edit', 1), send('loans-extra-form')),
   }),
   page('an extra payment not changed', '#loans/1/extras', {
-    act: then(on('loans-extra-edit', 1), send('loans-extra-edit-form')),
+    act: then(on('loans-extra-edit', 1), send('loans-extra-form')),
     says: { 'PUT /api/loans/1/prepayments/12': 'breaks' },
   }),
   page('an extra payment on a day, to remove', '#loans/1/extras', {
@@ -388,12 +414,14 @@ const EXTRAS: readonly Scene[] = [
 ]
 
 const addPolicy = then(
+  on('loans-policy-add'),
   typed('loans-policy-name', 'POLICY-C'),
   typed('loans-policy-amount', '240'),
   typed('loans-policy-renewal', '2027-03-01'),
   send('loans-policy-form')
 )
 const addFee = then(
+  on('loans-fee-add'),
   typed('loans-fee-date', '2026-12-01'),
   typed('loans-fee-amount', '25'),
   send('loans-fee-form')
@@ -402,9 +430,10 @@ const COSTS: readonly Scene[] = [
   page('a loan with no costs added', '#loans/2/costs', { loans: [CAR] }),
   page('a loan with its costs', '#loans/1/costs'),
   page("someone else's costs", '#loans/5/costs', { loans: [THEIRS] }),
-  page('a policy and a fee being changed', '#loans/1/costs', {
-    act: then(on('loans-policy-change'), on('loans-fee-change')),
-  }),
+  page('a new policy', '#loans/1/costs', { act: on('loans-policy-add') }),
+  page('a policy being changed', '#loans/1/costs', { act: on('loans-policy-change') }),
+  page('a new fee', '#loans/1/costs', { act: on('loans-fee-add') }),
+  page('a fee being changed', '#loans/1/costs', { act: on('loans-fee-change') }),
   page('a policy added', '#loans/1/costs', { act: addPolicy }),
   page('a policy not added', '#loans/1/costs', {
     act: addPolicy,
@@ -1154,13 +1183,6 @@ describe('in English', () => {
         "€1,500.00",
         "Change the extra payment with payment 40",
         "Remove the extra payment with payment 40",
-        "When",
-        "Paid on (optional)",
-        "The day the bank booked it, when that is not a due date.",
-        "Amount",
-        "1000.00",
-        "Note (optional)",
-        "Bonus, gift, savings",
         "Add extra payment",
         "Rates",
         "How rate periods are charged",
@@ -1177,7 +1199,10 @@ describe('in English', () => {
   })
 
   it.each([
-    ['no extra payments', ['No extra payments saved on this loan.', 'Payment 1, 1 Jun 2026']],
+    ['no extra payments', ['No extra payments saved on this loan.']],
+    ['a new extra payment', ['Goes with payment 8, due 1 Jan 2027.']],
+    ['a new extra payment, on the bank plan', ['The day the bank booked it.']],
+    ['a new extra payment on a loan with no dates', ['When', 'Payment 1']],
     [
       'rate periods of a loan with no dates',
       ['Payment 40', 'Payments 13 to 24', 'From payment 61'],
@@ -1187,6 +1212,8 @@ describe('in English', () => {
       ['After payment 37 (10 Jan 2027): 5 days of interest on it go with the next installment.'],
     ],
     ['a due date', ["Payment 37's due date: no day interest."]],
+    ['a new extra payment with no day', ['Choose the day it is paid.']],
+    ['a new extra payment, its days open', ['Today', '10 Jan', '10 Feb', '10 Mar']],
     ['an extra payment being changed', ['Save', 'Cancel']],
     ['an extra payment being added', ['Adding…']],
     ['an extra payment not added', ["Couldn't save the extra payment. Try again."]],
@@ -1200,7 +1227,10 @@ describe('in English', () => {
       ['This loan is never repaid as it stands, so it has no total and no effective rate.'],
     ],
     ['a loan with no costs added', ['No extra payments saved on this loan.']],
-    ['a policy and a fee being changed', ['Save changes', 'Cancel']],
+    ['a policy being changed', ['Edit policy', 'Save', 'Cancel']],
+    ['a fee being changed', ['Edit fee', 'Save', 'Cancel']],
+    ['a new policy', ['Add policy', 'Add', 'Stops when the loan is repaid']],
+    ['a new fee', ['Add fee', 'Add', 'Note']],
     ['a new loan', ['Add a loan', 'Add']],
     ['a loan to change, its rate periods not read yet', ['Loading its rate changes…']],
     [
@@ -1293,12 +1323,6 @@ describe('in English', () => {
         "€96.00 a year",
         "Change POLICY-B",
         "Remove POLICY-B",
-        "Policy",
-        "Property insurance",
-        "Yearly premium",
-        "240.00",
-        "Renews on",
-        "Stops when the loan is repaid",
         "Add policy",
         "Fees",
         "10 Jan 2024",
@@ -1306,11 +1330,6 @@ describe('in English', () => {
         "€50.00",
         "Change the fee of €50.00 on 10 Jan 2024",
         "Remove the fee of €50.00 on 10 Jan 2024",
-        "Paid on",
-        "Amount",
-        "50.00",
-        "Note (optional)",
-        "Paperwork for the extra payment",
         "Add fee",
       ]
     `)
@@ -1425,8 +1444,6 @@ describe('in English', () => {
     ],
     ['a loan', 'loans-detail-edit', ['Edit']],
     ['a loan', 'loans-detail-delete', ['Delete']],
-    ['a policy and a fee being changed', 'loans-policy-form', ['Save changes', 'Cancel']],
-    ['a policy and a fee being changed', 'loans-fee-form', ['Save changes', 'Cancel']],
     ['a rate period today is in', 'loans-rate-period', ['Now']],
     [
       'Month by month, on the bank plan',
@@ -1456,18 +1473,16 @@ describe('in English', () => {
     expect(byId(button).title).toBe('Change')
   })
 
-  // Cancel goes with the change: left alone, the focus fell to the page's body.
   it.each([
-    ['policy', 1, 'Add policy'],
-    ['fee', 0, 'Add fee'],
-  ])('leaves a %s as it was, and gives the focus back', async (what, row, add) => {
+    ['policy', 1],
+    ['fee', 0],
+  ])('leaves a %s as it was, and gives the focus back', async (what, row) => {
     await play(SCENES, 'a loan with its costs')
     await press(`loans-${what}-change`, row)
-    byId(`loans-${what}-cancel`).focus()
     await press(`loans-${what}-cancel`)
+    expect(document.querySelector(`[data-test-id="loans-${what}-form"]`)).toBeNull()
     const openers = document.querySelectorAll(`[data-test-id="loans-${what}-change"]`)
     expect(document.activeElement).toBe(openers[row])
-    expect(byId(`loans-${what}-save`).textContent).toBe(add)
   })
 
   it('links back to every loan from the page of one', async () => {
@@ -1485,11 +1500,17 @@ describe('in English', () => {
     expect(byId('loans-chart-close').title).toBe('Close')
   })
 
-  it('names the form that changes an extra payment', async () => {
-    await play(SCENES, 'an extra payment being changed')
-    expect(byId('loans-extra-edit-form').getAttribute('aria-label')).toBe(
-      'Change the extra payment with payment 10'
-    )
+  it.each([
+    ['a new extra payment', 'loans-extra-form', 'Add extra payment'],
+    ['an extra payment being changed', 'loans-extra-form', 'Edit extra payment'],
+    ['a new policy', 'loans-policy-form', 'Add policy'],
+    ['a policy being changed', 'loans-policy-form', 'Edit policy'],
+    ['a new fee', 'loans-fee-form', 'Add fee'],
+    ['a fee being changed', 'loans-fee-form', 'Edit fee'],
+  ])('names the dialog: %s', async (name, dialog, title) => {
+    await play(SCENES, name)
+    const by = byId(dialog).getAttribute('aria-labelledby')!
+    expect(document.getElementById(by)!.textContent).toBe(title)
   })
 
   it.each([

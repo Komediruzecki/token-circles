@@ -14,6 +14,10 @@
  * 1280x800.
  */
 import { expect, test } from '@playwright/test'
+import { small } from './fingertips'
+import { sheetAtRest } from './line-form'
+import { addFee, addPolicy, openCostForm, sendCostForm } from './loan-costs-forms'
+import { retype } from './loan-form'
 import { gotoServerless, login, navigateToRoute } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -113,15 +117,17 @@ async function sweep(page: Page, mode: Mode, stamp: string): Promise<void> {
   }
 }
 
-async function openCosts(page: Page, id: number): Promise<void> {
+async function openTab(page: Page, id: number, tab: 'costs' | 'extras'): Promise<void> {
   await page.evaluate((hash) => {
     window.location.hash = hash
-  }, `#loans/${id}/costs`)
-  await expect(page.getByTestId('loans-tab-costs')).toHaveAttribute('aria-selected', 'true', {
+  }, `#loans/${id}/${tab}`)
+  await expect(page.getByTestId(`loans-tab-${tab}`)).toHaveAttribute('aria-selected', 'true', {
     timeout: 20_000,
   })
-  await expect(page.getByTestId('loans-costs')).toBeVisible()
+  await expect(page.getByTestId(`loans-${tab}`)).toBeVisible()
 }
+
+const openCosts = (page: Page, id: number): Promise<void> => openTab(page, id, 'costs')
 
 /** A summary figure by its label. */
 const figure = (page: Page, label: string): Locator =>
@@ -156,31 +162,6 @@ async function openTip(page: Page, tip: Locator, panelId: string): Promise<Locat
   return panel
 }
 
-async function addPolicy(
-  page: Page,
-  name: string,
-  amount: string,
-  renews: string,
-  stops: boolean
-): Promise<void> {
-  const form = page.getByTestId('loans-policy-form')
-  await form.getByTestId('loans-policy-name').fill(name)
-  await form.getByTestId('loans-policy-amount').fill(amount)
-  await form.getByTestId('loans-policy-renewal').fill(renews)
-  await form.getByTestId('loans-policy-until').setChecked(stops)
-  await form.getByTestId('loans-policy-save').click()
-  await expect(page.getByTestId('loans-policy').filter({ hasText: name })).toBeVisible()
-}
-
-async function addFee(page: Page, date: string, amount: string, note: string): Promise<void> {
-  const form = page.getByTestId('loans-fee-form')
-  await form.getByTestId('loans-fee-date').fill(date)
-  await form.getByTestId('loans-fee-amount').fill(amount)
-  await form.getByTestId('loans-fee-note').fill(note)
-  await form.getByTestId('loans-fee-save').click()
-  await expect(page.getByTestId('loans-fee').filter({ hasText: note })).toBeVisible()
-}
-
 for (const mode of MODES) {
   for (const width of WIDTHS) {
     const smoke = mode.name === 'cloud' && width.touch ? ' @smoke' : ''
@@ -205,23 +186,32 @@ for (const mode of MODES) {
         await openCosts(page, id)
         await expect(figure(page, 'Insurance')).toContainText('0.00')
 
-        // A refused fee is said under its fields, and nothing is added.
-        await page.getByTestId('loans-fee-save').click()
-        const date = page.getByTestId('loans-fee-date')
+        // A refused fee is said under its questions, and nothing is added.
+        const fee = await openCostForm(page, 'fee')
+        await fee.getByTestId('loans-fee-save').click()
+        const date = fee.getByTestId('loans-fee-date')
         await expect(date).toHaveAttribute('aria-invalid', 'true')
         await expect(date).toHaveAccessibleDescription(/Choose the day the fee was paid\./)
-        await expect(page.getByTestId('loans-fee-amount')).toHaveAccessibleDescription(
+        await expect(fee.getByTestId('loans-fee-amount')).toHaveAccessibleDescription(
           /Enter the fee\./
         )
+        await fee.getByTestId('loans-fee-cancel').click()
+        await expect(fee).toHaveCount(0)
         await expect(page.getByTestId('loans-fee')).toHaveCount(0)
 
-        await addPolicy(page, 'Property', '240', '2040-01-08', true)
-        await addPolicy(page, 'Life', '180', '2040-03-01', false)
+        await addPolicy(page, {
+          name: 'Property',
+          amount: '240',
+          renews: '2040-01-08',
+          stops: true,
+        })
+        await addPolicy(page, { name: 'Life', amount: '180', renews: '2040-03-01', stops: false })
         await expect(page.getByTestId('loans-policy').filter({ hasText: 'Life' })).toContainText(
           "Runs to the loan's planned end."
         )
-        await addFee(page, '2040-01-08', '500', 'Paperwork')
-        await addFee(page, '2040-03-27', '50', 'Extra payment paperwork')
+        await addFee(page, { date: '2040-01-08', amount: '500', note: 'Paperwork' })
+        await addFee(page, { date: '2040-03-27', amount: '50', note: 'Extra payment paperwork' })
+        await expect(page.getByTestId('loans-fee')).toHaveCount(2)
 
         await expect(figure(page, 'Insurance')).toContainText('4,200.00')
         await expect(figure(page, 'Fees')).toContainText('550.00')
@@ -297,15 +287,15 @@ for (const mode of MODES) {
         await expectNoSidewaysScroll(page, 'Costs with an "i" open')
         await page.keyboard.press('Escape')
 
-        // Changed in place: the life insurance costs 200 a year now.
+        // Changed: the life insurance costs 200 a year now.
         await page
           .getByTestId('loans-policy')
           .filter({ hasText: 'Life' })
           .getByTestId('loans-policy-change')
           .click()
         await expect(page.getByTestId('loans-policy-name')).toHaveValue('Life')
-        await page.getByTestId('loans-policy-amount').fill('200')
-        await page.getByTestId('loans-policy-save').click()
+        await retype(page.getByTestId('loans-policy-amount'), '200')
+        await sendCostForm(page, 'policy')
         await expect(page.getByTestId('loans-policy').filter({ hasText: 'Life' })).toContainText(
           '200.00 a year'
         )
@@ -375,7 +365,6 @@ test.describe('Costs fits the screen', () => {
               w: box.width,
             }
           })
-          const check = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!
           const clipped = [
             ...root.querySelectorAll<HTMLElement>('label, span, p, dt, dd, small, button'),
           ]
@@ -386,7 +375,6 @@ test.describe('Costs fits the screen', () => {
             .map((el) => el.textContent?.trim())
           return {
             controls,
-            checkRow: check.labels![0].getBoundingClientRect().height,
             clipped,
             right: Math.max(
               ...[...root.querySelectorAll<HTMLElement>('*')].map(
@@ -402,10 +390,23 @@ test.describe('Costs fits the screen', () => {
             expect(control.h, `${control.what} height`).toBeGreaterThanOrEqual(44)
             expect(control.w, `${control.what} width`).toBeGreaterThanOrEqual(44)
           }
-          expect(
-            measured.checkRow,
-            'the "Stops when the loan is repaid" row'
-          ).toBeGreaterThanOrEqual(44)
+        }
+
+        // Each form: nothing past the window's side, and a finger reaches all it asks.
+        for (const of of ['policy', 'fee', 'extra'] as const) {
+          if (of === 'extra') await openTab(page, id, 'extras')
+          const form = await openCostForm(page, of)
+          await sheetAtRest(form)
+          await expectNoSidewaysScroll(page, `the ${of} form`)
+          const box = (await form.boundingBox())!
+          expect(box.y, `the ${of} form's top`).toBeGreaterThanOrEqual(0)
+          expect(box.y + box.height, `the ${of} form's foot`).toBeLessThanOrEqual(viewport.height)
+          if (phone) {
+            const within = `[data-test-id="loans-${of}-form"]`
+            expect(await small(page, { within }), `the ${of} form`).toEqual([])
+          }
+          await form.getByTestId(`loans-${of}-cancel`).click()
+          await expect(form).toHaveCount(0)
         }
       })
     })

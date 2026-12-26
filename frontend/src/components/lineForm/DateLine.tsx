@@ -32,6 +32,10 @@ export interface DateLineProps<T extends FormValues> extends AskedLine {
   looks: 'ahead' | 'behind' | 'far'
   /** It comes again on this day of every month, and the form keeps nothing but the day (Calendar.tsx). */
   everyMonth?: boolean
+  /** Its own days to offer, after today. */
+  days?: readonly string[]
+  /** Fields the day answers too: what is wrong with one is said here. */
+  speaksFor?: () => readonly FieldName<T>[]
   disabled?: boolean
   id?: string
 }
@@ -105,6 +109,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           value={calendarDay(props.value) ? props.value : ''}
           looks={props.looks}
           everyMonth={props.everyMonth}
+          days={props.days}
           testId={props.testId ? `${props.testId}-calendar` : undefined}
           onChoose={choose}
         />

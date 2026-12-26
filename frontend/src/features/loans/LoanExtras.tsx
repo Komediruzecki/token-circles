@@ -1,29 +1,23 @@
 /**
- * Extra payments: the ones saved on the loan, each changed or removed in place, a form to add one,
+ * Extra payments: the ones saved on the loan, the dialog that adds or changes one (ExtraPaymentDialog.tsx),
  * and the loan's rate periods. Saved extra payments always finish the loan sooner; paying less each
  * month is something Compare shows, not something saved yet.
  *
- * Adding one and changing one are `createExtraPaymentForm` (extraPaymentForm.ts) on the form kit:
- * a refused save is said under the field it is about, and what belongs to no field in the notice
- * above the fields. Saving goes through apiFetch, which bumps the `loans` data version, so the page
- * reloads the loan on its own.
+ * Saving goes through apiFetch, which bumps the `loans` data version, so the page reloads the loan on its
+ * own.
  */
-import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js'
-import { daysBetween } from '../../../../shared/calendarMonths'
-import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedule'
+import { createEffect, createMemo, For, on, onMount, Show } from 'solid-js'
 import ConfirmButton from '../../components/ConfirmButton'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
+import { keyedRows } from '../../core/keyedRows'
 import { writeAmount } from '../../core/typedNumber'
-import { WORDS } from '../../core/words.messages'
-import { isTouchPrimary } from '../../utils/dialogFocus'
+import ExtraPaymentDialog, { paymentWords } from './ExtraPaymentDialog'
 import { createExtraPaymentForm } from './extraPaymentForm'
 import { yearlyRate } from './loanCopy'
 import { LOAN_EXTRAS } from './loanExtras.messages'
 import styles from './Loans.module.css'
 import { dayLabel } from './LoanSchedule'
 import { ratePeriodWords } from './ratePeriodWords'
-import type { ExtraPaymentForm } from './extraPaymentForm'
 import type { Formats } from './loanCopy'
 import type { SavedExtra, StoredRatePeriod } from './loanData'
 
@@ -45,11 +39,11 @@ interface Props {
   canWrite: boolean
   ownerName: string
   /**
-   * The loan follows its bank's plan: an extra payment can carry the day it was paid, and finish
-   * sooner works as the bank's rule 8 has it.
+   * The loan follows its bank's plan: the day an extra payment was paid counts, and finish sooner
+   * works as the bank's rule 8 has it.
    */
   followsBank?: boolean
-  /** Opened from a card's Add an extra payment: the amount to add takes focus. */
+  /** Opened from a card's Add an extra payment: its dialog opens with the tab. */
   focusAdd?: boolean
   onFocusAdd?: () => void
   /** "Add to the plan" from the review: an extra payment already linked, its day and amount. */
@@ -60,91 +54,39 @@ interface Props {
   onEditRates: () => void
 }
 
-/** The test ids of one form's fields. */
-interface FieldIds {
-  month: string
-  amount: string
-  note: string
-  paidOn: string
-}
-
 export default function LoanExtras(props: Props) {
   const loan = () => ({
     id: props.loanId,
     name: props.loanName,
     term_months: props.termMonths,
     start_date: props.startDate,
+    last_month: props.lastMonth,
+    follows_bank: props.followsBank,
   })
   const money = (amount: number) => props.formats.money(amount)
 
-  // After an add, the form starts over with the same payment picked, for the next one.
-  const addForm = createExtraPaymentForm({
-    mode: 'add',
-    loan,
-    money,
-    onSaved: () => {
-      addForm.start(Number(addForm.values.month))
-    },
-  })
-  addForm.start(props.nextMonth)
-
-  // The saved extra payment being changed in place, by its ref. The form's values live here rather
-  // than in the row, so a list that reloads under the form keeps what was typed.
-  const [editing, setEditing] = createSignal<number | null>(null)
-  const editForm = createExtraPaymentForm({
-    mode: 'change',
-    loan,
-    money,
-    onSaved: () => {
-      const ref = editing()
-      if (ref !== null) stopEdit(ref)
-    },
-  })
+  const form = createExtraPaymentForm({ loan, money })
+  const rows = keyedRows(
+    () => props.extras,
+    (extra) => String(extra.ref)
+  )
+  let addOne: HTMLButtonElement | undefined
+  /** What was pressed to open the dialog: Safari gives a pressed button no focus to go back to. */
+  let pressed: HTMLButtonElement | undefined
 
   // A payment removed while its change is open, here or in another tab, closes the change. Left
   // open, it would wait on the id, and local-first gives a removed last payment's id to the next
   // payment added, which would then open holding the removed one's values.
   createEffect(() => {
-    const ref = editing()
-    if (ref !== null && !props.extras.some((extra) => extra.ref === ref)) setEditing(null)
+    const saved = form.editing()
+    if (saved && !props.extras.some((extra) => extra.ref === saved.ref)) form.close()
   })
-  let list: HTMLUListElement | undefined
 
-  // The open change is built once, for its payment, between the rows before it and the rows after
-  // it. A list read again (as on coming back to the page after a minute away) is all new objects,
-  // and `<For>` builds every row again: built inside its row, the form went with it, and so did
-  // the caret. Kept by position instead, it would last only while no payment lands before it.
-  const openAt = createMemo(() => props.extras.findIndex((extra) => extra.ref === editing()))
-  const before = createMemo(() => (openAt() < 0 ? props.extras : props.extras.slice(0, openAt())))
-  const after = createMemo(() => (openAt() < 0 ? [] : props.extras.slice(openAt() + 1)))
-  const open = () => props.extras[openAt()]
-
-  const dateOf = (m: number) => addCalendarMonths(props.startDate, m - 1)
-  const whenLabel = (m: number) => {
-    const date = dateOf(m)
-    return date
-      ? LOAN_EXTRAS.withPaymentOn({ n: m, day: dayLabel(date) })
-      : LOAN_EXTRAS.withPayment({ n: m })
-  }
   /** A saved extra payment's when: its day, after the payment it goes with, or that payment. */
   const savedWhen = (extra: SavedExtra) =>
     extra.paidOn
       ? LOAN_EXTRAS.paidAfter({ day: dayLabel(extra.paidOn), n: extra.month })
-      : whenLabel(extra.month)
-  /** What a day typed in says: the payment it goes with, and its days of interest. */
-  const dayHint = (paidOn: string) => {
-    const month = paymentsDueBy(props.startDate, paidOn)
-    if (!month) {
-      return LOAN_EXTRAS.dayWanted
-    }
-    const due = dateOf(month)
-    const days = daysBetween(due, paidOn)
-    return days > 0
-      ? LOAN_EXTRAS.dayInterest(days, { payment: month, due: dayLabel(due) })
-      : LOAN_EXTRAS.noDayInterest({ n: month })
-  }
-  const monthsUpTo = (last: number) => Array.from({ length: Math.max(1, last) }, (_, i) => i + 1)
-  const months = createMemo(() => monthsUpTo(props.lastMonth))
+      : paymentWords(props.startDate, extra.month)
   const periods = createMemo(() =>
     [...props.ratePeriods].sort((x, y) => x.start_month - y.start_month)
   )
@@ -163,157 +105,38 @@ export default function LoanExtras(props: Props) {
     ratePeriodWords(props.startDate, p.start_month, p.end_month || null)
 
   // From a card's Add an extra payment: the payment it goes with is already the next one, so the
-  // amount is what is left to type. Brought to the middle of the screen, past the saved ones.
-  let addFormEl: HTMLFormElement | undefined
+  // amount is what is left to type.
   onMount(() => {
     if (!props.focusAdd) return
-    const amount = addFormEl?.querySelector<HTMLInputElement>('[data-test-id="loans-extra-amount"]')
-    if (amount) {
-      amount.scrollIntoView?.({ block: 'center' })
-      if (!isTouchPrimary()) amount.focus({ preventScroll: true })
-    }
+    if (props.canWrite) form.start(props.nextMonth)
     props.onFocusAdd?.()
   })
 
-  // "Add to the plan" from the review: the form holds the payment's day and amount, and waits for
-  // the person's Add.
+  // "Add to the plan" from the review: the dialog opens with the payment's day and amount.
   const fillFrom = (item: Props['prefill']) => {
-    if (!item) return
-    const month = paymentsDueBy(props.startDate, item.date) || props.nextMonth
-    addForm.reset({
-      month: String(Math.min(Math.max(1, month), Math.max(1, props.lastMonth))),
-      amount: writeAmount(item.amount),
-      note: '',
-      paid_on: props.followsBank ? item.date : '',
-    })
-    const amount = addFormEl?.querySelector<HTMLInputElement>('[data-test-id="loans-extra-amount"]')
-    amount?.scrollIntoView?.({ block: 'center' })
-    if (amount && !isTouchPrimary()) amount.focus({ preventScroll: true })
+    if (!item || !props.canWrite) return
+    const amount = writeAmount(item.amount)
+    form.start(props.nextMonth, form.dated() ? { amount, paid_on: item.date } : { amount })
     props.onPrefilled?.()
   }
   createEffect(on(() => props.prefill, fillFrom))
 
-  const focusIn = (selector: string) => {
-    if (isTouchPrimary()) return
-    queueMicrotask(() => list?.querySelector<HTMLElement>(selector)?.focus())
-  }
-
-  const startEdit = (extra: SavedExtra) => {
-    editForm.open(extra)
-    setEditing(extra.ref)
-    focusIn('[data-test-id="loans-extra-edit-amount"]')
-  }
-
-  function stopEdit(ref: number) {
-    setEditing(null)
-    focusIn(`[data-test-id="loans-extra-edit"][data-ref="${ref}"]`)
-  }
-
-  /**
-   * The fields both forms have: the payment it goes with, the day it was paid for a loan that
-   * follows its bank, the amount and a note. A day decides the payment, so the list of payments
-   * gives way to what the day says.
-   */
-  const fields = (
-    form: ExtraPaymentForm,
-    offered: () => number[],
-    ids: FieldIds,
-    withDay: () => boolean
-  ) => (
-    <>
-      <Show when={!form.values.paid_on}>
-        <Field form={form} name="month" label={LOAN_EXTRAS.when} class={styles.field}>
-          {(control) => (
-            <select
-              {...control}
-              class={styles.select}
-              data-test-id={ids.month}
-              value={form.values.month}
-              onChange={(e) => form.set('month', e.currentTarget.value)}
-            >
-              <For each={offered()}>
-                {(m) => (
-                  <option value={String(m)} selected={String(m) === form.values.month}>
-                    {whenLabel(m)}
-                  </option>
-                )}
-              </For>
-            </select>
-          )}
-        </Field>
-      </Show>
-      <Show when={withDay()}>
-        <Field
-          form={form}
-          name="paid_on"
-          label={LOAN_EXTRAS.paidOn}
-          class={styles.field}
-          hint={<span data-test-id={`${ids.paidOn}-hint`}>{dayHint(form.values.paid_on)}</span>}
-        >
-          {(control) => (
-            <input
-              {...control}
-              type="date"
-              class={`${styles.input} ${styles.dateInput}`}
-              data-test-id={ids.paidOn}
-              value={form.values.paid_on}
-              onInput={(e) => form.set('paid_on', e.currentTarget.value)}
-            />
-          )}
-        </Field>
-      </Show>
-      <Field form={form} name="amount" label={LOAN_EXTRAS.amount} class={styles.field}>
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            inputmode="decimal"
-            class={styles.input}
-            data-test-id={ids.amount}
-            placeholder="1000.00"
-            value={form.values.amount}
-            onInput={(e) => form.set('amount', e.currentTarget.value)}
-          />
-        )}
-      </Field>
-      <Field form={form} name="note" label={LOAN_EXTRAS.note} class={styles.field}>
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            class={styles.input}
-            data-test-id={ids.note}
-            placeholder={LOAN_EXTRAS.notePlaceholder}
-            value={form.values.note}
-            onInput={(e) => form.set('note', e.currentTarget.value)}
-          />
-        )}
-      </Field>
-    </>
-  )
-
-  const deleteButton = (extra: SavedExtra) => (
+  const removeWords = (extra: SavedExtra) =>
+    extra.paidOn
+      ? LOAN_EXTRAS.removePaidOn({ day: dayLabel(extra.paidOn) })
+      : LOAN_EXTRAS.removeWith({ n: extra.month })
+  const removeAsk = (extra: SavedExtra) =>
+    extra.paidOn
+      ? LOAN_EXTRAS.removePaidOnAsk({ amount: money(extra.amount), day: dayLabel(extra.paidOn) })
+      : LOAN_EXTRAS.removeWithAsk({ amount: money(extra.amount), n: extra.month })
+  const deleteButton = (extra: () => SavedExtra) => (
     <span data-test-id="loans-extra-delete">
       <ConfirmButton
         class={styles.buttonQuiet}
-        aria-label={
-          extra.paidOn
-            ? LOAN_EXTRAS.removePaidOn({ day: dayLabel(extra.paidOn) })
-            : LOAN_EXTRAS.removeWith({ n: extra.month })
-        }
-        message={
-          extra.paidOn
-            ? LOAN_EXTRAS.removePaidOnAsk({
-                amount: props.formats.money(extra.amount),
-                day: dayLabel(extra.paidOn),
-              })
-            : LOAN_EXTRAS.removeWithAsk({
-                amount: props.formats.money(extra.amount),
-                n: extra.month,
-              })
-        }
+        aria-label={removeWords(extra())}
+        message={removeAsk(extra())}
         confirmText={LOAN_EXTRAS.remove}
-        onConfirm={() => props.onDelete(extra)}
+        onConfirm={() => props.onDelete(extra())}
         label={
           <svg
             width="16"
@@ -332,26 +155,26 @@ export default function LoanExtras(props: Props) {
   )
 
   /** A saved extra payment, as the list shows it: when, its note, the amount, Change and Remove. */
-  const row = (extra: SavedExtra) => (
+  const row = (extra: () => SavedExtra) => (
     <li class={styles.listItem} data-test-id="loans-extra-item">
       <span class={styles.listWhen}>
-        {savedWhen(extra)}
-        <Show when={extra.note}>
-          <small>{extra.note}</small>
+        {savedWhen(extra())}
+        <Show when={extra().note}>
+          <small>{extra().note}</small>
         </Show>
       </span>
-      <span class={styles.listAmount}>{props.formats.money(extra.amount)}</span>
+      <span class={styles.listAmount}>{money(extra().amount)}</span>
       <Show when={props.canWrite} fallback={<span />}>
         <span class={styles.listActions}>
           <button
             type="button"
             class={styles.buttonQuiet}
             data-test-id="loans-extra-edit"
-            data-ref={extra.ref}
-            aria-label={LOAN_EXTRAS.changeOne({ n: extra.month })}
+            aria-label={LOAN_EXTRAS.changeOne({ n: extra().month })}
             title={LOAN_EXTRAS.change}
-            onClick={() => {
-              startEdit(extra)
+            onClick={(event) => {
+              pressed = event.currentTarget
+              form.open(extra())
             }}
           >
             <svg
@@ -397,63 +220,8 @@ export default function LoanExtras(props: Props) {
             </p>
           }
         >
-          <ul class={styles.list} data-test-id="loans-extras-list" ref={list}>
-            <For each={before()}>{row}</For>
-            <Show when={open()}>
-              {(extra) => (
-                <li
-                  class={`${styles.listItem} ${styles.listItemEditing}`}
-                  data-test-id="loans-extra-item"
-                >
-                  <form
-                    class={styles.form}
-                    data-test-id="loans-extra-edit-form"
-                    aria-label={LOAN_EXTRAS.changeOne({ n: extra().month })}
-                    {...editForm.attrs}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Escape') return
-                      e.preventDefault()
-                      stopEdit(extra().ref)
-                    }}
-                  >
-                    <FormNotice form={editForm} testId="loans-extra-edit-notice" />
-                    <div class={styles.formFields}>
-                      {fields(
-                        editForm,
-                        () => monthsUpTo(Math.max(props.lastMonth, extra().month)),
-                        {
-                          month: 'loans-extra-edit-month',
-                          amount: 'loans-extra-edit-amount',
-                          note: 'loans-extra-edit-note',
-                          paidOn: 'loans-extra-edit-paid-on',
-                        },
-                        () => Boolean(props.followsBank || extra().paidOn)
-                      )}
-                      <div class={styles.formActions}>
-                        <SubmitButton
-                          class={styles.buttonPrimary}
-                          data-test-id="loans-extra-save"
-                          busy={editForm.submitting()}
-                        >
-                          {WORDS.save}
-                        </SubmitButton>
-                        <button
-                          type="button"
-                          class={styles.button}
-                          data-test-id="loans-extra-cancel"
-                          onClick={() => {
-                            stopEdit(extra().ref)
-                          }}
-                        >
-                          {WORDS.cancel}
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                </li>
-              )}
-            </Show>
-            <For each={after()}>{row}</For>
+          <ul class={styles.list} data-test-id="loans-extras-list">
+            <For each={rows.keys()}>{(key) => row(rows.row(key))}</For>
           </ul>
         </Show>
 
@@ -463,37 +231,18 @@ export default function LoanExtras(props: Props) {
             <p class={styles.notice}>{LOAN_EXTRAS.someoneElses({ name: props.ownerName })}</p>
           }
         >
-          <form
-            ref={addFormEl}
-            class={styles.form}
-            data-test-id="loans-extra-form"
-            {...addForm.attrs}
+          <button
+            ref={addOne}
+            type="button"
+            class={`${styles.button} ${styles.addOne}`}
+            data-test-id="loans-extra-add"
+            onClick={(event) => {
+              pressed = event.currentTarget
+              form.start(props.nextMonth)
+            }}
           >
-            <FormNotice form={addForm} testId="loans-extra-notice" />
-            <div class={styles.formFields}>
-              {fields(
-                addForm,
-                months,
-                {
-                  month: 'loans-extra-month',
-                  amount: 'loans-extra-amount',
-                  note: 'loans-extra-note',
-                  paidOn: 'loans-extra-paid-on',
-                },
-                () => Boolean(props.followsBank)
-              )}
-              <div class={styles.formActions}>
-                <SubmitButton
-                  class={styles.buttonPrimary}
-                  data-test-id="loans-extra-add"
-                  busy={addForm.submitting()}
-                  savingLabel={LOAN_EXTRAS.adding}
-                >
-                  {LOAN_EXTRAS.add}
-                </SubmitButton>
-              </div>
-            </div>
-          </form>
+            {LOAN_EXTRAS.add}
+          </button>
         </Show>
       </section>
 
@@ -542,8 +291,7 @@ export default function LoanExtras(props: Props) {
         <Show when={props.canWrite}>
           <button
             type="button"
-            class={styles.button}
-            style={{ 'justify-self': 'start' }}
+            class={`${styles.button} ${styles.addOne}`}
             data-test-id="loans-edit-rates"
             onClick={() => {
               props.onEditRates()
@@ -553,6 +301,15 @@ export default function LoanExtras(props: Props) {
           </button>
         </Show>
       </section>
+      <Show when={form.isOpen()}>
+        <ExtraPaymentDialog
+          form={form}
+          startDate={props.startDate}
+          nextMonth={props.nextMonth}
+          lastMonth={props.lastMonth}
+          returnTo={() => pressed ?? addOne}
+        />
+      </Show>
     </div>
   )
 }

@@ -1,8 +1,8 @@
 /**
- * The Costs tab's two forms: an insurance policy and a one-off fee, each added or changed in place.
- * Their values, the body each sends, the check each runs before sending (the one both runtimes run,
- * shared/loanCostSchema.ts) and the toast that says it worked. A change checks only what it
- * changes, as the runtimes do.
+ * The Costs tab's two forms: an insurance policy and a one-off fee, each added or changed in a dialog of its
+ * own (LoanCostDialogs.tsx). Their values, the body each sends, the check each runs before sending (the one
+ * both runtimes run, shared/loanCostSchema.ts) and the toast that says it worked. A change checks only what
+ * it changes, as the runtimes do.
  */
 import { createSignal } from 'solid-js'
 import {
@@ -79,10 +79,12 @@ export function feeBody(
 }
 
 export type CostForm<V extends object, S> = Form<V> & {
-  /** Start a new one. */
-  start: () => void
-  /** Change `saved`, which the form opens holding. */
+  isOpen: () => boolean
+  /** Opens on a new one, holding what is known of it already. */
+  start: (known?: Partial<V>) => void
+  /** Opens on `saved`, to change it. */
   open: (saved: S) => void
+  close: () => void
   /** The saved one being changed, or null while adding. */
   editing: () => S | null
 }
@@ -91,11 +93,9 @@ interface Options {
   loanId: () => number
   loanName: () => string
   money: (amount: number) => string
-  /** After a save: the form starts over for the next one. */
-  onSaved: () => void
 }
 
-/** Shared by both forms: add, or change the one opened, then start over. */
+/** Shared by both forms: add, or change the one opened. A save closes it. */
 function costForm<V extends object, S extends { id: number }>(
   options: Options & {
     path: string
@@ -109,8 +109,8 @@ function costForm<V extends object, S extends { id: number }>(
     failure: () => string
   }
 ): CostForm<V, S> {
-  // A signal: the button says what a press does, and Cancel is there while one is being changed.
   const [editing, setEditing] = createSignal<S | null>(null)
+  const [isOpen, setOpen] = createSignal(false)
   const form = createForm<V>({
     initial: options.blank,
     check: (values) => {
@@ -131,21 +131,28 @@ function costForm<V extends object, S extends { id: number }>(
       showToast(options.added(values), 'success')
     },
     saved: () => {
-      setEditing(null)
-      form.reset(options.blank)
-      options.onSaved()
+      close()
     },
     failure: options.failure,
   })
+  const close = () => {
+    setOpen(false)
+    setEditing(null)
+    form.reset(options.blank)
+  }
   return Object.assign(form, {
-    start: () => {
+    isOpen,
+    start: (known: Partial<V> = {}) => {
       setEditing(null)
-      form.reset(options.blank)
+      form.reset({ ...options.blank, ...known })
+      setOpen(true)
     },
     open: (saved: S) => {
       setEditing(() => saved)
       form.reset(options.valuesOf(saved))
+      setOpen(true)
     },
+    close,
     editing,
   })
 }

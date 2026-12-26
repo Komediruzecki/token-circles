@@ -9,6 +9,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { THEMES } from '../src/core/themes'
+import { answerExtra, costForm, sendCostForm } from './loan-costs-forms'
 import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -404,8 +405,9 @@ test.describe('the chart under a loan card', () => {
     await expect(page.getByTestId('loans-extra-amount')).toBeFocused()
 
     await page.keyboard.type('500')
-    await page.getByTestId('loans-extra-month').selectOption('20')
-    await page.getByTestId('loans-extra-add').click()
+    // The day its payment 20 is due.
+    await answerExtra(costForm(page, 'extra'), { day: monthsAgo(6 - 19) })
+    await sendCostForm(page, 'extra')
     await expect(page.getByTestId('loans-extra-item')).toHaveCount(1)
 
     // Back on the cards, the chart marks it as planned.

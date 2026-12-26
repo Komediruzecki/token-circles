@@ -33,7 +33,7 @@ const EN = {
   insuranceSaved: 'Insurance saved',
   net: 'Net saving',
 
-  // Insurance and fees: the lists, and a form each.
+  // Insurance and fees: the lists, and a dialog each (LoanCostDialogs.tsx).
   renewsAndStops: 'Renews {day}. Stops when the loan is repaid.',
   renewsAndRuns: "Renews {day}. Runs to the loan's planned end.",
   aYear: '{amount} a year',
@@ -55,19 +55,18 @@ const EN = {
     fee: "Couldn't remove the fee. Try again.",
   }),
   someoneElses: 'This loan belongs to {name}. Switch to {name} to change its insurance and fees.',
-  policy: 'Policy',
-  policyPlaceholder: 'Property insurance',
+  name: 'Name',
   premium: 'Yearly premium',
   renewsOn: 'Renews on',
   stopsWithLoan: 'Stops when the loan is repaid',
   paidOn: 'Paid on',
   amount: 'Amount',
-  note: 'Note (optional)',
-  notePlaceholder: 'Paperwork for the extra payment',
-  adding: 'Adding…',
-  saveChanges: 'Save changes',
+  note: 'Note',
+  /** The titles of the dialogs too. */
   addPolicy: 'Add policy',
+  editPolicy: 'Edit policy',
   addFee: 'Add fee',
+  editFee: 'Edit fee',
   policyAdded: 'Added "{name}" to "{loan}".',
   policyChanged: 'Saved your changes to "{name}".',
   policyNotSaved: "Couldn't save the insurance policy. Try again.",

@@ -9,6 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { saidOf, type, valueOf } from '../../../components/lineForm/testing'
 import { apiDelete, apiGet, apiPost, apiPut, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { bumpProfileVersion, setCurrentProfile, setPage } from '../../../core/appStore'
@@ -161,6 +162,16 @@ async function mount(hash: string): Promise<HTMLDivElement> {
 const el = (root: HTMLElement, id: string) =>
   root.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const text = (root: HTMLElement, id: string) => el(root, id)?.textContent ?? ''
+/** Types into a field and leaves it, as a day is read then. */
+const typed = (root: HTMLElement, id: string, value: string) => {
+  type(el(root, id)!, value)
+  el(root, id)!.dispatchEvent(new FocusEvent('blur'))
+}
+const sendExtra = (root: HTMLElement) => {
+  el(root, 'loans-extra-form')!
+    .querySelector('form')!
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+}
 
 async function click(root: HTMLElement, id: string) {
   const target = el(root, id)
@@ -554,16 +565,10 @@ describe('the loan page', () => {
 
   it('moves A when an extra payment is saved on Extra payments', async () => {
     const root = await mount(`#loans/1/extras?b=more-each-month.50.shorten`)
-    const month = el(root, 'loans-extra-month') as HTMLSelectElement
-    month.value = '12'
-    month.dispatchEvent(new Event('change', { bubbles: true }))
-    const amount = el(root, 'loans-extra-amount') as HTMLInputElement
-    amount.focus()
-    amount.value = '10000'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
-    el(root, 'loans-extra-form')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })
-    )
+    await click(root, 'loans-extra-add')
+    typed(root, 'loans-extra-paid-on', '2026-12-01')
+    typed(root, 'loans-extra-amount', '10000')
+    sendExtra(root)
     await settle()
 
     // Nothing reloaded by hand: the write bumped `loans`, the list came back with the payment.
@@ -603,18 +608,14 @@ describe('the loan page', () => {
     vi.mocked(showToast).mockClear()
     vi.mocked(apiPost).mockRejectedValueOnce(new Error('D1_ERROR: no such column: note'))
     const root = await mount('#loans/1/extras')
-    const amount = el(root, 'loans-extra-amount') as HTMLInputElement
-    amount.focus()
-    amount.value = '10000'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
-    el(root, 'loans-extra-form')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })
-    )
+    await click(root, 'loans-extra-add')
+    typed(root, 'loans-extra-amount', '10000')
+    sendExtra(root)
     await settle()
 
     expect(text(root, 'loans-extra-notice')).toBe("Couldn't save the extra payment. Try again.")
     expect(vi.mocked(showToast).mock.calls).toEqual([])
-    expect((el(root, 'loans-extra-amount') as HTMLInputElement).value).toBe('10000')
+    expect((el(root, 'loans-extra-amount') as HTMLInputElement).value).toBe('10,000')
   })
 
   it('marks the field the runtime refuses, under it, and sends nothing it can tell is wrong', async () => {
@@ -624,34 +625,28 @@ describe('the loan page', () => {
       new ApiError(400, 'Enter an amount above zero.', { amount: 'Enter an amount above zero.' })
     )
     const root = await mount('#loans/1/extras')
+    await click(root, 'loans-extra-add')
     const amount = el(root, 'loans-extra-amount') as HTMLInputElement
-    const submit = () =>
-      el(root, 'loans-extra-form')!.dispatchEvent(
-        new Event('submit', { bubbles: true, cancelable: true })
-      )
 
     // Checked before sending: nothing goes out.
-    submit()
+    sendExtra(root)
     await settle()
     expect(amount.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(amount)
     expect(vi.mocked(apiPost)).not.toHaveBeenCalled()
 
     // Refused by the runtime: marked the same way.
-    amount.value = '10'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
-    submit()
+    typed(root, 'loans-extra-amount', '10')
+    sendExtra(root)
     await settle()
     expect(vi.mocked(apiPost)).toHaveBeenCalledTimes(1)
     expect(amount.getAttribute('aria-invalid')).toBe('true')
-    expect(document.getElementById(amount.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Enter an amount above zero.'
-    )
+    expect(saidOf(amount)).toBe('Enter an amount above zero.')
     expect(text(root, 'loans-extra-notice')).toBe('')
     expect(vi.mocked(showToast).mock.calls).toEqual([])
   })
 
-  it('changes a saved extra payment in place', async () => {
+  it('changes a saved extra payment', async () => {
     vi.mocked(apiPut).mockClear()
     listed = [
       {
@@ -661,20 +656,15 @@ describe('the loan page', () => {
     ]
     const root = await mount('#loans/1/extras')
     await click(root, 'loans-extra-edit')
-    const amount = el(root, 'loans-extra-edit-amount') as HTMLInputElement
+    const amount = el(root, 'loans-extra-amount') as HTMLInputElement
     expect(document.activeElement).toBe(amount)
     expect(amount.value).toBe('10000')
-    expect((el(root, 'loans-extra-edit-month') as HTMLSelectElement).value).toBe('12')
-    expect((el(root, 'loans-extra-edit-note') as HTMLInputElement).value).toBe('Bonus')
+    expect(valueOf(el(root, 'loans-extra-paid-on')!)).toBe('2026-12-01')
+    expect((el(root, 'loans-extra-note') as HTMLInputElement).value).toBe('Bonus')
 
-    amount.value = '5000'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
-    const month = el(root, 'loans-extra-edit-month') as HTMLSelectElement
-    month.value = '24'
-    month.dispatchEvent(new Event('change', { bubbles: true }))
-    el(root, 'loans-extra-edit-form')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })
-    )
+    typed(root, 'loans-extra-amount', '5000')
+    typed(root, 'loans-extra-paid-on', '2027-12-01')
+    sendExtra(root)
     await settle()
 
     expect(vi.mocked(apiPut)).toHaveBeenCalledWith('/api/loans/1/prepayments/7', {
@@ -683,7 +673,7 @@ describe('the loan page', () => {
       note: 'Bonus',
     })
     // The form closed, and the list came back from the store with the change.
-    expect(el(root, 'loans-extra-edit-form')).toBeNull()
+    expect(el(root, 'loans-extra-form')).toBeNull()
     expect(text(root, 'loans-extra-item')).toBe('Payment 24, 1 Dec 2027Bonus€5,000.00')
   })
 
@@ -703,18 +693,16 @@ describe('the loan page', () => {
     await click(root, 'loans-extra-edit')
     const notices: string[] = []
     for (let i = 0; i < 2; i++) {
-      el(root, 'loans-extra-edit-form')!.dispatchEvent(
-        new Event('submit', { bubbles: true, cancelable: true })
-      )
+      sendExtra(root)
       await settle()
-      notices.push(text(root, 'loans-extra-edit-notice'))
+      notices.push(text(root, 'loans-extra-notice'))
     }
     expect(notices).toEqual([
       'Enter an amount above zero.',
       "Couldn't update the extra payment. Try again.",
     ])
     expect(vi.mocked(showToast).mock.calls).toEqual([])
-    expect(el(root, 'loans-extra-edit-form')).not.toBeNull()
+    expect(el(root, 'loans-extra-form')).not.toBeNull()
   })
 
   it('leaves a saved extra payment as it was on Cancel, or on Escape', async () => {
@@ -727,22 +715,18 @@ describe('the loan page', () => {
     ]
     const root = await mount('#loans/1/extras')
     await click(root, 'loans-extra-edit')
-    const amount = el(root, 'loans-extra-edit-amount') as HTMLInputElement
-    amount.value = '1'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
+    typed(root, 'loans-extra-amount', '1')
     await click(root, 'loans-extra-cancel')
-    expect(el(root, 'loans-extra-edit-form')).toBeNull()
+    expect(el(root, 'loans-extra-form')).toBeNull()
     expect(text(root, 'loans-extra-item')).toBe('Payment 12, 1 Dec 2026€10,000.00')
     expect(document.activeElement).toBe(el(root, 'loans-extra-edit'))
 
     // Opened again, it starts from what is saved, not from what was typed before Cancel.
     await click(root, 'loans-extra-edit')
-    expect((el(root, 'loans-extra-edit-amount') as HTMLInputElement).value).toBe('10000')
-    el(root, 'loans-extra-edit-form')!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-    )
+    expect((el(root, 'loans-extra-amount') as HTMLInputElement).value).toBe('10000')
+    escape(el(root, 'loans-extra-amount')!)
     await settle()
-    expect(el(root, 'loans-extra-edit-form')).toBeNull()
+    expect(el(root, 'loans-extra-form')).toBeNull()
     expect(vi.mocked(apiPut)).not.toHaveBeenCalled()
   })
 })
@@ -1237,7 +1221,7 @@ describe('the card menu', () => {
     expect(document.activeElement).toBe(el(root, 'loans-extra-amount'))
   })
 
-  it('focuses nothing later when another tab was picked while the loan loaded', async () => {
+  it('opens nothing later when another tab was picked while the loan loaded', async () => {
     const row: Record<string, unknown> = structuredClone(BOAT)
     delete row.rate_periods
     delete row.prepayments
@@ -1259,8 +1243,8 @@ describe('the card menu', () => {
     await settle()
 
     await click(root, 'loans-tab-extras')
-    expect(el(root, 'loans-extra-amount')).not.toBeNull()
-    expect(document.activeElement).not.toBe(el(root, 'loans-extra-amount'))
+    expect(el(root, 'loans-extra-add')).not.toBeNull()
+    expect(el(root, 'loans-extra-form')).toBeNull()
   })
 
   // Any write reads the list again and hands every card a new row: an open menu keeps its items,

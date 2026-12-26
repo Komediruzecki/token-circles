@@ -9,6 +9,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { valueOf } from '../../../components/lineForm/testing'
 import { apiDelete, apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { invalidateEntity } from '../../../core/dataVersions'
@@ -1138,7 +1139,7 @@ describe('the page keeps its place', () => {
 })
 
 describe('Add to the plan fills its form', () => {
-  it('puts the fee on its day and amount in the Costs form', () => {
+  it('opens a new fee with its day and amount', () => {
     const done = vi.fn()
     dispose = render(
       () => (
@@ -1158,15 +1159,13 @@ describe('Add to the plan fills its form', () => {
       ),
       host
     )
-    expect(
-      q('loans-fee-date')!.getAttribute('value') ?? (q('loans-fee-date') as HTMLInputElement).value
-    ).toBe('2025-03-14')
-    expect((q('loans-fee-amount') as HTMLInputElement).value).toBe('18.5')
+    expect(valueOf(q('loans-fee-date')!)).toBe('2025-03-14')
+    expect((q('loans-fee-amount') as HTMLInputElement).value).toBe('18.50')
     expect(done).toHaveBeenCalled()
   })
 
   for (const followsBank of [false, true]) {
-    it(`puts the extra payment in its form: its amount, and ${followsBank ? 'its day' : 'the payment it went with'}`, () => {
+    it(`opens a new extra payment with its amount and its day, ${followsBank ? 'which counts' : 'which says the payment it went with'}`, () => {
       const done = vi.fn()
       dispose = render(
         () => (
@@ -1192,15 +1191,13 @@ describe('Add to the plan fills its form', () => {
         ),
         host
       )
-      expect((q('loans-extra-amount') as HTMLInputElement).value).toBe('1500')
-      if (followsBank) {
-        // The day decides the payment: the list of payments gives way to it.
-        expect((q('loans-extra-paid-on') as HTMLInputElement).value).toBe('2025-02-17')
-        expect(q('loans-extra-month')).toBeNull()
-      } else {
-        expect((q('loans-extra-month') as HTMLSelectElement).value).toBe('9')
-        expect(q('loans-extra-paid-on')).toBeNull()
-      }
+      expect((q('loans-extra-amount') as HTMLInputElement).value).toBe('1,500')
+      expect(valueOf(q('loans-extra-paid-on')!)).toBe('2025-02-17')
+      expect(q('loans-extra-paid-on-hint')!.textContent).toBe(
+        followsBank
+          ? 'After payment 9 (5 Feb 2025): 12 days of interest on it go with the next installment.'
+          : 'Goes with payment 9, due 5 Feb 2025.'
+      )
       expect(done).toHaveBeenCalled()
     })
   }

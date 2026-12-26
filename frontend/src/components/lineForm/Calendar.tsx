@@ -38,19 +38,28 @@ export interface CalendarProps {
    * month of 30 is only its 30th then, so that one is offered as "Last day" in a month of 31 alone.
    */
   everyMonth?: boolean
+  /** Its own days to offer after today, in place of those: a loan's next due dates. */
+  days?: readonly string[]
   id: string
   labelledBy: string
   testId?: string
 }
 
 const monthOf = (day: string) => day.slice(0, 7)
+/** A day that is one press, and whether it is the month's last whichever that is. */
+interface QuickDay {
+  day: string
+  name: string
+  last?: boolean
+}
+const dayMonth = (day: string): QuickDay => ({ day, name: formatDate(day, 'dayMonth') })
 
 /** The days most people mean: the next 1st and 15th and the month's end, today and yesterday, or in a year. */
 export function quickDays(
   today: string,
   looks: CalendarProps['looks'],
   everyMonth = false
-): { day: string; name: string; last?: boolean }[] {
+): QuickDay[] {
   if (looks === 'far')
     return [
       { day: addCalendarMonths(today, 6), name: LINE.halfYear },
@@ -69,9 +78,7 @@ export function quickDays(
   const last = `${monthOf(today)}-${days}`
   return [
     now,
-    ...[next(1), next(15)]
-      .sort()
-      .map((date) => ({ day: date, name: formatDate(date, 'dayMonth') })),
+    ...[next(1), next(15)].sort().map(dayMonth),
     ...(last === today || (everyMonth && days < 31)
       ? []
       : [{ day: last, name: LINE.lastDay, last: true }]),
@@ -237,7 +244,16 @@ export default function Calendar(props: CalendarProps) {
         </For>
       </div>
       <div class={styles.quick}>
-        <For each={quickDays(today, props.looks, props.everyMonth)}>
+        <For
+          each={
+            props.days
+              ? [
+                  { day: today, name: LINE.today },
+                  ...props.days.filter((day) => day !== today).map(dayMonth),
+                ]
+              : quickDays(today, props.looks, props.everyMonth)
+          }
+        >
           {(quick) => (
             <button
               type="button"

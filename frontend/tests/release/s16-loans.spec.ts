@@ -13,6 +13,8 @@
  * 14 months sooner, saving 5,236.32 in interest, or instead lowers the installment from 1,060.66
  * to 945.48 from payment 13, saving 2,438.66. Only the month names depend on the date.
  */
+import { addCalendarMonths } from '../../../shared/calendarMonths'
+import { answerExtra, openCostForm, sendCostForm } from '../loan-costs-forms'
 import { fillLoan } from '../loan-form'
 import { openPageAdd } from '../test-helpers'
 import { money, reloadOn } from './follow-helpers'
@@ -50,6 +52,9 @@ function paymentMonth(start: string, n: number, style: 'long' | 'short' = 'long'
     timeZone: 'UTC',
   })
 }
+
+/** The day payment `n` is due, YYYY-MM-DD: an extra payment made then goes with it. */
+const dueDate = (start: string, n: number): string => addCalendarMonths(start, n - 1)
 
 const LOAN = { principal: 100000, interest_rate: 5, term_months: 120 }
 const ONE_OFF = 'one-payment.10000.12'
@@ -202,9 +207,9 @@ for (const [pass, test] of both) {
       )
 
       await page.getByTestId('loans-tab-extras').click()
-      await page.getByTestId('loans-extra-month').selectOption('12')
-      await page.getByTestId('loans-extra-amount').fill('10000')
-      await page.getByTestId('loans-extra-add').click()
+      const extra = await openCostForm(page, 'extra')
+      await answerExtra(extra, { amount: '10000', day: dueDate(start, 12) })
+      await sendCostForm(page, 'extra')
       await expect(page.getByTestId('loans-extra-item')).toHaveCount(1, { timeout: 15_000 })
       await expect(page.getByTestId('loans-extra-item')).toContainText('Payment 12')
       await expect(page.getByTestId('loans-extra-item')).toContainText(money(10000))
@@ -277,19 +282,17 @@ for (const [pass, test] of both) {
       const { id, start } = await arrangeLoan(m, name)
       await loanCard(page, name).getByTestId('loans-item-what-if').click()
       await page.getByTestId('loans-tab-extras').click()
-      await page.getByTestId('loans-extra-month').selectOption('12')
-      await page.getByTestId('loans-extra-amount').fill('10000')
-      await page.getByTestId('loans-extra-add').click()
+      const extra = await openCostForm(page, 'extra')
+      await answerExtra(extra, { amount: '10000', day: dueDate(start, 12) })
+      await sendCostForm(page, 'extra')
       await expect(page.getByTestId('loans-extra-item')).toContainText(money(10000), {
         timeout: 15_000,
       })
 
       await page.getByTestId('loans-extra-edit').click()
-      await expect(page.getByTestId('loans-extra-edit-amount')).toBeFocused()
-      await page.getByTestId('loans-extra-edit-amount').fill('5000')
-      await page.getByTestId('loans-extra-edit-month').selectOption('24')
-      await page.getByTestId('loans-extra-save').click()
-      await expect(page.getByTestId('loans-extra-edit-form')).toHaveCount(0)
+      await expect(extra.getByTestId('loans-extra-amount')).toBeFocused()
+      await answerExtra(extra, { amount: '5000', day: dueDate(start, 24) })
+      await sendCostForm(page, 'extra')
       await expect(page.getByTestId('loans-extra-item')).toContainText('Payment 24')
       await expect(page.getByTestId('loans-extra-item')).toContainText(money(5000))
 
