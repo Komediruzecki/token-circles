@@ -146,6 +146,56 @@ describe('worker accounts — currency defaults', () => {
     ).first<{ currency: string }>();
     expect(account?.currency).toBe('EUR');
   });
+
+  // The form sends the currency the screen shows, so the first edit in a profile without one gave a
+  // second currency to the account it edited and left the others.
+  describe('an edit in a profile that never chose one', () => {
+    const money = async () => ({
+      accounts: (
+        await env.DB.prepare('SELECT currency FROM accounts WHERE profile_id = 1 ORDER BY id').all<{
+          currency: string;
+        }>()
+      ).results.map((row) => row.currency),
+      chosen:
+        (
+          await env.DB.prepare(
+            "SELECT value FROM settings WHERE profile_id = 1 AND key = 'currency'"
+          ).first<{ value: string }>()
+        )?.value ?? null,
+    });
+    const rename = (body: Record<string, unknown>) =>
+      api('/api/accounts/1', {
+        method: 'PUT',
+        body: JSON.stringify({ name: 'Renamed', type: 'giro', currency: 'USD', ...body }),
+      });
+
+    beforeEach(async () => {
+      await env.DB.prepare("UPDATE accounts SET currency = 'EUR'").run();
+    });
+
+    it('makes the currency it names that of every account, as the first new account does', async () => {
+      expect(await money()).toEqual({ accounts: ['EUR', 'EUR'], chosen: null });
+      expect((await rename({})).status).toBe(200);
+      expect(await money()).toEqual({ accounts: ['USD', 'USD'], chosen: 'USD' });
+    });
+
+    it('does so when Save is pressed with nothing changed, since the form names it all the same', async () => {
+      const { name } = (await env.DB.prepare('SELECT name FROM accounts WHERE id = 1').first<{
+        name: string;
+      }>())!;
+      expect((await rename({ name })).status).toBe(200);
+      expect(await money()).toEqual({ accounts: ['USD', 'USD'], chosen: 'USD' });
+    });
+
+    it('chooses nothing when it is refused', async () => {
+      expect((await rename({ name: '' })).status).toBe(400);
+      await env.DB.prepare(
+        "INSERT INTO account_anchors (account_id, profile_id, as_of_date, balance, source) VALUES (1, 1, '2026-03-01', 5, 'you')"
+      ).run();
+      expect((await rename({ balance: 5000 })).status).toBe(400);
+      expect(await money()).toEqual({ accounts: ['EUR', 'EUR'], chosen: null });
+    });
+  });
 });
 
 describe('worker accounts — recompute balances repair (audit A1/D3)', () => {
