@@ -103,7 +103,14 @@ function reach(el: HTMLElement): void {
   const least = top + el.offsetHeight + below - box.clientHeight
   const to = Math.min(most, Math.max(least, box.scrollTop))
   if (Math.abs(to - box.scrollTop) < 1) return
-  box.scrollTo({ top: to, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  if (reducedMotion()) {
+    box.scrollTo({ top: to, behavior: 'auto' })
+    return
+  }
+  // Safari lets go of a smooth scroll when a field's text is selected in the same frame (DateLine.tsx).
+  requestAnimationFrame(() => {
+    box.scrollTo({ top: to, behavior: 'smooth' })
+  })
 }
 
 export function createLines(): Lines {

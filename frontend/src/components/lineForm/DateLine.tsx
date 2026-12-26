@@ -36,6 +36,11 @@ export interface DateLineProps<T extends FormValues> extends AskedLine {
   id?: string
 }
 
+/** A key that puts something into a field, or takes it out. */
+const writes = (event: KeyboardEvent) =>
+  !(event.ctrlKey || event.metaKey || event.altKey) &&
+  (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete')
+
 export default function DateLine<T extends FormValues>(props: DateLineProps<T>): JSX.Element {
   const lines = useLines()
   const parts = fieldParts(props)
@@ -127,16 +132,20 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           value={typed() ?? formatDate(props.value, 'day')}
           onClick={(event) => {
             // The press that brought the focus has just put the caret in the middle of the day.
-            if (fresh) event.currentTarget.select()
-            fresh = false
+            if (fresh && !touch) {
+              event.currentTarget.select()
+              fresh = false
+            }
             // With a mouse a second press puts the caret somewhere; a finger's shuts it again.
             if (!open() || touch) lines.toggle(props.name)
           }}
           onFocus={(event) => {
             fresh = true
-            event.currentTarget.select()
+            // Under a finger an iPhone puts its handles on what is selected. The first key does it then.
+            if (!touch) event.currentTarget.select()
           }}
           onInput={(event) => {
+            fresh = false
             const text = event.currentTarget.value
             if (typed() === null) before = props.value
             setTyped(text)
@@ -146,6 +155,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           }}
           onBlur={settleTyped}
           onKeyDown={(event) => {
+            if (touch && fresh && writes(event)) event.currentTarget.select()
             if (event.key === 'ArrowDown') {
               event.preventDefault()
               settleTyped()

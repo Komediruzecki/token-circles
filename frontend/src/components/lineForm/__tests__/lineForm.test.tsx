@@ -206,6 +206,8 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('from one question to the next', () => {
@@ -665,6 +667,36 @@ describe('choices', () => {
   })
 })
 
+describe('a sheet lower than its questions', () => {
+  // Safari lets go of a smooth scroll when a field's text is selected in the same frame, and the press on a
+  // day selects it: on a phone on its side the calendar opened under the foot.
+  it('goes to the question pressed in a frame of its own', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    const sheet = host.parentElement!
+    sheet.style.overflowY = 'auto'
+    const size = (name: string, of: (el: HTMLElement) => unknown) =>
+      vi.spyOn(HTMLElement.prototype, name as 'offsetTop', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return of(this) as number
+      })
+    size('offsetParent', (el) => (el === sheet ? null : sheet))
+    size('offsetTop', (el) => (el.dataset.line === 'due' ? 500 : 0))
+    size('offsetHeight', () => 300)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(900)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    const went: unknown[] = []
+    sheet.scrollTo = ((to: unknown) => went.push(to)) as typeof sheet.scrollTo
+    mount({ initial: { due: '2026-12-20' } })
+    asked(host, 'Due date').focus()
+    asked(host, 'Due date').click()
+    expect(went).toEqual([])
+    for (const frame of frames) frame(0)
+    expect(went.at(-1)).toEqual({ top: 500, behavior: 'smooth' })
+  })
+})
+
 describe('a day', () => {
   it('is typed as people write one, and shown in words once done', () => {
     mount()
@@ -730,6 +762,30 @@ describe('a day', () => {
     due.setSelectionRange(4, 4)
     due.click()
     expect(chosen()).toEqual([4, 4])
+  })
+
+  it('is not marked by a finger, and a first key still takes its place', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    mount({ initial: { due: '2026-12-20' } })
+    const due = asked(host, 'Due date') as HTMLInputElement
+    const chosen = () => [due.selectionStart, due.selectionEnd]
+    due.setSelectionRange(2, 2)
+    due.focus()
+    expect(chosen()).toEqual([2, 2])
+    due.setSelectionRange(4, 4)
+    due.click()
+    expect(open()).toBe('due')
+    expect(chosen()).toEqual([4, 4])
+    // A tablet with a keyboard. Neither a shortcut nor an arrow is typing.
+    press(due, 'c', { metaKey: true })
+    press(due, 'ArrowLeft')
+    expect(chosen()).toEqual([4, 4])
+    press(due, '3')
+    expect(chosen()).toEqual([0, '20 Dec 2026'.length])
+    type(due, '3')
+    due.setSelectionRange(1, 1)
+    press(due, '1')
+    expect(chosen()).toEqual([1, 1])
   })
 
   it('is reached with the arrows, by weeks and by months', () => {
