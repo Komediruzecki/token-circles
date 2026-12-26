@@ -488,8 +488,7 @@ function gettingAround<T extends { category: string; description: string; amount
 /**
  * Card payments of Mid's this month that nobody has filed yet, every name invented, so that
  * Auto-categorize has something to show. Two of them Mid has filed before (`category`), so it
- * suggests that; the third is picked by hand. They come out of the month's Shopping, on its day and
- * the days before, so no total moves.
+ * suggests that; the third is picked by hand.
  */
 const UNFILED: Array<{ text: string; amount: number; daysBefore: number; category?: string }> = [
   { text: 'LINDENHOF PHARMACY 12', amount: 8.4, daysBefore: 0, category: 'Healthcare' },
@@ -506,19 +505,24 @@ interface Spent {
   installment?: PlannedInstallment
 }
 
-function notFiledYet(row: Spent): Spent[] {
-  const unfiled = UNFILED.reduce((sum, payment) => sum + payment.amount, 0)
-  if (row.category !== 'Shopping' || 'payee' in row || row.amount <= unfiled) return [row]
-  return [
-    { ...row, amount: cents(row.amount - unfiled) },
-    ...UNFILED.map(({ text, amount, daysBefore }) => ({
-      category: null,
-      description: text,
-      payee: text,
-      amount,
-      day: Math.max(1, row.day - daysBefore),
-    })),
-  ]
+/**
+ * They fall on Shopping's day and the days before, and come out of what the month spends there and, in
+ * a month whose subscriptions leave next to nothing of that, on the other flexible categories: no
+ * total moves.
+ */
+function notFiledYet(
+  spending: Array<{ category: string; description: string; amount: number; day: number }>,
+  lastDay: number
+): Spent[] {
+  const last = spending.find((row) => row.category === 'Shopping')?.day ?? lastDay
+  takeFrom(spending, 'Shopping', cents(UNFILED.reduce((sum, { amount }) => sum + amount, 0)))
+  return UNFILED.map(({ text, amount, daysBefore }) => ({
+    category: null,
+    description: text,
+    payee: text,
+    amount,
+    day: Math.max(1, last - daysBefore),
+  }))
 }
 
 /** A loan as a tier lists it: its terms, and how the ledger writes its installments. */
@@ -1578,8 +1582,9 @@ export function planExampleProfile(
       let spent = planned.reduce((sum, r) => sum + r.amount, 0)
       transactions.push(...planned)
       const drives = spec.tier === 'mid' && monthsBack < CHARGE_MONTHS
+      const unfiled = drives && isThisMonth ? notFiledYet(spending, lastDay) : []
       const toldApart: Spent[] = drives ? spending.flatMap(gettingAround) : spending
-      for (const row of drives && isThisMonth ? toldApart.flatMap(notFiledYet) : toldApart) {
+      for (const row of [...toldApart, ...unfiled]) {
         if (row.amount <= 0) continue
         spent += row.amount
         transactions.push({
