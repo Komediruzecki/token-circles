@@ -137,8 +137,8 @@ describe('the account drawer for an account that works back from its first check
     // The Balance check opens on the opening form, with nothing more to press.
     await vi.waitFor(() => {
       expect(byTestId('balance-check-opening-form')).not.toBeNull()
+      expect(byTestId('account-detail-drawer')).toBeNull()
     })
-    expect(byTestId('account-detail-drawer')).toBeNull()
     fill('balance-check-opening-day', '2026-02-01')
     fill('balance-check-opening-balance', '1000')
     fill('balance-check-opening-balance-day', '2026-03-10')
@@ -148,12 +148,13 @@ describe('the account drawer for an account that works back from its first check
     })
     ;(byTestId('balance-check-close') as HTMLButtonElement).click()
 
-    // The account adds up from 1 Feb now: the drawer has nothing to say about it.
+    // The account adds up from 1 Feb now: the drawer has nothing to say about it, once the accounts
+    // are read again.
     await openDrawer('Card')
     await vi.waitFor(() => {
       expect(byTestId('drawer-exact-balance')).not.toBeNull()
+      expect(byTestId('drawer-works-back')).toBeNull()
     })
-    expect(byTestId('drawer-works-back')).toBeNull()
     const db = await getDB()
     expect(await db.get('accounts', card)).toMatchObject({
       starting_balance: 1300,
