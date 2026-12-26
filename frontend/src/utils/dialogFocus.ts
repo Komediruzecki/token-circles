@@ -27,6 +27,7 @@
  */
 import { createEffect, on, onCleanup } from 'solid-js'
 import { lightDialog } from '../core/ground'
+import { usePageShown } from '../core/pageShown'
 import { returnFocus } from './returnFocus'
 
 export interface DialogFocusOptions {
@@ -351,6 +352,19 @@ function lightTop(opening = false): void {
   lightDialog(overPage()?.dialog() ?? null, opening)
 }
 
+/** A dialog of a page that is left is hidden with it, and there again with it: the light goes along. */
+function followPage(): void {
+  createEffect(
+    on(
+      usePageShown(),
+      () => {
+        lightTop()
+      },
+      { defer: true }
+    )
+  )
+}
+
 /** What Tab can stop on, before the checks in `tabStops`. */
 const TABBABLE = [
   'a[href]',
@@ -529,6 +543,7 @@ export function dialogFocus(dialog: HTMLElement, options: DialogFocusOptions = {
     inPlace: options.inPlace === true,
   }
   opened(entry)
+  followPage()
   const isOpen = () => openDialogs.includes(entry)
   queueMicrotask(() => {
     oncePlaced(dialog, isOpen, () => {
@@ -557,6 +572,7 @@ export function dialogFocusWhile(
     onEscape: options.onEscape,
     inPlace: options.inPlace === true,
   }
+  followPage()
   createEffect(
     on(open, (isOpen, wasOpen) => {
       if (isOpen) {

@@ -54,7 +54,7 @@ function monthMatrix(year: number, month: number): Array<{ day: number; iso: str
 }
 
 export default function PeriodOrbit(props: Props) {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   const { period, setPeriod, helpers } = usePeriod()
   const now = new Date()
 

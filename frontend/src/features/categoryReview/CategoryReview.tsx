@@ -712,7 +712,7 @@ function FiledPayee(props: {
 
 /** The panel from the bottom of a phone. At the end of the page, so no card can clip it. */
 function PayeeSheet(props: { label: string; onClose: () => void; children: JSX.Element }) {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   return (
     <Portal>
       <div

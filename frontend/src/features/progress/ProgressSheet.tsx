@@ -26,7 +26,7 @@ export default function ProgressSheet(props: {
   ref: (el: HTMLElement) => void
   children: JSX.Element
 }): JSX.Element {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   // The drawings in it are made as it opens. What is paged to after that is simply there.
   const [opening, setOpening] = createSignal(true)
   onMount(() => {

@@ -50,7 +50,7 @@ export default function FoundSheet(props: {
   const [search, setSearch] = createSignal('')
   let list!: HTMLUListElement
 
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
 
   const rows = createMemo(() => foundRows(props.found, picks()))
   const partOf = (row: FoundRow): PickPart => {

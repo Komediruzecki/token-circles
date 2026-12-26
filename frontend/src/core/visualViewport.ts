@@ -1,4 +1,5 @@
-import { createEffect, onCleanup } from 'solid-js'
+import { createEffect, createMemo, onCleanup } from 'solid-js'
+import { usePageShown } from './pageShown'
 import { lockDocumentScroll } from './scrollLock'
 import type { Accessor } from 'solid-js'
 
@@ -61,11 +62,20 @@ export function useVisualViewportHeight(active: Accessor<boolean>): void {
 /**
  * Locks background document scrolling and tracks `visualViewport` height while a modal or bottom
  * sheet is mounted so mobile keyboards never displace the page behind it.
+ *
+ * Only while its page is on screen: the browser's Back leaves a window open on a page that is hidden,
+ * and the page one comes to scrolls. One put into <body> (`Portal`) isn't hidden with its page, and
+ * says so with `overPages`.
  */
-export function useSheetViewport(active: Accessor<boolean>): void {
-  useVisualViewportHeight(active)
+export function useSheetViewport(
+  active: Accessor<boolean>,
+  options: { overPages?: boolean } = {}
+): void {
+  const shown = usePageShown()
+  const held = createMemo(() => active() && (options.overPages === true || shown()))
+  useVisualViewportHeight(held)
   createEffect(() => {
-    if (!active()) return
+    if (!held()) return
     onCleanup(lockDocumentScroll())
   })
 }

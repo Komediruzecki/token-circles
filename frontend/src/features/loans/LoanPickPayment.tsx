@@ -56,7 +56,7 @@ const textOf = (c: Charge) =>
     .join(' · ') || LOAN_REVIEW.noDescription
 
 export function LoanPickPayment(props: Props) {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   const [shown, setShown] = createSignal(FIRST)
   const [charges, { refetch }] = createResource(
     () => props.dueDate,

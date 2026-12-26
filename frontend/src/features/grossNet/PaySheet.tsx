@@ -16,7 +16,7 @@ interface Props {
 
 export default function PaySheet(props: Props) {
   const titleId = createUniqueId()
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   return (
     <Portal>
       <div

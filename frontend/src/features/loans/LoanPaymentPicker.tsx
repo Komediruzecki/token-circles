@@ -19,6 +19,7 @@ import { Portal } from 'solid-js/web'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { hasToastOnChannel } from '../../core/toastStore'
+import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
@@ -90,6 +91,8 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   /** The loan picked and what its payment has to be asked about. */
   const [asking, setAsking] = createSignal<{ loan: PickedLoan; ask: PaymentQuestion['ask'] }>()
   let title: HTMLHeadingElement | undefined
+  // Its form for a new loan as well: all of it is on the body.
+  useSheetViewport(() => true, { overPages: true })
 
   const load = async () => {
     setView('loading')
