@@ -1,224 +1,277 @@
-import { formatMoneyWhole } from '../../whereItWent/copy'
-import { CARD_PALETTES } from '../../whereItWent/tones'
-import { COL_WIN_BELOW_FOOT, COL_WIN_HALF_W, columnWindow, layerScreenY } from '../column/geometry'
-import { getLoadedCustomScaleCoin } from '../scale/customCoinLoader'
-import { SCALE_PLATES } from '../scale/scaleObjects'
-import type { CardStageGeometry } from '../column/geometry'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
+import { paintMirror, paintShadow, rgba } from '../../publicCards/paintSurface'
+import {
+  COL_WIN_BELOW_FOOT,
+  COL_WIN_HALF_W,
+  columnWindow,
+  COS_PITCH,
+  fitLeaderRows,
+  layerScreenY,
+  makeUiTextMeasurer,
+  resolveLeaderYs,
+  SIN_PITCH,
+} from '../column/geometry'
+import { GLASS_LOOKS } from '../column/looks'
+import { GOOD_PHOTOS } from '../scale/goodsImages'
+import { paintInitialDisc } from '../scale/initialDisc'
+import type { ThemeId } from '../../../core/themes'
+import type { CardStageGeometry, LeaderFitResult } from '../column/geometry'
 import type { ColumnFrame, ColumnRenderer } from '../column/types'
 import type { JarCopy } from '../copy'
-import type { GoodId, JarInput } from '../model'
+import type { GoodId } from '../model'
 
 const UI_FONT = '"IBM Plex Sans", system-ui, sans-serif'
 
 export interface ColumnPaintExtras {
-  /** Preloaded photographic scale plate image (null if omitted, still loading, or `custom`). */
-  plateImage?: HTMLImageElement | null
-  /** Index of layer currently hovered/focused on desktop (draws hairline connector). */
-  highlightLayerIndex?: number | null
-  /** Whether to draw right-aligned amount labels onto the canvas (true for cards, false on phone HTML overlay). */
+  /** Whether to draw right-aligned amount text onto the canvas (true for cards, false on phone HTML bands). */
   drawAmounts?: boolean
-  /** Custom initial struck onto the live 3D copper token when `scaleObject === 'custom'`. */
-  customInitial?: string
-  /** Pre-rendered live 3D custom copper coin bitmap when `scaleObject === 'custom'`. */
-  customCoinBitmap?: HTMLCanvasElement | null
+  /** Override renderer scale (e.g. cap to 2x while moving on slow phones). */
+  rendererScale?: number
+  /** Pre-computed shared leader fit (used by live phone stage so HTML amounts and canvas labels stay locked). */
+  leaderFit?: LeaderFitResult
 }
 
 /**
- * Draw a tight grounded Patina contact shadow under the glass column foot (ends strictly within
- * 18 column units of the foot so ground pixels outside stay pure flat ground colour).
+ * Paint a studio good cut-out (or flat initial disc for `custom`) standing on `footY`
+ * with its look-matched contact shadow and floor mirror reflection.
  */
-function paintContactShadow(
+export function paintFloorGood(
   ctx: CanvasRenderingContext2D,
+  lookId: ThemeId,
+  goodId: GoodId,
+  customName: string,
+  goodCanvas: HTMLCanvasElement | null,
   cx: number,
   footY: number,
-  rx: number,
-  ry: number,
-  isDark: boolean,
-  alpha = 1
+  maxW: number,
+  maxH: number,
+  mirrorH = 40
 ): void {
-  ctx.save()
-  ctx.globalAlpha = alpha * (isDark ? 0.62 : 0.24)
-  ctx.translate(cx, footY)
-  ctx.scale(1, ry / Math.max(1, rx))
-  const g = ctx.createRadialGradient(0, 0, rx * 0.25, 0, 0, rx)
-  g.addColorStop(0, isDark ? '#020202' : '#1B1A17')
-  g.addColorStop(0.72, isDark ? 'rgba(2, 2, 2, 0.55)' : 'rgba(27, 26, 23, 0.42)')
-  g.addColorStop(1, 'rgba(0, 0, 0, 0)')
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(0, 0, rx, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.restore()
-}
+  if (goodId === 'custom') {
+    const diameter = Math.min(maxW * 0.72, maxH * 0.82)
+    paintInitialDisc(ctx, cx, footY, diameter, customName, lookId, true)
+    return
+  }
+  if (!goodCanvas || goodCanvas.width <= 0 || goodCanvas.height <= 0) return
 
-export interface ObjectPlacement {
-  x: number
-  y: number
-  w: number
-  h: number
-}
+  const look = CARD_LOOKS[lookId]
+  const glass = GLASS_LOOKS[lookId]
+  const spec = GOOD_PHOTOS[goodId]
+  const s = Math.sign(glass.toward[0]) || 1
 
-/**
- * Compute non-overlapping placement for the scale object and amount font sizing so long amounts
- * (e.g. `CZK 12,345,678`) never collide with the glass cylinder or the scale object.
- */
-export function resolveStagePlacements(
-  ctx: CanvasRenderingContext2D,
-  stage: CardStageGeometry,
-  copy: JarCopy,
-  scaleObject: GoodId | null
-): { amountFontSize: number; objectWidth: number } {
-  let fontSize = stage.amountFontSize
-  const colRight = stage.colLeft + stage.colWidth
-  const gapMin = Math.round(14 * stage.pxPerUnit)
+  // Fit inside maxW x maxH while preserving true studio aspect ratio
+  const fit = Math.min(maxW / spec.w, maxH / spec.h)
+  const w = spec.w * fit
+  const h = spec.h * fit
+  const footRatio = spec.foot / spec.h
+  const topY = footY - h * footRatio
 
-  const measureMaxAmount = (sz: number): number => {
-    ctx.font = `500 ${sz}px ${UI_FONT}`
-    let maxW = 0
-    for (const l of copy.layers) {
-      const w = ctx.measureText(l.value).width
-      if (w > maxW) maxW = w
-    }
-    return maxW
+  // Contact shadow away from the lamp (Plan Section 4.4)
+  paintShadow(ctx, cx - 0.09 * w * s, footY - 0.05 * h, w * 0.6, h * 0.15, [
+    [0, rgba(look.shade, look.light ? 0.55 : 0.85)],
+    [0.55, rgba(look.shade, look.light ? 0.24 : 0.48)],
+    [1, rgba(look.shade, 0)],
+  ])
+
+  // Subtle floor reflection below the contact line
+  if (mirrorH > 0) {
+    const mh = Math.min(mirrorH, h * footRatio)
+    const srcSliceH = (mh / h) * goodCanvas.height
+    const srcStartY = Math.max(0, goodCanvas.height * footRatio - srcSliceH)
+    paintMirror(
+      ctx,
+      goodCanvas,
+      srcStartY,
+      srcSliceH,
+      cx - w / 2,
+      footY - h * 0.03,
+      w,
+      mh,
+      look.light ? 0.16 : 0.26
+    )
   }
 
-  let objW = scaleObject ? stage.objectMaxWidth * SCALE_PLATES[scaleObject].widthFactor : 0
-  // Custom coin bitmap (640x512) includes right-side transparent shadow margin; use solid body span (~68%) for collision check
-  const solidFrac = scaleObject === 'custom' ? 0.68 : 1.0
-  const maxAmtW = measureMaxAmount(fontSize)
-  const roomForAmount = stage.amountRight - (stage.objectLeft + objW * solidFrac + gapMin)
-  if (scaleObject && roomForAmount < maxAmtW) {
-    const minObjW = objW * 0.6
-    const neededSolidW = stage.amountRight - maxAmtW - gapMin - stage.objectLeft
-    const neededObjW = Math.max(minObjW, neededSolidW / solidFrac)
-    objW = Math.min(objW, Math.max(minObjW, neededObjW))
-  }
-
-  const minFont = Math.max(12, Math.round(stage.amountFontSize * 0.62))
-  const safeLeftEdge = scaleObject
-    ? Math.max(colRight + gapMin, stage.objectLeft + objW * solidFrac * 0.78)
-    : colRight + gapMin
-  while (fontSize > minFont && stage.amountRight - measureMaxAmount(fontSize) < safeLeftEdge) {
-    fontSize -= 1
-  }
-
-  while (fontSize > 11 && stage.amountRight - measureMaxAmount(fontSize) < colRight + 10) {
-    fontSize -= 1
-  }
-
-  return { amountFontSize: fontSize, objectWidth: objW }
+  ctx.drawImage(goodCanvas, cx - w / 2, topY, w, h)
 }
 
 /**
- * Shared Core Sample stage painter: paints grounded glass shadow, stamps the glass column 1:1 in
- * pixel space, aligns the photographic scale plate (or live 3D custom copper coin) cleanly on its
- * `footRow` with zero painted contact-shadow ellipse, and optionally paints live right-aligned
- * tabular layer amounts synced to `frame.layerCents`.
+ * Shared glass jar stage painter in exact Section 3 & 4 order:
+ * 1. Contact shadow ellipse away from lamp
+ * 2. Coloured glass light cast ellipse
+ * 3. Bottom floor mirror (40 u card, 26 u phone)
+ * 4. Back rim lines (1.25 px)
+ * 5. Glass token bitmap stamped cleanly at exact device pixels
+ * 6. Front rim and foot lines (1.25 px)
+ * 7. Bent leader lines, year/goal labels, and right-aligned amounts
  */
 export function paintColumnStage(
   ctx: CanvasRenderingContext2D,
-  input: JarInput,
   frame: ColumnFrame,
   copy: JarCopy,
   stage: CardStageGeometry,
   renderer: ColumnRenderer,
   scale: number,
   extras?: ColumnPaintExtras
-): void {
-  const pal = CARD_PALETTES[input.theme]
-  const isDark = input.theme === 'dark'
+): { frontFootY: number } {
+  const look = CARD_LOOKS[frame.look]
+  const glass = GLASS_LOOKS[frame.look]
+  const pose = frame.pose
   const k = stage.pxPerUnit
-  const win = columnWindow(frame.columnHeight)
+  const cx = stage.colCenterX
+  const foot = stage.footY
+  const s = Math.sign(glass.toward[0]) || 1
+  const frontFootY = foot + 100 * SIN_PITCH * k
+  const win = columnWindow(pose.h)
 
-  // 1. Tight grounded contact shadow under glass foot (ends within 18 column units of foot)
-  paintContactShadow(ctx, stage.colCenterX, stage.footY + 4 * k, (100 + 14) * k, 16 * k, isDark, 1)
+  // Render glass token bitmap first so mirror & main stamp share one draw call
+  const renderScale = extras?.rendererScale ?? scale
+  const colSource = renderer.draw(frame, k * renderScale)
+  const W = win.w * k
+  const H = win.h * k
+  const bottom = foot + COL_WIN_BELOW_FOOT * k
 
-  // Resolve non-overlapping object width and amount font size
-  const { amountFontSize, objectWidth } = resolveStagePlacements(ctx, stage, copy, copy.scaleObject)
+  // 1. Contact shadow falling away from the lamp
+  paintShadow(ctx, cx - 26 * s * k, foot + 5 * k, 150 * k, 33 * k, [
+    [0, rgba(look.shade, look.light ? 0.4 : 0.72)],
+    [0.62, rgba(look.shade, look.light ? 0.2 : 0.46)],
+    [1, rgba(look.shade, 0)],
+  ])
 
-  // 2. Stationary scale item beside column foot (aligned strictly by measured `footRow`,
-  //    keeping the real photographed shadow with NO synthetic painted ellipse underneath).
-  if (copy.scaleObject && frame.objectAlpha > 0.01) {
-    const spec = SCALE_PLATES[copy.scaleObject]
-    const drawW = objectWidth
-    const drawH = drawW * (spec.height / spec.width)
-    const ox = copy.scaleObject === 'custom' ? stage.objectLeft - drawW * 0.06 : stage.objectLeft
-    const oy = stage.footY - drawH * (spec.footRow / spec.height)
-
-    if (copy.scaleObject === 'custom') {
-      const customBmp =
-        extras?.customCoinBitmap ??
-        getLoadedCustomScaleCoin(extras?.customInitial ?? 'I', input.theme)
-      if (customBmp) {
-        ctx.save()
-        ctx.globalAlpha = frame.objectAlpha
-        ctx.drawImage(customBmp, ox, oy, drawW, drawH)
-        ctx.restore()
-      }
-    } else if (extras?.plateImage) {
-      ctx.save()
-      ctx.globalAlpha = frame.objectAlpha
-      ctx.drawImage(extras.plateImage, ox, oy, drawW, drawH)
-      ctx.restore()
-    }
+  // 2. Coloured light cast through the glass (grows with first 12 visible tokens)
+  const visibleCount = pose.tokens.filter((t) => t.alpha > 0.5).length
+  const full = Math.min(1, visibleCount / 12)
+  if (full > 0.01) {
+    paintShadow(ctx, cx - 62 * s * k, foot + 12 * k, 96 * k, 17 * k, [
+      [0, rgba(glass.old, (look.light ? 0.3 : 0.42) * full)],
+      [0.5, rgba(glass.old, (look.light ? 0.12 : 0.16) * full)],
+      [1, rgba(glass.old, 0)],
+    ])
   }
 
-  // 3. Stamp column synchronously 1:1 in pixel space (zero resample blur)
-  const colSource = renderer.draw(frame, k * scale)
-  const destX = Math.round((stage.colCenterX - COL_WIN_HALF_W * k) * scale)
-  const destY = Math.round((stage.footY - (win.h - COL_WIN_BELOW_FOOT) * k) * scale)
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(colSource, destX, destY)
-  ctx.restore()
+  // 3. Mirror of the lowest 40 units (26 on phone) beneath the front foot
+  const srcWithSize = colSource as CanvasImageSource & { width?: number; height?: number }
+  if (
+    stage.mirrorUnits > 0 &&
+    typeof srcWithSize.width === 'number' &&
+    typeof srcWithSize.height === 'number' &&
+    srcWithSize.width > 0 &&
+    srcWithSize.height > 0
+  ) {
+    const srcPxPerUnit = srcWithSize.width / win.w
+    const srcScale = srcPxPerUnit / k
+    const mhSrc = stage.mirrorUnits * srcPxPerUnit
+    const sy = Math.max(0, srcWithSize.height - (bottom - frontFootY) * srcScale - mhSrc)
+    paintMirror(
+      ctx,
+      srcWithSize as CanvasImageSource & { width: number; height: number },
+      sy,
+      mhSrc,
+      cx - W / 2,
+      frontFootY,
+      W,
+      stage.mirrorUnits * k,
+      look.light ? 0.22 : 0.34
+    )
+  }
 
-  // 4. Right-aligned tabular stratum amounts (live-synced to `frame.layerCents` when amounts visible)
-  if (extras?.drawAmounts !== false && copy.layers.length > 0) {
-    const hairline = isDark ? '#35322C' : '#D9D6CE'
-    ctx.font = `500 ${amountFontSize}px ${UI_FONT}`
-    ctx.textAlign = 'right'
+  // 4. Back half of the rim behind falling tokens (1.25 px)
+  const rimY = foot - pose.h * COS_PITCH * k
+  const rimInk = look.light ? '#8d7f6c' : look.lamp
+  const drawRim = (y: number, r: number, a0: number, a1: number, alpha: number) => {
+    ctx.strokeStyle = rgba(rimInk, alpha)
+    ctx.beginPath()
+    ctx.ellipse(cx, y, r * k, r * SIN_PITCH * k, 0, a0, a1)
+    ctx.stroke()
+  }
+  ctx.lineWidth = 1.25
+  drawRim(rimY, 99.4, Math.PI, Math.PI * 2, look.light ? 0.34 : 0.3)
+  drawRim(rimY, 95, Math.PI, Math.PI * 2, look.light ? 0.16 : 0.14)
+
+  // 5. Stamp glass bitmap synchronously in device pixels (1:1 at full resolution)
+  if (
+    typeof srcWithSize.width === 'number' &&
+    typeof srcWithSize.height === 'number' &&
+    srcWithSize.width > 0 &&
+    srcWithSize.height > 0
+  ) {
+    const destX = Math.round((cx - COL_WIN_HALF_W * k) * scale)
+    const destY = Math.round((bottom - H) * scale)
+    const destW = Math.round(W * scale)
+    const destH = Math.round(H * scale)
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (srcWithSize.width === destW && srcWithSize.height === destH) {
+      ctx.drawImage(colSource, destX, destY)
+    } else {
+      ctx.drawImage(colSource, destX, destY, destW, destH)
+    }
+    ctx.restore()
+  }
+
+  // 6. Front rim and foot lines over the glass
+  ctx.lineWidth = 1.25
+  drawRim(rimY, 99.4, 0, Math.PI, 0.55)
+  drawRim(rimY, 95, 0, Math.PI, look.light ? 0.22 : 0.2)
+  drawRim(foot, 99.4, 0, Math.PI, look.light ? 0.45 : 0.42)
+
+  // 7. Bent leader lines, year/goal labels, and right-aligned amounts
+  if (copy.layers.length > 0 && !frame.layout.isEmpty) {
+    const isGoal = Boolean(frame.plan.goal && frame.layout.layers.length > 0)
+    const rawYs = frame.layout.layers.map((l) => layerScreenY(foot, l.midY, k))
+    if (isGoal && frame.plan.goal) {
+      rawYs.push(layerScreenY(foot, frame.plan.goal.y, k))
+    }
+    const topBound = layerScreenY(foot, pose.h, k) + 8
+    const ys = resolveLeaderYs(rawYs, stage.minLabelGap, topBound, isGoal)
+
+    const x0 = stage.leaderStartX
+    const x1 = stage.leaderEndX
+    const fit = extras?.leaderFit ?? fitLeaderRows(copy.layers, stage, makeUiTextMeasurer(ctx))
+    const fy = fit.labelFontSize
+    const fa = fit.amountFontSize
+    const rightEdge = fit.amountRight
+
     ctx.textBaseline = 'middle'
-
-    for (let i = 0; i < frame.layout.layers.length; i++) {
-      const layer = frame.layout.layers[i]!
-      const labelCopy = copy.layers[i]
-      if (!labelCopy) continue
-      const alpha = frame.amountAlpha[i] ?? 1
-      if (alpha <= 0.01) continue
-
-      const liveCents = frame.layerCents[i]
-      const valueText =
-        input.display === 'amounts' && liveCents !== undefined && liveCents !== layer.cents
-          ? formatMoneyWhole(liveCents, input.currency)
-          : labelCopy.value
-
-      const cy = layerScreenY(stage.footY, layer.midY, k)
-      const isHi = extras?.highlightLayerIndex === i
-      const dimVal =
-        extras?.highlightLayerIndex !== undefined && extras.highlightLayerIndex !== null && !isHi
-          ? 0.45
-          : 1
+    for (let i = 0; i < copy.layers.length; i++) {
+      const item = copy.layers[i]!
+      const atY = rawYs[i]
+      const labelY = ys[i]
+      if (atY === undefined || labelY === undefined) continue
+      const alpha = item.isGoalRef ? 1 : (pose.years[i] ?? 1)
+      if (alpha < 0.01) continue
 
       ctx.save()
-      ctx.globalAlpha = alpha * dimVal
+      ctx.globalAlpha = alpha
 
-      if (isHi) {
-        const valW = ctx.measureText(valueText).width
-        const lineStart = stage.colLeft + stage.colWidth + 10
-        const lineEnd = stage.amountRight - valW - 14
-        if (lineEnd > lineStart + 12) {
-          ctx.strokeStyle = hairline
-          ctx.lineWidth = 1.25
-          ctx.beginPath()
-          ctx.moveTo(lineStart, Math.round(cy) + 0.5)
-          ctx.lineTo(lineEnd, Math.round(cy) + 0.5)
-          ctx.stroke()
-        }
+      // Bent leader polyline
+      ctx.strokeStyle = rgba(look.secondary, 0.5)
+      ctx.lineWidth = fy / 19
+      ctx.beginPath()
+      ctx.moveTo(x0, atY)
+      ctx.lineTo(x0 + (x1 - x0) * 0.27, atY)
+      ctx.lineTo(x1 - (x1 - x0) * 0.2, labelY)
+      ctx.lineTo(x1, labelY)
+      ctx.stroke()
+
+      // Year or Saved/Goal label
+      ctx.textAlign = 'left'
+      ctx.fillStyle = look.secondary
+      ctx.font = `400 ${fy}px ${UI_FONT}`
+      ctx.fillText(fit.labels[i] ?? item.label, x1 + fy * 0.5, labelY + 1)
+
+      // Amount text (always painted on cards, and for non-editable Goal ref on phone)
+      if (extras?.drawAmounts !== false || item.isGoalRef) {
+        ctx.textAlign = 'right'
+        ctx.fillStyle = look.text
+        ctx.font = `500 ${fa}px ${UI_FONT}`
+        ctx.fillText(item.value, rightEdge, labelY + 1)
       }
 
-      ctx.fillStyle = pal.ink
-      ctx.fillText(valueText, stage.amountRight, cy)
       ctx.restore()
     }
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
   }
+
+  return { frontFootY }
 }

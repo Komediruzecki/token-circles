@@ -11,7 +11,8 @@ export type CardPainter = (
   input: CardInput,
   frame: TrayFrame,
   tray: TrayRenderer,
-  scale: number
+  scale: number,
+  opts?: { paintSurface?: boolean }
 ) => void
 
 export interface CardShapeSpec {

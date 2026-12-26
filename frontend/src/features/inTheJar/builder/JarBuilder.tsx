@@ -1,11 +1,10 @@
 import { createMemo, For, onCleanup, Show } from 'solid-js'
 import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import NumberField from '../../../components/NumberField'
 import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import wiw from '../../whereItWent/WhereItWent.module.css'
-import { agedMetalHex } from '../ageing'
+import { jarLayerColorHex } from '../column/looks'
 import { pourStepsForCurrency } from '../goods'
 import styles from '../InTheJar.module.css'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from '../model'
@@ -51,13 +50,12 @@ export function JarBuilder(props: {
 
       <div class={wiw.presetRow} role="group" aria-label="Examples">
         <span class={wiw.presetLabel}>Examples</span>
-        <div class={deck.chipRow}>
+        <div class={wiw.choiceRow}>
           <For each={JAR_PRESETS}>
             {(p) => (
               <button
                 type="button"
-                class={deck.chip}
-                classList={{ [deck.chipOn]: props.store.activePreset() === p.id }}
+                class={wiw.choiceChip}
                 aria-pressed={props.store.activePreset() === p.id}
                 data-test-id={`jar-preset-${p.id}`}
                 onClick={() => {
@@ -90,44 +88,44 @@ export function JarBuilder(props: {
               </For>
             </select>
 
-            <div
-              class={deck.chipRow}
-              role="radiogroup"
-              aria-label="Stack mode"
-              onKeyDown={onRadioGroupKey(
-                ['layers', 'single'] as const,
-                () => (inp().singleMode ? 'single' : 'layers'),
-                (next) => {
-                  props.store.setSingleMode(next === 'single')
-                }
-              )}
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!inp().singleMode}
-                class={deck.chip}
-                classList={{ [deck.chipOn]: !inp().singleMode }}
-                data-test-id="jar-mode-layers"
-                onClick={() => {
-                  props.store.setSingleMode(false)
-                }}
+            <div class={wiw.trackRow}>
+              <div
+                class={wiw.track}
+                role="radiogroup"
+                aria-label="Stack mode"
+                onKeyDown={onRadioGroupKey(
+                  ['layers', 'single'] as const,
+                  () => (inp().singleMode ? 'single' : 'layers'),
+                  (next) => {
+                    props.store.setSingleMode(next === 'single')
+                  }
+                )}
               >
-                Layers
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={inp().singleMode}
-                class={deck.chip}
-                classList={{ [deck.chipOn]: inp().singleMode }}
-                data-test-id="jar-mode-single"
-                onClick={() => {
-                  props.store.setSingleMode(true)
-                }}
-              >
-                One total
-              </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!inp().singleMode}
+                  class={wiw.segment}
+                  data-test-id="jar-mode-layers"
+                  onClick={() => {
+                    props.store.setSingleMode(false)
+                  }}
+                >
+                  Layers
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={inp().singleMode}
+                  class={wiw.segment}
+                  data-test-id="jar-mode-single"
+                  onClick={() => {
+                    props.store.setSingleMode(true)
+                  }}
+                >
+                  One total
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -208,7 +206,7 @@ export function JarBuilder(props: {
                 const swatchColor = () => {
                   const ll = layoutLayer()
                   if (!ll) return 'var(--border)'
-                  return agedMetalHex(inp().theme, ll.oxidation, ll.isYear, ll.alloyTone)
+                  return jarLayerColorHex(inp().theme, ll.age)
                 }
                 return (
                   <Show when={layer()}>
@@ -312,7 +310,7 @@ export function JarBuilder(props: {
             <Show when={inp().layers.length < MAX_JAR_LAYERS}>
               <button
                 type="button"
-                class={deck.btnSecondary}
+                class={wiw.quietBtn}
                 data-test-id="jar-add-layer"
                 onClick={() => {
                   props.store.addLayer()

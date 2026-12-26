@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, Index, onCleanup, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { LogoMark } from '../../../components/Logo'
 import { WHERE_IT_WENT } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
 import { CardSwitch } from '../../publicCards/CardSwitch'
@@ -8,8 +8,7 @@ import { BottomSheet } from '../builder/BottomSheet'
 import { GroupEditor } from '../builder/GroupEditor'
 import { IncomeRow } from '../builder/IncomeRow'
 import { useGroupEditing } from '../builder/useGroupEditing'
-import { formatMoneyWhole, phoneCopy } from '../copy'
-import { PatinaMark } from '../PatinaMark'
+import { formatMoneyWhole, formatPhoneKeptSub, phoneCopy } from '../copy'
 import { measureGroupBottomV } from '../run/pick'
 import { Stage } from '../stage/Stage'
 import styles from '../WhereItWent.module.css'
@@ -18,6 +17,8 @@ import { AddGroupList } from './AddGroupList'
 import { KeyGrid } from './KeyGrid'
 import { OptionsSheet } from './OptionsSheet'
 import { ShareSheet } from './ShareSheet'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { PublicCardShellContext } from '../../publicCards/types'
 import type { CardStore } from '../createCard'
 import type { CardLayoutModel, TrayCell } from '../model'
@@ -41,6 +42,7 @@ function readLiveTranslateY(el: HTMLElement | undefined, fallback: number): numb
 
 export function MobileView(props: {
   store: CardStore
+  look?: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -232,12 +234,26 @@ export function MobileView(props: {
   })
 
   const copy = createMemo(() => {
-    const base = phoneCopy(props.store.input(), layout(), props.store.isExample())
+    const inp = props.store.input()
+    const l = layout()
+    const base = phoneCopy(inp, l, props.store.isExample())
     const ro = liveReadout()
-    if (ro && props.playing && base.tone === 'kept') {
-      return { ...base, claim: `${ro.standingCount} still standing` }
+    if (ro && props.playing && !l.isEmpty && l.scale === 'income') {
+      const s = ro.stepped
+      if (s.isShort) {
+        return { ...base, tone: 'short' as const, alpha: s.alpha }
+      }
+      return {
+        claim: `${s.standingCount} still standing`,
+        sub:
+          inp.display === 'shares'
+            ? base.sub
+            : formatPhoneKeptSub(s.remainingMoney, l.income, inp, l.lead, props.store.isExample()),
+        tone: 'kept' as const,
+        alpha: s.alpha,
+      }
     }
-    return base
+    return { ...base, alpha: 1 }
   })
   const compactClaim = () => copy().claim.length > 17
 
@@ -284,7 +300,7 @@ export function MobileView(props: {
       >
         <header class={styles.mobileHeader}>
           <a href="/" class={styles.mobileMarkLink} aria-label="Open Token Circles app">
-            <PatinaMark size={24} />
+            <LogoMark size={24} />
           </a>
           <Show when={props.shell} fallback={<h1 class={styles.mobileTitle}>Where It Went</h1>}>
             <CardSwitch
@@ -320,11 +336,21 @@ export function MobileView(props: {
                 [styles.mobileClaimKept]: copy().tone === 'kept',
                 [styles.mobileClaimShort]: copy().tone === 'short',
               }}
+              style={{ opacity: props.playing ? copy().alpha : undefined }}
               data-test-id="wiw-claim"
             >
               {copy().claim}
             </p>
-            <p class={styles.mobileSub} data-test-id="wiw-sub">
+            <p
+              class={styles.mobileSub}
+              style={{
+                opacity:
+                  props.playing && props.store.input().display === 'amounts'
+                    ? copy().alpha
+                    : undefined,
+              }}
+              data-test-id="wiw-sub"
+            >
               {copy().sub}
             </p>
           </div>
@@ -436,7 +462,7 @@ export function MobileView(props: {
           <div class={styles.editSheetFooter}>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id="wiw-back"
               disabled={editPage() <= 0}
               onClick={() => {
@@ -447,7 +473,7 @@ export function MobileView(props: {
             </button>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={styles.wordBtn}
               data-test-id="wiw-next"
               disabled={editPage() >= groups().length}
               onClick={() => {
@@ -459,7 +485,7 @@ export function MobileView(props: {
             <span class={styles.editSheetStatus}>{editStatusLine()}</span>
             <button
               type="button"
-              class={deck.btnPrimary}
+              class={styles.primaryBtn}
               data-test-id="wiw-done"
               onClick={() => setSheet(null)}
             >
@@ -527,6 +553,8 @@ export function MobileView(props: {
       >
         <OptionsSheet
           store={props.store}
+          look={props.look}
+          onBeforeLookReveal={(next) => stageHandle?.redrawLook(next)}
           playing={props.playing}
           reducedMotion={props.reducedMotion}
           onTogglePlay={() => stageHandle?.togglePlay()}

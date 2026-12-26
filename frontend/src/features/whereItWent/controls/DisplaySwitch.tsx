@@ -1,5 +1,5 @@
-import deck from '../../../components/deck/Deck.module.css'
 import { onRadioGroupKey } from '../../../components/deck/DeckParts'
+import styles from '../WhereItWent.module.css'
 import type { DisplayMode } from '../model'
 
 export interface DisplayStoreLike {
@@ -16,44 +16,44 @@ export function DisplaySwitch(props: {
   const prefix = () => props.testIdPrefix ?? 'wiw'
 
   return (
-    <div
-      class={deck.chipRow}
-      role="radiogroup"
-      aria-label="Amounts or shares"
-      onKeyDown={onRadioGroupKey(
-        ['amounts', 'shares'] as const,
-        () => inp().display,
-        (next) => {
-          props.store.setDisplay(next)
-        }
-      )}
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={inp().display === 'amounts'}
-        data-test-id={`${prefix()}-display-amounts`}
-        class={deck.chip}
-        classList={{ [deck.chipOn]: inp().display === 'amounts' }}
-        onClick={() => {
-          props.store.setDisplay('amounts')
-        }}
+    <div class={styles.trackRow}>
+      <div
+        class={styles.track}
+        role="radiogroup"
+        aria-label="Amounts or shares"
+        onKeyDown={onRadioGroupKey(
+          ['amounts', 'shares'] as const,
+          () => inp().display,
+          (next) => {
+            props.store.setDisplay(next)
+          }
+        )}
       >
-        Amounts
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={inp().display === 'shares'}
-        data-test-id={`${prefix()}-display-shares`}
-        class={deck.chip}
-        classList={{ [deck.chipOn]: inp().display === 'shares' }}
-        onClick={() => {
-          props.store.setDisplay('shares')
-        }}
-      >
-        {props.sharesLabel ?? 'Shares only'}
-      </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={inp().display === 'amounts'}
+          data-test-id={`${prefix()}-display-amounts`}
+          class={styles.segment}
+          onClick={() => {
+            props.store.setDisplay('amounts')
+          }}
+        >
+          Amounts
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={inp().display === 'shares'}
+          data-test-id={`${prefix()}-display-shares`}
+          class={styles.segment}
+          onClick={() => {
+            props.store.setDisplay('shares')
+          }}
+        >
+          {props.sharesLabel ?? 'Shares only'}
+        </button>
+      </div>
     </div>
   )
 }

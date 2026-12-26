@@ -36,9 +36,8 @@ export function BottomSheet(props: {
   return (
     <Show when={props.keepMounted || props.open}>
       <div
-        class={styles.sheetBackdrop}
+        class={useScrim() ? styles.sheetBackdrop : styles.sheetBackdropClear}
         classList={{
-          [styles.sheetBackdropClear]: !useScrim(),
           [styles.sheetOpen]: props.open,
           [styles.sheetClosed]: !props.open,
         }}

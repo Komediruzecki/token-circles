@@ -1,18 +1,16 @@
-/* In the Jar: Core Sample layout and controls (Patina palette).
+/* In the Jar layout and controls.
+   Inherits all four looks and surface materials from styles/themes/* and styles/materials.css.
    All classes strictly camelCase; zero --font-* declarations; no unlisted floating boxes. */
 
 .cardFrame {
+  composes: tc-card from global;
   position: relative;
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
   aspect-ratio: 4 / 3;
-  border-radius: 4px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .cardFrameWebgl {
@@ -21,10 +19,8 @@
 
 .columnFrame {
   position: relative;
-  width: 100%;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
+  width: calc(100% + 40px);
+  margin-inline: -20px;
 }
 
 .stageCanvas {
@@ -32,6 +28,17 @@
   width: 100%;
   height: 100%;
   touch-action: manipulation;
+}
+
+.handoffCanvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-standard);
 }
 
 .stageCanvasPointer {
@@ -53,7 +60,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0;
+  padding: 0 20px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -84,19 +91,38 @@
   letter-spacing: -0.01em;
 }
 
-/* Phone headline subline with short horizontal rule prefix (matching Mockup 4) */
+/* Phone headline & subline (60 px down to 36 px fitted, 15 px subline) */
+.jarClaimBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+}
+
+.jarPhoneHeadline {
+  margin: 0;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.jarPhoneSubline {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
 .sublineWrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.sublineRule {
-  display: inline-block;
-  width: 24px;
-  height: 1px;
-  background: var(--border);
-  flex-shrink: 0;
+  gap: 8px;
 }
 
 .deficitRow {
@@ -111,24 +137,81 @@
 .goodsList {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
+  margin-top: 0;
 }
 
 .goodsRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
+  min-height: 58px;
+  padding: 6px 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
   text-align: left;
   cursor: pointer;
+}
+
+.goodsThumbWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 46px;
+  flex-shrink: 0;
+}
+
+.goodsThumbImg {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: 46px;
+  object-fit: contain;
+}
+
+.goodsThumbDisc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.goodsCopyCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.goodsBig {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.goodsSub {
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .goodsRow + .goodsRow {
@@ -227,7 +310,7 @@
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-button);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 14px;
@@ -238,7 +321,7 @@
 
 @media (hover: hover) {
   .pourBtn:hover {
-    background: var(--surface-hover);
+    background: color-mix(in oklab, var(--raise) 9%, transparent);
   }
 }
 
@@ -252,16 +335,14 @@
 }
 
 .removeBtn {
+  composes: tc-word from global;
   margin-left: auto;
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--danger-text);
+  border-radius: var(--radius-button);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
 }
 
@@ -331,6 +412,7 @@
 }
 
 .goodChoiceBtn {
+  composes: tc-choice from global;
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
@@ -341,12 +423,6 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.goodChoiceOn {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 .paceNote {
@@ -363,20 +439,17 @@
 }
 
 .sourceChip {
+  composes: tc-choice from global;
   min-height: 36px;
   padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.sourceChipOn {
-  composes: tc-chosen from global;
 }
 
 .sourceChip:disabled {

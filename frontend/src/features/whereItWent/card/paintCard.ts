@@ -1,4 +1,6 @@
-import { cardCopy, formatMoneyWhole, rowRightStrings } from '../copy'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
+import { paintGround } from '../../publicCards/paintSurface'
+import { cardCopy, formatKeptMoneyLine, rowRightStrings } from '../copy'
 import { buildRingProjection, projectWorldPoint } from '../run/pick'
 import { CARD_PALETTES, METAL_SHORT } from '../tones'
 import { paintCoin } from '../tray/coin2d'
@@ -46,28 +48,31 @@ export function paintCard(
   input: CardInput,
   frame: TrayFrame,
   tray: TrayRenderer,
-  scale: number
+  scale: number,
+  opts?: { paintSurface?: boolean }
 ): void {
   const layout = frame.activeModel
+  const look = CARD_LOOKS[input.theme]
   const pal = CARD_PALETTES[input.theme]
   const copy = cardCopy(input, layout)
-  const hairline = input.theme === 'dark' ? '#2A2824' : '#D9D6CE'
+  const hairline = look.rule
+  const paintSurface = opts?.paintSurface ?? true
 
-  // Live headline & subhead during domino cascade count standing coins in sync with center figure
+  // Stepped headline & subhead: exact remaining share & exact remaining money in resting wording
   let rightHeadline = copy.rightHeadline
   let rightSub = copy.rightSub
-  if (copy.rightTone === 'kept' && frame.run && frame.run.standingCount !== layout.keptTokens) {
-    rightHeadline = `${frame.run.standingCount} still standing`
-    if (input.display === 'amounts' && rightSub) {
-      const ratio = frame.run.standingCount / 100
-      const liveMonth = Math.round(layout.income.month * ratio)
-      const liveYear = Math.round(layout.income.year * ratio)
-      if (input.period === 'both') {
-        rightSub = `${formatMoneyWhole(liveMonth, input.currency)} a month, ${formatMoneyWhole(liveYear, input.currency)} a year`
-      } else if (input.period === 'year') {
-        rightSub = `${formatMoneyWhole(liveYear, input.currency)} a year`
-      } else {
-        rightSub = `${formatMoneyWhole(liveMonth, input.currency)} a month`
+  let rightTone = copy.rightTone
+  const stepped = frame.run?.stepped
+  if (stepped && !layout.isEmpty && layout.scale === 'income') {
+    if (stepped.isShort) {
+      rightHeadline = copy.rightHeadline
+      rightSub = copy.rightSub
+      rightTone = 'short'
+    } else {
+      rightHeadline = `${stepped.standingCount} still standing`
+      rightTone = 'kept'
+      if (input.display === 'amounts') {
+        rightSub = formatKeptMoneyLine(stepped.remainingMoney, input, layout.lead)
       }
     }
   }
@@ -75,9 +80,12 @@ export function paintCard(
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
 
-  // 1. Flat ground (#100F0D dark / #F0EFEB light)
-  ctx.fillStyle = pal.ground
-  ctx.fillRect(0, 0, CARD_W, CARD_H)
+  // 1. Card ground (for PNG/GIF/MP4 exports) or transparent canvas over live tc-card
+  if (paintSurface) {
+    paintGround(ctx, input.theme, CARD_W, CARD_H)
+  } else {
+    ctx.clearRect(0, 0, CARD_W, CARD_H)
+  }
 
   // 2. Stamp Still Standing sculpture synchronously 1:1 in pixel space (x: 40..680, y: 184..784)
   const traySource = tray.draw(frame, LANDSCAPE.k * scale, 'column')
@@ -140,11 +148,7 @@ export function paintCard(
     ctx.globalAlpha = frame.claimAlpha
     ctx.textAlign = 'right'
     ctx.fillStyle =
-      copy.rightTone === 'kept'
-        ? pal.keptHeadline
-        : copy.rightTone === 'short'
-          ? pal.shortHeadline
-          : pal.ink
+      rightTone === 'kept' ? pal.keptHeadline : rightTone === 'short' ? pal.shortHeadline : pal.ink
     ctx.fillText(rightHeadline, LIST_RIGHT, HEADLINE_Y)
     ctx.restore()
   }
@@ -175,11 +179,8 @@ export function paintCard(
 
   if (rows.length > 0) {
     const base = baseListMetrics(rows.length, hasOverflow)
-    // Measure font size against full resting strings so font size never jumps while counting live
+    // Rows always paint at their true resting amounts and fade in cleanly when their group closes
     const fullStrings = rows.map((row) => rowRightStrings(row, input, layout, 1))
-    const liveStrings = rows.map((row, i) =>
-      rowRightStrings(row, input, layout, frame.run?.rowProgress[i] ?? 1)
-    )
 
     let nameSize = base.nameSize
     let yearSize = base.yearSize
@@ -218,7 +219,7 @@ export function paintCard(
       if (alpha <= 0.01) continue
 
       const row = rows[i]!
-      const right = liveStrings[i]!
+      const right = fullStrings[i]!
       const rowMidY = startY + base.rowPitch * (i + 0.5)
       const metal = row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone
 

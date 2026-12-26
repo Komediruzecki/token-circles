@@ -7,15 +7,20 @@ import {
   RepeatWrapping,
   TextureLoader,
   Vector2,
+  Vector3,
 } from 'three'
+import { RUN_LOOKS } from '../../whereItWent/run/looks'
+import { CARD_LOOKS } from '../cardLooks'
 import coinNormalUrl from './maps/coin-normal.webp'
 import coinOrmUrl from './maps/coin-orm-cavity.webp'
 import coinPatinaUrl from './maps/coin-patina.webp'
 import type { Texture, WebGLRenderer } from 'three'
-import type { ThemePolarity } from '../../whereItWent/model'
+import type { ThemeId } from '../../../core/themes'
 
 export interface MintCoinMaterialOptions {
-  theme: ThemePolarity
+  theme: ThemeId
+  /** Background surface behind the coins: `'card'` on desktop/exports, `'page'` on live phones. */
+  surface?: 'card' | 'page'
   iconAtlas?: Texture | null
   /** Optional clip plane Y below which fragments discard (unused by default, -1e6). */
   envMapIntensity?: number
@@ -106,15 +111,15 @@ export function getSharedCoinMaps(renderer?: WebGLRenderer): SharedCoinMaps {
 
 export interface MintCoinMaterialHandle {
   material: MeshStandardMaterial
-  setTheme(theme: ThemePolarity): void
+  setTheme(theme: ThemeId, surface?: 'card' | 'page'): void
   setIconAtlas(atlas: Texture | null): void
   setClearY(y: number): void
   dispose(): void
 }
 
 /**
- * Shared PBR metal coin material (`MeshStandardMaterial` + `onBeforeCompile`) used by BOTH
- * Where It Went: Still Standing and In the Jar: Core Sample.
+ * Shared PBR metal coin material (`MeshStandardMaterial` + `onBeforeCompile`) used by
+ * Where It Went: Still Standing.
  *
  * Expects per-instance attributes on the instanced geometry:
  * - `aAlloy` (`vec3`): linear F0 reflectance RGB
@@ -126,17 +131,34 @@ export function createMintCoinMaterial(
   opts: MintCoinMaterialOptions
 ): MintCoinMaterialHandle {
   const maps = getSharedCoinMaps(renderer)
+  const initialLook = RUN_LOOKS[opts.theme]
 
-  const groundDark = new Color('#100F0D')
-  const groundLight = new Color('#F0EFEB')
+  let currentSurface: 'card' | 'page' = opts.surface ?? 'card'
+  const setDimGround = (target: Color, theme: ThemeId, surface: 'card' | 'page'): Color => {
+    target.set(surface === 'page' ? CARD_LOOKS[theme].ground : CARD_LOOKS[theme].card)
+    // In Patina light on phones, open bottom sheets dim the Ground canvas behind the ring;
+    // scaling linear ground slightly darker ensures dimmed coins never glow brighter than the page.
+    if (theme === 'light' && surface === 'page') {
+      target.multiplyScalar(0.72)
+    }
+    return target
+  }
 
   const uniforms = {
     uOrmMap: { value: maps.orm },
     uPatinaMap: { value: maps.patina },
     uIconAtlas: { value: opts.iconAtlas ?? maps.orm },
     uHasIconAtlas: { value: opts.iconAtlas ? 1.0 : 0.0 },
-    uGround: { value: (opts.theme === 'dark' ? groundDark : groundLight).clone() },
+    uGround: { value: setDimGround(new Color(), opts.theme, currentSurface) },
+    uDimMax: { value: opts.theme === 'light' ? 0.48 : 0.72 },
+    uDimCap: { value: opts.theme === 'light' ? 1.0 : 0.0 },
     uClearY: { value: -1e6 },
+    uCrustA: {
+      value: new Vector3(initialLook.crustA[0], initialLook.crustA[1], initialLook.crustA[2]),
+    },
+    uCrustB: {
+      value: new Vector3(initialLook.crustB[0], initialLook.crustB[1], initialLook.crustB[2]),
+    },
   }
 
   const material = new MeshStandardMaterial({
@@ -145,10 +167,10 @@ export function createMintCoinMaterial(
     roughness: 0.24,
     normalMap: maps.normal,
     normalScale: new Vector2(0.75, 0.75),
-    envMapIntensity: opts.envMapIntensity ?? (opts.theme === 'dark' ? 1.02 : 0.92),
+    envMapIntensity: opts.envMapIntensity ?? (opts.theme === 'light' ? 0.92 : 1.02),
   })
 
-  material.customProgramCacheKey = () => `tc-mint-coin-v3-${opts.cacheKey ?? 'std'}`
+  material.customProgramCacheKey = () => `tc-mint-coin-v5-${opts.cacheKey ?? 'std'}`
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOrmMap = uniforms.uOrmMap
@@ -156,7 +178,11 @@ export function createMintCoinMaterial(
     shader.uniforms.uIconAtlas = uniforms.uIconAtlas
     shader.uniforms.uHasIconAtlas = uniforms.uHasIconAtlas
     shader.uniforms.uGround = uniforms.uGround
+    shader.uniforms.uDimMax = uniforms.uDimMax
+    shader.uniforms.uDimCap = uniforms.uDimCap
     shader.uniforms.uClearY = uniforms.uClearY
+    shader.uniforms.uCrustA = uniforms.uCrustA
+    shader.uniforms.uCrustB = uniforms.uCrustB
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -219,7 +245,11 @@ export function createMintCoinMaterial(
         uniform sampler2D uIconAtlas;
         uniform float uHasIconAtlas;
         uniform vec3 uGround;
+        uniform float uDimMax;
+        uniform float uDimCap;
         uniform float uClearY;
+        uniform vec3 uCrustA;
+        uniform vec3 uCrustB;
 
         varying vec2 vCoinUv;
         varying vec2 vCoinFace;
@@ -283,10 +313,10 @@ export function createMintCoinMaterial(
         float tarnish = smoothstep(0.0, 0.55, g) * (0.14 + 0.24 * (1.0 - n));
         vec3 baseMetal = mix(vAlloy, vAlloy * vec3(0.56, 0.44, 0.34), tarnish * (1.0 - cover));
 
-        // Authentic powdery malachite-verdigris linear diffuse reflectance (chalky turquoise-green)
+        // Per-look mineral oxide crust linear diffuse reflectance
         vec3 crust = mix(
-          vec3(0.052, 0.245, 0.192),
-          vec3(0.145, 0.440, 0.342),
+          uCrustA,
+          uCrustB,
           clamp(n * 1.15 - 0.06, 0.0, 1.0)
         );
 
@@ -389,11 +419,14 @@ export function createMintCoinMaterial(
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `
-        // Optional per-instance dim toward linear ground (works identically for direct sRGB screen
-        // rendering in Still Standing AND linear HDR HalfFloat render targets in In the Jar)
+        // Optional per-instance dim toward the surface behind the coins (card or phone page).
+        // In Patina light, cap dimmed speculars below the page ground before mixing at <= 50%
+        // so unselected coins never wash out brighter than the page behind them.
         float dimAmt = clamp(vPatina.w, 0.0, 1.0);
         if (dimAmt > 0.001) {
-          outgoingLight = mix(outgoingLight, uGround, dimAmt * 0.72);
+          float capMix = smoothstep(0.0, 0.35, dimAmt) * uDimCap;
+          vec3 muted = mix(outgoingLight, min(outgoingLight, uGround * 0.92), capMix);
+          outgoingLight = mix(muted, uGround, dimAmt * uDimMax);
         }
         #include <opaque_fragment>
         `
@@ -402,9 +435,15 @@ export function createMintCoinMaterial(
 
   return {
     material,
-    setTheme(theme: ThemePolarity) {
-      uniforms.uGround.value.copy(theme === 'dark' ? groundDark : groundLight)
-      material.envMapIntensity = theme === 'dark' ? 1.02 : 0.92
+    setTheme(theme: ThemeId, surface?: 'card' | 'page') {
+      if (surface) currentSurface = surface
+      const look = RUN_LOOKS[theme]
+      setDimGround(uniforms.uGround.value, theme, currentSurface)
+      uniforms.uDimMax.value = theme === 'light' ? 0.48 : 0.72
+      uniforms.uDimCap.value = theme === 'light' ? 1.0 : 0.0
+      uniforms.uCrustA.value.set(look.crustA[0], look.crustA[1], look.crustA[2])
+      uniforms.uCrustB.value.set(look.crustB[0], look.crustB[1], look.crustB[2])
+      material.envMapIntensity = theme === 'light' ? 0.92 : 1.02
     },
     setIconAtlas(atlas: Texture | null) {
       uniforms.uIconAtlas.value = atlas ?? maps.orm

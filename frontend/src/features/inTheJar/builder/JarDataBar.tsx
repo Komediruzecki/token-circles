@@ -1,5 +1,4 @@
 import { For, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import InfoTip from '../../../components/InfoTip'
 import { markCardReturn } from '../../../core/cardReturn'
 import { IN_THE_JAR } from '../../../core/hashRoute'
@@ -125,7 +124,7 @@ export function JarDataBar(props: { store: JarStore; onFilled?: () => void }) {
                 </Show>
                 <button
                   type="button"
-                  class={deck.btnSecondary}
+                  class={wiw.quietBtn}
                   data-test-id="jar-fill-profile"
                   disabled={real().loading}
                   onClick={() => {
@@ -183,7 +182,6 @@ export function JarDataBar(props: { store: JarStore; onFilled?: () => void }) {
                           <button
                             type="button"
                             class={styles.sourceChip}
-                            classList={{ [styles.sourceChipOn]: active() }}
                             aria-pressed={active()}
                             data-test-id={`jar-source-${kind}`}
                             disabled={o().disabledReason !== null}
@@ -204,7 +202,6 @@ export function JarDataBar(props: { store: JarStore; onFilled?: () => void }) {
                   <button
                     type="button"
                     class={styles.sourceChip}
-                    classList={{ [styles.sourceChipOn]: props.store.input().realSource === 'goal' }}
                     aria-pressed={props.store.input().realSource === 'goal'}
                     data-test-id="jar-source-goal"
                     onClick={() => {

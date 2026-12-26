@@ -1,4 +1,4 @@
-import type { ThemePolarity } from '../whereItWent/model'
+import type { ThemeId } from '../../core/themes'
 import type { JarInput, JarLayer } from './model'
 
 export type JarPresetId = 'six-years' | 'first-10k' | 'rainy-day' | 'blank'
@@ -60,7 +60,7 @@ export const JAR_PRESETS: readonly JarPresetSpec[] = [
 
 export function jarInputFromPreset(
   id: JarPresetId,
-  opts?: { theme?: ThemePolarity; currency?: string; display?: 'amounts' | 'shares' }
+  opts?: { theme?: ThemeId; currency?: string; display?: 'amounts' | 'shares' }
 ): JarInput {
   const spec = JAR_PRESETS.find((p) => p.id === id) ?? JAR_PRESETS[0]!
   return {

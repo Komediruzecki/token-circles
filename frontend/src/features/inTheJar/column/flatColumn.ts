@@ -1,366 +1,294 @@
-import { CARD_PALETTES, mixHex, scaleHex } from '../../whereItWent/tones'
-import { agedMetalHex } from '../ageing'
-import { GLASS_INNER_RADIUS, GLASS_OUTER_RADIUS, SOLID_BASE_UNITS } from '../model'
-import { buildDiscEngravingCanvas } from './engraving'
-import {
-  COL_WIN_BELOW_FOOT,
-  COL_WIN_HALF_W,
-  columnWindow,
-  COS_PITCH,
-  refractX,
-  SIN_PITCH,
-} from './geometry'
-import { buildCircleNoteCanvas } from './noteArt'
-import { POUR_COIN_RADIUS } from './pourData'
-import type { ThemePolarity } from '../../whereItWent/model'
+/**
+ * Immediate 2D canvas painter for In the Jar glass tokens: serves first paint (< 16 ms)
+ * and browsers without WebGL. Ported line by line from `REF/flat.js` with zero `three` import.
+ */
+import { GLASS_LOOKS, hexToLinearRgb, linearRgbToCss, oklabMixLinear } from './looks'
+import { JAR, JAR_COS, JAR_SIN, JAR_WIN } from './plan'
+import type { ThemeId } from '../../../core/themes'
+import type { LinearRgb3 } from './looks'
 import type { ColumnFrame, ColumnRenderer } from './types'
 
-/**
- * Immediate 2D Canvas renderer for In the Jar: Core Sample.
- * Draws the exact same sliced pieces from `ColumnFrame` far-to-near using cached coin sprites,
- * curved cotton Circle notes, brushed-brass engraved discs, and Snell-refracted borosilicate glass.
- * Serves both first-paint (<16ms) and WebGL-less fallback.
- */
-export function createFlatColumnRenderer(initialTheme: ThemePolarity): ColumnRenderer {
+const TAU = Math.PI * 2
+
+const ACROSS_LIGHT: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 0.05, 0.34],
+  [0.1, 0.1, 0.62],
+  [0.42, 0.04, 0.6],
+  [0.74, 0, 0.4],
+  [0.93, 0, 0.24],
+  [1, 0.04, 0.3],
+]
+
+const ACROSS_DARK: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 0.1, 0.75],
+  [0.06, 0.42, 0.95],
+  [0.2, 0.02, 0.86],
+  [0.5, 0, 0.62],
+  [0.78, 0.01, 0.4],
+  [0.93, 0.1, 0.5],
+  [1, 0.03, 0.35],
+]
+
+const FOOT_STOPS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0.5],
+  [0.08, 0.85],
+  [0.4, 0.35],
+  [0.8, 0.25],
+  [1, 0.6],
+]
+
+const WALL_STOPS_DARK: ReadonlyArray<readonly [number, number]> = [
+  [0, 0.42],
+  [0.035, 0.1],
+  [0.1, 0],
+  [0.9, 0],
+  [0.965, 0.1],
+  [1, 0.42],
+]
+
+const WALL_STOPS_LIGHT: ReadonlyArray<readonly [number, number]> = [
+  [0, 0.3],
+  [0.035, 0.1],
+  [0.1, 0],
+  [0.9, 0],
+  [0.965, 0.1],
+  [1, 0.3],
+]
+
+const FOOT_PAPER_BASE = hexToLinearRgb('#d9cfbd')
+const FOOT_PAPER_TOP = hexToLinearRgb('#f1eadd')
+const LIGHT_PAPER_FACE = hexToLinearRgb('#faf6ee')
+const LIGHT_WALL_INK = hexToLinearRgb('#8d7f6c')
+
+function scaleRgb(v: LinearRgb3, s: number): LinearRgb3 {
+  return [v[0] * s, v[1] * s, v[2] * s]
+}
+
+function addRgb(a: LinearRgb3, b: LinearRgb3): LinearRgb3 {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+function clampRgb(v: LinearRgb3): LinearRgb3 {
+  return [
+    Math.min(1, Math.max(0.004, v[0])),
+    Math.min(1, Math.max(0.004, v[1])),
+    Math.min(1, Math.max(0.004, v[2])),
+  ]
+}
+
+export function createFlatColumnRenderer(initialTheme: ThemeId): ColumnRenderer {
   const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d')
-
-  let cachedTheme: ThemePolarity = initialTheme
-  let noteCanvas: HTMLCanvasElement = buildCircleNoteCanvas(initialTheme)
-  const discCache = new Map<string, HTMLCanvasElement>()
-  const coinSpriteCache = new Map<string, HTMLCanvasElement>()
-
-  const getDiscCanvas = (label: string, theme: ThemePolarity): HTMLCanvasElement => {
-    const key = `${theme}:${label}`
-    const hit = discCache.get(key)
-    if (hit) return hit
-    const built = buildDiscEngravingCanvas(label, theme)
-    if (discCache.size > 24) discCache.clear()
-    discCache.set(key, built)
-    return built
-  }
-
-  /** Cache 48 coin sprites (12 tilt bins x 4 oxidation/alloy buckets) per theme for fast 2D paint. */
-  const getCoinSprite = (theme: ThemePolarity, hex: string, tiltBin: number): HTMLCanvasElement => {
-    const key = `${theme}:${hex}:${tiltBin}`
-    const hit = coinSpriteCache.get(key)
-    if (hit) return hit
-
-    const size = 48
-    const sprite = document.createElement('canvas')
-    sprite.width = size
-    sprite.height = size
-    const sctx = sprite.getContext('2d')
-    if (sctx) {
-      const cx = size * 0.5
-      const cy = size * 0.5
-      const rx = 20
-      const aspect = Math.max(0.24, Math.min(1, 0.24 + (tiltBin / 11) * 0.76))
-      const ry = rx * aspect
-      const edgeH = 4.6 * (1 - aspect * 0.65)
-
-      // Coin rim wall
-      sctx.fillStyle = scaleHex(hex, 0.66)
-      sctx.beginPath()
-      sctx.ellipse(cx, cy + edgeH, rx, ry, 0, 0, Math.PI * 2)
-      sctx.fill()
-
-      // Raised coin face
-      const g = sctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry)
-      g.addColorStop(0, mixHex(hex, '#FFFFFF', theme === 'dark' ? 0.28 : 0.22))
-      g.addColorStop(0.55, hex)
-      g.addColorStop(1, scaleHex(hex, 0.68))
-      sctx.fillStyle = g
-      sctx.beginPath()
-      sctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
-      sctx.fill()
-
-      // Inner recessed bevel ring
-      sctx.strokeStyle = scaleHex(hex, 0.56)
-      sctx.lineWidth = 1.6
-      sctx.beginPath()
-      sctx.ellipse(cx, cy, rx * 0.78, ry * 0.78, 0, 0, Math.PI * 2)
-      sctx.stroke()
-    }
-    if (coinSpriteCache.size > 96) coinSpriteCache.clear()
-    coinSpriteCache.set(key, sprite)
-    return sprite
-  }
+  let currentLook: ThemeId = initialTheme
 
   const draw = (frame: ColumnFrame, pxPerUnit: number): CanvasImageSource => {
-    const safePx = Math.max(0.15, pxPerUnit)
-    const win = columnWindow(frame.columnHeight)
-    const w = Math.max(1, Math.round(win.w * safePx))
-    const h = Math.max(1, Math.round(win.h * safePx))
+    currentLook = frame.look
+    const G = GLASS_LOOKS[currentLook]
+    const pose = frame.pose
+    const k = Math.max(0.15, pxPerUnit)
+    const w = Math.max(1, Math.round(JAR_WIN.w * k))
+    const h = Math.max(1, Math.round(JAR_WIN.h(pose.h) * k))
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w
       canvas.height = h
     }
-    if (!ctx) return canvas
+    const g = canvas.getContext('2d')
+    if (!g) return canvas
 
-    if (frame.theme !== cachedTheme) {
-      cachedTheme = frame.theme
-      noteCanvas = buildCircleNoteCanvas(frame.theme)
+    g.clearRect(0, 0, w, h)
+
+    const young = hexToLinearRgb(G.young)
+    const old = hexToLinearRgb(G.old)
+    const warm = hexToLinearRgb(G.warm)
+    const lamp = hexToLinearRgb(G.lamp)
+    const card = hexToLinearRgb(G.card)
+    const s = Math.sign(G.toward[0]) || 1
+    const across = G.light ? ACROSS_LIGHT : ACROSS_DARK
+
+    const cx = w / 2
+    const foot = h - JAR_WIN.below * k
+    const R = JAR.tokenR * k
+    const half = (pose.thick * (G.light ? 1 : 0.88) * JAR_COS * k) / 2
+    const Y = (yUnits: number) => foot - yUnits * JAR_COS * k
+
+    const slab = (x: number, y: number, r: number, hh: number, fill: string | CanvasGradient) => {
+      g.fillStyle = fill
+      g.beginPath()
+      g.ellipse(x, y - hh, r, r * JAR_SIN, 0, Math.PI, 0, true)
+      g.ellipse(x, y + hh, r, r * JAR_SIN, 0, 0, Math.PI)
+      g.closePath()
+      g.fill()
     }
 
-    const pal = CARD_PALETTES[frame.theme]
-    const isDark = frame.theme === 'dark'
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, w, h)
-    ctx.save()
-    ctx.scale(safePx, safePx)
-
-    const cx = COL_WIN_HALF_W
-    const footY = win.h - COL_WIN_BELOW_FOOT
-    const H = frame.columnHeight
-    const rimEllRY = GLASS_OUTER_RADIUS * SIN_PITCH
-    const innerEllRY = GLASS_INNER_RADIUS * SIN_PITCH
-
-    const toScreenX = (ux: number) => cx + refractX(ux / GLASS_OUTER_RADIUS)
-    const toScreenY = (uy: number, uz = 0) => footY - uy * COS_PITCH + uz * SIN_PITCH
-
-    // 1. Back glass interior clip silhouette
-    ctx.save()
-    ctx.beginPath()
-    ctx.moveTo(cx - GLASS_OUTER_RADIUS, toScreenY(H))
-    ctx.ellipse(cx, toScreenY(H), GLASS_OUTER_RADIUS, rimEllRY, 0, Math.PI, 0, false)
-    ctx.lineTo(cx + GLASS_OUTER_RADIUS, toScreenY(0))
-    ctx.ellipse(cx, toScreenY(0), GLASS_OUTER_RADIUS, rimEllRY, 0, 0, Math.PI, false)
-    ctx.closePath()
-    ctx.clip()
-
-    // Subtle interior glass tint over transparent background
-    ctx.fillStyle = isDark ? 'rgba(28, 30, 31, 0.42)' : 'rgba(218, 219, 216, 0.34)'
-    ctx.fillRect(cx - GLASS_OUTER_RADIUS, 0, GLASS_OUTER_RADIUS * 2, win.h)
-
-    // 2. Solid cast glass base (0..34)
-    const baseTopY = toScreenY(SOLID_BASE_UNITS)
-    const baseGrad = ctx.createLinearGradient(
-      cx - GLASS_OUTER_RADIUS,
-      0,
-      cx + GLASS_OUTER_RADIUS,
-      0
-    )
-    if (isDark) {
-      baseGrad.addColorStop(0, 'rgba(65, 68, 68, 0.52)')
-      baseGrad.addColorStop(0.2, 'rgba(24, 24, 23, 0.72)')
-      baseGrad.addColorStop(0.8, 'rgba(24, 24, 23, 0.72)')
-      baseGrad.addColorStop(1, 'rgba(65, 68, 68, 0.52)')
-    } else {
-      baseGrad.addColorStop(0, 'rgba(145, 146, 142, 0.42)')
-      baseGrad.addColorStop(0.2, 'rgba(212, 211, 206, 0.56)')
-      baseGrad.addColorStop(0.8, 'rgba(212, 211, 206, 0.56)')
-      baseGrad.addColorStop(1, 'rgba(145, 146, 142, 0.42)')
+    // Glass foot slab
+    const foots = g.createLinearGradient(cx - 96 * k, 0, cx + 96 * k, 0)
+    for (const [t, a] of FOOT_STOPS) {
+      foots.addColorStop(
+        s > 0 ? t : 1 - t,
+        linearRgbToCss(G.light ? FOOT_PAPER_BASE : scaleRgb(lamp, a * 0.55))
+      )
     }
-    ctx.fillStyle = baseGrad
-    ctx.fillRect(
-      cx - GLASS_OUTER_RADIUS,
-      baseTopY,
-      GLASS_OUTER_RADIUS * 2,
-      footY - baseTopY + rimEllRY
-    )
+    slab(cx, Y(6.5), 96 * k, 5 * JAR_COS * k, foots)
 
-    // Inner clip for column contents (radius 94)
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(cx - GLASS_INNER_RADIUS, 0, GLASS_INNER_RADIUS * 2, win.h)
-    ctx.clip()
+    g.fillStyle = linearRgbToCss(G.light ? FOOT_PAPER_TOP : scaleRgb(card, 1.6))
+    g.beginPath()
+    g.ellipse(cx, Y(11.5), 95 * k, 95 * JAR_SIN * k, 0, 0, TAU)
+    g.fill()
 
-    // 3. Sort and paint coins & notes far-to-near (z ascending, then y ascending)
-    type DrawItem =
-      | { kind: 'coin'; z: number; y: number; idx: number }
-      | { kind: 'note'; z: number; y: number; idx: number }
+    // Tokens drawn bottom-to-top
+    const list = pose.tokens.filter((t) => t.alpha > 0.004).sort((a, b) => a.y - b.y)
 
-    const items: DrawItem[] = []
-    for (let i = 0; i < frame.coins.length; i++) {
-      const c = frame.coins[i]!
-      items.push({ kind: 'coin', z: c.z, y: c.y, idx: i })
-    }
-    for (let i = 0; i < frame.notes.length; i++) {
-      const nt = frame.notes[i]!
-      items.push({ kind: 'note', z: nt.z, y: nt.y, idx: i })
-    }
-    items.sort((a, b) => a.z - b.z || a.y - b.y)
-
-    for (const item of items) {
-      if (item.kind === 'coin') {
-        const c = frame.coins[item.idx]!
-        const sx = toScreenX(c.x)
-        const sy = toScreenY(c.y, c.z)
-        const qOx = Math.round(c.oxidation * 3) / 3
-        const rawHex = agedMetalHex(frame.theme, qOx, c.isYear, c.alloyTone)
-        const finalHex = c.dim > 0.01 ? mixHex(rawHex, pal.ground, 0.6 * c.dim) : rawHex
-        const facing = Math.abs(c.nz)
-        const tiltBin = Math.max(0, Math.min(11, Math.round(facing * 11)))
-        const sprite = getCoinSprite(frame.theme, finalHex, tiltBin)
-        const d = POUR_COIN_RADIUS * 2.15 * c.scale
-        const rot = Math.atan2(c.nx, c.ny)
-        ctx.save()
-        ctx.translate(sx, sy)
-        ctx.rotate(rot)
-        ctx.drawImage(sprite, -d * 0.5, -d * 0.5, d, d)
-        ctx.restore()
-      } else {
-        const nt = frame.notes[item.idx]!
-        const sx = toScreenX(nt.x)
-        const sy = toScreenY(nt.y, nt.z)
-        const nw = 152 * nt.scale
-        const nh = 16 * (0.65 + nt.bend * 1.1) * nt.scale
-        ctx.save()
-        ctx.translate(sx, sy)
-        ctx.rotate(nt.roll * 0.85)
-        ctx.globalAlpha = nt.dim > 0.01 ? 1 - 0.55 * nt.dim : 1
-        ctx.drawImage(noteCanvas, -nw * 0.5, -nh * 0.5, nw, nh)
-        // Subtle shadow line under each paper sheet
-        ctx.fillStyle = 'rgba(16, 15, 13, 0.28)'
-        ctx.fillRect(-nw * 0.5, nh * 0.5 - 1.5, nw, 2)
-        ctx.restore()
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]!
+      let own = oklabMixLinear(young, old, Math.pow(t.age, 0.75))
+      if (G.light) {
+        own = clampRgb([
+          Math.pow(own[0], 1.7) * 1.45,
+          Math.pow(own[1], 1.25) * 1.45,
+          Math.pow(own[2], 1.5) * 1.45,
+        ])
       }
-    }
+      const c = t.warm > 0.001 ? oklabMixLinear(own, warm, t.warm) : own
+      const lit = Math.min(1.35, 0.72 + 0.34 * (1 - t.age) + 0.25 * (t.hold - 1) + 0.2 * t.warm)
+      const x = cx + t.x * k
+      const y = Y(t.y)
+      const add = t.spill * G.spill * 0.22
 
-    // 5. Brushed-brass engraved year discs
-    for (const disc of frame.discs) {
-      if (disc.alpha <= 0.01) continue
-      const discTopY = toScreenY(disc.y + 22)
-      const discBotY = toScreenY(disc.y)
-      const discH = discBotY - discTopY
-      const strip = getDiscCanvas(disc.label, frame.theme)
-
-      ctx.save()
-      ctx.globalAlpha = disc.alpha
-      // Draw front center 50% of cylindrical strip across the inner width
-      ctx.drawImage(
-        strip,
-        strip.width * 0.25,
-        0,
-        strip.width * 0.5,
-        strip.height,
-        cx - GLASS_INNER_RADIUS,
-        discTopY,
-        GLASS_INNER_RADIUS * 2,
-        discH
-      )
-      // Cylindrical wrap lighting overlay on brass band
-      const wrapGrad = ctx.createLinearGradient(
-        cx - GLASS_INNER_RADIUS,
-        0,
-        cx + GLASS_INNER_RADIUS,
-        0
-      )
-      wrapGrad.addColorStop(0, 'rgba(12, 9, 4, 0.55)')
-      wrapGrad.addColorStop(0.22, 'rgba(255, 245, 210, 0.14)')
-      wrapGrad.addColorStop(0.52, 'rgba(0, 0, 0, 0)')
-      wrapGrad.addColorStop(0.84, 'rgba(255, 242, 198, 0.10)')
-      wrapGrad.addColorStop(1, 'rgba(12, 9, 4, 0.58)')
-      ctx.fillStyle = wrapGrad
-      ctx.fillRect(cx - GLASS_INNER_RADIUS, discTopY, GLASS_INNER_RADIUS * 2, discH)
-
-      if (disc.dim > 0.01) {
-        ctx.fillStyle = pal.ground
-        ctx.globalAlpha = disc.alpha * 0.6 * disc.dim
-        ctx.fillRect(cx - GLASS_INNER_RADIUS, discTopY, GLASS_INNER_RADIUS * 2, discH)
+      const gr = g.createLinearGradient(x - R, 0, x + R, 0)
+      for (const [at, lAmt, body] of across) {
+        const col = addRgb(
+          addRgb(scaleRgb(c, body * lit), scaleRgb(lamp, lAmt * 0.8)),
+          scaleRgb(warm, add)
+        )
+        gr.addColorStop(s > 0 ? at : 1 - at, linearRgbToCss(col))
       }
-      ctx.restore()
+
+      g.globalAlpha = t.alpha
+      slab(x, y, R, half, gr)
+
+      const under = list[i - 1]
+      const drawSeam = (dy: number, ink: string, lw: number) => {
+        g.strokeStyle = ink
+        g.lineWidth = lw
+        g.beginPath()
+        g.ellipse(x, y + half + dy, R, R * JAR_SIN, 0, 0.02, Math.PI - 0.02)
+        g.stroke()
+      }
+      if (G.light && under && t.y - under.y < pose.thick * 1.3) {
+        const z = Math.max(0.8, pose.thick * 0.13 * k)
+        drawSeam(z * 0.9, linearRgbToCss(lamp, 0.55), z * 0.8)
+        drawSeam(0, linearRgbToCss(scaleRgb(c, 0.16), 0.8), z)
+      }
+
+      const next = list[i + 1]
+      const open = !next || next.y - t.y > pose.thick * 1.3
+      if (open) {
+        const faceGrad = g.createRadialGradient(x - 0.3 * R * s, y - half, 0, x, y - half, R)
+        const faceStop = (k0: number, k1: number, lAmt: number) =>
+          linearRgbToCss(
+            addRgb(
+              scaleRgb(c, k0 + k1 * t.warm),
+              scaleRgb(G.light ? LIGHT_PAPER_FACE : lamp, lAmt * t.warm)
+            )
+          )
+        faceGrad.addColorStop(0, G.light ? faceStop(0.8, 0.2, 0.12) : faceStop(0.46, 0.42, 0.06))
+        faceGrad.addColorStop(1, G.light ? faceStop(0.66, 0.16, 0.1) : faceStop(0.26, 0.46, 0.05))
+        g.fillStyle = faceGrad
+        g.beginPath()
+        g.ellipse(x, y - half, R * 0.985, R * 0.985 * JAR_SIN, 0, 0, TAU)
+        g.fill()
+
+        g.strokeStyle = linearRgbToCss(lamp, G.light ? 0.5 : 0.35)
+        g.lineWidth = Math.max(0.75, 0.5 * k)
+        g.stroke()
+
+        if (t.etched > 0.5) {
+          g.save()
+          g.translate(x, y - half)
+          g.scale(R, R * JAR_SIN)
+          const inkRgb = G.light
+            ? addRgb(scaleRgb(c, 0.42 + 0.14 * t.warm), scaleRgb(lamp, 0.05 * t.warm))
+            : addRgb(c, scaleRgb(lamp, 0.3 * t.warm))
+          const ink = linearRgbToCss(inkRgb)
+          g.strokeStyle = ink
+          g.fillStyle = ink
+          g.lineWidth = 0.058
+          g.beginPath()
+          g.arc(0, 0, 0.76, 0, TAU)
+          g.stroke()
+          g.lineWidth = 0.072
+          g.beginPath()
+          g.arc(0, 0, 0.513, -1.4224 + 0.56, -1.4224 - 0.56 + TAU)
+          g.stroke()
+          g.beginPath()
+          g.arc(0, 0, 0.215, 0, TAU)
+          g.fill()
+          g.beginPath()
+          g.arc(0.534, -0.555, 0.092, 0, TAU)
+          g.fill()
+          g.restore()
+        }
+      } else if (!G.light) {
+        g.strokeStyle = linearRgbToCss(scaleRgb(card, 0.35), 0.55)
+        g.lineWidth = Math.max(0.6, pose.thick * 0.14 * k)
+        g.beginPath()
+        g.ellipse(x, y - half, R, R * JAR_SIN, 0, 0, Math.PI)
+        g.stroke()
+      }
+      g.globalAlpha = 1
     }
 
-    ctx.restore() // end inner contents clip
-
-    // 6. Optical borosilicate glass wall shading, Fresnel edges, softbox strips & crescent caustic
-    const wallGrad = ctx.createLinearGradient(
-      cx - GLASS_OUTER_RADIUS,
-      0,
-      cx + GLASS_OUTER_RADIUS,
-      0
-    )
-    if (isDark) {
-      wallGrad.addColorStop(0, 'rgba(220, 226, 224, 0.42)')
-      wallGrad.addColorStop(0.055, 'rgba(16, 15, 13, 0.42)')
-      wallGrad.addColorStop(0.14, 'rgba(242, 244, 240, 0.24)')
-      wallGrad.addColorStop(0.21, 'rgba(242, 244, 240, 0)')
-      wallGrad.addColorStop(0.82, 'rgba(242, 244, 240, 0)')
-      wallGrad.addColorStop(0.9, 'rgba(242, 244, 240, 0.18)')
-      wallGrad.addColorStop(0.945, 'rgba(16, 15, 13, 0.42)')
-      wallGrad.addColorStop(1, 'rgba(220, 226, 224, 0.40)')
-    } else {
-      wallGrad.addColorStop(0, 'rgba(105, 108, 104, 0.46)')
-      wallGrad.addColorStop(0.055, 'rgba(255, 255, 255, 0.45)')
-      wallGrad.addColorStop(0.14, 'rgba(255, 255, 255, 0.34)')
-      wallGrad.addColorStop(0.21, 'rgba(255, 255, 255, 0)')
-      wallGrad.addColorStop(0.82, 'rgba(255, 255, 255, 0)')
-      wallGrad.addColorStop(0.9, 'rgba(255, 255, 255, 0.28)')
-      wallGrad.addColorStop(0.945, 'rgba(255, 255, 255, 0.40)')
-      wallGrad.addColorStop(1, 'rgba(105, 108, 104, 0.46)')
-    }
-    ctx.fillStyle = wallGrad
-    ctx.fillRect(cx - GLASS_OUTER_RADIUS, toScreenY(H) - rimEllRY, GLASS_OUTER_RADIUS * 2, win.h)
-
-    // Animated specular sweep across glass front
-    if (frame.sweep !== null && frame.sweep >= 0 && frame.sweep <= 1) {
-      const sx = cx + (-115 + frame.sweep * 230)
-      const sg = ctx.createLinearGradient(sx - 28, 0, sx + 28, 0)
-      sg.addColorStop(0, 'rgba(255, 255, 255, 0)')
-      sg.addColorStop(0.5, isDark ? 'rgba(245, 246, 242, 0.24)' : 'rgba(255, 255, 255, 0.36)')
-      sg.addColorStop(1, 'rgba(255, 255, 255, 0)')
-      ctx.fillStyle = sg
-      ctx.fillRect(sx - 28, toScreenY(H), 56, footY - toScreenY(H))
+    // Inter-year & goal orbit lines (goal line uses high-contrast #645343 in Patina light)
+    const lightGoalInk = hexToLinearRgb('#645343')
+    for (const o of pose.orbits) {
+      const isLightGoal = Boolean(o.isGoal && G.light)
+      const ink = isLightGoal ? lightGoalInk : lamp
+      const gr = g.createLinearGradient(cx - 93 * k, 0, cx + 93 * k, 0)
+      gr.addColorStop(s > 0 ? 0 : 1, linearRgbToCss(ink, (isLightGoal ? 0.84 : 0.35) * o.alpha))
+      gr.addColorStop(s > 0 ? 1 : 0, linearRgbToCss(ink, (isLightGoal ? 0.98 : 0.95) * o.alpha))
+      g.strokeStyle = gr
+      g.lineWidth = isLightGoal ? Math.max(1.4, 1.5 * k * 0.65) : Math.max(0.9, 1.24 * k * 0.6)
+      g.beginPath()
+      g.ellipse(cx, Y(o.y), JAR.orbitR * k, JAR.orbitR * JAR_SIN * k, 0, -0.15, Math.PI + 0.15)
+      g.stroke()
     }
 
-    // Thin bright crescent caustic inside solid glass foot
-    ctx.strokeStyle = isDark ? 'rgba(220, 218, 206, 0.28)' : 'rgba(255, 255, 250, 0.55)'
-    ctx.lineWidth = 2.4
-    ctx.beginPath()
-    ctx.ellipse(
-      cx,
-      footY - 4,
-      GLASS_INNER_RADIUS * 0.84,
-      innerEllRY * 0.72,
-      0,
-      0.14 * Math.PI,
-      0.86 * Math.PI
-    )
-    ctx.stroke()
-
-    ctx.restore() // end glass silhouette clip
-
-    // 7. Crisp top rim bead ellipse
-    ctx.strokeStyle = isDark ? 'rgba(218, 222, 218, 0.42)' : 'rgba(115, 118, 112, 0.42)'
-    ctx.lineWidth = 2.6
-    ctx.beginPath()
-    ctx.ellipse(cx, toScreenY(H), GLASS_OUTER_RADIUS - 1.2, rimEllRY, 0, 0, Math.PI * 2)
-    ctx.stroke()
-
-    // 8. Optional outer brass goal target ring
-    if (frame.goalRingY !== null && frame.goalRingAlpha > 0.01) {
-      const ry = toScreenY(frame.goalRingY)
-      ctx.save()
-      ctx.globalAlpha = frame.goalRingAlpha
-      ctx.strokeStyle = isDark ? '#CDA85F' : '#B3801F'
-      ctx.lineWidth = 4.2
-      ctx.beginPath()
-      ctx.ellipse(
-        cx,
-        ry,
-        GLASS_OUTER_RADIUS + 4,
-        (GLASS_OUTER_RADIUS + 4) * SIN_PITCH,
-        0,
-        0,
-        Math.PI
-      )
-      ctx.stroke()
-      ctx.restore()
+    // Cylinder limb lines & vertical soft window reflections
+    const top = Y(pose.h) + 12 * k
+    const wall = g.createLinearGradient(cx - 100 * k, 0, cx + 100 * k, 0)
+    const wallInk = G.light ? LIGHT_WALL_INK : lamp
+    for (const [at, a] of G.light ? WALL_STOPS_LIGHT : WALL_STOPS_DARK) {
+      wall.addColorStop(at, linearRgbToCss(wallInk, a))
     }
+    g.fillStyle = wall
+    g.fillRect(cx - 100 * k, Y(pose.h), 200 * k, foot - Y(pose.h))
 
-    ctx.restore()
+    const paintWin = (at: number, wd: number, a: number) => {
+      const wx = cx + s * 100 * k * at
+      const wb = Y(16)
+      const gr = g.createLinearGradient(0, top, 0, wb)
+      gr.addColorStop(0, linearRgbToCss(lamp, 0))
+      gr.addColorStop(0.14, linearRgbToCss(lamp, a))
+      gr.addColorStop(0.86, linearRgbToCss(lamp, a))
+      gr.addColorStop(1, linearRgbToCss(lamp, 0))
+      g.fillStyle = gr
+      g.fillRect(wx - (wd * k) / 2, top, wd * k, wb - top)
+    }
+    paintWin(0.58, 9, G.light ? 0.62 : 0.3)
+    paintWin(0.69, 2, G.light ? 0.45 : 0.24)
+    paintWin(-0.83, 3, G.light ? 0.4 : 0.2)
+
     return canvas
   }
 
   return {
     kind: 'flat',
     draw,
+    setLook(look: ThemeId) {
+      currentLook = look
+    },
     dispose() {
-      discCache.clear()
-      coinSpriteCache.clear()
+      canvas.width = 0
+      canvas.height = 0
     },
   }
 }

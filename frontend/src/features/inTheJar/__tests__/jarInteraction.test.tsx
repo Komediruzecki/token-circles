@@ -41,24 +41,28 @@ describe('In the Jar store interactions, held scale, pours, and Kept handoff', (
     })
   })
 
-  it('holds scale while edit sheet is open, refits past 104%, and refits on close', () => {
+  it('holds unit and token thickness while edit sheet is open, refits past headroom, and releases on close', () => {
     createRoot((dispose) => {
       const store = createJarStore()
       store.setLayerAmount(0, 1000)
       store.setLayerAmount(1, 1000)
       store.holdScale()
-      expect(store.heldScaleCents()).toBe(200000)
+      const initialHeld = store.held()
+      expect(initialHeld).not.toBeNull()
+      expect(initialHeld!.unit).toBeGreaterThan(0)
+      expect(initialHeld!.thick).toBeGreaterThan(0)
 
-      // Small increase stays under 104%
+      // Small increase stays inside the 40-unit headspace without rescaling
       store.setLayerAmount(1, 1050)
-      expect(store.heldScaleCents()).toBe(200000)
+      expect(store.held()).toEqual(initialHeld)
 
-      // Large increase past 104% triggers refit to new total
-      store.setLayerAmount(1, 1500)
-      expect(store.heldScaleCents()).toBe(250000)
+      // Large increase past headspace triggers refit to a larger token unit
+      store.setLayerAmount(1, 50000)
+      expect(store.held()).not.toBeNull()
+      expect(store.held()!.unit).toBeGreaterThan(initialHeld!.unit)
 
       store.releaseScale()
-      expect(store.heldScaleCents()).toBeNull()
+      expect(store.held()).toBeNull()
       dispose()
     })
   })

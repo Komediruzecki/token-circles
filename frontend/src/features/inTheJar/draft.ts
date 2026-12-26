@@ -1,3 +1,4 @@
+import { readDocumentLook } from '../publicCards/cardLooks'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from './model'
 import type { BuiltinGoodId, GoodId, JarInput, JarLayer } from './model'
 
@@ -6,7 +7,6 @@ const DRAFT_VERSION = 1
 
 interface StoredJarDraft {
   v: number
-  theme: 'dark' | 'light'
   display: 'amounts' | 'shares'
   currency: string
   layers: JarLayer[]
@@ -39,7 +39,6 @@ export function saveJarDraft(input: JarInput, appliedHandoffIds: readonly string
   try {
     const payload: StoredJarDraft = {
       v: DRAFT_VERSION,
-      theme: input.theme,
       display: input.display,
       currency: input.currency,
       layers: input.layers.slice(0, MAX_JAR_LAYERS),
@@ -95,7 +94,7 @@ export function loadJarDraftWithMeta(): RestoredJarDraft | null {
       : []
     return {
       input: {
-        theme: parsed.theme === 'light' ? 'light' : 'dark',
+        theme: readDocumentLook(),
         display: parsed.display === 'shares' ? 'shares' : 'amounts',
         currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'EUR',
         layers,

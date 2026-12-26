@@ -1,4 +1,13 @@
-import { cardCopy, formatMoneyWhole, formatTokenMoney, phoneCopy, shortGroupLabel } from '../copy'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
+import { paintGround } from '../../publicCards/paintSurface'
+import {
+  cardCopy,
+  formatMoneyWhole,
+  formatPhoneKeptSub,
+  formatTokenMoney,
+  phoneCopy,
+  shortGroupLabel,
+} from '../copy'
 import { buildRingProjection, projectWorldPoint } from '../run/pick'
 import { CARD_PALETTES, METAL_KEPT, METAL_SHORT } from '../tones'
 import { paintCoin } from '../tray/coin2d'
@@ -50,42 +59,55 @@ export function paintPortrait(
   input: CardInput,
   frame: TrayFrame,
   tray: TrayRenderer,
-  scale: number
+  scale: number,
+  opts?: { paintSurface?: boolean }
 ): void {
   const layout = frame.activeModel
+  const look = CARD_LOOKS[input.theme]
   const pal = CARD_PALETTES[input.theme]
   const pCopy = phoneCopy(input, layout, false)
   const cCopy = cardCopy(input, layout)
   const isShares = input.display === 'shares'
   const lead = layout.lead
+  const paintSurface = opts?.paintSurface ?? true
 
   let claimText = pCopy.claim
-  if (pCopy.tone === 'kept' && frame.run && frame.run.standingCount !== layout.keptTokens) {
-    claimText = `${frame.run.standingCount} still standing`
+  let claimTone = pCopy.tone
+  let subText = pCopy.sub
+  const stepped = frame.run?.stepped
+  if (stepped && !layout.isEmpty && layout.scale === 'income') {
+    if (stepped.isShort) {
+      claimText = pCopy.claim
+      claimTone = 'short'
+      subText = pCopy.sub
+    } else {
+      claimText = `${stepped.standingCount} still standing`
+      claimTone = 'kept'
+      if (!isShares) {
+        subText = formatPhoneKeptSub(stepped.remainingMoney, layout.income, input, lead, false)
+      }
+    }
   }
 
+  // Rows always display their true resting amounts and fade in when their group finishes falling
   const entries: KeyEntry[] = layout.rows
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) => row.money[lead] > 0 || row.tokens > 0)
-    .map(({ row, idx }) => {
-      const p = frame.run?.rowProgress[idx] ?? 1
-      const liveTokens = p >= 0.999 ? row.tokens : Math.round(row.tokens * p)
-      const liveCents = p >= 0.999 ? row.money[lead] : Math.round(row.money[lead] * p)
-      return {
-        label: row.label,
-        value: isShares
-          ? liveTokens === 0 && row.money[lead] > 0 && p >= 0.999
-            ? '<1%'
-            : `${liveTokens}%`
-          : formatMoneyWhole(liveCents, input.currency),
-        metal: row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone,
-        face: row.face,
-        alpha: frame.rowAlpha[idx] ?? 1,
-      }
-    })
+    .map(({ row, idx }) => ({
+      label: row.label,
+      value: isShares
+        ? row.tokens === 0 && row.money[lead] > 0
+          ? '<1%'
+          : `${row.tokens}%`
+        : formatMoneyWhole(row.money[lead], input.currency),
+      metal: row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone,
+      face: row.face,
+      alpha: frame.rowAlpha[idx] ?? 1,
+    }))
 
   if (!layout.isEmpty && layout.scale === 'income') {
-    if (layout.kept[lead] < 0) {
+    const showShort = stepped ? stepped.isShort : layout.kept[lead] < 0
+    if (showShort) {
       const over = layout.spentTokens - 100
       entries.push({
         label: 'Short',
@@ -98,11 +120,11 @@ export function paintPortrait(
         alpha: frame.claimAlpha,
       })
     } else {
+      const keptTokensShown = stepped ? stepped.standingCount : layout.keptTokens
+      const keptMoneyShown = stepped ? stepped.remainingMoney[lead] : layout.kept[lead]
       entries.push({
         label: 'Kept',
-        value: isShares
-          ? `${frame.run ? frame.run.standingCount : layout.keptTokens}%`
-          : formatMoneyWhole(layout.kept[lead], input.currency),
+        value: isShares ? `${keptTokensShown}%` : formatMoneyWhole(keptMoneyShown, input.currency),
         metal: METAL_KEPT,
         alpha: frame.claimAlpha,
       })
@@ -129,9 +151,12 @@ export function paintPortrait(
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
 
-  // 1. Flat ground
-  ctx.fillStyle = pal.ground
-  ctx.fillRect(0, 0, PORTRAIT.w, PORTRAIT.h)
+  // 1. Card ground
+  if (paintSurface) {
+    paintGround(ctx, input.theme, PORTRAIT.w, PORTRAIT.h)
+  } else {
+    ctx.clearRect(0, 0, PORTRAIT.w, PORTRAIT.h)
+  }
 
   // 2. Headline and subline
   const textAlpha = frame.textAlpha ?? 1
@@ -147,32 +172,29 @@ export function paintPortrait(
     ctx.globalAlpha = frame.claimAlpha
     ctx.font = `600 ${claimSize}px ${DISPLAY_FONT}`
     ctx.fillStyle =
-      pCopy.tone === 'kept'
-        ? pal.keptHeadline
-        : pCopy.tone === 'short'
-          ? pal.shortHeadline
-          : pal.ink
+      claimTone === 'kept' ? pal.keptHeadline : claimTone === 'short' ? pal.shortHeadline : pal.ink
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(fitTextEllipsis(ctx, claimText, contentW), left, 122)
     ctx.restore()
   }
 
-  if (pCopy.sub && textAlpha > 0.01) {
+  if (subText && textAlpha > 0.01) {
     ctx.save()
-    ctx.globalAlpha = textAlpha
+    ctx.globalAlpha =
+      textAlpha * (stepped && !isShares && layout.scale === 'income' ? frame.claimAlpha : 1)
     ctx.font = `400 36px ${UI_FONT}`
     ctx.fillStyle = pal.secondary
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
-    if (input.period === 'both' && pCopy.sub.includes(', ')) {
-      const splitIdx = pCopy.sub.indexOf(', ')
-      const line1 = pCopy.sub.slice(0, splitIdx)
-      const line2 = pCopy.sub.slice(splitIdx + 2)
+    if (input.period === 'both' && subText.includes(', ')) {
+      const splitIdx = subText.indexOf(', ')
+      const line1 = subText.slice(0, splitIdx)
+      const line2 = subText.slice(splitIdx + 2)
       ctx.fillText(fitTextEllipsis(ctx, line1, contentW), left, 172)
       ctx.fillText(fitTextEllipsis(ctx, line2, contentW), left, 216)
     } else {
-      ctx.fillText(fitTextEllipsis(ctx, pCopy.sub, contentW), left, 172)
+      ctx.fillText(fitTextEllipsis(ctx, subText, contentW), left, 172)
     }
     ctx.restore()
   }
@@ -208,7 +230,7 @@ export function paintPortrait(
     const keyFont = rows >= 5 ? 34 : 36
     const coinR = rows >= 5 ? 16 : 18
     const coinGap = 16
-    const hairline = input.theme === 'dark' ? '#35322C' : '#D9D6CE'
+    const hairline = look.rule
 
     for (let idx = 0; idx < entries.length; idx++) {
       const entry = entries[idx]!

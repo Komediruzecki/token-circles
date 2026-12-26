@@ -1,11 +1,13 @@
 import { Show } from 'solid-js'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { LookSwitch } from '../../publicCards/LookSwitch'
 import { DataBar } from '../builder/DataBar'
 import { DisplaySwitch } from '../controls/DisplaySwitch'
 import { PeriodSwitch } from '../controls/PeriodSwitch'
 import { PresetChips } from '../controls/PresetChips'
-import { ThemeSwitch } from '../controls/ThemeSwitch'
 import styles from '../WhereItWent.module.css'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { CardStore } from '../createCard'
 
 /**
@@ -15,6 +17,8 @@ import type { CardStore } from '../createCard'
  */
 export function OptionsSheet(props: {
   store: CardStore
+  look?: Accessor<ThemeId>
+  onBeforeLookReveal?: (next: ThemeId) => void
   playing: boolean
   reducedMotion: boolean
   onTogglePlay: () => void
@@ -30,8 +34,8 @@ export function OptionsSheet(props: {
       </div>
 
       <div class={styles.optionGroup}>
-        <span class={styles.optionLabel}>Theme</span>
-        <ThemeSwitch store={props.store} />
+        <span class={styles.optionLabel}>Look</span>
+        <LookSwitch look={props.look} onBeforeReveal={props.onBeforeLookReveal} />
       </div>
 
       <div class={styles.optionGroup}>

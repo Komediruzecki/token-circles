@@ -1,6 +1,6 @@
 import { paintMintChip } from '../../publicCards/mint/chips'
+import type { ThemeId } from '../../../core/themes'
 import type { TokenFaceSpec } from '../faces'
-import type { ThemePolarity } from '../model'
 import type { Metal } from '../tones'
 
 /**
@@ -13,7 +13,7 @@ export function paintCoin(
   cy: number,
   r: number,
   metal: Metal,
-  theme: ThemePolarity,
+  theme: ThemeId,
   face?: TokenFaceSpec,
   dim = 0
 ): void {

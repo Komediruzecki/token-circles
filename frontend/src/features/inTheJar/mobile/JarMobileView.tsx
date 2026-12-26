@@ -1,34 +1,62 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { currencySymbol, formatNumber } from '../../../../../shared/i18n/format'
-import deck from '../../../components/deck/Deck.module.css'
-import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import InfoTip from '../../../components/InfoTip'
+import { LogoMark } from '../../../components/Logo'
 import NumberField from '../../../components/NumberField'
 import { CURRENCY_OPTIONS } from '../../../core/currencies'
 import { IN_THE_JAR } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
 import { CardSwitch } from '../../publicCards/CardSwitch'
+import { LookSwitch } from '../../publicCards/LookSwitch'
 import { ShareSheetBody } from '../../publicCards/ShareSheetBody'
 import { BottomSheet } from '../../whereItWent/builder/BottomSheet'
 import { DisplaySwitch } from '../../whereItWent/controls/DisplaySwitch'
-import { ThemeSwitch } from '../../whereItWent/controls/ThemeSwitch'
-import { PatinaMark } from '../../whereItWent/PatinaMark'
 import wiw from '../../whereItWent/WhereItWent.module.css'
 import { JarDataBar } from '../builder/JarDataBar'
 import { JarGoodsEditor } from '../builder/JarGoodsEditor'
 import { layerScreenY, phoneStageGeometry } from '../column/geometry'
+import { JAR } from '../column/plan'
 import { useJarExport } from '../export/useJarExport'
 import { pourStepsForCurrency } from '../goods'
 import styles from '../InTheJar.module.css'
 import { MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from '../model'
 import { JAR_PRESETS } from '../presets'
+import { GOOD_PHOTOS } from '../scale/goodsImages'
+import { initialCharFor } from '../scale/initialDisc'
 import { JarStage } from '../stage/JarStage'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { CardRoute, PublicCardShellContext } from '../../publicCards/types'
 import type { CardShape } from '../../whereItWent/card/shape'
 import type { JarStore } from '../createJar'
-import type { JarFrameReadout, JarStageHandle } from '../stage/JarStage'
+import type { JarFrameReadout, JarPourOpacity, JarStageHandle } from '../stage/JarStage'
 
 type ActiveSheet = 'edit' | 'goods' | 'options' | 'share' | null
+
+const DISPLAY_FONT = 'Jost, "IBM Plex Sans", system-ui, sans-serif'
+let headlineMeasureCtx: CanvasRenderingContext2D | null | undefined
+
+function fitJarHeadlinePx(text: string, maxWidthPx: number, maxSz = 60, minSz = 36): number {
+  if (!text || maxWidthPx <= 0) return maxSz
+  if (typeof document !== 'undefined' && headlineMeasureCtx === undefined) {
+    headlineMeasureCtx = document.createElement('canvas').getContext('2d')
+  }
+  const ctx = headlineMeasureCtx
+  const measure = (sz: number): number => {
+    if (ctx && typeof ctx.measureText === 'function') {
+      ctx.font = `600 ${sz}px ${DISPLAY_FONT}`
+      const w = ctx.measureText(text).width
+      if (w > 0) return w
+    }
+    return text.length * sz * 0.56
+  }
+  let sz = maxSz
+  while (sz > minSz && measure(sz) > maxWidthPx) {
+    sz -= 1
+  }
+  return sz
+}
 
 function centsToUnits(cents: number): number | null {
   return cents > 0 ? Number((cents / 100).toFixed(2)) : null
@@ -50,6 +78,7 @@ function readLiveTranslateY(el: HTMLElement | undefined, fallback: number): numb
 
 export function JarMobileView(props: {
   store: JarStore
+  look?: Accessor<ThemeId>
   shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
@@ -63,15 +92,31 @@ export function JarMobileView(props: {
   const [shareShape, setShareShape] = createSignal<CardShape>('portrait')
   const [shiftY, setShiftY] = createSignal<number>(0)
   const [liveReadout, setLiveReadout] = createSignal<JarFrameReadout | null>(null)
+  const [claimWidth, setClaimWidth] = createSignal<number>(
+    typeof window !== 'undefined' ? Math.max(260, window.innerWidth - 40) : 350
+  )
+  const [fontTick, setFontTick] = createSignal(0)
 
   let stageHandle: JarStageHandle | undefined
   let columnEl: HTMLDivElement | undefined
+  let claimBlockEl: HTMLDivElement | undefined
+  let headlineEl: HTMLParagraphElement | undefined
+  let sublineWrapEl: HTMLDivElement | undefined
+  const goodsTextRefs: (HTMLSpanElement | undefined)[] = []
   let editPanelEl: HTMLDivElement | undefined
   let amountInputEl: HTMLInputElement | undefined
   let optionsBtnEl: HTMLButtonElement | undefined
   let shareBtnEl: HTMLButtonElement | undefined
   let returnFocusEl: HTMLElement | undefined
   let returnLayerId: string | null = null
+
+  const applyPourOpacity = (op: JarPourOpacity) => {
+    if (headlineEl) headlineEl.style.opacity = op.headAlpha < 0.999 ? String(op.headAlpha) : ''
+    if (sublineWrapEl) sublineWrapEl.style.opacity = op.subAlpha < 0.999 ? String(op.subAlpha) : ''
+    for (const el of goodsTextRefs) {
+      if (el) el.style.opacity = op.goodsAlpha < 0.999 ? String(op.goodsAlpha) : ''
+    }
+  }
 
   const anySheetOpen = createMemo(() => sheet() !== null)
   useSheetViewport(anySheetOpen)
@@ -92,7 +137,39 @@ export function JarMobileView(props: {
     store: props.store,
     getRenderer: () => stageHandle!.getRenderer(),
     ensureReady: () => stageHandle!.ensureReady(),
+    getAnimationRenderer: () => stageHandle!.getAnimationRenderer(),
+    ensureAnimationReady: () => stageHandle!.ensureAnimationReady(),
     shape: shareShape,
+  })
+
+  onMount(() => {
+    const el = claimBlockEl
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const sync = () => {
+        const w = el.clientWidth
+        if (w > 0) setClaimWidth(w)
+      }
+      sync()
+      const ro = new ResizeObserver(sync)
+      ro.observe(el)
+      onCleanup(() => {
+        ro.disconnect()
+      })
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      let alive = true
+      void document.fonts.ready.then(() => {
+        if (alive) setFontTick((t) => t + 1)
+      })
+      onCleanup(() => {
+        alive = false
+      })
+    }
+  })
+
+  const headlinePx = createMemo(() => {
+    void fontTick()
+    return fitJarHeadlinePx(copy().headline, claimWidth(), 60, 36)
   })
 
   const openEditLayerById = (layerId: string, returnEl?: HTMLElement) => {
@@ -192,8 +269,8 @@ export function JarMobileView(props: {
       const panelRect = editPanelEl.getBoundingClientRect()
       if (canvasRect.height <= 0 || panelRect.height <= 0) return
 
-      const geom = phoneStageGeometry(canvasRect.width, 556)
-      const layerBottomLocal = layerScreenY(geom.footY, layer.discBottom, geom.pxPerUnit)
+      const geom = phoneStageGeometry(canvasRect.width, JAR.h)
+      const layerBottomLocal = layerScreenY(geom.footY, layer.bottom, geom.pxPerUnit)
       const live = readLiveTranslateY(columnEl, shiftY())
       const unshiftedTop = canvasRect.top - live
       const bottomPx = unshiftedTop + (layerBottomLocal / geom.h) * canvasRect.height
@@ -248,7 +325,7 @@ export function JarMobileView(props: {
       >
         <header class={wiw.mobileHeader}>
           <a href="/" class={wiw.mobileMarkLink} aria-label="Open Token Circles app">
-            <PatinaMark size={24} />
+            <LogoMark size={24} />
           </a>
 
           <Show when={props.shell} fallback={<h1 class={wiw.mobileTitle}>In the Jar</h1>}>
@@ -280,18 +357,17 @@ export function JarMobileView(props: {
         </header>
 
         <main class={wiw.mobileMain}>
-          <div class={wiw.mobileClaimBlock}>
+          <div ref={claimBlockEl} class={styles.jarClaimBlock}>
             <p
-              class={wiw.mobileClaim}
-              classList={{ [wiw.mobileClaimCompact]: copy().headline.length > 15 }}
-              style={{ 'font-variant-numeric': 'tabular-nums' }}
+              ref={headlineEl}
+              class={styles.jarPhoneHeadline}
+              style={{ 'font-size': `${headlinePx()}px` }}
               data-test-id="jar-headline"
             >
               {liveReadout()?.headline ?? copy().headline}
             </p>
-            <div class={styles.sublineWrap}>
-              <span class={styles.sublineRule} aria-hidden="true" />
-              <p class={wiw.mobileSub} data-test-id="jar-subline">
+            <div ref={sublineWrapEl} class={styles.sublineWrap}>
+              <p class={styles.jarPhoneSubline} data-test-id="jar-subline">
                 {copy().subline}
               </p>
               <Show when={activeDeficitTip()}>
@@ -309,6 +385,7 @@ export function JarMobileView(props: {
             litLayerIndex={litLayerIndex()}
             userInteracting={anySheetOpen()}
             onFrame={setLiveReadout}
+            onPourOpacity={applyPourOpacity}
             onPickLayer={(visibleIdx) => {
               const target = layout().layers[visibleIdx]
               if (!target) return
@@ -331,7 +408,7 @@ export function JarMobileView(props: {
               <For each={copy().pageRows}>
                 {(row, rowIdx) => {
                   const editable = () => inp().display === 'amounts'
-                  const rightText = () => liveReadout()?.rowRights[rowIdx()] ?? row.right
+                  const thumbWidth = () => (rowIdx() === 0 ? 70 : 56)
                   return (
                     <button
                       type="button"
@@ -347,8 +424,38 @@ export function JarMobileView(props: {
                         setSheet('goods')
                       }}
                     >
-                      <span class={styles.goodsLeft}>{row.left}</span>
-                      <span class={styles.goodsRight}>{rightText()}</span>
+                      <Show when={row.kind === 'good' && row.goodId}>
+                        {(gid) => (
+                          <span class={styles.goodsThumbWrap} aria-hidden="true">
+                            <Show
+                              when={gid() !== 'custom'}
+                              fallback={
+                                <span class={styles.goodsThumbDisc}>
+                                  {initialCharFor(inp().customGood.name)}
+                                </span>
+                              }
+                            >
+                              <img
+                                src={GOOD_PHOTOS[gid() as keyof typeof GOOD_PHOTOS].url}
+                                alt=""
+                                class={styles.goodsThumbImg}
+                                style={{ 'max-width': `${thumbWidth()}px` }}
+                              />
+                            </Show>
+                          </span>
+                        )}
+                      </Show>
+                      <span
+                        ref={(el) => {
+                          goodsTextRefs[rowIdx()] = el
+                        }}
+                        class={styles.goodsCopyCol}
+                      >
+                        <span class={styles.goodsBig}>
+                          {row.needsPrice ? row.right : row.landscapeBig || row.right}
+                        </span>
+                        <span class={styles.goodsSub}>{row.left}</span>
+                      </span>
                     </button>
                   )
                 }}
@@ -417,7 +524,7 @@ export function JarMobileView(props: {
           <div class={wiw.editSheetFooter}>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={wiw.wordBtn}
               data-test-id="jar-back"
               disabled={inp().singleMode || editPosition() <= 0}
               onClick={() => {
@@ -428,7 +535,7 @@ export function JarMobileView(props: {
             </button>
             <button
               type="button"
-              class={deck.btnSecondary}
+              class={wiw.wordBtn}
               data-test-id="jar-next"
               disabled={inp().singleMode || editPosition() >= inp().layers.length - 1}
               onClick={() => {
@@ -440,7 +547,7 @@ export function JarMobileView(props: {
             <span class={wiw.editSheetStatus}>{activeShareText()}</span>
             <button
               type="button"
-              class={deck.btnPrimary}
+              class={wiw.primaryBtn}
               data-test-id="jar-done"
               onClick={closeEditSheet}
             >
@@ -596,35 +703,54 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Stack</span>
-            <div class={deck.chipRow}>
-              <button
-                type="button"
-                class={deck.chip}
-                classList={{ [deck.chipOn]: !inp().singleMode }}
-                aria-pressed={!inp().singleMode}
-                onClick={() => {
-                  props.store.setSingleMode(false)
-                }}
+            <div class={wiw.trackRow}>
+              <div
+                class={wiw.track}
+                role="radiogroup"
+                aria-label="Stack mode"
+                onKeyDown={onRadioGroupKey(
+                  ['layers', 'single'] as const,
+                  () => (inp().singleMode ? 'single' : 'layers'),
+                  (next) => {
+                    props.store.setSingleMode(next === 'single')
+                  }
+                )}
               >
-                Layers
-              </button>
-              <button
-                type="button"
-                class={deck.chip}
-                classList={{ [deck.chipOn]: inp().singleMode }}
-                aria-pressed={inp().singleMode}
-                onClick={() => {
-                  props.store.setSingleMode(true)
-                }}
-              >
-                One total
-              </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class={wiw.segment}
+                  aria-checked={!inp().singleMode}
+                  onClick={() => {
+                    props.store.setSingleMode(false)
+                  }}
+                >
+                  Layers
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  class={wiw.segment}
+                  aria-checked={inp().singleMode}
+                  onClick={() => {
+                    props.store.setSingleMode(true)
+                  }}
+                >
+                  One total
+                </button>
+              </div>
             </div>
           </div>
 
           <div class={wiw.optionGroup}>
-            <span class={wiw.optionLabel}>Theme</span>
-            <ThemeSwitch store={props.store} testIdPrefix="jar" />
+            <span class={wiw.optionLabel}>Look</span>
+            <LookSwitch
+              look={props.look}
+              testIdPrefix="jar"
+              onBeforeReveal={(next) => {
+                stageHandle?.redrawLook(next)
+              }}
+            />
           </div>
 
           <div class={wiw.optionGroup}>
@@ -634,13 +760,12 @@ export function JarMobileView(props: {
 
           <div class={wiw.optionGroup}>
             <span class={wiw.optionLabel}>Examples</span>
-            <div class={deck.chipRow}>
+            <div class={wiw.choiceRow}>
               <For each={JAR_PRESETS}>
                 {(p) => (
                   <button
                     type="button"
-                    class={deck.chip}
-                    classList={{ [deck.chipOn]: props.store.activePreset() === p.id }}
+                    class={wiw.choiceChip}
                     aria-pressed={props.store.activePreset() === p.id}
                     onClick={() => {
                       props.store.applyPreset(p.id)

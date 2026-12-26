@@ -9,8 +9,10 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
+import { RUN_LOOKS } from '../../whereItWent/run/looks'
+import { CARD_LOOKS } from '../cardLooks'
 import type { Texture, WebGLRenderer } from 'three'
-import type { ThemePolarity } from '../../whereItWent/model'
+import type { ThemeId } from '../../../core/themes'
 
 export interface MintStudioOptions {
   /** Shadow map resolution (default 2048; can drop to 1024 on slower mobile GPUs). */
@@ -19,12 +21,10 @@ export interface MintStudioOptions {
   shadowExtent?: number
   /** Camera elevation hint (higher 58 deg light mode needs stronger overhead flag contrast). */
   steepCamera?: boolean
-  /** Front-lit studio configuration for horizontal-camera cylindrical subjects (In the Jar). */
-  jarCamera?: boolean
 }
 
 export interface MintStudio {
-  readonly theme: ThemePolarity
+  readonly theme: ThemeId
   readonly envMap: Texture
   readonly keyLight: DirectionalLight
   readonly groundHex: string
@@ -45,7 +45,7 @@ varying vec3 vDir;
 
 uniform float uIsLight;
 uniform float uSteep;
-uniform float uJarCam;
+uniform vec3 uTint;
 
 float softCap(vec3 d, vec3 dir, float halfDeg, float featherDeg) {
   float ang = degrees(acos(clamp(dot(d, normalize(dir)), -1.0, 1.0)));
@@ -54,60 +54,6 @@ float softCap(vec3 d, vec3 dir, float halfDeg, float featherDeg) {
 
 void main() {
   vec3 d = normalize(vDir);
-
-  // Horizontal-camera product-photography studio for cylindrical metal & glass (In the Jar):
-  // calibrated for Khronos PBR Neutral tone mapping so warm softboxes and crisp black flags
-  // keep copper rich & saturated (~0.55) while carving deep crevices (p2 < 20) and glints (p98 > 205).
-  if (uJarCam > 0.5) {
-    vec3 col;
-    if (uIsLight > 0.5) {
-      float floorBounce = smoothstep(0.15, -0.55, d.y) * 0.035;
-      col = vec3(0.085 + floorBounce) * vec3(1.0, 0.985, 0.955);
-    } else {
-      float baseFill = mix(0.10, 0.035, smoothstep(0.25, -0.45, d.y));
-      col = vec3(baseFill) * vec3(1.0, 0.95, 0.88);
-    }
-
-    // 1. Primary warm front-left gradient softbox (-0.64, 0.34, +0.69)
-    vec3 leftBox = normalize(vec3(-0.64, 0.34, 0.69));
-    float leftMask = softCap(d, leftBox, 36.0, 26.0);
-    float leftGrad = mix(0.32, 1.0, clamp(dot(d, normalize(vec3(0.5, 0.8, 0.3))) * 0.7 + 0.5, 0.0, 1.0));
-    col += leftMask * leftGrad * (uIsLight > 0.5 ? 2.42 : 2.55) * vec3(1.0, 0.94, 0.85);
-
-    // 2. Crisp narrow specular kicker strip on front-right (+0.74, 0.24, +0.63)
-    vec3 rightStrip = normalize(vec3(0.74, 0.24, 0.63));
-    float rightMask = softCap(d, rightStrip, 13.0, 9.0);
-    col += rightMask * (uIsLight > 0.5 ? 2.10 : 2.18) * vec3(0.97, 0.98, 1.03);
-
-    // 3. High front-top fill softbox (-0.16, 0.84, +0.52) for upward-tilted coins
-    vec3 topBox = normalize(vec3(-0.16, 0.84, 0.52));
-    float topMask = softCap(d, topBox, 32.0, 24.0);
-    col += topMask * (uIsLight > 0.5 ? 1.28 : 1.42) * vec3(1.0, 0.95, 0.88);
-
-    // 4. Crisp vertical black flag right of lens (+0.26, 0.04, +0.96) -> razor metallic contrast
-    //    on turned brass rings (sd 55+) and tumbled coin faces (p2 < 20, p98 > 205)
-    vec3 lensFlag = normalize(vec3(0.26, 0.04, 0.96));
-    float lensFlagMask = softCap(d, lensFlag, 21.0, 12.0);
-    col *= (1.0 - lensFlagMask * (uIsLight > 0.5 ? 0.985 : 0.96));
-
-    // 5. Far-right negative-fill black flag (+0.94, -0.04, +0.34)
-    vec3 farFlag = normalize(vec3(0.94, -0.04, 0.34));
-    float farFlagMask = softCap(d, farFlag, 26.0, 16.0);
-    col *= (1.0 - farFlagMask * (uIsLight > 0.5 ? 0.97 : 0.93));
-
-    // 6. Far-left dark edge wrap (-0.96, 0.0, +0.26) so brass ring left silhouette stays sculptural
-    vec3 leftWrap = normalize(vec3(-0.96, 0.0, 0.26));
-    float leftWrapMask = softCap(d, leftWrap, 22.0, 14.0);
-    col *= (1.0 - leftWrapMask * (uIsLight > 0.5 ? 0.90 : 0.84));
-
-    if (uIsLight < 0.5) {
-      col *= mix(1.0, 0.18, smoothstep(0.0, -0.45, d.y));
-    } else {
-      col *= mix(1.0, 0.45, smoothstep(-0.05, -0.55, d.y));
-    }
-    gl_FragColor = vec4(col, 1.0);
-    return;
-  }
 
   // Base studio fill + warm floor bounce in light mode (calibrated for NeutralToneMapping)
   vec3 col;
@@ -165,7 +111,7 @@ void main() {
     col *= (1.0 - negMask * 0.56);
   }
 
-  // 5. Warm front-left reflection catch matching the shadow key direction (-0.50, 0.62, 0.60)
+  // 5. Warm front-left reflection catch keeping brass/gold rich while shadow key casts from lamp side
   vec3 keyDir = normalize(vec3(-0.50, 0.62, 0.60));
   float keyMask = softCap(d, keyDir, 11.0, 10.0);
   col += keyMask * (uIsLight > 0.5 ? 0.96 : 1.18) * vec3(1.0, 0.92, 0.80);
@@ -179,19 +125,29 @@ void main() {
     col += brMask * 0.62 * vec3(1.0, 0.96, 0.92);
   }
 
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * uTint, 1.0);
 }
 `
 
+function lampTint(theme: ThemeId): Color {
+  const c = new Color(CARD_LOOKS[theme].lamp)
+  const m = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+  const s = RUN_LOOKS[theme].tint
+  return new Color(1 + (c.r / m - 1) * s, 1 + (c.g / m - 1) * s, 1 + (c.b / m - 1) * s)
+}
+
 /**
  * Create a self-contained procedural photography studio (PMREM CubeUV environment +
- * single warm front-left shadow-casting DirectionalLight). Zero external HDR network fetches.
+ * lamp-tinted shadow-casting DirectionalLight from the lamp's side). Zero external HDR fetches.
  */
 export function createMintStudio(
   renderer: WebGLRenderer,
-  theme: ThemePolarity,
+  theme: ThemeId,
   opts?: MintStudioOptions
 ): MintStudio {
+  const isLight = theme === 'light'
+  const tint = lampTint(theme)
+
   const pmrem = new PMREMGenerator(renderer)
   pmrem.compileEquirectangularShader()
 
@@ -203,9 +159,9 @@ export function createMintStudio(
     side: BackSide,
     depthWrite: false,
     uniforms: {
-      uIsLight: { value: theme === 'light' ? 1.0 : 0.0 },
+      uIsLight: { value: isLight ? 1.0 : 0.0 },
       uSteep: { value: opts?.steepCamera ? 1.0 : 0.0 },
-      uJarCam: { value: opts?.jarCamera ? 1.0 : 0.0 },
+      uTint: { value: tint },
     },
   })
   const dome = new Mesh(domeGeo, domeMat)
@@ -216,19 +172,12 @@ export function createMintStudio(
   domeMat.dispose()
   pmrem.dispose()
 
-  // Warm front-left shadow key calibrated for NeutralToneMapping
-  const keyColor = theme === 'dark' ? 0xffeede : 0xfff6ea
-  const keyIntensity = opts?.jarCamera
-    ? theme === 'dark'
-      ? 1.75
-      : 1.58
-    : theme === 'dark'
-      ? 1.68
-      : 1.52
+  // Shadow key from the lamp's side, tinted by the look's lamp
+  const keyColor = isLight ? 0xfff6ea : 0xffeede
+  const keyIntensity = isLight ? 1.52 : 1.68
   const keyLight = new DirectionalLight(keyColor, keyIntensity)
-  const keyDir = opts?.jarCamera
-    ? new Vector3(-0.54, 0.4, 0.74).normalize()
-    : new Vector3(-0.5, 0.62, 0.6).normalize()
+  keyLight.color.multiply(tint)
+  const keyDir = new Vector3(0.3, 0.62, 0.72).normalize()
   keyLight.position.copy(keyDir.multiplyScalar(900))
   keyLight.castShadow = true
 
@@ -243,9 +192,9 @@ export function createMintStudio(
   keyLight.shadow.camera.far = 1900
   keyLight.shadow.bias = -0.0004
   keyLight.shadow.normalBias = 0.9
-  keyLight.shadow.radius = theme === 'dark' ? 2.6 : 3.4
+  keyLight.shadow.radius = isLight ? 3.4 : 2.6
 
-  const groundHex = theme === 'dark' ? '#100F0D' : '#F0EFEB'
+  const groundHex = CARD_LOOKS[theme].card
   const groundColor = new Color(groundHex)
 
   return {

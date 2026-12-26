@@ -2,11 +2,11 @@ import { compareText } from '../../../../shared/i18n/format'
 import { largestRemainder, snakeCell } from './allocate'
 import { resolveFaceSpec } from './faces'
 import { assignGroupTones, toneForKey } from './tones'
+import type { ThemeId } from '../../core/themes'
 import type { TokenFaceSpec } from './faces'
 
 export type PeriodMode = 'month' | 'year' | 'both'
 export type Per = 'month' | 'year'
-export type ThemePolarity = 'dark' | 'light'
 export type DisplayMode = 'amounts' | 'shares'
 export type GroupingMode = 'groups' | 'categories'
 export type GroupKey =
@@ -68,7 +68,7 @@ export interface RealPeriod {
 export interface CardInput {
   period: PeriodMode
   currency: string
-  theme: ThemePolarity
+  theme: ThemeId
   display: DisplayMode
   grouping: GroupingMode
   income: { typed: Typed | null; real: Money | null }

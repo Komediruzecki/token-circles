@@ -1,80 +1,10 @@
-/* Where It Went public card maker layout and controls (Patina palette).
+/* Where It Went & shared public card chrome layout and controls.
+   Inherits all four looks and surface materials from styles/themes/* and styles/materials.css.
    All class names are strictly camelCase (cssModuleNaming.test.ts).
    No --font-* declarations here; inherits typography tokens from the app shell. */
 
-:global(:root[data-wiw-theme='dark']) {
-  --bg: #100f0d;
-  --bg-secondary: #171613;
-  --surface: #1d1b18;
-  --card-bg: #1d1b18;
-  --surface-hover: #262420;
-  --surface-floating: #2a2824;
-  --border: #35322c;
-  --border-field: #6e695f;
-  --border-floating: #6e695f;
-  --border-dialog: #6e695f;
-  --modal-overlay: rgba(0, 0, 0, 0.5);
-  --text: #f2efe8;
-  --text-secondary: #a8a399;
-  --primary: #f2efe8;
-  --primary-text: #f2efe8;
-  --primary-hover: #dad6cc;
-  --primary-bg: rgba(242, 239, 232, 0.1);
-  --on-primary: #100f0d;
-  --income: #6fb39a;
-  --income-text: #86c2ab;
-  --success: #6fb39a;
-  --success-text: #86c2ab;
-  --expense: #c27c4e;
-  --expense-text: #d4925e;
-  --accent-warm: #c27c4e;
-  --warning: #d4925e;
-  --warning-text: #d4925e;
-  --danger: #e58f7b;
-  --danger-text: #e58f7b;
-  --seal-copper: #c4503c;
-}
-
-:global(:root[data-wiw-theme='light']) {
-  --bg: #f0efeb;
-  --bg-secondary: #e8e6e0;
-  --surface: #faf9f6;
-  --card-bg: #faf9f6;
-  --surface-hover: #f3f1ec;
-  --surface-floating: #ffffff;
-  --border: #d9d6ce;
-  --border-field: #858178;
-  --border-floating: #a19d93;
-  --border-dialog: #c4c0b6;
-  --modal-overlay: rgba(0, 0, 0, 0.5);
-  --text: #1b1a17;
-  --text-secondary: #5f5b53;
-  --primary: #1b1a17;
-  --primary-text: #1b1a17;
-  --primary-hover: #35322c;
-  --primary-bg: rgba(27, 26, 23, 0.08);
-  --on-primary: #faf9f6;
-  --income: #2f8068;
-  --income-text: #1f6a54;
-  --success: #2f8068;
-  --success-text: #1f6a54;
-  --expense: #b0683a;
-  --expense-text: #9a5220;
-  --accent-warm: #b0683a;
-  --warning: #b0683a;
-  --warning-text: #9a5220;
-  --danger: #a23a28;
-  --danger-text: #a23a28;
-  --seal-copper: #a23a28;
-}
-
-:global(:root[data-wiw-theme]) body {
-  background: var(--bg);
-}
-
 .page {
   min-height: 100dvh;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--font-inter);
   overflow-x: clip;
@@ -124,7 +54,10 @@
 .addRow:focus-visible,
 .optionLinkRow:focus-visible,
 .mobileShareBtn:focus-visible,
-.sheetClose:focus-visible {
+.primaryBtn:focus-visible,
+.quietBtn:focus-visible,
+.wordBtn:focus-visible,
+.choiceChip:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 6px;
@@ -224,19 +157,13 @@
 }
 
 .signInLink {
+  composes: tc-word from global;
   border: 0;
   padding: 4px 0;
-  background: transparent;
-  color: var(--primary-text);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
   text-align: left;
-}
-
-.signInLink:hover {
-  text-decoration: underline;
 }
 
 .dataBarReady {
@@ -285,18 +212,183 @@
 }
 
 .textLink {
+  composes: tc-word from global;
   border: 0;
   padding: 4px 2px;
-  background: transparent;
-  color: var(--primary-text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
   cursor: pointer;
 }
 
-.textLink:hover {
-  text-decoration: underline;
+/* ---------------- Shared material controls (tracks, choices, actions) ---------------- */
+
+.trackRow {
+  composes: tc-track-row from global;
+}
+
+.track {
+  composes: tc-track from global;
+}
+
+.segment {
+  composes: tc-segment tc-choice from global;
+}
+
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.choiceChip {
+  composes: tc-choice from global;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.choiceChip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+@media (hover: hover) {
+  .choiceChip:hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+.primaryBtn {
+  composes: tc-primary from global;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.quietBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .quietBtn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--raise) 9%, transparent);
+  }
+}
+
+.quietBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wordBtn {
+  composes: tc-word from global;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.wordBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.progressTrack {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+}
+
+.progressFill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: var(--primary);
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.progressOver {
+  background: var(--danger);
+}
+
+.deckNavRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.keyHint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .keyHint {
+    display: none;
+  }
+
+  .choiceChip {
+    min-height: 44px;
+  }
 }
 
 /* ---------------- Builder controls ---------------- */
@@ -373,6 +465,7 @@
 }
 
 .amountInput {
+  composes: tc-bare from global;
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
@@ -397,29 +490,17 @@
 }
 
 .cadenceSwitch {
-  display: inline-flex;
+  composes: tc-track from global;
   padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-secondary);
   flex-shrink: 0;
 }
 
 .cadenceBtn {
-  min-height: 32px;
+  composes: tc-segment tc-choice from global;
+  min-height: 28px;
   padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
   font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cadenceOn {
-  background: var(--surface-hover);
-  color: var(--text);
+  line-height: 28px;
 }
 
 .currencySelect {
@@ -644,6 +725,7 @@
 }
 
 .subAmountInput {
+  composes: tc-bare from global;
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
@@ -672,6 +754,11 @@
   .subAmountInput,
   .compactSelect {
     font-size: 16px;
+  }
+
+  .amountBox {
+    min-height: 50px;
+    padding: 3px 4px 3px 12px;
   }
 
   .cadenceBtn,
@@ -708,26 +795,20 @@
 /* ---------------- Live Card & Tray Stage ---------------- */
 
 .cardFrame {
+  composes: tc-card from global;
   position: relative;
   width: 100%;
   max-width: 880px;
   margin: 0 auto;
   aspect-ratio: 4 / 3;
-  border-radius: 4px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius);
   overflow: hidden;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .trayFrame {
   position: relative;
   width: 100%;
   aspect-ratio: 640 / 560;
-  background: var(--bg);
-  opacity: 0.99;
-  transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .trayFrameTall {
@@ -803,7 +884,6 @@
 
 .mobileShell {
   min-height: 100dvh;
-  background: var(--bg);
   color: var(--text);
 }
 
@@ -889,7 +969,7 @@
 }
 
 .mobileClaimKept {
-  color: var(--income-text);
+  color: var(--kept-text);
 }
 
 .mobileClaimShort {
@@ -1016,7 +1096,7 @@
 }
 
 .keyRowAmountKept {
-  color: var(--income-text);
+  color: var(--kept-text);
 }
 
 .keyActions {
@@ -1059,14 +1139,17 @@
   color: var(--text);
 }
 
-/* Sticky bottom Share bar with top fade over scrolled key rows */
+/* Sticky bottom Share bar with full-bleed Ground base fill and 24 px top fade */
 .mobileShareBar {
   position: sticky;
   bottom: 0;
   z-index: 10;
-  background: var(--bg);
-  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  margin-left: calc(-1 * max(20px, env(safe-area-inset-left, 0px)));
+  margin-right: calc(-1 * max(20px, env(safe-area-inset-right, 0px)));
   margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  padding: 12px max(20px, env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  background: var(--ground-base);
 }
 
 .mobileShareBar::before {
@@ -1074,50 +1157,45 @@
   position: absolute;
   inset: auto 0 100%;
   height: 24px;
-  background: linear-gradient(to top, var(--bg), transparent);
+  background: linear-gradient(to top, var(--ground-base), transparent);
   pointer-events: none;
 }
 
 .mobileShareBtn {
+  composes: tc-primary from global;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   min-height: 50px;
   padding: 0 20px;
-  border: 0;
-  border-radius: var(--radius-button);
-  background: var(--primary);
-  color: var(--on-primary);
-  font: inherit;
   font-size: 16px;
-  font-weight: 600;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--ease-standard);
-}
-
-@media (hover: hover) {
-  .mobileShareBtn:hover {
-    background: var(--primary-hover);
-  }
 }
 
 /* ---------------- Bottom sheets (siblings of .mobileColumn) ---------------- */
 
 .sheetBackdrop {
+  composes: tc-scrim from global;
   position: fixed;
   inset: 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: var(--modal-overlay);
   height: var(--vvh, 100dvh);
   top: var(--vvt, 0px);
 }
 
 .sheetBackdropClear {
-  background: transparent;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: var(--vvh, 100dvh);
+  top: var(--vvt, 0px);
   pointer-events: none;
 }
 
@@ -1130,22 +1208,25 @@
 }
 
 .sheetPanel {
+  composes: tc-dialog from global;
+  --dialog-rim: var(--sheet-rim);
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   max-height: calc(var(--vvh, 100dvh) - 48px);
   padding: 0 max(20px, env(safe-area-inset-right, 0px)) 0 max(20px, env(safe-area-inset-left, 0px));
-  border-top-left-radius: 18px;
-  border-top-right-radius: 18px;
-  border-top: 1px solid var(--border-dialog);
-  background: var(--bg);
-  color: var(--text);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
   overflow-y: auto;
 }
 
 .sheetPanelEdit {
   max-height: calc(var(--vvh, 100dvh) * 0.6);
-  border-top-color: var(--border-floating);
+}
+
+.sheetPanel .amountBox,
+.sheetPanel .subAmountBox {
+  background: var(--dialog-well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 .sheetHeader {
@@ -1166,10 +1247,7 @@
 
 .sheetTitle {
   margin: 0;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
-  font-size: 18px;
-  font-weight: 600;
+  font: var(--dialog-title);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -1185,24 +1263,7 @@
 }
 
 .sheetClose {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-@media (hover: hover) {
-  .sheetClose:hover {
-    color: var(--text);
-  }
+  composes: tc-close from global;
 }
 
 .sheetBody {
@@ -1224,7 +1285,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 0 calc(12px + max(0px, env(safe-area-inset-bottom, 0px) - var(--vvb, 0px)));
-  background: var(--bg);
+  background: var(--dialog-bg);
   border-top: 1px solid var(--border);
 }
 
@@ -1385,22 +1446,16 @@
 }
 
 .keptHandoffBtn {
+  composes: tc-word from global;
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
   min-height: 44px;
   padding: 6px 0;
   border: 0;
-  background: transparent;
-  color: var(--primary-text);
   font: inherit;
   font-size: 14px;
-  font-weight: 500;
   cursor: pointer;
-}
-
-.keptHandoffBtn:hover {
-  text-decoration: underline;
 }
 
 .keptHandoffBtn:focus-visible {

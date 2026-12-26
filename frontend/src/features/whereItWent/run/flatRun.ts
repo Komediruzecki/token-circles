@@ -1,23 +1,25 @@
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
 import { paintMintChip } from '../../publicCards/mint/chips'
+import { rgba } from '../../publicCards/paintSurface'
 import { trayWindow } from '../card/geometry'
-import { CARD_PALETTES } from '../tones'
+import { RUN_LOOKS } from './looks'
 import { buildRingProjection, projectWorldPoint } from './pick'
 import { INNER_RING_SCALE, RING_R } from './ringLayout'
 import { buildRestingRunPose } from './timeline'
+import type { ThemeId } from '../../../core/themes'
 import type { Axis } from '../card/geometry'
 import type { TokenFaceSpec } from '../faces'
-import type { ThemePolarity } from '../model'
 import type { TrayFrame, TrayRenderer } from '../tray/types'
 
 const DISPLAY_FONT = 'Jost, "IBM Plex Sans", system-ui, sans-serif'
 
 /**
  * Fast 2D canvas projection renderer for Where It Went: "Still Standing".
- * Used for instant synchronous first paint before Three.js mounts and as a crisp no-WebGL fallback.
+ * Paints transparently onto the card/page ground for instant first paint and WebGL fallback.
  */
-export function createFlatRunRenderer(initialTheme: ThemePolarity): TrayRenderer {
+export function createFlatRunRenderer(initialTheme: ThemeId): TrayRenderer {
   const canvas = document.createElement('canvas')
-  let theme: ThemePolarity = initialTheme
+  let theme: ThemeId = initialTheme
   let faces: readonly TokenFaceSpec[] = []
 
   const draw = (frame: TrayFrame, pxPerUnit: number, axis: Axis = 'none'): CanvasImageSource => {
@@ -33,16 +35,16 @@ export function createFlatRunRenderer(initialTheme: ThemePolarity): TrayRenderer
     const ctx = canvas.getContext('2d')
     if (!ctx) return canvas
 
-    const pal = CARD_PALETTES[theme]
+    const cardLook = CARD_LOOKS[theme]
+    const runLook = RUN_LOOKS[theme]
     const run = frame.run ?? buildRestingRunPose(frame.activeModel, () => -1, frame.dim, null)
     const cam = buildRingProjection(w / h, axis, run.hasOverflowArc)
 
     ctx.save()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = pal.ground
-    ctx.fillRect(0, 0, w, h)
+    ctx.clearRect(0, 0, w, h)
 
-    // Subtle circular groove ellipse on basalt/limestone floor
+    // Circular groove on transparent floor over card/page ground
     const drawGroove = (radius: number, lineW: number) => {
       ctx.beginPath()
       const steps = 72
@@ -58,7 +60,7 @@ export function createFlatRunRenderer(initialTheme: ThemePolarity): TrayRenderer
         if (i === 0) ctx.moveTo(sx, sy)
         else ctx.lineTo(sx, sy)
       }
-      ctx.strokeStyle = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(27, 26, 23, 0.14)'
+      ctx.strokeStyle = rgba(runLook.shade, runLook.groove)
       ctx.lineWidth = lineW
       ctx.stroke()
     }
@@ -79,10 +81,10 @@ export function createFlatRunRenderer(initialTheme: ThemePolarity): TrayRenderer
       ctx.textBaseline = 'middle'
       ctx.fillStyle =
         run.floorTone === 'short'
-          ? pal.shortHeadline
+          ? cardLook.short
           : run.floorTone === 'kept'
-            ? pal.keptHeadline
-            : pal.secondary
+            ? cardLook.keptText
+            : cardLook.secondary
       ctx.fillText(String(run.floorFigure), 0, 0)
       ctx.restore()
     }
@@ -105,12 +107,11 @@ export function createFlatRunRenderer(initialTheme: ThemePolarity): TrayRenderer
       const rPx = Math.max(2.5, (c.coinRadius * fovScale) / dist)
       const dim = frame.dim?.[c.slotIndex] ?? c.dim
       const face = c.faceIndex >= 0 ? faces[c.faceIndex] : undefined
-      // Foreshorten slightly by tilt for readable 3D shingle depth in 2D fallback
       const squashY = Math.max(0.32, Math.cos(((c.tiltDeg - 20) * Math.PI) / 180))
       ctx.save()
       ctx.translate(item.sx, item.sy)
       ctx.scale(1, Math.min(1, squashY))
-      paintMintChip(ctx, 0, 0, rPx, c.metal, theme, face, dim)
+      paintMintChip(ctx, 0, 0, rPx, c.metal, theme, face, dim, axis === 'column' ? 'card' : 'page')
       ctx.restore()
     }
 

@@ -14,23 +14,26 @@ import {
 } from '../run/timeline'
 import { CARD_PALETTES } from '../tones'
 import styles from '../WhereItWent.module.css'
+import type { ThemeId } from '../../../core/themes'
 import type { Axis } from '../card/geometry'
 import type { CardStore } from '../createCard'
 import type { CardLayoutModel, TrayCell } from '../model'
-import type { LiveRunTransition } from '../run/timeline'
+import type { LiveRunTransition, SteppedReadout } from '../run/timeline'
 import type { TrayFrame, TrayRenderer } from '../tray/types'
 
 export type LitTarget = { kind: 'group'; key: string } | { kind: 'kept' } | { kind: 'short' }
 
 export interface StageLiveReadout {
   standingCount: number
-  rowProgress: readonly number[]
+  stepped: SteppedReadout
+  rowAlpha: readonly number[]
 }
 
 export interface StageHandle {
   getRenderer: () => TrayRenderer
   ensureReady: () => Promise<TrayRenderer>
   togglePlay: () => void
+  redrawLook: (next: ThemeId) => void
   getCanvas: () => HTMLCanvasElement | undefined
 }
 
@@ -162,9 +165,13 @@ export function Stage(props: {
     return Math.max(0.5, (cssW * dpr) / winW)
   }
 
-  const renderFrame = (frame: TrayFrame) => {
+  let lastPaintedFrame: TrayFrame | null = null
+
+  const renderFrame = (frame: TrayFrame, themeOverride?: ThemeId) => {
     if (!canvasEl || disposed) return
-    const inp = props.store.input()
+    lastPaintedFrame = frame
+    const rawInp = props.store.input()
+    const inp = themeOverride ? { ...rawInp, theme: themeOverride } : rawInp
     activeRenderer.setTheme(inp.theme)
     activeRenderer.setFaces(props.store.faceCatalogue().faces)
 
@@ -191,8 +198,7 @@ export function Stage(props: {
       const framed: TrayFrame = props.playing ? frame : { ...frame, dim: currentDimArray() }
       const traySource = activeRenderer.draw(framed, pxPerUnit, axis)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.fillStyle = pal.ground
-      ctx.fillRect(0, 0, pxW, pxH)
+      ctx.clearRect(0, 0, pxW, pxH)
       ctx.drawImage(traySource, 0, 0)
 
       // "+N" plain text at end of outer cuprite overflow arc
@@ -223,7 +229,28 @@ export function Stage(props: {
     }
     const ctx = canvasEl.getContext('2d')
     if (!ctx) return
-    paintCard(ctx, inp, frame, activeRenderer, scale)
+    paintCard(ctx, inp, frame, activeRenderer, scale, { paintSurface: false })
+  }
+
+  const redrawLook = (next: ThemeId) => {
+    if (disposed) return
+    flatRenderer.setTheme(next)
+    webglRenderer?.setTheme(next)
+    if (lastPaintedFrame) {
+      renderFrame(lastPaintedFrame, next)
+    } else {
+      const layout = props.store.primaryLayout()
+      renderFrame(
+        restingFrame(
+          layout,
+          props.store.faceCatalogue().indexOf,
+          currentDimArray(),
+          hasRowRail(),
+          dualOrbitSecondary()
+        ),
+        next
+      )
+    }
   }
 
   const dualOrbitSecondary = (): CardLayoutModel | null =>
@@ -396,7 +423,8 @@ export function Stage(props: {
       if (frame.run) {
         props.onFrameReadout?.({
           standingCount: frame.run.standingCount,
-          rowProgress: frame.run.rowProgress,
+          stepped: frame.run.stepped,
+          rowAlpha: frame.rowAlpha,
         })
       }
       renderFrame(frame)
@@ -410,6 +438,7 @@ export function Stage(props: {
     getRenderer: () => activeRenderer,
     ensureReady,
     togglePlay,
+    redrawLook,
     getCanvas: () => canvasEl,
   })
 

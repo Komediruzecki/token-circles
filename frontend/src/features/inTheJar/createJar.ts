@@ -1,6 +1,7 @@
 import { batch, createMemo, createSignal } from 'solid-js'
 import { findAvailableEntries } from '../whereItWent/data/findEntries'
 import { readProfileSnapshot } from '../whereItWent/data/readProfile'
+import { JAR, MAX_JAR_TOKENS } from './column/plan'
 import { jarCopy } from './copy'
 import { buildJarSources } from './data/jarSources'
 import { readMoneySnapshot } from './data/readMoney'
@@ -9,10 +10,11 @@ import { detectEurRegion } from './goods'
 import { layoutJar } from './layout'
 import { isFourDigitYear, MAX_JAR_LAYERS, MAX_LAYER_LABEL_CHARS } from './model'
 import { jarInputFromPreset } from './presets'
+import type { ThemeId } from '../../core/themes'
 import type { EntriesSource, KeptHandoff } from '../publicCards/types'
 import type { AvailableProfile, EntriesAvailability } from '../whereItWent/data/findEntries'
-import type { ThemePolarity } from '../whereItWent/model'
-import type { PourBurst } from './column/scene'
+import type { HeldJarScale } from './column/plan'
+import type { PourBurst } from './column/types'
 import type { JarRealSources } from './data/jarSources'
 import type {
   BuiltinGoodId,
@@ -38,10 +40,10 @@ export interface JarRealState {
 let layerSeq = 100
 
 export function createJarStore(opts?: {
-  theme?: ThemePolarity
+  theme?: ThemeId
   currency?: string
   source?: EntriesSource
-  onThemeChange?: (next: ThemePolarity) => void
+  onThemeChange?: (next: ThemeId) => void
   onCurrencyChange?: (next: string) => void
   onClearHandoffs?: () => void
 }) {
@@ -67,7 +69,7 @@ export function createJarStore(opts?: {
   const [savedCustom, setSavedCustom] = createSignal<JarInput | null>(
     restored ? initialInput : null
   )
-  const [heldScaleCents, setHeldScaleCents] = createSignal<number | null>(null)
+  const [held, setHeld] = createSignal<HeldJarScale | null>(null)
   const [bursts, setBursts] = createSignal<PourBurst[]>([])
   const [burstSeq, setBurstSeq] = createSignal(0)
   const [activeLayerId, setActiveLayerId] = createSignal<string | null>(
@@ -128,32 +130,47 @@ export function createJarStore(opts?: {
     }
   }
 
-  const layout = (columnHeight = 556) => layoutJar(input(), columnHeight, heldScaleCents())
-  const primaryLayout = createMemo(() => layoutJar(input(), 556, heldScaleCents()))
+  const layout = (columnHeight: number = JAR.h) => layoutJar(input(), columnHeight, held())
+  const primaryLayout = createMemo(() => layoutJar(input(), JAR.h, held()))
   const copy = createMemo(() => jarCopy(input(), primaryLayout(), isExample(), eurRegion))
 
-  /** Lock scale while mobile edit sheet is open so typing genuinely grows/shrinks the layer. */
+  /** Hold unit and token thickness while editing so the stack rises into headspace instead of rescaling. */
   const holdScale = () => {
-    const total = primaryLayout().totalCents
-    setHeldScaleCents(total > 0 ? total : null)
-  }
-
-  const releaseScale = () => {
-    setHeldScaleCents(null)
-  }
-
-  const checkHeldRefit = (next: JarInput) => {
-    const held = heldScaleCents()
-    if (!held || held <= 0) return
-    const nextTotal = next.singleMode
-      ? Math.max(0, next.singleCents ?? 0)
-      : next.layers.reduce((acc, l) => acc + Math.max(0, l.cents), 0)
-    if (nextTotal > held * 1.04) {
-      setHeldScaleCents(nextTotal)
+    const plan = primaryLayout().plan
+    if (plan.unit !== null && plan.unit > 0 && plan.thick > 0) {
+      setHeld({ unit: plan.unit, thick: plan.thick })
+    } else {
+      setHeld(null)
     }
   }
 
-  const setTheme = (theme: ThemePolarity) => {
+  const releaseScale = () => {
+    setHeld(null)
+  }
+
+  const checkHeldRefit = (next: JarInput) => {
+    const curHeld = held()
+    if (!curHeld || next.display === 'shares') return
+    const visible = next.singleMode
+      ? [
+          { id: 'single', label: next.singleLabel, cents: Math.max(0, next.singleCents ?? 0) },
+        ].filter((l) => l.cents > 0)
+      : next.layers.filter((l) => l.cents > 0)
+    if (visible.length === 0) return
+    const totalUnits = visible.reduce((acc, l) => acc + l.cents, 0) / 100
+    const n = Math.max(visible.length, Math.round(totalUnits / curHeld.unit))
+    const gapsTotal = JAR.gap * (visible.length - 1)
+    if (n > MAX_JAR_TOKENS || JAR.foot + n * curHeld.thick + gapsTotal > JAR.h - 4) {
+      const refit = layoutJar(next, JAR.h, null)
+      if (refit.plan.unit !== null && refit.plan.thick > 0) {
+        setHeld({ unit: refit.plan.unit, thick: refit.plan.thick })
+      } else {
+        setHeld(null)
+      }
+    }
+  }
+
+  const setTheme = (theme: ThemeId) => {
     setInput((cur) => {
       if (cur.theme === theme) return cur
       const next = { ...cur, theme }
@@ -196,7 +213,7 @@ export function createJarStore(opts?: {
       setIsExample(id !== 'blank')
       setFromReal(false)
       setActivePreset(id)
-      setHeldScaleCents(null)
+      setHeld(null)
       setActiveLayerId(next.layers[next.layers.length - 1]?.id ?? null)
       setRealState((prev) => ({ ...prev, active: false, error: null }))
       if (id === 'blank') clearJarDraft()
@@ -295,7 +312,7 @@ export function createJarStore(opts?: {
 
   /**
    * Quick tactile pour (`+100` / `+1,000`): keeps an active example intact (does NOT wipe sibling
-   * layers!) and queues a physical coin/note fall burst unless `reducedMotion` is true.
+   * layers) and queues a glass token fall burst unless `reducedMotion` is true.
    */
   const pourIntoLayerById = (
     layerId: string | null,
@@ -509,7 +526,6 @@ export function createJarStore(opts?: {
       setFromReal(false)
       setActivePreset(null)
       setInput((cur) => {
-        // Never relabel existing layers in a different currency: start a clean layer in handoff's currency
         const currencyMismatch = !wasExample && cur.currency !== handoff.currency
         const baseLayers =
           wasExample || currencyMismatch ? [] : cur.layers.filter((l) => l.cents > 0)
@@ -585,7 +601,7 @@ export function createJarStore(opts?: {
         setIsExample(false)
         setFromReal(true)
         setActivePreset(null)
-        setHeldScaleCents(null)
+        setHeld(null)
         setActiveLayerId(goalLayerId)
         setRealState((prev) => ({ ...prev, active: true, selectedGoalId: picked.goal.id }))
         setInput((cur) => ({
@@ -616,7 +632,7 @@ export function createJarStore(opts?: {
       setIsExample(false)
       setFromReal(true)
       setActivePreset(null)
-      setHeldScaleCents(null)
+      setHeld(null)
       setActiveLayerId(opt.layers[opt.layers.length - 1]?.id ?? null)
       setRealState((prev) => ({ ...prev, active: true }))
       setInput((cur) => ({
@@ -654,7 +670,6 @@ export function createJarStore(opts?: {
       opts?.source?.setProfileId(pid)
       const sources = buildJarSources(entriesSnap, moneySnap)
 
-      // Pick first non-disabled source if preferredKind is unavailable
       const order: JarSourceKind[] = preferredKind
         ? [preferredKind, 'keptByYear', 'allSaved', 'cash', 'invested', 'goal']
         : ['keptByYear', 'allSaved', 'cash', 'invested', 'goal']
@@ -702,7 +717,6 @@ export function createJarStore(opts?: {
   const selectRealSource = (kind: JarSourceKind, goalId?: number) => {
     const st = realState()
     if (!st.sources) return
-    // Always restore the profile's own currency rather than any edited currency
     applyRealSource(kind, st.sources, st.profileCurrency ?? input().currency, goalId)
   }
 
@@ -713,6 +727,7 @@ export function createJarStore(opts?: {
         setIsExample(false)
         setFromReal(false)
         setActivePreset(null)
+        setHeld(null)
         setActiveLayerId(draft.layers[draft.layers.length - 1]?.id ?? null)
         setRealState((prev) => ({ ...prev, active: false, error: null }))
         setInput({ ...draft, theme: input().theme, display: input().display, realSource: null })
@@ -737,7 +752,7 @@ export function createJarStore(opts?: {
     primaryLayout,
     layout,
     copy,
-    heldScaleCents,
+    held,
     holdScale,
     releaseScale,
     bursts,

@@ -1,13 +1,17 @@
 import { ExportActions } from '../../publicCards/ExportActions'
+import { LookSwitch } from '../../publicCards/LookSwitch'
 import { DisplaySwitch } from '../controls/DisplaySwitch'
-import { ThemeSwitch } from '../controls/ThemeSwitch'
 import { useCardExport } from '../export/useCardExport'
 import styles from '../WhereItWent.module.css'
+import type { Accessor } from 'solid-js'
+import type { ThemeId } from '../../../core/themes'
 import type { CardStore } from '../createCard'
 import type { TrayRenderer } from '../tray/types'
 
 export function ExportBar(props: {
   store: CardStore
+  look?: Accessor<ThemeId>
+  onBeforeLookReveal?: (next: ThemeId) => void
   getRenderer: () => TrayRenderer
   ensureReady?: () => Promise<TrayRenderer>
   playing: boolean
@@ -24,7 +28,7 @@ export function ExportBar(props: {
   return (
     <div class={styles.exportBar}>
       <div class={styles.styleControls}>
-        <ThemeSwitch store={props.store} />
+        <LookSwitch look={props.look} onBeforeReveal={props.onBeforeLookReveal} />
         <DisplaySwitch store={props.store} />
       </div>
 

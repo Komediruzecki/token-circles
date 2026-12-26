@@ -1,31 +1,75 @@
-import { paintBrandMark } from '../../whereItWent/card/paintMark'
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
+import { fitText, paintGround, paintLogoMark } from '../../publicCards/paintSurface'
 import { formatMoneyWhole } from '../../whereItWent/copy'
-import { CARD_PALETTES } from '../../whereItWent/tones'
 import { LANDSCAPE_STAGE } from '../column/geometry'
 import { jarCopy } from '../copy'
-import { paintColumnStage } from './paintColumn'
+import { paintColumnStage, paintFloorGood } from './paintColumn'
 import type { ColumnFrame, ColumnRenderer } from '../column/types'
+import type { JarCopy } from '../copy'
 import type { JarInput } from '../model'
 
 const DISPLAY_FONT = 'Jost, "IBM Plex Sans", system-ui, sans-serif'
 const UI_FONT = '"IBM Plex Sans", system-ui, sans-serif'
 
-function fitEllipsis(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text
-  const ell = '...'
-  let lo = 0
-  let hi = text.length
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2)
-    if (ctx.measureText(text.slice(0, mid) + ell).width <= maxW) lo = mid
-    else hi = mid - 1
+function paintSteppedHeadline(
+  ctx: CanvasRenderingContext2D,
+  input: JarInput,
+  frame: ColumnFrame,
+  copy: JarCopy,
+  x: number,
+  y: number,
+  maxSz: number,
+  minSz: number,
+  room: number,
+  subSz: number,
+  subDy: number
+): void {
+  const look = CARD_LOOKS[frame.look]
+  const pose = frame.pose
+  const useSteppedMoney = input.display === 'amounts' && !frame.layout.isEmpty && !frame.plan.goal
+
+  // Measure font size against the final resting headline so size never jumps mid-pour
+  const size = fitText(ctx, copy.headline, 600, DISPLAY_FONT, maxSz, minSz, room)
+
+  const drawHead = (text: string, alpha: number) => {
+    if (alpha < 0.01) return
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = look.text
+    ctx.font = `600 ${size}px ${DISPLAY_FONT}`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(text, x - size * 0.035, y)
+    ctx.restore()
   }
-  return lo > 0 ? text.slice(0, lo).trimEnd() + ell : ell
+
+  if (pose.kept < 0) {
+    drawHead(copy.headline, pose.head)
+  } else if (useSteppedMoney) {
+    if (pose.prevRunningCents !== null) {
+      drawHead(formatMoneyWhole(pose.prevRunningCents, input.currency), pose.step[0])
+    }
+    drawHead(formatMoneyWhole(pose.runningCents, input.currency), pose.step[1])
+  } else {
+    drawHead(copy.headline, pose.kept === 0 ? pose.step[1] : 1)
+  }
+
+  const subAlpha = pose.kept < 0 ? pose.head : pose.kept === 0 ? pose.step[1] : 1
+  if (subAlpha >= 0.01) {
+    ctx.save()
+    ctx.globalAlpha = subAlpha
+    ctx.fillStyle = look.secondary
+    ctx.font = `400 ${subSz}px ${UI_FONT}`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(copy.subline, x, y + subDy)
+    ctx.restore()
+  }
 }
 
 /**
- * Paint the 1200 x 900 (4:3) landscape Core Sample card at `scale` (2x -> 2400 x 1800 PNG).
- * Exact coordinates match Opus's Section 2.8 spec.
+ * Paint the 1200 x 900 (4:3) landscape In the Jar card at `scale` (2x -> 2400 x 1800 PNG).
+ * Exact coordinates match Plan Section 4.1 and `REF/card.js`.
  */
 export function paintJarLandscape(
   ctx: CanvasRenderingContext2D,
@@ -36,125 +80,99 @@ export function paintJarLandscape(
   opts?: {
     isExample?: boolean
     eurRegion?: 'EUR' | 'EUR_DE' | 'EUR_HR'
-    plateImage?: HTMLImageElement | null
-    customCoinBitmap?: HTMLCanvasElement | null
-    highlightLayerIndex?: number | null
+    goodImage?: HTMLCanvasElement | null
+    /** Paint card surface ground (true for PNG/GIF/MP4 exports; false on live transparent stage over `tc-card`). */
+    paintSurface?: boolean
+    rendererScale?: number
   }
 ): void {
-  const pal = CARD_PALETTES[input.theme]
-  const isDark = input.theme === 'dark'
-  const hairline = isDark ? '#35322C' : '#D9D6CE'
+  const look = CARD_LOOKS[frame.look]
   const isExample = opts?.isExample ?? false
   const eurRegion = opts?.eurRegion ?? 'EUR'
-
-  // Live-synced headline and goods rows in step with the pour (zero amounts leaked when hidden)
-  const displayTotal =
-    input.display === 'amounts' && frame.displayTotalCents !== frame.layout.totalCents
-      ? frame.displayTotalCents
-      : frame.layout.totalCents
-  const baseCopy = jarCopy(input, frame.layout, isExample, eurRegion)
-  const headlineText =
-    input.display === 'amounts' && !frame.layout.isEmpty
-      ? formatMoneyWhole(displayTotal, input.currency)
-      : baseCopy.headline
-
-  const liveLayout =
-    input.display === 'amounts' && displayTotal !== frame.layout.totalCents && !frame.layout.isEmpty
-      ? { ...frame.layout, totalCents: displayTotal }
-      : frame.layout
-  const rowsCopy =
-    liveLayout === frame.layout ? baseCopy : jarCopy(input, liveLayout, isExample, eurRegion)
+  const copy = jarCopy(input, frame.layout, isExample, eurRegion)
 
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.imageSmoothingQuality = 'high'
 
-  // 1. Flat Patina ground (#100F0D or #F0EFEB)
-  ctx.fillStyle = pal.ground
-  ctx.fillRect(0, 0, LANDSCAPE_STAGE.w, LANDSCAPE_STAGE.h)
+  // 1. Surface ground (exports/previews) or transparent over `tc-card` (live page)
+  if (opts?.paintSurface !== false) {
+    paintGround(ctx, frame.look, LANDSCAPE_STAGE.w, LANDSCAPE_STAGE.h)
+  } else {
+    ctx.clearRect(0, 0, LANDSCAPE_STAGE.w, LANDSCAPE_STAGE.h)
+  }
 
-  // 2. Column, scale object, and aligned layer amounts on the left/center
-  paintColumnStage(ctx, input, frame, baseCopy, LANDSCAPE_STAGE, renderer, scale, {
-    plateImage: opts?.plateImage ?? null,
-    customCoinBitmap: opts?.customCoinBitmap ?? null,
-    highlightLayerIndex: opts?.highlightLayerIndex ?? null,
+  // 2. Glass column, floor mirror/shadow, and bent year leader lines
+  const { frontFootY } = paintColumnStage(ctx, frame, copy, LANDSCAPE_STAGE, renderer, scale, {
     drawAmounts: true,
-    customInitial: input.customGood.name.trim() || 'I',
+    rendererScale: opts?.rendererScale,
   })
 
-  // 3. Right editorial ledger (x = 764..1140)
-  const textX = 764
-  const textMaxW = 1140 - textX
+  // 3. Right editorial ledger (x = 716..1128)
+  const X = 716
+  const X1 = 1128
+  const room = X1 - X
+  const isShares = input.display === 'shares'
+  const base = isShares ? 392 : 212
 
-  let headSize = 96
-  const minHeadSize = input.display === 'amounts' ? 24 : 36
-  while (headSize > minHeadSize) {
-    ctx.font = `600 ${headSize}px ${DISPLAY_FONT}`
-    if (ctx.measureText(headlineText).width <= textMaxW) break
-    headSize -= 2
-  }
-  ctx.font = `600 ${headSize}px ${DISPLAY_FONT}`
-  ctx.fillStyle = pal.ink
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  // Never truncate a currency amount with an ellipsis; shrink font instead
-  const finalHeadline =
-    input.display === 'amounts' ? headlineText : fitEllipsis(ctx, headlineText, textMaxW)
-  ctx.fillText(finalHeadline, textX, 356)
+  paintSteppedHeadline(ctx, input, frame, copy, X, base, 112, 48, room, 28, 46)
 
-  // Subline at baseline 402
-  ctx.font = `400 28px ${UI_FONT}`
-  ctx.fillStyle = pal.secondary
-  ctx.fillText(fitEllipsis(ctx, baseCopy.subline, textMaxW), textX, 402)
-
-  // Goods / stats rows separated by hairlines at 452 and 578
-  const rows = rowsCopy.cardRows.slice(0, 2)
-  const rowSpecs = [
-    { ruleY: 452, bigY: 512, subY: 546 },
-    { ruleY: 578, bigY: 638, subY: 672 },
-  ] as const
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!
-    const spec = rowSpecs[i]!
-    const rowAlpha = 1
-
+  // Goods / stats rows separated by hairlines (fade in after last token lands; never roll)
+  const rows = copy.cardRows.slice(0, 2)
+  if (rows.length > 0 && frame.pose.goods >= 0.01) {
     ctx.save()
-    ctx.strokeStyle = hairline
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(textX, spec.ruleY + 0.5)
-    ctx.lineTo(1140, spec.ruleY + 0.5)
-    ctx.stroke()
+    ctx.globalAlpha = frame.pose.goods
+    let y = base + 100
+    for (const row of rows) {
+      ctx.strokeStyle = look.rule
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(X, Math.round(y) + 0.5)
+      ctx.lineTo(X1, Math.round(y) + 0.5)
+      ctx.stroke()
 
-    ctx.globalAlpha = rowAlpha
-    let bigSz = 40
-    while (bigSz > 26) {
-      ctx.font = `600 ${bigSz}px ${DISPLAY_FONT}`
-      if (ctx.measureText(row.landscapeBig).width <= textMaxW) break
-      bigSz -= 2
+      ctx.fillStyle = look.text
+      fitText(ctx, row.landscapeBig, 500, DISPLAY_FONT, 40, 26, room)
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillText(row.landscapeBig, X, y + 52)
+
+      ctx.fillStyle = look.secondary
+      ctx.font = `400 23px ${UI_FONT}`
+      ctx.fillText(row.landscapeSub, X, y + 84)
+      y += 108
     }
-    ctx.font = `600 ${bigSz}px ${DISPLAY_FONT}`
-    ctx.fillStyle = pal.ink
-    ctx.fillText(fitEllipsis(ctx, row.landscapeBig, textMaxW), textX, spec.bigY)
-
-    ctx.font = `400 23px ${UI_FONT}`
-    ctx.fillStyle = pal.secondary
-    ctx.fillText(fitEllipsis(ctx, row.landscapeSub, textMaxW), textX, spec.subY)
     ctx.restore()
   }
 
-  // 4. Footer at baseline 858 (scale/example left, mark + tokencircles.com right)
-  ctx.font = `400 22px ${UI_FONT}`
-  ctx.fillStyle = pal.secondary
-  ctx.textAlign = 'left'
+  // 4. First good photograph (or custom initial disc) standing on the jar's own floor line
+  if (copy.scaleObject) {
+    paintFloorGood(
+      ctx,
+      frame.look,
+      copy.scaleObject,
+      input.customGood.name,
+      opts?.goodImage ?? null,
+      LANDSCAPE_STAGE.objectCenterX,
+      frontFootY - 6,
+      LANDSCAPE_STAGE.objectMaxWidth,
+      LANDSCAPE_STAGE.objectMaxHeight,
+      40
+    )
+  }
+
+  // 5. Footer at baseline 862: unit legend left, true blue mark + tokencircles.com right
+  const fz = 22
+  ctx.fillStyle = look.secondary
+  ctx.font = `400 ${fz}px ${UI_FONT}`
   ctx.textBaseline = 'alphabetic'
-  ctx.fillText(baseCopy.footerLeft, 96, 858)
+  ctx.textAlign = 'left'
+  ctx.fillText(copy.footerLeft, 76, 862)
 
   ctx.textAlign = 'right'
-  const urlW = ctx.measureText(baseCopy.footerRight).width
-  const markSize = 24
-  ctx.fillText(baseCopy.footerRight, 1140, 858)
-  paintBrandMark(ctx, 1140 - urlW - markSize * 0.5 - 10, 858 - 7, markSize, input.theme)
+  const urlW = ctx.measureText(copy.footerRight).width
+  ctx.fillText(copy.footerRight, X1, 862)
+  paintLogoMark(ctx, X1 - urlW - fz * 1.05, 862 - fz * 0.34, fz * 1.35, frame.look)
 
   ctx.restore()
 }

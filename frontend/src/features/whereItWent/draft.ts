@@ -1,13 +1,4 @@
-import type {
-  CardInput,
-  DisplayMode,
-  GroupEntry,
-  Per,
-  PeriodMode,
-  SubItem,
-  ThemePolarity,
-  Typed,
-} from './model'
+import type { CardInput, DisplayMode, GroupEntry, Per, PeriodMode, SubItem, Typed } from './model'
 
 const DRAFT_KEY = 'tc-where-it-went'
 
@@ -15,7 +6,6 @@ interface SavedDraft {
   v: 1
   period: PeriodMode
   currency: string
-  theme: ThemePolarity
   display: DisplayMode
   income: Typed | null
   groups: Array<{
@@ -47,7 +37,6 @@ export function saveDraft(input: CardInput): void {
       v: 1,
       period: input.period,
       currency: input.currency,
-      theme: input.theme,
       display: input.display,
       income: input.income.typed,
       groups: input.groups
@@ -127,7 +116,6 @@ export function loadDraft(baseGroups: GroupEntry[]): Partial<CardInput> | null {
         typeof parsed.currency === 'string' && /^[A-Z]{3}$/.test(parsed.currency)
           ? parsed.currency
           : 'EUR',
-      theme: parsed.theme === 'light' ? 'light' : 'dark',
       display: parsed.display === 'shares' ? 'shares' : 'amounts',
       income: { typed: readTyped(parsed.income), real: null },
       groups,

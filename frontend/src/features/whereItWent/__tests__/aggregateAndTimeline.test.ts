@@ -11,9 +11,9 @@ import {
   createLoopTimeline,
   LOOP_DURATION_MS,
 } from '../run/timeline'
+import type { ThemeId } from '../../../core/themes'
 import type { Category, TransactionEssential } from '../../../types/models'
 import type { TokenFaceSpec } from '../faces'
-import type { ThemePolarity } from '../model'
 import type { TrayRenderer } from '../tray/types'
 
 function makeTx(
@@ -144,9 +144,9 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
     const faces: TokenFaceSpec[] = layout.rows.map((r) => r.face)
     const idxMap = new Map(faces.map((f, i) => [f.id, i]))
 
-    let activeTheme: ThemePolarity = 'light' // simulates mid-export preview theme switch
+    let activeTheme: ThemeId = 'light' // simulates mid-export preview theme switch
     let activeFaces: readonly TokenFaceSpec[] = []
-    let observedThemeAtDraw: ThemePolarity | null = null
+    let observedThemeAtDraw: ThemeId | null = null
     let observedFacesAtDraw: readonly TokenFaceSpec[] | null = null
 
     const stubCanvas = document.createElement('canvas')
@@ -223,7 +223,26 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
       f0.run!.coins.map((c) => [c.tiltDeg, c.metal, c.patina])
     )
     expect(f0.run!.standingCount).toBe(35)
+    // While spent coins lift (1400..2499 ms), the centre stays at 35 and switches to 100 at 2500 ms
+    expect(timeline.at(1450).run!.standingCount).toBe(35)
+    expect(timeline.at(2480).run!.standingCount).toBe(35)
+    expect(timeline.at(2500).run!.standingCount).toBe(100)
     expect(timeline.at(2700).run!.standingCount).toBe(100)
+
+    // Stepped figures: standing count only visits exact remaining group milestones (100, 71, 57, 48, 41, 35)
+    // and never rolls intermediate counts; rows stay hidden until their group finishes falling
+    const visitedStanding = new Set<number>()
+    const visitedRemainingMonth = new Set<number>()
+    for (let ms = 0; ms <= LOOP_DURATION_MS; ms += 25) {
+      const f = timeline.at(ms)
+      visitedStanding.add(f.run!.stepped.standingCount)
+      visitedRemainingMonth.add(Math.round(f.run!.stepped.remainingMoney.month))
+    }
+    expect([...visitedStanding].sort((a, b) => b - a)).toEqual([100, 71, 57, 48, 41, 35])
+    expect([...visitedRemainingMonth].sort((a, b) => b - a)).toEqual([
+      460_000, 325_000, 261_000, 220_000, 188_000, 159_000,
+    ])
+    expect(timeline.at(2700).rowAlpha).toEqual([0, 0, 0, 0, 0])
 
     // Standing kept coins (65..99) remain upright (90 deg) before last impact and after settle;
     // only first kept coin (slot 65) rocks briefly around 5900..6500ms.

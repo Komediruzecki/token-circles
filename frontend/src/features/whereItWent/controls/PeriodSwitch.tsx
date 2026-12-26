@@ -1,6 +1,6 @@
 import { For } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { onRadioGroupKey } from '../../../components/deck/DeckParts'
+import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
 import type { PeriodMode } from '../model'
 
@@ -14,35 +14,36 @@ export function PeriodSwitch(props: { store: CardStore }) {
   const inp = () => props.store.input()
 
   return (
-    <div
-      class={deck.chipRow}
-      role="radiogroup"
-      aria-label="Period shown on card"
-      onKeyDown={onRadioGroupKey(
-        ['month', 'year', 'both'] as const,
-        () => inp().period,
-        (next) => {
-          props.store.setPeriod(next)
-        }
-      )}
-    >
-      <For each={PERIOD_OPTIONS}>
-        {(opt) => (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={inp().period === opt.id}
-            class={deck.chip}
-            classList={{ [deck.chipOn]: inp().period === opt.id }}
-            data-test-id={`wiw-period-${opt.id}`}
-            onClick={() => {
-              props.store.setPeriod(opt.id)
-            }}
-          >
-            {opt.label}
-          </button>
+    <div class={styles.trackRow}>
+      <div
+        class={styles.track}
+        role="radiogroup"
+        aria-label="Period shown on card"
+        onKeyDown={onRadioGroupKey(
+          ['month', 'year', 'both'] as const,
+          () => inp().period,
+          (next) => {
+            props.store.setPeriod(next)
+          }
         )}
-      </For>
+      >
+        <For each={PERIOD_OPTIONS}>
+          {(opt) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={inp().period === opt.id}
+              class={styles.segment}
+              data-test-id={`wiw-period-${opt.id}`}
+              onClick={() => {
+                props.store.setPeriod(opt.id)
+              }}
+            >
+              {opt.label}
+            </button>
+          )}
+        </For>
+      </div>
     </div>
   )
 }

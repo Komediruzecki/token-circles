@@ -118,12 +118,3 @@ export function applyScreenTheme(screen: Screen): void {
   }
   stampTheme(themeFor(storedTheme(), screen, systemLight()))
 }
-
-/**
- * The theme for a page that had one of its own for a while (the public cards), as it leaves. That
- * page set a top colour of its own too, under a theme that can be the same one.
- */
-export function restoreScreenTheme(): void {
-  stampTheme(themeFor(storedTheme(), recordedScreen(), systemLight()))
-  stampTopColour()
-}

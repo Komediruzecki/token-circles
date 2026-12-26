@@ -1,6 +1,7 @@
+import type { ThemeId } from '../../../core/themes'
 import type { Axis } from '../card/geometry'
 import type { TokenFaceSpec } from '../faces'
-import type { CardLayoutModel, ThemePolarity, Tone } from '../model'
+import type { CardLayoutModel, Tone } from '../model'
 import type { StillStandingPose } from '../run/timeline'
 
 /** Visual state of one side of a token (retained for legacy helper compatibility). */
@@ -49,7 +50,7 @@ export interface TrayFrame {
 
 export interface TrayRenderer {
   readonly kind: 'flat' | 'webgl'
-  setTheme(theme: ThemePolarity): void
+  setTheme(theme: ThemeId): void
   setFaces(faces: readonly TokenFaceSpec[]): void
   draw(frame: TrayFrame, pxPerUnit: number, axis?: Axis): CanvasImageSource
   waitReady?: () => Promise<void>

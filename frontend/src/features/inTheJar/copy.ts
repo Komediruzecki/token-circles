@@ -14,11 +14,11 @@ export interface JarGoodsRowCopy {
   slot: 0 | 1
   kind: 'good' | 'spending' | 'stat'
   goodId?: GoodId
-  /** Left label on phone / portrait (e.g. "Bread, €2.50 a loaf" or "Best year"). */
+  /** Secondary caption (e.g. "Bread, €2.50 a loaf" or "Best year"). */
   left: string
-  /** Right value on phone / portrait (e.g. "19,280 loaves" or "2024, 34% of total"). */
+  /** Primary count / value (e.g. "19,280 loaves" or "2024, 34% of total"). */
   right: string
-  /** Large primary figure for desktop landscape stacked layout. */
+  /** Large primary figure for landscape / portrait / phone stacked layout. */
   landscapeBig: string
   /** Secondary caption under landscapeBig. */
   landscapeSub: string
@@ -31,6 +31,8 @@ export interface JarLayerCopy {
   label: string
   value: string
   ariaLabel: string
+  /** True for the non-editable Goal target leader line. */
+  isGoalRef?: boolean
 }
 
 export interface JarCopy {
@@ -43,7 +45,7 @@ export interface JarCopy {
   pageRows: JarGoodsRowCopy[]
   /** Rows painted onto the exported card (omits unpriced goods, never leaks amounts when hidden). */
   cardRows: JarGoodsRowCopy[]
-  /** Which physical object sits beside the column foot (null when blank). */
+  /** Which physical object stands on the card floor (null in Hide amounts or when empty). */
   scaleObject: GoodId | null
   altText: string
   shareText: string
@@ -76,6 +78,13 @@ function formatRunwayFigure(totalCents: number, monthlyCents: number): string {
   if (halves === 1) return '\u00BD'
   const whole = Math.floor(halves / 2)
   return halves % 2 === 1 ? `${whole}\u00BD` : String(whole)
+}
+
+function formatTokenUnit(unitCents: number, currency: string): string {
+  if (unitCents >= 100 && unitCents % 100 === 0) {
+    return formatMoneyWhole(unitCents, currency)
+  }
+  return formatUnitPrice(unitCents, currency)
 }
 
 function buildGoodRow(
@@ -137,7 +146,7 @@ function layerValueText(
 ): string {
   if (hidden) return `${layer.share}%`
   if (totalCents <= 0) return formatMoneyWhole(0, input.currency)
-  return formatMoneyWhole(layer.cents, input.currency)
+  return formatMoneyWhole(layer.amountCents, input.currency)
 }
 
 function buildFileSlug(layout: JarLayoutModel): string {
@@ -179,7 +188,7 @@ export function jarCopy(
       pageRows: [],
       cardRows: [],
       scaleObject: null,
-      altText: 'Empty In the Jar Core Sample glass column',
+      altText: 'Empty In the Jar glass column',
       shareText: 'Made with Token Circles (tokencircles.com/in-the-jar)',
       fileSlug,
       redditComment: 'Made with Token Circles (https://tokencircles.com/in-the-jar).',
@@ -194,13 +203,13 @@ export function jarCopy(
       headline = `${layout.goalPct}% of the way`
       subline = input.goal.name
     } else if (layout.isYearStack && layout.sinceYear !== null) {
-      headline = `Kept since ${layout.sinceYear}`
-      subline = `${layout.layers.length} ${layout.layers.length === 1 ? 'year' : 'years'} stacked`
+      headline = `${layout.layers.length} ${layout.layers.length === 1 ? 'year' : 'years'}`
+      subline = `kept since ${layout.sinceYear}`
     } else if (layout.layers.length === 1) {
       headline = layout.layers[0]!.label
       subline = 'Shares only'
     } else {
-      headline = `${layout.layers.length} layers stacked`
+      headline = `${layout.layers.length} layers`
       subline = 'Shares only'
     }
   } else {
@@ -223,37 +232,48 @@ export function jarCopy(
     }
   }
 
-  const layers: JarLayerCopy[] = layout.layers.map((layer) => {
-    const val = layerValueText(layer, input, hidden, layout.totalCents)
-    return {
-      id: layer.id,
-      label: layer.label,
-      value: val,
-      ariaLabel: `${layer.label}, ${val}. Edit`,
-    }
-  })
+  let layers: JarLayerCopy[]
+  if (input.goal && layout.goalPct !== null && layout.layers.length > 0) {
+    const savedVal = `${layout.goalPct}%`
+    const goalVal = hidden ? '100%' : formatMoneyWhole(input.goal.targetCents, input.currency)
+    layers = [
+      {
+        id: layout.layers[0]!.id,
+        label: 'Saved',
+        value: savedVal,
+        ariaLabel: `Saved, ${savedVal}. Edit`,
+      },
+      {
+        id: 'goal-target',
+        label: 'Goal',
+        value: goalVal,
+        ariaLabel: `Goal, ${goalVal}`,
+        isGoalRef: true,
+      },
+    ]
+  } else {
+    layers = layout.layers.map((layer) => {
+      const val = layerValueText(layer, input, hidden, layout.totalCents)
+      return {
+        id: layer.id,
+        label: layer.label,
+        value: val,
+        ariaLabel: `${layer.label}, ${val}. Edit`,
+      }
+    })
+  }
 
   const pageRows: JarGoodsRowCopy[] = []
 
   if (hidden) {
-    if (layout.bestLayer && layout.layers.length > 1) {
+    if (!input.goal && layout.bestLayer && layout.layers.length > 1) {
       pageRows.push({
         slot: 0,
         kind: 'stat',
         left: layout.isYearStack ? 'Best year' : 'Largest layer',
         right: `${layout.bestLayer.label}, ${layout.bestLayer.share}% of total`,
-        landscapeBig: `${layout.bestLayer.label} (${layout.bestLayer.share}%)`,
+        landscapeBig: `${layout.bestLayer.share}% in ${layout.bestLayer.label}`,
         landscapeSub: layout.isYearStack ? 'Best year' : 'Largest layer',
-        needsPrice: false,
-      })
-    } else if (input.goal && layout.goalPct !== null) {
-      pageRows.push({
-        slot: 0,
-        kind: 'stat',
-        left: 'Goal progress',
-        right: `${layout.goalPct}% of the way`,
-        landscapeBig: `${layout.goalPct}%`,
-        landscapeSub: 'Goal progress',
         needsPrice: false,
       })
     }
@@ -269,21 +289,9 @@ export function jarCopy(
         landscapeSub: 'Of your spending',
         needsPrice: false,
       })
-    } else if (layout.isYearStack && layout.sinceYear !== null && layout.toYear !== null) {
-      pageRows.push({
-        slot: 1,
-        kind: 'stat',
-        left: 'Span',
-        right:
-          layout.sinceYear === layout.toYear
-            ? `${layout.sinceYear}`
-            : `${layout.sinceYear} to ${layout.toYear}`,
-        landscapeBig: `${layout.layers.length} ${layout.layers.length === 1 ? 'year' : 'years'}`,
-        landscapeSub: 'Stacked in the glass',
-        needsPrice: false,
-      })
     }
   } else {
+    // Both rows remain goods (even for goals, since Saved % sits on the leader line)
     pageRows.push(buildGoodRow(0, input.goods[0], input, layout.totalCents, eurRegion))
     if (input.showSpendingRow && input.spendingPerMonthCents && input.spendingPerMonthCents > 0) {
       const perMo = formatMoneyWhole(input.spendingPerMonthCents, input.currency)
@@ -305,11 +313,18 @@ export function jarCopy(
 
   const cardRows = pageRows.filter((r) => !r.needsPrice)
 
-  // First visible good row picks the scale object (in hidden mode, still show primary good without count)
-  const firstGood = cardRows.find((r) => r.kind === 'good')?.goodId ?? input.goods[0]
-  const scaleObject: GoodId | null = firstGood ?? null
+  // Nothing stands on the floor in Hide amounts mode (Section 3.6)
+  const firstGood = hidden
+    ? null
+    : (cardRows.find((r) => r.kind === 'good')?.goodId ?? input.goods[0] ?? null)
+  const scaleObject: GoodId | null = firstGood
 
-  const footerLeft = isExample ? 'Example card' : hidden ? 'In the Jar, shares only' : 'In the Jar'
+  const unitLabel = hidden
+    ? '1 token = 2%'
+    : layout.unitCents !== null
+      ? `1 token = ${formatTokenUnit(layout.unitCents, input.currency)}`
+      : 'In the Jar'
+  const footerLeft = isExample ? `Example card, ${unitLabel}` : unitLabel
 
   const altParts = [`In the Jar: ${headline}, ${subline}.`]
   for (const row of cardRows) {

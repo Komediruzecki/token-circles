@@ -1,931 +1,602 @@
+/**
+ * Three.js WebGL renderer for In the Jar: ray-traced luminous glass tokens in a clear borosilicate cylinder.
+ * Ported line by line from the validated round-1 reference (`REF/glass.js`).
+ * One instanced draw for the tokens, 5 draw calls total, zero textures, zero environment map.
+ */
 import {
-  BufferAttribute,
+  BackSide,
   BufferGeometry,
-  CanvasTexture,
   Color,
-  DepthTexture,
-  DoubleSide,
-  DynamicDrawUsage,
+  CustomBlending,
   Euler,
-  HalfFloatType,
+  Float32BufferAttribute,
+  FrontSide,
   InstancedBufferAttribute,
   InstancedMesh,
-  LinearFilter,
   LinearSRGBColorSpace,
   Matrix4,
   Mesh,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-  NoColorSpace,
-  NoToneMapping,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
-  PCFShadowMap,
-  PlaneGeometry,
   Quaternion,
-  RGBAFormat,
   Scene,
   ShaderMaterial,
-  SRGBColorSpace,
-  UnsignedByteType,
-  UnsignedIntType,
-  Vector2,
+  TorusGeometry,
   Vector3,
   WebGLRenderer,
-  WebGLRenderTarget,
 } from 'three'
-import { BRASS_F0, resolveMetalPbr } from '../../publicCards/mint/alloys'
-import { buildMintCoinGeometry } from '../../publicCards/mint/coinGeometry'
-import {
-  createMintCoinMaterial,
-  onMintMapsReady,
-  waitForMintMaps,
-} from '../../publicCards/mint/coinMaterial'
-import { createMintStudio } from '../../publicCards/mint/studio'
-import { CARD_PALETTES, hexToRgbTuple } from '../../whereItWent/tones'
-import { COLUMN_PITCH_RAD, DISC_HEIGHT_UNITS, GLASS_INNER_RADIUS } from '../model'
-import { buildDiscEngravingTextures } from './engraving'
-import { COL_WIN_BELOW_FOOT, COL_WIN_HALF_W, columnWindow } from './geometry'
-import { buildCircleNoteCanvas } from './noteArt'
-import { POUR_COIN_HEIGHT, POUR_COIN_RADIUS, POUR_NOTE_DEPTH, POUR_NOTE_WIDTH } from './pourData'
-import { GLASS_FRAGMENT_SHADER, GLASS_VERTEX_SHADER } from './shaders'
-import type { MintStudio } from '../../publicCards/mint/studio'
-import type { ThemePolarity } from '../../whereItWent/model'
+import { GLASS_LOOKS, oklabMixLinear } from './looks'
+import { JAR, JAR_COS, JAR_SIN, JAR_WIN, MAX_JAR_TOKENS } from './plan'
+import type { ThemeId } from '../../../core/themes'
+import type { LinearRgb3 } from './looks'
 import type { ColumnFrame, ColumnRenderer } from './types'
 
-const MAX_COINS = 1600
-const MAX_NOTES = 240
-const MAX_DISCS = 8
+const MAX_ORBITS = 10
 
-function makeRawSrgbVec3(hex: string): Vector3 {
-  const [r, g, b] = hexToRgbTuple(hex)
-  return new Vector3(r / 255, g / 255, b / 255)
+function lin(hex: string): Vector3 {
+  const c = new Color(hex)
+  return new Vector3(c.r, c.g, c.b)
 }
 
-/**
- * Build a turned brass separator ring geometry (`r = 93.5, h = 22`) with clean 1.4-unit 45-degree
- * top and bottom bevels (no knurling or beads).
- * Group 0 = outer cylindrical wall + bevels (planar cylindrical UV with u = 0.5 at +Z).
- * Group 1 = flat machined top and bottom caps.
- */
-function buildTurnedBrassRingGeo(): BufferGeometry {
-  const R = GLASS_INNER_RADIUS - 0.5 // 93.5
-  const hh = DISC_HEIGHT_UNITS * 0.5 // 11.0
-  const bev = 1.4
-  const segs = 64
-
-  interface BandSpec {
-    r0: number
-    y0: number
-    v0: number
-    r1: number
-    y1: number
-    v1: number
-    group: number
-  }
-
-  const bands: readonly BandSpec[] = [
-    // Group 0: outer wall + 1.4u top/bottom bevels (mapped continuously over v in [0..1])
-    {
-      r0: R - bev,
-      y0: hh,
-      v0: 1.0,
-      r1: R,
-      y1: hh - bev,
-      v1: 1.0 - bev / DISC_HEIGHT_UNITS,
-      group: 0,
-    },
-    {
-      r0: R,
-      y0: hh - bev,
-      v0: 1.0 - bev / DISC_HEIGHT_UNITS,
-      r1: R,
-      y1: -hh + bev,
-      v1: bev / DISC_HEIGHT_UNITS,
-      group: 0,
-    },
-    { r0: R, y0: -hh + bev, v0: bev / DISC_HEIGHT_UNITS, r1: R - bev, y1: -hh, v1: 0.0, group: 0 },
-    // Group 1: flat top and bottom machined caps
-    { r0: 0, y0: hh, v0: 0.5, r1: R - bev, y1: hh, v1: 0.5, group: 1 },
-    { r0: R - bev, y0: -hh, v0: 0.5, r1: 0, y1: -hh, v1: 0.5, group: 1 },
-  ]
-
-  const positions: number[] = []
-  const normals: number[] = []
-  const uvs: number[] = []
-  const idx0: number[] = []
-  const idx1: number[] = []
-
-  for (const b of bands) {
-    const dr = b.r1 - b.r0
-    const dy = b.y1 - b.y0
-    const len = Math.hypot(dr, dy) || 1
-    // Clockwise from top center outward -> outward normal is (-dy, dr)
-    const nr = -dy / len
-    const ny = dr / len
-
-    const baseVert = positions.length / 3
-    const stride = segs + 1
-
-    for (let ring = 0; ring < 2; ring++) {
-      const r = ring === 0 ? b.r0 : b.r1
-      const y = ring === 0 ? b.y0 : b.y1
-      const v = ring === 0 ? b.v0 : b.v1
-      for (let s = 0; s <= segs; s++) {
-        // u = 0 at -Z, u = 0.25 at -X (left), u = 0.5 at +Z (front center), u = 0.75 at +X (right)
-        // As u goes 0.25 -> 0.5 -> 0.75, x goes -R -> 0 -> +R so engraved text reads left-to-right!
-        const u = s / segs
-        const phi = u * Math.PI * 2
-        const sinP = Math.sin(phi)
-        const cosP = Math.cos(phi)
-        const x = -sinP * r
-        const z = -cosP * r
-        positions.push(x, y, z)
-        normals.push(-sinP * nr, ny, -cosP * nr)
-        uvs.push(u, v)
-      }
-    }
-
-    const target = b.group === 0 ? idx0 : idx1
-    for (let s = 0; s < segs; s++) {
-      const i0 = baseVert + s
-      const i1 = baseVert + s + 1
-      const i2 = baseVert + stride + s
-      const i3 = baseVert + stride + s + 1
-      // Outward CCW winding when viewed from outside (+Z)
-      target.push(i0, i2, i1)
-      target.push(i1, i2, i3)
-    }
-  }
-
-  const geo = new BufferGeometry()
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-  geo.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
-  geo.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
-  geo.setIndex([...idx0, ...idx1])
-  geo.clearGroups()
-  geo.addGroup(0, idx0.length, 0)
-  geo.addGroup(idx0.length, idx1.length, 1)
-  geo.computeBoundingSphere()
-  return geo
+function toTuple(v: Vector3): LinearRgb3 {
+  return [v.x, v.y, v.z]
 }
 
-/**
- * Procedural cotton-rag fibre and handling-crease tangent-space normal map (`688 x 320`, matching
- * the `168 x 78` 3D note aspect ratio) for Circle notes.
- */
-function buildNoteNormalCanvas(): HTMLCanvasElement {
-  const w = 688
-  const h = 320
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return canvas
+const ROOM = /* glsl */ `
+uniform vec3 uV, uL, uLamp, uSky, uFloor; uniform float uWall, uStrip, uLight, uCard;
+float lampAt(vec3 d, vec3 c, vec2 h, vec2 f) {
+  vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), c)), y = cross(c, x);
+  vec2 a = smoothstep(h + f, h - f, abs(vec2(dot(d, x), dot(d, y))));
+  return a.x * a.y * step(0.0, dot(d, c));
+}
+vec3 room(vec3 d, float s) {
+  float k = sign(uL.x);
+  vec3 c = mix(uFloor, uSky, smoothstep(-0.5, 0.8, d.y));
+  c += uLamp * 5.6 / (1.0 + s * 9.0) * lampAt(d, uL, vec2(0.17, 0.52) + s * 0.5, vec2(0.06, 0.16) + s);
+  c += uLamp * uStrip / (1.0 + s * 2.2) * lampAt(d, normalize(vec3(0.86 * k, 0.16, -0.48)), vec2(0.22, 0.9), vec2(0.12, 0.3) + s);
+  c += uLamp * uStrip * 0.34 / (1.0 + s * 2.2) * lampAt(d, normalize(vec3(-0.90 * k, 0.10, -0.40)), vec2(0.13, 0.9), vec2(0.10, 0.3) + s);
+  c += uLamp * uWall * exp(-pow((d.x - 0.30 * k) / 0.36, 2.0)) * smoothstep(-0.02, 0.12, d.y) * smoothstep(0.8, 0.15, d.y) * step(d.z, 0.0);
+  c *= 1.0 - uCard * max(lampAt(d, normalize(vec3(0.97, 0.05, -0.25)), vec2(0.30, 1.2), vec2(0.22, 0.4) + s), lampAt(d, normalize(vec3(-0.97, 0.05, -0.25)), vec2(0.30, 1.2), vec2(0.22, 0.4) + s));
+  return max(c, 0.0);
+}
+vec3 screen(vec3 c) {
+  float m = max(c.r, max(c.g, c.b));
+  if (m > 0.86) { float k = 0.86 + 0.14 * (1.0 - exp(-(m - 0.86) / 0.45)); c = mix(c * (k / m), vec3(k), clamp((m - 1.0) * 0.22, 0.0, 0.75)); }
+  return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+`
 
-  // Paint grayscale height field (soft creases + fine cotton rag grain)
-  const hCanvas = document.createElement('canvas')
-  hCanvas.width = w
-  hCanvas.height = h
-  const hctx = hCanvas.getContext('2d')
-  if (!hctx) return canvas
+const TOKEN_V = /* glsl */ `
+attribute vec3 aCore, aDeep; attribute vec4 aLit;
+varying vec3 vN, vO; flat varying vec3 vX, vY, vZ, vCore, vDeep; flat varying vec4 vLit;
+void main() {
+  mat3 m = mat3(instanceMatrix); vX = m[0]; vY = m[1]; vZ = m[2];
+  vO = position; vN = normal; vCore = aCore; vDeep = aDeep; vLit = aLit;
+  gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`
 
-  hctx.fillStyle = '#808080'
-  hctx.fillRect(0, 0, w, h)
-
-  // Soft fold creases across the cotton sheet
-  let seed = 0x51a7b3c9
-  const rand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
+const TOKEN_F = /* glsl */ `
+precision highp float;
+${ROOM}
+uniform float uR, uH, uSigma, uHold, uSee, uUnder, uGlow; uniform vec3 uWarm;
+varying vec3 vN, vO; flat varying vec3 vX, vY, vZ, vCore, vDeep; flat varying vec4 vLit;
+float ring(float r, float at, float w) { return smoothstep(w, w * 0.45, abs(r - at)); }
+float mark(vec2 q, float w) {
+  float r = length(q), a = atan(q.y, q.x);
+  float open = smoothstep(0.0, 0.06, abs(mod(a + 1.4224 + 3.14159, 6.28318) - 3.14159) - 0.56);
+  float m = max(ring(r, 0.80, 0.030 + w), ring(r, 0.5405, 0.039 + w) * open);
+  m = max(m, smoothstep(0.237 + w, 0.217 - w * 0.4, r));
+  return max(m, smoothstep(0.107 + w, 0.090 - w * 0.4, length(q - vec2(0.562, -0.584))));
+}
+vec3 trace(vec3 p, vec3 n, float px, float wm) {
+  mat3 M = mat3(vX, vY, vZ);
+  vec3 v = uV * M, l = uL * M;
+  float nv = max(dot(v, n), 0.0), face = step(0.5, n.y) * step(length(p.xz), uR * 0.985);
+  float F0 = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+  vec3 d = refract(-v, n, 1.0 / 1.5), o = p - n * 0.02, sum = vec3(0.0);
+  vec3 sig = -log(max(vCore, vec3(0.02))) * uSigma / uR;
+  float len = 0.0, T = 1.0, etched = 0.0;
+  for (int i = 0; i < 7; i++) {
+    float A = dot(d.xz, d.xz), B = dot(o.xz, d.xz), C = min(0.0, dot(o.xz, o.xz) - uR * uR);
+    float tw = A > 1e-5 ? (-B + sqrt(max(0.0, B * B - A * C))) / A : 1e5;
+    float tf = abs(d.y) > 1e-4 ? max((sign(d.y) * uH - o.y) / d.y, 0.0) : 1e5;
+    bool wall = tw < tf; float t = min(tw, tf);
+    vec2 g = (o.xz + d.xz * t * 0.5) / uR + normalize(l.xz) * 0.42;
+    vec3 held = vCore * uHold * vLit.x * (0.30 + 2.6 * exp(-dot(g, g) * 5.0)) + uWarm * vLit.y * (0.5 + 0.5 * exp(-dot(o.xz, o.xz) / (uR * uR) * 1.5));
+    sum += T * exp(-sig * len) * held * (1.0 - exp(-t / uR * 1.35));
+    len += t; o += d * t;
+    vec3 k = wall ? -vec3(o.x, 0.0, o.z) / uR : vec3(0.0, -sign(d.y), 0.0);
+    if (i == 0 && !wall && face > 0.5) etched = mark(o.xz / uR * 1.05, wm) * vLit.w;
+    vec3 outside = refract(d, k, 1.5); float ci = max(dot(-d, k), 0.0);
+    float F = dot(outside, outside) < 1e-4 ? 1.0 : 0.04 + 0.96 * pow(1.0 - sqrt(max(0.0, 1.0 - 2.25 * (1.0 - ci * ci))), 5.0);
+    if (F < 0.999) sum += T * (1.0 - F) * exp(-sig * len) * (wall ? room(M * outside, 0.05 + px) * uSee : (vDeep * 1.2 + vCore * uUnder) * (1.0 + face * uGlow * (1.7 * exp(-dot(g, g) * 1.7) - 0.6)));
+    T *= F; if (T < 0.02) break;
+    d = reflect(d, k);
   }
-  for (let i = 0; i < 14; i++) {
-    const x0 = rand() * w
-    const y0 = rand() * h
-    const ang = (rand() - 0.5) * Math.PI
-    const len = 90 + rand() * 190
-    hctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)'
-    hctx.lineWidth = 6 + rand() * 10
-    hctx.lineCap = 'round'
-    hctx.beginPath()
-    hctx.moveTo(x0, y0)
-    hctx.lineTo(x0 + Math.cos(ang) * len, y0 + Math.sin(ang) * len)
-    hctx.stroke()
+  if (face > 0.5) sum = mix(sum, uLight > 0.5 ? sum * 0.42 : sum * 1.9 + vCore * 0.5, etched * 0.92);
+  else sum *= mix(0.55, 1.0, smoothstep(-1.0, -0.70, p.y / uH));
+  return screen(sum + room(M * reflect(-v, n), 0.015 + px) * F0 * (face > 0.5 ? 0.6 : 1.0));
+}
+void main() {
+  vec3 nx = dFdx(vN), ny = dFdy(vN), ox = dFdx(vO), oy = dFdy(vO);
+  float bend = length(nx) + length(ny), wm = fwidth(length(vO.xz) / uR) * 0.9;
+  vec3 c = vec3(0.0);
+  if (bend < 0.04) c = trace(vO, normalize(vN), 0.0, wm);
+  else {
+    float px = min(1.0, bend * 0.35);
+    c += trace(vO + ox * 0.125 + oy * 0.375, normalize(vN + nx * 0.125 + ny * 0.375), px, wm);
+    c += trace(vO - ox * 0.125 - oy * 0.375, normalize(vN - nx * 0.125 - ny * 0.375), px, wm);
+    c += trace(vO + ox * 0.375 - oy * 0.125, normalize(vN + nx * 0.375 - ny * 0.125), px, wm);
+    c += trace(vO - ox * 0.375 + oy * 0.125, normalize(vN - nx * 0.375 + ny * 0.125), px, wm);
+    c *= 0.25;
   }
+  gl_FragColor = vec4(c, 1.0) * vLit.z;
+}
+`
 
-  // Fine cotton rag fibre micro-relief
-  hctx.lineWidth = 1.2
-  for (let i = 0; i < 900; i++) {
-    const x = rand() * w
-    const y = rand() * h
-    const ang = rand() * Math.PI * 2
-    const len = 4 + rand() * 10
-    hctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)'
-    hctx.beginPath()
-    hctx.moveTo(x, y)
-    hctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len)
-    hctx.stroke()
+const PLAIN_V = /* glsl */ `
+varying vec3 vN, vW;
+void main() {
+  vN = normalize(mat3(modelMatrix) * normal);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`
+
+const WALL_F = /* glsl */ `
+precision highp float;
+${ROOM}
+varying vec3 vN, vW; uniform float uInside, uTop, uWin; uniform vec3 uTint;
+void main() {
+  vec3 n = normalize(vN) * (uInside > 0.5 ? -1.0 : 1.0); float nv = clamp(dot(n, uV), 0.0, 1.0);
+  float az = atan(n.x, n.z) * sign(uL.x), w = max(fwidth(az), 0.004);
+  float win = smoothstep(0.055 + w, 0.055 - w - 0.018, abs(az - 0.62)) * 0.17 + smoothstep(0.011 + w, 0.011 - w * 0.5, abs(az - 0.76)) * 0.10 + smoothstep(0.021 + w, 0.021 - w - 0.006, abs(az + 0.98)) * 0.09;
+  win *= smoothstep(8.0, 70.0, vW.y) * smoothstep(uTop - 4.0, uTop - 60.0, vW.y) * uWin * (uInside > 0.5 ? 0.25 : 1.0);
+  float edge = pow(1.0 - nv, 4.0) * (uLight > 0.5 ? 0.24 : 0.20);
+  vec3 c = screen(uLamp * (win + pow(1.0 - nv, 6.0) * (uLight > 0.5 ? 0.0 : 0.16)));
+  gl_FragColor = vec4(c + uTint * edge * 0.6, max(edge, max(c.r, max(c.g, c.b)) * 0.9));
+}
+`
+
+const ORBIT_V = /* glsl */ `
+attribute vec3 aGo; varying vec3 vP; flat varying vec3 vGo;
+void main() {
+  vP = position; vGo = aGo;
+  gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`
+
+const ORBIT_F = /* glsl */ `
+precision highp float;
+${ROOM}
+varying vec3 vP; flat varying vec3 vGo; uniform vec3 uInk, uGoalInk;
+void main() {
+  float to = acos(clamp(dot(normalize(vP.xz), normalize(uL.xz)), -1.0, 1.0)) / 3.14159;
+  float isGoalLight = step(0.5, vGo.z) * step(0.5, uLight);
+  vec3 ink = mix(uInk, uGoalInk, isGoalLight);
+  float aNorm = clamp(0.35 + 0.9 * pow(max(0.0, 1.0 - to * 2.0), 1.5), 0.0, 1.0) * (uLight > 0.5 ? 0.75 : 0.95);
+  float aGoal = clamp(0.86 + 0.14 * pow(max(0.0, 1.0 - to * 1.6), 1.2), 0.0, 1.0);
+  float a = mix(aNorm, aGoal, isGoalLight) * smoothstep(vGo.x * 1.08, vGo.x * 1.08 - 0.08, to) * vGo.y;
+  gl_FragColor = vec4(screen(ink) * a, a);
+}
+`
+
+/** A disc turned on a lathe: two flat faces, a wall, and both edges rounded with radius `f`. */
+function buildTokenDisc(R: number, half: number, f: number, seg = 160, steps = 6): BufferGeometry {
+  const pr: [number, number, number, number][] = [0, 0.3, 0.6, 0.85, 1].map((r) => [
+    r * (R - f),
+    half,
+    0,
+    1,
+  ])
+  for (let i = 1; i <= steps; i++) {
+    const a = ((i / steps) * Math.PI) / 2
+    pr.push([R - f + Math.sin(a) * f, half - f + Math.cos(a) * f, Math.sin(a), Math.cos(a)])
   }
-
-  const src = hctx.getImageData(0, 0, w, h).data
-  const dst = ctx.createImageData(w, h)
-  const out = dst.data
-  const hAt = (x: number, y: number): number => {
-    const cx = Math.max(0, Math.min(w - 1, x))
-    const cy = Math.max(0, Math.min(h - 1, y))
-    return (src[(cy * w + cx) * 4] ?? 128) / 255
+  for (let i = 0; i <= steps; i++) {
+    const a = ((i / steps) * Math.PI) / 2
+    pr.push([R - f + Math.cos(a) * f, -half + f - Math.sin(a) * f, Math.cos(a), -Math.sin(a)])
   }
-
-  const strength = 2.2
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * strength
-      const dy = (hAt(x, y + 1) - hAt(x, y - 1)) * strength
-      const nx = -dx
-      const ny = dy
-      const nz = 1.0
-      const len = Math.hypot(nx, ny, nz) || 1
-      const idx = (y * w + x) * 4
-      out[idx] = Math.round(((nx / len) * 0.5 + 0.5) * 255)
-      out[idx + 1] = Math.round(((ny / len) * 0.5 + 0.5) * 255)
-      out[idx + 2] = Math.round(((nz / len) * 0.5 + 0.5) * 255)
-      out[idx + 3] = 255
+  const pos: number[] = []
+  const nor: number[] = []
+  const idx: number[] = []
+  for (const [r, y, nr, ny] of pr) {
+    for (let s = 0; s <= seg; s++) {
+      const t = (s / seg) * Math.PI * 2
+      pos.push(r * Math.cos(t), y, r * Math.sin(t))
+      nor.push(nr * Math.cos(t), ny, nr * Math.sin(t))
     }
   }
-  ctx.putImageData(dst, 0, 0)
-  return canvas
+  for (let i = 0; i < pr.length - 1; i++) {
+    for (let s = 0; s < seg; s++) {
+      const a = i * (seg + 1) + s
+      const b = a + seg + 1
+      idx.push(a, a + 1, b, a + 1, b + 1, b)
+    }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  g.setIndex(idx)
+  return g
 }
 
-/** Curved cotton-rag Circle note base plane (`168 x 78` in X/Z, smoothly curled in vertex shader). */
-function buildCircleNoteGeo(): PlaneGeometry {
-  const geo = new PlaneGeometry(POUR_NOTE_WIDTH, POUR_NOTE_DEPTH, 16, 6)
-  geo.rotateX(-Math.PI / 2)
-  return geo
+/** Seamless closed open-ended cylinder (y in [0..1]) so no duplicated UV seam runs down x = 0. */
+function buildSmoothTube(radius: number, seg = 160): BufferGeometry {
+  const pos: number[] = []
+  const nor: number[] = []
+  const idx: number[] = []
+  for (let row = 0; row < 2; row++) {
+    for (let s = 0; s < seg; s++) {
+      const a = (s / seg) * Math.PI * 2
+      const nx = Math.sin(a)
+      const nz = Math.cos(a)
+      pos.push(radius * nx, row, radius * nz)
+      nor.push(nx, 0, nz)
+    }
+  }
+  for (let s = 0; s < seg; s++) {
+    const s1 = (s + 1) % seg
+    const b0 = s
+    const b1 = s1
+    const t0 = seg + s
+    const t1 = seg + s1
+    idx.push(b0, b1, t0, b1, t1, t0)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  g.setIndex(idx)
+  return g
 }
 
-interface DiscTexBundle {
-  albedo: CanvasTexture
-  normal: CanvasTexture
-  roughness: CanvasTexture
+interface GlassMeshAttrs {
+  core: InstancedBufferAttribute
+  deep: InstancedBufferAttribute
+  lit: InstancedBufferAttribute
 }
 
-/**
- * Two-pass PBR Three.js WebGL renderer for In the Jar: Core Sample.
- * Pass 1 renders struck PBR coins (shared `publicCards/mint/`), curved cotton Circle notes, and
- * anisotropic turned brass year rings with real directional shadow maps into a linear HDR HalfFloat
- * MSAA + depth render target (zero dark core cylinders).
- * Pass 2 applies Snell cylindrical refraction, 12-tap depth contact AO, Khronos PBR Neutral tone
- * mapping + sRGB encoding, studio softbox reflections, and a clean optical base (never mirroring contents).
- */
 export function createWebglColumnRenderer(
-  initialTheme: ThemePolarity,
+  initialTheme: ThemeId,
   onContextLost?: () => void,
-  onMapsReady?: () => void,
+  _onAssetsReady?: () => void,
   onContextRestored?: () => void
 ): ColumnRenderer {
   const canvas = document.createElement('canvas')
-  const renderer = new WebGLRenderer({
+  const ren = new WebGLRenderer({
     canvas,
     alpha: true,
     antialias: true,
-    powerPreference: 'high-performance',
+    premultipliedAlpha: true,
     preserveDrawingBuffer: false,
+    powerPreference: 'high-performance',
   })
-  renderer.setClearColor(0x000000, 0)
-  renderer.setPixelRatio(1)
-  renderer.outputColorSpace = SRGBColorSpace
-  renderer.toneMapping = NoToneMapping // Pass 2 applies Khronos PBR Neutral + linearToSrgb after contactAO
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFShadowMap
+  ren.outputColorSpace = LinearSRGBColorSpace
+  ren.setClearColor(0, 0)
+  ren.setPixelRatio(1)
 
-  const handleContextLost = (ev: Event) => {
+  const handleLost = (ev: Event) => {
     ev.preventDefault()
     onContextLost?.()
   }
-  const handleContextRestored = () => {
+  const handleRestored = () => {
     onContextRestored?.()
   }
-  canvas.addEventListener('webglcontextlost', handleContextLost, false)
-  canvas.addEventListener('webglcontextrestored', handleContextRestored, false)
+  canvas.addEventListener('webglcontextlost', handleLost, false)
+  canvas.addEventListener('webglcontextrestored', handleRestored, false)
 
-  const unsubMaps = onMapsReady ? onMintMapsReady(onMapsReady) : null
+  const scene = new Scene()
+  const cam = new OrthographicCamera(-JAR_WIN.w / 2, JAR_WIN.w / 2, 1, 0, 1, 4000)
+  const V = new Vector3(0, JAR_SIN, JAR_COS)
 
-  const isWebGL2 = renderer.capabilities.isWebGL2
-  const supportsHalfFloat = isWebGL2 || Boolean(renderer.extensions.get('OES_texture_half_float'))
-
-  let rtW = 4
-  let rtH = 4
-  const createTarget = (w: number, h: number): WebGLRenderTarget => {
-    const depthTexture = new DepthTexture(w, h)
-    depthTexture.type = UnsignedIntType
-    return new WebGLRenderTarget(w, h, {
-      format: RGBAFormat,
-      type: supportsHalfFloat ? HalfFloatType : UnsignedByteType,
-      minFilter: LinearFilter,
-      magFilter: LinearFilter,
-      depthBuffer: true,
-      depthTexture,
-      samples: isWebGL2 && w >= 280 ? 4 : 0,
-    })
-  }
-  let target = createTarget(rtW, rtH)
-
-  // Pass 1: PBR Contents scene & pitched orthographic camera
-  const contentsScene = new Scene()
-  let currentH = 556
-  let win = columnWindow(currentH)
-  const camera = new OrthographicCamera(
-    -COL_WIN_HALF_W,
-    COL_WIN_HALF_W,
-    win.h * 0.5,
-    -win.h * 0.5,
-    10,
-    1400
-  )
-
-  let currentTheme: ThemePolarity = initialTheme
-  const buildStudio = (theme: ThemePolarity): MintStudio => {
-    const st = createMintStudio(renderer, theme, {
-      shadowMapSize: 2048,
-      shadowExtent: 360,
-      jarCamera: true,
-    })
-    return st
-  }
-  let studio: MintStudio = buildStudio(initialTheme)
-  const keyDirNorm = new Vector3(-0.54, 0.4, 0.74).normalize()
-
-  const syncLightAndCamera = (colH: number) => {
-    currentH = colH
-    win = columnWindow(colH)
-    camera.left = -COL_WIN_HALF_W
-    camera.right = COL_WIN_HALF_W
-    camera.top = win.h * 0.5
-    camera.bottom = -win.h * 0.5
-    camera.updateProjectionMatrix()
-
-    const centerScreenY = win.h * 0.5 - COL_WIN_BELOW_FOOT
-    const centerWorldY = centerScreenY / Math.cos(COLUMN_PITCH_RAD)
-    const dist = 540
-    camera.position.set(
-      0,
-      centerWorldY + dist * Math.sin(COLUMN_PITCH_RAD),
-      dist * Math.cos(COLUMN_PITCH_RAD)
-    )
-    camera.lookAt(0, centerWorldY, 0)
-
-    // Center shadow frustum vertically on the column so brass rings cast shadows across all layers
-    const midY = colH * 0.5
-    studio.keyLight.target.position.set(0, midY, 0)
-    studio.keyLight.position.set(keyDirNorm.x * 900, midY + keyDirNorm.y * 900, keyDirNorm.z * 900)
-    studio.keyLight.target.updateMatrixWorld()
+  const shared = {
+    uV: { value: V },
+    uL: { value: new Vector3() },
+    uLamp: { value: new Vector3() },
+    uWall: { value: 0 },
+    uStrip: { value: 0 },
+    uCard: { value: 0 },
+    uLight: { value: 0 },
+    uSky: { value: new Vector3() },
+    uFloor: { value: new Vector3() },
   }
 
-  contentsScene.environment = studio.envMap
-  contentsScene.add(studio.keyLight)
-  contentsScene.add(studio.keyLight.target)
-  syncLightAndCamera(currentH)
-
-  const groundLinearDark = new Color('#100F0D')
-  const groundLinearLight = new Color('#F0EFEB')
-  const activeGroundLinear = (): Color =>
-    currentTheme === 'dark' ? groundLinearDark : groundLinearLight
-
-  // 1. Instanced struck PBR coins (28-seg LOD, shared publicCards/mint/ engine)
-  const coinGeo = buildMintCoinGeometry(POUR_COIN_RADIUS, POUR_COIN_HEIGHT, 28)
-  const coinAlloyArr = new Float32Array(MAX_COINS * 3)
-  const coinPatinaArr = new Float32Array(MAX_COINS * 4)
-  const coinIconArr = new Float32Array(MAX_COINS)
-  coinIconArr.fill(-1)
-
-  const aAlloy = new InstancedBufferAttribute(coinAlloyArr, 3)
-  const aPatina = new InstancedBufferAttribute(coinPatinaArr, 4)
-  const aIcon = new InstancedBufferAttribute(coinIconArr, 1)
-  aAlloy.setUsage(DynamicDrawUsage)
-  aPatina.setUsage(DynamicDrawUsage)
-  coinGeo.setAttribute('aAlloy', aAlloy)
-  coinGeo.setAttribute('aPatina', aPatina)
-  coinGeo.setAttribute('aIcon', aIcon)
-
-  const coinMatHandle = createMintCoinMaterial(renderer, {
-    theme: initialTheme,
-    cacheKey: 'jar',
-    envMapIntensity: initialTheme === 'dark' ? 1.18 : 1.1,
-  })
-  const coinsMesh = new InstancedMesh(coinGeo, coinMatHandle.material, MAX_COINS)
-  coinsMesh.castShadow = true
-  coinsMesh.receiveShadow = true
-  coinsMesh.frustumCulled = false
-  coinsMesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  contentsScene.add(coinsMesh)
-
-  // 2. Instanced crinkled cotton Circle notes (168 x 78, PBR albedo + fibre/crease normal + curl)
-  const makeNoteAlbedoTex = (theme: ThemePolarity): CanvasTexture => {
-    const tex = new CanvasTexture(buildCircleNoteCanvas(theme))
-    tex.colorSpace = SRGBColorSpace
-    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-    tex.needsUpdate = true
-    return tex
-  }
-  let noteAlbedoTex = makeNoteAlbedoTex(initialTheme)
-  const noteNormalTex = new CanvasTexture(buildNoteNormalCanvas())
-  noteNormalTex.colorSpace = NoColorSpace
-  noteNormalTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-  noteNormalTex.needsUpdate = true
-
-  const noteGeo = buildCircleNoteGeo()
-  const noteExtraArr = new Float32Array(MAX_NOTES * 4) // bend, dim, seed, vis
-  const aNoteExtra = new InstancedBufferAttribute(noteExtraArr, 4)
-  aNoteExtra.setUsage(DynamicDrawUsage)
-  noteGeo.setAttribute('aNoteExtra', aNoteExtra)
-
-  const noteUniforms = {
-    uGround: { value: activeGroundLinear().clone() },
-    uIsDark: { value: initialTheme === 'dark' ? 1.0 : 0.0 },
-  }
-  const noteMat = new MeshStandardMaterial({
-    color: 0xffffff,
-    map: noteAlbedoTex,
-    normalMap: noteNormalTex,
-    normalScale: new Vector2(0.75, 0.75),
-    roughness: 0.9,
-    metalness: 0.0,
-    side: DoubleSide,
-    envMapIntensity: initialTheme === 'dark' ? 0.26 : 0.34,
-  })
-  noteMat.customProgramCacheKey = () => 'tc-jar-note-pbr-v3'
-  noteMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uGround = noteUniforms.uGround
-    shader.uniforms.uIsDark = noteUniforms.uIsDark
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `
-        #include <common>
-        attribute vec4 aNoteExtra; // x=bend, y=dim, z=seed, w=vis
-        varying vec4 vNoteExtra;
-        varying vec2 vNoteUv;
-        `
-      )
-      .replace(
-        '#include <beginnormal_vertex>',
-        /* glsl */ `
-        #include <beginnormal_vertex>
-        vNoteExtra = aNoteExtra;
-        vNoteUv = uv;
-        float nBend = aNoteExtra.x;
-        float nSeed = aNoteExtra.z;
-        float nxu = position.x / 84.0;
-        float nzv = position.z / 39.0;
-        float dydx = (-nBend * 19.0 * nxu + nBend * 4.2 * 2.5 * cos(nxu * 2.5 + nSeed * 6.28318)) / 84.0;
-        objectNormal = normalize(vec3(-dydx, 1.0, 0.0));
-        `
-      )
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `
-        #include <begin_vertex>
-        float arch = nBend * 9.5 * (1.0 - nxu * nxu)
-                   + nBend * 4.2 * sin(nxu * 2.5 + nSeed * 6.28318) * (0.4 + 0.6 * abs(nzv));
-        transformed.y += arch;
-        `
-      )
-      .replace(
-        '#include <project_vertex>',
-        /* glsl */ `
-        vec4 mvPosition = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          mvPosition = instanceMatrix * mvPosition;
-        #endif
-        // Softly curl outer paper edges against the inner glass cylinder (r <= 93.4) without pinched shards
-        float nRad = length(mvPosition.xz);
-        if (nRad > 74.0) {
-          float over = nRad - 74.0;
-          float clampedR = 74.0 + 19.3 * tanh(over / 24.0);
-          mvPosition.xz *= clampedR / nRad;
-          mvPosition.y += over * 0.20;
-        }
-        vec4 noteWorld = modelMatrix * mvPosition;
-        mvPosition = viewMatrix * noteWorld;
-        gl_Position = projectionMatrix * mvPosition;
-        `
-      )
-      .replace(
-        '#include <worldpos_vertex>',
-        /* glsl */ `
-        #if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
-          vec4 worldPosition = vec4( transformed, 1.0 );
-          #ifdef USE_INSTANCING
-            worldPosition = instanceMatrix * worldPosition;
-          #endif
-          float nwRad = length(worldPosition.xz);
-          if (nwRad > 74.0) {
-            float nOver = nwRad - 74.0;
-            float nClamped = 74.0 + 19.3 * tanh(nOver / 24.0);
-            worldPosition.xz *= nClamped / nwRad;
-            worldPosition.y += nOver * 0.20;
-          }
-          worldPosition = modelMatrix * worldPosition;
-        #endif
-        `
-      )
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        /* glsl */ `
-        #include <common>
-        uniform vec3 uGround;
-        uniform float uIsDark;
-        varying vec4 vNoteExtra;
-        varying vec2 vNoteUv;
-        `
-      )
-      .replace(
-        '#include <map_fragment>',
-        /* glsl */ `
-        #include <map_fragment>
-        // Crisp deckle-edge separation shadow + gentle per-sheet linen tone variation
-        float edge = min(min(vNoteUv.x, 1.0 - vNoteUv.x), min(vNoteUv.y, 1.0 - vNoteUv.y));
-        float edgeAO = smoothstep(0.0, 0.055, edge) * 0.24 + 0.76;
-        float toneShift = 0.89 + 0.16 * fract(vNoteExtra.z * 13.7);
-        diffuseColor.rgb *= edgeAO * toneShift * mix(0.78, 1.0, clamp(vNoteExtra.w, 0.1, 1.0));
-        `
-      )
-      .replace(
-        '#include <lights_fragment_end>',
-        /* glsl */ `
-        #include <lights_fragment_end>
-        // Restrained cotton paper fill so emerald intaglio ink stays rich and stacked crevices stay crisp
-        vec3 paperBounce = uIsDark > 0.5 ? vec3(0.06, 0.068, 0.06) : vec3(0.05, 0.055, 0.05);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * paperBounce;
-        `
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        /* glsl */ `
-        float nDim = clamp(vNoteExtra.y, 0.0, 1.0);
-        if (nDim > 0.001) {
-          outgoingLight = mix(outgoingLight, uGround, nDim * 0.72);
-        }
-        #include <opaque_fragment>
-        `
-      )
+  const glassUniforms = {
+    uSigma: { value: 0.55 },
+    uHold: { value: 0.26 },
+    uSee: { value: 1.0 },
+    uUnder: { value: 0.1 },
+    uGlow: { value: 0.55 },
+    uWarm: { value: new Vector3() },
   }
 
-  const notesMesh = new InstancedMesh(noteGeo, noteMat, MAX_NOTES)
-  notesMesh.castShadow = true
-  notesMesh.receiveShadow = true
-  notesMesh.frustumCulled = false
-  notesMesh.instanceMatrix.setUsage(DynamicDrawUsage)
-  contentsScene.add(notesMesh)
-
-  // 3. Turned anisotropic brass separator rings (LatheGeometry with 1.4u bevels, Sobel engraving)
-  const discGeo = buildTurnedBrassRingGeo()
-  const discTexCache = new Map<string, DiscTexBundle>()
-  const isJostLoaded = (): boolean => {
-    try {
-      return typeof document !== 'undefined' && (document.fonts?.check('600 16px Jost') ?? false)
-    } catch {
-      return true
-    }
-  }
-  const getDiscTextures = (label: string, theme: ThemePolarity): DiscTexBundle => {
-    const key = `${theme}:${isJostLoaded() ? 1 : 0}:${label}`
-    const hit = discTexCache.get(key)
-    if (hit) return hit
-    const canvases = buildDiscEngravingTextures(label, theme)
-    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-
-    const albedo = new CanvasTexture(canvases.albedoCanvas)
-    albedo.colorSpace = SRGBColorSpace
-    albedo.anisotropy = aniso
-    albedo.needsUpdate = true
-
-    const normal = new CanvasTexture(canvases.normalCanvas)
-    normal.colorSpace = NoColorSpace
-    normal.anisotropy = aniso
-    normal.needsUpdate = true
-
-    const roughness = new CanvasTexture(canvases.roughnessCanvas)
-    roughness.colorSpace = NoColorSpace
-    roughness.anisotropy = aniso
-    roughness.needsUpdate = true
-
-    if (discTexCache.size > 32) {
-      for (const old of discTexCache.values()) {
-        old.albedo.dispose()
-        old.normal.dispose()
-        old.roughness.dispose()
-      }
-      discTexCache.clear()
-    }
-    const bundle = { albedo, normal, roughness }
-    discTexCache.set(key, bundle)
-    return bundle
-  }
-
-  const brassColor = new Color().setRGB(BRASS_F0[0], BRASS_F0[1], BRASS_F0[2], LinearSRGBColorSpace)
-  const brassCapColor = new Color().setRGB(
-    BRASS_F0[0] * 0.72,
-    BRASS_F0[1] * 0.72,
-    BRASS_F0[2] * 0.72,
-    LinearSRGBColorSpace
-  )
-
-  interface DiscSlot {
-    mesh: Mesh
-    sideMat: MeshPhysicalMaterial
-    capMat: MeshPhysicalMaterial
-    uDim: { value: number }
-    uGround: { value: Color }
-  }
-
-  const attachDimPatch = (
-    mat: MeshPhysicalMaterial,
-    uDim: { value: number },
-    uGround: { value: Color },
-    key: string
-  ) => {
-    mat.customProgramCacheKey = () => key
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uDim = uDim
-      shader.uniforms.uGround = uGround
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>\nuniform float uDim;\nuniform vec3 uGround;\n`
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `if (uDim > 0.001) { outgoingLight = mix(outgoingLight, uGround, uDim * 0.72); }\n#include <opaque_fragment>`
-        )
-    }
-  }
-
-  const placeholderBundle = getDiscTextures('', initialTheme)
-  const discSlots: DiscSlot[] = []
-  for (let i = 0; i < MAX_DISCS; i++) {
-    const uDim = { value: 0 }
-    const uGround = { value: activeGroundLinear().clone() }
-    const sideMat = new MeshPhysicalMaterial({
-      color: brassColor.clone(),
-      map: placeholderBundle.albedo,
-      normalMap: placeholderBundle.normal,
-      normalScale: new Vector2(1.15, 1.15),
-      roughnessMap: placeholderBundle.roughness,
-      roughness: 1.0,
-      metalness: 1.0,
-      anisotropy: 0.6,
-      anisotropyRotation: 0,
-      envMapIntensity: initialTheme === 'dark' ? 1.48 : 1.38,
-      transparent: true,
-    })
-    attachDimPatch(sideMat, uDim, uGround, 'tc-jar-brass-side-v1')
-
-    // No anisotropy on flat caps (caps have constant UVs; anisotropy blows up tangent derivatives!)
-    const capMat = new MeshPhysicalMaterial({
-      color: brassCapColor.clone(),
-      roughness: 0.38,
-      metalness: 1.0,
-      envMapIntensity: initialTheme === 'dark' ? 0.78 : 0.68,
-      transparent: true,
-    })
-    attachDimPatch(capMat, uDim, uGround, 'tc-jar-brass-cap-v2')
-
-    const mesh = new Mesh(discGeo, [sideMat, capMat])
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    mesh.visible = false
-    contentsScene.add(mesh)
-    discSlots.push({ mesh, sideMat, capMat, uDim, uGround })
-  }
-
-  // Pass 2: Fullscreen optical borosilicate glass composite + Khronos PBR Neutral tone mapping
-  const glassScene = new Scene()
-  const glassCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const glassGeo = new PlaneGeometry(2, 2)
-  const glassMat = new ShaderMaterial({
-    vertexShader: GLASS_VERTEX_SHADER,
-    fragmentShader: GLASS_FRAGMENT_SHADER,
+  const over1 = {
     transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      uContents: { value: target.texture },
-      uDepth: { value: target.depthTexture },
-      uWinSize: { value: new Vector2(win.w, win.h) },
-      uColHeight: { value: currentH },
-      uBelowFoot: { value: COL_WIN_BELOW_FOOT },
-      uGround: { value: makeRawSrgbVec3(CARD_PALETTES[initialTheme].ground) },
-      uIsDark: { value: initialTheme === 'dark' ? 1.0 : 0.0 },
-      uSweep: { value: -1 },
-      uGoalRingY: { value: -1 },
-      uGoalRingAlpha: { value: 0 },
-      uToneExposure: { value: initialTheme === 'dark' ? 1.14 : 1.08 },
-    },
-  })
-  const glassQuad = new Mesh(glassGeo, glassMat)
-  glassScene.add(glassQuad)
-
-  const syncTheme = (theme: ThemePolarity) => {
-    if (theme === currentTheme) return
-    currentTheme = theme
-
-    // Rebuild PMREM studio & directional shadow key for new polarity
-    contentsScene.remove(studio.keyLight)
-    contentsScene.remove(studio.keyLight.target)
-    studio.dispose()
-    studio = buildStudio(theme)
-    contentsScene.environment = studio.envMap
-    contentsScene.add(studio.keyLight)
-    contentsScene.add(studio.keyLight.target)
-    syncLightAndCamera(currentH)
-
-    coinMatHandle.setTheme(theme)
-    coinMatHandle.material.envMapIntensity = theme === 'dark' ? 1.18 : 1.1
-
-    const freshNote = makeNoteAlbedoTex(theme)
-    noteAlbedoTex.dispose()
-    noteAlbedoTex = freshNote
-    noteMat.map = noteAlbedoTex
-    noteMat.envMapIntensity = theme === 'dark' ? 0.26 : 0.34
-    noteMat.needsUpdate = true
-    noteUniforms.uGround.value.copy(activeGroundLinear())
-    noteUniforms.uIsDark.value = theme === 'dark' ? 1.0 : 0.0
-
-    for (const slot of discSlots) {
-      slot.uGround.value.copy(activeGroundLinear())
-      slot.sideMat.envMapIntensity = theme === 'dark' ? 1.48 : 1.38
-      slot.capMat.envMapIntensity = theme === 'dark' ? 0.78 : 0.68
-    }
-
-    glassMat.uniforms.uGround!.value = makeRawSrgbVec3(CARD_PALETTES[theme].ground)
-    glassMat.uniforms.uIsDark!.value = theme === 'dark' ? 1.0 : 0.0
-    glassMat.uniforms.uToneExposure!.value = theme === 'dark' ? 1.14 : 1.08
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
   }
 
-  // Reusable scratch objects (zero per-frame GC allocation)
-  const tmpMat = new Matrix4()
-  const tmpPos = new Vector3()
-  const tmpQuat = new Quaternion()
-  const tmpEuler = new Euler(0, 0, 0, 'YXZ')
-  const tmpScale = new Vector3()
+  const makeGlassMesh = (R: number, half: number, capacity: number) => {
+    const mat = new ShaderMaterial({
+      vertexShader: TOKEN_V,
+      fragmentShader: TOKEN_F,
+      ...over1,
+      depthWrite: true,
+      uniforms: {
+        ...shared,
+        ...glassUniforms,
+        uR: { value: R },
+        uH: { value: half },
+      },
+    })
+    const mesh = new InstancedMesh(new BufferGeometry(), mat, capacity)
+    mesh.frustumCulled = false
+    const attrs: GlassMeshAttrs = {
+      core: new InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
+      deep: new InstancedBufferAttribute(new Float32Array(capacity * 3), 3),
+      lit: new InstancedBufferAttribute(new Float32Array(capacity * 4), 4),
+    }
+    scene.add(mesh)
+    return { mesh, mat, attrs }
+  }
 
-  let lastW = 0
-  let lastH = 0
+  const setDiscShape = (
+    item: { mesh: InstancedMesh; mat: ShaderMaterial; attrs: GlassMeshAttrs },
+    R: number,
+    half: number,
+    fillet: number
+  ) => {
+    const g = buildTokenDisc(R, half, fillet)
+    g.setAttribute('aCore', item.attrs.core)
+    g.setAttribute('aDeep', item.attrs.deep)
+    g.setAttribute('aLit', item.attrs.lit)
+    item.mesh.geometry.dispose()
+    item.mesh.geometry = g
+    item.mat.uniforms.uH!.value = half
+  }
+
+  const tokensObj = makeGlassMesh(JAR.tokenR, 4, MAX_JAR_TOKENS)
+  tokensObj.mesh.renderOrder = 2
+
+  const footObj = makeGlassMesh(JAR.footR, 5, 1)
+  footObj.mesh.renderOrder = 1
+  setDiscShape(footObj, JAR.footR, 5, 3.2)
+  footObj.mesh.setMatrixAt(0, new Matrix4().makeTranslation(0, 6.5, 0))
+  footObj.mesh.instanceMatrix.needsUpdate = true
+
+  const wallU = {
+    ...shared,
+    uTop: { value: JAR.h as number },
+    uWin: { value: 1.0 },
+    uTint: { value: new Vector3() },
+  }
+  const makeWallMat = (inside: boolean, depthTest: boolean) =>
+    new ShaderMaterial({
+      vertexShader: PLAIN_V,
+      fragmentShader: WALL_F,
+      uniforms: { ...wallU, uInside: { value: inside ? 1 : 0 } },
+      side: inside ? BackSide : FrontSide,
+      ...over1,
+      depthWrite: false,
+      depthTest,
+    })
+
+  const tube = buildSmoothTube(JAR.r, 160)
+  const backMat = makeWallMat(true, true)
+  const frontMat = makeWallMat(false, false)
+  const back = new Mesh(tube, backMat)
+  const front = new Mesh(tube, frontMat)
+  back.renderOrder = 0
+  front.renderOrder = 5
+  scene.add(back, front)
+
+  const orbitGeo = new TorusGeometry(JAR.orbitR, 0.62, 8, 240)
+  orbitGeo.rotateX(Math.PI / 2)
+  const orbitGo = new InstancedBufferAttribute(new Float32Array(MAX_ORBITS * 3), 3)
+  orbitGeo.setAttribute('aGo', orbitGo)
+  const lightGoalInk = lin('#645343')
+  const orbitMat = new ShaderMaterial({
+    vertexShader: ORBIT_V,
+    fragmentShader: ORBIT_F,
+    uniforms: { ...shared, uInk: shared.uLamp, uGoalInk: { value: lightGoalInk } },
+    ...over1,
+    depthWrite: false,
+  })
+  const orbits = new InstancedMesh(orbitGeo, orbitMat, MAX_ORBITS)
+  orbits.frustumCulled = false
+  orbits.renderOrder = 4
+  scene.add(orbits)
+
+  let currentLook: ThemeId = initialTheme
+  let G = GLASS_LOOKS[initialTheme]
+  let youngTuple: LinearRgb3 = [0, 0, 0]
+  let oldTuple: LinearRgb3 = [0, 0, 0]
+  let warmTuple: LinearRgb3 = [0, 0, 0]
+
+  const applyLook = (lookId: ThemeId) => {
+    currentLook = lookId
+    G = GLASS_LOOKS[lookId]
+    const lamp = lin(G.lamp)
+    const card = lin(G.card)
+    const warm = lin(G.warm)
+    const young = lin(G.young)
+    const old = lin(G.old)
+
+    youngTuple = toTuple(young)
+    oldTuple = toTuple(old)
+    warmTuple = toTuple(warm)
+
+    shared.uL.value.set(G.toward[0], G.toward[1], G.toward[2]).normalize()
+    shared.uLamp.value.copy(lamp)
+    shared.uWall.value = G.wall
+    shared.uStrip.value = G.strip
+    shared.uCard.value = G.cards
+    shared.uLight.value = G.light ? 1 : 0
+    if (G.light) {
+      shared.uSky.value.set(0.96, 0.92, 0.85)
+      shared.uFloor.value.set(0.7, 0.62, 0.52)
+    } else {
+      shared.uSky.value.copy(card).multiplyScalar(1.1).addScaledVector(lamp, 0.03)
+      shared.uFloor.value.copy(card).multiplyScalar(0.25)
+    }
+
+    glassUniforms.uSigma.value = G.sigma
+    glassUniforms.uHold.value = G.hold
+    glassUniforms.uSee.value = G.see
+    glassUniforms.uUnder.value = G.under
+    glassUniforms.uGlow.value = G.glow
+    glassUniforms.uWarm.value.copy(warm)
+
+    wallU.uWin.value = G.win
+    wallU.uTint.value.copy(lin(G.light ? '#8d7f6c' : G.card))
+
+    // Update glass foot base attributes for the active look
+    const clear = G.light ? lin('#e9e2d4') : lamp.clone().multiplyScalar(0.92)
+    const footDeep = G.light ? clear.clone().multiplyScalar(0.8) : card.clone().multiplyScalar(0.8)
+    clear.toArray(footObj.attrs.core.array)
+    footDeep.toArray(footObj.attrs.deep.array)
+    footObj.attrs.lit.array.set([G.light ? 0.4 : 0.1, 0, 1, 0])
+    footObj.attrs.core.needsUpdate = true
+    footObj.attrs.deep.needsUpdate = true
+    footObj.attrs.lit.needsUpdate = true
+  }
+
+  applyLook(initialTheme)
+
+  const mat4 = new Matrix4()
+  const quat = new Quaternion()
+  const euler = new Euler()
+  const pos = new Vector3()
+  const one = new Vector3(1, 1, 1)
+  let currentThick = 0
 
   const draw = (frame: ColumnFrame, pxPerUnit: number): CanvasImageSource => {
-    syncTheme(frame.theme)
-    if (Math.abs(frame.columnHeight - currentH) > 0.5) {
-      syncLightAndCamera(frame.columnHeight)
-      ;(glassMat.uniforms.uWinSize!.value as Vector2).set(win.w, win.h)
-      glassMat.uniforms.uColHeight!.value = currentH
+    if (frame.look !== currentLook) {
+      applyLook(frame.look)
+    }
+    const pose = frame.pose
+    const safePx = Math.max(0.2, pxPerUnit)
+    const H = JAR_WIN.h(pose.h)
+    const w = Math.max(1, Math.round(JAR_WIN.w * safePx))
+    const h = Math.max(1, Math.round(H * safePx))
+    if (canvas.width !== w || canvas.height !== h) {
+      ren.setSize(w, h, false)
     }
 
-    const safePx = Math.max(0.15, pxPerUnit)
-    const w = Math.max(1, Math.round(win.w * safePx))
-    const h = Math.max(1, Math.round(win.h * safePx))
+    cam.top = H
+    cam.position.copy(V).multiplyScalar(1500)
+    cam.position.y -= JAR_WIN.below / JAR_COS
+    cam.lookAt(0, -JAR_WIN.below / JAR_COS, 0)
+    cam.updateProjectionMatrix()
 
-    if (w !== lastW || h !== lastH) {
-      renderer.setSize(w, h, false)
-      lastW = w
-      lastH = h
-    }
-    if (w !== rtW || h !== rtH) {
-      rtW = w
-      rtH = h
-      const nextTarget = createTarget(w, h)
-      target.depthTexture?.dispose()
-      target.dispose()
-      target = nextTarget
-      glassMat.uniforms.uContents!.value = target.texture
-      glassMat.uniforms.uDepth!.value = target.depthTexture
+    if (Math.abs(currentThick - pose.thick) > 1e-4) {
+      currentThick = pose.thick
+      setDiscShape(
+        tokensObj,
+        JAR.tokenR,
+        (currentThick * 0.88) / 2,
+        Math.min(currentThick * 0.88 * 0.32, 6)
+      )
     }
 
-    // 1. Update instanced PBR coins
-    const cCount = Math.min(frame.coins.length, MAX_COINS)
-    coinsMesh.count = cCount
-    for (let i = 0; i < cCount; i++) {
-      const c = frame.coins[i]!
-      tmpPos.set(c.x, c.y, c.z)
-      tmpQuat.set(c.qx, c.qy, c.qz, c.qw)
-      tmpScale.set(c.scale, c.scale, c.scale)
-      tmpMat.compose(tmpPos, tmpQuat, tmpScale)
-      coinsMesh.setMatrixAt(i, tmpMat)
+    // Draw opaque tokens front-to-back first so early-Z rejects occluded glass underneath,
+    // then draw any translucent tokens (entering/leaving above the solid stack) back-to-front.
+    const list = pose.tokens.filter((t) => t.alpha > 0.004)
+    list.sort((a, b) => {
+      const aFade = a.alpha < 0.996
+      const bFade = b.alpha < 0.996
+      if (aFade !== bFade) return aFade ? 1 : -1
+      return aFade ? a.y - b.y : b.y - a.y
+    })
 
-      const metalIdx = c.isYear ? 0 : c.alloyTone
-      const pbr = resolveMetalPbr(metalIdx, frame.theme, c.seed, 0.06)
+    const count = Math.min(list.length, MAX_JAR_TOKENS)
+    const { core, deep, lit } = tokensObj.attrs
+    const coreArr = core.array as Float32Array
+    const deepArr = deep.array as Float32Array
+    const litArr = lit.array as Float32Array
+    const deepBase = G.light ? 0.35 : 0.12
+
+    for (let i = 0; i < count; i++) {
+      const t = list[i]!
+      const yearRgb = oklabMixLinear(youngTuple, oldTuple, Math.pow(t.age, 0.75))
+      const c = t.warm > 0.001 ? oklabMixLinear(yearRgb, warmTuple, t.warm) : yearRgb
+      const deepScale = deepBase + (G.deepWarm - deepBase) * t.warm
       const i3 = i * 3
-      coinAlloyArr[i3] = pbr.f0[0]
-      coinAlloyArr[i3 + 1] = pbr.f0[1]
-      coinAlloyArr[i3 + 2] = pbr.f0[2]
+      coreArr[i3] = c[0]
+      coreArr[i3 + 1] = c[1]
+      coreArr[i3 + 2] = c[2]
+      deepArr[i3] = c[0] * deepScale
+      deepArr[i3 + 1] = c[1] * deepScale
+      deepArr[i3 + 2] = c[2] * deepScale
 
+      const holdBase = G.holdOld + (G.holdYoung - G.holdOld) * (1 - t.age)
       const i4 = i * 4
-      coinPatinaArr[i4] = c.isYear ? c.patina : 0
-      coinPatinaArr[i4 + 1] = c.seed
-      coinPatinaArr[i4 + 2] = c.vis
-      coinPatinaArr[i4 + 3] = c.dim
-    }
-    coinsMesh.instanceMatrix.needsUpdate = true
-    aAlloy.needsUpdate = true
-    aPatina.needsUpdate = true
+      litArr[i4] = (holdBase + (G.holdWarm - holdBase) * t.warm) * t.hold
+      litArr[i4 + 1] = t.spill * G.spill
+      litArr[i4 + 2] = t.alpha
+      litArr[i4 + 3] = t.etched
 
-    // 2. Update instanced curved Circle notes
-    const nCount = Math.min(frame.notes.length, MAX_NOTES)
-    notesMesh.count = nCount
-    for (let i = 0; i < nCount; i++) {
-      const nt = frame.notes[i]!
-      tmpPos.set(nt.x, nt.y, nt.z)
-      tmpEuler.set(nt.pitch, nt.yaw, nt.roll, 'YXZ')
-      tmpQuat.setFromEuler(tmpEuler)
-      tmpScale.set(nt.scale, nt.scale, nt.scale)
-      tmpMat.compose(tmpPos, tmpQuat, tmpScale)
-      notesMesh.setMatrixAt(i, tmpMat)
-
-      const i4 = i * 4
-      noteExtraArr[i4] = nt.bend
-      noteExtraArr[i4 + 1] = nt.dim
-      noteExtraArr[i4 + 2] = nt.seed
-      noteExtraArr[i4 + 3] = nt.vis
-    }
-    notesMesh.instanceMatrix.needsUpdate = true
-    aNoteExtra.needsUpdate = true
-
-    // 3. Update turned anisotropic brass rings
-    for (let i = 0; i < MAX_DISCS; i++) {
-      const slot = discSlots[i]!
-      const disc = frame.discs[i]
-      if (!disc || disc.alpha <= 0.01) {
-        slot.mesh.visible = false
-        continue
-      }
-      const bundle = getDiscTextures(disc.label, frame.theme)
-      slot.mesh.visible = true
-      slot.mesh.position.set(0, disc.y + DISC_HEIGHT_UNITS * 0.5, 0)
-      if (slot.sideMat.map !== bundle.albedo) {
-        slot.sideMat.map = bundle.albedo
-        slot.sideMat.normalMap = bundle.normal
-        slot.sideMat.roughnessMap = bundle.roughness
-        slot.sideMat.needsUpdate = true
-      }
-      slot.sideMat.opacity = disc.alpha
-      slot.capMat.opacity = disc.alpha
-      slot.uDim.value = disc.dim
+      mat4.compose(
+        pos.set(t.x, t.y, t.z),
+        quat.setFromEuler(
+          euler.set(t.tilt * Math.cos(t.turn), t.turn, t.tilt * Math.sin(t.turn), 'YXZ')
+        ),
+        one
+      )
+      tokensObj.mesh.setMatrixAt(i, mat4)
     }
 
-    // Pass 1: Render linear HDR contents with real shadow maps to MSAA + depth target
-    renderer.setRenderTarget(target)
-    renderer.setClearColor(0x000000, 0)
-    renderer.clear(true, true, false)
-    renderer.render(contentsScene, camera)
+    tokensObj.mesh.count = count
+    tokensObj.mesh.instanceMatrix.needsUpdate = true
+    core.needsUpdate = true
+    deep.needsUpdate = true
+    lit.needsUpdate = true
 
-    // Pass 2: Composite refracted glass cylinder + contact AO + Khronos PBR Neutral + goal ring to canvas
-    glassMat.uniforms.uSweep!.value = frame.sweep ?? -1
-    glassMat.uniforms.uGoalRingY!.value = frame.goalRingY ?? -1
-    glassMat.uniforms.uGoalRingAlpha!.value = frame.goalRingAlpha
+    const orbitCount = Math.min(pose.orbits.length, MAX_ORBITS)
+    const goArr = orbitGo.array as Float32Array
+    for (let i = 0; i < orbitCount; i++) {
+      const o = pose.orbits[i]!
+      goArr[i * 3] = o.go
+      goArr[i * 3 + 1] = o.alpha
+      goArr[i * 3 + 2] = o.isGoal ? 1 : 0
+      orbits.setMatrixAt(i, mat4.makeTranslation(0, o.y, 0))
+    }
+    orbits.count = orbitCount
+    orbits.instanceMatrix.needsUpdate = true
+    orbitGo.needsUpdate = true
 
-    renderer.setRenderTarget(null)
-    renderer.setClearColor(0x000000, 0)
-    renderer.clear(true, false, false)
-    renderer.render(glassScene, glassCamera)
+    wallU.uTop.value = pose.h
+    back.scale.y = pose.h
+    front.scale.y = pose.h
 
+    ren.render(scene, cam)
     return canvas
   }
 
   return {
     kind: 'webgl',
     draw,
-    async waitReady() {
-      await waitForMintMaps(5000)
+    setLook(look: ThemeId) {
+      if (look !== currentLook) applyLook(look)
     },
     dispose() {
-      canvas.removeEventListener('webglcontextlost', handleContextLost)
-      canvas.removeEventListener('webglcontextrestored', handleContextRestored)
-      unsubMaps?.()
-      target.depthTexture?.dispose()
-      target.dispose()
-      studio.dispose()
-      coinGeo.dispose()
-      coinMatHandle.dispose()
-      noteGeo.dispose()
-      noteMat.dispose()
-      noteAlbedoTex.dispose()
-      noteNormalTex.dispose()
-      discGeo.dispose()
-      for (const s of discSlots) {
-        s.sideMat.dispose()
-        s.capMat.dispose()
-      }
-      for (const b of discTexCache.values()) {
-        b.albedo.dispose()
-        b.normal.dispose()
-        b.roughness.dispose()
-      }
-      discTexCache.clear()
-      glassGeo.dispose()
-      glassMat.dispose()
-      renderer.forceContextLoss()
-      renderer.dispose()
+      canvas.removeEventListener('webglcontextlost', handleLost)
+      canvas.removeEventListener('webglcontextrestored', handleRestored)
+      tokensObj.mesh.geometry.dispose()
+      tokensObj.mat.dispose()
+      footObj.mesh.geometry.dispose()
+      footObj.mat.dispose()
+      tube.dispose()
+      backMat.dispose()
+      frontMat.dispose()
+      orbitGeo.dispose()
+      orbitMat.dispose()
+      ren.dispose()
+      ren.forceContextLoss()
     },
   }
 }

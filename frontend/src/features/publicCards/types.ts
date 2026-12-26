@@ -1,9 +1,10 @@
 import type { Accessor } from 'solid-js'
 import type { CardRoute } from '../../core/hashRoute'
+import type { ThemeId } from '../../core/themes'
 import type { MoneySnapshot } from '../inTheJar/data/readMoney'
 import type { EntriesAvailability } from '../whereItWent/data/findEntries'
 import type { ProfileSnapshot } from '../whereItWent/data/readProfile'
-import type { DisplayMode, ThemePolarity } from '../whereItWent/model'
+import type { DisplayMode } from '../whereItWent/model'
 
 export type { CardRoute }
 
@@ -28,8 +29,8 @@ export interface EntriesSource {
 
 export interface PublicCardShellContext {
   route: Accessor<CardRoute>
-  theme: Accessor<ThemePolarity>
-  setTheme: (next: ThemePolarity) => void
+  theme: Accessor<ThemeId>
+  setTheme: (next: ThemeId) => void
   currency: Accessor<string>
   setCurrency: (next: string) => void
   mobile: Accessor<boolean>

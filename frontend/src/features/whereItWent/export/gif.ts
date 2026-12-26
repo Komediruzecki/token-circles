@@ -1,7 +1,9 @@
+import { CARD_LOOKS } from '../../publicCards/cardLooks'
 import { encodeLoopGif } from '../../publicCards/export/encodeGif'
 import { ensureCardFonts } from '../card/fonts'
 import { CARD_SHAPES } from '../card/shape'
 import { cardCopy, phoneCopy } from '../copy'
+import { RUN_LOOKS } from '../run/looks'
 import { CARD_PALETTES, hexToRgbTuple } from '../tones'
 import type { RgbColor } from 'gifenc'
 import type { CardShape } from '../card/shape'
@@ -17,18 +19,22 @@ function toRgb(hex: string): RgbColor {
 
 function pinnedColorsFor(input: CardInput): RgbColor[] {
   const pal = CARD_PALETTES[input.theme]
+  const cardLook = CARD_LOOKS[input.theme]
+  const runLook = RUN_LOOKS[input.theme]
   const unique = new Set<string>([
-    pal.ground,
-    pal.ink,
-    pal.secondary,
-    pal.keptHeadline,
-    pal.shortHeadline,
+    cardLook.ground,
+    cardLook.card,
+    cardLook.lamp,
+    cardLook.text,
+    cardLook.secondary,
+    cardLook.keptText,
+    cardLook.short,
+    cardLook.warm,
+    runLook.shade,
+    runLook.inkA,
+    runLook.inkB,
     ...pal.metals,
     ...pal.inks,
-    pal.wellFloor,
-    pal.wellShade,
-    pal.wellLit,
-    pal.shadow,
   ])
   return [...unique].map(toRgb)
 }

@@ -1,5 +1,4 @@
 import { For, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { onRadioGroupKey } from '../../../components/deck/DeckParts'
 import { markCardReturn } from '../../../core/cardReturn'
 import { setStorageMode } from '../../../core/storage/storageFactory'
@@ -137,7 +136,7 @@ export function DataBar(props: { store: CardStore; onFilled?: () => void }) {
                 </Show>
                 <button
                   type="button"
-                  class={deck.btnSecondary}
+                  class={styles.quietBtn}
                   data-test-id="wiw-fill-entries"
                   disabled={real().loading}
                   onClick={() => {
@@ -214,42 +213,42 @@ export function DataBar(props: { store: CardStore; onFilled?: () => void }) {
               </div>
 
               <div class={styles.dataBarMeta}>
-                <div
-                  class={deck.chipRow}
-                  role="radiogroup"
-                  aria-label="Label mode"
-                  onKeyDown={onRadioGroupKey(
-                    ['groups', 'categories'] as const,
-                    () => props.store.input().grouping,
-                    (next) => {
-                      props.store.setGrouping(next)
-                    }
-                  )}
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={props.store.input().grouping === 'groups'}
-                    class={deck.chip}
-                    classList={{ [deck.chipOn]: props.store.input().grouping === 'groups' }}
-                    onClick={() => {
-                      props.store.setGrouping('groups')
-                    }}
+                <div class={styles.trackRow}>
+                  <div
+                    class={styles.track}
+                    role="radiogroup"
+                    aria-label="Label mode"
+                    onKeyDown={onRadioGroupKey(
+                      ['groups', 'categories'] as const,
+                      () => props.store.input().grouping,
+                      (next) => {
+                        props.store.setGrouping(next)
+                      }
+                    )}
                   >
-                    Groups
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={props.store.input().grouping === 'categories'}
-                    class={deck.chip}
-                    classList={{ [deck.chipOn]: props.store.input().grouping === 'categories' }}
-                    onClick={() => {
-                      props.store.setGrouping('categories')
-                    }}
-                  >
-                    My categories
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={props.store.input().grouping === 'groups'}
+                      class={styles.segment}
+                      onClick={() => {
+                        props.store.setGrouping('groups')
+                      }}
+                    >
+                      Groups
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={props.store.input().grouping === 'categories'}
+                      class={styles.segment}
+                      onClick={() => {
+                        props.store.setGrouping('categories')
+                      }}
+                    >
+                      My categories
+                    </button>
+                  </div>
                 </div>
 
                 <button
