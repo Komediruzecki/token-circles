@@ -10,11 +10,14 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { CATEGORY_COLORS } from '../../../../shared/categoryColors'
+import { CATEGORY_COLOR } from '../../../../shared/categoryColors.messages'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { ownColour } from '../../core/categoryColour'
 import { reducedMotion } from '../../core/motion'
+import { slots, withSlots } from '../../core/richText'
 import { localToday } from '../../utils/period'
+import { BILLS_WHEEL } from './billsWheel.messages'
 import {
   arcPath,
   billPlaces,
@@ -62,7 +65,15 @@ export function wholeMoney(amount: number): string {
 const TURNS_FROM = 8
 /** The names come back at their new places after this much of a turn, ms. */
 const NAMES_AFTER = 260
-const SWATCHES = [{ name: 'No color', color: null }, ...CATEGORY_COLORS] as const
+const SWATCHES = [
+  {
+    color: null,
+    get name() {
+      return CATEGORY_COLOR.none
+    },
+  },
+  ...CATEGORY_COLORS,
+]
 
 /** The amount in the middle, smaller the longer it is: it stands between the circles. */
 const middleSize = (amount: string) =>
@@ -311,7 +322,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
         ref={wheel}
         class={styles.wheel}
         role="group"
-        aria-label="Bills by category"
+        aria-label={BILLS_WHEEL.name}
         data-test-id="orbit-wheel"
         data-wide={shape().wide ? '' : undefined}
         data-still={drawn() ? undefined : ''}
@@ -365,7 +376,10 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                   data-own={ownColour(c().color) === null ? undefined : ''}
                   data-above={namedAbove(groupAngle(i(), ids().length, namesAt())) ? '' : undefined}
                   aria-expanded={openId() === id}
-                  aria-label={`${c().name}, ${wholeMoney(c().monthlyTotal)} per month across ${c().items.length} ${c().items.length === 1 ? 'item' : 'items'}`}
+                  aria-label={BILLS_WHEEL.category(c().items.length, {
+                    category: c().name,
+                    amount: wholeMoney(c().monthlyTotal),
+                  })}
                   style={{
                     '--a': `${groupAngle(i(), ids().length, turn())}deg`,
                     '--r': `${groupRadius(shape(), c().monthlyTotal, props.model.maxClusterMonthly)}px`,
@@ -399,8 +413,13 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                         'font-size': `calc(${middleSize(wholeMoney(c().monthlyTotal))}px / var(--text-scale, 1))`,
                       }}
                     >
-                      {wholeMoney(c().monthlyTotal)}
-                      <small>/mo</small>
+                      {withSlots(
+                        BILLS_WHEEL.aMonth({
+                          ...slots('perMonth'),
+                          amount: wholeMoney(c().monthlyTotal),
+                        }),
+                        { perMonth: () => <small>{BILLS_WHEEL.perMonth}</small> }
+                      )}
                     </span>
                     <span class={styles.middleName} data-test-id="orbit-core-label">
                       {c().name}
@@ -411,7 +430,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                 <div
                   class={styles.palette}
                   role="group"
-                  aria-label={`Color of ${c().name}`}
+                  aria-label={BILLS_WHEEL.colorOf({ category: c().name })}
                   data-test-id="orbit-palette"
                 >
                   <span class={styles.middleName}>{c().name}</span>
@@ -490,7 +509,10 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                           class={styles.coin}
                           data-test-id={`orbit-satellite-${itemId}`}
                           data-read-only-ok="true"
-                          aria-label={`Open ${item().name}, ${formatCurrency(item().amount, getLocalCurrency())}`}
+                          aria-label={BILLS_WHEEL.open({
+                            item: item().name,
+                            amount: formatCurrency(item().amount, getLocalCurrency()),
+                          })}
                           onPointerEnter={() => setOver(itemId)}
                           onPointerLeave={leave}
                           onFocus={() => setOver(itemId)}
@@ -524,7 +546,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                       class={styles.coin}
                       data-test-id="orbit-satellite-more"
                       data-read-only-ok="true"
-                      aria-label={`View ${shown().more} more items in ${c().name}`}
+                      aria-label={BILLS_WHEEL.viewMore(shown().more, { category: c().name })}
                       onClick={() => {
                         choose(id)
                         props.onShowAllInList?.(id)
@@ -532,7 +554,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                     >
                       <span class={styles.count}>+{shown().more}</span>
                       <span class={styles.words} aria-hidden="true">
-                        <b>More</b>
+                        <b>{BILLS_WHEEL.more}</b>
                       </span>
                     </button>
                   </li>
@@ -555,8 +577,9 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
             }}
           >
             <span class={styles.nextName}>
-              <Show when={over() === null && !item().paid}>Next: </Show>
-              <b>{item().name}</b>
+              <Show when={over() === null && !item().paid} fallback={<b>{item().name}</b>}>
+                {withSlots(BILLS_WHEEL.next(slots('item')), { item: () => <b>{item().name}</b> })}
+              </Show>
             </span>
             <span class={styles.nextDue}>{compactDueWords(item(), today())}</span>
             <b class={styles.nextAmount}>{formatCurrency(item().amount, getLocalCurrency())}</b>

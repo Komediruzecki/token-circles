@@ -12,6 +12,7 @@ import { apiPost } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
+import { BILL_ASKS } from './billQuestions.messages'
 import styles from './MissedPayment.module.css'
 
 export interface PayeeWordsOffBill {
@@ -29,12 +30,13 @@ export function payeeWordsOff(bill: PayeeWordsOffBill): boolean {
 
 /** What the line says, for the row and the editor alike. */
 export function payeeWordsOffLine(words: string): string {
-  return `"${words}" is on entries that aren't this bill's, so it finds no charges`
+  return BILL_ASKS.wordsOff({ words })
 }
 
 export default function PayeeWordsOff(props: { bill: PayeeWordsOffBill; onChanged?: () => void }) {
   const [forgetting, setForgetting] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
+  /** Why it was not forgotten: what the server said, or the app in the page's language. */
+  const [error, setError] = createSignal<(() => string) | null>(null)
   const forget = async () => {
     if (forgetting()) return
     setForgetting(true)
@@ -48,8 +50,8 @@ export default function PayeeWordsOff(props: { bill: PayeeWordsOffBill; onChange
       invalidateEntity('bills')
       props.onChanged?.()
     } catch (err) {
-      const said = err instanceof ApiError && err.status !== 0 ? err.message : ''
-      setError(said || "Couldn't forget the payee. Try again.")
+      const said = err instanceof ApiError && err.status !== 0 ? err.says : null
+      setError(() => () => said?.() || BILL_ASKS.notForgotten)
     } finally {
       setForgetting(false)
     }
@@ -72,13 +74,13 @@ export default function PayeeWordsOff(props: { bill: PayeeWordsOffBill; onChange
             disabled={forgetting()}
             onClick={() => void forget()}
           >
-            {forgetting() ? 'Forgetting...' : 'Forget payee'}
+            {forgetting() ? BILL_ASKS.forgetting : BILL_ASKS.forget}
           </button>
         </div>
       </Show>
       <Show when={error()}>
         <p class={styles.question} role="alert" data-test-id="bill-payee-off-error">
-          {error()}
+          {error()?.()}
         </p>
       </Show>
     </div>

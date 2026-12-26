@@ -741,6 +741,11 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   for another language only, so it keeps the figures it was opened with. The entries without a category are
   known by what the answer says, not by the words that stand for them. "What is next?" and the other questions of the views were read
   nowhere, and are gone.
+- **What a bill asks about its payment has moved** (`shared/billMissed.messages.ts`,
+  `features/billPayment.messages.ts` and `features/billsRedesign/billQuestions.messages.ts`), with the
+  calendar and the wheel of Bills (`billsCalendar.messages.ts`, `billsWheel.messages.ts`). The calendar
+  writes the name of its month itself, where it showed the one in the answer. The colours a category can
+  have are known by an id (`CATEGORY_COLORS`), and named in `shared/categoryColors.messages.ts`.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

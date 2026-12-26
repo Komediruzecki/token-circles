@@ -82,6 +82,7 @@ export async function answer(method: string, url: string): Promise<Response> {
 /** What stands in for core/apiFetch. */
 export const apiFetchModule = {
   API_ORIGIN: 'https://api.example.test',
+  browserTimeZone: () => undefined,
   apiFetch: async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const said = answers[`${method} ${url}`]

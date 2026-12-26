@@ -30,6 +30,8 @@ import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, toYYYYMM } from '../../utils/period'
 import { cellsAfterMonth, weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { BILLS } from './bills.messages'
+import { BILLS_CALENDAR } from './billsCalendar.messages'
 import styles from './BillsRedesign.module.css'
 import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
 import { dayMoney } from './dayMoney'
@@ -163,9 +165,8 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
   const loading = () => calendarResource.loading && !cal()
 
   const monthLabel = createMemo(() => {
-    const data = cal()
-    if (data?.monthLabel) return data.monthLabel
-    const { year, month } = focusYm()
+    // Written here, not read off the answer: that one keeps the language it was asked in.
+    const { year, month } = cal() ?? focusYm()
     return formatDate(new Date(year, month - 1, 1), 'monthLong')
   })
 
@@ -252,6 +253,10 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
     return count
   })
 
+  /** Its category, or which of the two it is. */
+  const kindOf = (entry: CalendarBill) =>
+    entry.category_name || (entry.type === 'subscription' ? BILLS.subscription : BILLS.regularBill)
+
   const maxIconsPerCell = () => (props.fullView ? 4 : 3)
 
   return (
@@ -260,14 +265,14 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
       data-test-id="bills-calendar-card"
     >
       <div class={styles.calHeaderRow}>
-        <h2 class={shell.cardTitle}>{props.fullView ? 'Billing calendar' : monthLabel()}</h2>
-        <div class={styles.calStepper} role="group" aria-label="Calendar month navigation">
+        <h2 class={shell.cardTitle}>{props.fullView ? BILLS_CALENDAR.title : monthLabel()}</h2>
+        <div class={styles.calStepper} role="group" aria-label={BILLS_CALENDAR.navigation}>
           <button
             type="button"
             class={styles.calStepBtn}
             data-read-only-ok="true"
             data-test-id="cal-prev-month"
-            aria-label="Previous month"
+            aria-label={BILLS_CALENDAR.previous}
             onClick={() => {
               stepMonth(-1)
             }}
@@ -293,7 +298,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
             class={styles.calStepBtn}
             data-read-only-ok="true"
             data-test-id="cal-next-month"
-            aria-label="Next month"
+            aria-label={BILLS_CALENDAR.next}
             onClick={() => {
               stepMonth(1)
             }}
@@ -318,7 +323,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
       <Show when={upcomingStripItems().length > 0}>
         <div
           class={styles.mobileUpcomingStrip}
-          aria-label="Next due charges"
+          aria-label={BILLS_CALENDAR.nextDue}
           data-test-id="mobile-upcoming-strip"
         >
           <For each={upcomingStripItems()}>
@@ -345,7 +350,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
 
       <Show when={loading()}>
         <div class={styles.calLoading} data-test-id="bill-calendar-loading">
-          Loading calendar...
+          {BILLS_CALENDAR.loading}
         </div>
       </Show>
 
@@ -382,7 +387,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                             </Show>
                           }
                         >
-                          <span class={styles.calSoonTag}>Next</span>
+                          <span class={styles.calSoonTag}>{BILLS_CALENDAR.soonest}</span>
                         </Show>
                       </div>
                       <Show when={list().length > 0}>
@@ -441,7 +446,10 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                         }}
                         data-read-only-ok="true"
                         data-test-id={`cal-day-${day}`}
-                        aria-label={`${monthLabel()} ${day}: ${list().length} ${list().length === 1 ? 'charge' : 'charges'}`}
+                        aria-label={BILLS_CALENDAR.day(list().length, {
+                          month: monthLabel(),
+                          day: String(day),
+                        })}
                         onClick={() => setSelectedDay(day)}
                       >
                         {cellInner()}
@@ -461,9 +469,13 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
 
             <div class={styles.calFoot}>
               <span>
-                {data().summary.billCount} scheduled · {paidCount()} paid
+                {BILLS_CALENDAR.scheduled(data().summary.billCount, {
+                  paid: BILLS_CALENDAR.paidOfThem(paidCount()),
+                })}
               </span>
-              <span class={styles.tabular}>{wholeMoney(props.monthlyPaceTotal)}/mo pace</span>
+              <span class={styles.tabular}>
+                {BILLS_CALENDAR.pace({ amount: wholeMoney(props.monthlyPaceTotal) })}
+              </span>
             </div>
           </>
         )}
@@ -498,9 +510,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                   {selectedDayDateLabel()}
                 </h2>
                 <div class={styles.drawerSub}>
-                  {selectedDayBills().length}{' '}
-                  {selectedDayBills().length === 1 ? 'scheduled charge' : 'scheduled charges'} ·{' '}
-                  {formatCurrency(selectedDayTotal(), getLocalCurrency())} total
+                  {BILLS_CALENDAR.dayTotal(selectedDayBills().length, {
+                    amount: formatCurrency(selectedDayTotal(), getLocalCurrency()),
+                  })}
                 </div>
               </div>
               <button
@@ -508,7 +520,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                 class={styles.drawerClose}
                 data-read-only-ok="true"
                 data-test-id="calendar-day-drawer-close"
-                aria-label="Close day details"
+                aria-label={BILLS_CALENDAR.closeDay}
                 onClick={() => setSelectedDay(null)}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -553,9 +565,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                           {entry.name}
                         </button>
                         <div class={styles.rowMeta}>
-                          {entry.category_name ||
-                            (entry.type === 'subscription' ? 'Subscription' : 'Regular bill')}
-                          {!entry.paid && entry.is_overdue ? ' · Overdue' : ''}
+                          {!entry.paid && entry.is_overdue
+                            ? BILLS_CALENDAR.overdue({ kind: kindOf(entry) })
+                            : kindOf(entry)}
                         </div>
                       </div>
                     </div>
@@ -563,7 +575,10 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                       <span class={styles.dayDrawerAmt}>
                         {formatCurrency(entry.amount, getLocalCurrency())}
                       </span>
-                      <Show when={!entry.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
+                      <Show
+                        when={!entry.paid}
+                        fallback={<span class={styles.paidPill}>{BILLS_CALENDAR.paid}</span>}
+                      >
                         <Writable profileId={profileOf(entry.id)}>
                           <button
                             type="button"
@@ -572,7 +587,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                             disabled={props.markingPaid().has(entry.id)}
                             onClick={() => void props.onMarkPaid(entry.id)}
                           >
-                            {props.markingPaid().has(entry.id) ? 'Paying...' : 'Pay'}
+                            {props.markingPaid().has(entry.id)
+                              ? BILLS_CALENDAR.paying
+                              : BILLS_CALENDAR.pay}
                           </button>
                         </Writable>
                       </Show>

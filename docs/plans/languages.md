@@ -131,6 +131,11 @@ In the way:
    on every page that draws one. Its header, Search, Views and the filter by a tag move with the four looks.
    When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
    date far away.
+   And of Bills: what it asks about a payment that hasn't shown up (`shared/billMissed.messages.ts`), about
+   a charge that almost fits and about payee words that find nothing (`billQuestions.messages.ts`), what is
+   said once a bill is paid or unpaid again (`features/billPayment.messages.ts`), its calendar and its
+   wheel, and what the colours of a category are called. The list with its short due words, a bill's form and
+   Mark paid move with the four looks.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).

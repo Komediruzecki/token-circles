@@ -138,8 +138,15 @@ const MOVED = [
   'features/BalanceCheck.tsx',
   'features/baseCurrencyForm.ts',
   'features/billDue.ts',
+  'features/billPayment.ts',
   'features/billsRedesign/BillEditorDialog.tsx',
   'features/billsRedesign/MarkPaidSheet.tsx',
+  'features/billsRedesign/MissedPayment.tsx',
+  'features/billsRedesign/PayeeWordsOff.tsx',
+  'features/billsRedesign/PaymentsToCheck.tsx',
+  'features/billsRedesign/RecurringCalendar.tsx',
+  'features/billsRedesign/RecurringDetailDrawer.tsx',
+  'features/billsRedesign/RecurringOrbit.tsx',
   'features/budgetForm.ts',
   'features/budgetsRedesign/BudgetDialog.tsx',
   'features/calculatorsRedesign',
@@ -243,10 +250,12 @@ const MOVED = [
   '../../shared/bankImport/parse.ts',
   '../../shared/bankImport/process.ts',
   '../../shared/bankImport/rulesSpec.ts',
+  '../../shared/billMissedCopy.ts',
   '../../shared/billPayments.ts',
   '../../shared/billSchema.ts',
   '../../shared/budgetSchema.ts',
   '../../shared/carCosts',
+  '../../shared/categoryColors.ts',
   '../../shared/categoryMappingSchema.ts',
   '../../shared/categorySchema.ts',
   '../../shared/checkedPeriod.ts',
@@ -320,6 +329,9 @@ const STAYS: Record<string, readonly string[]> = {
   ],
   // Where the screen counts as left, under the page's header.
   'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
+  // Which question it is, and what Bills' own list says until it moves.
+  'features/billsRedesign/PaymentsToCheck.tsx': ['autopay|{}|{}'],
+  '../../shared/billMissedCopy.ts': ['Waiting for your next import'],
   // What a city is called.
   'features/carCosts/whatIfWords.ts': ['Zagreb', 'Split', 'Rijeka'],
   // The fields that take a key themselves, and what an option is known by.

@@ -11,16 +11,26 @@
  * 2026, one grey blue after that). A row can't tell such a pick from one the app gave, so it counts as none
  * too. It is only drawn in the ink: what is stored stays.
  */
+import { CATEGORY_COLOR } from './categoryColors.messages';
 import { DEFAULT_CATEGORY_COLOR } from './categorySchema';
 
 /** Five hues as light and as strong as each other, so any mix of them sits well together. */
-export const CATEGORY_COLORS = [
-  { name: 'Rose', color: '#eb8d86' },
-  { name: 'Amber', color: '#dd9b58' },
-  { name: 'Sage', color: '#8bbb70' },
-  { name: 'Blue', color: '#70b0f1' },
-  { name: 'Violet', color: '#bc98e5' },
-] as const;
+export const CATEGORY_COLORS = (
+  [
+    ['rose', '#eb8d86'],
+    ['amber', '#dd9b58'],
+    ['sage', '#8bbb70'],
+    ['blue', '#70b0f1'],
+    ['violet', '#bc98e5'],
+  ] as const
+).map(([id, color]) => ({
+  id,
+  color,
+  /** As it is called in the page's language. */
+  get name() {
+    return CATEGORY_COLOR.color(id);
+  },
+}));
 
 /** Colours the app has given categories by itself (core/__tests__/categoryColour.test.ts reads them all). */
 export const GIVEN_CATEGORY_COLORS: ReadonlySet<string> = new Set([

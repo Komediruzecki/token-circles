@@ -37,8 +37,10 @@ import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { markBillPaid } from '../billPayment'
+import { BILL_PAYMENT } from '../billPayment.messages'
 import { payeeName, payeeText } from '../recurringPayments'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { BILL_ASKS } from './billQuestions.messages'
 import styles from './BillsRedesign.module.css'
 import type { AutopayAsk } from '../../../../shared/billAutopay'
 import type { PaymentToCheck } from '../../../../shared/billMatcher'
@@ -59,20 +61,18 @@ export function askLine(ask: AutopayToAsk): string {
 export function askMoreLine(ask: AutopayToAsk): string | null {
   const more = ask.more ?? 0
   if (more <= 0) return null
-  return more === 1
-    ? '1 earlier date has no import or payment either.'
-    : `${more} earlier dates have no import or payment either.`
+  return BILL_ASKS.earlierDates(more)
 }
 
 /** What autopay asks about a date no import covers. */
 export function askQuestion(ask: AutopayToAsk): string {
-  return `No import covers ${formatDate(ask.occurrence, 'dayMonth')} yet. Did your bank pay ${ask.bill_name}?`
+  return BILL_ASKS.bankPaid({ day: formatDate(ask.occurrence, 'dayMonth'), bill: ask.bill_name })
 }
 
 /** The charge in a line: its day, who was paid, and what it took. */
 export function chargeLine(check: PaymentToCheck): string {
   const text = payeeText(check.charge)
-  const payee = text === '' ? 'No description' : payeeName(text)
+  const payee = text === '' ? BILL_ASKS.noDescription : payeeName(text)
   const amount = formatCurrency(
     Math.abs(check.charge.amount),
     check.charge.currency || getLocalCurrency()
@@ -84,6 +84,7 @@ export function chargeLine(check: PaymentToCheck): string {
 export function checkQuestion(check: PaymentToCheck): string {
   const bill = check.bill_name
   const money = (value: number) => formatCurrency(value, getLocalCurrency())
+  const amounts = () => ({ amount: money(check.amount), expected: money(check.expected) })
   switch (check.reason) {
     case 'replaces':
       if (check.payment_kind === 'autopay') {
@@ -91,23 +92,26 @@ export function checkQuestion(check: PaymentToCheck): string {
         // read the same, and the question says only that it is here.
         const differs = Math.round(check.amount * 100) !== Math.round(check.expected * 100)
         return differs
-          ? `Your bank's charge for ${bill} is ${money(check.amount)}, not ${money(check.expected)}. Replace the payment the app recorded?`
-          : `Your bank's charge for ${bill} is here. Replace the payment the app recorded?`
+          ? BILL_ASKS.replacesAmount({ bill, ...amounts() })
+          : BILL_ASKS.replaces({ bill })
       }
-      return `Your bank's charge for ${bill} is here. Remove the payment you marked by hand on ${formatDate(check.paid_date ?? check.occurrence, 'dayMonth')}?`
+      return BILL_ASKS.replacesMine({
+        bill,
+        day: formatDate(check.paid_date ?? check.occurrence, 'dayMonth'),
+      })
     case 'account':
-      return `Is this your ${bill} payment? It's on another account.`
+      return BILL_ASKS.otherAccount({ bill })
     case 'tie':
-      return `Is this your ${bill} payment? It fits another bill too.`
+      return BILL_ASKS.otherBill({ bill })
     default:
-      return `Is this your ${bill} payment? ${money(check.amount)} instead of ${money(check.expected)}.`
+      return BILL_ASKS.otherAmount({ bill, ...amounts() })
   }
 }
 
 /** The button that pays the bill with the charge: Remove mine, Replace or Mark paid. */
 export function payLabel(check: PaymentToCheck): string {
-  if (check.reason !== 'replaces') return 'Mark paid'
-  return check.payment_kind === 'autopay' ? 'Replace' : 'Remove mine'
+  if (check.reason !== 'replaces') return BILL_ASKS.markPaid
+  return check.payment_kind === 'autopay' ? BILL_ASKS.replace : BILL_ASKS.removeMine
 }
 
 /** One item's key: a charge can be asked about for two bills (a tie). */
@@ -175,13 +179,7 @@ export default function PaymentsToCheck(props: {
       )
       setAnswered(new Set([...answered(), key]))
     } catch (err) {
-      showToast(
-        plainMessage(
-          err,
-          add ? "Couldn't add the payment. Try again." : "Couldn't save that. Try again."
-        ),
-        'error'
-      )
+      showToast(plainMessage(err, add ? BILL_ASKS.notAdded : BILL_ASKS.notSaved), 'error')
     } finally {
       const next = new Set(busy())
       next.delete(key)
@@ -210,13 +208,7 @@ export default function PaymentsToCheck(props: {
       }
       setAnswered(new Set([...answered(), key]))
     } catch (err) {
-      showToast(
-        plainMessage(
-          err,
-          pay ? "Couldn't mark the bill paid. Try again." : "Couldn't save that. Try again."
-        ),
-        'error'
-      )
+      showToast(plainMessage(err, pay ? BILL_PAYMENT.notMarked : BILL_ASKS.notSaved), 'error')
     } finally {
       const next = new Set(busy())
       next.delete(key)
@@ -233,7 +225,7 @@ export default function PaymentsToCheck(props: {
       >
         <div class={shell.cardHead}>
           <h2 id="payments-to-check-heading" class={shell.cardTitle}>
-            Payments to check
+            {BILL_ASKS.toCheck}
           </h2>
           <span class={styles.kpiHeaderNote}>{count()}</span>
         </div>
@@ -261,7 +253,7 @@ export default function PaymentsToCheck(props: {
                       disabled={busy().has(keyOf(check))}
                       onClick={() => void answer(check, false)}
                     >
-                      {check.reason === 'replaces' ? 'Keep both' : 'Not this one'}
+                      {check.reason === 'replaces' ? BILL_ASKS.keepBoth : BILL_ASKS.notThisOne}
                     </button>
                   </div>
                 </Show>
@@ -289,7 +281,7 @@ export default function PaymentsToCheck(props: {
                       disabled={busy().has(askKey(ask))}
                       onClick={() => void answerAsk(ask, true)}
                     >
-                      Add payment
+                      {BILL_ASKS.addPayment}
                     </button>
                     <button
                       type="button"
@@ -298,7 +290,7 @@ export default function PaymentsToCheck(props: {
                       disabled={busy().has(askKey(ask))}
                       onClick={() => void answerAsk(ask, false)}
                     >
-                      Not paid
+                      {BILL_ASKS.notPaid}
                     </button>
                   </div>
                 </Show>

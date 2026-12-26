@@ -77,10 +77,10 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
   }
 
   const dueSummary = createMemo(() => {
-    if (!active()) return 'Paused'
+    if (!active()) return BILLS.paused
     if (props.item.paid) {
       const payment = latestPayment()
-      return payment ? paymentLine(payment) : 'Paid this cycle'
+      return payment ? paymentLine(payment) : BILLS.paidNow
     }
     return dueInWords(dueDays())
   })

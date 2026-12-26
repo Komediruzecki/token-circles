@@ -33,6 +33,9 @@ const EN = {
   autopay: 'Autopay',
   autopayOn: 'On',
   autopayOff: 'Off',
+  paused: 'Paused',
+  /** Paid, with nothing to say how. */
+  paidNow: 'Paid this cycle',
   markPaid: 'Mark paid',
   paying: 'Paying…',
   edit: 'Edit',

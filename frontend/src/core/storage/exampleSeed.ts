@@ -97,8 +97,8 @@ export const LOAN_CATEGORIES = {
  * categories are in the app's one ink (shared/categoryColors.ts).
  */
 export const EXAMPLE_CATEGORY_COLORS: Readonly<Record<string, string | undefined>> = {
-  Transportation: CATEGORY_COLORS.find(({ name }) => name === 'Blue')!.color,
-  Subscriptions: CATEGORY_COLORS.find(({ name }) => name === 'Violet')!.color,
+  Transportation: CATEGORY_COLORS.find(({ id }) => id === 'blue')!.color,
+  Subscriptions: CATEGORY_COLORS.find(({ id }) => id === 'violet')!.color,
 }
 
 export interface PlannedBill {

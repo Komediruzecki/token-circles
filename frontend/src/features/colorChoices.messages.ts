@@ -1,15 +1,11 @@
-/** The colors a category and a tag can have (colorChoices.ts). */
-import { defineCopy, select } from '../../../shared/i18n/copy'
+/**
+ * What the choice of a color says beside the five themselves (colorChoices.ts), which are named in
+ * shared/categoryColors.messages.ts.
+ */
+import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
   none: 'No color',
-  color: select({
-    Rose: 'Rose',
-    Amber: 'Amber',
-    Sage: 'Sage',
-    Blue: 'Blue',
-    Violet: 'Violet',
-  }),
   // One picked from an older palette, which is not offered any more.
   itHas: 'The one it has',
 } as const

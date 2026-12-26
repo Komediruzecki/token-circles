@@ -1,0 +1,393 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a bill in Activity's row, its menu open 1`] = `
+[
+  "Link a transaction",
+  "More for BILL-A",
+  "More for BILL-A",
+  "Paid outside the app",
+  "Set up a standing order",
+]
+`;
+
+exports[`in English > a bill of a profile shared as View only 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Set up a standing order",
+]
+`;
+
+exports[`in English > a bill that is gone 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Link a transaction",
+  "Paid outside the app",
+  "Set up a standing order",
+  "That bill was already deleted.",
+]
+`;
+
+exports[`in English > a bill that is gone once its charge is looked for 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Link a transaction",
+  "Paid outside the app",
+  "Set up a standing order",
+  "That bill was already deleted.",
+]
+`;
+
+exports[`in English > a bill, not marked 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Link a transaction",
+  "Paid outside the app",
+  "Set up a standing order",
+  "Couldn't mark the bill paid. Try again.",
+]
+`;
+
+exports[`in English > a bill, paid outside the app 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Link a transaction",
+  "Paid outside the app",
+  "Set up a standing order",
+  "Marked "BILL-A" paid.",
+  "Undo",
+]
+`;
+
+exports[`in English > a bill, with the advice open 1`] = `
+[
+  "Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up.",
+  "Ask your bank for a standing order on the 8th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+  "Link a transaction",
+  "Paid outside the app",
+  "Set up a standing order",
+]
+`;
+
+exports[`in English > a charge that replaces a payment, and it's done 1`] = `
+[
+  "Removed your payment. The bank's charge pays "BILL-A".",
+]
+`;
+
+exports[`in English > a charge, not marked 1`] = `
+[
+  "Payments to check",
+  "1",
+  "17 Nov · PAYEE-A · €14.99",
+  "Is this your BILL-A payment? It fits another bill too.",
+  "Mark paid",
+  "Not this one",
+  "Couldn't mark the bill paid. Try again.",
+]
+`;
+
+exports[`in English > a date that was not saved as unpaid 1`] = `
+[
+  "Payments to check",
+  "1",
+  "20 Nov · BILL-11 · €25.00",
+  "No import covers 20 Nov yet. Did your bank pay BILL-11?",
+  "Add payment",
+  "Not paid",
+  "Couldn't save that. Try again.",
+]
+`;
+
+exports[`in English > a no that was not saved 1`] = `
+[
+  "Payments to check",
+  "1",
+  "17 Nov · PAYEE-A · €14.99",
+  "Is this your BILL-A payment? It fits another bill too.",
+  "Mark paid",
+  "Not this one",
+  "Couldn't save that. Try again.",
+]
+`;
+
+exports[`in English > a payment that was not added 1`] = `
+[
+  "Payments to check",
+  "1",
+  "20 Nov · BILL-11 · €25.00",
+  "No import covers 20 Nov yet. Did your bank pay BILL-11?",
+  "Add payment",
+  "Not paid",
+  "Couldn't add the payment. Try again.",
+]
+`;
+
+exports[`in English > a subscription 1`] = `
+[
+  "The PLAN-A charge due 10 Jan hasn't shown up. Did you cancel it?",
+  "Stop tracking",
+  "Link a transaction",
+  "Still paying",
+]
+`;
+
+exports[`in English > a subscription in Activity's row, its menu open 1`] = `
+[
+  "Stop tracking",
+  "Still paying",
+  "More for PLAN-A",
+  "More for PLAN-A",
+  "Link a transaction",
+]
+`;
+
+exports[`in English > a subscription, not stopped 1`] = `
+[
+  "The PLAN-A charge due 10 Jan hasn't shown up. Did you cancel it?",
+  "Stop tracking",
+  "Link a transaction",
+  "Still paying",
+  "Couldn't stop tracking it. Try again.",
+]
+`;
+
+exports[`in English > a subscription, still paid 1`] = `
+[
+  "The PLAN-A charge due 10 Jan hasn't shown up. Did you cancel it?",
+  "Stop tracking",
+  "Link a transaction",
+  "Still paying",
+  "Got it. "PLAN-A" stays on your list.",
+]
+`;
+
+exports[`in English > a subscription, stopped 1`] = `
+[
+  "The PLAN-A charge due 10 Jan hasn't shown up. Did you cancel it?",
+  "Stop tracking",
+  "Link a transaction",
+  "Still paying",
+  "Stopped tracking "PLAN-A". It's under Paused in Bills.",
+]
+`;
+
+exports[`in English > asks whether a subscription was cancelled 1`] = `
+[
+  "No PLAN-A charge since 8 Dec. Did you cancel it?",
+  "The PLAN-A charge due 8 Jan hasn't shown up. Did you cancel it?",
+]
+`;
+
+exports[`in English > asks whether it was paid: every two weeks 1`] = `"Did you pay BILL-A? The payment due 10 Jan hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: last month 1`] = `"Did you pay BILL-A last month? The payment due 30 Dec hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: last week 1`] = `"Did you pay BILL-A last week? The payment due 5 Jan hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: last year 1`] = `"Did you pay BILL-A last year? The payment due 30 Dec hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: this month 1`] = `"Did you pay BILL-A this month? The payment due 10 Jan hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: this week 1`] = `"Did you pay BILL-A this week? The payment due 10 Jan hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: this year 1`] = `"Did you pay BILL-A this year? The payment due 10 Jan hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: two months ago 1`] = `"Did you pay BILL-A? The payment due 30 Nov hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: two weeks ago 1`] = `"Did you pay BILL-A? The payment due 28 Dec hasn't shown up."`;
+
+exports[`in English > asks whether it was paid: two years ago 1`] = `"Did you pay BILL-A? The payment due 30 Dec hasn't shown up."`;
+
+exports[`in English > every question 1`] = `
+[
+  "Payments to check",
+  "9",
+  "17 Nov · PAYEE-A · €14.99",
+  "Is this your BILL-A payment? €14.99 instead of €9.99.",
+  "Mark paid",
+  "Not this one",
+  "17 Nov · No description · €14.99",
+  "Is this your BILL-A payment? It's on another account.",
+  "Mark paid",
+  "Not this one",
+  "17 Nov · PAYEE-A · €14.99",
+  "Is this your BILL-A payment? It fits another bill too.",
+  "Mark paid",
+  "Not this one",
+  "17 Nov · PAYEE-A · €14.99",
+  "Your bank's charge for BILL-A is here. Remove the payment you marked by hand on 14 Nov?",
+  "Remove mine",
+  "Keep both",
+  "17 Nov · PAYEE-A · €14.99",
+  "Your bank's charge for BILL-A is €14.99, not €9.99. Replace the payment the app recorded?",
+  "Replace",
+  "Keep both",
+  "17 Nov · PAYEE-A · €14.99",
+  "Your bank's charge for BILL-A is here. Replace the payment the app recorded?",
+  "Replace",
+  "Keep both",
+  "20 Nov · BILL-11 · €25.00",
+  "No import covers 20 Nov yet. Did your bank pay BILL-11?",
+  "1 earlier date has no import or payment either.",
+  "Add payment",
+  "Not paid",
+  "21 Nov · BILL-12 · €25.00",
+  "No import covers 21 Nov yet. Did your bank pay BILL-12?",
+  "3 earlier dates have no import or payment either.",
+  "21 Oct · BILL-12 · €25.00",
+  "No import covers 21 Oct yet. Did your bank pay BILL-12?",
+  "Add payment",
+  "Not paid",
+]
+`;
+
+exports[`in English > marked paid 1`] = `
+[
+  "Marked "BILL-A" paid.",
+  "Undo",
+]
+`;
+
+exports[`in English > marked paid, the answer lost 1`] = `
+[
+  "Marked "BILL-A" paid. To undo it, open the bill.",
+]
+`;
+
+exports[`in English > not undone 1`] = `
+[
+  "Couldn't undo the payment. Try again.",
+]
+`;
+
+exports[`in English > of a profile shared as View only 1`] = `
+[
+  "Payments to check",
+  "1",
+  "17 Nov · PAYEE-A · €14.99",
+  "Is this your BILL-A payment? €14.99 instead of €9.99.",
+]
+`;
+
+exports[`in English > payee words that find nothing 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forget payee",
+]
+`;
+
+exports[`in English > payee words, asked too often 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forget payee",
+  "That's a lot of requests in a row. Wait a moment and try again.",
+]
+`;
+
+exports[`in English > payee words, being forgotten 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forgetting...",
+]
+`;
+
+exports[`in English > payee words, not forgotten 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forget payee",
+  "Couldn't forget the payee. Try again.",
+]
+`;
+
+exports[`in English > payee words, refused 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forget payee",
+  "REFUSED-A",
+]
+`;
+
+exports[`in English > payee words, the server failed 1`] = `
+[
+  ""WORDS-A" is on entries that aren't this bill's, so it finds no charges",
+  "Forget payee",
+  "Something went wrong on our side. Try again in a moment.",
+]
+`;
+
+exports[`in English > says how a payment was made 1`] = `
+[
+  "Paid outside the app · 10 Jan",
+  "Expense added · 10 Jan",
+  "Autopay recorded it · 10 Jan",
+  "Linked to a charge · 10 Jan",
+  "Linked to a charge · 10 Jan",
+]
+`;
+
+exports[`in English > says when to ask the bank for a standing order, and what it does 1`] = `
+{
+  "biweekly": [
+    "Ask your bank for a standing order on every other Friday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Saturday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Sunday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Monday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Tuesday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Wednesday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+    "Ask your bank for a standing order on every other Thursday, two days before the payment is due. The bank pays it every two weeks, and your next import shows it here.",
+  ],
+  "daily": [
+    null,
+  ],
+  "monthly": [
+    "Ask your bank for a standing order on the 1st, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 2nd, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 3rd, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 4th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 11th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 12th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 13th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 21st, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 22nd, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 23rd, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 24th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+    "Ask your bank for a standing order on the 29th, two days before the payment is due. The bank pays it every month, and your next import shows it here.",
+  ],
+  "weekly": [
+    "Ask your bank for a standing order on Fridays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Saturdays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Sundays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Mondays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Tuesdays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Wednesdays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+    "Ask your bank for a standing order on Thursdays, two days before the payment is due. The bank pays it every week, and your next import shows it here.",
+  ],
+  "withoutImports": [
+    "Ask your bank for a standing order on Fridays, two days before the payment is due. The bank pays it every week.",
+    "Ask your bank for a standing order on every other Friday, two days before the payment is due. The bank pays it every two weeks.",
+    "Ask your bank for a standing order on the 8th, two days before the payment is due. The bank pays it every month.",
+    "Ask your bank for a standing order on 8 Jan, two days before the payment is due. The bank pays it every year.",
+  ],
+  "yearly": [
+    "Ask your bank for a standing order on 8 Jan, two days before the payment is due. The bank pays it every year, and your next import shows it here.",
+  ],
+}
+`;
+
+exports[`in English > undone 1`] = `
+[
+  ""BILL-A" is unpaid again.",
+]
+`;
+
+exports[`in English > undone once the bill is gone 1`] = `
+[
+  "That bill was already deleted.",
+]
+`;
+
+exports[`in English > undone twice 1`] = `
+[
+  "That changed somewhere else. Reload to see the latest, then try again.",
+]
+`;

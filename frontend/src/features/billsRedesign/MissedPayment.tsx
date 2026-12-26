@@ -30,8 +30,10 @@ import { plainMessage } from '../../core/apiError'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
 import { markBillPaid } from '../billPayment'
+import { BILL_PAYMENT } from '../billPayment.messages'
 import { ACTIVITY } from '../dashboardRedesign/activity.messages'
 import { answerStillPaying } from '../dashboardRedesign/activityStore'
+import { BILL_ASKS } from './billQuestions.messages'
 import MarkPaidSheet from './MarkPaidSheet'
 import styles from './MissedPayment.module.css'
 import type { JSX } from 'solid-js'
@@ -62,7 +64,7 @@ export interface MissedPaymentProps {
 /** One of the things the prompt offers, as a button or in its menu. */
 interface Action {
   testId: string
-  label: string
+  readonly label: string
   icon: () => JSX.Element
   onSelect: () => void
   /** Sends something, so it waits while an answer is on its way. */
@@ -93,8 +95,8 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
       await markBillPaid(payable(), body)
       props.onChanged?.()
     } catch (err) {
-      if (errorStatus(err) === 404) showToast('That bill was already deleted.', 'info')
-      else showToast(plainMessage(err, "Couldn't mark the bill paid. Try again."), 'error')
+      if (errorStatus(err) === 404) showToast(BILL_PAYMENT.billGone, 'info')
+      else showToast(plainMessage(err, BILL_PAYMENT.notMarked), 'error')
       props.onChanged?.()
     } finally {
       setBusy(false)
@@ -110,10 +112,10 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
         { is_active: 0 },
         { profileId: props.bill.profile_id }
       )
-      showToast(`Stopped tracking "${props.bill.name}". It's under Paused in Bills.`, 'success')
+      showToast(BILL_ASKS.stopped({ bill: props.bill.name }), 'success')
       props.onChanged?.()
     } catch (err) {
-      showToast(plainMessage(err, "Couldn't stop tracking it. Try again."), 'error')
+      showToast(plainMessage(err, BILL_ASKS.notStopped), 'error')
     } finally {
       setBusy(false)
     }
@@ -121,14 +123,16 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
 
   const stillPaying = () => {
     answerStillPaying(props.bill.id, missed().occurrence)
-    showToast(`Got it. "${props.bill.name}" stays on your list.`, 'success')
+    showToast(BILL_ASKS.stays({ bill: props.bill.name }), 'success')
     props.onChanged?.()
   }
 
   let adviceText: HTMLParagraphElement | undefined
   const link: Action = {
     testId: 'missed-link',
-    label: 'Link a transaction',
+    get label() {
+      return BILL_ASKS.link
+    },
     icon: menuIcon(
       <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
     ),
@@ -137,14 +141,18 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
   }
   const outside: Action = {
     testId: 'missed-paid-outside',
-    label: 'Paid outside the app',
+    get label() {
+      return BILL_ASKS.outside
+    },
     icon: menuIcon(<path d="M5 12.5l4.5 4.5L19 7.5" />),
     onSelect: () => void pay({ kind: 'outside', occurrence: missed().occurrence }),
     sends: true,
   }
   const order: Action = {
     testId: 'missed-standing-order',
-    label: 'Set up a standing order',
+    get label() {
+      return BILL_ASKS.standingOrder
+    },
     icon: menuIcon(<path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4" />),
     onSelect: () => {
       setAdvising(!advising())
@@ -155,14 +163,18 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
   }
   const stop: Action = {
     testId: 'missed-stop-tracking',
-    label: 'Stop tracking',
+    get label() {
+      return BILL_ASKS.stopTracking
+    },
     icon: menuIcon(<path d="M9 5v14M15 5v14" />),
     onSelect: () => void stopTracking(),
     sends: true,
   }
   const still: Action = {
     testId: 'missed-still-paying',
-    label: 'Still paying',
+    get label() {
+      return BILL_ASKS.stillPaying
+    },
     icon: menuIcon(<path d="M5 12.5l4.5 4.5L19 7.5" />),
     onSelect: stillPaying,
     sends: true,
@@ -247,7 +259,7 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
           onPay={(body) => void pay(body)}
           onGone={() => {
             setLinking(false)
-            showToast('That bill was already deleted.', 'info')
+            showToast(BILL_PAYMENT.billGone, 'info')
             props.onChanged?.()
           }}
         />

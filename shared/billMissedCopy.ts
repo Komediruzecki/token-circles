@@ -4,6 +4,7 @@
  * subscriptions ask whether they were cancelled, as a missing charge usually means a cancelled plan
  * or an expired card. Dates read as "10 Jan".
  */
+import { BILL_MISSED } from './billMissed.messages';
 import { addDays, weekdayOf } from './calendarMonths';
 import { billFrequency, daysFrom } from './billSchedule';
 import { formatDate } from './dateFormat';
@@ -29,22 +30,19 @@ const monthsApart = (from: string, to: string) =>
   Number(to.slice(5, 7)) -
   Number(from.slice(5, 7));
 
-/**
- * "this month" or "last month", "this year" or "last year", "this week" or "last week", or '' for
- * a date further back and for a period with no word.
- */
-function periodWords(bill: BillTiming, occurrence: string, today: string): string {
-  const pick = (apart: number, unit: string) =>
-    apart === 0 ? `this ${unit}` : apart === 1 ? `last ${unit}` : '';
+/** When a date was, seen from today: this month or the last, by the bill's own period. */
+function whenDue(bill: BillTiming, occurrence: string, today: string) {
   switch (billFrequency(bill)) {
     case 'monthly':
-      return pick(monthsApart(occurrence, today), 'month');
+      return (['thisMonth', 'lastMonth'] as const)[monthsApart(occurrence, today)];
     case 'yearly':
-      return pick(Number(today.slice(0, 4)) - Number(occurrence.slice(0, 4)), 'year');
+      return (['thisYear', 'lastYear'] as const)[
+        Number(today.slice(0, 4)) - Number(occurrence.slice(0, 4))
+      ];
     case 'weekly':
-      return pick(Math.floor(daysFrom(occurrence, today) / 7), 'week');
+      return (['thisWeek', 'lastWeek'] as const)[Math.floor(daysFrom(occurrence, today) / 7)];
     default:
-      return '';
+      return undefined;
   }
 }
 
@@ -60,22 +58,25 @@ export function missedQuestion(
 ): string {
   if (isSubscription(bill)) {
     return missed.since
-      ? `No ${bill.name} charge since ${day(missed.since)}. Did you cancel it?`
-      : `The ${bill.name} charge due ${day(missed.occurrence)} hasn't shown up. Did you cancel it?`;
+      ? BILL_MISSED.noChargeSince({ bill: bill.name, day: day(missed.since) })
+      : BILL_MISSED.chargeNotSeen({ bill: bill.name, day: day(missed.occurrence) });
   }
-  const period = periodWords(bill, missed.occurrence, today);
-  return `Did you pay ${bill.name}${period ? ` ${period}` : ''}? The payment due ${day(missed.occurrence)} hasn't shown up.`;
+  return BILL_MISSED.didYouPay(whenDue(bill, missed.occurrence, today) ?? 'before', {
+    bill: bill.name,
+    day: day(missed.occurrence),
+  });
 }
 
-/** 1st, 2nd, 3rd, 4th... 11th, 12th, 13th, 21st. */
-function ordinal(n: number): string {
-  const tens = n % 100;
-  const ones = n % 10;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${ones === 1 ? 'st' : ones === 2 ? 'nd' : ones === 3 ? 'rd' : 'th'}`;
-}
-
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** By `weekdayOf`: 0 is Sunday. */
+const WEEKDAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
 
 /**
  * "Set up a standing order": advice only, two days before the bill's date. "Ask your bank for a
@@ -90,23 +91,25 @@ export function standingOrderAdvice(
 ): string | null {
   const before = addDays(occurrence, -2);
   if (before === '') return null;
+  const frequency = billFrequency(bill);
+  if (frequency === 'daily') return null;
   // A profile that doesn't import has no next import to show it.
-  const tail = (every: string) =>
-    `, two days before the payment is due. The bank pays it ${every}${imports ? ', and your next import shows it here' : ''}.`;
+  const pays = (imports ? BILL_MISSED.bankPaysAndImport : BILL_MISSED.bankPays)(frequency);
   const weekday = WEEKDAYS[weekdayOf(before)]!;
-  switch (billFrequency(bill)) {
-    case 'daily':
-      return null;
+  switch (frequency) {
     case 'weekly':
-      return `Ask your bank for a standing order on ${weekday}s${tail('every week')}`;
+      return `${BILL_MISSED.orderWeekly(weekday)} ${pays}`;
     case 'biweekly':
-      return `Ask your bank for a standing order on every other ${weekday}${tail('every two weeks')}`;
+      return `${BILL_MISSED.orderBiweekly(weekday)} ${pays}`;
     case 'yearly':
-      return `Ask your bank for a standing order on ${day(before)}${tail('every year')}`;
+      return `${BILL_MISSED.orderYearly({ day: day(before) })} ${pays}`;
     default:
-      return `Ask your bank for a standing order on the ${ordinal(Number(before.slice(8, 10)))}${tail('every month')}`;
+      return `${BILL_MISSED.orderMonthly(Number(before.slice(8, 10)))} ${pays}`;
   }
 }
 
-/** What the Bills row reads while the import has not reached the bill's date. */
+/**
+ * What the Bills row reads while the import has not reached the bill's date. It moves with the rest of
+ * Bills (docs/plans/languages.md).
+ */
 export const WAITING_FOR_IMPORT = 'Waiting for your next import';

@@ -12,6 +12,7 @@
 import { formatDate } from '../../../shared/dateFormat'
 import { apiPost, errorStatus, showToast } from '../core/api'
 import { isAnswerLost, plainMessage } from '../core/apiError'
+import { BILL_PAYMENT } from './billPayment.messages'
 import type { BillPayment } from '../../../shared/billPayments'
 
 /** A bill as these calls need it. */
@@ -66,10 +67,9 @@ export function hasUndoablePayment(bill: BillPaymentFields | null | undefined): 
 /** The bill's latest payment in a line: how it was paid, and the day. */
 export function paymentLine(payment: Pick<BillPayment, 'kind' | 'paid_date'>): string {
   const day = formatDate(payment.paid_date, 'dayMonth')
-  if (payment.kind === 'outside') return `Paid outside the app · ${day}`
-  if (payment.kind === 'recorded') return `Expense added · ${day}`
-  if (payment.kind === 'autopay') return `Autopay recorded it · ${day}`
-  return `Linked to a charge · ${day}`
+  const { kind } = payment
+  const known = kind === 'outside' || kind === 'recorded' || kind === 'autopay' ? kind : 'linked'
+  return BILL_PAYMENT.how(known, { day })
 }
 
 /**
@@ -82,18 +82,18 @@ export async function undoBillPayment(
 ): Promise<boolean> {
   try {
     await apiPost(`/api/bills/${bill.id}/mark-unpaid`, target, { profileId: bill.profile_id })
-    showToast(`"${bill.name}" is unpaid again.`, 'success', { channel: CHANNEL })
+    showToast(BILL_PAYMENT.unpaid({ bill: bill.name }), 'success', { channel: CHANNEL })
     return true
   } catch (err) {
     const status = errorStatus(err)
     if (status === 404) {
-      showToast('That bill was already deleted.', 'info', { channel: CHANNEL })
+      showToast(BILL_PAYMENT.billGone, 'info', { channel: CHANNEL })
     } else if (status === 409) {
-      showToast(plainMessage(err, 'That payment was already undone.'), 'info', {
+      showToast(plainMessage(err, BILL_PAYMENT.alreadyUndone), 'info', {
         channel: CHANNEL,
       })
     } else {
-      showToast(plainMessage(err, "Couldn't undo the payment. Try again."), 'error', {
+      showToast(plainMessage(err, BILL_PAYMENT.notUndone), 'error', {
         channel: CHANNEL,
       })
     }
@@ -123,7 +123,7 @@ export async function markBillPaid(
   const target: UndoTarget =
     paymentId !== undefined ? { paymentId } : transactionId !== undefined ? { transactionId } : {}
   if ('replaces' in body && body.replaces !== undefined) {
-    showToast(`Removed your payment. The bank's charge pays "${bill.name}".`, 'success', {
+    showToast(BILL_PAYMENT.replaced({ bill: bill.name }), 'success', {
       channel: CHANNEL,
     })
     return { paymentId, transactionId }
@@ -131,16 +131,16 @@ export async function markBillPaid(
   // Saved with its answer lost, the payment it made is not known: no Undo, which with nothing to
   // name could reach another payment of the bill.
   if (isAnswerLost(reply)) {
-    showToast(`Marked "${bill.name}" paid. To undo it, open the bill.`, 'success', {
+    showToast(BILL_PAYMENT.markedNoUndo({ bill: bill.name }), 'success', {
       channel: CHANNEL,
     })
     return { paymentId, transactionId }
   }
-  showToast(`Marked "${bill.name}" paid.`, 'success', {
+  showToast(BILL_PAYMENT.marked({ bill: bill.name }), 'success', {
     channel: CHANNEL,
     durationMs: UNDO_TOAST_MS,
     action: {
-      label: 'Undo',
+      label: BILL_PAYMENT.undo,
       onClick: () => void undoBillPayment(bill, target),
     },
   })

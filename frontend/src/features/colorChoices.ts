@@ -11,7 +11,7 @@ import type { Choice } from '../components/lineForm'
 export function colorChoices(own: string | null): Choice[] {
   const offered = CATEGORY_COLORS.map(({ name, color }) => ({
     value: color as string,
-    label: COLORS.color(name),
+    label: name,
     dot: tagColour(color),
   }))
   const now = own?.toLowerCase()
